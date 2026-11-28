@@ -1731,3 +1731,30 @@ PR #230 не сливать до выполнения внешних acceptance 
 - No production tag or deployment was created by this merge or post-merge CI.
 - First production publish remains blocked on external owner/admin acceptance: release-tag protections; required reviewers and self-review restrictions for Environment `production`; allowed deployment refs; required production SSH secrets; and live async-merge/Merge Queue acceptance in a writable org-owned disposable repository.
 - SaaS Control Plane and billing remain outside this plan's implementation scope.
+
+
+## Актуальный follow-up после слияния PR #248 — 28 ноября 2026
+
+- PR #230 уже в `main` (merge commit `4b78410596bc3fe93f5b150ebbf3448ae181708f`); этапы S0–S6 не переносить повторно.
+- Документационная корректировка #247 влита commit `399e05a5a6034a1c063235c1989dce678ae2b794`; точный head PR `06628a974d11d8125f1198f4a736c3765d8be0b2`, CI #46138462370 — success.
+- Git blame compatibility #248 влит commit `1c88d28ed78e96900bd95029e2617e0262c110d9`; точный head PR `2704b700553059c5d643c7b95e4b11e934fd0b1b`, CI #46138989703 — success. Исправление сохраняет `--no-textconv` / `--no-ext-diff`, удаляет неоднозначный `--no-color`, добавляет regression coverage.
+- Проверка refs подтвердила, что `main` сейчас указывает ровно на merge commit #248 (0 ahead / 0 behind при сравнении с этим commit).
+- Среди открытых PR не найдено дальнейших Release Management/Git-harness задач. Единственный открытый PR #97 относится к SaaS Control Plane и намеренно не входит в эту работу.
+
+### Повторная сверка repository-side gates
+
+- Release workflow привязан к tag push; до дальнейшей публикации выполняются manifest/Candidate snapshot checks.
+- Production deploy остаётся изолирован в job `deploy`, использует Environment `production` и зависит от `tests`, `image`, `scan`, `client`.
+- Все четыре SSH credentials проверяются на непустое значение в deploy job и должны быть настроены именно в Environment `production`: `PRODUCTION_SSH_HOST`, `PRODUCTION_SSH_USER`, `PRODUCTION_SSH_PRIVATE_KEY`, `PRODUCTION_SSH_KNOWN_HOSTS`.
+- Workflow permission tests фиксируют отсутствие repository secrets в CI, ограничение production secrets только deploy job и полный gate chain; CI workflow включает `merge_group: checks_requested`.
+- Эти проверки не подтверждают фактические GitHub repository/environment settings. Rulesets API не показывает активных rulesets; branch protection чтение остаётся недоступным (403); Environment и legacy tag protection через эту интеграцию не читаются. Это **не подтверждение отсутствия защиты**, а неподтверждённое состояние.
+
+### Внешние условия для закрытия плана
+
+1. Владелец репозитория подтверждает защиту всех фактически используемых release tag patterns: разрешено доверенное первичное создание, но запрещены изменение и удаление созданных release tags.
+2. Владелец подтверждает Environment `production`: независимые required reviewers, self-review запрещён, deployment refs ограничены ожидаемыми release refs; все четыре SSH secrets настроены в этом Environment.
+3. Live async landing / Merge Queue acceptance проводится только в writable organization-owned disposable repository с required checks и merge-commit strategy. Проверить pending/enqueued, истечение UUID при живой queue entry, удаление из очереди/terminal failure, прямое и queued merge, closed-unmerged PR, PR/head/base drift и failed post-merge check.
+4. Для Release PR merge queue использует метод `merge`, иначе ReleasePrepare commit не останется ancestor и release manifest gate должен завершиться отказом.
+5. Зафиксировать ссылки/скриншоты подтверждённых settings и тестовых workflow runs. До этого production tag/deployment не создавать.
+
+**Состояние на checkpoint:** S0–S6 и in-scope mainline follow-ups #247/#248 влиты; точные PR CI прогоны зелёные. Внешние production safeguards и live Merge Queue не проверены и остаются блокерами первого production publish. Production tag/deployment не выполнялись. SaaS Control Plane и billing остаются вне scope.
