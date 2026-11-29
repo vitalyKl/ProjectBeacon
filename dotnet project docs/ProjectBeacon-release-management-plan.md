@@ -1841,7 +1841,7 @@ PR #230 не сливать до выполнения внешних acceptance 
 - Включение Immutable Releases не делает существующие Releases неизменяемыми задним числом; оно применяется к новым релизам после включения. Старые Releases останутся mutable.
 - Поэтому включение настройки не заменяет проверку старых release assets и не должно трактоваться как ретроактивная защита существующих версий.
 
-### Новая реализация в feat/immutable-release-publication-guard
+### Новая реализация в feat/immutable-release-publication-safety
 
 - ReleasePublishExecutor теперь до первого возможного tag push вызывает GitHub API GET /repos/{owner}/{repo}/immutable-releases через аутентифицированный gh CLI.
 - Публикация продолжается только при валидном JSON с enabled=true. Disabled, malformed, timeout, 404/403/API access failure трактуются fail-closed; до отказа candidate tag не отправляется.
