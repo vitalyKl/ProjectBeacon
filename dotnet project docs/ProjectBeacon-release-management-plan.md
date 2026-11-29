@@ -1770,3 +1770,39 @@ PR #230 не сливать до выполнения внешних acceptance 
 - Код S0–S6, PR #247, #248 и #249 находятся в main. Ветка реализации `feat/release-management` не восстанавливается.
 
 **Текущий disposition не меняется:** кодовая и CI-часть закрыта; production safeguards и live Merge Queue остаются внешними acceptance blockers. Ни production tag, ни deploy не выполнялись.
+
+
+## Верификация доступности GitHub Merge Queue и repository safeguards — 29 ноября 2026
+
+### Фактический owner model и eligibility
+
+- GitHub repository metadata для vitalyKl/ProjectBeacon показывает: private=false, owner vitalyKl, owner.type=User, подключённый субъект имеет repository permission admin.
+- Полный поиск доступных установленной GitHub-интеграции репозиториев (100 записей на первой странице и пустая вторая страница) вернул пять репозиториев, все принадлежат личному аккаунту vitalyKl; organization-owned writable disposable repository среди доступных интеграции не найдено.
+- По текущей официальной документации GitHub Merge Queue доступна для публичных репозиториев, принадлежащих организациям, и для частных репозиториев организаций на GitHub Enterprise Cloud. Публичный репозиторий личного аккаунта под это условие не подходит: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue.
+- Следствие: live Merge Queue acceptance нельзя проводить в ProjectBeacon, и доступные подключённой интеграции репозитории не дают подходящей тестовой площадки. Требуется отдельный writable organization-owned disposable repository; для этого не нужно переносить ProjectBeacon.
+
+### Текущие GitHub protection reads
+
+- GET /repos/vitalyKl/ProjectBeacon/rulesets вернул [].
+- GET /repos/vitalyKl/ProjectBeacon/branches/main/protection вернул HTTP 403 Resource not accessible by integration.
+- Legacy tag protection endpoint не входит в разрешённый read-набор подключённой интеграции; Environment settings/endpoints также недоступны.
+- [] из Rulesets означает только отсутствие видимых через этот endpoint repository rulesets; это не доказывает отсутствие legacy или иных эффективных controls. Ответ 403 для branch protection — ограничение доступа, не отрицательный результат проверки.
+- Репозиторий публичный. По документации GitHub Rulesets доступны в публичных репозиториях на GitHub Free, а repository admin может создавать/edit/delete tag rulesets в Settings → Rulesets: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository.
+- Текущая подключённая GitHub-интеграция предоставляет только чтение для этих endpoints; write action для создания ruleset или изменения Environment protection не обнаружен. Применение правил остаётся owner/admin действием через GitHub Settings.
+
+### Важная деталь проектирования tag protection
+
+- Правила tag ruleset независимы от release manifest gate: manifest parser валидирует tag/version/Candidate identity при запуске release workflow, но сам по себе не запрещает последующее перемещение или удаление уже созданного Git tag.
+- GitHub ruleset имеет отдельные правила Restrict creations, Restrict updates и Restrict deletions. Bypass задаётся для ruleset целиком, не для отдельного правила; поэтому нельзя без проверки добавлять publisher в bypass одного общего ruleset со всеми тремя ограничениями — это могло бы дать ему обход и update/delete restrictions.
+- Перед включением Active необходимо проверить конфигурацию на disposable tag pattern. Цель: доверенный initial publisher может создать новый release tag; после создания никакой обычный publisher/actor не может переместить или удалить этот tag. Проверить отдельно admin/maintain publisher token, retry после уже созданного тега и delete attempt. Зафиксировать Rule Insights/API response. Не включать в production без подтверждённого поведения bypass на создании отдельно от защиты updates/deletions.
+- В текущем проекте tag pattern задаётся project Version Policy и может быть настраиваемым. Не предполагать, что все проекты используют только v*; owner должен определить объединение реальных допустимых patterns для deployment.
+
+### Что нужно для фактического закрытия внешних gates
+
+1. Owner/admin проверяет в GitHub UI все эффективные protections для main, включая classic branch protection и organization-level controls, если применимо; затем фиксирует effective required checks, review/conversation requirements и bypass policy.
+2. Owner/admin создаёт и проверяет tag protection для всех реально используемых patterns. Первичное создание release tags тестируется отдельно от запрета updates/deletions.
+3. Owner/admin открывает Settings → Environments → production, подтверждает required reviewer, Prevent self-review, allowed deployment branches/tags и все 4 PRODUCTION_SSH_* secrets; сохранить evidence. Документация: https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments.
+4. Предоставить/подключить writable public organization-owned disposable repository с Merge Queue required checks; проверить merge method merge, pending/enqueued/UUID expiry/queue removal/direct and queued merge/head drift/closed PR/post-merge failure. CI уже включает merge_group: checks_requested, но этого недостаточно без live run.
+5. Не запускать production publish для проверки этих настроек.
+
+**Disposition на 29.11.2026:** Merge Queue blocker объяснён ограничением owner type User, а не отсутствием merge_group в CI. Rulesets и Environment protections всё ещё не подтверждены. Production tags/deployment не создавались.
