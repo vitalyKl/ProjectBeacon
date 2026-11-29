@@ -1831,3 +1831,38 @@ PR #230 не сливать до выполнения внешних acceptance 
 - Это не исправляется одним YAML ключом environment: production. Защита и scope secrets — настройки GitHub repository owner/admin.
 - Текущий workflow проверяет непустые SSH values, но не способен определить, откуда GitHub разрешил их (Environment/repository/organization). До подтверждения owner settings публикация остаётся заблокированной.
 - Официальные источники: GitHub Docs "Managing environments for deployment" (auto-create/no protection) и "Secrets reference" (scope precedence): https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments и https://docs.github.com/en/actions/reference/security/secrets.
+
+
+## GitHub Immutable Releases как обязательный pre-publication gate — 29 ноября 2026
+
+### Текущее состояние релизов
+
+- GitHub REST API для существующих Releases возвращает поле immutable. Проверка доступных релизов ProjectBeacon показала, что все просмотренные ранее опубликованные Releases (последний видимый — v0.7.5.9) имеют immutable=false.
+- Включение Immutable Releases не делает существующие Releases неизменяемыми задним числом; оно применяется к новым релизам после включения. Старые Releases останутся mutable.
+- Поэтому включение настройки не заменяет проверку старых release assets и не должно трактоваться как ретроактивная защита существующих версий.
+
+### Новая реализация в feat/immutable-release-publication-guard
+
+- ReleasePublishExecutor теперь до первого возможного tag push вызывает GitHub API GET /repos/{owner}/{repo}/immutable-releases через аутентифицированный gh CLI.
+- Публикация продолжается только при валидном JSON с enabled=true. Disabled, malformed, timeout, 404/403/API access failure трактуются fail-closed; до отказа candidate tag не отправляется.
+- Этому API требуется repository Administration: read permission. 404 используется GitHub и для disabled setting; при включённой настройке токен должен иметь нужный read permission.
+- Добавлен unit coverage для enabled/disabled, malformed response, недостатка прав и timeout.
+
+### Безопасная публикация Release assets
+
+- Release workflow создаёт явный draft, загружает assets до публикации и проверяет точный inventory: 5 platform archives + SHA256SUMS.txt.
+- Сверяются размеры и серверно-вычисленные SHA-256 digest из GitHub Release API, а не только локальный checksum-файл.
+- Только после совпадения полного asset inventory workflow переводит draft в published и повторно требует immutable=true, draft=false, точное имя tag и совпадение digest. При неуспехе Deploy job не запускается.
+- Retry существующего опубликованного immutable Release разрешён только при полном совпадении asset inventory/digest; никакие assets не изменяются.
+- Retry draft Release допускает upload с clobber только пока API подтверждает draft=true и immutable!=true; затем весь набор заново сверяется до публикации.
+- Существующий published mutable Release или mismatch immutable assets приводит к fail-closed. Нельзя исправлять его повторным overwrite; нужен новый release version или отдельное ручное решение после анализа.
+
+### Граница этой защиты
+
+- GitHub Immutable Releases блокирует перемещение/удаление связанного тега и изменения assets после публикации Release.
+- Между push annotated tag и публикацией GitHub Release остаётся короткий промежуток. Поэтому immutable Releases — обязательная дополнительная защита, но не замена tag ruleset, запрещающему update/delete и защищающему сам tag сразу после создания.
+- Ruleset bypass должен быть проверен отдельно: bypass ruleset целиком может обходить все его ограничения; не выдавать publisher широкую возможность обходить update/delete restrictions ради initial creation.
+- GitHub настройку Immutable Releases требуется включить заранее в Settings → Releases (либо через REST PUT /repos/{owner}/{repo}/immutable-releases с Administration: write). Подключённая интеграция не предоставляет write permission для этого endpoint; настройка не изменялась автоматически.
+- Официальная документация: GET/PUT immutable-releases API https://docs.github.com/en/rest/repos/repos?apiVersion=2022-11-28 и CLI draft/publish sequence https://cli.github.com/manual/gh_release_create.
+
+**Acceptance status:** кодовая проверка добавлена в отдельной feature branch; owner обязан включить Immutable Releases и обеспечить gh Administration: read до любого production tag. До успешного CI/merge этой ветки, подтверждения setting, tag ruleset и production Environment production publish остаётся заблокированным.
