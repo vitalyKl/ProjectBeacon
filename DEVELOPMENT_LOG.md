@@ -3347,3 +3347,35 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - External publication safeguards and live Merge Queue acceptance: **not verified / still blocking**.
 - First production tag/deployment: **not performed**.
 - SaaS Control Plane and billing: explicitly out of scope.
+
+
+## 2026-11-29 — Require GitHub Immutable Releases before publication
+
+### Finding
+
+- The GitHub REST Releases collection currently reports immutable=false for every inspected existing ProjectBeacon release, including the latest visible tag v0.7.5.9.
+- GitHub Immutable Releases protect a published release's tag and assets only after that release is published. Enabling the feature does not retroactively convert existing Releases.
+- The release publisher previously checked workflow observability and Candidate identity before pushing the tag, but did not check whether the repository's Immutable Releases setting was enabled.
+- The release workflow uploaded client assets using --clobber when a release already existed. That behavior is incompatible with a published immutable release and could overwrite mutable historical releases on retry.
+
+### Implementation in feat/immutable-release-publication-guard
+
+- ReleasePublishExecutor now calls GET /repos/{owner}/{repo}/immutable-releases through the authenticated workstation gh CLI before candidate tag push.
+- The preflight proceeds only when the response is a valid object with enabled=true. Disabled, malformed, timed-out, inaccessible or insufficiently authorized API responses fail closed before any tag push. The gh identity needs repository Administration: read permission.
+- Added tests for enabled, disabled, malformed JSON, API denial and timeout.
+- The release workflow now creates an explicit draft, uploads the six expected client assets while the release is still a draft, and verifies exact names, byte sizes and GitHub-computed SHA-256 digests before publishing.
+- After publication the workflow requires immutable=true, draft=false, exact tag identity and the same exact asset inventory before the Deploy job may continue.
+- Retry of an existing immutable release is read-only and succeeds only when the full asset set/digests match. A draft can be resumed with draft-only asset replacement and is revalidated before publish. An existing published mutable release or any immutable asset mismatch fails closed; the workflow never overwrites a published release.
+- The release workflow regression script asserts the draft/publish sequence, digest verification, immutable postcondition and absence of an overwrite path for published assets.
+
+### External prerequisites and disposition
+
+- Repository owner/admin must enable Immutable Releases in repository Settings → Releases before any managed release tag. The connected integration does not expose the Administration: write operation, so the setting was not changed automatically.
+- The workstation publisher must use a gh identity with repository Administration: read so it can confirm the setting before tag push.
+- Immutable Releases do not remove the pre-publication tag race window; tag update/delete restrictions through a correctly scoped tag ruleset remain required. Ruleset bypass semantics must be checked so publisher bypass for initial tag creation does not also bypass update/delete protections.
+- Environment production creation/protection, Environment-only SSH secret scope and live organization-owned Merge Queue acceptance remain outstanding external blockers.
+- No production tag or deployment was created. SaaS Control Plane and billing remain out of scope.
+
+### Validation
+
+- Source and tests are committed in this branch. Exact-head Linux/PostgreSQL, Windows and macOS CI is required on the resulting PR before merge; no green result is claimed yet.
