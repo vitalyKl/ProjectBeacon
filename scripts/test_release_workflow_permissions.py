@@ -122,6 +122,18 @@ class ReleaseWorkflowPermissionTests(unittest.TestCase):
             r"\$\{\{\s*secrets\.",
         )
 
+    def test_release_assets_are_verified_and_immutable_retries_never_clobber(self) -> None:
+        client = _mapping_block(self.release_lines, "client", 2)
+        self.assertIsNotNone(client)
+        client_text = "\n".join(client or [])
+        self.assertIn("gh release create", client_text)
+        self.assertIn("--verify-tag", client_text)
+        self.assertIn(".immutable == true", client_text)
+        self.assertIn("digest", client_text)
+        self.assertIn("sha256sum", client_text)
+        self.assertIn("no mutation performed", client_text)
+        self.assertNotIn("--clobber", client_text)
+
     def test_production_ssh_secrets_are_scoped_to_the_reviewable_deploy_job(self) -> None:
         jobs = ("tests", "client", "image", "scan", "deploy")
         deploy = _mapping_block(self.release_lines, "deploy", 2)
