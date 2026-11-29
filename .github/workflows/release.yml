@@ -200,12 +200,69 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME" \
-              release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt
+
+          tag_encoded="$(jq -rn --arg tag "$GITHUB_REF_NAME" '$tag | @uri')"
+          release_api="repos/${GITHUB_REPOSITORY}/releases/tags/${tag_encoded}"
+
+          # Build the exact expected asset inventory from the files produced above.
+          # GitHub's release API exposes a server-computed SHA-256 digest for each asset.
+          expected_assets="$(
+            for file in release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt; do
+              [[ -f "$file" ]] || {
+                echo "::error::Expected release asset is missing: $file"
+                exit 1
+              }
+              name="$(basename "$file")"
+              size="$(wc -c < "$file" | tr -d '[:space:]')"
+              digest="$(sha256sum "$file" | awk '{print $1}')"
+              jq -cnS --arg name "$name" --arg size "$size" --arg digest "$digest" \
+                '{name:$name,size:($size|tonumber),digest:("sha256:"+$digest)}'
+            done | jq -scS 'sort_by(.name)'
+          )"
+
+          verify_release_assets() {
+            local release_json="$1"
+            local actual_assets
+            actual_assets="$(jq -cS '[.assets[] | {name,size,digest}] | sort_by(.name)' <<< "$release_json")"
+            if [[ "$actual_assets" != "$expected_assets" ]]; then
+              echo "::error::The GitHub Release asset inventory or server-computed digest differs from this build."
+              echo "::error::Immutable release assets are never replaced; publish a new version after investigating the mismatch."
+              echo "Expected asset inventory: $expected_assets"
+              echo "Actual asset inventory:   $actual_assets"
+              return 1
+            fi
+          }
+
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # An existing immutable release is an idempotent retry only when every
+            # expected asset is already present with the exact server-computed digest.
+            release_json="$(gh api "$release_api")"
+            if ! jq -e --arg tag "$GITHUB_REF_NAME" \
+              '.immutable == true and .draft == false and .tag_name == $tag' \
+              <<< "$release_json" >/dev/null; then
+              echo "::error::An existing Release for this tag is not immutable and published. Refusing to modify it."
+              exit 1
+            fi
+            verify_release_assets "$release_json"
+            echo "Existing immutable Release already contains the exact client assets; no mutation performed."
           else
-            gh release upload "$GITHUB_REF_NAME" release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt --clobber
+            # On the first attempt, publish all assets in one create operation.
+            # The next step verifies that GitHub actually enforced immutability.
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --generate-notes --title "$GITHUB_REF_NAME" \
+              release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt
+
+            release_json="$(gh api "$release_api")"
+            if ! jq -e --arg tag "$GITHUB_REF_NAME" \
+              '.immutable == true and .draft == false and .tag_name == $tag' \
+              <<< "$release_json" >/dev/null; then
+              echo "::error::GitHub did not report this published Release as immutable. Deployment is blocked."
+              exit 1
+            fi
+            verify_release_assets "$release_json"
+            echo "Published immutable Release and verified every asset digest."
           fi
+
 
   image:
     needs: tests
