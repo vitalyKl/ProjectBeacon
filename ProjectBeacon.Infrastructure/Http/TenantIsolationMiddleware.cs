@@ -150,9 +150,15 @@ public sealed class TenantIsolationMiddleware
 
         // An explicitly selected organization must belong to this caller. Organization-only
         // scope is valid, but never let a client-supplied org id broaden tenant access.
-        if (orgExplicit && !isAdmin
-            && (orgId is null || orgId == Guid.Empty || orgMembers.All(member => member.OrgId != orgId)))
-            return (Guid.Empty, Guid.Empty);
+        if (orgExplicit && !isAdmin)
+        {
+            if (orgId is null || orgId == Guid.Empty
+                || !orgMembers.Any(member => member.OrgId == orgId)
+                || (!members.Any(member => member.Project.OrgId == orgId)
+                    && !orgMembers.Any(member => member.OrgId == orgId
+                        && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))))
+                return (Guid.Empty, Guid.Empty);
+        }
 
         // A specific project was requested (route/header). Direct project members
         // and inherited organization Owner/Admin roles may enter its tenant scope;
