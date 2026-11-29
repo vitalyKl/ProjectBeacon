@@ -1916,3 +1916,29 @@ PR #230 не сливать до выполнения внешних acceptance 
 - Валидатор допускает пользовательский `tagPattern` с ровно одним `{version}` и безопасным git-ref output. Поэтому нельзя автоматически считать `v*` исчерпывающим pattern для действующей базы или всех проектов.
 - До настройки rulesets owner обязан прочитать актуальный persisted Version Policy конкретного publishing project и сверить tag patterns с уже существующими release tags. Для baseline можно проверять `v*`, для любого override требуется отдельный совместимый target pattern; не использовать общий wildcard на все refs без анализа конфликтов с другими тегами.
 - Проверка исходного кода подтверждает default; она не заменяет чтение текущей persisted project policy.
+
+
+## PR #252 merged; release-workflow shell guard underway — 29 ноября 2026
+
+### PR #252 — journal checkpoint
+
+- PR #252 (Record immutable release guard merge and CI result) merged into main on 2026-11-29. Merge commit: d74d55eb823970d85b5f29b61d06a5ddcddb21ee.
+- Exact-head CI #46241432803 completed success on Linux/PostgreSQL, Windows and macOS.
+- Root DEVELOPMENT_LOG.md now records the PR #251 merge, exact CI run, and the remaining owner-only release gates.
+- This supersedes older statements in this plan or earlier PR descriptions that the root post-merge journal checkpoint was still waiting for CI/merge.
+
+### PR #253 — automatic shell syntax and publication-order checks
+
+- PR #253 (Validate release publication Bash syntax and guard order) adds extraction of the real Publish client archives to GitHub Release Bash script from release.yml and runs bash -n against that exact text.
+- The regression test also asserts the required order: initial draft state check → asset upload → draft recheck → digest verification → publish → immutable postcondition.
+- An initial exact-head CI #46241760459 passed on Linux/PostgreSQL, Windows and macOS.
+- After PR #252 merged, the PR branch was updated with a merge commit whose first parent is the new main (d74d55eb823970d85b5f29b61d06a5ddcddb21ee); comparing the current branch to that main shows only scripts/test_release_workflow_permissions.py changed.
+- Current PR head: 105ee2b786dda956aff1ac622e265fc76a61033d. A fresh exact-head cross-platform CI #46249272249 was triggered via ready_for_review because ci.yml intentionally does not trigger on synchronize. This run must complete green before PR #253 is merged.
+
+### Current overall disposition (supersedes earlier acceptance status)
+
+- Immutable Release preflight and safe draft/publish asset lifecycle are already merged in main by PR #251; exact CI #46239031824 passed all three platforms.
+- Root merge journal is already merged by PR #252; exact CI #46241432803 passed all three platforms.
+- Release-specific Bash syntax/order guard is proposed in PR #253; fresh exact-head CI is pending.
+- The repository owner still must enable Immutable Releases and provide Administration: read to workstation gh; configure and live-test the two independent tag rulesets; create and protect Environment production and scope the four SSH secrets exclusively to that Environment; provide a writable organization-owned disposable repo for Merge Queue acceptance.
+- No production release tag or deployment has been created. SaaS Control Plane and billing work remain separate and untouched.
