@@ -1806,3 +1806,28 @@ PR #230 не сливать до выполнения внешних acceptance 
 5. Не запускать production publish для проверки этих настроек.
 
 **Disposition на 29.11.2026:** Merge Queue blocker объяснён ограничением owner type User, а не отсутствием merge_group в CI. Rulesets и Environment protections всё ещё не подтверждены. Production tags/deployment не создавались.
+
+
+## Дополнительный security finding: Environment auto-create и secret fallback — 29 ноября 2026
+
+### Finding
+
+- Официальная GitHub документация подтверждает: если workflow ссылается на Environment, которого ещё нет, GitHub создаёт Environment автоматически. Такое автоматически созданное Environment (кроме специальных случаев implicit page builds) не имеет protection rules и secrets по умолчанию.
+- GitHub Actions secret precedence: если secret с одинаковым именем есть на нескольких уровнях, выигрывает самый нижний scope: Environment > repository > organization. Поэтому, если Environment отсутствует или в нём нет одноимённого секрета, workflow может получить repository/organization secret с тем же именем.
+- В текущем release.yml deploy job ссылается на Environment production и проверяет только, что четыре PRODUCTION_SSH_* значения не пустые. Source test подтверждает только расположение ссылок внутри deploy job; он не доказывает, что значения созданы именно в Environment scope и что protection rules существуют.
+- Environment REST endpoint не входит в разрешённый read-набор текущей подключённой GitHub-интеграции; прямой fetch environments endpoint был отклонён allowlist. Фактическое состояние production Environment и scopes секретов остаётся неподтверждённым.
+
+### Required owner action before any release tag
+
+1. Заранее вручную создать Environment production через Settings → Environments; не полагаться на auto-create из tag workflow.
+2. Установить required reviewer с отдельной учётной записью/командой, включить Prevent self-review, запретить bypass protection rules administrators, если доступна такая настройка, и ограничить deployment branches/tags только фактически допустимыми release refs.
+3. Создать все четыре секрета только на уровне Environment production: PRODUCTION_SSH_HOST, PRODUCTION_SSH_USER, PRODUCTION_SSH_PRIVATE_KEY, PRODUCTION_SSH_KNOWN_HOSTS.
+4. Удалить одноимённые секреты repository и organization scope, доступные этому репозиторию. Иначе секреты более низкого уровня способны заполнить пустые/missing Environment values и обойти задуманную предпосылку "Environment-only secrets".
+5. Зафиксировать экран Environment protection и список имён secrets без значений; ни в журнал, ни в issue/PR не копировать значения секретов.
+6. Первый тест deployment job выполнять только после проверки Environment settings и secret scopes. До этого tag push не использовать как способ проверки Environment.
+
+### Disposition
+
+- Это не исправляется одним YAML ключом environment: production. Защита и scope secrets — настройки GitHub repository owner/admin.
+- Текущий workflow проверяет непустые SSH values, но не способен определить, откуда GitHub разрешил их (Environment/repository/organization). До подтверждения owner settings публикация остаётся заблокированной.
+- Официальные источники: GitHub Docs "Managing environments for deployment" (auto-create/no protection) и "Secrets reference" (scope precedence): https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments и https://docs.github.com/en/actions/reference/security/secrets.
