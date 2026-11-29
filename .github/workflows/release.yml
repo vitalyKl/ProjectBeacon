@@ -249,8 +249,7 @@ jobs:
           else
             # Explicitly create a draft so all assets can be verified before publication.
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME" \
-              release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt
+              --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
             release_json="$(gh api "$release_api")"
             if ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
               echo "::error::GitHub did not create an unpublished draft Release. Refusing further publication."
