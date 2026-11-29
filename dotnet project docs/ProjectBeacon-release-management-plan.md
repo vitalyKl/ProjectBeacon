@@ -1908,3 +1908,11 @@ PR #230 не сливать до выполнения внешних acceptance 
 4. Provide a writable public organization-owned disposable repo for live async landing / Merge Queue acceptance. ProjectBeacon is public but owned by a personal User account, so it is not eligible for public-repository Merge Queue.
 
 **Current disposition:** Immutable Release preflight and asset lifecycle guard are merged and exact-head CI green. Owner settings (Immutable Releases, tag rulesets, production Environment/secrets) and live Merge Queue acceptance remain unverified. No production tag/deployment has been created.
+
+
+### Конкретизация tag pattern для ProjectBeacon — 29 ноября 2026
+
+- Source default в `ProjectVersionPolicyDefaults.Json` — `tagPattern: "v{version}"`; базовый ожидаемый target pattern для новой/не переопределённой политики — `v*`.
+- Валидатор допускает пользовательский `tagPattern` с ровно одним `{version}` и безопасным git-ref output. Поэтому нельзя автоматически считать `v*` исчерпывающим pattern для действующей базы или всех проектов.
+- До настройки rulesets owner обязан прочитать актуальный persisted Version Policy конкретного publishing project и сверить tag patterns с уже существующими release tags. Для baseline можно проверять `v*`, для любого override требуется отдельный совместимый target pattern; не использовать общий wildcard на все refs без анализа конфликтов с другими тегами.
+- Проверка исходного кода подтверждает default; она не заменяет чтение текущей persisted project policy.
