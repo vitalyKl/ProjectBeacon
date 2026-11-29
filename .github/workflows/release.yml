@@ -205,7 +205,6 @@ jobs:
           release_api="repos/${GITHUB_REPOSITORY}/releases/tags/${tag_encoded}"
 
           # Build the exact expected asset inventory from the files produced above.
-          # GitHub's release API exposes a server-computed SHA-256 digest for each asset.
           expected_assets="$(
             for file in release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt; do
               [[ -f "$file" ]] || {
@@ -234,34 +233,53 @@ jobs:
           }
 
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            # An existing immutable release is an idempotent retry only when every
-            # expected asset is already present with the exact server-computed digest.
             release_json="$(gh api "$release_api")"
-            if ! jq -e --arg tag "$GITHUB_REF_NAME" \
-              '.immutable == true and .draft == false and .tag_name == $tag' \
-              <<< "$release_json" >/dev/null; then
-              echo "::error::An existing Release for this tag is not immutable and published. Refusing to modify it."
+            if jq -e '.immutable == true and .draft == false' <<< "$release_json" >/dev/null; then
+              # A published immutable release is an idempotent retry only when every
+              # asset is already present with the exact server-computed digest.
+              verify_release_assets "$release_json"
+              echo "Existing immutable Release already contains the exact client assets; no mutation performed."
+              exit 0
+            fi
+            if ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
+              echo "::error::An existing published/mutable Release cannot be safely resumed. Refusing to modify it."
               exit 1
             fi
-            verify_release_assets "$release_json"
-            echo "Existing immutable Release already contains the exact client assets; no mutation performed."
+            echo "Resuming an unpublished draft Release; only draft assets may be replaced."
           else
-            # On the first attempt, publish all assets in one create operation.
-            # The next step verifies that GitHub actually enforced immutability.
+            # Explicitly create a draft so all assets can be verified before publication.
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --generate-notes --title "$GITHUB_REF_NAME" \
+              --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME" \
               release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt
-
             release_json="$(gh api "$release_api")"
-            if ! jq -e --arg tag "$GITHUB_REF_NAME" \
-              '.immutable == true and .draft == false and .tag_name == $tag' \
-              <<< "$release_json" >/dev/null; then
-              echo "::error::GitHub did not report this published Release as immutable. Deployment is blocked."
+            if ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
+              echo "::error::GitHub did not create an unpublished draft Release. Refusing further publication."
               exit 1
             fi
-            verify_release_assets "$release_json"
-            echo "Published immutable Release and verified every asset digest."
           fi
+
+          # Resume only while GitHub confirms the Release is still an unpublished draft.
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt --clobber
+          release_json="$(gh api "$release_api")"
+          if ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
+            echo "::error::The Release stopped being a draft before asset verification. Refusing to publish."
+            exit 1
+          fi
+          verify_release_assets "$release_json"
+
+          # Publishing is the immutability boundary. Fail the deployment unless GitHub
+          # reports the final published Release as immutable and all digests still match.
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+          release_json="$(gh api "$release_api")"
+          if ! jq -e --arg tag "$GITHUB_REF_NAME" \
+            '.immutable == true and .draft == false and .tag_name == $tag' \
+            <<< "$release_json" >/dev/null; then
+            echo "::error::GitHub did not report this published Release as immutable. Deployment is blocked."
+            exit 1
+          fi
+          verify_release_assets "$release_json"
+          echo "Published immutable Release and verified every asset digest."
 
 
   image:
