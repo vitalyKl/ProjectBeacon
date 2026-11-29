@@ -1963,3 +1963,17 @@ PR #230 не сливать до выполнения внешних acceptance 
 - Environment `production` must be created/protected in advance; required reviewer, Prevent self-review, allowed refs, Environment-only SSH secrets and absence of duplicate repository/organization secrets must be verified.
 - A writable public organization-owned disposable repository is still needed for live async landing / Merge Queue acceptance.
 - No production tag or deployment has been created. SaaS Control Plane and billing remain out of scope and untouched.
+
+## PR #254 merged — root development journal checkpoint — 29 November 2026
+
+- PR #254 (**Record release publication guard merge in development journal**) merged into `main` on 2026-11-29 at 14:06:12 UTC.
+- Merge commit: `dc09dac95087f1bf45157af73ef77a87cf48f56b`; exact PR head: `18e1aa27080079c07fc79584627e0bfa6db626ed`.
+- Exact-head CI run [#46250949737](https://github.com/vitalyKl/ProjectBeacon/actions/runs/46250949737) passed on Linux/PostgreSQL, Windows and macOS. All seven test modules, model checks, release permission/shell guards, TRX validation and formatting passed.
+- The PR changed only the root `DEVELOPMENT_LOG.md`, adding the PR #253 merge record and retaining the owner-only external publication prerequisites.
+- Post-merge verification: PR #254 is merged and `main` resolves exactly to `dc09dac95087f1bf45157af73ef77a87cf48f56b` (0 ahead / 0 behind).
+- The separate implementation checkpoint for release publication shell syntax/order is now complete in main and journaled in both the root development log and this plan branch.
+
+### Remaining disposition
+- No other open non-SaaS PR remains in ProjectBeacon at this checkpoint. The only open PR is #97 (SaaS Control Plane), explicitly outside this release-management task.
+- Owner-only publication gates remain outstanding: enable Immutable Releases; configure/test tag creation and update/deletion rulesets; create/protect Environment `production` and verify secret scope; provide a suitable organization-owned disposable repository for live Merge Queue acceptance.
+- No production tag/deployment has been created. This documentation merge does not waive those prerequisites.
