@@ -3347,3 +3347,14 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - External publication safeguards and live Merge Queue acceptance: **not verified / still blocking**.
 - First production tag/deployment: **not performed**.
 - SaaS Control Plane and billing: explicitly out of scope.
+
+
+## 2026-11-29 — PR #249 merged; post-merge documentation checkpoint
+
+- Documentation PR #249, **Record Release Management post-merge acceptance checkpoint**, merged on 2026-11-29 at 07:26:39 UTC.
+- Merge commit: `3080f9868304b184dff8bf96d4a3b4cf4e551cf2`; implementation/documentation head: `09458b036509bdd3ff489a95c71877e9f5012efd`.
+- Exact-head CI run [#46167068532](https://github.com/vitalyKl/ProjectBeacon/actions/runs/46167068532) completed successfully: Linux/PostgreSQL, Windows and macOS jobs all passed.
+- Compared against `main` after merge: merge commit `3080f9868304b184dff8bf96d4a3b4cf4e551cf2` is the exact current main head (0 ahead / 0 behind).
+- The plan branch `docs/release-management-plan` separately records the same post-merge #247/#248 status, current repository-side release gate structure, and outstanding owner-only acceptance actions.
+- No application code, SaaS Control Plane, billing configuration, production tag or deployment was changed/performed by #249.
+- External blockers remain unchanged: owner/admin verification of release-tag protection and Environment `production` rules/secrets, plus live async-landing/Merge Queue acceptance in a writable organization-owned disposable repository. Do not attempt a production publish before evidence for these checks is recorded.
