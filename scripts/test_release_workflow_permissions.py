@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+import subprocess
 from pathlib import Path
 
 
@@ -31,6 +32,37 @@ def _mapping_block(lines: list[str], header: str, indent: int) -> list[str] | No
         if line.rstrip() == expected:
             return _block_after(lines, index, indent)
     return None
+
+
+def _release_step_script(lines: list[str], step_name: str) -> str:
+    """Extract a literal Bash run: | block from a named release workflow step."""
+    marker = f"      - name: {step_name}"
+    starts = [index for index, line in enumerate(lines) if line.rstrip() == marker]
+    if len(starts) != 1:
+        raise AssertionError(f"Expected exactly one release workflow step named {step_name!r}")
+
+    start = starts[0]
+    end = next(
+        (
+            index for index in range(start + 1, len(lines))
+            if lines[index].startswith("      - name:")
+        ),
+        len(lines),
+    )
+    block = lines[start:end]
+    run_headers = [index for index, line in enumerate(block) if line.rstrip() == "        run: |"]
+    if len(run_headers) != 1:
+        raise AssertionError(f"Expected exactly one literal run block in {step_name!r}")
+
+    script_lines: list[str] = []
+    for line in block[run_headers[0] + 1:]:
+        if line.strip() and _indent(line) < 10:
+            break
+        script_lines.append(line[10:] if line.strip() else "")
+    script = "\n".join(script_lines).rstrip() + "\n"
+    if not script.strip():
+        raise AssertionError(f"Bash run block for {step_name!r} is empty")
+    return script
 
 
 def _permissions(block: list[str] | None, header_indent: int) -> dict[str, str] | None:
@@ -121,6 +153,38 @@ class ReleaseWorkflowPermissionTests(unittest.TestCase):
             "\n".join(self.ci_lines),
             r"\$\{\{\s*secrets\.",
         )
+
+    def test_release_publication_bash_has_valid_syntax_and_guard_order(self) -> None:
+        script = _release_step_script(
+            self.release_lines,
+            "Publish client archives to GitHub Release",
+        )
+        checked = subprocess.run(
+            ["bash", "-n"],
+            input=script,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(0, checked.returncode, checked.stderr)
+
+        first_draft_guard = script.index("if ! jq -e '.draft == true and .immutable != true'")
+        upload = script.index("gh release upload")
+        second_draft_guard = script.index(
+            "if ! jq -e '.draft == true and .immutable != true'",
+            first_draft_guard + 1,
+        )
+        verify_before_publish = script.index("verify_release_assets", upload)
+        publish = script.index("gh release edit")
+        immutable_after_publish = script.index(
+            ".immutable == true and .draft == false",
+            publish,
+        )
+        self.assertLess(first_draft_guard, upload)
+        self.assertLess(upload, second_draft_guard)
+        self.assertLess(second_draft_guard, verify_before_publish)
+        self.assertLess(verify_before_publish, publish)
+        self.assertLess(publish, immutable_after_publish)
 
     def test_release_assets_are_verified_before_publish_and_only_draft_retries_can_clobber(self) -> None:
         client = _mapping_block(self.release_lines, "client", 2)
