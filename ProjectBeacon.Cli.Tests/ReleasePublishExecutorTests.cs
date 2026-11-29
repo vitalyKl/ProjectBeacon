@@ -107,6 +107,35 @@ public sealed class ReleasePublishExecutorTests
     }
 
     [Fact]
+    public void ImmutableReleasesPreflight_RequiresEnabledSettingAndAdministrationRead()
+    {
+        const string enabled = """{"enabled":true,"enforced_by_owner":false}""";
+        const string disabled = """{"enabled":false,"enforced_by_owner":false}""";
+
+        Assert.Null(ReleasePublishExecutor.ValidateImmutableReleasesPreflight(0, false, enabled, ""));
+        Assert.Contains(
+            "disabled",
+            ReleasePublishExecutor.ValidateImmutableReleasesPreflight(0, false, disabled, "") ?? "",
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "invalid",
+            ReleasePublishExecutor.ValidateImmutableReleasesPreflight(0, false, "[]", "") ?? "",
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "malformed",
+            ReleasePublishExecutor.ValidateImmutableReleasesPreflight(0, false, "{", "") ?? "",
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "Administration: read",
+            ReleasePublishExecutor.ValidateImmutableReleasesPreflight(1, false, "", "HTTP 403") ?? "",
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "timed out",
+            ReleasePublishExecutor.ValidateImmutableReleasesPreflight(0, true, "", "") ?? "",
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void WorkflowPreflight_RequiresActiveReleaseWorkflowAndActionsReadBeforeTagPush()
     {
         const string activeReleaseWorkflow =
