@@ -1866,3 +1866,19 @@ PR #230 не сливать до выполнения внешних acceptance 
 - Официальная документация: GET/PUT immutable-releases API https://docs.github.com/en/rest/repos/repos?apiVersion=2022-11-28 и CLI draft/publish sequence https://cli.github.com/manual/gh_release_create.
 
 **Acceptance status:** кодовая проверка добавлена в отдельной feature branch; owner обязан включить Immutable Releases и обеспечить gh Administration: read до любого production tag. До успешного CI/merge этой ветки, подтверждения setting, tag ruleset и production Environment production publish остаётся заблокированным.
+
+
+## Рекомендуемая конфигурация tag rulesets без обхода update/delete — 29 ноября 2026
+
+Предыдущая запись правильно запрещает выдавать publisher bypass в одном ruleset, который одновременно ограничивает creation, updates и deletions. Дополнительно зафиксирована более точная конфигурация, позволяющая доверенное первичное создание при неизменяемости уже созданного тега:
+
+1. **Ruleset A — release tag creation.** Target — полный набор реальных release tag patterns для проекта. Включить только Restrict creations. Bypass list — только утверждённые repository admins и/или конкретный trusted GitHub App/publisher. Не включать в этот ruleset Restrict updates или Restrict deletions.
+2. **Ruleset B — release tag immutability.** Target — тот же набор release tag patterns. Включить Restrict updates и Restrict deletions. Bypass list оставить пустым. Не добавлять сюда администраторов, publisher App или write/maintain roles.
+3. Обе rulesets должны иметь Active enforcement и пересекающиеся target patterns. GitHub агрегирует правила из нескольких rulesets, применимых к одному tag, и обеспечивает все применимые ограничения. Bypass относится к соответствующему ruleset; bypass в Ruleset A не должен отключать отдельный Ruleset B.
+4. Проверить эту модель на временном tag pattern: тот же publisher identity должен иметь возможность создать новый тестовый tag, затем попытки update и delete должны быть отклонены. Повторить проверку с админской учётной записью, если она включена в bypass Ruleset A. Сверить Ruleset IDs, enforcement и Rule Insights.
+
+Так publisher может создать новый immutable release tag, но не может переместить или удалить уже созданный тег. GitHub Immutable Releases дополнительно удерживает опубликованный tag и assets после публикации Release; tag ruleset закрывает интервал от создания тега до публикации Release.
+
+Официальные правила: Restrict creations/updates/deletions разрешают соответствующее действие только bypass actors (https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets); несколько применимых rulesets агрегируются и все правила применяются (https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets); bypass list настраивается на уровне конкретного ruleset (https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository).
+
+**Ограничение:** фактическую конфигурацию нужно проверить на тестовом tag pattern и в Rule Insights, прежде чем применять к production refs. Ни один ruleset пока не создавался.
