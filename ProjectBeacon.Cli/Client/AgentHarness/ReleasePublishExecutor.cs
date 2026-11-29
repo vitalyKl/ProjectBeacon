@@ -124,7 +124,7 @@ internal static class ReleasePublishExecutor
                     + workflowAccessError + " No release tag was pushed by this command.");
 
             var immutableReleaseSetting = await AgentTaskGitOperations.RunGitHubCliAsync(
-                ghPath, repositoryRoot, ct, "api", "repos/" + origin.Repository + "/immutable-releases");
+                ghPath, repositoryRoot, ct, "api", "repos/" + origin.Repository! + "/immutable-releases");
             var immutableReleaseError = ValidateImmutableReleasesPreflight(
                 immutableReleaseSetting.ExitCode,
                 immutableReleaseSetting.TimedOut,
