@@ -3313,3 +3313,37 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Implementation PR #230 is merged; do not describe it as open or pending merge.
 - S0–S6 code is present in `main`. Do not reapply the historical feature branches over the current implementation.
 - Continue any future release-publishing work from current `main`, and do not create a production tag/deployment until the external acceptance blockers above are closed.
+
+
+## 2026-11-28 — Release Management post-merge continuation and acceptance checkpoint
+
+### Mainline follow-up after PR #230
+
+- PR #230 delivered S0–S6 and was merged as `4b78410596bc3fe93f5b150ebbf3448ae181708f`; no implementation work is to be replayed from the deleted `feat/release-management` branch.
+- Documentation correction PR #247 was merged as `399e05a5a6034a1c063235c1989dce678ae2b794`. Its exact PR head `06628a974d11d8125f1198f4a736c3765d8be0b2` passed CI run [#46138462370](https://github.com/vitalyKl/ProjectBeacon/actions/runs/46138462370).
+- Task Git blame compatibility PR #248 retained `--no-textconv` and `--no-ext-diff`, removed the ambiguous `--no-color` option, and added a regression fixture with a configured textconv driver. It was merged as `1c88d28ed78e96900bd95029e2617e0262c110d9`; exact PR head `2704b700553059c5d643c7b95e4b11e934fd0b1b` passed CI run [#46138989703](https://github.com/vitalyKl/ProjectBeacon/actions/runs/46138989703).
+- At this checkpoint, `main` resolves exactly to merge commit `1c88d28ed78e96900bd95029e2617e0262c110d9`. The branch comparison from the #248 merge commit to `main` is identical (0 ahead / 0 behind).
+- The open-PR scan found no remaining Release Management or Git-harness PR. The only open PR returned was #97 for the SaaS Control Plane; it is outside this scope and was not modified.
+- No production release tag was created and no production deployment was triggered by these merges or their CI runs.
+
+### Repository-side publication gates rechecked
+
+- `.github/workflows/release.yml` accepts tag push events, but the release-manifest test gate validates the tag against the project's configured tag pattern and the immutable Candidate/Release snapshot before publication proceeds.
+- Production deployment is isolated in the `deploy` job, which uses GitHub Environment `production` and depends on `tests`, `image`, `scan` and `client`.
+- The deploy job requires all four environment SSH secrets: `PRODUCTION_SSH_HOST`, `PRODUCTION_SSH_USER`, `PRODUCTION_SSH_PRIVATE_KEY`, and `PRODUCTION_SSH_KNOWN_HOSTS`. Workflow permission tests assert that production secrets are referenced only in the deploy job, CI has no repository-secret references, and the release gate dependency chain remains intact.
+- CI subscribes to `merge_group: checks_requested`; this is necessary for required checks on synthetic merge-queue refs. This repository-side workflow configuration does not prove that a queue is enabled or configured on a usable repository.
+- These source-level checks are not a substitute for inspecting GitHub repository settings. The connected integration still cannot verify classic tag protection, branch protection, or Environment protection rules. A missing/unconfigured Environment cannot be treated as protected merely because the workflow names it.
+
+### Remaining external acceptance — do not bypass
+
+1. Repository owner/admin verifies protection for every release tag pattern used by the ProjectBeacon version policy: trusted initial publication is allowed, but tag updates/deletions are blocked.
+2. Owner/admin verifies Environment `production`: required independent reviewer(s), self-review disabled, deployment branch/tag restrictions set to the intended release refs, and all four SSH secrets present in that Environment.
+3. A writable organization-owned disposable repository is prepared with merge queue required checks and merge-commit strategy. Run the async landing acceptance matrix there, including pending, enqueued, UUID expiry with a live queue entry, queue removal/terminal failure, direct merge, queued merge, closed-unmerged PR, PR/head/base drift and failed post-merge check. Release PR acceptance must preserve the ReleasePrepare commit as an ancestor; configure the queue merge method as `merge`.
+4. Record the settings evidence and disposable-repository run URLs before the first production publish. Do not create a production tag as a substitute for any of these checks.
+
+### Current disposition
+
+- Implementation and repository-side regression coverage: merged; the latest relevant follow-up PRs have green exact-head CI.
+- External publication safeguards and live Merge Queue acceptance: **not verified / still blocking**.
+- First production tag/deployment: **not performed**.
+- SaaS Control Plane and billing: explicitly out of scope.
