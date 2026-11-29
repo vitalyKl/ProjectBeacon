@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Authorization;
 
+using Application.Common;
 using Application.Persistence;
 using Application.Tasks;
 using Domain.Common;
