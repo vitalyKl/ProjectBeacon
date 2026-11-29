@@ -1882,3 +1882,29 @@ PR #230 не сливать до выполнения внешних acceptance 
 Официальные правила: Restrict creations/updates/deletions разрешают соответствующее действие только bypass actors (https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets); несколько применимых rulesets агрегируются и все правила применяются (https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets); bypass list настраивается на уровне конкретного ruleset (https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository).
 
 **Ограничение:** фактическую конфигурацию нужно проверить на тестовом tag pattern и в Rule Insights, прежде чем применять к production refs. Ни один ruleset пока не создавался.
+
+
+## PR #251 — Immutable Release publication guard merged — 29 ноября 2026
+
+### Merge / CI
+
+- PR #251 (**Require immutable GitHub releases before publication**) merged в main 29 ноября 2026 в 08:10:53 UTC.
+- Merge commit: `4c92db3abffe3d2487e5db2f00a1735f7607158f`; exact PR head: `4a5bab636fb3408ec18c9ef721ff03ac5617f2d3`.
+- Exact-head CI #46239031824 завершился success на Linux/PostgreSQL, Windows и macOS: build, EF model check, all seven test modules, TRX guards and formatting passed.
+- После merge main сравнивается с merge commit как identical (0 ahead / 0 behind).
+
+### Enforced publication behavior now in main
+
+- Before any Candidate tag push, workstation checks GET /repos/{owner}/{repo}/immutable-releases. Only enabled=true permits continuing; disabled/404, insufficient permission, malformed, timeout or unknown state fail closed before tag push. gh credential needs Administration: read.
+- Release workflow creates a draft and verifies complete expected asset inventory (five platform archives + SHA256SUMS), sizes and GitHub server-computed SHA-256 digests before publishing.
+- Published release must report immutable=true, draft=false, exact tag identity and matching asset digests before Deploy may proceed.
+- Published immutable release retries are read-only and accepted only for an exact matching asset inventory. Only an unpublished draft can be resumed with draft-only asset replacement. Existing published mutable releases/mismatched assets fail closed; no published release is overwritten.
+
+### Required owner action remains
+
+1. Explicitly enable Immutable Releases in repository Settings → Releases. This was not enabled by the integration and is not inferred from code. The release publisher now fails closed until its authenticated gh credential can read enabled=true.
+2. Create and test the two-rule-set model on disposable tag patterns: creation-only ruleset with narrowly trusted publisher bypass, plus updates/deletions ruleset with no bypass. Confirm effective behavior using Rule Insights.
+3. Create and protect Environment production in advance; verify required reviewer, Prevent self-review, deployment refs, four SSH secrets exclusively at Environment scope, and no same-name repository/organization secret fallback.
+4. Provide a writable public organization-owned disposable repo for live async landing / Merge Queue acceptance. ProjectBeacon is public but owned by a personal User account, so it is not eligible for public-repository Merge Queue.
+
+**Current disposition:** Immutable Release preflight and asset lifecycle guard are merged and exact-head CI green. Owner settings (Immutable Releases, tag rulesets, production Environment/secrets) and live Merge Queue acceptance remain unverified. No production tag/deployment has been created.
