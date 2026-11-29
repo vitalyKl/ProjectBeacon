@@ -2,8 +2,8 @@
 """Fail-closed checks for the least-privilege GitHub Release workflow contract."""
 from __future__ import annotations
 
-import unittest
 import subprocess
+import unittest
 from pathlib import Path
 
 
