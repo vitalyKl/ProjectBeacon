@@ -3390,3 +3390,29 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 ### Validation
 
 - Source and tests are committed in this branch. Exact-head Linux/PostgreSQL, Windows and macOS CI is required on the resulting PR before merge; no green result is claimed yet.
+
+
+## 2026-11-29 — Immutable Release publication guard merged
+
+### Merge result
+
+- PR #251, **Require immutable GitHub releases before publication**, merged into main on 2026-11-29 at 08:10:53 UTC.
+- Merge commit: `4c92db3abffe3d2487e5db2f00a1735f7607158f`; exact implementation head: `4a5bab636fb3408ec18c9ef721ff03ac5617f2d3`.
+- Exact-head CI run [#46239031824](https://github.com/vitalyKl/ProjectBeacon/actions/runs/46239031824) completed success on Linux/PostgreSQL, Windows and macOS. All seven test suites, formatting and workflow/security guards passed.
+- Compared after merge, `main` resolves exactly to merge commit `4c92db3abffe3d2487e5db2f00a1735f7607158f` (0 ahead / 0 behind).
+- The earlier validation note in the PR branch saying exact-head CI was still required is superseded by this merge result.
+
+### What is now enforced
+
+- Before pushing a Candidate release tag, the workstation verifies GitHub Immutable Releases are enabled. Disabled, malformed, timed-out, inaccessible or insufficiently authorized responses fail closed before tag push. The authenticated workstation gh identity requires repository Administration: read.
+- Release workflow creates a draft, uploads expected client archives/checksum, verifies exact asset inventory, byte sizes and GitHub SHA-256 digests, then publishes the draft and requires GitHub to report immutable=true before deployment.
+- A published immutable release retry is read-only and accepted only if all asset names/sizes/digests match. Only a still-unpublished draft can be resumed with asset replacement. Existing published mutable releases and asset mismatches fail closed; published assets are never overwritten.
+- This is a repository code/CI safeguard, not confirmation that the owner setting is currently enabled.
+
+### Remaining external prerequisites
+
+- Owner/admin must explicitly enable Immutable Releases in repository Settings → Releases; the connected integration cannot perform the Administration: write operation. The workstation's gh identity must be able to read the setting before tag push.
+- Owner/admin must implement and validate separate tag rulesets: trusted publisher bypass limited to a creation-only ruleset; a second ruleset restricts updates and deletions with no bypass. Verify the effective result on a disposable tag pattern before production refs.
+- Environment production must be manually created and protected before first release; confirm required reviewers, Prevent self-review, allowed deployment refs, all four Environment-only SSH secrets, and absence of same-name repo/org secrets.
+- Live async-merge/Merge Queue acceptance remains blocked until a writable organization-owned disposable repository is available. ProjectBeacon is a public repository owned by a personal User account and is not eligible for public-repository Merge Queue.
+- No production tag or deployment was created by this PR or CI. SaaS Control Plane and billing remain out of scope.
