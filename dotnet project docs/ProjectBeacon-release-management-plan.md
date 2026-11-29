@@ -1758,3 +1758,15 @@ PR #230 не сливать до выполнения внешних acceptance 
 5. Зафиксировать ссылки/скриншоты подтверждённых settings и тестовых workflow runs. До этого production tag/deployment не создавать.
 
 **Состояние на checkpoint:** S0–S6 и in-scope mainline follow-ups #247/#248 влиты; точные PR CI прогоны зелёные. Внешние production safeguards и live Merge Queue не проверены и остаются блокерами первого production publish. Production tag/deployment не выполнялись. SaaS Control Plane и billing остаются вне scope.
+
+
+## PR #249 documentation checkpoint merged — 29 ноября 2026
+
+- PR #249 (**Record Release Management post-merge acceptance checkpoint**) merged в `main` 29 ноября 2026 в 07:26:39 UTC.
+- Merge commit: `3080f9868304b184dff8bf96d4a3b4cf4e551cf2`; head PR: `09458b036509bdd3ff489a95c71877e9f5012efd`.
+- Exact-head CI #46167068532 завершился success на Linux/PostgreSQL, Windows и macOS.
+- После merge сравнение commit #249 с `main` показало 0 ahead / 0 behind: этот merge commit был точной вершиной основной ветки.
+- Корневой `DEVELOPMENT_LOG.md` получил ту же запись о закрытии #249 отдельным follow-up commit/PR, чтобы журнал в основной ветке содержал проверяемый результат, а не только плановую запись.
+- Код S0–S6, PR #247, #248 и #249 находятся в main. Ветка реализации `feat/release-management` не восстанавливается.
+
+**Текущий disposition не меняется:** кодовая и CI-часть закрыта; production safeguards и live Merge Queue остаются внешними acceptance blockers. Ни production tag, ни deploy не выполнялись.
