@@ -1942,3 +1942,24 @@ PR #230 не сливать до выполнения внешних acceptance 
 - Release-specific Bash syntax/order guard is proposed in PR #253; fresh exact-head CI is pending.
 - The repository owner still must enable Immutable Releases and provide Administration: read to workstation gh; configure and live-test the two independent tag rulesets; create and protect Environment production and scope the four SSH secrets exclusively to that Environment; provide a writable organization-owned disposable repo for Merge Queue acceptance.
 - No production release tag or deployment has been created. SaaS Control Plane and billing work remain separate and untouched.
+
+## PR #253 merged — release publication shell syntax/order regression guard — 29 November 2026
+
+### Merge and exact-head validation
+- PR #253 (**Validate release publication Bash syntax and guard order**) merged into `main` on 2026-11-29 at 10:08:36 UTC.
+- Merge commit: `51555aaf6740c2502195173ee8385296dfc67c07`; exact PR head: `105ee2b786dda956aff1ac622e265fc76a61033d`.
+- Exact-head CI [#46249272249](https://github.com/vitalyKl/ProjectBeacon/actions/runs/46249272249) completed successfully on Linux/PostgreSQL, Windows and macOS. The full test matrix, model checks, TRX guards and formatting passed.
+- The Linux regression test now extracts the exact Bash `run: |` block from the release workflow, invokes `bash -n`, and checks the required sequence: draft precondition → upload → second draft check → server digest verification → publish → immutable/non-draft postcondition.
+- Post-merge verification confirms `main` is exactly `51555aaf6740c2502195173ee8385296dfc67c07` (merge commit parent 1 is previous main `d74d55eb823970d85b5f29b61d06a5ddcddb21ee`; parent 2 is validated PR head).
+
+### Supersedes the previous PR #253 pending note
+- The earlier section “PR #253 — automatic shell syntax and publication-order checks” described CI #46249272249 as pending. That note is historical and is superseded by this completed green result and merge.
+- PR #251 (immutable-release enforcement), PR #252 (root journal checkpoint), and PR #253 (release workflow shell syntax/order regression guard) are now merged with exact-head cross-platform CI green.
+- Current repository-side implementation and CI regression coverage for the release publication guard are complete for these slices. This does **not** close the external owner gates below.
+
+### Outstanding external prerequisites — unchanged
+- Owner/admin must enable Immutable Releases; the publisher's workstation `gh` identity must have Administration: read.
+- Owner/admin must create and live-test the two independent tag rulesets: narrowly bypassed creation-only ruleset and no-bypass update/deletion ruleset.
+- Environment `production` must be created/protected in advance; required reviewer, Prevent self-review, allowed refs, Environment-only SSH secrets and absence of duplicate repository/organization secrets must be verified.
+- A writable public organization-owned disposable repository is still needed for live async landing / Merge Queue acceptance.
+- No production tag or deployment has been created. SaaS Control Plane and billing remain out of scope and untouched.
