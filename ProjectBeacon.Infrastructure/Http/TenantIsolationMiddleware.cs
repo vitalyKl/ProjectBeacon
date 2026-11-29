@@ -4,6 +4,7 @@ using System.Security.Claims;
 using Application.Authorization;
 using Application.Persistence;
 using Domain.Entities.Projects;
+using Domain.Entities.Identity;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.AspNetCore.Http;
@@ -23,15 +24,28 @@ public sealed class TenantIsolationMiddleware
     {
         Guid? projectId;
         Guid? orgId;
+        var tenantContext = ctx.RequestServices?.GetService<ITenantContext>();
 
         using (TenantScope.EnterUnscoped())
         {
             await TenantRlsSession.ApplyAsync(db, null, null, unscoped: true);
             (projectId, orgId) = await ResolveTenantScopeAsync(ctx, db);
-        }
+            tenantContext?.Assign(projectId, orgId, unscoped: false);
 
-        ctx.RequestServices?.GetService<ITenantContext>()
-            ?.Assign(projectId, orgId, unscoped: false);
+            OrganizationLifecycleStatus? lifecycleStatus = null;
+            if (orgId is { } resolvedOrgId && resolvedOrgId != Guid.Empty)
+            {
+                lifecycleStatus = await db.Orgs.IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(org => org.Id == resolvedOrgId)
+                    .Select(org => (OrganizationLifecycleStatus?)org.LifecycleStatus)
+                    .FirstOrDefaultAsync(ctx.RequestAborted);
+            }
+
+            tenantContext?.SetLifecycleStatus(
+                lifecycleStatus,
+                enforced: orgId is { } lifecycleOrgId && lifecycleOrgId != Guid.Empty);
+        }
 
         await TenantRlsSession.ApplyAsync(db, projectId, orgId, unscoped: false);
 
@@ -66,19 +80,27 @@ public sealed class TenantIsolationMiddleware
         {
             var bound = FromClaim(ctx, "project_id") ?? Guid.Empty;
             var overridden = fromRoute ?? fromHeader;
-            if (overridden is { } ov && ov != bound)
-            {
+            if (bound == Guid.Empty || (overridden is { } requestedProject && requestedProject != bound))
                 return (Guid.Empty, Guid.Empty);
-            }
-            var org = await GetProjectOrgIdAsync(db, bound);
-            return (bound, fromOrgRoute ?? fromOrgHeader ?? org);
+
+            // API tokens are project-bound. An org header must not move their RLS scope
+            // away from the organization that owns the token's bound project.
+            var boundOrg = await GetProjectOrgIdAsync(db, bound);
+            if (boundOrg is null)
+                return (Guid.Empty, Guid.Empty);
+            var requestedOrg = fromOrgRoute ?? fromOrgHeader;
+            if (requestedOrg is { } orgOverride && orgOverride != boundOrg)
+                return (Guid.Empty, Guid.Empty);
+
+            return (bound, boundOrg);
         }
 
         if (ctx.User.Identity?.IsAuthenticated == true && TryGetUserId(ctx, out var userId))
         {
             var members = await LoadMembershipsAsync(db, userId);
+            var orgMembers = await LoadOrganizationMembershipsAsync(db, userId);
             (projectId, orgId) = await ResolveAuthenticatedAsync(
-                db, members, userId, fromRoute, fromHeader, fromOrgRoute, fromOrgHeader, isAdmin, projectId, orgId);
+                db, members, orgMembers, userId, fromRoute, fromHeader, fromOrgRoute, fromOrgHeader, isAdmin, projectId, orgId);
         }
 
         // If a specific project was requested (route/header) but no explicit
@@ -94,10 +116,11 @@ public sealed class TenantIsolationMiddleware
         }
 
         // Single fail-closed exit: an authenticated non-admin never resolves to a null scope.
-        if (ctx.User.Identity?.IsAuthenticated == true && !isAdmin)
+        if (ctx.User.Identity?.IsAuthenticated == true && !isAdmin
+            && projectId is null && orgId is null)
         {
-            projectId ??= Guid.Empty;
-            orgId ??= Guid.Empty;
+            projectId = Guid.Empty;
+            orgId = Guid.Empty;
         }
 
         if (projectId is { } resolvedProject && resolvedProject != Guid.Empty && orgId is null)
@@ -111,6 +134,7 @@ public sealed class TenantIsolationMiddleware
     private static async Task<(Guid? ProjectId, Guid? OrgId)> ResolveAuthenticatedAsync(
         BeaconDbContext db,
         List<ProjectMember> members,
+        List<OrgMember> orgMembers,
         Guid userId,
         Guid? fromRoute,
         Guid? fromHeader,
@@ -123,6 +147,12 @@ public sealed class TenantIsolationMiddleware
         var requested = fromRoute ?? fromHeader;
         var orgExplicit = fromOrgRoute is not null || fromOrgHeader is not null
             || (requested is null && orgId is not null);
+
+        // An explicitly selected organization must belong to this caller. Organization-only
+        // scope is valid, but never let a client-supplied org id broaden tenant access.
+        if (orgExplicit && !isAdmin
+            && (orgId is null || orgId == Guid.Empty || orgMembers.All(member => member.OrgId != orgId)))
+            return (Guid.Empty, Guid.Empty);
 
         // A specific project was requested (route/header). Direct project members
         // and inherited organization Owner/Admin roles may enter its tenant scope;
@@ -164,6 +194,12 @@ public sealed class TenantIsolationMiddleware
             if (scopedMember is not null)
                 return (scopedMember.ProjectId, scopedMember.Project.OrgId);
 
+            // Organization membership supports onboarding before the first project exists.
+            if (orgId is { } selectedOrg && orgMembers.Any(member => member.OrgId == selectedOrg))
+                return (null, selectedOrg);
+            if (orgMembers.Count > 0 && !orgExplicit && projectId is null)
+                return (null, orgMembers[0].OrgId);
+
             if (!isAdmin)
             {
                 var managedProject = await db.Projects.IgnoreQueryFilters()
@@ -203,9 +239,19 @@ public sealed class TenantIsolationMiddleware
 
     internal static Task<List<ProjectMember>> LoadMembershipsAsync(BeaconDbContext db, Guid userId)
         => db.ProjectMembers.IgnoreQueryFilters()
-            .Include(m => m.Project)
-            .Where(m => m.UserId == userId)
-            .OrderBy(m => m.JoinedAt)
+            .Include(member => member.Project)
+                .ThenInclude(project => project.Org)
+            .Where(member => member.UserId == userId)
+            .OrderBy(member => member.Project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active ? 0 : 1)
+            .ThenBy(member => member.JoinedAt)
+            .ToListAsync();
+
+    internal static Task<List<OrgMember>> LoadOrganizationMembershipsAsync(BeaconDbContext db, Guid userId)
+        => db.OrgMembers.IgnoreQueryFilters()
+            .Include(member => member.Org)
+            .Where(member => member.UserId == userId)
+            .OrderBy(member => member.Org.LifecycleStatus == OrganizationLifecycleStatus.Active ? 0 : 1)
+            .ThenBy(member => member.JoinedAt)
             .ToListAsync();
 
     internal static bool IsMemberOf(IReadOnlyList<ProjectMember> members, Guid projectId)
