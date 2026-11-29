@@ -584,7 +584,7 @@ internal static class ReleasePublishExecutor
         if (timedOut)
             return "GitHub CLI timed out while checking the repository immutable-Releases setting.";
         if (exitCode != 0)
-            return "GitHub CLI could not inspect the immutable-Releases setting. The authenticated identity needs repository Administration: read permission. "
+            return "GitHub CLI could not inspect the immutable-Releases setting. GitHub returns 404 when the feature is disabled; when enabled, the authenticated identity needs repository Administration: read permission. "
                 + Clip(stderr);
 
         try
