@@ -59,7 +59,20 @@ public static class CurrentProjectLookup
                 .OrderBy(project => project.CreatedAt)
                 .Select(project => new { project.Id, project.OrgId })
                 .FirstOrDefaultAsync(ct);
-            return (managed?.Id, managed?.OrgId);
+            if (managed is not null)
+                return (managed.Id, managed.OrgId);
+
+            // An invited organization Owner/Admin may enter the organization scope before
+            // the first project exists. Ordinary organization Members still need project
+            // membership to obtain a tenant scope.
+            var organizationId = await db.OrgMembers.IgnoreQueryFilters()
+                .Where(member => member.UserId == userId
+                    && (preferredOrgId == null || member.OrgId == preferredOrgId)
+                    && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))
+                .OrderBy(member => member.JoinedAt)
+                .Select(member => (Guid?)member.OrgId)
+                .FirstOrDefaultAsync(ct);
+            return (null, organizationId);
         }
 
         var projects = db.Projects.IgnoreQueryFilters().AsQueryable();
