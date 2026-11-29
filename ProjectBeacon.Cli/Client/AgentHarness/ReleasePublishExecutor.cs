@@ -123,6 +123,20 @@ internal static class ReleasePublishExecutor
                     "GitHub Actions access to release.yml could not be verified before publication. "
                     + workflowAccessError + " No release tag was pushed by this command.");
 
+            var immutableReleaseSetting = await AgentTaskGitOperations.RunGitHubCliAsync(
+                ghPath, repositoryRoot, ct, "api", "repos/" + origin.Repository! + "/immutable-releases");
+            var immutableReleaseError = ValidateImmutableReleasesPreflight(
+                immutableReleaseSetting.ExitCode,
+                immutableReleaseSetting.TimedOut,
+                immutableReleaseSetting.StdOut,
+                immutableReleaseSetting.StdErr);
+            if (immutableReleaseError is not null)
+                return FailBeforeTag(request,
+                    "GitHub immutable Releases are not enabled or cannot be verified before publication. "
+                    + immutableReleaseError
+                    + " Enable immutable Releases and grant the authenticated gh identity repository Administration: read permission. "
+                    + "No release tag was pushed by this command.");
+
             var candidate = await VerifyCandidateCommitAsync(
                 repositoryRoot, filters, request.CandidateSha, request.CandidateTreeSha, ct);
             if (candidate.Error is not null)
@@ -562,6 +576,32 @@ internal static class ReleasePublishExecutor
             result[parts[1]] = parts[0].ToLowerInvariant();
         }
         return new RemoteTagMap(result, null);
+    }
+
+    internal static string? ValidateImmutableReleasesPreflight(
+        int exitCode, bool timedOut, string json, string stderr)
+    {
+        if (timedOut)
+            return "GitHub CLI timed out while checking the repository immutable-Releases setting.";
+        if (exitCode != 0)
+            return "GitHub CLI could not inspect the immutable-Releases setting. GitHub returns 404 when the feature is disabled; when enabled, the authenticated identity needs repository Administration: read permission. "
+                + Clip(stderr);
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("enabled", out var enabled)
+                || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                return "GitHub returned an invalid immutable-Releases setting response.";
+            return enabled.GetBoolean()
+                ? null
+                : "Immutable Releases are disabled for this repository.";
+        }
+        catch (JsonException)
+        {
+            return "GitHub returned malformed immutable-Releases setting JSON.";
+        }
     }
 
     internal static string? ValidateReleaseWorkflowDefinitionPreflight(
