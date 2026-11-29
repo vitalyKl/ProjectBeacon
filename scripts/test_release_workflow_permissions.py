@@ -172,7 +172,7 @@ class ReleaseWorkflowPermissionTests(unittest.TestCase):
         upload = script.index("gh release upload")
         second_draft_guard = script.index(
             "if ! jq -e '.draft == true and .immutable != true'",
-            first_draft_guard + 1,
+            upload,
         )
         verify_before_publish = script.index("verify_release_assets", upload)
         publish = script.index("gh release edit")
