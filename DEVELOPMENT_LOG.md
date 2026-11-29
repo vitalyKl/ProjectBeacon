@@ -3416,3 +3416,20 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Environment production must be manually created and protected before first release; confirm required reviewers, Prevent self-review, allowed deployment refs, all four Environment-only SSH secrets, and absence of same-name repo/org secrets.
 - Live async-merge/Merge Queue acceptance remains blocked until a writable organization-owned disposable repository is available. ProjectBeacon is a public repository owned by a personal User account and is not eligible for public-repository Merge Queue.
 - No production tag or deployment was created by this PR or CI. SaaS Control Plane and billing remain out of scope.
+
+## 2026-11-29 — PR #253 merged: release publication shell guard
+
+### Merge / CI
+- PR #253, **Validate release publication Bash syntax and guard order**, merged into `main` on 2026-11-29 at 10:08:36 UTC.
+- Merge commit: `51555aaf6740c2502195173ee8385296dfc67c07`; exact PR head: `105ee2b786dda956aff1ac622e265fc76a61033d`.
+- Exact-head CI run [#46249272249](https://github.com/vitalyKl/ProjectBeacon/actions/runs/46249272249) completed successfully on Linux/PostgreSQL, Windows and macOS. All seven test modules, EF model checks, TRX guards and formatting passed; Linux also ran the release workflow permission/shell guard tests.
+- The regression test extracts the actual `Publish client archives to GitHub Release` Bash block from `.github/workflows/release.yml`, runs `bash -n` on it and asserts the order: draft check → upload → draft recheck → digest verification → publish → immutable postcondition.
+- Post-merge verification: `main` resolves exactly to `51555aaf6740c2502195173ee8385296dfc67c07`; the merge commit has `d74d55eb823970d85b5f29b61d06a5ddcddb21ee` as its first parent and the validated PR head as its second parent.
+- The merged change is limited to `scripts/test_release_workflow_permissions.py` (64 additions). No application feature, version, SaaS Control Plane or billing change was included.
+
+### Remaining owner-only release gates
+- Enable GitHub Immutable Releases and ensure the workstation publisher's `gh` identity can read the setting (Administration: read).
+- Create and test the separate tag-creation and tag-update/deletion rulesets with the intended narrow bypass.
+- Create/protect Environment `production`, verify deployment reviewers and ref restrictions, and keep the four SSH secrets exclusively at Environment scope.
+- Provide a writable public organization-owned disposable repository for live async landing / Merge Queue acceptance.
+- No production release tag or deployment has been created. Do not treat this implementation/CI merge as proof that the external owner settings are configured.
