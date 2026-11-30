@@ -92,6 +92,13 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
         if (!await CanCreateInOrgAsync(authDb, command.Actor, orgId, ct))
             return Result.Forbidden<ProjectDto>("You need Owner or Admin rights in this org to create a project.");
 
+        await using var capacityTransaction = _entitlements is null
+            ? null
+            : await authDb.Database.BeginTransactionAsync(ct);
+        if (capacityTransaction is not null)
+            await EntitlementCapacityLock.AcquireOrganizationAsync(
+                authDb.Database, capacityTransaction, orgId, ct);
+
         if (_entitlements is not null)
         {
             var currentUsage = await authDb.Projects.IgnoreQueryFilters()
@@ -139,6 +146,9 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
             ct);
         if (!saved.Success)
             return Result.Failure<ProjectDto>(saved.Error ?? "Project description version could not be saved.", ErrorKind.Conflict);
+
+        if (capacityTransaction is not null)
+            await capacityTransaction.CommitAsync(ct);
 
         return Result.Ok(MapToDto(project));
     }
