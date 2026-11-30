@@ -1,6 +1,7 @@
 namespace ProjectBeacon.API.Tests;
 
 using Application.Persistence;
+using Application.Authorization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -399,7 +400,7 @@ public sealed class P0SecurityHttpTests
 
             // Attach runtime
             var runtime = new AttachRuntimeCommand(
-                new AttachRuntimeRequest(projectId, deviceId, adminUser.Id, @"A:\work\rc"));
+                new AttachRuntimeRequest(projectId, deviceId, adminUser.Id, @"A:\work\rc", new ActorContext(ActorType.Human, adminUser.Id, adminUser.IsAdmin, null, null, projectId, null, ApiTokenCapability.None)));
             var attach = await new AttachRuntimeHandler(factorySvc).HandleAsync(runtime, TestContext.Current.CancellationToken);
             if (!attach.Success) throw new InvalidOperationException("Runtime attach failed: " + attach.Error);
         }
