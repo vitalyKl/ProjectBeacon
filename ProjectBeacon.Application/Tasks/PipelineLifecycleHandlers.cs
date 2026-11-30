@@ -405,9 +405,8 @@ public class ApprovePipelineHandler : ICommandHandler<ApprovePipelineCommand, Re
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
 
-            var permission = await _authorization.CanAsync(
-                db, command.Actor, ResourceType.Pipeline, AuthAction.Administer,
-                projectId: task.ProjectId, ct: ct);
+            var permission = await AuthorizeForceCloseAsync(
+                db, command.Actor, command.WorkerToken, task, ct);
             if (!permission.Success)
                 return Result.Failure<PipelineStateDto>(permission);
 
@@ -524,9 +523,8 @@ public class ForceClosePipelineHandler : ICommandHandler<ForceClosePipelineComma
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
 
-            var initialPermission = await _authorization.CanAsync(
-                db, command.Actor, ResourceType.Pipeline, AuthAction.Administer,
-                projectId: task.ProjectId, ct: ct);
+            var initialPermission = await AuthorizeForceCloseAsync(
+                db, command.Actor, command.WorkerToken, task, ct);
             if (!initialPermission.Success)
                 return Result.Failure<PipelineStateDto>(initialPermission);
 
@@ -587,9 +585,7 @@ public class ForceClosePipelineHandler : ICommandHandler<ForceClosePipelineComma
             {
                 var attribution = ContentAttribution.FromActor(command.Actor);
                 if (attribution.Type is null)
-                    attribution = Guid.TryParse(command.Request.ActorId, out var userId)
-                        ? ("Human", userId.ToString("D"))
-                        : ("System", "pipeline-force-close");
+                    attribution = ("System", "pipeline-force-close");
                 _contentWriter.AddVersion(db, task, attribution.Type, attribution.Id);
             }
 
@@ -597,6 +593,43 @@ public class ForceClosePipelineHandler : ICommandHandler<ForceClosePipelineComma
             await transaction.CommitAsync(ct);
             return Result.Ok(await PipelineSupport.StateAsync(db, task, ct));
         });
+    }
+
+    private async Task<Result> AuthorizeForceCloseAsync(
+        IBeaconDb db,
+        ActorContext actor,
+        string? workerToken,
+        TaskItem task,
+        CancellationToken ct)
+    {
+        if (actor.IsWorker)
+        {
+            var workerAuthorized = WorkerHasAccess(workerToken)
+                && PipelineExecutionAuthorization.CanDispatchInternally(actor, task).Success;
+            return workerAuthorized
+                ? Result.Ok()
+                : Result.Forbidden("Force close requires admin privileges.");
+        }
+
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Pipeline, AuthAction.Administer,
+            projectId: task.ProjectId, ct: ct);
+        if (permission.Success)
+            return permission;
+        return permission.Kind == ErrorKind.Forbidden
+            ? Result.Forbidden("Force close requires admin privileges.")
+            : permission;
+    }
+
+    private static bool WorkerHasAccess(string? suppliedWorkerToken)
+    {
+        var workerToken = Environment.GetEnvironmentVariable("BEACON_WORKER_TOKEN");
+        if (string.IsNullOrEmpty(workerToken) || string.IsNullOrEmpty(suppliedWorkerToken))
+            return false;
+
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(suppliedWorkerToken),
+            Encoding.UTF8.GetBytes(workerToken));
     }
 }
 /// <summary>
