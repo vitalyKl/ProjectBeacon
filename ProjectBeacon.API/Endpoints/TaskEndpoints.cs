@@ -20,7 +20,10 @@ public static class TaskEndpoints
 {
     /// <summary>
     /// Maps <c>GET /v1/projects/{projectId:guid}/tasks</c>, <c>GET /v1/projects/{projectId:guid}/tasks/{taskId:guid}</c>, <c>GET /v1/tasks/{taskId:guid}</c>, and <c>GET /v1/tasks/{taskId:guid}/steps</c> with <c>RequireHumanOrApiToken(ApiTokenCapability.TaskRead)</c>.
-    /// Maps <c>POST /v1/projects/{projectId:guid}/tasks</c>, <c>PUT /v1/projects/{projectId:guid}/tasks/{taskId:guid}</c>, <c>PUT /v1/tasks/{taskId:guid}</c>, <c>DELETE /v1/projects/{projectId:guid}/tasks/{taskId:guid}</c>, <c>DELETE /v1/tasks/{taskId:guid}</c>, <c>PATCH /v1/projects/{projectId:guid}/tasks/{taskId:guid}/status</c>, <c>PATCH /v1/tasks/{taskId:guid}/status</c>, <c>PATCH /v1/projects/{projectId:guid}/tasks/{taskId:guid}/substage</c>, <c>PATCH /v1/tasks/{taskId:guid}/substage</c>, <c>PATCH /v1/projects/{projectId:guid}/tasks/{taskId:guid}/claim</c>, <c>PATCH /v1/tasks/{taskId:guid}/claim</c>, <c>POST /v1/projects/{projectId:guid}/tasks/{taskId:guid}/comments</c>, <c>POST /v1/tasks/{taskId:guid}/comments</c>, <c>PUT /v1/projects/{projectId:guid}/tasks/{taskId:guid}/dependencies</c>, <c>PUT /v1/tasks/{taskId:guid}/dependencies</c>, <c>PATCH /v1/projects/{projectId:guid}/tasks/{taskId:guid}/review-notes</c>, <c>PATCH /v1/tasks/{taskId:guid}/review-notes</c>, <c>POST /v1/tasks/{taskId:guid}/steps</c>, <c>PATCH /v1/steps/{stepId:guid}</c>, and <c>DELETE /v1/steps/{stepId:guid}</c> with <c>RequireHumanOrApiToken(ApiTokenCapability.TaskWrite)</c>. Task deletion requires a human user.
+    /// Task creation, updates, status/substage changes, claims, dependencies, review notes and step creation
+    /// accept Human or TaskWrite API-token actors; Application handlers re-check project/resource permissions.
+    /// Task comments and step toggle/delete are Human-only; task deletion is also Human-only and restricted
+    /// by the Application authorization policy.
     /// </summary>
     public static IEndpointRouteBuilder MapTaskEndpoints(this IEndpointRouteBuilder app)
     {
