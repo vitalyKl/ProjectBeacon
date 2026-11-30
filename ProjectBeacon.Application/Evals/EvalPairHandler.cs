@@ -70,6 +70,13 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
     {
         var request = command.Request;
 
+        // Eval pairs are human-operated. The legacy request ActorId must match the
+        // trusted principal supplied at the API boundary; it is never an identity source.
+        if (!command.Actor.IsHuman
+            || command.Actor.UserId is not { } callerId
+            || callerId != request.ActorId)
+            return Result.Forbidden<EvalPairResult>();
+
         if (string.IsNullOrWhiteSpace(request.Prompt))
             return Result.Failure<EvalPairResult>("Prompt is required.");
         if (string.IsNullOrWhiteSpace(request.Model)
