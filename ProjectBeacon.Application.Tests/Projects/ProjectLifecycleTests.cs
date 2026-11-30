@@ -1,6 +1,8 @@
 namespace ProjectBeacon.Application.Tests;
 
 using Application.Authorization;
+using Application.Common;
+using Application.Entitlements;
 using Application.Identity;
 using Application.Persistence;
 using Application.Projects;
@@ -65,14 +67,48 @@ public sealed class ProjectLifecycleTests : IDisposable
 
         var current = await new GetCurrentProjectHandler(HandlerSqlite.Factory(_connection))
             .HandleAsync(actor, TestContext.Current.CancellationToken);
-
         Assert.True(current.Success, current.Error);
         Assert.Equal(projectId, current.Value!.Id);
         Assert.Equal(2, current.Value.Revision);
         Assert.Equal("Revision two", current.Value.Description);
     }
-
     [Fact]
+    public async Task CreateProject_EnforcesConfiguredOrganizationProjectLimit()
+        var evaluator = new ProjectLimitEvaluator(limit: 1);
+        var (actor, firstProjectId) = await CreateOwnedProject(evaluator);
+        var orgId = await _db.Projects.IgnoreQueryFilters()
+            .Where(project => project.Id == firstProjectId)
+            .Select(project => project.OrgId)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var handler = new CreateProjectHandler(
+            HandlerSqlite.Factory(_connection),
+            _auth,
+            new TenantContext(),
+            entitlements: evaluator);
+        var second = await handler.HandleAsync(
+            new CreateProjectCommand(new CreateProjectRequest("Second", null, orgId), actor),
+            TestContext.Current.CancellationToken);
+        Assert.False(second.Success);
+        Assert.Equal("entitlement_limit_exceeded", second.ErrorCode);
+        Assert.Equal(ErrorKind.Conflict, second.Kind);
+        Assert.Equal(1L, evaluator.LastRequirement?.CurrentUsage);
+        Assert.Equal(1L, await _db.Projects.IgnoreQueryFilters()
+            .LongCountAsync(project => project.OrgId == orgId, TestContext.Current.CancellationToken));
+    public async Task CreateProject_QuotaServiceFailure_FailsClosed()
+        var (actor, firstProjectId) = await CreateOwnedProject();
+        var evaluator = new ProjectLimitEvaluator(limit: 1, fail: true);
+            new CreateProjectCommand(new CreateProjectRequest("Must not be created", null, orgId), actor),
+        Assert.Equal(ErrorKind.Unavailable, second.Kind);
+    public async Task CreateProject_RejectsSuspendedOrganization()
+        var org = await _db.Orgs.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == orgId, TestContext.Current.CancellationToken);
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            entitlements: new ProjectLimitEvaluator(limit: 10));
+        var result = await handler.HandleAsync(
+            new CreateProjectCommand(new CreateProjectRequest("Must not exist", null, orgId), actor),
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
     public async Task Delete_RemovesProject()
     {
         var (actor, projectId) = await CreateOwnedProject();
@@ -82,7 +118,7 @@ public sealed class ProjectLifecycleTests : IDisposable
         Assert.False(await _db.Projects.IgnoreQueryFilters().AnyAsync(p => p.Id == projectId, TestContext.Current.CancellationToken));
     }
 
-    private async Task<(ActorContext Actor, Guid ProjectId)> CreateOwnedProject()
+    private async Task<(ActorContext Actor, Guid ProjectId)> CreateOwnedProject(IEntitlementEvaluator? evaluator = null)
     {
         var user = User.Create("owner", "owner@example.com", "hash");
         _db.Users.Add(user);
@@ -91,8 +127,38 @@ public sealed class ProjectLifecycleTests : IDisposable
         var tenant = new TenantContext();
         var org = await new CreateOrgHandler(HandlerSqlite.Factory(_connection), tenant).HandleAsync(
             new CreateOrgCommand(new CreateOrgRequest("Acme", null), actor));
-        var project = await new CreateProjectHandler(HandlerSqlite.Factory(_connection), _auth, tenant).HandleAsync(
-            new CreateProjectCommand(new CreateProjectRequest("Beacon", "desc", org.Value!.Id), actor));
+        var project = await new CreateProjectHandler(
+            HandlerSqlite.Factory(_connection),
+            _auth,
+            tenant,
+            entitlements: evaluator).HandleAsync(
+                new CreateProjectCommand(new CreateProjectRequest("Beacon", "desc", org.Value!.Id), actor),
+                TestContext.Current.CancellationToken);
         return (actor, project.Value!.Id);
+    }
+
+    private sealed class ProjectLimitEvaluator(long? limit, bool fail = false) : IEntitlementEvaluator
+    {
+        public EntitlementRequirement? LastRequirement { get; private set; }
+        public Task<Result<EntitlementDecision>> EvaluateAsync(
+            Guid orgId,
+            EntitlementRequirement requirement,
+            CancellationToken ct = default)
+        {
+            LastRequirement = requirement;
+            if (fail)
+                return Task.FromResult(Result.Failure<EntitlementDecision>(
+                    "Entitlement store is unavailable.", ErrorKind.Unavailable));
+            if (limit is null)
+                return Task.FromResult(Result.Ok(new EntitlementDecision(
+                    true, CurrentUsage: requirement.CurrentUsage)));
+            var allowed = requirement.CurrentUsage <= limit.Value
+                && requirement.RequestedUnits <= limit.Value - requirement.CurrentUsage;
+            return Task.FromResult(Result.Ok(new EntitlementDecision(
+                allowed,
+                allowed ? null : "limit_exceeded",
+                requirement.CurrentUsage,
+                limit.Value)));
+        }
     }
 }
