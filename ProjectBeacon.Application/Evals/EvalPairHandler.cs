@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Evals;
 
 using Application.Common;
 using Application.Context;
+using Application.Authorization;
 using Application.Devices;
 using Domain.Enums;
 using Application.Persistence;
@@ -28,7 +29,7 @@ public record EvalPairRequest(
     string? RepoRevision = null);
 
 /// <summary>Command for creating paired eval runs.</summary>
-public record EvalPairCommand(EvalPairRequest Request) : ICommand<Result<EvalPairResult>>;
+public record EvalPairCommand(EvalPairRequest Request, ActorContext Actor = default) : ICommand<Result<EvalPairResult>>;
 
 /// <summary>
 /// Identifiers for the two evaluation variants and their workstation commands.
@@ -107,7 +108,7 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
         var briefResult = await _compileBrief.HandleAsync(
             new CompileBriefCommand(new CompileBriefRequest(
                 request.ProjectId, null, request.Path, request.TaskId,
-                request.BudgetTokens, false, false, false)), ct);
+                request.BudgetTokens, false, false, false), command.Actor), ct);
         if (!briefResult.Success)
             return Result.Failure<EvalPairResult>(briefResult.Error ?? "Failed to compile brief.");
 
