@@ -34,12 +34,33 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
 
     public async Task<Result<PipelineSessionDto>> HandleAsync(StartReviewCommand command, CancellationToken ct = default)
     {
+        // Reject unprivileged callers before the release coordinator takes project locks.
+        await using (var preflightDb = _dbFactory.CreateDbContext())
+        {
+            var preflightTask = await PipelineSupport.FindTaskAsync(
+                preflightDb, command.Request.TaskId, ct);
+            if (preflightTask is null)
+                return Result.Failure<PipelineSessionDto>("Task not found.");
+
+            var preflightPermission = await PipelineExecutionAuthorization.CanDriveAsync(
+                preflightDb, _authorization, command.Actor, preflightTask,
+                PipelineRole.Planner, requiredSubtaskId: null, ct);
+            if (!preflightPermission.Success)
+                return Result.Failure<PipelineSessionDto>(preflightPermission);
+        }
+
         var started = await ReleaseScopeMutationCoordinator.ExecuteForTaskAsync(
             _dbFactory,
             command.Request.TaskId,
             null,
             async (db, task, token) =>
             {
+                var permission = await PipelineExecutionAuthorization.CanDriveAsync(
+                    db, _authorization, command.Actor, task,
+                    PipelineRole.Planner, requiredSubtaskId: null, token);
+                if (!permission.Success)
+                    return Result.Failure<PipelineSessionDto>(permission);
+
                 // The coordinator supplies a tracked row for ordinary task writers. This
                 // handler uses the guarded SQL transition below, so keep its snapshot detached.
                 db.Entry(task).State = EntityState.Detached;
@@ -182,12 +203,33 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
         if (string.IsNullOrWhiteSpace(note))
             return Result.Failure<PipelineStateDto>("Verdict note is required.");
 
+        // Authorize before acquiring the coordinator's project/release locks.
+        await using (var preflightDb = _dbFactory.CreateDbContext())
+        {
+            var preflightTask = await PipelineSupport.FindTaskAsync(
+                preflightDb, command.Request.TaskId, ct);
+            if (preflightTask is null)
+                return Result.Failure<PipelineStateDto>("Task not found.");
+
+            var preflightPermission = await PipelineExecutionAuthorization.CanDriveAsync(
+                preflightDb, _authorization, command.Actor, preflightTask,
+                PipelineRole.Review, requiredSubtaskId: null, ct);
+            if (!preflightPermission.Success)
+                return Result.Failure<PipelineStateDto>(preflightPermission);
+        }
+
         return await ReleaseScopeMutationCoordinator.ExecuteForTaskAsync(
             _dbFactory,
             command.Request.TaskId,
             null,
             async (db, task, token) =>
             {
+                var permission = await PipelineExecutionAuthorization.CanDriveAsync(
+                    db, _authorization, command.Actor, task,
+                    PipelineRole.Review, requiredSubtaskId: null, token);
+                if (!permission.Success)
+                    return Result.Failure<PipelineStateDto>(permission);
+
                 if (task.PipelineStage != TaskPipelineStage.Reviewing)
                     return Result.Failure<PipelineStateDto>(
                         $"Cannot record verdict in stage {task.PipelineStage ?? TaskPipelineStage.None}.");
