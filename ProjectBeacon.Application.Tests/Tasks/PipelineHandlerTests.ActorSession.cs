@@ -749,7 +749,7 @@ public sealed partial class PipelineHandlerTests
                 new LaunchSessionRequest(reviewSession.Id), plannerActor),
                 TestContext.Current.CancellationToken);
         Assert.False(plannerReviewLaunch.Success);
-        Assert.Contains("No online pipeline workstation", plannerReviewLaunch.Error);
+        Assert.Contains("No model backend is configured", plannerReviewLaunch.Error);
     }
 
 }
