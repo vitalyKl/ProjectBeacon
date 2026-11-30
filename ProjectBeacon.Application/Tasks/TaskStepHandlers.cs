@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Tasks;
 
 using Application.Common;
+using Application.Authorization;
 using Application.Releases;
 using Domain.Entities.Tasks;
 using Application.Persistence;
@@ -11,8 +12,13 @@ using Microsoft.EntityFrameworkCore;
 public class ListTaskStepsHandler : ICommandHandler<ListTaskStepsCommand, Result<IList<TaskStepDto>>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ListTaskStepsHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ListTaskStepsHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<IList<TaskStepDto>>> HandleAsync(ListTaskStepsCommand command, CancellationToken ct = default)
     {
@@ -20,6 +26,13 @@ public class ListTaskStepsHandler : ICommandHandler<ListTaskStepsCommand, Result
         var task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
         if (task is null)
             return Result.Failure<IList<TaskStepDto>>("Task not found.");
+
+        var permission = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.TaskStep, AuthAction.Read,
+            projectId: task.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<IList<TaskStepDto>>(permission);
+
         var steps = await db.TaskSteps
             .Where(s => s.TaskId == task.Id)
             .OrderBy(s => s.SortOrder)
@@ -37,8 +50,13 @@ public class ListTaskStepsHandler : ICommandHandler<ListTaskStepsCommand, Result
 public class AddTaskStepHandler : ICommandHandler<AddTaskStepCommand, Result<TaskStepDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public AddTaskStepHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public AddTaskStepHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<TaskStepDto>> HandleAsync(AddTaskStepCommand command, CancellationToken ct = default)
     {
@@ -52,6 +70,12 @@ public class AddTaskStepHandler : ICommandHandler<AddTaskStepCommand, Result<Tas
             null,
             async (db, task, token) =>
             {
+                var permission = await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.TaskStep, AuthAction.Create,
+                    projectId: task.ProjectId, ct: token);
+                if (!permission.Success)
+                    return Result.Failure<TaskStepDto>(permission);
+
                 var next = await db.TaskSteps
                     .Where(step => step.TaskId == task.Id)
                     .MaxAsync(step => (int?)step.SortOrder, token) ?? -1;
@@ -69,8 +93,13 @@ public class AddTaskStepHandler : ICommandHandler<AddTaskStepCommand, Result<Tas
 public class ToggleTaskStepHandler : ICommandHandler<ToggleTaskStepCommand, Result<TaskStepDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ToggleTaskStepHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ToggleTaskStepHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<TaskStepDto>> HandleAsync(ToggleTaskStepCommand command, CancellationToken ct = default)
     {
@@ -79,6 +108,12 @@ public class ToggleTaskStepHandler : ICommandHandler<ToggleTaskStepCommand, Resu
             command.Request.StepId,
             async (db, task, step, token) =>
             {
+                var permission = await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.TaskStep, AuthAction.Update,
+                    projectId: task.ProjectId, ct: token);
+                if (!permission.Success)
+                    return Result.Failure<TaskStepDto>(permission);
+
                 step.SetDone(command.Request.Done);
                 await db.SaveChangesAsync(token);
                 return Result.Ok(ListTaskStepsHandler.Map(step));
@@ -92,8 +127,13 @@ public class ToggleTaskStepHandler : ICommandHandler<ToggleTaskStepCommand, Resu
 public class DeleteTaskStepHandler : ICommandHandler<DeleteTaskStepCommand, Result>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public DeleteTaskStepHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public DeleteTaskStepHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result> HandleAsync(DeleteTaskStepCommand command, CancellationToken ct = default)
     {
@@ -102,6 +142,12 @@ public class DeleteTaskStepHandler : ICommandHandler<DeleteTaskStepCommand, Resu
             command.Request.StepId,
             async (db, task, step, token) =>
             {
+                var permission = await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.TaskStep, AuthAction.Delete,
+                    projectId: task.ProjectId, ct: token);
+                if (!permission.Success)
+                    return Result.Failure<bool>(permission);
+
                 db.TaskSteps.Remove(step);
                 await db.SaveChangesAsync(token);
                 return Result.Ok(true);
