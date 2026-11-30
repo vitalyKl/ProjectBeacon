@@ -242,7 +242,15 @@ public sealed partial class PipelineHandlerTests
         var result = await new RecordReviewCheckHandler(factory, new EnqueueCommandHandler(factory))
             .HandleAsync(new RecordReviewCheckCommand(
                 new RecordReviewCheckRequest(task.Id, originalDeviceId, originalOwnerId, null),
-                TokenActor()), TestContext.Current.CancellationToken);
+                new ActorContext(
+                    ActorType.ApiToken,
+                    originalOwnerId,
+                    false,
+                    Guid.NewGuid(),
+                    null,
+                    projectId,
+                    null,
+                    ApiTokenCapability.TaskWrite | ApiTokenCapability.SessionDrive)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Conflict, result.Kind);
