@@ -539,9 +539,8 @@ public class ForceClosePipelineHandler : ICommandHandler<ForceClosePipelineComma
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
 
-            var permission = await _authorization.CanAsync(
-                db, command.Actor, ResourceType.Pipeline, AuthAction.Administer,
-                projectId: task.ProjectId, ct: ct);
+            var permission = await AuthorizeForceCloseAsync(
+                db, command.Actor, command.WorkerToken, task, ct);
             if (!permission.Success)
                 return Result.Failure<PipelineStateDto>(permission);
 
