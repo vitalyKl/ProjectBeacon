@@ -1,7 +1,10 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Application.Evals
 @using ProjectBeacon.Application.Reports
 @using ProjectBeacon.Application.Tasks
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject AuthenticationStateProvider Auth
 @inject ListProjectTasksHandler ListTasks
 @inject ContextCostReportHandler ContextCostHandler
 
@@ -106,7 +109,9 @@
             return;
         }
 
-        var result = await ContextCostHandler.HandleAsync(new GetContextCostReportRequest(_selectedTaskId.Value, ProjectId));
+        var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+        var result = await ContextCostHandler.HandleAsync(
+            new GetContextCostReportRequest(_selectedTaskId.Value, ProjectId, actor));
         if (result.Success)
         {
             _report = result.Value;
