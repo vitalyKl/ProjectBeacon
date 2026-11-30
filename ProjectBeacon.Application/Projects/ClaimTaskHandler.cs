@@ -35,6 +35,13 @@ public class ClaimTaskHandler : ICommandHandler<ClaimTaskCommand, Result<TaskIte
         return await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
+
+            var preflightPermission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Task, AuthAction.Update,
+                projectId: projectId, ct: ct);
+            if (!preflightPermission.Success)
+                return Result.Failure<TaskItemDto>(preflightPermission);
+
             await using var tx = await db.Database.BeginTransactionAsync(ct);
 
             // Serialize task claiming with ReleasePrepare before locking the task row.
