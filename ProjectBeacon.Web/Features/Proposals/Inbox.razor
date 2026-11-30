@@ -421,7 +421,7 @@ else
                     constraints, L["Context"].Value, L["Load"].Value,
                     new { ProjectId = _project.Id, Resource = "proposed constraints" }));
 
-            var sections = await ListContextNodes.HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_project.Id)));
+            var sections = await ListContextNodes.HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_project.Id), _actor));
             _contextDrafts = sections.Success
                 ? sections.Value!.Where(item => item.ReviewState == ContextReviewState.NeedsReview).ToList()
                 : [];
