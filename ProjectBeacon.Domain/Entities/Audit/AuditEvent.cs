@@ -15,7 +15,7 @@ public sealed class AuditEvent : Entity
     private static readonly HashSet<string> AllowedDetailKeys = new(StringComparer.Ordinal)
     {
         "reasonCode", "permission", "authMethod", "source", "previousState",
-        "newState", "count", "policyCode", "resultCode",
+        "newState", "previousRole", "newRole", "scope", "count", "policyCode", "resultCode", "authenticatorReset",
         "sourceVersionId", "restoredRevision", "restoredTaskLinks",
         "sourceBranch", "targetBranch", "sourceSha", "reviewTreeSha",
         "reviewCommandHash", "targetHeadSha", "candidateTreeSha",
@@ -149,10 +149,10 @@ public sealed class AuditEvent : Entity
                         || workflowRunId <= 0))
                     throw new ArgumentException(
                         "Audit detail 'workflowRunId' must be a positive integer.", nameof(detailsJson));
-                if (property.Name == "tagPushed"
+                if (property.Name is "tagPushed" or "authenticatorReset"
                     && value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     throw new ArgumentException(
-                        "Audit detail 'tagPushed' must be a JSON boolean.", nameof(detailsJson));
+                        $"Audit detail '{property.Name}' must be a JSON boolean.", nameof(detailsJson));
 
                 if (value.ValueKind == JsonValueKind.String)
                 {
