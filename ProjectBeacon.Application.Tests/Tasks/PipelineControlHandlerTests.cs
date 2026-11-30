@@ -3,6 +3,8 @@ namespace ProjectBeacon.Application.Tests;
 using Application.Authorization;
 using Application.Tasks;
 using Domain.Entities.Evals;
+using Domain.Entities.Identity;
+using Domain.Entities.Projects;
 using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
@@ -35,14 +37,17 @@ public sealed partial class PipelineHandlerTests
             .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(actor.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actorLaunch.Success, actorLaunch.Error);
 
+        var actorUser = User.Create("cancel-actor", $"cancel-{Guid.NewGuid():N}@beacon.local", "hash");
         using (TenantScope.EnterUnscoped())
         {
+            _db.Users.Add(actorUser);
+            _db.ProjectMembers.Add(ProjectMember.Create(projectId, actorUser.Id, MemberRole.Admin));
             var taskForNotes = await _db.Tasks.FirstAsync(t => t.Id == task.Id, TestContext.Current.CancellationToken);
             taskForNotes.SetReviewNotes("notes to clear on cancellation");
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var actorUserId = Guid.NewGuid();
+        var actorUserId = actorUser.Id;
         var actorContext = new ActorContext(
             ActorType.Human, actorUserId, false, null, null, projectId, null, ApiTokenCapability.None);
         var cancelled = await new CancelPipelineHandler(factory)
@@ -126,14 +131,16 @@ public sealed partial class PipelineHandlerTests
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        Guid actorUserId;
+        var actorUser = User.Create("restart-actor", $"restart-{Guid.NewGuid():N}@beacon.local", "hash");
         using (TenantScope.EnterUnscoped())
         {
+            _db.Users.Add(actorUser);
+            _db.ProjectMembers.Add(ProjectMember.Create(projectId, actorUser.Id, MemberRole.Admin));
             var taskForNotes = await _db.Tasks.FirstAsync(t => t.Id == task.Id, TestContext.Current.CancellationToken);
             taskForNotes.SetReviewNotes("notes to clear on restart");
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-            actorUserId = Guid.NewGuid();
         }
+        var actorUserId = actorUser.Id;
         var actorContext = new ActorContext(
             ActorType.Human, actorUserId, false, null, null, projectId, null, ApiTokenCapability.None);
         var restarted = await new RestartPipelineHandler(factory)
