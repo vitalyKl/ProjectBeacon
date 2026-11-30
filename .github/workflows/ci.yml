@@ -211,6 +211,8 @@ jobs:
         os: [windows-latest, macos-latest]
     env:
       TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+      # Web/API test hosts resolve the runtime role even when PostgreSQL tests are explicitly skipped.
+      POSTGRES_APP_PASSWORD: beacon_app
       # The Testcontainers fallback is unreliable on shared GHA egress IPs
       # (observed: "No such image: postgres:16-alpine" -> all 35 Postgres tests
       # failed on both matrix lanes). Linux is the authoritative Postgres lane
