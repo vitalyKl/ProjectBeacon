@@ -89,21 +89,21 @@ public record ChangeTaskStatusCommand(ChangeTaskStatusRequest Request, ActorCont
 /// </summary>
 public record FinishWorkReview(bool ReviewerRun, int RegressionsFound, int RegressionsFixed);
 /// <summary>
-/// Result is done, failed, skipped, or partial. ActorId is retained for legacy access validation;
-/// the trusted caller identity is supplied separately on FinishWorkCommand. Done requires ReviewRunId.
+/// Result is done, failed, skipped, or partial. ActorId is a compatibility field only; authorization
+/// and attribution use the required server-resolved ActorContext on FinishWorkCommand. Done requires ReviewRunId.
 /// </summary>
 public record FinishWorkRequest(
     string TaskId,
     string Result,
     string? Output,
-    string ActorId,
+    string ActorId = "",
     FinishWorkReview? Review = null,
     string? ReviewTranscriptRef = null,
     Guid? ReviewRunId = null);
 /// <summary>
 /// Command for finish work.
 /// </summary>
-public record FinishWorkCommand(FinishWorkRequest Request, ActorContext? Actor = null) : ICommand<Result>;
+public record FinishWorkCommand(FinishWorkRequest Request, ActorContext Actor, string? WorkerToken = null) : ICommand<Result>;
 /// <summary>
 /// A task row, including status, priority, review notes, and timestamps.
 /// </summary>
