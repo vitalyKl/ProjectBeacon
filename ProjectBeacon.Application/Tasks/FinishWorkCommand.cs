@@ -147,6 +147,16 @@ public class FinishWorkHandler
             if (!livePermission.Success)
                 return Result.Failure(livePermission);
 
+            if (_auditWriter is not null)
+            {
+                orgId = await db.Projects.IgnoreQueryFilters()
+                    .Where(project => project.Id == live.ProjectId)
+                    .Select(project => (Guid?)project.OrgId)
+                    .FirstOrDefaultAsync(ct);
+                if (orgId is null)
+                    return Result.Failure("Task project not found.", ErrorKind.NotFound);
+            }
+
             var milestoneBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(
                 db, live.ProjectId, [live.MilestoneId], ct);
             if (milestoneBlock is not null)
