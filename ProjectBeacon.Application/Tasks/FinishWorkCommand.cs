@@ -81,7 +81,7 @@ public class FinishWorkHandler
             return Result.Failure("Task not found.");
 
         var permission = command.Actor.IsWorker
-            ? WorkerHasAccess(command.WorkerToken)
+            ? WorkerHasAccess(command.Request.ActorId)
                 ? Result.Ok()
                 : Result.Forbidden()
             : await _authorization.CanAsync(
