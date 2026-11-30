@@ -218,9 +218,11 @@ public sealed class WorkspaceWriteHandler : ICommandHandler<WorkspaceWriteComman
             var authorRole = command.Actor.IsWorker
                 ? command.PipelineRole
                 : command.Actor.PipelineRole?.ToString();
-            var authorId = command.Actor.UserId?.ToString("D")
-                ?? command.Actor.TokenId?.ToString("D")
-                ?? command.Actor.DeviceId?.ToString("D");
+            // API-token authorship is the token identity, not the user backing that token.
+            // Two different tokens for the same user must not be able to replace each other's sections.
+            var authorId = command.Actor.IsApiToken
+                ? command.Actor.TokenId?.ToString("D")
+                : command.Actor.UserId?.ToString("D") ?? command.Actor.DeviceId?.ToString("D");
 
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var section = await db.TaskWorkspaceSections
