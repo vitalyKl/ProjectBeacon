@@ -58,13 +58,34 @@ public static class CircuitTenantRevalidation
                 if (!await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Id == actor.UserId.Value, ct))
                     return false;
 
+                // Do not pin a circuit to its previous project once that organization
+                // is suspended or closed. The lookup prefers active memberships and only
+                // falls back to a suspended tenant when no active membership remains.
+                var retainCurrentTenant = true;
+                if (currentOrgId is { } selectedOrgId)
+                {
+                    var currentStatus = await db.Orgs.IgnoreQueryFilters()
+                        .Where(org => org.Id == selectedOrgId)
+                        .Select(org => (OrganizationLifecycleStatus?)org.LifecycleStatus)
+                        .FirstOrDefaultAsync(ct);
+                    retainCurrentTenant = currentStatus == OrganizationLifecycleStatus.Active;
+                }
+                else if (currentProjectId is { } selectedProjectId)
+                {
+                    var currentStatus = await db.Projects.IgnoreQueryFilters()
+                        .Where(project => project.Id == selectedProjectId)
+                        .Select(project => (OrganizationLifecycleStatus?)project.Org.LifecycleStatus)
+                        .FirstOrDefaultAsync(ct);
+                    retainCurrentTenant = currentStatus == OrganizationLifecycleStatus.Active;
+                }
+
                 var (projectId, orgId) = await CurrentProjectLookup.ForUserAsync(
                     db,
                     actor.UserId.Value,
                     actor.IsAdmin,
-                    currentProjectId,
+                    retainCurrentTenant ? currentProjectId : null,
                     ct,
-                    currentOrgId);
+                    retainCurrentTenant ? currentOrgId : null);
 
                 // A user may legitimately have organization membership before being added
                 // to any project. Keep that org-only session; sign out only when a previously
