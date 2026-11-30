@@ -163,3 +163,27 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 
 - No live VPS, Kubernetes Secret, database password or production deployment was changed.
 - Full cross-platform CI must pass on the final branch HEAD. Upgrade/rollback smoke tests against a disposable copy of the current production database remain required before release.
+
+## 2026-11-30 — final historical-path pass and CI formatter correction
+
+### Remaining source paths reviewed
+
+- Reconstructed the source PR #97 paths omitted by the first integration application and distinguished paths intentionally retained from current `main` (the newer CI/Release workflows and a test file already present in main) from actual code-path reconciliation.
+- Reviewed the final same-path/no-separate-diff set against the original PR #97 patches:
+  - Milestone endpoints/commands/queries/handlers in current `main` already pass a trusted actor and additionally enforce route-project scoping, expected revisions, project locks and lifecycle checks; the old source patch did not contain those newer safeguards.
+  - Decision commands and lifecycle tests in current `main` already require a verified actor and enforce project administration; the source patch only adapted call sites to the earlier actor API.
+  - Tenant-filter inventory in current `main` already includes Org lifecycle, AuditEvent, BillingPlan and operator-only email entities; its baseline is newer than the old source patch.
+  - TaskDialog and TaskReviewNotesPanel already pass the authenticated actor. Backlog creation/listing also uses its cached authenticated actor; the source patch exposed one remaining gap in deletion, where the actor was not passed to `DeleteTaskCommand`. Fixed this by passing the same authenticated `_actorContext`; the Application handler's Task/Delete authorization remains enforced.
+- The other historical paths that now have integration-branch diffs were reconciled in the actor propagation, tenant-isolation, audit, localization and runtime-security passes rather than copied wholesale from the stale source branch. This does not replace the exact-head CI gate or the remaining production smoke tests.
+
+### CI #1836 finding
+
+- Linux API/Application/CLI/Domain/Infrastructure/Web/Worker tests all passed: 3,092 TRX results, seven modules, one allowed platform-conditional skip and no failed tests. Windows/macOS test modules also passed; PostgreSQL-only tests are explicitly skipped in those two lanes.
+- The only red step on all three platforms was `dotnet format --verify-no-changes`, caused by xUnit2031 in `P2AuthorizationHttpTests.cs`: `Assert.Single(sequence.Where(predicate))`. Replaced it with the predicate overload `Assert.Single(sequence, predicate)`.
+- Fixed the Backlog delete actor propagation described above in the same commit, so the subsequent exact-head run validates both the formatter correction and the previously missing UI actor.
+- CI #1836 is not green and must not be used as merge evidence. A new complete matrix is required on the resulting HEAD.
+
+### Remaining operational blockers
+
+- PR #255 remains Draft. No merge, version bump, production secret rotation or deployment has been performed.
+- Owner-side validation remains required for Control Plane DNS/TLS/browser flow and the Docker socket/network/container-log path on the real VPS. A disposable-database upgrade/rollback smoke test is required before deploying the `beacon_runtime` cutover.

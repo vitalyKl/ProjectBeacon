@@ -678,7 +678,7 @@ public sealed class P2AuthorizationHttpTests
         var projectList = await projectListResponse.Content.ReadFromJsonAsync<JsonElement>(
             cancellationToken: TestContext.Current.CancellationToken);
         var listedProject = Assert.Single(
-            projectList.EnumerateArray().Where(item => item.GetProperty("id").GetGuid() == projectId));
+            projectList.EnumerateArray(), item => item.GetProperty("id").GetGuid() == projectId);
         Assert.Null(listedProject.GetProperty("reviewCheckCommand").GetString());
     }
 
