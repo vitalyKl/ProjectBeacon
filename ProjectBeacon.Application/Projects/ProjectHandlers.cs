@@ -355,14 +355,39 @@ public class ListProjectsHandler : ICommandHandler<ListProjectsCommand, Result<I
     public async Task<Result<IList<ProjectDto>>> HandleAsync(ListProjectsCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var query = db.Projects.AsQueryable();
+        var actor = command.Actor;
+        if (!actor.IsHuman || actor.UserId is not { } userId || userId == Guid.Empty)
+            return Result.Forbidden<IList<ProjectDto>>();
+
+        IQueryable<Domain.Entities.Projects.Project> query;
+        if (actor.IsAdmin)
+        {
+            query = db.Projects.IgnoreQueryFilters();
+        }
+        else
+        {
+            // Organization membership is not blanket project membership. Only explicit
+            // project members see a project; organization Owners/Admins inherit visibility
+            // within their organization, matching the central authorization policy.
+            var memberProjectIds = db.ProjectMembers.IgnoreQueryFilters()
+                .Where(member => member.UserId == userId)
+                .Select(member => member.ProjectId);
+            var managedOrgIds = db.OrgMembers.IgnoreQueryFilters()
+                .Where(member => member.UserId == userId
+                    && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))
+                .Select(member => member.OrgId);
+            query = db.Projects.Where(project =>
+                memberProjectIds.Contains(project.Id) || managedOrgIds.Contains(project.OrgId));
+        }
+
         if (command.Request.OrgId is { } orgId)
-            query = query.Where(p => p.OrgId == orgId);
+            query = query.Where(project => project.OrgId == orgId);
 
         var projects = await query
-            .OrderByDescending(p => p.CreatedAt)
-            .Select(p => new ProjectDto(
-                p.Id, p.Name, p.Description, p.OrgId, p.CreatedAt, p.UpdatedAt, p.ReviewCheckCommand, p.Revision))
+            .OrderByDescending(project => project.CreatedAt)
+            .Select(project => new ProjectDto(
+                project.Id, project.Name, project.Description, project.OrgId,
+                project.CreatedAt, project.UpdatedAt, project.ReviewCheckCommand, project.Revision))
             .ToListAsync(ct);
 
         return Result.Ok((IList<ProjectDto>)projects);
