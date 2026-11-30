@@ -33,7 +33,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
     {
         var (projectId, task) = await SeedTaskAsync();
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
-        var actor = ApiActor(Guid.NewGuid());
+        var actor = ApiActor(Guid.NewGuid(), projectId);
         var writer = new WorkspaceWriteHandler(factory);
 
         var created = await writer.HandleAsync(new WorkspaceWriteCommand(
@@ -266,7 +266,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         return tenant;
     }
 
-    private ActorContext ApiActor(Guid tokenId, Guid? projectId = null) =>
-        new(ActorType.ApiToken, null, false, tokenId, null, projectId ?? _projectId, null,
+    private static ActorContext ApiActor(Guid tokenId, Guid projectId) =>
+        new(ActorType.ApiToken, null, false, tokenId, null, projectId, null,
             ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite);
 }
