@@ -376,6 +376,11 @@ public class ApprovePipelineHandler : ICommandHandler<ApprovePipelineCommand, Re
     {
     }
 
+    public ApprovePipelineHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
+    {
+    }
+
     public ApprovePipelineHandler(
         IBeaconDbFactory dbFactory,
         ContentWriter contentWriter,
