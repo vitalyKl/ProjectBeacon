@@ -22,22 +22,22 @@ public static class PipelineEndpoints
     {
         app.MapGet("/v1/tasks/{taskId:guid}/pipeline", GetPipeline).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskRead);
         app.MapPost("/v1/tasks/{taskId:guid}/pipeline/sessions/{sessionId:guid}/forms/{formId}/reply", ReplyPipelineForm).RequireAuthorization().DisableAntiforgery().RequireHuman();
-        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/start", StartPipeline).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/cancel", CancelPipeline).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/restart", RestartPipeline).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/sessions/{sessionId:guid}/cancel", CancelPipelineSession).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/cancel", CancelSubtask).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
+        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/start", StartPipeline).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/cancel", CancelPipeline).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/restart", RestartPipeline).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/sessions/{sessionId:guid}/cancel", CancelPipelineSession).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/cancel", CancelSubtask).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
 
-        app.MapPost("/v1/tasks/{taskId:guid}/subtasks", CreateSubtask).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/session", StartActorSession).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/sessions/{sessionId:guid}/launch", LaunchSession).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/sessions/{sessionId:guid}/retry", RetryPipelineSession).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/result", ReportSubtaskResult).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/fail", FailSubtask).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/review/start", StartReview).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/verdict", RecordReviewVerdict).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/review/check", RecordReviewCheck).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
-        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/approve", ApprovePipeline).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
+        app.MapPost("/v1/tasks/{taskId:guid}/subtasks", CreateSubtask).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/session", StartActorSession).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/sessions/{sessionId:guid}/launch", LaunchSession).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/sessions/{sessionId:guid}/retry", RetryPipelineSession).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/result", ReportSubtaskResult).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/fail", FailSubtask).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/review/start", StartReview).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/verdict", RecordReviewVerdict).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/review/check", RecordReviewCheck).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
+        app.MapPost("/v1/tasks/{taskId:guid}/pipeline/approve", ApprovePipeline).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPost("/v1/tasks/{taskId:guid}/pipeline/land", RequestLanding).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskWrite);
         app.MapGet("/v1/tasks/{taskId:guid}/pipeline/land/{attemptId:guid}", GetLandingAttempt).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskRead);
         app.MapPost("/v1/tasks/{taskId:guid}/pipeline/land/{attemptId:guid}/execute", ExecuteLanding).RequireAuthorization().DisableAntiforgery().RequireHuman();
@@ -65,20 +65,20 @@ public static class PipelineEndpoints
         return result.Success ? Results.Ok(result.Value) : result.FromResult();
     }
 
-    private static async Task<IResult> GetPipeline(Guid taskId, GetPipelineHandler handler, CancellationToken ct)
+    private static async Task<IResult> GetPipeline(Guid taskId, HttpContext ctx, GetPipelineHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(taskId)), ct);
+        var result = await handler.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(taskId), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult(404);
     }
 
-    private static async Task<IResult> StartPipeline(Guid taskId, [FromBody] PipelineStartBody body, StartPipelineHandler handler, CancellationToken ct)
+    private static async Task<IResult> StartPipeline(Guid taskId, [FromBody] PipelineStartBody body, HttpContext ctx, StartPipelineHandler handler, CancellationToken ct)
     {
         if (taskId != body.TaskId)
             return ProblemResults.Bad("TaskId mismatch.");
 
-        var result = await handler.HandleAsync(new StartPipelineCommand(new StartPipelineRequest(body.TaskId)), ct);
+        var result = await handler.HandleAsync(new StartPipelineCommand(new StartPipelineRequest(body.TaskId), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
@@ -118,6 +118,7 @@ public static class PipelineEndpoints
         Guid taskId,
         Guid sessionId,
         [FromBody] PipelineSessionCancelBody body,
+        HttpContext ctx,
         CancelPipelineSessionHandler handler,
         CancellationToken ct)
     {
@@ -125,7 +126,7 @@ public static class PipelineEndpoints
             return ProblemResults.Bad("TaskId/SessionId mismatch.");
 
         var result = await handler.HandleAsync(
-            new CancelPipelineSessionCommand(new CancelPipelineSessionRequest(taskId, sessionId)), ct);
+            new CancelPipelineSessionCommand(new CancelPipelineSessionRequest(taskId, sessionId), ctx.GetActor()), ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult();
     }
 
@@ -133,6 +134,7 @@ public static class PipelineEndpoints
         Guid taskId,
         Guid subtaskId,
         [FromBody] SubtaskCancelBody body,
+        HttpContext ctx,
         CancelSubtaskHandler handler,
         CancellationToken ct)
     {
@@ -140,7 +142,7 @@ public static class PipelineEndpoints
             return ProblemResults.Bad("TaskId/SubtaskId mismatch.");
 
         var result = await handler.HandleAsync(
-            new CancelSubtaskCommand(new CancelSubtaskRequest(taskId, subtaskId)), ct);
+            new CancelSubtaskCommand(new CancelSubtaskRequest(taskId, subtaskId), ctx.GetActor()), ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult();
     }
 
@@ -157,54 +159,54 @@ public static class PipelineEndpoints
             : result.FromResult();
     }
 
-    private static async Task<IResult> StartActorSession(Guid taskId, Guid subtaskId, [FromBody] ActorSessionBody body, StartActorSessionHandler handler, CancellationToken ct)
+    private static async Task<IResult> StartActorSession(Guid taskId, Guid subtaskId, [FromBody] ActorSessionBody body, HttpContext ctx, StartActorSessionHandler handler, CancellationToken ct)
     {
         if (taskId != body.TaskId || subtaskId != body.SubtaskId)
             return ProblemResults.Bad("TaskId/SubtaskId mismatch.");
 
-        var result = await handler.HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(body.TaskId, body.SubtaskId)), ct);
+        var result = await handler.HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(body.TaskId, body.SubtaskId), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
     }
 
-    private static async Task<IResult> LaunchSession(Guid sessionId, [FromBody] LaunchSessionBody body, LaunchSessionHandler handler, CancellationToken ct)
+    private static async Task<IResult> LaunchSession(Guid sessionId, [FromBody] LaunchSessionBody body, HttpContext ctx, LaunchSessionHandler handler, CancellationToken ct)
     {
         if (sessionId != body.SessionId)
             return ProblemResults.Bad("SessionId mismatch.");
 
-        var result = await handler.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(body.SessionId)), ct);
+        var result = await handler.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(body.SessionId), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
     }
 
-    private static async Task<IResult> RetryPipelineSession(Guid sessionId, RetryPipelineSessionHandler handler, CancellationToken ct)
+    private static async Task<IResult> RetryPipelineSession(Guid sessionId, HttpContext ctx, RetryPipelineSessionHandler handler, CancellationToken ct)
     {
         var result = await handler.HandleAsync(
-            new RetryPipelineSessionCommand(new RetryPipelineSessionRequest(sessionId)), ct);
+            new RetryPipelineSessionCommand(new RetryPipelineSessionRequest(sessionId), ctx.GetActor()), ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult();
     }
 
-    private static async Task<IResult> ReportSubtaskResult(Guid taskId, Guid subtaskId, [FromBody] SubtaskResultBody body, ReportSubtaskResultHandler handler, CancellationToken ct)
+    private static async Task<IResult> ReportSubtaskResult(Guid taskId, Guid subtaskId, [FromBody] SubtaskResultBody body, HttpContext ctx, ReportSubtaskResultHandler handler, CancellationToken ct)
     {
         if (taskId != body.TaskId || subtaskId != body.SubtaskId)
             return ProblemResults.Bad("TaskId/SubtaskId mismatch.");
 
         var result = await handler.HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(
-            body.TaskId, body.SubtaskId, body.DiffRef, body.Summary, body.Abstract)), ct);
+            body.TaskId, body.SubtaskId, body.DiffRef, body.Summary, body.Abstract), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
     }
 
-    private static async Task<IResult> FailSubtask(Guid taskId, Guid subtaskId, [FromBody] SubtaskFailBody body, FailSubtaskHandler handler, CancellationToken ct)
+    private static async Task<IResult> FailSubtask(Guid taskId, Guid subtaskId, [FromBody] SubtaskFailBody body, HttpContext ctx, FailSubtaskHandler handler, CancellationToken ct)
     {
         if (taskId != body.TaskId || subtaskId != body.SubtaskId)
             return ProblemResults.Bad("TaskId/SubtaskId mismatch.");
 
         var result = await handler.HandleAsync(new FailSubtaskCommand(new FailSubtaskRequest(
-            body.TaskId, body.SubtaskId, body.Reason, body.Abstract)), ct);
+            body.TaskId, body.SubtaskId, body.Reason, body.Abstract), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
@@ -216,19 +218,19 @@ public static class PipelineEndpoints
             return ProblemResults.Bad("TaskId mismatch.");
 
         var result = await handler.HandleAsync(new StartReviewCommand(new StartReviewRequest(body.TaskId,
-                AutoLaunch: string.Equals(context.User.FindFirst("pipeline_role")?.Value, PipelineRole.Planner.ToString(), StringComparison.Ordinal))), ct);
+                AutoLaunch: string.Equals(context.User.FindFirst("pipeline_role")?.Value, PipelineRole.Planner.ToString(), StringComparison.Ordinal)), context.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
     }
 
-    private static async Task<IResult> RecordReviewVerdict(Guid taskId, [FromBody] VerdictBody body, RecordReviewVerdictHandler handler, CancellationToken ct)
+    private static async Task<IResult> RecordReviewVerdict(Guid taskId, [FromBody] VerdictBody body, HttpContext ctx, RecordReviewVerdictHandler handler, CancellationToken ct)
     {
         if (taskId != body.TaskId)
             return ProblemResults.Bad("TaskId mismatch.");
 
         var result = await handler.HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(
-            body.TaskId, body.Kind, body.Note, body.SubtaskId)), ct);
+            body.TaskId, body.Kind, body.Note, body.SubtaskId), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
