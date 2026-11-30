@@ -65,7 +65,7 @@ public sealed class MilestoneAuthorizationTests : IDisposable
 
         var update = await new UpdateMilestoneHandler(factory).HandleAsync(
             new UpdateMilestoneCommand(
-                new UpdateMilestoneRequest(create.Value.Id, "Alpha 2", "Updated", 2), actor),
+                new UpdateMilestoneRequest(create.Value.Id, "Alpha 2", "Updated", 2, create.Value.Revision), actor),
             TestContext.Current.CancellationToken);
         Assert.True(update.Success, update.Error);
         Assert.Equal("Alpha 2", update.Value!.Name);
