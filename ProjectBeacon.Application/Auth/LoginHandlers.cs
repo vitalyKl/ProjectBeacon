@@ -402,7 +402,7 @@ public class RegisterHandler
                     "OrgInvite",
                     duplicate.Id.ToString(),
                     project.OrgId,
-                    null,
+                    project.Id,
                     detailsJson: """{"newState":"Expired","reasonCode":"project_invite_accepted"}"""));
             }
 
