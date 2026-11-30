@@ -26,7 +26,7 @@ export POSTGRES_PASSWORD="compose-superuser-placeholder"
 export POSTGRES_APP_PASSWORD="compose-runtime-placeholder"
 export OPS_AGENT_SHARED_SECRET="$(printf 'a%.0s' {1..64})"
 
-docker compose -f "$COMPOSE_DIR/docker-compose.yml" config --format json > "$RENDERED_CONFIG"
+docker compose --profile migrate -f "$COMPOSE_DIR/docker-compose.yml" config --format json > "$RENDERED_CONFIG"
 
 python3 - "$RENDERED_CONFIG" "$ROOT_DIR/Dockerfile" "$ROOT_DIR/deploy/k8s/secret.yaml.example" "$ROOT_DIR/deploy/k8s/migrate-job.yaml" "$ROOT_DIR/deploy/k8s/web.yaml" <<'PY'
 import json

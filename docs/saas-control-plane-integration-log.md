@@ -137,3 +137,9 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 - A configuration gate is wired into the authoritative Linux CI and release-test jobs. It renders Compose configuration without starting containers, checks the role passwords are distinct, rejects privileged credentials in Web/Worker, and checks Kubernetes Secret separation.
 - This is repository configuration only. No live VPS, Kubernetes Secret, database password or production deployment was changed.
 - CI must complete on the resulting branch HEAD before this fix is considered verified.
+
+### Deployment-gate follow-up
+
+- CI #1831 confirmed that Compose omits services attached to inactive profiles from the rendered configuration. The verifier now enables the `migrate` profile explicitly before asserting the one-shot service's two database connections.
+- CI #1831 stopped before Build because this gate failed; all downstream missing-build/test-report errors are consequences of that early stop, not independent test failures.
+- `verify-topology.sh` is tracked executable (`100755`), so direct invocation from the workflow is valid.
