@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Tests;
 
+using Application.Common;
 using Application.Persistence;
 using Application.Authorization;
 using Application.Tasks;
