@@ -858,7 +858,7 @@ else
         Result<TaskItemDto> result;
         try
         {
-            result = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(TaskId)));
+            result = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(TaskId), _actorContext));
         }
         catch (Exception exception)
         {
@@ -927,7 +927,7 @@ else
         Result<TaskItemDto> result;
         try
         {
-            result = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(TaskId)));
+            result = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(TaskId), _actorContext));
         }
         catch (Exception exception)
         {
@@ -1159,7 +1159,7 @@ else
         try
         {
             var result = await ChangeStatus.HandleAsync(new ChangeTaskStatusCommand(
-                new ChangeTaskStatusRequest(_task.Id, status, _task.ProjectId)));
+                new ChangeTaskStatusRequest(_task.Id, status, _task.ProjectId), _actorContext));
             if (!result.Success)
             {
                 _status = previous;
@@ -1427,7 +1427,7 @@ else
 
     private async Task ReloadSteps()
     {
-        var result = await ListSteps.HandleAsync(new ListTaskStepsCommand(new ListTaskStepsRequest(TaskId)));
+        var result = await ListSteps.HandleAsync(new ListTaskStepsCommand(new ListTaskStepsRequest(TaskId), _actorContext));
         if (result.Success)
             _steps = result.Value!.ToList();
         else
@@ -1454,7 +1454,7 @@ else
         _busy = true;
         try
         {
-            var result = await AddStep.HandleAsync(new AddTaskStepCommand(new AddTaskStepRequest(TaskId, _stepTitle)));
+            var result = await AddStep.HandleAsync(new AddTaskStepCommand(new AddTaskStepRequest(TaskId, _stepTitle), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Add"].Value);
@@ -1471,7 +1471,7 @@ else
 
     private async Task OnToggleStep(TaskStepDto step, bool done)
     {
-        var result = await ToggleStep.HandleAsync(new ToggleTaskStepCommand(new ToggleTaskStepRequest(step.Id, done)));
+        var result = await ToggleStep.HandleAsync(new ToggleTaskStepCommand(new ToggleTaskStepRequest(step.Id, done), _actorContext));
         if (!result.Success)
         {
             Notifications.Failure(result, L["Tasks"].Value, L["Update"].Value);
@@ -1482,7 +1482,7 @@ else
 
     private async Task OnDeleteStep(TaskStepDto step)
     {
-        var result = await DeleteStep.HandleAsync(new DeleteTaskStepCommand(new DeleteTaskStepRequest(step.Id)));
+        var result = await DeleteStep.HandleAsync(new DeleteTaskStepCommand(new DeleteTaskStepRequest(step.Id), _actorContext));
         if (!result.Success)
         {
             Notifications.Failure(result, L["Tasks"].Value, L["Delete"].Value);
