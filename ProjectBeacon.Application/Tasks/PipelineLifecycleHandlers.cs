@@ -405,8 +405,9 @@ public class ApprovePipelineHandler : ICommandHandler<ApprovePipelineCommand, Re
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
 
-            var permission = await AuthorizeForceCloseAsync(
-                db, command.Actor, command.WorkerToken, task, ct);
+            var permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Administer,
+                projectId: task.ProjectId, ct: ct);
             if (!permission.Success)
                 return Result.Failure<PipelineStateDto>(permission);
 
@@ -472,10 +473,8 @@ public class ApprovePipelineHandler : ICommandHandler<ApprovePipelineCommand, Re
             if (task.ContentRevision != expectedContentRevision)
             {
                 var attribution = ContentAttribution.FromActor(command.Actor);
-                if (attribution.Type is null)
-                    attribution = Guid.TryParse(command.Request.ActorId, out var userId)
-                        ? ("Human", userId.ToString("D"))
-                        : ("System", "pipeline-approval");
+                if (attribution.Type is null || attribution.Id is null)
+                    return Result.Failure<PipelineStateDto>("A verified human actor is required to approve a pipeline.", ErrorKind.Forbidden);
                 _contentWriter.AddVersion(db, task, attribution.Type, attribution.Id);
             }
 
