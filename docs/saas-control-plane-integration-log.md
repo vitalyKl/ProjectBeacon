@@ -143,3 +143,23 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 - CI #1831 confirmed that Compose omits services attached to inactive profiles from the rendered configuration. The verifier now enables the `migrate` profile explicitly before asserting the one-shot service's two database connections.
 - CI #1831 stopped before Build because this gate failed; all downstream missing-build/test-report errors are consequences of that early stop, not independent test failures.
 - `verify-topology.sh` is tracked executable (`100755`), so direct invocation from the workflow is valid.
+
+## 2026-11-30 — preserve rollback compatibility during runtime-role cutover
+
+### Finding
+
+- The initial password split still changed the password of the existing `beacon_app` role during the pre-deploy migrate step. Old Web/Worker containers and the last-known-good image could still be using that old password; if the new image failed its health gate, rollback would start the old image with a database role whose password had already changed.
+- Changing `POSTGRES_PASSWORD` in Compose/Kubernetes configuration does not rotate the password already stored in an initialized PostgreSQL data volume. The existing migration/superuser credential must therefore be retained during this cutover.
+
+### Changes
+
+- Production Compose and Kubernetes runtime connection strings now use a new `beacon_runtime` login. The migrate process creates/alters this dedicated `NOSUPERUSER NOBYPASSRLS` role with the independent `POSTGRES_APP_PASSWORD`, while the legacy `beacon_app` role and password are left untouched.
+- Existing serving containers keep using their old role while migration prepares the new runtime login. New Web/Worker containers use `beacon_runtime`; if the new image fails and `upgrade.sh` rolls back, the previous image receives the same explicit `ConnectionStrings__Default` connection string and preserves its username/password instead of forcing the legacy role.
+- The Compose/Kubernetes topology gate asserts the exact `beacon_runtime` username for serving connections and the separate `beacon` migration username. Local development continues to use the `beacon_app` fallback.
+- Deployment instructions tell existing operators to keep the already-initialized `POSTGRES_PASSWORD` unchanged, create an independent runtime password, and retain legacy `beacon_app` until the rollback window expires.
+- Added a connection-resolution regression test proving that an explicit `beacon_runtime` identity is preserved. Fixed the remaining Web PostgreSQL persistence fixture to derive an app-role password different from its superuser password.
+
+### Verification status
+
+- No live VPS, Kubernetes Secret, database password or production deployment was changed.
+- Full cross-platform CI must pass on the final branch HEAD. Upgrade/rollback smoke tests against a disposable copy of the current production database remain required before release.

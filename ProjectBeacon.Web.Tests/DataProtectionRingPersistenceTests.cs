@@ -107,7 +107,7 @@ public sealed class DataProtectionRingPersistenceTests : IClassFixture<PostgresW
         await ExecAdminAsync(_serverConn, $"DROP DATABASE IF EXISTS {dbName} WITH (FORCE);");
         await ExecAdminAsync(_serverConn, $"CREATE DATABASE {dbName};");
         var admin = WithDatabase(_postgres.ConnectionString, dbName);
-        var app = PostgresConnection.DeriveAppConnectionString(admin);
+        var app = PostgresConnection.DeriveAppConnectionString(admin, "beacon_app_test");
         return (admin, app);
     }
 

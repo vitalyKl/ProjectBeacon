@@ -6,8 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 /// <summary>
-/// Resolves connection strings for the two Postgres roles. The runtime role (beacon_app) is a
-/// non-superuser bound by row-level security; the migration role (beacon) is a superuser that
+/// Resolves connection strings for the two Postgres roles. Production supplies its runtime
+/// role through ConnectionStrings:Default (the deployment uses beacon_runtime); local fallback
+/// uses beacon_app. The runtime role is non-superuser and RLS-bound; migration role (beacon) is a superuser that
 /// applies EF migrations and bootstraps the runtime role. Also hosts the fail-closed role guard:
 /// hosts refuse to serve in Production when the application role bypasses RLS or cannot be verified.
 /// </summary>
@@ -67,7 +68,7 @@ public static class PostgresConnection
         }
         else if (!string.IsNullOrWhiteSpace(fromDefault))
         {
-            // Reuse only the server/database settings. Never carry the beacon_app
+            // Reuse only the server/database settings. Never carry the runtime-role
             // password across when switching to the migration/superuser login.
             builder = new NpgsqlConnectionStringBuilder(fromDefault)
             {
@@ -227,7 +228,7 @@ public static class PostgresConnection
         if (status.BypassRls) flags.Add("BYPASSRLS");
         return $"The application database role '{status.RoleName}' has {string.Join(" and ", flags)} " +
                "privileges, which bypass row-level security. Point the application connection " +
-               "(ConnectionStrings:Default) at a dedicated NOSUPERUSER NOBYPASSRLS role (beacon_app).";
+               "(ConnectionStrings:Default) at a dedicated NOSUPERUSER NOBYPASSRLS runtime role.";
     }
 
     /// <summary>

@@ -44,11 +44,13 @@ and `docker inspect` `.Networks` keys.
   web (`/app/worker/ProjectBeacon.Worker.dll`).
 - PostgreSQL uses two independent credentials: `POSTGRES_PASSWORD` for the
   migration/superuser role (`beacon`) and `POSTGRES_APP_PASSWORD` for the
-  RLS-bound runtime role (`beacon_app`). Generate them independently.
-- Web and Worker receive only `ConnectionStrings__Default` for `beacon_app`.
-  Compose explicitly clears inherited superuser credentials and
-  `ConnectionStrings__Migration` in both long-lived containers. Only the
-  short-lived `migrate` container receives both role credentials.
+  RLS-bound runtime role (`beacon_runtime`). Generate them independently.
+- Web and Worker receive only `ConnectionStrings__Default` for `beacon_runtime`.
+  The one-shot migrator creates this dedicated role before the serving image
+  is swapped. It deliberately leaves legacy `beacon_app` and its password
+  untouched during rollout, so an old image can still recover on rollback.
+  Compose clears migration credentials from long-lived containers; only the
+  short-lived `migrate` container receives both role connection strings.
 
 ## Prerequisites on the VPS
 
@@ -73,8 +75,13 @@ and `docker inspect` `.Networks` keys.
    # Generate POSTGRES_PASSWORD and POSTGRES_APP_PASSWORD independently:
    #   POSTGRES_PASSWORD="$(openssl rand -base64 48)"
    #   POSTGRES_APP_PASSWORD="$(openssl rand -base64 48)"
-   # They must differ. Also generate JWT__Secret, DATA_PROTECTION_KEY,
-   # BOOTSTRAP_ADMIN_TOKEN, ADMIN_RECOVERY_TOKEN and BEACON_WORKER_TOKEN.
+   # They must differ. On an existing VPS, keep the already-initialized
+   # POSTGRES_PASSWORD unchanged: changing the environment variable does not
+   # rotate the password stored in the existing Postgres volume. Generate a
+   # new independent POSTGRES_APP_PASSWORD for beacon_runtime; the migrate
+   # step creates that role and preserves legacy beacon_app for rollback.
+   # Also generate JWT__Secret, DATA_PROTECTION_KEY, BOOTSTRAP_ADMIN_TOKEN,
+   # ADMIN_RECOVERY_TOKEN and BEACON_WORKER_TOKEN.
    ```
 
    Keep `DATA_PROTECTION_WRITE_V2=true` (fresh install). Set
@@ -323,7 +330,7 @@ configured key material (fail-closed).
 
 - Secrets live only in `deploy/compose/.env` (chmod 600, git-ignored) and in
   Postgres. Nothing secret is in this directory's committed files.
-- The app connects as `beacon_app` (`NOSUPERUSER NOBYPASSRLS`) with FORCE RLS
+- The app connects as `beacon_runtime` (`NOSUPERUSER NOBYPASSRLS`) with FORCE RLS
   policies; migrations run as `beacon` (superuser) only during the one-shot
   migrate. Production hosts refuse to start otherwise (fail-closed).
 - Containers run read-only, `cap_drop: ALL`, `no-new-privileges`, with `/tmp`
@@ -347,7 +354,7 @@ The full stack was exercised end-to-end locally with a test Caddy override
 (internal TLS for `beacon.test` instead of public ACME):
 
 - fresh database: migrate one-shot OK (28 migrations, roles `beacon`
-  superuser / `beacon_app` NOSUPERUSER NOBYPASSRLS, FORCE RLS on); web+worker
+  superuser / `beacon_runtime` NOSUPERUSER NOBYPASSRLS, FORCE RLS on); web+worker
   + Caddy up; `https /health` 200; `/v1/version` correct.
 - auth: bootstrap (200 once, 409 afterwards) → cookie-login 302 + Secure
   `BeaconAuth` cookie → `/v1/auth/me` and `/dashboard` 200; wrong password

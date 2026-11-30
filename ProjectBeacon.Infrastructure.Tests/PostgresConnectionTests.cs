@@ -41,6 +41,23 @@ public sealed class PostgresConnectionTests
     }
 
     [Fact]
+    public void Resolve_PreservesExplicitRuntimeRoleConnectionString()
+    {
+        using var env = SetEnvironment(
+            ("ASPNETCORE_ENVIRONMENT", "Production"),
+            ("POSTGRES_PASSWORD", "superuser-secret"),
+            ("POSTGRES_APP_PASSWORD", null));
+
+        var configuration = Configuration(
+            ("ConnectionStrings:Default", "Host=postgres;Port=5432;Database=beacon;Username=beacon_runtime;Password=runtime-secret;"));
+
+        var builder = new NpgsqlConnectionStringBuilder(PostgresConnection.Resolve(configuration));
+
+        Assert.Equal("beacon_runtime", builder.Username);
+        Assert.Equal("runtime-secret", builder.Password);
+    }
+
+    [Fact]
     public void Resolve_DoesNotUseMigrationPasswordAsAppPassword()
     {
         using var env = SetEnvironment(

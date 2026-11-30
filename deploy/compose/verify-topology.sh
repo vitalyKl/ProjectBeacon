@@ -100,14 +100,14 @@ for service_name in ("web", "worker"):
         if environment.get(secret_name) != "":
             raise SystemExit(f"::error::{service_name} must not receive {secret_name}.")
     default_connection = environment.get("ConnectionStrings__Default", "")
-    if "Username=beacon_app" not in default_connection or not default_connection.partition("Password=")[2]:
-        raise SystemExit(f"::error::{service_name} must use a password-bearing beacon_app connection string.")
+    if "Username=beacon_runtime" not in default_connection or not default_connection.partition("Password=")[2]:
+        raise SystemExit(f"::error::{service_name} must use a password-bearing beacon_runtime connection string.")
 
 migration_environment = services["migrate"].get("environment", {})
 app_connection = migration_environment.get("ConnectionStrings__Default", "")
 migration_connection = migration_environment.get("ConnectionStrings__Migration", "")
-if "Username=beacon_app" not in app_connection or "Username=beacon" not in migration_connection:
-    raise SystemExit("::error::The one-shot migrate container must receive both app and migration connection strings.")
+if "Username=beacon_runtime" not in app_connection or "Username=beacon" not in migration_connection:
+    raise SystemExit("::error::The one-shot migrate container must receive beacon_runtime and migration connection strings.")
 app_password = app_connection.partition("Password=")[2].split(";", 1)[0]
 migration_password = migration_connection.partition("Password=")[2].split(";", 1)[0]
 if not app_password or not migration_password or app_password == migration_password:
@@ -137,12 +137,12 @@ if set(secret_by_name) != {"beacon-web", "beacon-migrate"}:
     raise SystemExit("::error::Kubernetes must define exactly beacon-web and beacon-migrate Secrets.")
 web_secret = secret_by_name["beacon-web"]
 migration_secret = secret_by_name["beacon-migrate"]
-if "ConnectionStrings__Default:" not in web_secret:
-    raise SystemExit("::error::beacon-web must contain the runtime app connection string.")
+if "ConnectionStrings__Default:" not in web_secret or "Username=beacon_runtime" not in web_secret:
+    raise SystemExit("::error::beacon-web must contain a beacon_runtime connection string.")
 if "POSTGRES_PASSWORD:" in web_secret or "ConnectionStrings__Migration:" in web_secret:
     raise SystemExit("::error::beacon-web must not contain migration/superuser credentials.")
-if "ConnectionStrings__Migration:" not in migration_secret:
-    raise SystemExit("::error::beacon-migrate must contain the migration connection string.")
+if "ConnectionStrings__Migration:" not in migration_secret or "Username=beacon" not in migration_secret:
+    raise SystemExit("::error::beacon-migrate must contain the beacon superuser migration connection string.")
 if "ConnectionStrings__Default:" in migration_secret or "POSTGRES_PASSWORD:" in migration_secret:
     raise SystemExit("::error::beacon-migrate must contain only the dedicated migration connection credential.")
 

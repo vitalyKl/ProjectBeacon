@@ -20,12 +20,12 @@ Container env: `BEACON_MIGRATE_ON_START=false`. Local `dotnet run` still migrate
 
 ## Role guard (fail-closed)
 
-Every Production host verifies the **application** role (the `ConnectionStrings__Default` login, normally `beacon_app`) against `pg_roles` at startup, using the actual connected role (`current_user`), before serving or exiting:
+Every Production host verifies the **application** role (the `ConnectionStrings__Default` login, normally `beacon_runtime`) against `pg_roles` at startup, using the actual connected role (`current_user`), before serving or exiting:
 
 - Web pods: start is refused when the role has `SUPERUSER` or `BYPASSRLS`, or when the role cannot be verified (connection/query failure). The pod never becomes ready.
 - Migrate Job: exits non-zero in the same cases, so a misconfigured secret stops the deploy before traffic moves.
 - The check never reads or logs connection strings or passwords; diagnostics carry the role name and flags only.
-- The migration role (`ConnectionStrings__Migration`, superuser) is intentionally **not** checked — it only applies schema changes and bootstraps `beacon_app`.
+- The migration role (`ConnectionStrings__Migration`, superuser) is intentionally **not** checked — it only applies schema changes and bootstraps `beacon_runtime`.
 
 Development/Testing hosts log a warning and continue; the guard is skipped entirely in the `Testing` environment.
 
@@ -33,15 +33,19 @@ Development/Testing hosts log a warning and continue; the guard is skipped entir
 
 1. `kubectl apply -f deploy/k8s/namespace.yaml`.
 2. Create two independent database credentials and two Kubernetes Secrets. The
-   `beacon-web` Secret contains the `beacon_app` connection string and runtime
+   `beacon-web` Secret contains the `beacon_runtime` connection string and runtime
    application settings; the `beacon-migrate` Secret contains only the
    `beacon` migration/superuser connection string. Generate the passwords
-   independently and never reuse the superuser password for `beacon_app`.
+   independently and never reuse the superuser password for `beacon_runtime`.
+   For an existing installation, retain the current `POSTGRES_PASSWORD` value:
+   changing it in Kubernetes does not rotate the password of an initialized
+   Postgres volume. The migration Job creates `beacon_runtime` alongside the
+   legacy `beacon_app` role, which remains available through the rollback window.
    Example (add the remaining runtime settings shown in
    `deploy/k8s/secret.yaml.example`):
    ```bash
    kubectl -n beacon create secret generic beacon-web \
-     --from-literal=ConnectionStrings__Default='Host=postgres;Port=5432;Database=beacon;Username=beacon_app;Password=<app-role-password>' \
+     --from-literal=ConnectionStrings__Default='Host=postgres;Port=5432;Database=beacon;Username=beacon_runtime;Password=<app-role-password>' \
      --from-literal=JWT__Secret='<jwt-secret>' \
      --from-literal=DATA_PROTECTION_KEY='<data-protection-key>' \
      --from-literal=BOOTSTRAP_ADMIN_TOKEN='<bootstrap-token>' \
