@@ -106,7 +106,7 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
             var quota = await _entitlements.EvaluateAsync(
                 orgId,
                 new EntitlementRequirement(
-                    "projects.create",
+                    EntitlementFeatureKeys.Core,
                     EntitlementLimitKeys.Projects,
                     CurrentUsage: currentUsage),
                 ct);
