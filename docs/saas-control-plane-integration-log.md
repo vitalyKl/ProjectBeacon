@@ -72,3 +72,18 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 3. Keep the 65-path historical reconstruction note distinct from actual missing functionality: current-main equivalents were reviewed rather than overwritten with stale source code. Continue the focused security review and record any remaining concrete gaps.
 4. Production DNS/TLS and browser smoke tests remain owner-side/unverified. Payment-provider integration, fiscal PDF delivery, expanded usage gates, data erasure/retention and Kubernetes log access remain the previously documented out-of-scope gaps.
 
+## 2026-11-30 — runtime tenant-filter allowlist follow-up
+
+### CI finding and correction
+
+- Exact-head CI run #1824 ([46414973054](https://github.com/vitalyKl/ProjectBeacon/actions/runs/46414973054)) completed with one failing Application test on Linux/PostgreSQL, Windows and macOS. Build, EF model checks and the remaining test modules passed on all three platforms.
+- The single failure was the reviewed bypass-count assertion for `ProjectBeacon.Application/Devices/ProjectRuntimeHandlers.cs`: the allowlist expected 15 calls, while the current branch contains 21.
+- Compared the branch file with current `main`. The six additional calls are from the newer guarded detach flow: exact runtime/project re-read after locking; membership revalidation; exact runtime-device owner lookup; project Owner/Admin lookup; exact persisted system-admin lookup; and organization lookup from the exact project for audit scope.
+- Reviewed all 21 occurrences in context. Each query is bounded by an exact project, runtime, device, or user identifier; the detach path performs membership validation before privileged checks and re-reads the runtime after acquiring the project mutation lock. No unscoped collection/list operation was introduced.
+- Updated `docs/ignore-query-filters.allowlist` from 15 to 21 and expanded the rationale to describe the added checks. No authorization condition or tenant filter was relaxed.
+
+### Verification status
+
+- Correction commit: `b9a34729b00ef1cd5f6bf4b1d4e6c18a43310b87`.
+- This changes only the reviewed allowlist manifest. A new exact-head cross-platform CI run must complete before treating the correction as verified.
+- Keep PR #255 Draft and unmerged until the latest full matrix, the remaining integration/security review and owner-side deployment checks are complete.
