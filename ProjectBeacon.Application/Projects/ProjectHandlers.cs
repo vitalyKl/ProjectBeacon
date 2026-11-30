@@ -327,8 +327,18 @@ public class UpdateProjectHandler : ICommandHandler<UpdateProjectCommand, Result
 public class GetProjectHandler : ICommandHandler<GetProjectCommand, Result<ProjectDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public GetProjectHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public GetProjectHandler(IBeaconDbFactory dbFactory)
+        : this(dbFactory, new AuthorizationService())
+    {
+    }
+
+    public GetProjectHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization;
+    }
 
     public async Task<Result<ProjectDto>> HandleAsync(GetProjectCommand command, CancellationToken ct = default)
     {
@@ -337,11 +347,27 @@ public class GetProjectHandler : ICommandHandler<GetProjectCommand, Result<Proje
         if (project is null)
             return Result.Failure<ProjectDto>("Project not found.");
 
-        return Result.Ok(MapToDto(project));
+        // ReviewCheckCommand is a trusted shell command. Project members may read
+        // metadata, but only project/org administrators may read this configuration.
+        var administer = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Project, AuthAction.Administer,
+            projectId: project.Id, ct: ct);
+
+        return Result.Ok(MapToDto(project, includeTrustedReviewCommand: administer.Success));
     }
 
-    private static ProjectDto MapToDto(Domain.Entities.Projects.Project project) =>
-        new(project.Id, project.Name, project.Description, project.OrgId, project.CreatedAt, project.UpdatedAt, project.ReviewCheckCommand, project.Revision);
+    private static ProjectDto MapToDto(
+        Domain.Entities.Projects.Project project,
+        bool includeTrustedReviewCommand) =>
+        new(
+            project.Id,
+            project.Name,
+            project.Description,
+            project.OrgId,
+            project.CreatedAt,
+            project.UpdatedAt,
+            includeTrustedReviewCommand ? project.ReviewCheckCommand : null,
+            project.Revision);
 }
 /// <summary>
 /// Lists projects in the current tenant, optionally for one org.
@@ -387,7 +413,7 @@ public class ListProjectsHandler : ICommandHandler<ListProjectsCommand, Result<I
             .OrderByDescending(project => project.CreatedAt)
             .Select(project => new ProjectDto(
                 project.Id, project.Name, project.Description, project.OrgId,
-                project.CreatedAt, project.UpdatedAt, project.ReviewCheckCommand, project.Revision))
+                project.CreatedAt, project.UpdatedAt, null, project.Revision))
             .ToListAsync(ct);
 
         return Result.Ok((IList<ProjectDto>)projects);
