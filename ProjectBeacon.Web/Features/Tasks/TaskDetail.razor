@@ -2165,7 +2165,7 @@ else
         {
             var parameters = new DialogParameters
             {
-                { nameof(PipelineDialog.Params), new PipelineDialogParams(mode, TaskId, subtask, ReopenableSubtasks, _userId) }
+                { nameof(PipelineDialog.Params), new PipelineDialogParams(mode, TaskId, subtask, ReopenableSubtasks, _actorContext) }
             };
             var reference = await Dialogs.ShowAsync(typeof(PipelineDialog), DialogTitle(mode), parameters, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
             var result = await reference.Result;
