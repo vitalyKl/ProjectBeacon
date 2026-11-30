@@ -114,7 +114,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
                 [
                     new ImportFileRequest("Alpha.md", "Changed alpha.", "repo/Alpha.md"),
                     new ImportFileRequest("Beta.md", "Changed beta.", "repo/Beta.md")
-                ]),
+                ], TestActorFactory.AdminFor(_projectId)),
                 TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
@@ -154,7 +154,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
             [
                 new ImportFileRequest("AGENTS.md", "API guidance.", "services/api/AGENTS.md"),
                 new ImportFileRequest("AGENTS.md", "Worker guidance.", "services/worker/AGENTS.md")
-            ]),
+            ], TestActorFactory.AdminFor(_projectId)),
             TestContext.Current.CancellationToken);
 
         Assert.True(imported.Success, imported.Error);
@@ -282,7 +282,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
                 [
                     new ImportFileRequest("AGENTS.md", "API guidance.", "services/api/AGENTS.md"),
                     new ImportFileRequest("AGENTS.md", "Worker guidance.", "services/worker/AGENTS.md")
-                ]),
+                ], TestActorFactory.AdminFor(_projectId)),
                 TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
