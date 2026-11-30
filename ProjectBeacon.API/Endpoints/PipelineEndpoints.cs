@@ -337,9 +337,8 @@ public static class PipelineEndpoints
         if (actor.IsHuman && actor.UserId is null || actor.IsApiToken && actor.TokenId is null)
             return ProblemResults.Unauthorized();
 
-        var actorId = actor.UserId?.ToString("D") ?? actor.TokenId!.Value.ToString("D");
         var result = await handler.HandleAsync(new ForceClosePipelineCommand(
-            new ForceClosePipelineRequest(body.TaskId, actorId, body.Reason), actor), ct);
+            new ForceClosePipelineRequest(body.TaskId, body.Reason), actor), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
