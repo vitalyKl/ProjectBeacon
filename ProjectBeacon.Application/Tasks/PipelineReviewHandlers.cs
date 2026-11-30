@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Application.Common;
+using Application.Authorization;
 using Application.Devices;
 using Application.Releases;
 using Domain.Entities.Evals;
@@ -19,11 +20,16 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ISessionSpawner _spawner;
+    private readonly IAuthorizationService _authorization;
 
-    public StartReviewHandler(IBeaconDbFactory dbFactory, ISessionSpawner spawner)
+    public StartReviewHandler(
+        IBeaconDbFactory dbFactory,
+        ISessionSpawner spawner,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _spawner = spawner;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<PipelineSessionDto>> HandleAsync(StartReviewCommand command, CancellationToken ct = default)
@@ -162,8 +168,13 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
 public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCommand, Result<PipelineStateDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public RecordReviewVerdictHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public RecordReviewVerdictHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(RecordReviewVerdictCommand command, CancellationToken ct = default)
     {
@@ -274,21 +285,57 @@ public class RecordReviewCheckHandler : ICommandHandler<RecordReviewCheckCommand
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly EnqueueCommandHandler _enqueue;
+    private readonly IAuthorizationService _authorization;
 
-    public RecordReviewCheckHandler(IBeaconDbFactory dbFactory, EnqueueCommandHandler enqueue)
+    public RecordReviewCheckHandler(
+        IBeaconDbFactory dbFactory,
+        EnqueueCommandHandler enqueue,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _enqueue = enqueue;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(RecordReviewCheckCommand command, CancellationToken ct = default)
     {
+        if (!command.Actor.IsHuman && !command.Actor.IsApiToken)
+            return Result.Failure<PipelineStateDto>("Forbidden.", ErrorKind.Forbidden);
+
         var bodyCommand = command.Request.CheckCommand?.Trim();
 
         await using var db = _dbFactory.CreateDbContext();
         var task = await PipelineSupport.FindTaskAsync(db, command.Request.TaskId, ct);
         if (task is null)
             return Result.Failure<PipelineStateDto>("Task not found.");
+
+        if (command.Actor.UserId is not { } actorUserId || actorUserId != command.Request.ActorId)
+            return Result.Failure<PipelineStateDto>("Forbidden.", ErrorKind.Forbidden);
+
+        var permission = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Pipeline, AuthAction.Execute,
+            projectId: task.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<PipelineStateDto>(permission);
+
+        // A short-lived harness token can only record checks for its own active Review session.
+        if (command.Actor.IsApiToken && command.Actor.PipelineRole is not null)
+        {
+            if (command.Actor.PipelineRole != PipelineRole.Review
+                || command.Actor.PipelineTaskId != task.Id
+                || command.Actor.PipelineSubtaskId is not null
+                || command.Actor.PipelineSessionId is not { } scopedSessionId)
+                return Result.Failure<PipelineStateDto>("Forbidden.", ErrorKind.Forbidden);
+
+            var scopedReviewSession = await db.PipelineSessions.AsNoTracking().AnyAsync(session =>
+                session.Id == scopedSessionId
+                && session.TaskId == task.Id
+                && session.ProjectId == task.ProjectId
+                && session.Role == PipelineRole.Review
+                && session.Status == SessionStatus.Active, ct);
+            if (!scopedReviewSession)
+                return Result.Failure<PipelineStateDto>("Forbidden.", ErrorKind.Forbidden);
+        }
 
         var project = await db.Projects.IgnoreQueryFilters()
             .FirstOrDefaultAsync(p => p.Id == task.ProjectId, ct);
