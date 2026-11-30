@@ -324,9 +324,11 @@ public class WebTestFactory : WebApplicationFactory<ProjectBeacon.Web.Features.D
 
     protected override void Dispose(bool disposing)
     {
+        // Stop the WebApplicationFactory host before disposing the externally owned
+        // SQLite connection. Scoped DbContexts can still be unwinding during host shutdown.
+        base.Dispose(disposing);
         if (disposing)
             _connection.Dispose();
-        base.Dispose(disposing);
     }
 
     public static async Task<string> GetBootstrapPasswordAsync(HttpClient client)
