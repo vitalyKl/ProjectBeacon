@@ -165,7 +165,9 @@ public class DeleteMilestoneHandler : ICommandHandler<DeleteMilestoneCommand, Re
             command.Actor,
             async (db, milestone, token) =>
             {
-                if (command.Actor is not { IsHuman: true, UserId: not null } actor)
+                if (command.Actor is not ActorContext actor
+                    || !actor.IsHuman
+                    || actor.UserId is null)
                     return Result.Forbidden<bool>("A verified Human actor is required to delete a milestone.");
 
                 var orgId = await db.Projects.IgnoreQueryFilters()
