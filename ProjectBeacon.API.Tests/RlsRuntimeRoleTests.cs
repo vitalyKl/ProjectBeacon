@@ -23,8 +23,8 @@ using ProjectBeacon.Infrastructure.Entitlements;
 using Npgsql;
 
 /// <summary>
-/// End-to-end RLS verification against a fully-migrated isolated database, using the real runtime
-/// role (beacon_app) as the login. Proves RLS (not just the EF query filter) enforces tenant
+/// End-to-end RLS verification against a fully-migrated isolated database, using the real production runtime
+/// role (beacon_runtime) as the login. Proves RLS (not just the EF query filter) enforces tenant
 /// isolation for the non-superuser the application connects as.
 /// </summary>
 [Collection("postgres-serial")]
@@ -66,7 +66,7 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
             await using (var migrateDb = new BeaconDbContext(migrateOptions))
                 await migrateDb.Database.MigrateAsync();
 
-            var appConn = PostgresConnection.DeriveAppConnectionString(adminConn, "beacon_app");
+            var appConn = PostgresConnection.DeriveAppConnectionString(adminConn, "beacon_runtime");
             await PostgresConnection.EnsureAppRoleAsync(appConn, adminConn);
 
             await using (var seed = new BeaconDbContext(NewAppOptions(appConn)))
@@ -102,7 +102,7 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
                     await seed.SaveChangesAsync();
 
                     // ApiTokens is FORCE-RLS protected. This known token lets the test run the
-                    // actual bootstrap middleware as beacon_app, without depending on JWT auth.
+                    // actual bootstrap middleware as beacon_runtime, without depending on JWT auth.
                     const string rawApiToken = "bcn_rls_bootstrap_test_token";
                     var apiTokenHash = Convert.ToBase64String(
                         SHA256.HashData(Encoding.UTF8.GetBytes(rawApiToken)));
