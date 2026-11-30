@@ -189,7 +189,7 @@ public sealed partial class PipelineHandlerTests
         Assert.True(launch.Success, launch.Error);
 
         var deleted = await new DeleteTaskHandler(factory)
-            .HandleAsync(new DeleteTaskCommand(new DeleteTaskRequest(task.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new DeleteTaskCommand(new DeleteTaskRequest(task.Id), PipelineTestActor.HumanAdminFor(projectId)), TestContext.Current.CancellationToken);
 
         Assert.True(deleted.Success, deleted.Error);
         using (TenantScope.EnterUnscoped())
