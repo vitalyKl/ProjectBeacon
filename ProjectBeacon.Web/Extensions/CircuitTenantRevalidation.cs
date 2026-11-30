@@ -87,9 +87,9 @@ public static class CircuitTenantRevalidation
                     ct,
                     retainCurrentTenant ? currentOrgId : null);
 
-                // A user may legitimately have organization membership before being added
-                // to any project. Keep that org-only session; sign out only when a previously
-                // scoped user has lost every remaining project and organization membership.
+                // Organization Owners/Admins may retain organization-only scope before a
+                // project exists. Ordinary Org Members still need project membership; if a
+                // previously scoped user loses that access and has no other project, sign out.
                 if (projectId is null && orgId is null)
                     return currentProjectId is null && currentOrgId is null;
 
