@@ -148,7 +148,7 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
             return started;
 
         var launched = await new LaunchSessionHandler(_dbFactory)
-            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(started.Value.Id)), ct);
+            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(started.Value.Id), command.Actor), ct);
         // Keep the Ready session as a manual fallback when the workstation is offline
         // or cannot launch. The caller receives the original session and the UI can retry.
         return launched.Success && launched.Value is not null
