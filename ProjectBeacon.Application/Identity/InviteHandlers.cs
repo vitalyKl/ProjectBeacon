@@ -613,7 +613,7 @@ internal static class OrgMemberCapacity
         var quota = await entitlements.EvaluateAsync(
             orgId,
             new EntitlementRequirement(
-                "members.create",
+                EntitlementFeatureKeys.Core,
                 EntitlementLimitKeys.Members,
                 RequestedUnits: 1,
                 CurrentUsage: currentUsage),
