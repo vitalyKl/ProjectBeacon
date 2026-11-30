@@ -226,8 +226,10 @@ public static class DeviceEndpoints
         Guid projectId, [FromBody] AttachRuntimeBody body, AttachRuntimeHandler handler, HttpContext ctx, CancellationToken ct)
     {
         var actor = ctx.GetActor();
+        if (actor.UserId is not { } userId)
+            return ProblemResults.Unauthorized();
         var result = await handler.HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, body.DeviceId, actor.UserId!.Value, body.LocalRoot, actor)), ct);
+            new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, body.DeviceId, userId, body.LocalRoot, actor)), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
@@ -237,7 +239,10 @@ public static class DeviceEndpoints
         Guid projectId, Guid id, DetachRuntimeHandler handler, HttpContext ctx, CancellationToken ct)
     {
         var actor = ctx.GetActor();
-        var result = await handler.HandleAsync(new DetachRuntimeCommand(new DetachRuntimeRequest(id, actor.UserId!.Value, actor)), ct);
+        if (actor.UserId is not { } userId)
+            return ProblemResults.Unauthorized();
+        var result = await handler.HandleAsync(
+            new DetachRuntimeCommand(new DetachRuntimeRequest(projectId, id, userId, actor)), ct);
         return result.Success ? Results.NoContent() : result.FromResult(404);
     }
 
