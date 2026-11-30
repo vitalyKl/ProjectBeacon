@@ -221,7 +221,7 @@ public sealed class CompileBriefTests : IDisposable
             null,
             null,
             ContextSource.Native,
-            null));
+            null), TestActorFactory.MemberFor(_projectId, _userId));
 
         var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
 
@@ -336,7 +336,7 @@ public sealed class CompileBriefTests : IDisposable
             null,
             null,
             ContextSource.Native,
-            null)), TestContext.Current.CancellationToken);
+            null), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         var updateCommand = new UpsertContextNodeCommand(new UpsertContextNodeRequest(
             _projectId,
@@ -350,7 +350,7 @@ public sealed class CompileBriefTests : IDisposable
             null,
             ContextSource.Native,
             null,
-            created.Value!.Revision));
+            created.Value!.Revision), TestActorFactory.MemberFor(_projectId, _userId));
 
         var updateResult = await upsertHandler.HandleAsync(updateCommand, TestContext.Current.CancellationToken);
 
@@ -365,17 +365,17 @@ public sealed class CompileBriefTests : IDisposable
         var handler = new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection));
         var created = await handler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
             _projectId, "Goals", "Initial", "goals", ContextScopeType.Project,
-            null, null, null, null, ContextSource.Native, null)), TestContext.Current.CancellationToken);
+            null, null, null, null, ContextSource.Native, null), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
 
         var updated = await handler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
             _projectId, "Goals", "First update", "goals", ContextScopeType.Project,
-            null, null, null, null, ContextSource.Native, null, created.Value!.Revision)), TestContext.Current.CancellationToken);
+            null, null, null, null, ContextSource.Native, null, created.Value!.Revision), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
         Assert.True(updated.Success, updated.Error);
 
         var stale = await handler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
             _projectId, "Goals", "Stale update", "goals", ContextScopeType.Project,
-            null, null, null, null, ContextSource.Native, null, created.Value.Revision)), TestContext.Current.CancellationToken);
+            null, null, null, null, ContextSource.Native, null, created.Value.Revision), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         Assert.False(stale.Success);
         Assert.Equal(ErrorKind.Conflict, stale.Kind);
@@ -392,10 +392,10 @@ public sealed class CompileBriefTests : IDisposable
         var upsertHandler = new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection));
 
         await upsertHandler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
-            _projectId, "Goals", "Text 1", "goals", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null)), TestContext.Current.CancellationToken);
+            _projectId, "Goals", "Text 1", "goals", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         await upsertHandler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
-            _projectId, "Architecture", "Text 2", "architecture", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null)), TestContext.Current.CancellationToken);
+            _projectId, "Architecture", "Text 2", "architecture", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         var listHandler = new ListContextNodesHandler(HandlerSqlite.Factory(_connection));
         var command = new ListContextNodesCommand(new ListContextNodesRequest(_projectId), TestActorFactory.MemberFor(_projectId, _userId));
@@ -420,7 +420,7 @@ public sealed class CompileBriefTests : IDisposable
         var upsertHandler = new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection));
 
         var createResult = await upsertHandler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
-            _projectId, "Goals", "Text", "goals", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null)), TestContext.Current.CancellationToken);
+            _projectId, "Goals", "Text", "goals", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null), actor), TestContext.Current.CancellationToken);
 
         var deleteHandler = new DeleteContextNodeHandler(HandlerSqlite.Factory(_connection));
         var command = new DeleteContextNodeCommand(
