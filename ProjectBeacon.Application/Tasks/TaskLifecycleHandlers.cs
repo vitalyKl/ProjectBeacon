@@ -22,6 +22,11 @@ public class CreateTaskHandler : ICommandHandler<CreateTaskCommand, Result<TaskI
     {
     }
 
+    public CreateTaskHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
+    {
+    }
+
     public CreateTaskHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
         : this(dbFactory, contentWriter, null)
     {
@@ -140,6 +145,11 @@ public class UpdateTaskHandler : ICommandHandler<UpdateTaskCommand, Result<TaskI
 
     public UpdateTaskHandler(IBeaconDbFactory dbFactory)
         : this(dbFactory, new ContentWriter(), null)
+    {
+    }
+
+    public UpdateTaskHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
     {
     }
 
@@ -264,6 +274,11 @@ public class DeleteTaskHandler : ICommandHandler<DeleteTaskCommand, Result>
 
     public DeleteTaskHandler(IBeaconDbFactory dbFactory)
         : this(dbFactory, new ContentWriter(), null)
+    {
+    }
+
+    public DeleteTaskHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
     {
     }
 
@@ -425,6 +440,11 @@ public class AddReviewNotesHandler : ICommandHandler<AddReviewNotesCommand, Resu
 
     public AddReviewNotesHandler(IBeaconDbFactory dbFactory)
         : this(dbFactory, new ContentWriter(), null)
+    {
+    }
+
+    public AddReviewNotesHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
     {
     }
 
