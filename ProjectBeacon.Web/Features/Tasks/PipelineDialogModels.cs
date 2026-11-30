@@ -21,6 +21,6 @@ public enum PipelineDialogMode
 public record PipelineDialogParams(
     PipelineDialogMode Mode,
     Guid TaskId,
+    ActorContext Actor,
     SubtaskDto? Subtask = null,
-    IReadOnlyList<SubtaskDto>? Subtasks,
-    ActorContext Actor);
+    IReadOnlyList<SubtaskDto>? Subtasks = null);
