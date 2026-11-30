@@ -51,14 +51,14 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         Assert.Equal("1. Inspect the code.\n\n2. Implement the changes.", appended.Value.Content);
 
         var index = await new WorkspaceIndexHandler(factory).HandleAsync(new WorkspaceIndexQuery(
-            new WorkspaceIndexRequest(task.Id, Query: "implementation", Limit: 10)));
+            new WorkspaceIndexRequest(task.Id, Query: "implementation", Limit: 10), actor));
         Assert.True(index.Success, index.Error);
         var section = Assert.Single(index.Value!);
         Assert.Equal("plan/overview", section.Key);
         Assert.Equal(2, section.Revision);
 
         var read = await new WorkspaceReadHandler(factory).HandleAsync(new WorkspaceReadQuery(
-            new WorkspaceReadRequest(task.Id, "plan/overview", Offset: 3, Limit: 12)));
+            new WorkspaceReadRequest(task.Id, "plan/overview", Offset: 3, Limit: 12), actor));
         Assert.True(read.Success, read.Error);
         Assert.Equal("Inspect the ", read.Value!.Content);
     }
@@ -136,9 +136,9 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var ownerId = Guid.NewGuid();
         var firstActor = new ActorContext(ActorType.ApiToken, ownerId, false, Guid.NewGuid(),
-            null, null, null, ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite);
+            null, projectId, null, ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite);
         var secondActor = new ActorContext(ActorType.ApiToken, ownerId, false, Guid.NewGuid(),
-            null, null, null, ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite);
+            null, projectId, null, ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite);
         var firstSubtaskId = Guid.NewGuid();
         var secondSubtaskId = Guid.NewGuid();
         var writer = new WorkspaceWriteHandler(factory);
@@ -218,6 +218,30 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
     }
 
+
+    [Fact]
+    public async Task WorkspaceReadAndWriteRejectActorsBoundToAnotherProject()
+    {
+        var (projectId, task) = await SeedTaskAsync();
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var wrongProjectActor = ApiActor(Guid.NewGuid(), Guid.NewGuid());
+
+        var index = await new WorkspaceIndexHandler(factory).HandleAsync(new WorkspaceIndexQuery(
+            new WorkspaceIndexRequest(task.Id), wrongProjectActor));
+        var read = await new WorkspaceReadHandler(factory).HandleAsync(new WorkspaceReadQuery(
+            new WorkspaceReadRequest(task.Id, "plan/overview"), wrongProjectActor));
+        var write = await new WorkspaceWriteHandler(factory).HandleAsync(new WorkspaceWriteCommand(
+            new WorkspaceWriteRequest(task.Id, "notes/cross-project", "Cross project", "Must be denied",
+                "Unauthorized content.", "create"), wrongProjectActor));
+
+        Assert.False(index.Success);
+        Assert.False(read.Success);
+        Assert.False(write.Success);
+        Assert.Equal(ErrorKind.Forbidden, index.Kind);
+        Assert.Equal(ErrorKind.Forbidden, read.Kind);
+        Assert.Equal(ErrorKind.Forbidden, write.Kind);
+    }
+
     private async Task<(Guid ProjectId, TaskItem Task)> SeedTaskAsync()
     {
         using (TenantScope.EnterUnscoped())
@@ -242,7 +266,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         return tenant;
     }
 
-    private static ActorContext ApiActor(Guid tokenId) =>
-        new(ActorType.ApiToken, null, false, tokenId, null, null, null,
+    private ActorContext ApiActor(Guid tokenId, Guid? projectId = null) =>
+        new(ActorType.ApiToken, null, false, tokenId, null, projectId ?? _projectId, null,
             ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite);
 }
