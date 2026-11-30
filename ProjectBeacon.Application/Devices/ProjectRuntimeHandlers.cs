@@ -3,6 +3,7 @@ namespace ProjectBeacon.Application.Devices;
 using Domain.Common;
 using Application.Agents;
 using Application.Auth;
+using Application.Audit;
 using Application.Common;
 using Application.Security;
 using Domain.Entities.Devices;
@@ -18,8 +19,13 @@ using System.Text.Json;
 public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result<RuntimeDiagnostics>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuditWriter? _auditWriter;
 
-    public AttachRuntimeHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public AttachRuntimeHandler(IBeaconDbFactory dbFactory, IAuditWriter? auditWriter = null)
+    {
+        _dbFactory = dbFactory;
+        _auditWriter = auditWriter;
+    }
 
     public async Task<Result<RuntimeDiagnostics>> HandleAsync(AttachRuntimeCommand command, CancellationToken ct = default)
     {
@@ -66,9 +72,24 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
                     "A repository synchronization is pending or running for this project. Wait for GitSync to finish before changing or attaching a local directory.",
                     ErrorKind.Conflict);
 
+            var orgId = await db.Projects.IgnoreQueryFilters()
+                .Where(project => project.Id == request.ProjectId)
+                .Select(project => (Guid?)project.OrgId)
+                .FirstOrDefaultAsync(ct);
+            if (orgId is null)
+                return Result.Failure<RuntimeDiagnostics>("Project not found.", ErrorKind.NotFound);
+
             if (existing is not null)
             {
                 existing.SetLocalRoot(normalizedRoot);
+                _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                    request.Actor,
+                    "project.runtime.updated",
+                    "ProjectRuntime",
+                    existing.Id.ToString(),
+                    orgId,
+                    request.ProjectId,
+                    detailsJson: """{"reasonCode":"local-root-updated"}"""));
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
                 return Result.Ok(MapDiagnostics(existing, device, DateTime.UtcNow));
@@ -76,6 +97,14 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
 
             var runtime = ProjectRuntime.Create(request.ProjectId, request.DeviceId, request.LocalRoot);
             db.ProjectRuntimes.Add(runtime);
+            _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                request.Actor,
+                "project.runtime.attached",
+                "ProjectRuntime",
+                runtime.Id.ToString(),
+                orgId,
+                request.ProjectId,
+                detailsJson: """{"newState":"Attached"}"""));
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return Result.Ok(MapDiagnostics(runtime, device, DateTime.UtcNow));
@@ -133,8 +162,13 @@ public class ListRuntimesHandler : ICommandHandler<ListRuntimesCommand, Result<I
 public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuditWriter? _auditWriter;
 
-    public DetachRuntimeHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public DetachRuntimeHandler(IBeaconDbFactory dbFactory, IAuditWriter? auditWriter = null)
+    {
+        _dbFactory = dbFactory;
+        _auditWriter = auditWriter;
+    }
 
     public async Task<Result> HandleAsync(DetachRuntimeCommand command, CancellationToken ct = default)
     {
@@ -172,6 +206,21 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
             if (current is null)
                 return Result.Failure("Runtime not found.");
 
+            var orgId = await db.Projects.IgnoreQueryFilters()
+                .Where(project => project.Id == current.ProjectId)
+                .Select(project => (Guid?)project.OrgId)
+                .FirstOrDefaultAsync(ct);
+            if (orgId is null)
+                return Result.Failure("Project not found.", ErrorKind.NotFound);
+
+            _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                command.Request.Actor,
+                "project.runtime.detached",
+                "ProjectRuntime",
+                current.Id.ToString(),
+                orgId,
+                current.ProjectId,
+                detailsJson: """{"newState":"Detached"}"""));
             db.ProjectRuntimes.Remove(current);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
