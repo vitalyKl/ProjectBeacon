@@ -86,7 +86,7 @@ public class CreateConstraintHandler
 
         var constraint = Constraint.Create(body, request.Kind, request.ProjectId);
         db.Constraints.Add(constraint);
-        var attribution = ContentAttribution.FromActor(request.Actor, request.AgentId);
+        var attribution = ContentAttribution.FromActor(actor, request.AgentId);
         var saved = await _contentWriter.SaveAsync(db, constraint, attribution.Type, attribution.Id, ct);
         return saved.Success
             ? Result.Ok(Map(constraint))
