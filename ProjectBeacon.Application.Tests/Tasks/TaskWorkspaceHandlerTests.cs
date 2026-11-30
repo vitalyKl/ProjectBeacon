@@ -219,6 +219,23 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
     }
 
 
+
+    [Fact]
+    public async Task WorkspaceManualTokenCannotSupplyPipelineRoleOrSessionMetadata()
+    {
+        var (projectId, task) = await SeedTaskAsync();
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var actor = ApiActor(Guid.NewGuid(), projectId);
+
+        var result = await new WorkspaceWriteHandler(factory).HandleAsync(new WorkspaceWriteCommand(
+            new WorkspaceWriteRequest(task.Id, "notes/role-spoof", "Spoofed role", "create",
+                "A project token must not impersonate a Planner session."),
+            actor, "Planner", Guid.NewGuid(), Guid.NewGuid()));
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+    }
+
     [Fact]
     public async Task WorkspaceReadAndWriteRejectActorsBoundToAnotherProject()
     {
