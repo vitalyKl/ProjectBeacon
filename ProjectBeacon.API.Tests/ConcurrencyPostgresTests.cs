@@ -253,7 +253,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new ChangeTaskStatusHandler(factory)
-                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, TaskItemStatus.InProgress, projectId)));
+                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, TaskItemStatus.InProgress, projectId), AdminActor(projectId)));
             }
         }
 
@@ -912,7 +912,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     public async Task ConcurrentChangeTaskStatus_ToDone_BothOk()
     {
         _postgres.RequirePostgres();
-        Guid taskId;
+        Guid projectId, taskId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var org = Org.Create("Done Race Org", null);
@@ -920,6 +920,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
             var project = Project.Create("Done Race Project", null, org.Id);
             seed.Projects.Add(project);
+            projectId = project.Id;
             var task = TaskItem.Create("done race", project.Id);
             task.SetReviewNotes("reviewed");
             seed.Tasks.Add(task);
@@ -936,7 +937,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new ChangeTaskStatusHandler(factory)
-                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, TaskItemStatus.Done, null)));
+                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, TaskItemStatus.Done, null), AdminActor(projectId)));
             }
         }
 
@@ -957,7 +958,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     public async Task ConcurrentChangeTaskStatus_MixedTargets_ClassifiedDeterministically()
     {
         _postgres.RequirePostgres();
-        Guid taskId;
+        Guid projectId, taskId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var org = Org.Create("Mix Race Org", null);
@@ -965,6 +966,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
             var project = Project.Create("Mix Race Project", null, org.Id);
             seed.Projects.Add(project);
+            projectId = project.Id;
             var task = TaskItem.Create("mixed race", project.Id);
             task.SetReviewNotes("reviewed");
             task.TransitionTo(TaskItemStatus.InProgress);
@@ -982,7 +984,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new ChangeTaskStatusHandler(factory)
-                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, target, null)));
+                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, target, null), AdminActor(projectId)));
             }
         }
 
