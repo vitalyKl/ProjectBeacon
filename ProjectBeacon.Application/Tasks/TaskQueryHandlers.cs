@@ -130,15 +130,15 @@ public class ListTasksByStatusHandler : ICommandHandler<ListTasksByStatusCommand
 
     public async Task<Result<IList<TaskItemDto>>> HandleAsync(ListTasksByStatusCommand command, CancellationToken ct = default)
     {
-        if (!Enum.TryParse<TaskItemStatus>(command.Request.Status, ignoreCase: true, out var status))
-            return Result.Ok((IList<TaskItemDto>)new List<TaskItemDto>());
-
         await using var db = _dbFactory.CreateDbContext();
         var permission = await _authorization.CanAsync(
             db, command.Actor, ResourceType.Task, AuthAction.Read,
             projectId: command.Request.ProjectId, ct: ct);
         if (!permission.Success)
             return Result.Failure<IList<TaskItemDto>>(permission);
+
+        if (!Enum.TryParse<TaskItemStatus>(command.Request.Status, ignoreCase: true, out var status))
+            return Result.Ok((IList<TaskItemDto>)new List<TaskItemDto>());
 
         var tasks = await db.Tasks
             .Where(t => t.ProjectId == command.Request.ProjectId && t.Status == status)
