@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Tasks;
 
+using Application.Authorization;
 using Application.Common;
 using Application.Releases;
 using Domain.Entities.Tasks;
@@ -12,8 +13,13 @@ using Microsoft.EntityFrameworkCore;
 public class SetDependenciesHandler : ICommandHandler<SetDependenciesCommand, Result<TaskItemDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public SetDependenciesHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public SetDependenciesHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization;
+    }
 
     public async Task<Result<TaskItemDto>> HandleAsync(SetDependenciesCommand command, CancellationToken ct = default)
     {
@@ -34,6 +40,12 @@ public class SetDependenciesHandler : ICommandHandler<SetDependenciesCommand, Re
                     if (dependency is not null)
                         db.TaskDependencies.Remove(dependency);
                 }
+
+        var permission = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Task, AuthAction.Update,
+            projectId: task.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<TaskItemDto>(permission);
 
                 foreach (var id in toAdd)
                 {
