@@ -173,12 +173,10 @@ public sealed class TotpHandlerKeyTests : IDisposable
     }
 
     [Fact]
-    public async Task RecoveryCodeRotation_RequiresCurrentTotp_AndReplacesExistingCodes()
+    public async Task RecoveryCodeRotation_RequiresFreshStepUp_AndReplacesExistingCodes()
     {
         var user = await AddEnabledUser("support-rotate");
-        var protector = TestProtectors.Dev(TestProtectors.LegacyKey);
         var oldCodes = TotpRecoveryCodeGenerator.GenerateCodes();
-        var secret = await PendingSecret(user.Id, protector);
         await using (var db = _dbFactory.CreateDbContext())
         {
             var row = await db.Users.SingleAsync(item => item.Id == user.Id, TestContext.Current.CancellationToken);
@@ -187,15 +185,18 @@ public sealed class TotpHandlerKeyTests : IDisposable
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var actor = new AdminActor(user.Id, OperatorRolePermissionSets.For(OperatorRole.Support), null);
-        var handler = new RotateOperatorTotpRecoveryCodesHandler(_dbFactory, protector, new RfcTotp());
+        var permissions = OperatorRolePermissionSets.For(OperatorRole.Support);
+        var notElevated = new AdminActor(user.Id, permissions, null);
+        var handler = new RotateOperatorTotpRecoveryCodesHandler(_dbFactory, TimeProvider.System);
         var denied = await handler.HandleAsync(
-            new RotateOperatorTotpRecoveryCodesCommand(actor, "000000"),
+            new RotateOperatorTotpRecoveryCodesCommand(notElevated),
             TestContext.Current.CancellationToken);
         Assert.False(denied.Success);
+        Assert.Equal(ErrorKind.Forbidden, denied.Kind);
 
+        var elevated = new AdminActor(user.Id, permissions, DateTimeOffset.UtcNow.AddMinutes(5));
         var rotated = await handler.HandleAsync(
-            new RotateOperatorTotpRecoveryCodesCommand(actor, CurrentCode(secret)),
+            new RotateOperatorTotpRecoveryCodesCommand(elevated),
             TestContext.Current.CancellationToken);
         Assert.True(rotated.Success, rotated.Error);
         Assert.Equal(10, rotated.Value!.RecoveryCodes.Count);
