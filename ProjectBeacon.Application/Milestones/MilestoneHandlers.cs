@@ -489,7 +489,7 @@ internal static class MilestoneMutationCoordinator
         if (actor is null)
             return Task.FromResult(Result.Forbidden());
         return authorization.CanAsync(
-            db, actor!, ResourceType.Milestone, action, projectId: projectId, ct: ct);
+            db, actor.Value, ResourceType.Milestone, action, projectId: projectId, ct: ct);
     }
 }
 
