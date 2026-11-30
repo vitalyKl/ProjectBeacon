@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Tests;
 
+using Application.Authorization;
 using Application.Devices;
 using Application.Tasks;
 using Domain.Entities.Devices;
