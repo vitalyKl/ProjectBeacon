@@ -1286,7 +1286,7 @@ else
     {
         try
         {
-            var result = await GetPipeline.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(TaskId)), ct);
+            var result = await GetPipeline.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(TaskId), _actorContext), ct);
             if (!result.Success)
             {
                 var errorCode = result.ErrorCode ?? ErrorCodes.For(result.Kind);
@@ -1570,7 +1570,7 @@ else
         try
         {
             var result = await CancelPipelineSession.HandleAsync(
-                new CancelPipelineSessionCommand(new CancelPipelineSessionRequest(TaskId, session.Id)));
+                new CancelPipelineSessionCommand(new CancelPipelineSessionRequest(TaskId, session.Id), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
@@ -1595,7 +1595,7 @@ else
         try
         {
             var result = await CancelSubtask.HandleAsync(
-                new CancelSubtaskCommand(new CancelSubtaskRequest(TaskId, subtask.Id)));
+                new CancelSubtaskCommand(new CancelSubtaskRequest(TaskId, subtask.Id), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
@@ -1645,7 +1645,7 @@ else
                 Notifications.Add(PlannerPreflightMessage, Severity.Warning);
                 return;
             }
-            var result = await StartPipeline.HandleAsync(new StartPipelineCommand(new StartPipelineRequest(TaskId)));
+            var result = await StartPipeline.HandleAsync(new StartPipelineCommand(new StartPipelineRequest(TaskId), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
@@ -1653,7 +1653,7 @@ else
                 return;
             }
             var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id)));
+                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
@@ -2052,14 +2052,14 @@ else
         _busy = true;
         try
         {
-            var result = await StartActorSession.HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(TaskId, subtask.Id)));
+            var result = await StartActorSession.HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(TaskId, subtask.Id), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
                 return;
             }
             var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id)));
+                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
@@ -2078,7 +2078,7 @@ else
         _busy = true;
         try
         {
-            var result = await LaunchSession.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id)));
+            var result = await LaunchSession.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
@@ -2100,7 +2100,7 @@ else
         try
         {
             var result = await RetrySession.HandleAsync(
-                new RetryPipelineSessionCommand(new RetryPipelineSessionRequest(previous.Id)));
+                new RetryPipelineSessionCommand(new RetryPipelineSessionRequest(previous.Id), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Restart"].Value);
@@ -2108,7 +2108,7 @@ else
             }
 
             var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id)));
+                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
@@ -2132,14 +2132,14 @@ else
                 Notifications.Add(ReviewPreflightMessage, Severity.Warning);
                 return;
             }
-            var result = await StartReview.HandleAsync(new StartReviewCommand(new StartReviewRequest(TaskId)));
+            var result = await StartReview.HandleAsync(new StartReviewCommand(new StartReviewRequest(TaskId), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
                 return;
             }
             var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id)));
+                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
