@@ -639,6 +639,15 @@ public sealed class P2AuthorizationHttpTests
         Assert.True(update.IsSuccessStatusCode,
             await update.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
+        var adminResponse = await client.GetAsync(
+            $"/v1/projects/{projectId}",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, adminResponse.StatusCode);
+        var adminBody = await adminResponse.Content.ReadFromJsonAsync<JsonElement>(
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("dotnet test --dangerous-shell-option",
+            adminBody.GetProperty("reviewCheckCommand").GetString());
+
         var memberJwt = await RegisterAndLogin(client, "project-reader", "project-reader@beacon.local");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", memberJwt);
         var me = await client.GetFromJsonAsync<JsonElement>("/v1/auth/me", TestContext.Current.CancellationToken);
@@ -663,6 +672,14 @@ public sealed class P2AuthorizationHttpTests
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("Member Project", body.GetProperty("name").GetString());
         Assert.Null(body.GetProperty("reviewCheckCommand").GetString());
+
+        var projectListResponse = await client.GetAsync("/v1/projects", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, projectListResponse.StatusCode);
+        var projectList = await projectListResponse.Content.ReadFromJsonAsync<JsonElement>(
+            cancellationToken: TestContext.Current.CancellationToken);
+        var listedProject = Assert.Single(
+            projectList.EnumerateArray().Where(item => item.GetProperty("id").GetGuid() == projectId));
+        Assert.Null(listedProject.GetProperty("reviewCheckCommand").GetString());
     }
 
     [Fact]
