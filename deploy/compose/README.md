@@ -42,6 +42,13 @@ and `docker inspect` `.Networks` keys.
 - **worker** expires sessions/API tokens/reset tokens/invites every 30
   minutes and recovers stale workstation commands. It shares the image with
   web (`/app/worker/ProjectBeacon.Worker.dll`).
+- PostgreSQL uses two independent credentials: `POSTGRES_PASSWORD` for the
+  migration/superuser role (`beacon`) and `POSTGRES_APP_PASSWORD` for the
+  RLS-bound runtime role (`beacon_app`). Generate them independently.
+- Web and Worker receive only `ConnectionStrings__Default` for `beacon_app`.
+  Compose explicitly clears inherited superuser credentials and
+  `ConnectionStrings__Migration` in both long-lived containers. Only the
+  short-lived `migrate` container receives both role credentials.
 
 ## Prerequisites on the VPS
 
@@ -63,8 +70,11 @@ and `docker inspect` `.Networks` keys.
    cp .env.example .env
    chmod 600 .env
    # generate values, e.g.:  openssl rand -base64 48
-   #   POSTGRES_PASSWORD, JWT__Secret, DATA_PROTECTION_KEY,
-   #   BOOTSTRAP_ADMIN_TOKEN, ADMIN_RECOVERY_TOKEN, BEACON_WORKER_TOKEN
+   # Generate POSTGRES_PASSWORD and POSTGRES_APP_PASSWORD independently:
+   #   POSTGRES_PASSWORD="$(openssl rand -base64 48)"
+   #   POSTGRES_APP_PASSWORD="$(openssl rand -base64 48)"
+   # They must differ. Also generate JWT__Secret, DATA_PROTECTION_KEY,
+   # BOOTSTRAP_ADMIN_TOKEN, ADMIN_RECOVERY_TOKEN and BEACON_WORKER_TOKEN.
    ```
 
    Keep `DATA_PROTECTION_WRITE_V2=true` (fresh install). Set

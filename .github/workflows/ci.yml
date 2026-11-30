@@ -54,6 +54,8 @@ jobs:
         run: python3 scripts/test_release_workflow_permissions.py
       - name: Test release manifest tag policy
         run: python3 scripts/test_verify_release_manifest.py
+      - name: Verify deployment credential isolation
+        run: deploy/compose/verify-topology.sh
       - name: Setup .NET
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:

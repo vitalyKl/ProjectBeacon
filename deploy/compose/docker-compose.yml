@@ -38,10 +38,12 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       BEACON_MIGRATE_ON_START: "false"
       CONTROL_HOST: ${CONTROL_HOST:-control.projectbeacon.tech}
-      # Application role is beacon_app (NOSUPERUSER NOBYPASSRLS); migrations use beacon (superuser).
-      # The superuser password doubles as the beacon_app password (EnsureAppRoleAsync bootstraps it).
-      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=beacon;Username=beacon_app;Password=${POSTGRES_PASSWORD}"
-      ConnectionStrings__Migration: "Host=postgres;Port=5432;Database=beacon;Username=beacon;Password=${POSTGRES_PASSWORD}"
+      # Web receives only the runtime database credential. Migration credentials inherited from
+      # .env are explicitly blanked below; only the one-shot migrate container gets the superuser.
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=beacon;Username=beacon_app;Password=${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}"
+      ConnectionStrings__Migration: ""
+      POSTGRES_PASSWORD: ""
+      POSTGRES_APP_PASSWORD: ""
       # The docker network subnet below. An explicit list is the COMPLETE trust set
       # (the framework loopback default is dropped) — required for X-Forwarded-Proto
       # (Secure cookies, HTTPS redirect) and for per-client-IP rate limiting.
@@ -76,8 +78,10 @@ services:
     env_file: .env
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=beacon;Username=beacon_app;Password=${POSTGRES_PASSWORD}"
-      ConnectionStrings__Migration: "Host=postgres;Port=5432;Database=beacon;Username=beacon;Password=${POSTGRES_PASSWORD}"
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=beacon;Username=beacon_app;Password=${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}"
+      ConnectionStrings__Migration: ""
+      POSTGRES_PASSWORD: ""
+      POSTGRES_APP_PASSWORD: ""
       OPS_AGENT_SHARED_SECRET: ""
     depends_on:
       postgres:
@@ -167,8 +171,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       BEACON_MIGRATE_ON_START: "true"
       BEACON_MIGRATE_THEN_EXIT: "true"
-      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=beacon;Username=beacon_app;Password=${POSTGRES_PASSWORD}"
-      ConnectionStrings__Migration: "Host=postgres;Port=5432;Database=beacon;Username=beacon;Password=${POSTGRES_PASSWORD}"
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=beacon;Username=beacon_app;Password=${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}"
+      ConnectionStrings__Migration: "Host=postgres;Port=5432;Database=beacon;Username=beacon;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
       OPS_AGENT_SHARED_SECRET: ""
     depends_on:
       postgres:

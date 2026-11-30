@@ -5,8 +5,12 @@ COMPOSE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$COMPOSE_DIR/../.." && pwd)"
 ENV_FILE="$COMPOSE_DIR/.env"
 RENDERED_CONFIG="$(mktemp)"
+CREATED_ENV=0
 cleanup() {
-  rm -f "$ENV_FILE" "$RENDERED_CONFIG"
+  if [[ "$CREATED_ENV" == "1" ]]; then
+    rm -f "$ENV_FILE"
+  fi
+  rm -f "$RENDERED_CONFIG"
 }
 trap cleanup EXIT
 
@@ -16,23 +20,25 @@ if [[ -e "$ENV_FILE" ]]; then
 fi
 
 cp "$COMPOSE_DIR/.env.example" "$ENV_FILE"
+CREATED_ENV=1
 # Interpolation-only placeholders; never printed or used to start containers.
-export POSTGRES_PASSWORD="compose-ci-placeholder"
+export POSTGRES_PASSWORD="compose-superuser-placeholder"
+export POSTGRES_APP_PASSWORD="compose-runtime-placeholder"
 export OPS_AGENT_SHARED_SECRET="$(printf 'a%.0s' {1..64})"
 
 docker compose -f "$COMPOSE_DIR/docker-compose.yml" config --format json > "$RENDERED_CONFIG"
 
-python3 - "$RENDERED_CONFIG" "$ROOT_DIR/Dockerfile" <<'PY'
+python3 - "$RENDERED_CONFIG" "$ROOT_DIR/Dockerfile" "$ROOT_DIR/deploy/k8s/secret.yaml.example" "$ROOT_DIR/deploy/k8s/migrate-job.yaml" "$ROOT_DIR/deploy/k8s/web.yaml" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-config_path, dockerfile_path = sys.argv[1:]
+config_path, dockerfile_path, k8s_secret_path, k8s_migrate_path, k8s_web_path = sys.argv[1:]
 config = json.loads(Path(config_path).read_text(encoding="utf-8"))
 services = config.get("services", {})
 networks = config.get("networks", {})
 
-required = {"web", "worker", "ops-agent", "docker-log-proxy", "postgres", "caddy"}
+required = {"web", "worker", "ops-agent", "docker-log-proxy", "postgres", "caddy", "migrate"}
 missing = sorted(required - services.keys())
 if missing:
     raise SystemExit(f"::error::Compose is missing required services: {', '.join(missing)}")
@@ -87,6 +93,26 @@ if len(proxy_mounts) != 1 or proxy_mounts[0].get("target") != "/var/run/docker.s
 if ops_agent.get("volumes"):
     raise SystemExit("::error::OpsAgent must not receive a host filesystem mount.")
 
+# Long-lived containers must not inherit the superuser or migration credential.
+for service_name in ("web", "worker"):
+    environment = services[service_name].get("environment", {})
+    for secret_name in ("POSTGRES_PASSWORD", "POSTGRES_APP_PASSWORD", "ConnectionStrings__Migration"):
+        if environment.get(secret_name) != "":
+            raise SystemExit(f"::error::{service_name} must not receive {secret_name}.")
+    default_connection = environment.get("ConnectionStrings__Default", "")
+    if "Username=beacon_app" not in default_connection or not default_connection.partition("Password=")[2]:
+        raise SystemExit(f"::error::{service_name} must use a password-bearing beacon_app connection string.")
+
+migration_environment = services["migrate"].get("environment", {})
+app_connection = migration_environment.get("ConnectionStrings__Default", "")
+migration_connection = migration_environment.get("ConnectionStrings__Migration", "")
+if "Username=beacon_app" not in app_connection or "Username=beacon" not in migration_connection:
+    raise SystemExit("::error::The one-shot migrate container must receive both app and migration connection strings.")
+app_password = app_connection.partition("Password=")[2].split(";", 1)[0]
+migration_password = migration_connection.partition("Password=")[2].split(";", 1)[0]
+if not app_password or not migration_password or app_password == migration_password:
+    raise SystemExit("::error::The app-role and migration-role passwords must be non-empty and different.")
+
 proxy_environment = proxy.get("environment", {})
 agent_environment = services["ops-agent"].get("environment", {})
 if proxy_environment.get("ASPNETCORE_URLS") != "http://+:8081":
@@ -98,5 +124,38 @@ dockerfile = Path(dockerfile_path).read_text(encoding="utf-8")
 if "dotnet publish ProjectBeacon.DockerLogProxy/ProjectBeacon.DockerLogProxy.csproj" not in dockerfile:
     raise SystemExit("::error::The production image does not publish the DockerLogProxy executable.")
 
-print("OK: Web → OpsAgent → DockerLogProxy topology is isolated; only DockerLogProxy receives the read-only Docker socket.")
+# Keep Kubernetes runtime and migration credentials in separate Secret objects.
+secret_text = Path(k8s_secret_path).read_text(encoding="utf-8")
+secret_docs = [part for part in secret_text.split("---") if "kind: Secret" in part]
+secret_by_name = {}
+for document in secret_docs:
+    secret_name = next((line.partition(":")[2].strip() for line in document.splitlines()
+                        if line.startswith("  name:")), None)
+    if secret_name:
+        secret_by_name[secret_name] = document
+if set(secret_by_name) != {"beacon-web", "beacon-migrate"}:
+    raise SystemExit("::error::Kubernetes must define exactly beacon-web and beacon-migrate Secrets.")
+web_secret = secret_by_name["beacon-web"]
+migration_secret = secret_by_name["beacon-migrate"]
+if "ConnectionStrings__Default:" not in web_secret:
+    raise SystemExit("::error::beacon-web must contain the runtime app connection string.")
+if "POSTGRES_PASSWORD:" in web_secret or "ConnectionStrings__Migration:" in web_secret:
+    raise SystemExit("::error::beacon-web must not contain migration/superuser credentials.")
+if "ConnectionStrings__Migration:" not in migration_secret:
+    raise SystemExit("::error::beacon-migrate must contain the migration connection string.")
+if "ConnectionStrings__Default:" in migration_secret or "POSTGRES_PASSWORD:" in migration_secret:
+    raise SystemExit("::error::beacon-migrate must contain only the dedicated migration connection credential.")
+
+migrate_manifest = Path(k8s_migrate_path).read_text(encoding="utf-8")
+migrate_refs = [line.strip().partition(":")[2].strip() for line in migrate_manifest.splitlines()
+                if line.startswith("                name:")]
+if sorted(migrate_refs) != ["beacon-migrate", "beacon-web"]:
+    raise SystemExit("::error::The Kubernetes migrate Job must mount both separate Secrets.")
+web_manifest = Path(k8s_web_path).read_text(encoding="utf-8")
+web_refs = [line.strip().partition(":")[2].strip() for line in web_manifest.splitlines()
+            if line.startswith("                name:")]
+if web_refs != ["beacon-web", "beacon-web"]:
+    raise SystemExit("::error::Both blue/green Web Deployments must mount only beacon-web.")
+
+print("OK: Docker socket topology and distinct Compose/Kubernetes database credential boundaries verified.")
 PY

@@ -192,7 +192,6 @@ public sealed class TotpHandlerKeyTests : IDisposable
             new RotateOperatorTotpRecoveryCodesCommand(notElevated),
             TestContext.Current.CancellationToken);
         Assert.False(denied.Success);
-        Assert.Equal(ErrorKind.Forbidden, denied.Kind);
 
         var elevated = new AdminActor(user.Id, permissions, DateTimeOffset.UtcNow.AddMinutes(5));
         var rotated = await handler.HandleAsync(

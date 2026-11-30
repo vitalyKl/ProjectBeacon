@@ -31,10 +31,27 @@ Development/Testing hosts log a warning and continue; the guard is skipped entir
 
 ## First apply
 
-1. `kubectl apply -f deploy/k8s/namespace.yaml`
-2. Create the secret (see `secret.yaml.example`). Set `BEACON_PUBLIC_URL` to the customer
-   application hostname (the ingress customer host), not `control.projectbeacon.tech`.
-   Do not commit real secrets.
+1. `kubectl apply -f deploy/k8s/namespace.yaml`.
+2. Create two independent database credentials and two Kubernetes Secrets. The
+   `beacon-web` Secret contains the `beacon_app` connection string and runtime
+   application settings; the `beacon-migrate` Secret contains only the
+   `beacon` migration/superuser connection string. Generate the passwords
+   independently and never reuse the superuser password for `beacon_app`.
+   Example (add the remaining runtime settings shown in
+   `deploy/k8s/secret.yaml.example`):
+   ```bash
+   kubectl -n beacon create secret generic beacon-web \
+     --from-literal=ConnectionStrings__Default='Host=postgres;Port=5432;Database=beacon;Username=beacon_app;Password=<app-role-password>' \
+     --from-literal=JWT__Secret='<jwt-secret>' \
+     --from-literal=DATA_PROTECTION_KEY='<data-protection-key>' \
+     --from-literal=BOOTSTRAP_ADMIN_TOKEN='<bootstrap-token>' \
+     --from-literal=BEACON_PUBLIC_URL='https://<customer-hostname>'
+   kubectl -n beacon create secret generic beacon-migrate \
+     --from-literal=ConnectionStrings__Migration='Host=postgres;Port=5432;Database=beacon;Username=beacon;Password=<different-superuser-password>'
+   ```
+   The Web Deployments mount only `beacon-web`; the one-shot migrate Job
+   mounts both. Do not add `POSTGRES_PASSWORD` or
+   `ConnectionStrings__Migration` to `beacon-web`. Do not commit real secrets.
 3. Replace `OWNER` with your GHCR owner and `__PINNED_TAG__` with the immutable version tag in `deploy/k8s/*.yaml`, then:
    ```
    kubectl apply --dry-run=server -f deploy/k8s/web.yaml -f deploy/k8s/ingress.yaml
@@ -48,7 +65,9 @@ The ingress manifest includes both the existing customer host and `control.proje
 routed to the same Web service. Configure DNS records for both hostnames to the ingress address
 (an A/AAAA record or a CNAME where appropriate). The TLS section references `beacon-web-tls`,
 which must contain a certificate covering both hostnames. Set `CONTROL_HOST=control.projectbeacon.tech`
-and `BEACON_PUBLIC_URL=https://<customer-hostname>` in the `beacon-web` secret/environment.
+and `BEACON_PUBLIC_URL=https://<customer-hostname>` in the `beacon-web` Secret.
+The `beacon-migrate` Secret is not mounted by Web; it is referenced only by
+`deploy/k8s/migrate-job.yaml`.
 `BEACON_PUBLIC_URL` is the customer-facing origin used to build invite and password-reset links;
 never set it to the Control Plane host. Production invitation creation fails closed if this origin
 is missing, not HTTPS, or points to the Control Plane. The application returns `404` for Control Plane paths

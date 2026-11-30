@@ -109,3 +109,31 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 - Code commits: `8ec370c687f33f40e888858fe2ab9d392814dd56` (Application handler/command), `ef926aab967885c86ac23eb687287fe6cdf111a6` (Control Security UI), `39e2b2341dcebe2e7d3a9f7d283de40bef99574d` (regression test).
 - Exact-head CI run #1828 was queued on code HEAD `39e2b2341dcebe2e7d3a9f7d283de40bef99574d` when this journal entry was prepared. The journal update will create a newer HEAD; accept only a completed full CI run on that final HEAD.
 - PR #255 remains Draft and unmerged. Production DNS/TLS/browser smoke tests and live VPS socket/network validation remain owner-side blockers; no production settings or secrets were changed.
+
+## 2026-11-30 — PostgreSQL runtime/migration credential isolation
+
+### Finding
+
+- The closed-alpha Compose stack loaded the complete `.env` into long-lived Web and Worker containers. That file contained `POSTGRES_PASSWORD`; both containers also received `ConnectionStrings__Migration` authenticated as the `beacon` superuser.
+- The Compose template reused the same password for `beacon` and `beacon_app`, so removing only the explicit migration variable would not have preserved a credential boundary.
+- The Kubernetes sample put `POSTGRES_PASSWORD`, the runtime `ConnectionStrings__Default`, and the superuser `ConnectionStrings__Migration` in one `beacon-web` Secret mounted by both Web and the migrate Job.
+- The previous `verify-topology.sh` cleanup trap also removed an existing operator `.env` after refusing to overwrite it. Cleanup is now limited to a temporary file created by the script.
+
+### Changes
+
+- Split configuration into `POSTGRES_APP_PASSWORD` for `beacon_app` and `POSTGRES_PASSWORD` for the migration/superuser `beacon`. Development fallback values are different.
+- `PostgresConnection.Resolve` now reads only the app password; `ResolveMigration` reads only the migration password. When deriving migration connection details from `ConnectionStrings:Default`, it reuses host/database settings but deliberately discards the app password.
+- `EnsureAppRoleAsync` now refuses to bootstrap different role names with a shared password. PostgreSQL integration fixtures use a distinct app-role password.
+- Compose Web/Worker explicitly receive empty `POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD`, and `ConnectionStrings__Migration`; their only DB credential is the runtime `ConnectionStrings__Default`. The one-shot migrate container receives both role credentials.
+- Kubernetes now defines `beacon-web` (runtime connection and app secrets) and `beacon-migrate` (migration connection only). Web blue/green Deployments mount only the former; the migrate Job mounts both.
+- Extended `verify-topology.sh` to assert Compose credential separation and Kubernetes Secret mounts. Invoked it from both the CI and release-test Linux gates.
+
+### CI correction
+
+- The interrupted CI #1828 exposed a compile-time error in the new TOTP test: it referenced `ErrorKind` without importing its namespace. Removed the unnecessary enum assertion; the test still proves rejection without step-up and success with a valid elevated actor.
+
+### Verification status
+
+- A configuration gate is wired into the authoritative Linux CI and release-test jobs. It renders Compose configuration without starting containers, checks the role passwords are distinct, rejects privileged credentials in Web/Worker, and checks Kubernetes Secret separation.
+- This is repository configuration only. No live VPS, Kubernetes Secret, database password or production deployment was changed.
+- CI must complete on the resulting branch HEAD before this fix is considered verified.
