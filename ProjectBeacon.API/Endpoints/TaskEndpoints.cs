@@ -178,17 +178,19 @@ public static class TaskEndpoints
             : result.FromResult(404);
     }
 
-    private static async Task<IResult> ChangeStatus(Guid taskId, [FromBody] ChangeTaskStatusBody body, ChangeTaskStatusHandler handler)
+    private static async Task<IResult> ChangeStatus(Guid taskId, [FromBody] ChangeTaskStatusBody body, HttpContext ctx, ChangeTaskStatusHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, body.Status)));
+        var result = await handler.HandleAsync(
+            new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, body.Status), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(MapTaskResponse(result.Value!))
             : result.FromResult();
     }
 
-    private static async Task<IResult> ChangeStatusInProject(Guid projectId, Guid taskId, [FromBody] ChangeTaskStatusBody body, ChangeTaskStatusHandler handler)
+    private static async Task<IResult> ChangeStatusInProject(Guid projectId, Guid taskId, [FromBody] ChangeTaskStatusBody body, HttpContext ctx, ChangeTaskStatusHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, body.Status, projectId)));
+        var result = await handler.HandleAsync(
+            new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, body.Status, projectId), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(MapTaskResponse(result.Value!))
             : result.FromResult();
@@ -197,19 +199,22 @@ public static class TaskEndpoints
     /// <summary>JSON body for the task status PATCH routes.</summary>
     public record ChangeTaskStatusBody(TaskItemStatus Status);
 
-    private static async Task<IResult> ChangeSubStage(Guid taskId, [FromBody] TaskSubStage subStage, ChangeSubStageHandler handler)
+    private static async Task<IResult> ChangeSubStage(Guid taskId, [FromBody] TaskSubStage subStage, HttpContext ctx, ChangeSubStageHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new ChangeSubStageCommand(new ChangeSubStageRequest(taskId, subStage)));
+        var result = await handler.HandleAsync(
+            new ChangeSubStageCommand(new ChangeSubStageRequest(taskId, subStage), ctx.GetActor()), ct);
 
         return result.Success
             ? Results.Ok(MapTaskResponse(result.Value!))
             : result.FromResult();
     }
 
-    private static async Task<IResult> ClaimTask(Guid projectId, Guid taskId, ITenantContext tenant, ClaimTaskHandler handler)
+    private static async Task<IResult> ClaimTask(Guid projectId, Guid taskId, ITenantContext tenant, HttpContext ctx, ClaimTaskHandler handler, CancellationToken ct)
     {
-        var targetProject = projectId != Guid.Empty ? projectId : tenant.ProjectId ?? Guid.Empty;
-        var result = await handler.HandleAsync(new ClaimTaskCommand(new ClaimTaskRequest(taskId, Guid.Empty, targetProject)));
+        var actor = ctx.GetActor();
+        var targetProject = projectId != Guid.Empty ? projectId : tenant.ProjectId ?? actor.ProjectId ?? Guid.Empty;
+        var result = await handler.HandleAsync(
+            new ClaimTaskCommand(new ClaimTaskRequest(taskId, Guid.Empty, targetProject), actor), ct);
 
         return result.Success
             ? Results.Ok(MapTaskResponse(result.Value!))
@@ -228,12 +233,12 @@ public static class TaskEndpoints
             : result.FromResult();
     }
 
-    private static async Task<IResult> SetDependencies(Guid taskId, [FromBody] SetDependenciesRequest request, SetDependenciesHandler handler)
+    private static async Task<IResult> SetDependencies(Guid taskId, [FromBody] SetDependenciesRequest request, HttpContext ctx, SetDependenciesHandler handler, CancellationToken ct)
     {
         if (taskId != request.TaskId)
             return ProblemResults.Bad("TaskId mismatch.");
 
-        var result = await handler.HandleAsync(new SetDependenciesCommand(request));
+        var result = await handler.HandleAsync(new SetDependenciesCommand(request, ctx.GetActor()), ct);
 
         return result.Success
             ? Results.Ok(MapTaskResponse(result.Value!))
@@ -301,18 +306,18 @@ public static class TaskEndpoints
     private static TaskCommentDto MapCommentResponse(TaskCommentDto dto) =>
         new(dto.Id, dto.Content, dto.UserId, dto.CreatedAt, dto.UpdatedAt);
 
-    private static async Task<IResult> ListSteps(Guid taskId, ListTaskStepsHandler handler)
+    private static async Task<IResult> ListSteps(Guid taskId, HttpContext ctx, ListTaskStepsHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new ListTaskStepsCommand(new ListTaskStepsRequest(taskId)));
+        var result = await handler.HandleAsync(new ListTaskStepsCommand(new ListTaskStepsRequest(taskId), ctx.GetActor()), ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult(404);
     }
 
     /// <summary>JSON body for <c>POST /v1/tasks/{taskId:guid}/steps</c>.</summary>
     public record AddStepBody(string Title);
 
-    private static async Task<IResult> AddStep(Guid taskId, [FromBody] AddStepBody body, AddTaskStepHandler handler)
+    private static async Task<IResult> AddStep(Guid taskId, [FromBody] AddStepBody body, HttpContext ctx, AddTaskStepHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new AddTaskStepCommand(new AddTaskStepRequest(taskId, body.Title)));
+        var result = await handler.HandleAsync(new AddTaskStepCommand(new AddTaskStepRequest(taskId, body.Title), ctx.GetActor()), ct);
         return result.Success
             ? Results.Created($"/v1/steps/{result.Value!.Id}", result.Value)
             : result.FromResult();
@@ -321,15 +326,15 @@ public static class TaskEndpoints
     /// <summary>JSON body for <c>PATCH /v1/steps/{stepId:guid}</c>.</summary>
     public record ToggleStepBody(bool Done);
 
-    private static async Task<IResult> ToggleStep(Guid stepId, [FromBody] ToggleStepBody body, ToggleTaskStepHandler handler)
+    private static async Task<IResult> ToggleStep(Guid stepId, [FromBody] ToggleStepBody body, HttpContext ctx, ToggleTaskStepHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new ToggleTaskStepCommand(new ToggleTaskStepRequest(stepId, body.Done)));
+        var result = await handler.HandleAsync(new ToggleTaskStepCommand(new ToggleTaskStepRequest(stepId, body.Done), ctx.GetActor()), ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult(404);
     }
 
-    private static async Task<IResult> DeleteStep(Guid stepId, DeleteTaskStepHandler handler)
+    private static async Task<IResult> DeleteStep(Guid stepId, HttpContext ctx, DeleteTaskStepHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new DeleteTaskStepCommand(new DeleteTaskStepRequest(stepId)));
+        var result = await handler.HandleAsync(new DeleteTaskStepCommand(new DeleteTaskStepRequest(stepId), ctx.GetActor()), ct);
         return result.Success ? Results.NoContent() : result.FromResult(404);
     }
 }
