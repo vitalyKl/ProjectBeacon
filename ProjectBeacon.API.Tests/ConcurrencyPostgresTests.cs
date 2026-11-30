@@ -27,6 +27,16 @@ using Npgsql;
 [Collection("postgres-serial")]
 public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
 {
+    private static ActorContext HumanActor(Guid userId) => new(
+        ActorType.Human,
+        userId,
+        IsAdmin: false,
+        TokenId: null,
+        DeviceId: null,
+        ProjectId: null,
+        OrgId: null,
+        Capabilities: ApiTokenCapability.None);
+
     private readonly PostgresFixture _postgres;
 
     public ConcurrencyPostgresTests(PostgresFixture postgres) => _postgres = postgres;
@@ -349,7 +359,9 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new RecordReviewVerdictHandler(factory)
-                    .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(taskId, ReviewVerdictKind.Approve, "looks good")));
+                    .HandleAsync(new RecordReviewVerdictCommand(
+                        new RecordReviewVerdictRequest(taskId, ReviewVerdictKind.Approve, "looks good"),
+                        HumanActor(userId)));
             }
         }
 
@@ -1011,8 +1023,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "done", output, userId.ToString(), ReviewRunId: runId)));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "done", output, ReviewRunId: runId), HumanActor(userId)));
             }
         }
 
@@ -1059,8 +1070,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", output, userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", output), HumanActor(userId)));
             }
         }
 
@@ -1137,8 +1147,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "done", "done-output", userId.ToString(), ReviewRunId: runId)));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "done", "done-output", ReviewRunId: runId), HumanActor(userId)));
             }
         }
         async Task<Result> RunFailed()
@@ -1146,8 +1155,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", "X", userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "X"), HumanActor(userId)));
             }
         }
 
@@ -1245,8 +1253,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "done", "done-output", userId.ToString(), ReviewRunId: runId)));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "done", "done-output", ReviewRunId: runId), HumanActor(userId)));
             }
         }
         async Task<Result> RunFailed()
@@ -1254,8 +1261,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", "X", userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "X"), HumanActor(userId)));
             }
         }
 
@@ -1341,8 +1347,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", "X", userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "X"), HumanActor(userId)));
             }
         }
 
@@ -1416,8 +1421,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", "X", userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "X"), HumanActor(userId)));
             }
         }
 
@@ -1487,8 +1491,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "skipped", output, userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "skipped", output), HumanActor(userId)));
             }
         }
 
@@ -1556,8 +1559,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             {
                 await Assert.ThrowsAsync<DbUpdateException>(() =>
                     new FinishWorkHandler(factory).HandleAsync(
-                        new FinishWorkCommand(new FinishWorkRequest(
-                            taskId.ToString(), "done", "injectFail", userId.ToString(), ReviewRunId: proofId)), TestContext.Current.CancellationToken));
+                        new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "done", "injectFail", ReviewRunId: proofId), HumanActor(userId)), TestContext.Current.CancellationToken));
             }
 
             // The state write rolled back with the failed comment: the row is exactly
@@ -1579,8 +1581,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 var retry = await new FinishWorkHandler(factory).HandleAsync(
-                    new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "done", "clean retry", userId.ToString(), ReviewRunId: proofId)), TestContext.Current.CancellationToken);
+                    new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "done", "clean retry", ReviewRunId: proofId), HumanActor(userId)), TestContext.Current.CancellationToken);
                 Assert.True(retry.Success, retry.Error);
             }
             await using (var db = _postgres.CreateAdminContext())
@@ -1647,8 +1648,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             {
                 await Assert.ThrowsAsync<DbUpdateException>(() =>
                     new FinishWorkHandler(factory).HandleAsync(
-                        new FinishWorkCommand(new FinishWorkRequest(
-                            taskId.ToString(), "failed", "injectFail", userId.ToString())), TestContext.Current.CancellationToken));
+                        new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "injectFail"), HumanActor(userId)), TestContext.Current.CancellationToken));
             }
 
             // The note append rolled back with the failed comment: the row is unchanged.
@@ -1668,8 +1668,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 var retry = await new FinishWorkHandler(factory).HandleAsync(
-                    new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", "clean retry", userId.ToString())), TestContext.Current.CancellationToken);
+                    new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "clean retry"), HumanActor(userId)), TestContext.Current.CancellationToken);
                 Assert.True(retry.Success, retry.Error);
             }
             await using (var db = _postgres.CreateAdminContext())
@@ -1736,8 +1735,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             {
                 await Assert.ThrowsAsync<DbUpdateException>(() =>
                     new FinishWorkHandler(factory).HandleAsync(
-                        new FinishWorkCommand(new FinishWorkRequest(
-                            taskId.ToString(), "skipped", "injectFail", userId.ToString())), TestContext.Current.CancellationToken));
+                        new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "skipped", "injectFail"), HumanActor(userId)), TestContext.Current.CancellationToken));
             }
 
             // The note append rolled back with the failed comment; status never moves for skipped.
@@ -1757,8 +1755,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 var retry = await new FinishWorkHandler(factory).HandleAsync(
-                    new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "skipped", "clean retry", userId.ToString())), TestContext.Current.CancellationToken);
+                    new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "skipped", "clean retry"), HumanActor(userId)), TestContext.Current.CancellationToken);
                 Assert.True(retry.Success, retry.Error);
             }
             await using (var db = _postgres.CreateAdminContext())
