@@ -100,7 +100,7 @@ public sealed class ApplyAgentConfigHandlerTests : IDisposable
             if (attachRuntime)
             {
                 await new AttachRuntimeHandler(HandlerSqlite.Factory(_connection))
-                    .HandleAsync(new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, created.Value.Id, user.Id, @"A:\work\app")));
+                    .HandleAsync(new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, created.Value.Id, user.Id, @"A:\work\app", TestActorFactory.MemberFor(project.Id, user.Id))));
             }
             return (user, project, created.Value.Id, backend.Id);
         }
