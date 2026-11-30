@@ -66,7 +66,11 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
             await using (var migrateDb = new BeaconDbContext(migrateOptions))
                 await migrateDb.Database.MigrateAsync();
 
-            var appConn = PostgresConnection.DeriveAppConnectionString(adminConn, "beacon_runtime");
+            var appConn = new NpgsqlConnectionStringBuilder(adminConn)
+            {
+                Username = "beacon_runtime",
+                Password = "beacon_runtime"
+            }.ConnectionString;
             await PostgresConnection.EnsureAppRoleAsync(appConn, adminConn);
 
             await using (var seed = new BeaconDbContext(NewAppOptions(appConn)))
