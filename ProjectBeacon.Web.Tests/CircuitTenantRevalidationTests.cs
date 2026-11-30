@@ -106,7 +106,29 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
     }
 
     [Fact]
-    public async Task ProjectMembershipRemoved_ButOrganizationMembershipKept_RebindsToOrganization()
+    public async Task ProjectMembershipRemoved_ButOrganizationOwnerMembershipKept_InheritsProjectScope()
+    {
+        var (org, user, project) = await SeedUserInProjectAsync();
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _db.ProjectMembers.Remove(_db.ProjectMembers.Single(member => member.ProjectId == project.Id && member.UserId == user.Id));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var circuit = OpenScope(project.Id, org.Id);
+        var ok = await CircuitTenantRevalidation.RevalidateAsync(
+            circuit.Scope,
+            Principal(user.Id, isAdmin: false, projectId: project.Id),
+            null,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(ok);
+        Assert.Equal(project.Id, circuit.Tenant.ProjectId);
+        Assert.Equal(org.Id, circuit.Tenant.OrgId);
+        Assert.Equal(OrganizationLifecycleStatus.Active, circuit.Tenant.LifecycleStatus);
+    }
+
+    [Fact]
+    public async Task ProjectMembershipRemoved_ButOrdinaryOrganizationMembershipRemains_SignsOut()
     {
         var (org, user, project) = await SeedUserInProjectAsync();
         _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
@@ -121,10 +143,7 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
             null,
             TestContext.Current.CancellationToken);
 
-        Assert.True(ok);
-        Assert.Null(circuit.Tenant.ProjectId);
-        Assert.Equal(org.Id, circuit.Tenant.OrgId);
-        Assert.Equal(OrganizationLifecycleStatus.Active, circuit.Tenant.LifecycleStatus);
+        Assert.False(ok);
     }
 
     [Fact]
