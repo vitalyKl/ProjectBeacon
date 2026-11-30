@@ -232,3 +232,24 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 - Subsequent commits replaced the RLS test's local-role helper with an explicit `beacon_runtime` connection and added role-flag assertions. The run on the prior test revision was cancelled after the branch advanced; the latest exact-head CI must complete before treating this added coverage as verified.
 - Current documentation commit is appended after the runtime-role test change. No production secrets, database, customer records or deployment were changed.
 - PR #255 remains Draft and unmerged. Owner-side DNS/TLS/browser checks, Docker socket/log behavior on the VPS, and a disposable-database upgrade/rollback smoke test remain required.
+
+## 2026-11-30 — exact-head cross-platform CI #1850
+
+### Verification
+
+- Exact tested HEAD: `a880a4818ffac530dae5f4794d7e167b9746ceff`.
+- CI run #1850: [46482561050](https://github.com/vitalyKl/ProjectBeacon/actions/runs/46482561050) completed successfully on that exact HEAD.
+- Linux/PostgreSQL passed the release-workflow permission and manifest checks, the deployment credential-isolation gate, Restore, Build, EF no-pending-model-changes, API, Application, CLI, Domain, Infrastructure, Web and Worker test modules, TRX reporting/guards and formatting.
+- Windows and macOS passed Restore, Build, EF no-pending-model-changes, all seven test modules, TRX reporting and formatting. PostgreSQL-only integration tests are intentionally skipped in those two platform lanes.
+- The Linux API suite includes the end-to-end `beacon_runtime` RLS test. It asserts the connected PostgreSQL role is exactly `beacon_runtime`, `rolsuper=false`, and `rolbypassrls=false`, then exercises cross-tenant read/write boundaries.
+- The deployment gate verifies the effective Compose environment gives Web/Worker only a password-bearing `beacon_runtime` connection, keeps `POSTGRES_PASSWORD` and `ConnectionStrings__Migration` out of serving containers, and reserves the migration/superuser connection for the one-shot migrate service. It also checks the Kubernetes `beacon-web` / `beacon-migrate` Secret split and mounts.
+- The one-shot production entrypoint bootstraps the `beacon_runtime` role before applying EF migrations. It then verifies the runtime role and persisted data-protection key ring before exiting. Production Web/Worker serving processes do not auto-run schema migrations and fail closed if the connected role cannot be verified or has `SUPERUSER` / `BYPASSRLS`.
+- The source PR #97 / integration PR #255 path reconciliation is complete at the path level: 315 source paths are accounted for; 310 have a current integration-branch diff and five are unchanged exact current-`main` equivalents whose newer actor/scope/revision protections were verified against the source patches.
+
+### Remaining blockers and release decision
+
+- PR #255 remains Draft and unmerged. The green CI verifies repository code and deployment templates; it does not prove the real VPS environment is correctly configured.
+- Owner-side validation is still required for the Control Plane DNS/TLS/browser flow, the live Docker socket/network/container-log path, and an upgrade/rollback smoke test against a disposable copy of the currently deployed PostgreSQL database.
+- The operator must retain the password already stored in the initialized PostgreSQL volume; changing `POSTGRES_PASSWORD` in an environment file does not rotate the database role password. Keep the legacy `beacon_app` role through the rollback window. No live secret, database password, VPS, Kubernetes Secret, customer data or deployment was changed during this work.
+- Payment provider checkout/webhooks/refunds/automated renewals, fiscal PDF generation/delivery, additional usage gates, individual data erasure/retention workflows and Kubernetes-native log access remain explicit product/operational gaps outside this alpha integration checkpoint.
+- No merge, version bump or production deployment is authorized by this verification result.
