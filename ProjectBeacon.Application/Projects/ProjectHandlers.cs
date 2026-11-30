@@ -119,11 +119,25 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
                     quota.Error ?? "Organization project capacity could not be verified.",
                     quota.ErrorCode ?? ErrorCodes.Unavailable,
                     quota.Kind == ErrorKind.None ? ErrorKind.Unavailable : quota.Kind);
-            if (quota.Value is { Allowed: false })
+
+            var decision = quota.Value;
+            if (decision is null)
                 return Result.Failure<ProjectDto>(
-                    "The organization project limit has been reached.",
-                    "entitlement_limit_exceeded",
-                    ErrorKind.Conflict);
+                    "Organization project capacity could not be verified.",
+                    ErrorCodes.Unavailable,
+                    ErrorKind.Unavailable);
+            if (!decision.Allowed)
+            {
+                if (decision.ReasonCode == "limit_exceeded")
+                    return Result.Failure<ProjectDto>(
+                        "The organization project limit has been reached.",
+                        "entitlement_limit_exceeded",
+                        ErrorKind.Conflict);
+                return Result.Failure<ProjectDto>(
+                    "The organization is not entitled to create projects.",
+                    "entitlement_feature_required",
+                    ErrorKind.Forbidden);
+            }
         }
 
         var project = Domain.Entities.Projects.Project.Create(command.Request.Name, command.Request.Description, orgId);
