@@ -18,19 +18,24 @@ public sealed class ImportFilesHandlerTests : IDisposable
     private readonly BeaconDbContext _db;
     private readonly IDisposable _unscoped;
     private readonly Guid _projectId;
+    private readonly Guid _userId;
 
     public ImportFilesHandlerTests()
     {
         (_connection, _db, _unscoped) = HandlerSqlite.Open();
 
         var org = Org.Create("Context Import Org");
+        var user = User.Create("context-import-user", "context-import@example.test", "hash");
         _db.Orgs.Add(org);
+        _db.Users.Add(user);
         _db.SaveChanges();
 
         var project = Project.Create("Context Import Project", null, org.Id);
         _db.Projects.Add(project);
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Owner));
         _db.SaveChanges();
         _projectId = project.Id;
+        _userId = user.Id;
     }
 
     public void Dispose()
@@ -46,7 +51,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
         var handler = new ImportFilesHandler(HandlerSqlite.Factory(_connection));
         var first = await handler.HandleAsync(new ImportFilesCommand(
             _projectId,
-            [new ImportFileRequest("AGENTS.md", "Initial guidance.", "repo/AGENTS.md")], TestActorFactory.AdminFor(_projectId)),
+            [new ImportFileRequest("AGENTS.md", "Initial guidance.", "repo/AGENTS.md")], TestActorFactory.MemberFor(_projectId, _userId)),
             TestContext.Current.CancellationToken);
 
         Assert.True(first.Success, first.Error);
@@ -61,7 +66,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
 
         var updated = await handler.HandleAsync(new ImportFilesCommand(
             _projectId,
-            [new ImportFileRequest("AGENTS.md", "Updated guidance.", "repo/AGENTS.md")], TestActorFactory.AdminFor(_projectId)),
+            [new ImportFileRequest("AGENTS.md", "Updated guidance.", "repo/AGENTS.md")], TestActorFactory.MemberFor(_projectId, _userId)),
             TestContext.Current.CancellationToken);
 
         Assert.True(updated.Success, updated.Error);
@@ -114,7 +119,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
                 [
                     new ImportFileRequest("Alpha.md", "Changed alpha.", "repo/Alpha.md"),
                     new ImportFileRequest("Beta.md", "Changed beta.", "repo/Beta.md")
-                ], TestActorFactory.AdminFor(_projectId)),
+                ], TestActorFactory.MemberFor(_projectId, _userId)),
                 TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
@@ -154,7 +159,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
             [
                 new ImportFileRequest("AGENTS.md", "API guidance.", "services/api/AGENTS.md"),
                 new ImportFileRequest("AGENTS.md", "Worker guidance.", "services/worker/AGENTS.md")
-            ], TestActorFactory.AdminFor(_projectId)),
+            ], TestActorFactory.MemberFor(_projectId, _userId)),
             TestContext.Current.CancellationToken);
 
         Assert.True(imported.Success, imported.Error);
@@ -176,7 +181,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
         var workerId = initial[1].Id;
         var updated = await handler.HandleAsync(new ImportFilesCommand(
             _projectId,
-            [new ImportFileRequest("AGENTS.md", "Updated API guidance.", "services/api/AGENTS.md")], TestActorFactory.AdminFor(_projectId)),
+            [new ImportFileRequest("AGENTS.md", "Updated API guidance.", "services/api/AGENTS.md")], TestActorFactory.MemberFor(_projectId, _userId)),
             TestContext.Current.CancellationToken);
 
         Assert.True(updated.Success, updated.Error);
@@ -208,7 +213,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
         var result = await new ImportFilesHandler(HandlerSqlite.Factory(_connection))
             .HandleAsync(new ImportFilesCommand(
                 _projectId,
-                [new ImportFileRequest("AGENTS.md", "Imported guidance.", "repo/AGENTS.md")], TestActorFactory.AdminFor(_projectId)),
+                [new ImportFileRequest("AGENTS.md", "Imported guidance.", "repo/AGENTS.md")], TestActorFactory.MemberFor(_projectId, _userId)),
                 TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
@@ -240,7 +245,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
         var result = await new ImportFilesHandler(HandlerSqlite.Factory(_connection))
             .HandleAsync(new ImportFilesCommand(
                 _projectId,
-                [new ImportFileRequest("AGENTS.md", "Refreshed guidance.", "repo/AGENTS.md")], TestActorFactory.AdminFor(_projectId)),
+                [new ImportFileRequest("AGENTS.md", "Refreshed guidance.", "repo/AGENTS.md")], TestActorFactory.MemberFor(_projectId, _userId)),
                 TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
@@ -282,7 +287,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
                 [
                     new ImportFileRequest("AGENTS.md", "API guidance.", "services/api/AGENTS.md"),
                     new ImportFileRequest("AGENTS.md", "Worker guidance.", "services/worker/AGENTS.md")
-                ], TestActorFactory.AdminFor(_projectId)),
+                ], TestActorFactory.MemberFor(_projectId, _userId)),
                 TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
@@ -301,7 +306,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
         var result = await new ImportFilesHandler(HandlerSqlite.Factory(_connection))
             .HandleAsync(new ImportFilesCommand(
                 _projectId,
-                [new ImportFileRequest("README.md", "Project overview.", "docs/README.md")], TestActorFactory.AdminFor(_projectId)),
+                [new ImportFileRequest("README.md", "Project overview.", "docs/README.md")], TestActorFactory.MemberFor(_projectId, _userId)),
                 TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
