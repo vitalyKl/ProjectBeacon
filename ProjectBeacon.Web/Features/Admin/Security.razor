@@ -56,9 +56,9 @@
                     @_recoveryCodeCount recovery codes remain. Generate a new set to replace all existing codes.
                 </MudText>
             }
-            <MudTextField T="string" @bind-Value="_rotateCode" Label="Current six-digit authenticator code"
-                          InputMode="InputMode.numeric" MaxLength="6" Variant="Variant.Outlined"
-                          Margin="Margin.Dense" Class="mt-2" />
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mt-2">
+                Unlock the Control Plane for ten minutes with the authenticator code in the top bar before replacing recovery codes.
+            </MudText>
             <MudButton Variant="Variant.Outlined" OnClick="RotateRecoveryCodes" Disabled="_busy">
                 Replace recovery codes
             </MudButton>
@@ -126,7 +126,6 @@
     private string _otpUri = string.Empty;
     private string _secret = string.Empty;
     private string _code = string.Empty;
-    private string _rotateCode = string.Empty;
     private string _recoveryCode = string.Empty;
     private int _recoveryCodeCount;
     private List<string> _recoveryCodes = [];
@@ -259,23 +258,17 @@
 
     private async Task RotateRecoveryCodes()
     {
-        if (_operatorActor is null || !await RecheckOperatorAsync() || _operatorActor is null)
+        if (_operatorActor is null || !await RecheckOperatorAsync(requireElevation: true) || _operatorActor is null)
             return;
-        if (_rotateCode.Length != 6 || _rotateCode.Any(character => !char.IsAsciiDigit(character)))
-        {
-            Snackbar.Add("Enter the current six-digit authenticator code.", Severity.Warning);
-            return;
-        }
 
         _busy = true;
         try
         {
             var result = await RecoveryCodeService.HandleAsync(
-                new RotateOperatorTotpRecoveryCodesCommand(_operatorActor, _rotateCode));
+                new RotateOperatorTotpRecoveryCodesCommand(_operatorActor));
             if (!result.Success || result.Value is null)
                 throw new InvalidOperationException(result.Error ?? "Could not replace recovery codes.");
 
-            _rotateCode = string.Empty;
             _recoveryCodes = result.Value.RecoveryCodes.ToList();
             _recoveryCodeCount = _recoveryCodes.Count;
             Snackbar.Add("Recovery codes replaced. Save this new set now.", Severity.Success);
@@ -322,7 +315,7 @@
         }
     }
 
-    private async Task<bool> RecheckOperatorAsync()
+    private async Task<bool> RecheckOperatorAsync(bool requireElevation = false)
     {
         if (!ControlPlaneHostGuard.IsCurrentHost(Navigation, Configuration))
         {
@@ -333,13 +326,23 @@
 
         var principal = (await Auth.GetAuthenticationStateAsync()).User;
         var actor = ActorContextFactory.FromPrincipal(principal);
-        var result = await AdminGate.RequireAsync(actor, OperatorPermission.OrganizationsRead);
+        var result = await AdminGate.RequireAsync(
+            actor, OperatorPermission.OrganizationsRead, requireElevation);
         if (principal.Identity?.IsAuthenticated == true
             && string.Equals(principal.FindFirst("control_plane")?.Value, "true", StringComparison.Ordinal)
-            && result.Success && result.Value is not null && actor.UserId == _userId)
+            && actor.UserId == _userId)
         {
-            _operatorActor = result.Value;
-            return true;
+            if (result.Success && result.Value is not null)
+            {
+                _operatorActor = result.Value;
+                return true;
+            }
+
+            if (requireElevation)
+            {
+                Snackbar.Add("Unlock the Control Plane for ten minutes using the authenticator code in the top bar.", Severity.Warning);
+                return false;
+            }
         }
 
         _authorized = false;
