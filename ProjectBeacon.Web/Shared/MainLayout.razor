@@ -11,6 +11,7 @@
 @using ProjectBeacon.Web.Features.Chat
 @using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Application.Common
+@using ProjectBeacon.Application.Billing
 @using ProjectBeacon.Application.Devices
 @using ProjectBeacon.Application.Identity
 @using ProjectBeacon.Application.Projects
@@ -20,6 +21,7 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject NavigationManager Navigation
 @inject TenantContextBinder TenantBinder
+@inject BillingInvoiceCustomerService InvoiceBilling
 @inject GetCurrentProjectHandler CurrentProject
 @inject ListDevicesHandler Devices
 @inject GetLivePipelineTaskHandler LivePipeline
@@ -121,6 +123,12 @@
                 <MudNavLink Href="/project/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
                     @L["Projects"]
                 </MudNavLink>
+                @if (_canViewBilling)
+                {
+                    <MudNavLink Href="/billing" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Receipt">
+                        Billing
+                    </MudNavLink>
+                }
                 <MudNavLink Href="/settings" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Settings">
                     @L["Settings"]
                 </MudNavLink>
@@ -177,6 +185,7 @@
     private string _pipelineHref = "/board";
     private bool _drawerOpen = true;
     private bool _bodyReady;
+    private bool _canViewBilling;
     private bool _commandOpen;
     private bool _hooked;
     private bool _watchingSystem;
@@ -352,6 +361,13 @@
             return;
         var state = await AuthState;
         var actor = ActorContextFactory.FromPrincipal(state.User);
+        try
+        {
+            _canViewBilling = await InvoiceBilling.CanViewAsync(actor);
+        }
+        catch
+            // A billing visibility check must never prevent the rest of the customer shell from loading.
+            _canViewBilling = false;
         await LoadProfile(state);
         if (actor.UserId is not Guid userId)
             return;
@@ -429,24 +445,13 @@
         var state = await AuthState;
         var actor = ActorContextFactory.FromPrincipal(state.User);
         if (actor.UserId is null)
-        {
-            _inboxAttentionCount = 0;
-            return;
-        }
-
         await TenantBinder.BindUserAsync(actor);
         var project = await CurrentProject.HandleAsync(actor);
         ObserveBackgroundRead(
             _projectReadFailures, project, L["Projects"].Value, L["Load"].Value,
             new { Resource = "active project for navigation" });
         if (!project.Success || project.Value?.Id is not Guid projectId)
-        {
-            _inboxAttentionCount = 0;
-            return;
-        }
-
         var inbox = await InboxSummary.HandleAsync(projectId, actor);
-        ObserveBackgroundRead(
             _inboxSummaryFailures, inbox, L["ProposalInbox"].Value, L["Load"].Value,
             new { ProjectId = projectId, Resource = "navigation inbox summary" });
         _inboxAttentionCount = inbox.Success && inbox.Value is not null
@@ -457,25 +462,17 @@
                 + inbox.Value.NeedsReviewContextSections
             : 0;
     }
-
     private void ObserveBackgroundRead<T>(
         UiBackgroundFailureTracker tracker,
         Result<T> result,
         string section,
         string operation,
         object? context)
-    {
         if (!result.Success)
-        {
             if (tracker.RecordFailure())
                 Notifications.Warning(Notifications.FormatFailure(result, section, operation, context));
-            return;
-        }
-
         if (tracker.RecordSuccess())
             Notifications.Info(string.Format(L["UiBackgroundOperationRecovered"].Value, section));
-    }
-
     private void RebuildChrome()
     {
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
@@ -495,6 +492,8 @@
             "decisions" => (L["Decisions"].Value, L["ShellHintDecisions"].Value),
             "chat" => (L["AgentChat"].Value, L["ShellHintChat"].Value),
             "reports" => (L["Reports"].Value, L["ShellHintReports"].Value),
+            "admin" => (L["AuditLog"].Value, L["AuditLead"].Value),
+            "billing" => ("Billing", "Invoices and payment history"),
             "settings" => (L["Settings"].Value, L["ShellHintSettings"].Value),
             "task" => (L["TaskDetail"].Value, L["ShellHintTask"].Value),
             "projects" => (L["CreateProject"].Value, L["ShellHintNewProject"].Value),
