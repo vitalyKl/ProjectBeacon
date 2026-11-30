@@ -135,6 +135,11 @@ public sealed class CancelPipelineHandler : ICommandHandler<CancelPipelineComman
     {
     }
 
+    public CancelPipelineHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
+    {
+    }
+
     public CancelPipelineHandler(
         IBeaconDbFactory dbFactory,
         ContentWriter contentWriter,
@@ -259,6 +264,11 @@ public sealed class RestartPipelineHandler : ICommandHandler<RestartPipelineComm
 
     public RestartPipelineHandler(IBeaconDbFactory dbFactory)
         : this(dbFactory, new ContentWriter(), null)
+    {
+    }
+
+    public RestartPipelineHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
     {
     }
 
