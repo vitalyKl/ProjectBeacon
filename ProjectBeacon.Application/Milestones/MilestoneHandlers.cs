@@ -165,9 +165,10 @@ public class DeleteMilestoneHandler : ICommandHandler<DeleteMilestoneCommand, Re
             command.Actor,
             async (db, milestone, token) =>
             {
-                if (command.Actor is not ActorContext actor
-                    || !actor.IsHuman
-                    || actor.UserId is null)
+                if (!command.Actor.HasValue)
+                    return Result.Forbidden<bool>("A verified Human actor is required to delete a milestone.");
+                var actor = command.Actor.GetValueOrDefault();
+                if (!actor.IsHuman || actor.UserId is null)
                     return Result.Forbidden<bool>("A verified Human actor is required to delete a milestone.");
 
                 var orgId = await db.Projects.IgnoreQueryFilters()
@@ -488,10 +489,10 @@ internal static class MilestoneMutationCoordinator
         Guid projectId,
         CancellationToken ct)
     {
-        if (actor is null)
+        if (!actor.HasValue)
             return Task.FromResult(Result.Forbidden());
         return authorization.CanAsync(
-            db, actor.Value, ResourceType.Milestone, action, projectId: projectId, ct: ct);
+            db, actor.GetValueOrDefault(), ResourceType.Milestone, action, projectId: projectId, ct: ct);
     }
 }
 
