@@ -111,9 +111,10 @@ public static class ContextEndpoints
         Guid projectId,
         [FromQuery] Guid? repoId,
         [FromQuery] string? path,
+        HttpContext context,
         ExportAgentsMdHandler handler)
     {
-        var command = new ExportAgentsMdCommand(new ExportAgentsMdRequest(projectId, repoId, path));
+        var command = new ExportAgentsMdCommand(new ExportAgentsMdRequest(projectId, repoId, path), context.GetActor());
         var result = await handler.HandleAsync(command);
 
         return result.Success
@@ -123,9 +124,10 @@ public static class ContextEndpoints
 
     private static async Task<IResult> ListNodes(
         Guid projectId,
+        HttpContext context,
         ListContextNodesHandler handler)
     {
-        var command = new ListContextNodesCommand(new ListContextNodesRequest(projectId));
+        var command = new ListContextNodesCommand(new ListContextNodesRequest(projectId), context.GetActor());
         var result = await handler.HandleAsync(command);
 
         return result.Success
@@ -163,9 +165,10 @@ public static class ContextEndpoints
     private static async Task<IResult> GetNode(
         Guid projectId,
         Guid nodeId,
+        HttpContext context,
         GetContextNodeHandler handler)
     {
-        var command = new GetContextNodeCommand(new GetContextNodeRequest(projectId, nodeId));
+        var command = new GetContextNodeCommand(new GetContextNodeRequest(projectId, nodeId), context.GetActor());
         var result = await handler.HandleAsync(command);
 
         return result.Success
@@ -190,6 +193,7 @@ public static class ContextEndpoints
     private static async Task<IResult> CompileBrief(
         Guid projectId,
         [FromBody] CompileBriefRequest request,
+        HttpContext context,
         CompileBriefHandler handler)
     {
         var command = new CompileBriefCommand(new Application.Context.CompileBriefRequest(
@@ -202,7 +206,7 @@ public static class ContextEndpoints
             request.IncludeChangedScope,
             request.IncludeTreeCapsule,
             request.TreeCapsule,
-            request.ChangedScope));
+            request.ChangedScope), context.GetActor());
 
         var result = await handler.HandleAsync(command);
 
