@@ -57,20 +57,18 @@ public class CreateConstraintHandler
 
         var constraint = Constraint.Create(request.Body.Trim(), request.Kind, request.ProjectId);
         db.Constraints.Add(constraint);
-        var attribution = ContentAttribution.FromActor(request.Actor, request.AgentId);
+        var attribution = ContentAttribution.FromActor(actor, request.AgentId);
         var saved = await _contentWriter.SaveAsync(db, constraint, attribution.Type, attribution.Id, ct);
         return saved.Success
             ? Result.Ok(Map(constraint))
             : Result.Failure<ConstraintDto>(saved.Error ?? "Constraint version could not be saved.", ErrorKind.Conflict);
     }
 
-    public async Task<Result<ConstraintDto>> HandleProposalAsync(CreateConstraintRequest request, CancellationToken ct = default)
+    public async Task<Result<ConstraintDto>> HandleProposalAsync(
+        CreateConstraintRequest request, ActorContext actor, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Body))
             return Result.Failure<ConstraintDto>("Constraint body is required.");
-
-        if (request.Actor is not { } actor)
-            return Result.Forbidden<ConstraintDto>("A verified actor is required to propose a constraint.");
 
         await using var db = _dbFactory.CreateDbContext();
         var permission = await KnowledgeWriteAuthorization.CanWriteAsync(
