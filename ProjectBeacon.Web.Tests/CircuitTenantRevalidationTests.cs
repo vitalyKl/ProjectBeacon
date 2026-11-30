@@ -109,7 +109,7 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
     public async Task ProjectMembershipRemoved_ButOrganizationMembershipKept_RebindsToOrganization()
     {
         var (org, user, project) = await SeedUserInProjectAsync();
-        _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Owner));
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         _db.ProjectMembers.Remove(_db.ProjectMembers.Single(member => member.ProjectId == project.Id && member.UserId == user.Id));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
