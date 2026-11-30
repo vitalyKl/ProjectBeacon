@@ -611,7 +611,8 @@ public sealed class P2AuthorizationHttpTests
             $"/v1/projects/{projectId}",
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        // Tenant filtering hides a project from a same-org member without explicit membership.
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
@@ -632,7 +633,8 @@ public sealed class P2AuthorizationHttpTests
             projectId,
             name = "Member Project",
             description = "Visible metadata",
-            reviewCheckCommand = "dotnet test --dangerous-shell-option"
+            reviewCheckCommand = "dotnet test --dangerous-shell-option",
+            expectedRevision = project.GetProperty("revision").GetInt32()
         }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(update.IsSuccessStatusCode,
             await update.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
