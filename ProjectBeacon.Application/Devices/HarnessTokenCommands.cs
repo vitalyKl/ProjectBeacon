@@ -32,9 +32,6 @@ public sealed class IssueHarnessTokenHandler(
     TimeProvider? timeProvider = null)
     : ICommandHandler<IssueHarnessTokenCommand, Result<HarnessTokenDto>>
 {
-    private const ApiTokenCapability HarnessCapabilities =
-        ApiTokenCapability.ContextRead | ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite;
-
     public async Task<Result<HarnessTokenDto>> HandleAsync(
         IssueHarnessTokenCommand command,
         CancellationToken ct = default)
@@ -131,13 +128,11 @@ public sealed class IssueHarnessTokenHandler(
                         || profile.PathPolicy != AgentProfilePathPolicy.Defaults
                         || profile.DefaultPaths.Count == 0)
                         return Result.Failure<HarnessTokenDto>("The docs-writer profile has no safe documentation path grant.", ErrorKind.Forbidden);
-
                     var selectedPaths = subtask.AllowedPaths.Count == 0
                         ? profile.DefaultPaths
                         : subtask.AllowedPaths;
                     if (selectedPaths.Any(path => !BuiltInAgentProfiles.IsWithinDefaults(path, profile.DefaultPaths)))
                         return Result.Failure<HarnessTokenDto>("The docs-writer subtask contains a path outside its documentation-only defaults.", ErrorKind.Forbidden);
-
                     allowedPaths = selectedPaths.ToArray();
                     if (!Enum.TryParse<AgentProfileApplyPolicy>(profile.ApplyPolicy, true, out var selectedPolicy)
                         || !Enum.IsDefined(selectedPolicy))
@@ -145,11 +140,9 @@ public sealed class IssueHarnessTokenHandler(
                     applyPolicy = selectedPolicy.ToString();
                 }
                 else
-                {
                     // Non-documentation profiles can never opt into RepoPatch or Auto apply.
                     allowedPaths = subtask.AllowedPaths.ToArray();
                     applyPolicy = "Review";
-                }
             }
             else
             {
@@ -217,9 +210,7 @@ public sealed class IssueHarnessTokenHandler(
         var rawToken = "bcn_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
         var tokenHash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
         var tokenPrefix = rawToken[..Math.Min(8, rawToken.Length)];
-        var tokenCapabilities = work.Kind == WorkstationCommandKind.RunEvalTurn
-            ? ApiTokenCapability.ContextRead | ApiTokenCapability.TaskRead
-            : HarnessCapabilities;
+        var tokenCapabilities = HarnessApiTokenCapabilities.For(work.Kind);
         var tokenRow = ApiToken.Create(
             $"harness:{work.Id:N}",
             tokenHash,
