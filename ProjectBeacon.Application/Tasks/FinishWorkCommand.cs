@@ -287,7 +287,9 @@ public class FinishWorkHandler
 
             // Task comments are human-authored; API tokens and workers are not
             // attributed to the token owner's user id.
-            if (command.Actor is { IsHuman: true, UserId: { } userId })
+            if (command.Actor is { } commentActor
+                && commentActor.IsHuman
+                && commentActor.UserId is { } userId)
             {
                 db.TaskComments.Add(TaskComment.Create(
                     $"Work finished: {command.Request.Result}" +
