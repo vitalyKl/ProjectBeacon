@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tests;
 
 using Application.Persistence;
 using Application.Tasks;
+using Application.Authorization;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Entities.Tasks;
@@ -52,7 +53,9 @@ public sealed class ListTasksByStatusHandlerTests : IDisposable
         var tenant = new TenantContext();
         tenant.Assign(projectId, null, false);
         var result = await new ListTasksByStatusHandler(HandlerSqlite.Factory(_connection, tenant))
-            .HandleAsync(new ListTasksByStatusCommand(new ListTasksByStatusRequest(projectId, "inprogress")), TestContext.Current.CancellationToken);
+            .HandleAsync(new ListTasksByStatusCommand(
+                new ListTasksByStatusRequest(projectId, "inprogress"), TestActorFactory.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         var match = Assert.Single(result.Value!);
