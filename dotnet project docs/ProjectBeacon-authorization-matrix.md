@@ -6,6 +6,8 @@
 
 ---
 
+> **Target policy:** H1.1 decisions are recorded separately in [ProjectBeacon-authorization-target-matrix.md](ProjectBeacon-authorization-target-matrix.md). This file remains the current-behavior/evidence baseline; its `REVIEW REQUIRED` notes are not approved target permissions.
+
 ## 1. Purpose and status taxonomy
 
 This matrix is the single reference for authorization across the `ProjectBeacon.API` control plane. It exists to:
@@ -422,16 +424,11 @@ Capability gate `TaskWrite`/`TaskRead` on the route. Registry/proxy reads are hu
 | POST | `/v1/projects/{projectId}/proposals/{proposalId}/withdraw` | ProposalEndpoints.cs | Human or ApiToken | ContextRead | Original Human author with project access, or same project-bound token + original live Actor task/subtask/session | project / Actor session | Only the original author may withdraw its own Pending proposal. |
 | GET | `/v1/projects/{projectId}/proposal-policies` | ProposalEndpoints.cs | Human-only | — | project membership / inherited org Owner/Admin / system admin | project | Members may inspect the policy matrix. |
 | PUT | `/v1/projects/{projectId}/proposal-policies` | ProposalEndpoints.cs | Human-only | — | Project Administer; project/org Owner/Admin or system admin; optimistic policy revision | project | Auto is supported only for RepoPatch Update and still requires the documentation profile's explicit Auto setting. |
-
 **Supported proposal operation pairs:** Update applies to the revisioned content targets and RepoPatch. Create is supported only for a new Milestone: MCP omits targetId, uses BaseRevision 0, and the server reserves the actual target ID before persisting the proposal. Delete is supported only for ContextSection, Milestone, Decision and Constraint. ContextSection/Milestone are physically removed after an immutable deletion snapshot is appended; Decision transitions to Deprecated and Constraint to Rejected. Decision/Constraint review still requires Project Administer. New Decision/Constraint records and new ContextSection drafts continue to use their existing Proposed/NeedsReview paths. RepoPatch is Update-only. Create/Delete are always Manual; Auto remains RepoPatch Update-only.
-
 Deleted ContextSection/Milestone targets are listed through the project-scoped human-only history query. Restore requires project membership, the expected target kind/ID, and the latest target revision to be the matching tombstone; it recreates the same target ID from the previous immutable snapshot as a new revision. Decision/Constraint history restore similarly appends a new revision and restores the historical lifecycle status. API tokens and devices cannot inspect or restore deleted content.
 The generic `GET /v1/projects/{projectId}/content-versions` route also performs Application-level scope checks: Human callers must be project members or inherited Owner/Admin; ApiToken callers must be bound to the exact route project and hold ContextRead or Admin. TaskDescription is excluded and must use its dedicated TaskRead-scoped history read route. Task restore is Human-only at both the route and handler, despite TaskWrite being available for other task mutations. The route middleware and RLS remain additional isolation layers, not substitutes for the handler check.
-
 > ApplyProposalPatch is a workstation command, not an HTTP endpoint. It is never available through generic device-command enqueue and is created only by a human acceptance or the explicitly enabled RepoPatch Auto policy.
-
 ---
-
 ## 5. Inconsistencies found while mapping
 
 These are places where the three enforcement layers disagree or are applied unevenly. Each is `REVIEW REQUIRED`.

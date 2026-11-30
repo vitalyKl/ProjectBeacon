@@ -46,7 +46,8 @@ Token types (all shown once at creation, never persisted raw):
 | Invite token | `bci_` | Registration invitation (required for all SaaS alpha account creation) | SHA-256 hash only |
 | Password-reset token | `bcr_` | One-shot password reset link | SHA-256 hash only |
 | JWT session | — | Human session cookie; signed with `JWT:Secret` **only** | signed, not encrypted |
-| Bootstrap admin token | — | `BOOTSTRAP_ADMIN_TOKEN`; `/recover` break-glass, not a user reset | env/config only |
+| Bootstrap admin token | — | `BOOTSTRAP_ADMIN_TOKEN`; one-time creation of the initial administrator only | env/config only |
+| Admin recovery token | — | `ADMIN_RECOVERY_TOKEN`; `/control/recover` break-glass password/MFA recovery, not a user reset; independent of bootstrap | env/config only |
 
 `BEACON_WORKER_TOKEN` is **not** a bearer token: it is an `ActorId` string compared in
 constant time, used only by `finish_work` and pipeline force-close. It does not make the
@@ -119,7 +120,37 @@ required policy.
 - Tokens (`bcn_`/`bcd_`/`bci_`/`bcr_`) and keys are shown at most once; never logged or
   printed afterward. Invite/password-reset lookups use `IgnoreQueryFilters` because the
   actor is not in the tenant yet.
-- All auth endpoints are rate-limited.
+Authentication lifecycle and abuse protection:
+
+- `POST /v1/auth/bootstrap` is a one-time operation. The configured
+  `BOOTSTRAP_ADMIN_TOKEN` is checked in constant time. The absence check, initial
+  administrator insert, and audit event run in one transaction. A process-local async
+  gate serializes callers in one host; PostgreSQL hosts additionally take a transaction-
+  scoped advisory lock, so two Web replicas cannot both complete bootstrap.
+- `POST /v1/auth/recover-admin` is an explicit break-glass path using the separate
+  `ADMIN_RECOVERY_TOKEN`; it never falls back to `BOOTSTRAP_ADMIN_TOKEN`. It is not the
+  ordinary password-reset flow. It resets the active platform administrator's password,
+  clears TOTP/recovery codes, bumps `SessionVersion`, and writes audit events. The
+  operation is rate-limited and failures are audited without storing the supplied secret.
+  Keep both values high-entropy, distinct, and outside source control; recovery stays
+  fail-closed when `ADMIN_RECOVERY_TOKEN` is absent.
+- `GET /logout` clears only the current customer browser cookie.
+  `POST /control/logout` audits and clears only the current operator Control Plane
+  cookie. `POST /v1/auth/logout` is deliberately account-wide: it bumps
+  `SessionVersion`, deactivates all active `UserSession` records, and invalidates
+  previously issued customer JWT/cookie credentials.
+- Sensitive auth endpoints and task attachment uploads use independent fixed-window
+  policies. Every policy first partitions by the trusted client IP. After customer
+  cookie/JWT authentication, humans also consume a per-user bucket. After `bcn_`
+  validation, API tokens consume a per-creator bucket (falling back to token id for a
+  token without a creator). Anonymous bootstrap/login/recovery/registration remains
+  IP-only because there is no authenticated identity yet. The API token identity stage
+  runs after token validation; the early IP gate remains before token lookup.
+- Web and standalone API hosts share `ForwardedHeadersOptionsFactory`. Explicit
+  `KnownProxies`/`KnownNetworks` replace the framework loopback defaults as the
+  complete trust set; untrusted `X-Forwarded-For` values are ignored. Regression tests
+  cover trusted/untrusted peers, IP isolation, human identity partitions, API-token
+  creator partitions, and independent policy buckets.
 
 ## Native agent command execution
 
@@ -190,32 +221,23 @@ Native agents do not receive Git credentials or a raw repository-management tool
 
 
 ## Revision-bound proposals and documentation patches
-
 Proposal data is project-scoped and subject to the project's RLS boundary. Proposal payloads, rationale, Markdown, unified diffs, and all repository-derived text are untrusted input. The Inbox renders content through the shared sanitized MarkdownView; the line diff is rendered as escaped text, never interpreted as Markdown or HTML.
-
 Only a Human project member (or inherited project/org Owner/Admin and system administrator) can list proposals and review ordinary content proposals. Only a Human can accept or reject. Decision and Constraint proposals additionally require Project Administer, so only project/org Owner/Admin or a system administrator can decide them. API tokens cannot accept, reject, or change policies.
-
 An API token can submit and inspect only its own proposals, or withdraw its own Pending proposal, when it has ContextRead, is bound to the project, and carries the claims for its live Actor task, subtask, and session. The application verifies the active Actor session and the profile's persisted MCP grant; client-supplied author, role, task, subtask, and session values are not trusted. A project member without membership in the project cannot use an organization Member role alone to access its Inbox.
-
 Proposal operation pairs are intentionally narrow. Update supports revisioned content targets and RepoPatch. Create is limited to a new Milestone (BaseRevision 0; the server reserves its ID before review). Delete is limited to ContextSection, Milestone, Decision and Constraint: the first two are removed with an immutable tombstone snapshot, while Decision is deprecated and Constraint rejected. RepoPatch remains Update-only. Existing Proposed/NeedsReview flows remain the creation path for Decision, Constraint and ContextSection. Create/Delete cannot use Auto; automatic application remains restricted to RepoPatch Update with both project and profile switches enabled.
-
 The deleted-content history query and restore operation are Human-only and project-member-scoped. Restore of a physically deleted ContextSection/Milestone is allowed only when the latest revision for that same target is the expected deletion tombstone; it recreates the prior target ID from the previous snapshot and appends a new revision. It does not restore from a tombstone payload, override a later recreation/update, or expose deleted content to API tokens or devices.
 The generic content-version history read accepts a Human only when the Application handler confirms project membership/inherited Owner/Admin. An API token must have ContextRead (or Admin) and its bound ProjectId must exactly equal the route ProjectId. The generic route refuses TaskDescription so task content history cannot be enumerated with ContextRead. Endpoint actor filters, tenant middleware and PostgreSQL RLS are defense-in-depth; the Application handler repeats the project check for direct callers.
-
 Milestone list and get endpoints are Human-only and additionally require project membership or inherited organization Owner/Admin access in the Application handlers. The project-scoped GET binds both ProjectId and MilestoneId; a mismatched pair returns NotFound. The legacy GET resolves the target's project and applies the same membership check. Mutation handlers resolve the explicitly requested project/target across the ambient EF tenant filter, then enforce membership before changing state; each IgnoreQueryFilters call is reviewed in `docs/ignore-query-filters.allowlist`. This prevents filtered absence from turning an unauthorized request into a misleading BadRequest/NotFound or bypassing the explicit access decision.
-
 Direct ContextSection and Milestone mutation endpoints are Human-only. The application handlers independently require project membership or inherited org Owner/Admin rights for create, update, close, reopen and delete. Project-scoped Milestone update/delete/close/reopen routes also pass their path projectId into the handler; a mismatch returns NotFound without mutation. ContextSection/Milestone deletion tombstone, ContentVersion and `content.deleted` audit event are committed in the same unit of work; a denied or conflicted delete cannot leave a tombstone or audit event behind.
-
 RepoPatch is restricted to the built-in documentation docs-writer profile and its granted docs/ / root README.md paths; it is not a code-review mechanism. Human acceptance (or a separately enabled RepoPatch-only Auto policy plus the profile's explicit Auto setting) queues ApplyProposalPatch. Generic device-command enqueue rejects this kind. The workstation resolves the real project root itself, revalidates repository-to-project path mapping, rejects symlinks/reparse points, checks each file's exact base SHA-256, runs git apply --check, applies the patch, verifies result hashes, and restores captured bytes if verification fails. It serializes application with snapshot creation and waits for active native sessions to finish while renewing the command lease. An active session is never forced to consume or overwrite a pending documentation patch.
-
 Audit records contain only allowlisted transition metadata (state, target kind, policy code, and identifiers). The `content.restored` event records the source ContentVersion ID and the resulting revision, never the restored snapshot or Markdown. Audit records must not contain proposal payloads, rationale, Markdown, diffs, tokens, secrets, or raw repository content. A secret-pattern check rejects common credential formats before proposal persistence; it is defense in depth, not a substitute for keeping secrets out of prompts and repository content.
-
 ## Known limitations (open)
 
-- **Rate limiting behind a proxy.** The IP key for a proxied client relies on forwarded
-  headers; the trusted proxy list is the complete trust set
-  (explicit `KnownProxies`), but per-account identity-based limiting is not yet in
-  place — tracked in the hardening roadmap (H11).
+- **Single-token revocation.** The current JWT contract uses account-wide
+  `SessionVersion`: `POST /v1/auth/logout` revokes all credentials for the account.
+  There is no targeted revoke-one-JWT operation. Browser cookie logout remains local to
+  that browser. A separate per-session JWT identifier and revoke contract would be needed
+  before offering targeted session revocation.
 - **`REVIEW REQUIRED` endpoints.** A number of `/v1` endpoints are still marked
   `REVIEW REQUIRED` in the authorization matrix and must not be treated as audited.
 - **Hardening blocks H5–H7, H10, H13** are not closed by code evidence alone and remain
