@@ -79,22 +79,18 @@ public class FinishWorkHandler
         if (task is null)
             return Result.Failure("Task not found.");
 
-        var permission = command.Actor is { } actor
-            ? actor.IsWorker
-                ? WorkerHasAccess(command.Request.ActorId)
-                    ? Result.Ok()
-                    : Result.Forbidden()
-                : await _authorization.CanAsync(
-                    db, actor, ResourceType.Work, AuthAction.Execute,
-                    projectId: task.ProjectId, ct: ct)
-            : await ActorHasAccess(db, command.Request.ActorId, task.ProjectId, ct)
+        var permission = command.Actor.IsWorker
+            ? WorkerHasAccess(command.WorkerToken)
                 ? Result.Ok()
-                : Result.Forbidden();
+                : Result.Forbidden()
+            : await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Work, AuthAction.Execute,
+                projectId: task.ProjectId, ct: ct);
         if (!permission.Success)
             return Result.Failure(permission);
 
         Guid? orgId = null;
-        if (_auditWriter is not null && command.Actor is { } auditActor)
+        if (_auditWriter is not null)
         {
             orgId = await db.Projects.IgnoreQueryFilters()
                 .Where(project => project.Id == task.ProjectId)
@@ -300,9 +296,8 @@ public class FinishWorkHandler
 
             // Task comments are human-authored; API tokens and workers are not
             // attributed to the token owner's user id.
-            if (command.Actor is { } commentActor
-                && commentActor.IsHuman
-                && commentActor.UserId is { } userId)
+            if (command.Actor.IsHuman
+                && command.Actor.UserId is { } userId)
             {
                 db.TaskComments.Add(TaskComment.Create(
                     $"Work finished: {command.Request.Result}" +
@@ -314,7 +309,7 @@ public class FinishWorkHandler
             if (_auditWriter is not null && command.Actor is { } completedBy)
             {
                 _auditWriter.Stage(db, AuditEventFactory.ForActor(
-                    completedBy,
+                    command.Actor,
                     "work.finished",
                     "Task",
                     taskId.ToString(),
@@ -348,15 +343,7 @@ public class FinishWorkHandler
 
     private static (string? Type, string? Id) ResolveContentAttribution(FinishWorkCommand command)
     {
-        var trusted = ContentAttribution.FromActor(command.Actor);
-        if (trusted.Type is not null)
-            return trusted;
-
-        // Legacy internal worker-token callers remain supported for authorization,
-        // but the secret itself must never be copied into the immutable history.
-        return Guid.TryParse(command.Request.ActorId, out var userId)
-            ? ("Human", userId.ToString("D"))
-            : ("Worker", "worker");
+        return ContentAttribution.FromActor(command.Actor);
     }
 
     private static async Task<Domain.Entities.Evals.ReviewRun?> FindReviewRun(
@@ -368,24 +355,12 @@ public class FinishWorkHandler
         return await db.ReviewRuns.FirstOrDefaultAsync(r => r.Id == reviewRunId && r.TaskId == taskId, ct);
     }
 
-    private static bool WorkerHasAccess(string suppliedWorkerToken)
+    private static bool WorkerHasAccess(string? suppliedWorkerToken)
     {
         var workerToken = Environment.GetEnvironmentVariable("BEACON_WORKER_TOKEN");
         return !string.IsNullOrEmpty(workerToken)
             && !string.IsNullOrEmpty(suppliedWorkerToken)
             && FixedTimeEquals(suppliedWorkerToken, workerToken);
-    }
-
-    private static async Task<bool> ActorHasAccess(IBeaconDb db, string actorId, Guid projectId, CancellationToken ct)
-    {
-        if (WorkerHasAccess(actorId))
-            return true;
-
-        if (!Guid.TryParse(actorId, out var userId))
-            return false;
-
-        return await db.ProjectMembers.AnyAsync(m => m.ProjectId == projectId && m.UserId == userId, ct)
-            || await db.Users.AnyAsync(u => u.Id == userId && u.IsAdmin, ct);
     }
 
     private static string FormatReview(FinishWorkReview review, string? output)
