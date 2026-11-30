@@ -127,7 +127,7 @@ public sealed class TaskMutationAuthorizationTests : IDisposable
             TestContext.Current.CancellationToken);
         var notes = await new AddReviewNotesHandler(_factory, _authorization).HandleAsync(
             new AddReviewNotesCommand(
-                new AddReviewNotesRequest(_taskId, "reviewed"), actor),
+                new AddReviewNotesRequest(_taskId, "reviewed", update.Value!.ContentRevision), actor),
             TestContext.Current.CancellationToken);
 
         Assert.True(update.Success, update.Error);
