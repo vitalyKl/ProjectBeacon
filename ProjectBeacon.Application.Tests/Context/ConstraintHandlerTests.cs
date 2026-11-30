@@ -66,7 +66,7 @@ public sealed class ConstraintHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ConstraintProposals_RequireProjectMemberOrBoundContextReadToken()
+    public async Task ConstraintProposals_RequireProjectMemberOrActiveTaskBoundActorSession()
     {
         var handler = new CreateConstraintHandler(HandlerSqlite.Factory(_connection));
         var outsider = new ActorContext(
@@ -95,14 +95,16 @@ public sealed class ConstraintHandlerTests : IDisposable
         Assert.False(capabilityResult.Success);
         Assert.Equal(ErrorKind.Forbidden, capabilityResult.Kind);
 
+        // A project-bound token with broad capabilities is still not an Actor harness.
+        // Agent proposals require a server-pinned task/subtask/session context.
         var agent = new ActorContext(
             ActorType.ApiToken, null, false, Guid.NewGuid(), null,
-            _projectId, null, ApiTokenCapability.ContextRead);
-        var accepted = await handler.HandleProposalAsync(
-            new CreateConstraintRequest(_projectId, "Bound Actor rule", ConstraintKind.Must, agent),
+            _projectId, null, ApiTokenCapability.ContextRead | ApiTokenCapability.SessionDrive);
+        var rejectedAgent = await handler.HandleProposalAsync(
+            new CreateConstraintRequest(_projectId, "Unscoped Actor rule", ConstraintKind.Must, agent),
             agent, TestContext.Current.CancellationToken);
-        Assert.True(accepted.Success, accepted.Error);
-        Assert.Equal(ConstraintStatus.Proposed, accepted.Value!.Status);
+        Assert.False(rejectedAgent.Success);
+        Assert.Equal(ErrorKind.Forbidden, rejectedAgent.Kind);
     }
 
     [Fact]
