@@ -258,8 +258,9 @@
 
         try
         {
+            var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
             var result = await ListWaitingTasks.HandleAsync(
-                new ListWaitingPipelineTasksCommand(new ListWaitingPipelineTasksRequest(_userId)));
+                new ListWaitingPipelineTasksCommand(new ListWaitingPipelineTasksRequest(_userId), actor));
             if (!result.Success)
             {
                 var errorCode = result.ErrorCode ?? ErrorCodes.For(result.Kind);
