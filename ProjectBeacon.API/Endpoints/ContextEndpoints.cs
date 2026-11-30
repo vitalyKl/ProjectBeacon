@@ -21,7 +21,7 @@ public static class ContextEndpoints
         app.MapGet("/v1/projects/{projectId}/context/nodes", ListNodes).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.ContextRead);
         app.MapPost("/v1/projects/{projectId}/context/nodes", UpsertNode).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPost("/v1/projects/{projectId}/context/drafts", CreateDraft)
-            .RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.ContextRead);
+            .RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
         app.MapGet("/v1/projects/{projectId}/context/nodes/{nodeId}", GetNode).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.ContextRead);
         app.MapDelete("/v1/projects/{projectId}/context/nodes/{nodeId}", DeleteNode).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPost("/v1/projects/{projectId}/context/import", ImportFiles).RequireAuthorization().DisableAntiforgery().RequireHuman();
@@ -36,7 +36,7 @@ public static class ContextEndpoints
             .RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPost("/v1/projects/{projectId:guid}/constraints", CreateConstraint).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPost("/v1/projects/{projectId:guid}/constraints/propose", ProposeConstraint)
-            .RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.ContextRead);
+            .RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.SessionDrive);
         app.MapPost("/v1/projects/{projectId:guid}/constraints/{constraintId:guid}/activate", ActivateConstraint).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPost("/v1/projects/{projectId:guid}/constraints/{constraintId:guid}/reject", RejectConstraint).RequireAuthorization().DisableAntiforgery().RequireHuman();
 
@@ -78,7 +78,7 @@ public static class ContextEndpoints
         var agentId = context.User.FindFirst("pipeline_subtask_id")?.Value
             ?? context.User.FindFirst("pipeline_session_id")?.Value;
         var result = await handler.HandleProposalAsync(
-            new CreateConstraintRequest(projectId, body.Body, body.Kind, actor, agentId), ct);
+            new CreateConstraintRequest(projectId, body.Body, body.Kind, actor, agentId), actor, ct);
         return result.Success
             ? Results.Created($"/v1/projects/{projectId}/constraints/propose", result.Value)
             : result.FromResult();
@@ -215,16 +215,16 @@ public static class ContextEndpoints
             : result.FromResult();
     }
 
-    private static async Task<IResult> ListConstraints(Guid projectId, ListConstraintsHandler handler)
+    private static async Task<IResult> ListConstraints(Guid projectId, HttpContext context, ListConstraintsHandler handler)
     {
-        var result = await handler.HandleAsync(projectId);
+        var result = await handler.HandleAsync(projectId, context.GetActor());
         return Results.Ok(result.Value);
     }
 
     private static async Task<IResult> GetConstraint(
-        Guid projectId, Guid constraintId, GetConstraintHandler handler, CancellationToken ct)
+        Guid projectId, Guid constraintId, HttpContext context, GetConstraintHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(projectId, constraintId, ct);
+        var result = await handler.HandleAsync(projectId, constraintId, context.GetActor(), ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult(404);
     }
 
