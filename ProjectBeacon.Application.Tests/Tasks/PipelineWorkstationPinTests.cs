@@ -20,7 +20,7 @@ public sealed partial class PipelineHandlerTests
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var planner = await new StartPipelineHandler(factory, new FakeSpawner())
             .HandleAsync(
-                new StartPipelineCommand(new StartPipelineRequest(task.Id)),
+                new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
 
         Assert.True(planner.Success, planner.Error);
@@ -42,7 +42,7 @@ public sealed partial class PipelineHandlerTests
 
         var launched = await new LaunchSessionHandler(factory)
             .HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(planner.Value!.Id)),
+                new LaunchSessionCommand(new LaunchSessionRequest(planner.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
 
         Assert.True(launched.Success, launched.Error);
@@ -105,7 +105,7 @@ public sealed partial class PipelineHandlerTests
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var launched = await new LaunchSessionHandler(factory)
             .HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(session.Id)),
+                new LaunchSessionCommand(new LaunchSessionRequest(session.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
 
         Assert.True(launched.Success, launched.Error);
@@ -168,7 +168,7 @@ public sealed partial class PipelineHandlerTests
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var launched = await new LaunchSessionHandler(factory)
             .HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(session.Id)),
+                new LaunchSessionCommand(new LaunchSessionRequest(session.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
 
         Assert.True(launched.Success, launched.Error);
@@ -236,14 +236,14 @@ public sealed partial class PipelineHandlerTests
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var launch = await new LaunchSessionHandler(factory)
             .HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(session.Id)),
+                new LaunchSessionCommand(new LaunchSessionRequest(session.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
 
         Assert.False(launch.Success);
         Assert.Contains("multiple workstations", launch.Error, StringComparison.OrdinalIgnoreCase);
 
         var pipeline = await new GetPipelineHandler(factory)
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(pipeline.Success, pipeline.Error);
         Assert.False(pipeline.Value!.CanStart);
