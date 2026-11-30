@@ -59,6 +59,10 @@ public class CreateOrgInviteHandler
         if (org is null)
             return Result.Failure<InviteCreatedDto>("Org not found.");
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await EntitlementCapacityLock.AcquireOrganizationAsync(
+            db.Database, transaction, request.OrgId, ct);
+
         var pending = await db.OrgInvites.IgnoreQueryFilters()
             .Where(i => i.OrgId == request.OrgId && i.Email == email && i.Status == InviteStatus.Pending)
             .ToListAsync(ct);
@@ -97,6 +101,7 @@ public class CreateOrgInviteHandler
             null,
             detailsJson: """{"newState":"Pending"}"""));
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         var url = InviteMail.Link(_configuration, raw);
         await InviteMail.TrySendAsync(_email, email, org.Name, url, ct);
@@ -268,6 +273,10 @@ public class AcceptInviteHandler
             var tenant = new TenantContext();
             tenant.Assign(null, orgInviteSnapshot.OrgId, unscoped: false);
             await using var writeDb = _dbFactory.CreateDbContext(tenant);
+            await using var transaction = await writeDb.Database.BeginTransactionAsync(ct);
+            await EntitlementCapacityLock.AcquireOrganizationAsync(
+                writeDb.Database, transaction, orgInviteSnapshot.OrgId, ct);
+
             var invite = await writeDb.OrgInvites.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(i => i.Id == orgInviteSnapshot.Id, ct);
             if (invite is null || invite.Status != InviteStatus.Pending || invite.ExpiredAt < now)
@@ -298,6 +307,7 @@ public class AcceptInviteHandler
                 null,
                 detailsJson: """{"newState":"Accepted"}"""));
             await writeDb.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             return Result.Ok();
         }
 
@@ -316,6 +326,10 @@ public class AcceptInviteHandler
         var projectTenant = new TenantContext();
         projectTenant.Assign(projectSnapshot.Id, projectSnapshot.OrgId, unscoped: false);
         await using var projectWriteDb = _dbFactory.CreateDbContext(projectTenant);
+        await using var projectTransaction = await projectWriteDb.Database.BeginTransactionAsync(ct);
+        await EntitlementCapacityLock.AcquireOrganizationAsync(
+            projectWriteDb.Database, projectTransaction, projectSnapshot.OrgId, ct);
+
         var projectInvite = await projectWriteDb.ProjectInvites.IgnoreQueryFilters()
             .FirstOrDefaultAsync(i => i.Id == projectInviteSnapshot.Id, ct);
         if (projectInvite is null || !projectInvite.TryAccept(now))
@@ -371,6 +385,7 @@ public class AcceptInviteHandler
             project.Id,
             detailsJson: """{"newState":"Accepted"}"""));
         await projectWriteDb.SaveChangesAsync(ct);
+        await projectTransaction.CommitAsync(ct);
         return Result.Ok();
     }
 }
