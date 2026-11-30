@@ -160,6 +160,16 @@ public sealed class TenantIsolationMiddleware
                 return (Guid.Empty, Guid.Empty);
         }
 
+        // A project selector and an explicit organization selector must describe
+        // the same tenant. Never let an owned organization header downgrade a
+        // foreign project request into organization-wide scope.
+        if (orgExplicit && requested is { } explicitProject)
+        {
+            var explicitProjectOrgId = await GetProjectOrgIdAsync(db, explicitProject);
+            if (explicitProjectOrgId is null || explicitProjectOrgId != orgId)
+                return (Guid.Empty, Guid.Empty);
+        }
+
         // A specific project was requested (route/header). Direct project members
         // and inherited organization Owner/Admin roles may enter its tenant scope;
         // an organization Member without project membership remains fail-closed.
@@ -200,12 +210,6 @@ public sealed class TenantIsolationMiddleware
             if (scopedMember is not null)
                 return (scopedMember.ProjectId, scopedMember.Project.OrgId);
 
-            // Organization membership supports onboarding before the first project exists.
-            if (orgId is { } selectedOrg && orgMembers.Any(member => member.OrgId == selectedOrg))
-                return (null, selectedOrg);
-            if (orgMembers.Count > 0 && !orgExplicit && projectId is null)
-                return (null, orgMembers[0].OrgId);
-
             if (!isAdmin)
             {
                 var managedProject = await db.Projects.IgnoreQueryFilters()
@@ -217,10 +221,20 @@ public sealed class TenantIsolationMiddleware
                     .OrderBy(project => project.CreatedAt)
                     .Select(project => new { project.Id, project.OrgId })
                     .FirstOrDefaultAsync();
-                return managedProject is null
-                    ? (Guid.Empty, orgId ?? Guid.Empty)
-                    : (managedProject.Id, managedProject.OrgId);
+                if (managedProject is not null)
+                    return (managedProject.Id, managedProject.OrgId);
             }
+
+            // Organization membership supports onboarding before the first project exists.
+            // Prefer a managed project above when the caller has Owner/Admin membership;
+            // ordinary organization Members retain organization-only onboarding scope.
+            if (orgId is { } selectedOrg && orgMembers.Any(member => member.OrgId == selectedOrg))
+                return (null, selectedOrg);
+            if (orgMembers.Count > 0 && !orgExplicit && projectId is null)
+                return (null, orgMembers[0].OrgId);
+
+            if (!isAdmin)
+                return (Guid.Empty, orgId ?? Guid.Empty);
 
             var projects = db.Projects.IgnoreQueryFilters().AsQueryable();
             if (orgExplicit)
