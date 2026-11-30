@@ -62,7 +62,7 @@ public sealed class TenantlessCreateRlsTests : IClassFixture<PostgresFixture>, I
             await using (var migrateDb = new BeaconDbContext(migrateOptions))
                 await migrateDb.Database.MigrateAsync();
 
-            var appConn = PostgresConnection.DeriveAppConnectionString(adminConn);
+            var appConn = PostgresConnection.DeriveAppConnectionString(adminConn, "beacon_app");
             await PostgresConnection.EnsureAppRoleAsync(appConn, adminConn);
 
             await using (var seed = new BeaconDbContext(NewAppOptions(appConn)))

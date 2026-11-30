@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       POSTGRES_PASSWORD: beacon
+      POSTGRES_APP_PASSWORD: beacon_app
       TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
     services:
       postgres:

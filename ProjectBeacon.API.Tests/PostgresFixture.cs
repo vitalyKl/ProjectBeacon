@@ -62,7 +62,7 @@ public sealed class PostgresFixture : IAsyncLifetime
                 ConnectionString = _container.GetConnectionString();
             }
 
-            AppConnectionString = PostgresConnection.DeriveAppConnectionString(ConnectionString, "beacon_app_test");
+            AppConnectionString = PostgresConnection.DeriveAppConnectionString(ConnectionString, "beacon_app");
 
             await using var db = CreateAdminContext();
             await db.Database.EnsureCreatedAsync();
