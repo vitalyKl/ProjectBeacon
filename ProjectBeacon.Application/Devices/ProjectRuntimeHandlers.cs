@@ -30,6 +30,10 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
     public async Task<Result<RuntimeDiagnostics>> HandleAsync(AttachRuntimeCommand command, CancellationToken ct = default)
     {
         var request = command.Request;
+        if (request.Actor is not { IsHuman: true, UserId: { } actorUserId }
+            || actorUserId != request.UserId)
+            return Result.Forbidden<RuntimeDiagnostics>("The authenticated user does not match the runtime owner.");
+
         if (string.IsNullOrWhiteSpace(request.LocalRoot) || request.LocalRoot.Trim().Length > 1000)
             return Result.Failure<RuntimeDiagnostics>("LocalRoot is required (max 1000 characters).");
 
@@ -82,9 +86,9 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
             if (existing is not null)
             {
                 existing.SetLocalRoot(normalizedRoot);
-                if (_auditWriter is not null && request.Actor is { } runtimeUpdater)
+                if (_auditWriter is not null)
                     _auditWriter.Stage(db, AuditEventFactory.ForActor(
-                    runtimeUpdater,
+                    request.Actor,
                     "project.runtime.updated",
                     "ProjectRuntime",
                     existing.Id.ToString(),
@@ -98,9 +102,9 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
 
             var runtime = ProjectRuntime.Create(request.ProjectId, request.DeviceId, request.LocalRoot);
             db.ProjectRuntimes.Add(runtime);
-            if (_auditWriter is not null && request.Actor is { } runtimeAttacher)
+            if (_auditWriter is not null)
                 _auditWriter.Stage(db, AuditEventFactory.ForActor(
-                runtimeAttacher,
+                request.Actor,
                 "project.runtime.attached",
                 "ProjectRuntime",
                 runtime.Id.ToString(),
@@ -174,6 +178,10 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
 
     public async Task<Result> HandleAsync(DetachRuntimeCommand command, CancellationToken ct = default)
     {
+        if (command.Request.Actor is not { IsHuman: true, UserId: { } actorUserId }
+            || actorUserId != command.Request.UserId)
+            return Result.Forbidden("The authenticated user does not match the runtime owner.");
+
         await using var db = _dbFactory.CreateDbContext();
         var strategy = db.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync(async () =>
@@ -182,7 +190,8 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
             var runtime = await db.ProjectRuntimes.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(r => r.Id == command.Request.RuntimeId, ct);
+                .FirstOrDefaultAsync(r => r.Id == command.Request.RuntimeId
+                    && r.ProjectId == command.Request.ProjectId, ct);
             if (runtime is null)
                 return Result.Failure("Runtime not found.");
 
@@ -208,6 +217,29 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
             if (current is null)
                 return Result.Failure("Runtime not found.");
 
+            var currentMember = await db.ProjectMembers.IgnoreQueryFilters()
+                .AnyAsync(member => member.ProjectId == current.ProjectId
+                    && member.UserId == actorUserId, ct);
+            if (!currentMember)
+                return Result.Failure("Runtime not found.");
+
+            var deviceOwnerId = await db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.Id == current.DeviceId)
+                .Select(device => (Guid?)device.UserId)
+                .FirstOrDefaultAsync(ct);
+            if (deviceOwnerId is null)
+                return Result.Failure("Runtime not found.");
+
+            var isDeviceOwner = deviceOwnerId == actorUserId;
+            var isProjectAdmin = await db.ProjectMembers.IgnoreQueryFilters()
+                .AnyAsync(member => member.ProjectId == current.ProjectId
+                    && member.UserId == actorUserId
+                    && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin), ct);
+            var isSystemAdmin = await db.Users.IgnoreQueryFilters()
+                .AnyAsync(user => user.Id == actorUserId && user.IsAdmin, ct);
+            if (!isDeviceOwner && !isProjectAdmin && !isSystemAdmin)
+                return Result.Forbidden("Only the device owner, a project owner/admin, or a system admin can detach this runtime.");
+
             var orgId = await db.Projects.IgnoreQueryFilters()
                 .Where(project => project.Id == current.ProjectId)
                 .Select(project => (Guid?)project.OrgId)
@@ -215,9 +247,9 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
             if (orgId is null)
                 return Result.Failure("Project not found.", ErrorKind.NotFound);
 
-            if (_auditWriter is not null && command.Request.Actor is { } runtimeDetacher)
+            if (_auditWriter is not null)
                 _auditWriter.Stage(db, AuditEventFactory.ForActor(
-                runtimeDetacher,
+                command.Request.Actor,
                 "project.runtime.detached",
                 "ProjectRuntime",
                 current.Id.ToString(),
