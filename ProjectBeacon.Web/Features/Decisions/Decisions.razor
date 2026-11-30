@@ -221,7 +221,7 @@ else
             _decisions = [];
             return;
         }
-        var listed = await ListDecisions.HandleAsync(_project.Id);
+        var listed = await ListDecisions.HandleAsync(_project.Id, _actor);
         if (!listed.Success)
         {
             _decisionsLoadErrorMessage = Notifications.FormatFailure(listed, L["Decisions"].Value, L["Load"].Value);
