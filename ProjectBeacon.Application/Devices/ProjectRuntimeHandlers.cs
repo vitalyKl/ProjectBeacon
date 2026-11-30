@@ -82,8 +82,9 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
             if (existing is not null)
             {
                 existing.SetLocalRoot(normalizedRoot);
-                _auditWriter?.Stage(db, AuditEventFactory.ForActor(
-                    request.Actor,
+                if (_auditWriter is not null && request.Actor is { } actor)
+                    _auditWriter.Stage(db, AuditEventFactory.ForActor(
+                    actor,
                     "project.runtime.updated",
                     "ProjectRuntime",
                     existing.Id.ToString(),
@@ -97,8 +98,9 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
 
             var runtime = ProjectRuntime.Create(request.ProjectId, request.DeviceId, request.LocalRoot);
             db.ProjectRuntimes.Add(runtime);
-            _auditWriter?.Stage(db, AuditEventFactory.ForActor(
-                request.Actor,
+            if (_auditWriter is not null && request.Actor is { } actor)
+                _auditWriter.Stage(db, AuditEventFactory.ForActor(
+                actor,
                 "project.runtime.attached",
                 "ProjectRuntime",
                 runtime.Id.ToString(),
@@ -213,8 +215,9 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
             if (orgId is null)
                 return Result.Failure("Project not found.", ErrorKind.NotFound);
 
-            _auditWriter?.Stage(db, AuditEventFactory.ForActor(
-                command.Request.Actor,
+            if (_auditWriter is not null && command.Request.Actor is { } actor)
+                _auditWriter.Stage(db, AuditEventFactory.ForActor(
+                actor,
                 "project.runtime.detached",
                 "ProjectRuntime",
                 current.Id.ToString(),
