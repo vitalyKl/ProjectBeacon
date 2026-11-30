@@ -77,9 +77,10 @@ public static class DecisionEndpoints
         return Results.Ok(result.Value);
     }
 
-    private static async Task<IResult> Get(Guid projectId, Guid decisionId, GetDecisionHandler handler, CancellationToken ct)
+    private static async Task<IResult> Get(
+        Guid projectId, Guid decisionId, HttpContext context, GetDecisionHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(projectId, decisionId, ct);
+        var result = await handler.HandleAsync(projectId, decisionId, context.GetActor(), ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult(404);
     }
 
