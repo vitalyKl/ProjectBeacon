@@ -25,5 +25,5 @@ public static class TestActorFactory
             DeviceId: null,
             ProjectId: projectId,
             OrgId: null,
-            Capabilities: ApiTokenCapability.Admin);
+            Capabilities: ApiTokenCapability.Admin | ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite | ApiTokenCapability.SessionDrive);
 }
