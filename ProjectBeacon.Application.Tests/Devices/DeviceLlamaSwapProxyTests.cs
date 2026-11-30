@@ -94,7 +94,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
                 new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(created.Value!.Id,
                     """{"llamaSwapStatus":{"available":true,"healthy":true,"loadedModel":"qwen"}}""", "{}")), TestContext.Current.CancellationToken);
             await new AttachRuntimeHandler(HandlerSqlite.Factory(_connection)).HandleAsync(
-                new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, created.Value.Id, user.Id, @"A:\work")), TestContext.Current.CancellationToken);
+                new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, created.Value.Id, user.Id, @"A:\work", TestActorFactory.MemberFor(project.Id, user.Id))), TestContext.Current.CancellationToken);
         }
 
         var tenant = new TenantContext();
@@ -170,7 +170,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
                 .HandleAsync(new CreateDeviceCommand(new CreateDeviceRequest("laptop", "fp", user.Id)), TestContext.Current.CancellationToken);
             deviceId = created.Value!.Id;
             await new AttachRuntimeHandler(HandlerSqlite.Factory(_connection)).HandleAsync(
-                new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, @"A:\work")), TestContext.Current.CancellationToken);
+                new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, @"A:\work", TestActorFactory.MemberFor(project.Id, user.Id))), TestContext.Current.CancellationToken);
         }
 
         var result = await new GetLlamaSwapConfigHandler(HandlerSqlite.Factory(_connection), new LlamaSwapCatalog())
