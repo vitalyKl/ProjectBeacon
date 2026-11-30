@@ -344,14 +344,20 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     public async Task ConcurrentReviewVerdict_OnlyOneRecords()
     {
         _postgres.RequirePostgres();
-        Guid taskId, projectId;
+        Guid taskId, projectId, userId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var org = Org.Create("Verdict Race Org", null);
             seed.Orgs.Add(org);
+            var user = User.Create(
+                "verdict-race-" + Guid.NewGuid().ToString("N"),
+                "verdict-race-" + Guid.NewGuid().ToString("N") + "@beacon.local",
+                "hash");
+            seed.Users.Add(user);
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
             var project = Project.Create("Verdict Race Project", null, org.Id);
             seed.Projects.Add(project);
+            seed.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Admin));
             var task = TaskItem.Create("verdict race", project.Id);
             task.StartPipeline();
             task.EnterExecuting();
@@ -361,6 +367,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
             taskId = task.Id;
             projectId = project.Id;
+            userId = user.Id;
         }
 
         var factory = _postgres.CreateFactory();
