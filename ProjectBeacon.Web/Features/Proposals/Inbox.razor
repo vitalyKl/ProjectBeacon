@@ -412,7 +412,7 @@ else
                     decisions, L["Decisions"].Value, L["Load"].Value,
                     new { ProjectId = _project.Id, Resource = "proposed decisions" }));
 
-            var constraints = await ListConstraints.HandleAsync(_project.Id);
+            var constraints = await ListConstraints.HandleAsync(_project.Id, _actor);
             _proposedConstraints = constraints.Success
                 ? constraints.Value!.Where(item => item.Status == ConstraintStatus.Proposed).ToList()
                 : [];
