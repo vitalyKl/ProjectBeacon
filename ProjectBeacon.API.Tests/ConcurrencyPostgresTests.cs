@@ -37,6 +37,16 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
         OrgId: null,
         Capabilities: ApiTokenCapability.None);
 
+    private static ActorContext AdminActor(Guid projectId) => new(
+        ActorType.Human,
+        Guid.NewGuid(),
+        IsAdmin: true,
+        TokenId: null,
+        DeviceId: null,
+        ProjectId: projectId,
+        OrgId: null,
+        Capabilities: ApiTokenCapability.None);
+
     private readonly PostgresFixture _postgres;
 
     public ConcurrencyPostgresTests(PostgresFixture postgres) => _postgres = postgres;
@@ -110,7 +120,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new StartPipelineHandler(factory, spawner)
-                    .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(taskId)));
+                    .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(taskId), AdminActor(projectId)));
             }
         }
 
@@ -388,7 +398,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     public async Task ConcurrentSubtaskReport_OnlyOneReports()
     {
         _postgres.RequirePostgres();
-        Guid taskId, subtaskId;
+        Guid taskId, subtaskId, projectId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var org = Org.Create("Subtask Race Org", null);
@@ -406,6 +416,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
             taskId = task.Id;
             subtaskId = sub.Id;
+            projectId = project.Id;
         }
 
         var factory = _postgres.CreateFactory();
@@ -414,7 +425,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new ReportSubtaskResultHandler(factory)
-                    .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(taskId, subtaskId, "diff-ref", summary)));
+                    .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(taskId, subtaskId, "diff-ref", summary), AdminActor(projectId)));
             }
         }
 
@@ -703,7 +714,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     public async Task ConcurrentStartActorSession_OnlyOneSpawn_OneActorSession()
     {
         _postgres.RequirePostgres();
-        Guid taskId, subtaskId, modelBackendId;
+        Guid taskId, subtaskId, modelBackendId, projectId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var owner = User.Create(
@@ -731,6 +742,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             taskId = task.Id;
             subtaskId = sub.Id;
             modelBackendId = backend.Id;
+            projectId = project.Id;
         }
 
         var spawner = new CountingSpawner(modelBackendId);
@@ -740,7 +752,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new StartActorSessionHandler(factory, spawner)
-                    .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(taskId, subtaskId)));
+                    .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(taskId, subtaskId), AdminActor(projectId)));
             }
         }
 
@@ -771,7 +783,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     {
         _postgres.RequirePostgres();
 
-        Guid taskId, subtaskId, sessionId, commandId, deviceId, modelBackendId;
+        Guid taskId, subtaskId, sessionId, commandId, deviceId, modelBackendId, projectId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var user = User.Create("actor-retry-" + Guid.NewGuid().ToString("N"), "actor-retry-" + Guid.NewGuid().ToString("N") + "@beacon.local", "hash");
@@ -824,6 +836,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             taskId = task.Id;
             subtaskId = subtask.Id;
             sessionId = session.Id;
+            projectId = project.Id;
             commandId = command.Id;
             deviceId = device.Id;
             modelBackendId = backend.Id;
@@ -863,7 +876,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
         {
             retry = await new RetryPipelineSessionHandler(factory, new RetrySpawner(modelBackendId))
                 .HandleAsync(
-                    new RetryPipelineSessionCommand(new RetryPipelineSessionRequest(sessionId)),
+                    new RetryPipelineSessionCommand(new RetryPipelineSessionRequest(sessionId), AdminActor(projectId)),
                     TestContext.Current.CancellationToken);
         }
         Assert.True(retry.Success, retry.Error);
