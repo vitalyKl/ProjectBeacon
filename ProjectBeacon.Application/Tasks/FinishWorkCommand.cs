@@ -78,7 +78,14 @@ public class FinishWorkHandler
             .FirstOrDefaultAsync(t => t.Id == taskId, ct);
 
         if (task is null)
-            return Result.Failure("Task not found.");
+        {
+            // A project-bound API token cannot distinguish a nonexistent task from a
+            // task hidden by its tenant scope. Return the same authorization denial for
+            // every out-of-scope identifier rather than exposing it as a validation error.
+            return command.Actor.IsApiToken
+                ? Result.Forbidden("The task is outside the API token's bound project.")
+                : Result.Failure("Task not found.", ErrorKind.NotFound);
+        }
 
         var permission = command.Actor.IsWorker
             ? WorkerHasAccess(command.WorkerToken)
