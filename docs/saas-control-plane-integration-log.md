@@ -87,3 +87,25 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 - Correction commit: `b9a34729b00ef1cd5f6bf4b1d4e6c18a43310b87`.
 - This changes only the reviewed allowlist manifest. A new exact-head cross-platform CI run must complete before treating the correction as verified.
 - Keep PR #255 Draft and unmerged until the latest full matrix, the remaining integration/security review and owner-side deployment checks are complete.
+
+## 2026-11-30 — source-path reconciliation and recovery-code step-up
+
+### Historical source-path reconciliation
+
+- Compared the complete changed-file manifests of source PR #97 (315 paths) and integration PR #255 (336 paths).
+- Ten source paths have no separate PR #255 diff. The newer `.github/workflows/release.yml` from current `main` is intentionally retained.
+- Reviewed the remaining nine source patches against their current-`main` equivalents: milestone endpoints/contracts/handlers, decision commands/tests, Backlog, TaskDialog and TaskReviewNotesPanel. The newer `main` implementations already carry authenticated actor context, authorization checks, explicit project scoping and/or content-revision concurrency checks. No stale source file was copied over those newer implementations.
+- This closes the filename-level reconciliation list. It does not claim that every historical line-level hunk was copied verbatim; behavior is retained through the newer current-`main` implementations.
+
+### Security review — TOTP recovery-code rotation
+
+- The security review found that recovery-code rotation validated a second six-digit TOTP code directly from a Blazor circuit event. The named HTTP `auth` rate-limit policy protects `/control/elevate`, but is not attached to the circuit event that invoked the rotation handler.
+- Changed recovery-code rotation to use the shared signed ten-minute Control Plane elevation instead. The Security page now asks the operator to unlock using the Control Plane top-bar form; the Application handler independently checks `AdminActor.IsElevatedAt(TimeProvider.GetUtcNow())` before generating replacement codes.
+- The command no longer accepts a client-supplied authenticator code. Existing persisted operator-role permission checks, active-operator check, PostgreSQL row lock, transactional hash replacement and audit event remain in place.
+- Added a test proving rotation is denied without step-up and succeeds with a still-valid elevated AdminActor. This uses the existing rate-limited `/control/elevate` authentication path rather than adding an unbounded TOTP verification path to circuit events.
+
+### Current verification
+
+- Code commits: `8ec370c687f33f40e888858fe2ab9d392814dd56` (Application handler/command), `ef926aab967885c86ac23eb687287fe6cdf111a6` (Control Security UI), `39e2b2341dcebe2e7d3a9f7d283de40bef99574d` (regression test).
+- Exact-head CI run #1828 was queued on code HEAD `39e2b2341dcebe2e7d3a9f7d283de40bef99574d` when this journal entry was prepared. The journal update will create a newer HEAD; accept only a completed full CI run on that final HEAD.
+- PR #255 remains Draft and unmerged. Production DNS/TLS/browser smoke tests and live VPS socket/network validation remain owner-side blockers; no production settings or secrets were changed.
