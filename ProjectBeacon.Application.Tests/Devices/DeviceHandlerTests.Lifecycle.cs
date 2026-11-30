@@ -114,8 +114,43 @@ public sealed partial class DeviceHandlerTests
         Assert.Single(listed.Value!);
 
         var detached = await new DetachRuntimeHandler(Factory()).HandleAsync(
-            new DetachRuntimeCommand(new DetachRuntimeRequest(listed.Value![0].Id, user.Id)), TestContext.Current.CancellationToken);
+            new DetachRuntimeCommand(new DetachRuntimeRequest(project.Id, listed.Value![0].Id, user.Id, RuntimeActor(user.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(detached.Success, detached.Error);
+    }
+
+    [Fact]
+    public async Task DetachRuntime_ProjectMemberCannotDetachAnotherDeviceOwnersRuntime()
+    {
+        var (owner, member, project) = await SeedOwnerAndMemberAsync();
+        var device = await new CreateDeviceHandler(Factory()).HandleAsync(
+            new CreateDeviceCommand(new CreateDeviceRequest("owner-laptop", "fp-" + Guid.NewGuid().ToString("N"), owner.Id)),
+            TestContext.Current.CancellationToken);
+        Assert.True(device.Success, device.Error);
+        await new HeartbeatDeviceHandler(Factory()).HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(device.Value!.Id, "{}", "{}")),
+            TestContext.Current.CancellationToken);
+
+        var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
+            new AttachRuntimeCommand(new AttachRuntimeRequest(
+                project.Id, device.Value.Id, owner.Id, "/workspace/owner", RuntimeActor(owner.Id, project.Id))),
+            TestContext.Current.CancellationToken);
+        Assert.True(attached.Success, attached.Error);
+
+        var denied = await new DetachRuntimeHandler(Factory()).HandleAsync(
+            new DetachRuntimeCommand(new DetachRuntimeRequest(
+                project.Id, attached.Value!.Id, member.Id, RuntimeActor(member.Id, project.Id))),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(denied.Success);
+        Assert.Equal(ErrorKind.Forbidden, denied.Kind);
+        Assert.True(await _db.ProjectRuntimes.IgnoreQueryFilters()
+            .AnyAsync(runtime => runtime.Id == attached.Value.Id, TestContext.Current.CancellationToken));
+
+        var ownerDetach = await new DetachRuntimeHandler(Factory()).HandleAsync(
+            new DetachRuntimeCommand(new DetachRuntimeRequest(
+                project.Id, attached.Value.Id, owner.Id, RuntimeActor(owner.Id, project.Id))),
+            TestContext.Current.CancellationToken);
+        Assert.True(ownerDetach.Success, ownerDetach.Error);
     }
 
     [Fact]
@@ -236,7 +271,7 @@ public sealed partial class DeviceHandlerTests
         }
 
         var detached = await new DetachRuntimeHandler(Factory()).HandleAsync(
-            new DetachRuntimeCommand(new DetachRuntimeRequest(attached.Value!.Id, user.Id)),
+            new DetachRuntimeCommand(new DetachRuntimeRequest(project.Id, attached.Value!.Id, user.Id, RuntimeActor(user.Id, project.Id))),
             TestContext.Current.CancellationToken);
 
         Assert.False(detached.Success);
