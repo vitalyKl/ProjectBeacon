@@ -360,7 +360,7 @@ else
             else
             {
                 var history = await ContentVersions.HandleAsync(
-                    _project.Id, ContentTargetKind.Constraint, constraintId, _actor, 50);
+                    _project.Id, ContentTargetKind.Constraint, selectedConstraintId.Value, _actor, 50);
                 if (history.Success)
                 {
                     _constraintHistory = history.Value!.ToList();
@@ -373,7 +373,7 @@ else
                 if (!history.Success)
                     Notifications.Warning(Notifications.FormatFailure(
                         history, L["Context"].Value, L["Load"].Value,
-                        new { ProjectId = _project.Id, ConstraintId = constraintId, Resource = "constraint history" }));
+                        new { ProjectId = _project.Id, ConstraintId = selectedConstraintId.Value, Resource = "constraint history" }));
             }
         }
 
