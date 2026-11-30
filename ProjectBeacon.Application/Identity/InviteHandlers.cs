@@ -273,9 +273,9 @@ public class AcceptInviteHandler
             if (invite is null || invite.Status != InviteStatus.Pending || invite.ExpiredAt < now)
                 return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
 
-            var existingOrgMember = await writeDb.OrgMembers.IgnoreQueryFilters()
+            var alreadyOrgMember = await writeDb.OrgMembers.IgnoreQueryFilters()
                 .AnyAsync(m => m.OrgId == invite.OrgId && m.UserId == user.Id, ct);
-            if (!existingOrgMember)
+            if (!alreadyOrgMember)
             {
                 var capacity = await OrgMemberCapacity.CheckAsync(
                     writeDb, _entitlements, invite.OrgId, now, invite.Id, ct);
@@ -286,7 +286,7 @@ public class AcceptInviteHandler
             if (!invite.TryAccept(now))
                 return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
 
-            if (!existingOrgMember)
+            if (!alreadyOrgMember)
                 writeDb.OrgMembers.Add(OrgMember.Create(invite.OrgId, user.Id, invite.Role));
 
             _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
