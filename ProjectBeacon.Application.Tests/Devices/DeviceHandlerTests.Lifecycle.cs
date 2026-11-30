@@ -100,12 +100,12 @@ public sealed partial class DeviceHandlerTests
         var created = await new CreateDeviceHandler(Factory()).HandleAsync(
             new CreateDeviceCommand(new CreateDeviceRequest("laptop", "fp", user.Id)), TestContext.Current.CancellationToken);
         var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, created.Value!.Id, user.Id, @"A:\work\app")), TestContext.Current.CancellationToken);
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, created.Value!.Id, user.Id, @"A:\work\app", RuntimeActor(user.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
         Assert.Equal(@"A:\work\app", attached.Value!.LocalRoot);
 
         var again = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, created.Value.Id, user.Id, @"A:\work\other")), TestContext.Current.CancellationToken);
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, created.Value.Id, user.Id, @"A:\work\other", RuntimeActor(user.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.Equal(attached.Value.Id, again.Value!.Id);
         Assert.Equal(@"A:\work\other", again.Value.LocalRoot);
 
@@ -134,7 +134,7 @@ public sealed partial class DeviceHandlerTests
         Assert.True(heartbeat.Success, heartbeat.Error);
 
         var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, "/workspace/original")),
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, "/workspace/original", RuntimeActor(user.Id, project.Id))),
             TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
 
@@ -151,7 +151,7 @@ public sealed partial class DeviceHandlerTests
         Assert.Equal("/workspace/original", queued.Value!.LocalRoot);
 
         var changed = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, "/workspace/replacement")),
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, "/workspace/replacement", RuntimeActor(user.Id, project.Id))),
             TestContext.Current.CancellationToken);
 
         Assert.False(changed.Success);
@@ -178,7 +178,7 @@ public sealed partial class DeviceHandlerTests
         Assert.True(device.Success, device.Error);
         var attach = new AttachRuntimeHandler(Factory());
         var initial = await attach.HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Value!.Id, user.Id, "/workspace/original")),
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Value!.Id, user.Id, "/workspace/original", RuntimeActor(user.Id, project.Id))),
             TestContext.Current.CancellationToken);
         Assert.True(initial.Success, initial.Error);
 
@@ -195,7 +195,7 @@ public sealed partial class DeviceHandlerTests
         }
 
         var changed = await attach.HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Value.Id, user.Id, "/workspace/replacement")),
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Value.Id, user.Id, "/workspace/replacement", RuntimeActor(user.Id, project.Id))),
             TestContext.Current.CancellationToken);
 
         Assert.False(changed.Success);
@@ -218,7 +218,7 @@ public sealed partial class DeviceHandlerTests
             TestContext.Current.CancellationToken);
         Assert.True(device.Success, device.Error);
         var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Value!.Id, user.Id, "/workspace/project")),
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Value!.Id, user.Id, "/workspace/project", RuntimeActor(user.Id, project.Id))),
             TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
 
@@ -257,7 +257,7 @@ public sealed partial class DeviceHandlerTests
             TestContext.Current.CancellationToken);
         Assert.True(device.Success, device.Error);
         var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Value!.Id, user.Id, "/workspace/original")),
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Value!.Id, user.Id, "/workspace/original", RuntimeActor(user.Id, project.Id))),
             TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
 
@@ -271,7 +271,7 @@ public sealed partial class DeviceHandlerTests
         }
 
         var changed = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Value.Id, user.Id, "/workspace/replacement")),
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Value.Id, user.Id, "/workspace/replacement", RuntimeActor(user.Id, project.Id))),
             TestContext.Current.CancellationToken);
 
         Assert.False(changed.Success);
@@ -295,7 +295,7 @@ public sealed partial class DeviceHandlerTests
         using (TenantScope.EnterUnscoped())
         {
             var runtime = await new AttachRuntimeHandler(Factory()).HandleAsync(
-                new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, deviceId, userId, @"A:\work")),
+                new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, deviceId, userId, @"A:\work", RuntimeActor(userId, projectId))),
                 TestContext.Current.CancellationToken);
             Assert.True(runtime.Success, runtime.Error);
 
@@ -316,7 +316,7 @@ public sealed partial class DeviceHandlerTests
         }
 
         var changed = await new AttachRuntimeHandler(factory).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, deviceId, userId, @"B:\new-checkout")),
+            new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, deviceId, userId, @"B:\new-checkout", RuntimeActor(userId, projectId))),
             TestContext.Current.CancellationToken);
 
         Assert.False(changed.Success);
