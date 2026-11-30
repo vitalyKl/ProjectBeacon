@@ -107,11 +107,15 @@ public sealed class TaskMutationAuthorizationTests : IDisposable
     {
         var actor = new ActorContext(
             ActorType.Human, _memberId, false, null, null, null, null, ApiTokenCapability.None);
+        var contentRevision = await _db.Tasks.AsNoTracking()
+            .Where(task => task.Id == _taskId)
+            .Select(task => task.ContentRevision)
+            .SingleAsync(TestContext.Current.CancellationToken);
 
         var update = await new UpdateTaskHandler(_factory, _authorization).HandleAsync(
             new UpdateTaskCommand(new UpdateTaskRequest(
                 _taskId, "member title", "member description",
-                TaskPriority.High, TaskType.Feature, null, null), actor),
+                TaskPriority.High, TaskType.Feature, null, null, contentRevision), actor),
             TestContext.Current.CancellationToken);
         var substage = await new ChangeSubStageHandler(_factory, _authorization).HandleAsync(
             new ChangeSubStageCommand(
