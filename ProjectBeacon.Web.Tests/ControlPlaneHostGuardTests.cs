@@ -129,8 +129,17 @@ public sealed class ControlPlaneHostGuardTests
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
 
-    private static TestNavigationManager Navigation(string baseUri, string uri) =>
-        new(baseUri, uri);
+    private static TestNavigationManager Navigation(string baseUri, string uri)
+    {
+        var target = new Uri(uri, UriKind.Absolute);
+        var targetBaseUri = new UriBuilder(target.Scheme, target.Host, target.Port)
+        {
+            Path = "/",
+            Query = string.Empty,
+            Fragment = string.Empty
+        };
+        return new TestNavigationManager(targetBaseUri.Uri.AbsoluteUri, uri);
+    }
 
     private sealed class TestNavigationManager : NavigationManager
     {

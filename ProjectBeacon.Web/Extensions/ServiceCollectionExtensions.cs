@@ -227,7 +227,15 @@ public static class ServiceCollectionExtensions
         services.AddLocalization();
         services.AddInfrastructure(connectionString);
         if (!string.Equals(environmentName, "Testing", StringComparison.OrdinalIgnoreCase))
-            services.AddPlatformHeartbeat(PlatformServiceKind.Web, environmentName);
+        {
+            var deploymentMode = (configuration["Control:DeploymentMode"]
+                ?? Environment.GetEnvironmentVariable("BEACON_HOST_MODE")
+                ?? "combined").Trim();
+            var platformService = string.Equals(deploymentMode, "control", StringComparison.OrdinalIgnoreCase)
+                ? PlatformServiceKind.ControlPlane
+                : PlatformServiceKind.Web;
+            services.AddPlatformHeartbeat(platformService, environmentName);
+        }
         services.AddApplicationHandlers();
         // Postgres-backed hosts persist the Data Protection key ring in the database;
         // other hosts (in-memory test databases) keep the framework's default ring.

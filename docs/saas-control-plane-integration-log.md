@@ -289,3 +289,11 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 - Added customer/control/combined-mode route tests, including wrong-host, unknown-mode and missing-customer-host fail-closed cases.
 - The HTTP middleware remains authoritative for fresh requests, API routes, static files and WebSocket negotiation. The circuit guard covers subsequent in-circuit navigation.
 - This follow-up supersedes the earlier “host mode only” verification note: exact-head CI must include both middleware and Web route-guard tests.
+
+### Follow-up — distinguish and observe the independent Control Plane process
+
+- Added `PlatformServiceKind.ControlPlane`. The Web host now emits a ControlPlane heartbeat when `BEACON_HOST_MODE=control`, while the customer host continues to report Web. Existing rows remain compatible: heartbeat service names are stored as strings and no schema migration is required.
+- The Operations page labels Customer Web and Control Plane independently.
+- Added Control Plane to the restricted container-log target enum and exact Compose-service allowlists in the operator client, OpsAgent and DockerLogProxy. DockerLogProxy still filters by the configured Compose project and exact `com.docker.compose.service=control-plane` label; its Docker socket remains read-only and isolated from both application containers.
+- Added regression coverage proving that a Control Plane log request selects only the Control Plane Compose container and uses the dedicated `/internal/v1/logs/control-plane` route.
+- The Web test run #1853 exposed only a test-fixture error in the route-guard theories: NavigationManager correctly refuses initialization when the target URL is on another origin from BaseUri. The fixture now initializes each scenario on the target URL's own origin. This models a fresh circuit on that host; cross-host navigation necessarily creates a new HTTP request/circuit.

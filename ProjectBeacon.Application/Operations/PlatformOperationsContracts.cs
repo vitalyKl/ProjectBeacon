@@ -7,7 +7,8 @@ public enum PlatformServiceKind
 {
     Web = 0,
     Api = 1,
-    Worker = 2
+    Worker = 2,
+    ControlPlane = 3
 }
 
 public enum PlatformServiceHealth

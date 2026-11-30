@@ -105,6 +105,7 @@ static bool TryParseTarget(string service, out PlatformLogTarget target)
         "web" => PlatformLogTarget.Web,
         "worker" => PlatformLogTarget.Worker,
         "migrate" => PlatformLogTarget.Migrate,
+        "control-plane" => PlatformLogTarget.ControlPlane,
         _ => (PlatformLogTarget)(-1)
     };
     return Enum.IsDefined(target);

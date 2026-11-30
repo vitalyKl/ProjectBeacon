@@ -88,6 +88,31 @@ public sealed class HttpPlatformContainerLogClientTests : IDisposable
     }
 
     [Fact]
+    public async Task GetLogsAsync_RequestsTheDedicatedControlPlaneContainerTarget()
+    {
+        var actor = await GetVerifiedOperatorAsync();
+        var handler = new DelegateHandler((request, _) =>
+        {
+            Assert.Equal("/internal/v1/logs/control-plane", request.RequestUri!.AbsolutePath);
+            return Task.FromResult(SuccessResponse(
+                PlatformLogTarget.ControlPlane,
+                "beacon-alpha-control-plane-1"));
+        });
+        using var httpClient = new HttpClient(handler);
+        var client = CreateClient(httpClient);
+
+        var result = await client.GetLogsAsync(
+            actor,
+            PlatformLogTarget.ControlPlane,
+            ct: TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.NotNull(result.Value);
+        Assert.Equal(PlatformLogTarget.ControlPlane, result.Value!.Service);
+        Assert.Equal("beacon-alpha-control-plane-1", result.Value.ContainerName);
+    }
+
+    [Fact]
     public async Task GetLogsAsync_WithholdsResponseWhenOperatorPermissionIsRevokedDuringRequest()
     {
         var actor = await GetVerifiedOperatorAsync();
@@ -165,12 +190,14 @@ public sealed class HttpPlatformContainerLogClientTests : IDisposable
             OrgId: null,
             Capabilities: ApiTokenCapability.None);
 
-    private static HttpResponseMessage SuccessResponse()
+    private static HttpResponseMessage SuccessResponse(
+        PlatformLogTarget service = PlatformLogTarget.Web,
+        string containerName = "beacon-alpha-web-1")
     {
         var now = DateTimeOffset.UtcNow;
         var payload = new PlatformContainerLogResponse(
-            PlatformLogTarget.Web,
-            "beacon-alpha-web-1",
+            service,
+            containerName,
             now,
             2,
             [

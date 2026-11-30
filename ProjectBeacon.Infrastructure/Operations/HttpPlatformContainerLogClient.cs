@@ -93,6 +93,7 @@ public sealed class HttpPlatformContainerLogClient(
             PlatformLogTarget.Web => "web",
             PlatformLogTarget.Worker => "worker",
             PlatformLogTarget.Migrate => "migrate",
+            PlatformLogTarget.ControlPlane => "control-plane",
             _ => throw new ArgumentOutOfRangeException(nameof(service))
         };
         var relativePath = $"/internal/v1/logs/{serviceName}?tail={tail.ToString(CultureInfo.InvariantCulture)}";

@@ -35,6 +35,7 @@ public sealed class DockerEngineLogReader(
             PlatformLogTarget.Web => "web",
             PlatformLogTarget.Worker => "worker",
             PlatformLogTarget.Migrate => "migrate",
+            PlatformLogTarget.ControlPlane => "control-plane",
             _ => throw new ArgumentOutOfRangeException(nameof(target))
         };
 

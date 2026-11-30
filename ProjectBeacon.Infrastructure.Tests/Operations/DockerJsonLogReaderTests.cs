@@ -47,6 +47,31 @@ public sealed class DockerEngineLogReaderTests
     }
 
     [Fact]
+    public async Task DockerEngineReader_ReturnsOnlyControlPlaneComposeService()
+    {
+        var controlId = new string('f', 64);
+        var webId = new string('e', 64);
+        var handler = new FakeDockerEngineHandler(
+            [
+                Container(controlId, "beacon-alpha", "control-plane", "/beacon-alpha-control-plane-1", "running"),
+                Container(webId, "beacon-alpha", "web", "/beacon-alpha-web-1", "running")
+            ],
+            [("control-plane-log", "2026-11-11T08:00:00.123456789Z", (byte)1)]);
+        var reader = CreateReader(new HttpClient(handler) { BaseAddress = new Uri("http://docker") });
+
+        var response = await reader.ReadAsync(
+            PlatformLogTarget.ControlPlane, 20, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(response);
+        Assert.Equal(PlatformLogTarget.ControlPlane, response.Service);
+        Assert.Equal("beacon-alpha-control-plane-1", response.ContainerName);
+        Assert.Equal(new[] { "control-plane-log" }, response.Entries.Select(entry => entry.Message));
+        Assert.Single(handler.Requests, request => request.RequestUri!.AbsolutePath.EndsWith("/logs", StringComparison.Ordinal));
+        Assert.Contains(handler.Requests, request => request.RequestUri!.AbsolutePath.Contains(controlId, StringComparison.Ordinal));
+        Assert.DoesNotContain(handler.Requests, request => request.RequestUri!.AbsolutePath.Contains(webId, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task DockerEngineReader_RejectsTruncatedMultiplexedFramePayload()
     {
         var id = new string('e', 64);
