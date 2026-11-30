@@ -446,6 +446,7 @@
         if (AuthState is null)
         {
             _inboxAttentionCount = 0;
+            _canViewBilling = false;
             return;
         }
 
@@ -454,10 +455,20 @@
         if (actor.UserId is null)
         {
             _inboxAttentionCount = 0;
+            _canViewBilling = false;
             return;
         }
 
         await TenantBinder.BindUserAsync(actor);
+        try
+        {
+            _canViewBilling = await InvoiceBilling.CanViewAsync(actor);
+        }
+        catch
+        {
+            _canViewBilling = false;
+        }
+
         var project = await CurrentProject.HandleAsync(actor);
         ObserveBackgroundRead(
             _projectReadFailures, project, L["Projects"].Value, L["Load"].Value,
