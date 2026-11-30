@@ -218,7 +218,7 @@ public static class ContextEndpoints
     private static async Task<IResult> ListConstraints(Guid projectId, HttpContext context, ListConstraintsHandler handler)
     {
         var result = await handler.HandleAsync(projectId, context.GetActor());
-        return Results.Ok(result.Value);
+        return result.Success ? Results.Ok(result.Value) : result.FromResult();
     }
 
     private static async Task<IResult> GetConstraint(
