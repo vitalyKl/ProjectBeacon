@@ -315,7 +315,7 @@ else
     private async Task Reload()
     {
         if (_project is null) return;
-        var nodes = await ListNodes.HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_project.Id)));
+        var nodes = await ListNodes.HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_project.Id), _actor));
         if (nodes.Success)
         {
             _nodes = nodes.Value!.ToList();
@@ -561,7 +561,7 @@ else
     private async Task Export()
     {
         if (_project is null) return;
-        var result = await ExportAgents.HandleAsync(new ExportAgentsMdCommand(new ExportAgentsMdRequest(_project.Id, null, null)));
+        var result = await ExportAgents.HandleAsync(new ExportAgentsMdCommand(new ExportAgentsMdRequest(_project.Id, null, null), _actor));
         if (!result.Success)
         {
             Notifications.Failure(result, L["Context"].Value, L["Export"].Value);
