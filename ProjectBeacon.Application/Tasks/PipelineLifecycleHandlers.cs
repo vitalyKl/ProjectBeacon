@@ -44,15 +44,24 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
             // Resolve the project id, then lock the same project row used by GitSync enqueue
             // and LaunchSession. The final preflight, stage transition, and Planner session
             // creation are committed atomically with respect to repository synchronization.
-            var projectId = await db.Tasks.AsNoTracking()
-                .Where(task => task.Id == command.Request.TaskId)
-                .Select(task => (Guid?)task.ProjectId)
-                .FirstOrDefaultAsync(ct);
-            if (projectId is null)
+            var initialTask = await db.Tasks.AsNoTracking()
+                .FirstOrDefaultAsync(candidate => candidate.Id == command.Request.TaskId, ct);
+            if (initialTask is null)
                 return Result.Failure<PipelineSessionDto>("Task not found.");
 
+            if (!command.Actor.IsHuman && !command.Actor.IsApiToken)
+                return Result.Failure<PipelineSessionDto>("Forbidden.", ErrorKind.Forbidden);
+            if (command.Actor.IsApiToken && command.Actor.PipelineRole is not null)
+                return Result.Failure<PipelineSessionDto>("Forbidden.", ErrorKind.Forbidden);
+
+            var initialPermission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Execute,
+                projectId: initialTask.ProjectId, ct: ct);
+            if (!initialPermission.Success)
+                return Result.Failure<PipelineSessionDto>(initialPermission);
+
             var projectLocked = await db.Projects.IgnoreQueryFilters()
-                .Where(project => project.Id == projectId.Value)
+                .Where(project => project.Id == initialTask.ProjectId)
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(project => project.Revision, project => project.Revision), ct);
             if (projectLocked != 1)
@@ -205,8 +214,18 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
             if (session is null)
                 return Result.Failure<PipelineSessionDto>("Session not found.");
 
-            // Take the same project lock as ReleasePrepare before checking Candidate membership.
-            // Otherwise Prepare could freeze the scope after a stale guard read but before launch.
+            var initialTask = await db.Tasks.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == session.TaskId && t.ProjectId == session.ProjectId, ct);
+            if (initialTask is null)
+                return Result.Failure<PipelineSessionDto>("Task not found.");
+
+            var initialPermission = await PipelineExecutionAuthorization.CanLaunchAsync(
+                db, _authorization, command.Actor, initialTask, session, ct);
+            if (!initialPermission.Success)
+                return Result.Failure<PipelineSessionDto>(initialPermission);
+
+            // Authorize before taking the project lock. The same authorization is
+            // repeated after reloading the session/task below to close the race window.
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
                 return Result.Failure<PipelineSessionDto>("Project not found.", ErrorKind.NotFound);
 
@@ -499,6 +518,13 @@ public class ForceClosePipelineHandler : ICommandHandler<ForceClosePipelineComma
                 .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
+
+            var initialPermission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Administer,
+                projectId: task.ProjectId, ct: ct);
+            if (!initialPermission.Success)
+                return Result.Failure<PipelineStateDto>(initialPermission);
+
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, task.ProjectId, ct))
                 return Result.Failure<PipelineStateDto>("Project not found.", ErrorKind.NotFound);
             var releaseBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(
@@ -600,6 +626,17 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
                 .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId, ct);
             if (previous is null)
                 return Result.Failure<PipelineSessionDto>("Session not found.");
+
+            var initialTask = await db.Tasks.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == previous.TaskId && t.ProjectId == previous.ProjectId, ct);
+            if (initialTask is null)
+                return Result.Failure<PipelineSessionDto>("Task not found.");
+
+            var initialPermission = await PipelineExecutionAuthorization.CanManageLifecycleAsync(
+                db, _authorization, command.Actor, initialTask, ct);
+            if (!initialPermission.Success)
+                return Result.Failure<PipelineSessionDto>(initialPermission);
+
             if (previous.Status is not (SessionStatus.Failed or SessionStatus.Closed))
                 return Result.Failure<PipelineSessionDto>("Only failed or closed sessions can be retried.");
 
