@@ -53,7 +53,7 @@ public record ListContextNodesRequest(Guid ProjectId);
 /// <summary>
 /// Command for list context nodes.
 /// </summary>
-public record ListContextNodesCommand(ListContextNodesRequest Request) : IQuery<IList<ContextSectionDto>>;
+public record ListContextNodesCommand(ListContextNodesRequest Request, ActorContext Actor = default) : IQuery<Result<IList<ContextSectionDto>>>;
 /// <summary>
 /// Fields for get context node.
 /// </summary>
@@ -61,7 +61,7 @@ public record GetContextNodeRequest(Guid ProjectId, Guid NodeId);
 /// <summary>
 /// Command for get context node.
 /// </summary>
-public record GetContextNodeCommand(GetContextNodeRequest Request) : IQuery<Result<ContextSectionDto>>;
+public record GetContextNodeCommand(GetContextNodeRequest Request, ActorContext Actor = default) : IQuery<Result<ContextSectionDto>>;
 /// <summary>
 /// Fields for delete context node.
 /// </summary>
