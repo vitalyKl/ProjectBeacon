@@ -253,3 +253,30 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 - The operator must retain the password already stored in the initialized PostgreSQL volume; changing `POSTGRES_PASSWORD` in an environment file does not rotate the database role password. Keep the legacy `beacon_app` role through the rollback window. No live secret, database password, VPS, Kubernetes Secret, customer data or deployment was changed during this work.
 - Payment provider checkout/webhooks/refunds/automated renewals, fiscal PDF generation/delivery, additional usage gates, individual data erasure/retention workflows and Kubernetes-native log access remain explicit product/operational gaps outside this alpha integration checkpoint.
 - No merge, version bump or production deployment is authorized by this verification result.
+
+## 2026-12-01 — independent Control Plane deployment
+
+### Requirement
+
+- The operator Control Plane should run in a separate container from the customer application so either application can be restarted, rolled out or fail without recycling the other process.
+
+### Implementation
+
+- Added explicit `BEACON_HOST_MODE=customer|control` behavior to `ControlHostMiddleware`. Customer mode accepts only the configured `BEACON_CUSTOMER_HOST` and hides every Control Plane route. Control mode accepts only `CONTROL_HOST` and the existing explicit operator route allowlist. Both modes allow only the `/health` probe outside their public host so Compose/Caddy and Kubernetes can monitor each process independently. Unknown modes and a missing customer host fail closed. Legacy `combined` mode remains the default for Development and existing unsplit environments.
+- Added regression coverage for customer/control host isolation, rejection of a wrong upstream host, health probes and missing customer-host configuration.
+- Docker Compose now runs separate `web` and `control-plane` containers from the same immutable image. Caddy routes `BEACON_DOMAIN` to Web and `CONTROL_HOST` to Control Plane, each with its own upstream health check and restart lifecycle.
+- Kubernetes now has a standalone `beacon-control` Deployment and Service. Ingress routes the customer host to `beacon-web` and the Control Plane host to `beacon-control`. The control Deployment uses `maxUnavailable: 0` and a surge pod for rolling updates.
+- Compose upgrade/rollback runs the Control Plane rollout and health check first while customer Web remains online, then rolls Web while the Control Plane remains online. Kubernetes `switch.sh` uses the same order before switching the blue/green customer Service.
+- Extended the deployment topology gate to assert the two Compose host modes, separate Caddy upstreams, separate Kubernetes Services and the distinct Control Plane Deployment. Release verification now checks the public Control Plane health endpoint as well as customer Web health/version.
+
+### Shared dependencies and limits
+
+- The two applications remain separate Web processes using the same immutable image and shared Postgres database/Data Protection key ring. The Control Plane also uses the existing OpsAgent for restricted container-log access. A shared database, key-material or OpsAgent outage can still affect both; this change isolates application process restarts and application-level failures, not common infrastructure.
+- No customer/API route, operator authorization rule, tenant boundary, migration policy or runtime database role was relaxed to achieve the split.
+- No live DNS/TLS, VPS Compose file, Kubernetes Secret or production deployment was changed.
+
+### Verification status
+
+- Added middleware and topology regression tests; an exact-head Linux/PostgreSQL + Windows + macOS CI run is required before accepting the split.
+- The previous CI #1851 passed all three platforms on the pre-split head. It is not evidence for these new changes.
+- Owner-side DNS/TLS and browser smoke checks remain required after the separate container is deployed.

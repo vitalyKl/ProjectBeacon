@@ -11,6 +11,86 @@ public sealed class ControlHostMiddlewareTests
     private const string ControlHost = "control.projectbeacon.tech";
 
     [Theory]
+    [InlineData("app.projectbeacon.tech", "/dashboard", true)]
+    [InlineData("app.projectbeacon.tech", "/login", true)]
+    [InlineData("control.projectbeacon.tech", "/dashboard", false)]
+    [InlineData("other.projectbeacon.tech", "/dashboard", false)]
+    [InlineData("app.projectbeacon.tech", "/admin/audit", false)]
+    [InlineData("app.projectbeacon.tech", "/control/login", false)]
+    public async Task CustomerMode_AcceptsOnlyCustomerHostAndRoutes(string host, string path, bool expectedNext)
+    {
+        var context = Context(host, path);
+        var nextCalled = false;
+        var middleware = new ControlHostMiddleware(
+            _ => { nextCalled = true; return Task.CompletedTask; },
+            Configuration("customer", "app.projectbeacon.tech"),
+            ProductionEnvironment());
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal(expectedNext, nextCalled);
+        Assert.Equal(expectedNext ? StatusCodes.Status200OK : StatusCodes.Status404NotFound, context.Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("control.projectbeacon.tech", "/admin/audit", true)]
+    [InlineData("control.projectbeacon.tech", "/control/login", true)]
+    [InlineData("control.projectbeacon.tech", "/dashboard", false)]
+    [InlineData("control.projectbeacon.tech", "/v1/tasks", false)]
+    [InlineData("app.projectbeacon.tech", "/admin/audit", false)]
+    [InlineData("app.projectbeacon.tech", "/dashboard", false)]
+    [InlineData("other.projectbeacon.tech", "/control/login", false)]
+    public async Task ControlMode_AcceptsOnlyControlHostAndRoutes(string host, string path, bool expectedNext)
+    {
+        var context = Context(host, path);
+        var nextCalled = false;
+        var middleware = new ControlHostMiddleware(
+            _ => { nextCalled = true; return Task.CompletedTask; },
+            Configuration("control", "app.projectbeacon.tech"),
+            ProductionEnvironment());
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal(expectedNext, nextCalled);
+        Assert.Equal(expectedNext ? StatusCodes.Status200OK : StatusCodes.Status404NotFound, context.Response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("customer")]
+    [InlineData("control")]
+    [InlineData("invalid")]
+    public async Task HealthProbe_RemainsAvailableForIndependentContainerChecks(string deploymentMode)
+    {
+        var context = Context("internal-service", "/health");
+        var nextCalled = false;
+        var middleware = new ControlHostMiddleware(
+            _ => { nextCalled = true; return Task.CompletedTask; },
+            Configuration(deploymentMode, "app.projectbeacon.tech"),
+            ProductionEnvironment());
+
+        await middleware.InvokeAsync(context);
+
+        Assert.True(nextCalled);
+        Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CustomerMode_FailsClosedWhenCustomerHostIsNotConfigured()
+    {
+        var context = Context("app.projectbeacon.tech", "/dashboard");
+        var nextCalled = false;
+        var middleware = new ControlHostMiddleware(
+            _ => { nextCalled = true; return Task.CompletedTask; },
+            Configuration("customer"),
+            ProductionEnvironment());
+
+        await middleware.InvokeAsync(context);
+
+        Assert.False(nextCalled);
+        Assert.Equal(StatusCodes.Status404NotFound, context.Response.StatusCode);
+    }
+
+    [Theory]
     [InlineData("/admin/audit")]
     [InlineData("/admin/email")]
     [InlineData("/admin/operators")]
@@ -155,13 +235,21 @@ public sealed class ControlHostMiddlewareTests
         return context;
     }
 
-    private static IConfiguration Configuration() =>
-        new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Control:Host"] = ControlHost
-            })
+    private static IConfiguration Configuration(string? deploymentMode = null, string? customerHost = null)
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["Control:Host"] = ControlHost
+        };
+        if (deploymentMode is not null)
+            values["Control:DeploymentMode"] = deploymentMode;
+        if (customerHost is not null)
+            values["Control:CustomerHost"] = customerHost;
+
+        return new ConfigurationBuilder()
+            .AddInMemoryCollection(values)
             .Build();
+    }
 
     private static IWebHostEnvironment ProductionEnvironment() => new TestHostEnvironment();
 

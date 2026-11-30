@@ -513,19 +513,23 @@ jobs:
         env:
           EXPECTED_GIT_SHA: ${{ github.sha }}
           EXPECTED_VERSION: ${{ needs.tests.outputs.version }}
+          CONTROL_HOST: ${{ vars.CONTROL_HOST }}
         run: |
           set -euo pipefail
           expected_version="${EXPECTED_VERSION}"
           [[ -n "${expected_version}" ]] || { echo "::error::Verified release version output is missing."; exit 1; }
+          control_host="${CONTROL_HOST:-control.projectbeacon.tech}"
           for attempt in $(seq 1 12); do
             if response="$(curl --fail --silent --show-error --max-time 10 https://projectbeacon.tech/v1/version 2>/dev/null)" &&
                health="$(curl --fail --silent --show-error --max-time 10 https://projectbeacon.tech/health 2>/dev/null)" &&
+               control_health="$(curl --fail --silent --show-error --max-time 10 "https://${control_host}/health" 2>/dev/null)" &&
                printf '%s' "$health" | jq -e '.status == "healthy"' >/dev/null &&
+               printf '%s' "$control_health" | jq -e '.status == "healthy"' >/dev/null &&
                printf '%s' "$response" | jq -e --arg sha "$EXPECTED_GIT_SHA" --arg version "$expected_version" '.gitSha == $sha and .version == $version' >/dev/null; then
-              echo "Production is healthy: $response"
+              echo "Customer Web and Control Plane are healthy: $response"
               exit 0
             fi
-            echo "Public health/version gate attempt $attempt/12 failed; retrying in 5s."
+            echo "Public customer/Control Plane health/version gate attempt $attempt/12 failed; retrying in 5s."
             sleep 5
           done
           echo "::error::Public health/version gate failed. Inspect the production deployment and GitHub Actions logs."

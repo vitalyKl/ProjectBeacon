@@ -25,6 +25,12 @@ sed "s|image: ghcr.io/OWNER/projectbeacon-web:__PINNED_TAG__|image: ${IMAGE}|" "
   | kubectl apply -f -
 kubectl -n "$NS" wait --for=condition=complete job/beacon-migrate --timeout=180s
 
+# Keep the operator panel available independently: replace its pod with maxUnavailable=0
+# and require its readiness before moving the customer Web Service.
+echo "rollout independent Control Plane"
+kubectl -n "$NS" set image deployment/beacon-control "control=$IMAGE"
+kubectl -n "$NS" rollout status deployment/beacon-control --timeout=180s
+
 echo "rollout $COLOR"
 kubectl -n "$NS" set image "deployment/beacon-web-${COLOR}" "web=${IMAGE}"
 kubectl -n "$NS" scale "deployment/beacon-web-${COLOR}" --replicas=1

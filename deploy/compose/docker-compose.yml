@@ -38,6 +38,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       BEACON_MIGRATE_ON_START: "false"
       CONTROL_HOST: ${CONTROL_HOST:-control.projectbeacon.tech}
+      BEACON_HOST_MODE: customer
+      BEACON_CUSTOMER_HOST: ${BEACON_DOMAIN:?set BEACON_DOMAIN in .env}
       # Web receives only the runtime database credential. Migration credentials inherited from
       # .env are explicitly blanked below; only the one-shot migrate container gets the superuser.
       ConnectionStrings__Default: "Host=postgres;Port=5432;Database=beacon;Username=beacon_runtime;Password=${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}"
@@ -52,6 +54,45 @@ services:
       OpsAgent__BaseUrl: "http://ops-agent:8080"
       OpsAgent__SharedSecret: ${OPS_AGENT_SHARED_SECRET:?set OPS_AGENT_SHARED_SECRET in .env}
       # Do not expose the raw agent secret to the Web process under an alternate key.
+      OPS_AGENT_SHARED_SECRET: ""
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    stop_grace_period: 45s
+    mem_limit: 512m
+    networks: [beacon-alpha-internal]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  # Independent Control Plane process: restarts/rollouts do not recycle the customer Web container.
+  # It shares the Web image and database, but accepts only CONTROL_HOST and operator routes.
+  control-plane:
+    image: ${BEACON_WEB_IMAGE:?set BEACON_WEB_IMAGE in .env to repo@sha256:digest}
+    container_name: beacon-alpha-control-plane
+    env_file: .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      BEACON_MIGRATE_ON_START: "false"
+      BEACON_HOST_MODE: control
+      BEACON_CUSTOMER_HOST: ${BEACON_DOMAIN:?set BEACON_DOMAIN in .env}
+      CONTROL_HOST: ${CONTROL_HOST:-control.projectbeacon.tech}
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=beacon;Username=beacon_runtime;Password=${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in .env}"
+      ConnectionStrings__Migration: ""
+      POSTGRES_PASSWORD: ""
+      POSTGRES_APP_PASSWORD: ""
+      FORWARDEDHEADERS__KNOWNNETWORKS__0: "172.29.0.0/16"
+      BEACON_PUBLIC_URL: "https://${BEACON_DOMAIN:?set BEACON_DOMAIN in .env}"
+      OpsAgent__BaseUrl: "http://ops-agent:8080"
+      OpsAgent__SharedSecret: ${OPS_AGENT_SHARED_SECRET:?set OPS_AGENT_SHARED_SECRET in .env}
       OPS_AGENT_SHARED_SECRET: ""
     depends_on:
       postgres:
@@ -209,6 +250,7 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
     depends_on:
       - web
+      - control-plane
     read_only: true
     tmpfs:
       - /tmp

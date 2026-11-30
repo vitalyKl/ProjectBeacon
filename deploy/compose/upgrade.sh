@@ -65,6 +65,8 @@ if [ -f "$STATE_FILE" ]; then
 fi
 
 DOMAIN="$(sed -n 's/^BEACON_DOMAIN=//p' .env)"
+CONTROL_HOST="$(sed -n 's/^CONTROL_HOST=//p' .env)"
+CONTROL_HOST="${CONTROL_HOST:-control.projectbeacon.tech}"
 if [ -z "$DOMAIN" ]; then
   echo "ERROR: BEACON_DOMAIN is not set in .env." >&2
   exit 2
@@ -102,16 +104,30 @@ else
   echo "no previous state recorded; rollback will not be possible"
 fi
 
-wait_healthy() {
+wait_host_healthy() {
+  local host="$1"
   local deadline=$((SECONDS + 120))
   while [ "$SECONDS" -lt "$deadline" ]; do
-    if curl -fsSk --resolve "$DOMAIN:443:$HEALTH_IP" "https://$DOMAIN/health" >/dev/null 2>&1; then
+    if curl -fsSk --resolve "$host:443:$HEALTH_IP" "https://$host/health" >/dev/null 2>&1; then
       return 0
     fi
     sleep 5
   done
-  echo "ERROR: /health did not return 200 within 120s." >&2
+  echo "ERROR: $host /health did not return 200 within 120s." >&2
   return 1
+}
+
+wait_healthy() {
+  wait_host_healthy "$DOMAIN"
+}
+
+wait_control_healthy() {
+  wait_host_healthy "$CONTROL_HOST"
+}
+
+wait_all_healthy() {
+  wait_healthy
+  wait_control_healthy
 }
 
 FAILED=0
@@ -134,9 +150,13 @@ rollback() {
   fi
   echo "Rolling back to $OLD_REF ..." >&2
   sed -i "s|^BEACON_WEB_IMAGE=.*|BEACON_WEB_IMAGE=$OLD_REF|" .env
+  # Recover the two application processes sequentially so one remains online
+  # while the other is replaced and checked.
+  docker compose up -d control-plane || exit 1
+  wait_control_healthy || exit 1
   docker compose up -d web worker docker-log-proxy ops-agent || exit 1
   wait_healthy || exit 1
-  echo "Rollback complete: stack is back on $OLD_REF." >&2
+  echo "Rollback complete: customer Web and Control Plane are back on $OLD_REF." >&2
   exit 1
 }
 
@@ -156,21 +176,32 @@ fi
 timeout 300 docker compose --profile migrate run --rm --no-deps migrate
 echo "Migration pass OK."
 
-# --- 4. Swap web+worker to the new image --------------------------------------
-docker compose up -d web worker docker-log-proxy ops-agent
+# --- 4. Roll out the Control Plane first --------------------------------------
+# Customer Web remains on its current image and serves traffic during this restart.
+docker compose up -d control-plane
+wait_control_healthy
+echo "Control Plane rollout is healthy; customer Web has not been restarted."
 
-# --- 5. Health gate -----------------------------------------------------------
+# --- 5. Roll out customer Web and background services -------------------------
+# Control Plane remains available while customer Web is recreated.
+docker compose up -d web worker docker-log-proxy ops-agent
 wait_healthy
-echo "Health gate passed."
+echo "Customer Web rollout is healthy; Control Plane has not been restarted."
+
+wait_all_healthy
 
 VERSION_JSON="$(curl -fsSk --resolve "$DOMAIN:443:$HEALTH_IP" "https://$DOMAIN/v1/version")"
-echo "Running: $VERSION_JSON"
+echo "Customer Web running: $VERSION_JSON"
 if [ -n "$EXPECTED_GIT_SHA" ]; then
-  if ! printf '%s' "$VERSION_JSON" | grep -Eq '"gitSha"[[:space:]]*:[[:space:]]*"'"$EXPECTED_GIT_SHA"'"'; then
-    echo "ERROR: deployed application Git SHA does not match expected release $EXPECTED_GIT_SHA." >&2
+  if ! printf '%s' "$VERSION_JSON" | grep -Eq '"gitSha"[[:space:]]*:[[:space:]]*"'"$EXPECTED_GIT_SHA"'"; then
+    echo "ERROR: customer Web Git SHA does not match expected release $EXPECTED_GIT_SHA." >&2
     false
   fi
 fi
+
+# Control Plane exposes only its exact allowlisted operator routes. Its independent
+# /health response is the deployment readiness gate; customer APIs stay unavailable
+# on CONTROL_HOST by design.
 
 # --- 6. Record success --------------------------------------------------------
 mkdir -p "$STATE_DIR"

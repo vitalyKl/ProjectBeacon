@@ -34,6 +34,6 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: beacon-web
+                name: beacon-control
                 port:
                   name: http

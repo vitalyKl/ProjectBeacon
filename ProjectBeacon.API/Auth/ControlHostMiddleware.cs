@@ -20,20 +20,78 @@ public sealed class ControlHostMiddleware(RequestDelegate next, IConfiguration c
             return;
         }
 
+        var path = context.Request.Path;
+        // Liveness/readiness probes may use an internal service DNS name rather than
+        // either public host. The only route they can reach is the database health check.
+        if (string.Equals(path.Value, "/health", StringComparison.OrdinalIgnoreCase))
+        {
+            await next(context);
+            return;
+        }
+
         var configuredHost = configuration["Control:Host"]
             ?? Environment.GetEnvironmentVariable("CONTROL_HOST")
             ?? DefaultControlHost;
-        var controlHost = configuredHost.Trim().TrimEnd('.');
-        var requestHost = context.Request.Host.Host.Trim().TrimEnd('.');
-        var isControlHost = string.Equals(requestHost, controlHost, StringComparison.OrdinalIgnoreCase);
-        var path = context.Request.Path;
+        var controlHost = NormalizeHost(configuredHost);
+        var requestHost = NormalizeHost(context.Request.Host.Host);
 
+        var deploymentMode = (configuration["Control:DeploymentMode"]
+            ?? Environment.GetEnvironmentVariable("BEACON_HOST_MODE")
+            ?? "combined").Trim().ToLowerInvariant();
+
+        if (deploymentMode == "customer")
+        {
+            var customerHost = ResolveCustomerHost();
+            if (customerHost is null
+                || !string.Equals(requestHost, customerHost, StringComparison.OrdinalIgnoreCase)
+                || IsControlOnlyPath(path))
+            {
+                NotFound(context);
+                return;
+            }
+
+            await next(context);
+            return;
+        }
+
+        if (deploymentMode == "control")
+        {
+            if (!string.Equals(requestHost, controlHost, StringComparison.OrdinalIgnoreCase))
+            {
+                NotFound(context);
+                return;
+            }
+
+            if (path == "/")
+            {
+                context.Response.Redirect("/admin/audit");
+                return;
+            }
+
+            if (!IsAllowedOnControlHost(path))
+            {
+                NotFound(context);
+                return;
+            }
+
+            await next(context);
+            return;
+        }
+
+        // Combined mode preserves the single-host development and legacy deployment
+        // behavior. Production deployments should select customer or control explicitly.
+        if (deploymentMode != "combined")
+        {
+            NotFound(context);
+            return;
+        }
+
+        var isControlHost = string.Equals(requestHost, controlHost, StringComparison.OrdinalIgnoreCase);
         if (!isControlHost)
         {
             if (IsControlOnlyPath(path))
             {
-                context.Response.Headers.CacheControl = "no-store";
-                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                NotFound(context);
                 return;
             }
 
@@ -49,12 +107,37 @@ public sealed class ControlHostMiddleware(RequestDelegate next, IConfiguration c
 
         if (!IsAllowedOnControlHost(path))
         {
-            context.Response.Headers.CacheControl = "no-store";
-            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            NotFound(context);
             return;
         }
 
         await next(context);
+    }
+
+    private string? ResolveCustomerHost()
+    {
+        var configured = configuration["Control:CustomerHost"]
+            ?? Environment.GetEnvironmentVariable("BEACON_CUSTOMER_HOST");
+        if (string.IsNullOrWhiteSpace(configured))
+            configured = Environment.GetEnvironmentVariable("BEACON_PUBLIC_URL");
+
+        if (string.IsNullOrWhiteSpace(configured))
+            return null;
+
+        var value = configured.Trim();
+        if (Uri.TryCreate(value, UriKind.Absolute, out var uri))
+            return NormalizeHost(uri.Host);
+
+        return NormalizeHost(value);
+    }
+
+    private static string NormalizeHost(string value) =>
+        value.Trim().TrimEnd('.');
+
+    private static void NotFound(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
     }
 
     private static bool IsControlOnlyPath(PathString path) =>

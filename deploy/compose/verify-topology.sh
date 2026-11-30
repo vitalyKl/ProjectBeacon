@@ -28,17 +28,17 @@ export OPS_AGENT_SHARED_SECRET="$(printf 'a%.0s' {1..64})"
 
 docker compose --profile migrate -f "$COMPOSE_DIR/docker-compose.yml" config --format json > "$RENDERED_CONFIG"
 
-python3 - "$RENDERED_CONFIG" "$ROOT_DIR/Dockerfile" "$ROOT_DIR/deploy/k8s/secret.yaml.example" "$ROOT_DIR/deploy/k8s/migrate-job.yaml" "$ROOT_DIR/deploy/k8s/web.yaml" <<'PY'
+python3 - "$RENDERED_CONFIG" "$ROOT_DIR/Dockerfile" "$ROOT_DIR/deploy/k8s/secret.yaml.example" "$ROOT_DIR/deploy/k8s/migrate-job.yaml" "$ROOT_DIR/deploy/k8s/web.yaml" "$COMPOSE_DIR/Caddyfile" "$ROOT_DIR/deploy/k8s/ingress.yaml" "$ROOT_DIR/deploy/k8s/control.yaml" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-config_path, dockerfile_path, k8s_secret_path, k8s_migrate_path, k8s_web_path = sys.argv[1:]
+config_path, dockerfile_path, k8s_secret_path, k8s_migrate_path, k8s_web_path, caddyfile_path, k8s_ingress_path, k8s_control_path = sys.argv[1:]
 config = json.loads(Path(config_path).read_text(encoding="utf-8"))
 services = config.get("services", {})
 networks = config.get("networks", {})
 
-required = {"web", "worker", "ops-agent", "docker-log-proxy", "postgres", "caddy", "migrate"}
+required = {"web", "control-plane", "worker", "ops-agent", "docker-log-proxy", "postgres", "caddy", "migrate"}
 missing = sorted(required - services.keys())
 if missing:
     raise SystemExit(f"::error::Compose is missing required services: {', '.join(missing)}")
@@ -56,7 +56,7 @@ if attached("ops-agent") != {internal, ops_network}:
     raise SystemExit("::error::OpsAgent must bridge only the application network and the isolated ops network.")
 if attached("docker-log-proxy") != {ops_network}:
     raise SystemExit("::error::DockerLogProxy must be attached only to the isolated ops network.")
-for name in ("web", "worker", "postgres", "caddy", "migrate"):
+for name in ("web", "control-plane", "worker", "postgres", "caddy", "migrate"):
     if name in services and ops_network in attached(name):
         raise SystemExit(f"::error::{name} must not be attached to the Docker socket network.")
 
@@ -94,7 +94,7 @@ if ops_agent.get("volumes"):
     raise SystemExit("::error::OpsAgent must not receive a host filesystem mount.")
 
 # Long-lived containers must not inherit the superuser or migration credential.
-for service_name in ("web", "worker"):
+for service_name in ("web", "control-plane", "worker"):
     environment = services[service_name].get("environment", {})
     for secret_name in ("POSTGRES_PASSWORD", "POSTGRES_APP_PASSWORD", "ConnectionStrings__Migration"):
         if environment.get(secret_name) != "":
@@ -102,6 +102,17 @@ for service_name in ("web", "worker"):
     default_connection = environment.get("ConnectionStrings__Default", "")
     if "Username=beacon_runtime" not in default_connection or not default_connection.partition("Password=")[2]:
         raise SystemExit(f"::error::{service_name} must use a password-bearing beacon_runtime connection string.")
+
+if services["web"].get("environment", {}).get("BEACON_HOST_MODE") != "customer":
+    raise SystemExit("::error::The customer Web container must run in customer host mode.")
+if services["web"].get("environment", {}).get("BEACON_CUSTOMER_HOST") != "beacon.example.com":
+    raise SystemExit("::error::The customer Web container must be pinned to BEACON_DOMAIN.")
+if services["control-plane"].get("environment", {}).get("BEACON_HOST_MODE") != "control":
+    raise SystemExit("::error::The Control Plane container must run in control host mode.")
+if services["control-plane"].get("environment", {}).get("CONTROL_HOST") != "control.projectbeacon.tech":
+    raise SystemExit("::error::The Control Plane container must be pinned to CONTROL_HOST.")
+if services["web"].get("image") != services["control-plane"].get("image"):
+    raise SystemExit("::error::Customer Web and Control Plane must use the same immutable release image.")
 
 migration_environment = services["migrate"].get("environment", {})
 app_connection = migration_environment.get("ConnectionStrings__Default", "")
@@ -119,6 +130,35 @@ if proxy_environment.get("ASPNETCORE_URLS") != "http://+:8081":
     raise SystemExit("::error::DockerLogProxy must listen on its private port 8081.")
 if agent_environment.get("OPS_AGENT_DOCKER_PROXY_URL") != "http://docker-log-proxy:8081":
     raise SystemExit("::error::OpsAgent must target DockerLogProxy on the isolated network.")
+
+caddy_text = Path(caddyfile_path).read_text(encoding="utf-8")
+customer_start = caddy_text.find("{$BEACON_DOMAIN:")
+control_start = caddy_text.find("{$CONTROL_HOST:")
+if customer_start < 0 or control_start <= customer_start:
+    raise SystemExit("::error::Caddy must declare separate customer and Control Plane site blocks.")
+customer_block = caddy_text[customer_start:control_start]
+control_block = caddy_text[control_start:]
+if "reverse_proxy web:8080" not in customer_block:
+    raise SystemExit("::error::BEACON_DOMAIN must reverse proxy to web:8080.")
+if "reverse_proxy control-plane:8080" not in control_block:
+    raise SystemExit("::error::CONTROL_HOST must reverse proxy to control-plane:8080.")
+
+ingress_text = Path(k8s_ingress_path).read_text(encoding="utf-8")
+if "- host: beacon.example.com" not in ingress_text or "- host: control.projectbeacon.tech" not in ingress_text:
+    raise SystemExit("::error::Kubernetes Ingress must define both the customer and Control Plane hosts.")
+customer_ingress = ingress_text.split("- host: beacon.example.com", 1)[1].split("- host: control.projectbeacon.tech", 1)[0]
+control_ingress = ingress_text.split("- host: control.projectbeacon.tech", 1)[1]
+if "name: beacon-web" not in customer_ingress or "name: beacon-control" not in control_ingress:
+    raise SystemExit("::error::Kubernetes Ingress must route each hostname to its own Service.")
+
+control_manifest = Path(k8s_control_path).read_text(encoding="utf-8")
+if "name: beacon-control" not in control_manifest or "name: BEACON_HOST_MODE" not in control_manifest or "value: control" not in control_manifest:
+    raise SystemExit("::error::Kubernetes must define an independent Control Plane Deployment in control host mode.")
+if "name: beacon-web" not in control_manifest:
+    raise SystemExit("::error::The Control Plane Deployment must consume only the shared runtime Secret.")
+web_text = Path(k8s_web_path).read_text(encoding="utf-8")
+if web_text.count("name: BEACON_HOST_MODE") != 2 or web_text.count("value: customer") != 2:
+    raise SystemExit("::error::Both blue/green customer Web Deployments must be isolated in customer host mode.")
 
 dockerfile = Path(dockerfile_path).read_text(encoding="utf-8")
 if "dotnet publish ProjectBeacon.DockerLogProxy/ProjectBeacon.DockerLogProxy.csproj" not in dockerfile:

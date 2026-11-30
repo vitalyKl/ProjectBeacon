@@ -1,6 +1,6 @@
 # Closed-alpha deploy: single Ubuntu VPS (Docker Compose)
 
-Brings up **Web + Worker + OpsAgent + DockerLogProxy + PostgreSQL + Caddy** on one VPS.
+Brings up **Customer Web and Control Plane as independent containers**, plus Worker, OpsAgent, DockerLogProxy, PostgreSQL and Caddy on one VPS.
 No Kubernetes, no auto-deploy: every deployment is a manual run of `upgrade.sh` with an explicit
 image reference. The local development stack (repo-root `docker-compose.yml`)
 and the Kubernetes manifests (`deploy/k8s/`) are untouched and stay independent.
@@ -14,7 +14,8 @@ current checkout; anything not executed is marked **(not verified)**.
 internet ── 22 / 80 / 443 ──► Caddy (TLS, Let's Encrypt)
                                    │  (only 80/443 published)
               beacon-alpha-internal (172.29.0.0/16)
-                 ├─ web      :8080   (read-only, caps dropped)
+                 ├─ web      :8080   (customer host only)
+                 ├─ control-plane :8080 (operator host only; independent lifecycle)
                  ├─ worker          (read-only, caps dropped)
                  ├─ ops-agent :8080 (no host port, Docker socket or host mount)
                  ├─ postgres :5432  (internal only, no published ports)
@@ -33,9 +34,16 @@ and `docker inspect` `.Networks` keys.
 
 - **postgres** is reachable only from the internal network. Nothing publishes
   5432 to the host or the internet.
-- **Caddy** terminates TLS (Auto-HTTPS / ACME) and proxies to `web:8080`,
-  forwarding `X-Forwarded-Proto`; Blazor Server WebSockets pass through
-  natively (no stream timeout).
+- **Caddy** terminates TLS and routes `BEACON_DOMAIN` to `web:8080` and
+  `CONTROL_HOST` to `control-plane:8080`. Each upstream has an independent
+  health check; Blazor Server WebSockets pass through without a stream timeout.
+- **web** and **control-plane** run the same immutable image as separate
+  processes/containers. Web accepts only `BEACON_DOMAIN`; Control Plane accepts
+  only `CONTROL_HOST`. A restart or failed rollout of one does not restart the
+  other. Shared dependencies (Postgres, Data Protection key ring and OpsAgent)
+  remain common.
+- **control-plane** serves only operator pages/API routes and has its own health
+  and restart policy. It never runs schema migrations.
 - **web** runs with `BEACON_MIGRATE_ON_START=false` and the fail-closed role
   guard (Production refuses to start when the app role bypasses RLS or cannot
   be verified).
@@ -45,12 +53,29 @@ and `docker inspect` `.Networks` keys.
 - PostgreSQL uses two independent credentials: `POSTGRES_PASSWORD` for the
   migration/superuser role (`beacon`) and `POSTGRES_APP_PASSWORD` for the
   RLS-bound runtime role (`beacon_runtime`). Generate them independently.
-- Web and Worker receive only `ConnectionStrings__Default` for `beacon_runtime`.
+- Web, Control Plane and Worker receive only `ConnectionStrings__Default` for `beacon_runtime`.
   The one-shot migrator creates this dedicated role before the serving image
   is swapped. It deliberately leaves legacy `beacon_app` and its password
   untouched during rollout, so an old image can still recover on rollback.
-  Compose clears migration credentials from long-lived containers; only the
+  Compose clears migration credentials from all long-lived containers; only the
   short-lived `migrate` container receives both role connection strings.
+
+
+## Independent application rollout
+
+The `web` and `control-plane` containers use the same immutable image but
+have separate processes, host modes, health checks and restart lifecycles.
+Caddy routes the customer hostname only to Web and `CONTROL_HOST` only to
+Control Plane. `BEACON_HOST_MODE` is enforced inside the application as a
+second boundary, so an incorrectly routed host is rejected by the upstream.
+
+`upgrade.sh` applies the migration first, then rolls out Control Plane and
+waits for its health check while customer Web stays online. It next rolls out
+customer Web while Control Plane stays online, and verifies both hosts before
+recording the new last-known-good image. Rollback uses the same sequential
+order. Shared Postgres or a shared database outage remains a dependency common
+to both applications; this separation isolates process restarts and
+application-level failures, not shared infrastructure failures.
 
 ## Prerequisites on the VPS
 

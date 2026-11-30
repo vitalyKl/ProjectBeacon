@@ -1,6 +1,6 @@
 # Control-plane deploy (Kubernetes blue-green)
 
-Ships **Web** (Blazor + `/v1`) as one image. It serves the customer application on the existing public host and the isolated operator Control Plane on `control.projectbeacon.tech`; both ingress hosts target the Web service, while host middleware keeps their route surfaces separate. Postgres is shared and is not blue-green. `beacon client` on developer machines is **not** auto-updated.
+Ships customer **Web** (Blazor + `/v1`) and operator **Control Plane** as two independent Deployments/Services from the same immutable image. The customer host targets `beacon-web`; `control.projectbeacon.tech` targets `beacon-control`. Host-mode middleware also enforces the route boundary inside each container. Postgres is shared and is not blue-green. `beacon client` on developer machines is **not** auto-updated.
 
 ## Image
 
@@ -58,19 +58,19 @@ Development/Testing hosts log a warning and continue; the guard is skipped entir
    `ConnectionStrings__Migration` to `beacon-web`. Do not commit real secrets.
 3. Replace `OWNER` with your GHCR owner and `__PINNED_TAG__` with the immutable version tag in `deploy/k8s/*.yaml`, then:
    ```
-   kubectl apply --dry-run=server -f deploy/k8s/web.yaml -f deploy/k8s/ingress.yaml
-   kubectl apply -f deploy/k8s/web.yaml -f deploy/k8s/ingress.yaml
+   kubectl apply --dry-run=server -f deploy/k8s/web.yaml -f deploy/k8s/control.yaml -f deploy/k8s/ingress.yaml
+   kubectl apply -f deploy/k8s/web.yaml -f deploy/k8s/control.yaml -f deploy/k8s/ingress.yaml
    ```
    The `--dry-run=server` pass is required: client-side YAML checks do not validate against the cluster's admission policies (`restricted` PSA) or the API schema.
 4. Run a migrate Job once (`BEACON_MIGRATE_ON_START=true`, `BEACON_MIGRATE_THEN_EXIT=true`).
 5. Ingress needs nginx (or equivalent) with **cookie affinity** — Blazor Server circuits. Before sending traffic, provision the TLS secret `beacon-web-tls` in namespace `beacon`; its certificate SANs must include both the customer hostname (`beacon.example.com` in the sample manifest) and `control.projectbeacon.tech`. Use the cluster's existing cert-manager/ACME issuer or your certificate-management process; this repository does not assume a cluster issuer.
 
 The ingress manifest includes both the existing customer host and `control.projectbeacon.tech`,
-routed to the same Web service. Configure DNS records for both hostnames to the ingress address
+routed to separate Services (`beacon-web` and `beacon-control`). Configure DNS records for both hostnames to the ingress address
 (an A/AAAA record or a CNAME where appropriate). The TLS section references `beacon-web-tls`,
 which must contain a certificate covering both hostnames. Set `CONTROL_HOST=control.projectbeacon.tech`
 and `BEACON_PUBLIC_URL=https://<customer-hostname>` in the `beacon-web` Secret.
-The `beacon-migrate` Secret is not mounted by Web; it is referenced only by
+The `beacon-migrate` Secret is not mounted by Web or Control Plane; it is referenced only by
 `deploy/k8s/migrate-job.yaml`.
 `BEACON_PUBLIC_URL` is the customer-facing origin used to build invite and password-reset links;
 never set it to the Control Plane host. Production invitation creation fails closed if this origin
