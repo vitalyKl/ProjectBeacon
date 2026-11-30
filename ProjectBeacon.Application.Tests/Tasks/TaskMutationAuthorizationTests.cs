@@ -165,4 +165,51 @@ public sealed class TaskMutationAuthorizationTests : IDisposable
         Assert.False(status.Success);
         Assert.False(notes.Success);
     }
+
+    [Fact]
+    public async Task ProjectMemberCanReadTaskAndProjectTaskList()
+    {
+        var actor = new ActorContext(
+            ActorType.Human, _memberId, false, null, null, null, null, ApiTokenCapability.None);
+
+        var get = await new GetTaskHandler(_factory, _authorization).HandleAsync(
+            new GetTaskCommand(new GetTaskRequest(_taskId), actor),
+            TestContext.Current.CancellationToken);
+        var list = await new ListProjectTasksHandler(_factory, _authorization).HandleAsync(
+            new ListProjectTasksCommand(new ListProjectTasksRequest(_projectId), actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(get.Success, get.Error);
+        Assert.Equal(_taskId, get.Value!.Id);
+        Assert.True(list.Success, list.Error);
+        Assert.Contains(list.Value!, item => item.Id == _taskId);
+    }
+
+    [Fact]
+    public async Task NonMemberAndWrongProjectTokenCannotReadTasks()
+    {
+        var stranger = new ActorContext(
+            ActorType.Human, Guid.NewGuid(), false, null, null, null, null, ApiTokenCapability.None);
+        var token = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _otherProjectId, null, ApiTokenCapability.TaskRead);
+
+        var strangerGet = await new GetTaskHandler(_factory, _authorization).HandleAsync(
+            new GetTaskCommand(new GetTaskRequest(_taskId), stranger),
+            TestContext.Current.CancellationToken);
+        var strangerList = await new ListProjectTasksHandler(_factory, _authorization).HandleAsync(
+            new ListProjectTasksCommand(new ListProjectTasksRequest(_projectId), stranger),
+            TestContext.Current.CancellationToken);
+        var tokenGet = await new GetTaskHandler(_factory, _authorization).HandleAsync(
+            new GetTaskCommand(new GetTaskRequest(_taskId), token),
+            TestContext.Current.CancellationToken);
+        var tokenList = await new ListProjectTasksHandler(_factory, _authorization).HandleAsync(
+            new ListProjectTasksCommand(new ListProjectTasksRequest(_projectId), token),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(strangerGet.Success);
+        Assert.False(strangerList.Success);
+        Assert.False(tokenGet.Success);
+        Assert.False(tokenList.Success);
+    }
 }
