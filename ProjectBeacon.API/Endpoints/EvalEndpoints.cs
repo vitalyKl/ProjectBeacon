@@ -41,7 +41,7 @@ public static class EvalEndpoints
             body.ReasoningEffort,
             body.ToolPermissions,
             body.TimeoutSeconds,
-            body.RepoRevision)), ct);
+            body.RepoRevision), actor), ct);
 
         return result.Success
             ? Results.Ok(result.Value)
