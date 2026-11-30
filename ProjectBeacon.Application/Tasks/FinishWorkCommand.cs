@@ -33,6 +33,19 @@ public class FinishWorkHandler
     {
     }
 
+    public FinishWorkHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization, null)
+    {
+    }
+
+    public FinishWorkHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService authorization,
+        IAuditWriter auditWriter)
+        : this(dbFactory, new ContentWriter(), authorization, auditWriter)
+    {
+    }
+
     public FinishWorkHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
         : this(dbFactory, contentWriter, null, null)
     {
