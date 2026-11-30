@@ -369,7 +369,7 @@ public class AcceptInviteHandler
                 "OrgInvite",
                 matchingOrgInvite.Id.ToString(),
                 project.OrgId,
-                null,
+                project.Id,
                 detailsJson: """{"previousState":"Pending","newState":"Expired"}"""));
         }
         if (!await projectWriteDb.ProjectMembers.IgnoreQueryFilters()
