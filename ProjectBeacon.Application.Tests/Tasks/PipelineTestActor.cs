@@ -10,12 +10,12 @@ using Domain.Enums;
 internal static class PipelineTestActor
 {
     public static ActorContext AdminFor(Guid projectId) => new(
-        ActorType.Human,
-        Guid.NewGuid(),
-        IsAdmin: true,
-        TokenId: null,
+        ActorType.ApiToken,
+        UserId: null,
+        IsAdmin: false,
+        TokenId: Guid.NewGuid(),
         DeviceId: null,
         ProjectId: projectId,
         OrgId: null,
-        Capabilities: ApiTokenCapability.None);
+        Capabilities: ApiTokenCapability.Admin);
 }
