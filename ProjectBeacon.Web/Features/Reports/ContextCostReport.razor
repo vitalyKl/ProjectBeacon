@@ -66,6 +66,7 @@
     [Parameter] public Guid ProjectId { get; set; }
 
     private IList<TaskItemDto> _tasks = [];
+    private ActorContext _actorContext = ActorContext.Anonymous;
     private Guid? _selectedTaskId;
     private ContextCostReportDto? _report;
     private string? _errorMessage;
@@ -76,7 +77,9 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var listed = await ListTasks.HandleAsync(new ListProjectTasksCommand(new ListProjectTasksRequest(ProjectId)));
+        _actorContext = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+        var listed = await ListTasks.HandleAsync(
+            new ListProjectTasksCommand(new ListProjectTasksRequest(ProjectId), _actorContext));
         if (listed.Success)
         {
             _tasks = listed.Value!.ToList();
@@ -109,9 +112,8 @@
             return;
         }
 
-        var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
         var result = await ContextCostHandler.HandleAsync(
-            new GetContextCostReportRequest(_selectedTaskId.Value, ProjectId, actor));
+            new GetContextCostReportRequest(_selectedTaskId.Value, ProjectId, _actorContext));
         if (result.Success)
         {
             _report = result.Value;

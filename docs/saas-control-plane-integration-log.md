@@ -187,3 +187,13 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 
 - PR #255 remains Draft. No merge, version bump, production secret rotation or deployment has been performed.
 - Owner-side validation remains required for Control Plane DNS/TLS/browser flow and the Docker socket/network/container-log path on the real VPS. A disposable-database upgrade/rollback smoke test is required before deploying the `beacon_runtime` cutover.
+
+## 2026-11-30 — actor propagation follow-up in report and chat UI
+
+- A final UI call-site scan found two reads that were actor-aware in their server handlers but still used the default `ActorContext` in the UI:
+  - `ChatDock.ReloadRouteContext` called `GetTaskHandler`, which checks `Task/Read`.
+  - `ContextCostReport.OnInitializedAsync` called `ListProjectTasksHandler`, which checks `Task/Read`.
+- Both components already resolve the authenticated principal. ChatDock now retains that actor for route-context reads; ContextCostReport resolves it once and uses it for both the task selector and report request.
+- This is fail-closed actor propagation; it does not weaken the Application authorization checks or rely on a client-supplied user id.
+- The latest branch also provisions the dedicated runtime role before EF migrations so default grants apply to tables created by that migration pass; the Web PostgreSQL persistence fixture mirrors the same order. No legacy `beacon_app` password or live production database was changed.
+- CI #1837 had a WebTestFactory teardown failure; `e080d75` fixes the factory shutdown order. A fresh exact-head matrix is required after these actor-propagation changes.

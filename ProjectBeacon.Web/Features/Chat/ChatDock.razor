@@ -149,6 +149,7 @@
     private bool _open;
     private string? _block;
     private Guid _userId;
+    private ActorContext _actorContext = ActorContext.Anonymous;
     private ChatSessionDto? _session;
     private List<ChatSessionDto> _sessions = [];
     private List<WaitingPipelineTaskDto> _waitingTasks = [];
@@ -181,6 +182,7 @@
         Navigation.LocationChanged += OnLocation;
         UpdateVisible();
         var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+        _actorContext = actor;
         if (actor.UserId is not null)
             _userId = actor.UserId.Value;
         var current = await CurrentProject.HandleAsync(actor);
@@ -330,7 +332,7 @@
             return;
         try
         {
-            var task = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(taskId)));
+            var task = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(taskId), _actorContext));
             if (!task.Success)
             {
                 _routeContextErrorMessage = Notifications.FormatFailure(
