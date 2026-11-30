@@ -131,12 +131,12 @@ public sealed partial class PipelineHandlerTests
         using (new EnvGuard(ReopenCyclesEnv, null))
         {
             var review = await new StartReviewHandler(factory, spawner)
-                .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(review.Success, review.Error);
 
             var reopened = await new RecordReviewVerdictHandler(factory)
                 .HandleAsync(new RecordReviewVerdictCommand(
-                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "Fix the null check", done.SubtaskId), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "Fix the null check", done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(reopened.Success, reopened.Error);
             Assert.Equal(TaskPipelineStage.ReopenedForRevision, reopened.Value!.Stage);
             Assert.Equal(TaskItemStatus.InProgress, reopened.Value.Status);
@@ -147,13 +147,13 @@ public sealed partial class PipelineHandlerTests
             Assert.Single(reopened.Value.Verdicts);
 
             var actor = await new StartActorSessionHandler(factory, spawner)
-                .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(done.Task.Id, done.SubtaskId), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(done.Task.Id, done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(actor.Success, actor.Error);
             Assert.Equal(TaskPipelineStage.Executing,
-                (await new GetPipelineHandler(factory).HandleAsync(new GetPipelineCommand(new GetPipelineRequest(done.Task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken)).Value!.Stage);
+                (await new GetPipelineHandler(factory).HandleAsync(new GetPipelineCommand(new GetPipelineRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken)).Value!.Stage);
 
             var redone = await new ReportSubtaskResultHandler(factory)
-                .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(done.Task.Id, done.SubtaskId, "diff://a2", "fixed"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(done.Task.Id, done.SubtaskId, "diff://a2", "fixed"), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(redone.Success, redone.Error);
             Assert.Equal(SubtaskStatus.Done, redone.Value!.Subtasks.Single(s => s.Id == done.SubtaskId).Status);
             using (TenantScope.EnterUnscoped())
@@ -170,11 +170,11 @@ public sealed partial class PipelineHandlerTests
             }
 
             var review2 = await new StartReviewHandler(factory, spawner)
-                .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(review2.Success, review2.Error);
             var approved = await new RecordReviewVerdictHandler(factory)
                 .HandleAsync(new RecordReviewVerdictCommand(
-                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.Approve, "Good now"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.Approve, "Good now"), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(approved.Success, approved.Error);
             Assert.Equal(TaskPipelineStage.Approved, approved.Value!.Stage);
         }
@@ -189,24 +189,24 @@ public sealed partial class PipelineHandlerTests
         using (new EnvGuard(ReopenCyclesEnv, "1"))
         {
             await new StartReviewHandler(factory, spawner)
-                .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             var first = await new RecordReviewVerdictHandler(factory)
                 .HandleAsync(new RecordReviewVerdictCommand(
-                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "note 1", done.SubtaskId), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "note 1", done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(first.Success, first.Error);
             Assert.Equal(1, first.Value!.Subtasks.Single(s => s.Id == done.SubtaskId).ReopenCount);
 
             var actor = await new StartActorSessionHandler(factory, spawner)
-                .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(done.Task.Id, done.SubtaskId), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(done.Task.Id, done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(actor.Success, actor.Error);
             await new ReportSubtaskResultHandler(factory)
-                .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(done.Task.Id, done.SubtaskId, "diff://b", "ok"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(done.Task.Id, done.SubtaskId, "diff://b", "ok"), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             await new StartReviewHandler(factory, spawner)
-                .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
 
             var second = await new RecordReviewVerdictHandler(factory)
                 .HandleAsync(new RecordReviewVerdictCommand(
-                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "note 2", done.SubtaskId), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "note 2", done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(second.Success, second.Error);
             var subtask = second.Value!.Subtasks.Single(s => s.Id == done.SubtaskId);
             Assert.Equal(SubtaskStatus.Failed, subtask.Status);
@@ -224,10 +224,10 @@ public sealed partial class PipelineHandlerTests
         using (new EnvGuard(WorkerTokenEnv, null))
         {
             await new StartReviewHandler(factory, spawner)
-                .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             await new RecordReviewVerdictHandler(factory)
                 .HandleAsync(new RecordReviewVerdictCommand(
-                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "stuck", done.SubtaskId), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "stuck", done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
 
             var stranger = await new ForceClosePipelineHandler(factory)
                 .HandleAsync(new ForceClosePipelineCommand(
@@ -267,10 +267,10 @@ public sealed partial class PipelineHandlerTests
         var spawner = new FakeSpawner();
         var factory = HandlerSqlite.Factory(_connection, Scope(done.ProjectId));
         await new StartReviewHandler(factory, spawner)
-            .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
         await new RecordReviewVerdictHandler(factory)
             .HandleAsync(new RecordReviewVerdictCommand(
-                new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "stuck", done.SubtaskId), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+                new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "stuck", done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
 
         using (new EnvGuard(WorkerTokenEnv, "bcn_test_worker_token"))
         {
