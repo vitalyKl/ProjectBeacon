@@ -2,6 +2,8 @@ namespace ProjectBeacon.Web.Tests;
 
 using System.Security.Claims;
 using Application.Authorization;
+using Application.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Enums;
@@ -44,6 +46,73 @@ public sealed class TenantIsolationMiddlewareTests : IDisposable
             ], ActorContextFactory.DeviceTokenAuthType));
 
     [Fact]
+    public async Task OrganizationOwnerWithoutProjectMembership_ScopesToOrganizationOnly()
+    {
+        var org = Org.Create("Org-only tenant");
+        var user = User.Create("org-only-http", "org-only-http@example.com", "hash");
+        _db.Orgs.Add(org);
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Owner));
+
+        var tenant = new TenantContext();
+        Guid? scopedProject = Guid.Empty;
+        Guid? scopedOrg = Guid.Empty;
+        var middleware = new TenantIsolationMiddleware(_ =>
+        {
+            scopedProject = TenantScope.CurrentProjectId;
+            scopedOrg = TenantScope.CurrentOrgId;
+            return Task.CompletedTask;
+        });
+        var services = new ServiceCollection();
+        services.AddScoped<ITenantContext>(_ => tenant);
+        using var provider = services.BuildServiceProvider();
+        var http = new DefaultHttpContext
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new Claim("isAdmin", "false")
+            ], "Cookies")),
+            RequestServices = provider
+        };
+        await middleware.InvokeAsync(http, _db);
+        Assert.Null(scopedProject);
+        Assert.Equal(org.Id, scopedOrg);
+        Assert.Null(tenant.ProjectId);
+        Assert.Equal(org.Id, tenant.OrgId);
+        Assert.True(tenant.LifecycleEnforced);
+        Assert.Equal(OrganizationLifecycleStatus.Active, tenant.LifecycleStatus);
+    }
+    [Fact]
+    public async Task OrganizationHeader_CannotSelectOrganizationWithoutMembership()
+        var ownedOrg = Org.Create("Owned org");
+        var foreignOrg = Org.Create("Foreign org");
+        var user = User.Create("org-header-http", "org-header-http@example.com", "hash");
+        _db.Orgs.AddRange(ownedOrg, foreignOrg);
+        _db.OrgMembers.Add(OrgMember.Create(ownedOrg.Id, user.Id, MemberRole.Owner));
+        Guid? scopedOrg = null;
+            ], "Cookies"))
+        http.Request.Headers["X-Org-Id"] = foreignOrg.Id.ToString();
+        Assert.Equal(Guid.Empty, scopedOrg);
+    public async Task OwnedOrganizationHeader_CannotDowngradeForeignProjectRequestToOrgScope()
+        var ownedOrg = Org.Create("Owned org with a foreign project request");
+        var foreignOrg = Org.Create("Foreign project organization");
+        var foreignProject = Project.Create("Foreign project", null, foreignOrg.Id);
+        var user = User.Create("org-project-header", "org-project-header@example.com", "hash");
+        _db.Projects.Add(foreignProject);
+        Guid? scopedProject = null;
+        http.Request.Headers["X-Org-Id"] = ownedOrg.Id.ToString();
+        http.Request.Headers["X-Project-Id"] = foreignProject.Id.ToString();
+        Assert.Equal(Guid.Empty, scopedProject);
+    public async Task ApiToken_CannotOverrideBoundProjectOrganization()
+        var boundOrg = Org.Create("API token bound organization");
+        var foreignOrg = Org.Create("API token foreign organization");
+        var boundProject = Project.Create("API token project", null, boundOrg.Id);
+        _db.Orgs.AddRange(boundOrg, foreignOrg);
+        _db.Projects.Add(boundProject);
+                new Claim("project_id", boundProject.Id.ToString()),
+                new Claim("token_id", Guid.NewGuid().ToString())
+            ], ActorContextFactory.ApiTokenAuthType))
     public async Task DeviceToken_WithProjectHeader_ScopesToHeaderProject()
     {
         var org = Org.Create("Org", null);
@@ -104,6 +173,47 @@ public sealed class TenantIsolationMiddlewareTests : IDisposable
         Assert.Equal(oldest.Id, scoped);
     }
 
+
+    [Fact]
+    public async Task DeviceToken_WithoutProjectHeader_PrefersActiveMembershipToOlderSuspendedTenant()
+    {
+        var suspendedOrg = Org.Create("Old suspended org");
+        suspendedOrg.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        var activeOrg = Org.Create("New active org");
+        _db.Orgs.AddRange(suspendedOrg, activeOrg);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var oldProject = Project.Create("Suspended A", null, suspendedOrg.Id);
+        var activeProject = Project.Create("Active B", null, activeOrg.Id);
+        _db.Projects.AddRange(oldProject, activeProject);
+        var user = User.Create("multi-org-device", "multi-org-device@example.com", "hash");
+        _db.Users.Add(user);
+        var oldMembership = ProjectMember.Create(oldProject.Id, user.Id, MemberRole.Owner);
+        SetJoinedAt(oldMembership, DateTime.UtcNow.AddDays(-10));
+        var activeMembership = ProjectMember.Create(activeProject.Id, user.Id, MemberRole.Member);
+        SetJoinedAt(activeMembership, DateTime.UtcNow.AddDays(-1));
+        _db.ProjectMembers.AddRange(oldMembership, activeMembership);
+
+        Guid? scoped = null;
+        OrganizationLifecycleStatus? lifecycle = null;
+        var tenant = new TenantContext();
+        var middleware = new TenantIsolationMiddleware(_ =>
+        {
+            scoped = tenant.ProjectId ?? TenantScope.CurrentProjectId;
+            lifecycle = tenant.LifecycleStatus;
+            return Task.CompletedTask;
+        });
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        services.AddScoped<ITenantContext>(_ => tenant);
+        var provider = services.BuildServiceProvider();
+        var http = new DefaultHttpContext
+            User = DevicePrincipal(Guid.NewGuid(), user.Id),
+            RequestServices = provider
+        };
+        await middleware.InvokeAsync(http, _db);
+        Assert.Equal(activeProject.Id, scoped);
+        Assert.Equal(OrganizationLifecycleStatus.Active, lifecycle);
+        provider.Dispose();
+    }
     [Fact]
     public async Task StaleCookieProjectId_ReplacedByMembership()
     {
@@ -292,10 +402,7 @@ public sealed class TenantIsolationMiddlewareTests : IDisposable
         _db.Projects.Add(project);
         var user = User.Create("org-manager-" + role, $"org-manager-{role}@example.com", "hash");
         _db.Users.Add(user);
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, role));
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-
         Guid? scoped = null;
         var middleware = new TenantIsolationMiddleware(_ =>
         {
@@ -303,7 +410,6 @@ public sealed class TenantIsolationMiddlewareTests : IDisposable
             return Task.CompletedTask;
         });
         var http = new DefaultHttpContext
-        {
             User = new ClaimsPrincipal(new ClaimsIdentity(
             [
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString("D")),
@@ -311,15 +417,12 @@ public sealed class TenantIsolationMiddlewareTests : IDisposable
             ], "Cookies"))
         };
         http.Request.RouteValues["projectId"] = project.Id.ToString("D");
-
         await middleware.InvokeAsync(http, _db);
-
         Assert.Equal(project.Id, scoped);
         Assert.False(await _db.ProjectMembers.IgnoreQueryFilters()
             .AnyAsync(member => member.ProjectId == project.Id && member.UserId == user.Id,
                 TestContext.Current.CancellationToken));
     }
-
     [Fact]
     public async Task OrganizationMemberWithoutProjectMembership_CannotEnterProjectTenant()
     {
@@ -331,10 +434,7 @@ public sealed class TenantIsolationMiddlewareTests : IDisposable
         _db.Projects.Add(project);
         var user = User.Create("org-member-only", "org-member-only@example.com", "hash");
         _db.Users.Add(user);
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-
         Guid? scoped = null;
         var middleware = new TenantIsolationMiddleware(_ =>
         {
@@ -342,7 +442,6 @@ public sealed class TenantIsolationMiddlewareTests : IDisposable
             return Task.CompletedTask;
         });
         var http = new DefaultHttpContext
-        {
             User = new ClaimsPrincipal(new ClaimsIdentity(
             [
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString("D")),
@@ -350,90 +449,32 @@ public sealed class TenantIsolationMiddlewareTests : IDisposable
             ], "Cookies"))
         };
         http.Request.RouteValues["projectId"] = project.Id.ToString("D");
-
         await middleware.InvokeAsync(http, _db);
-
         Assert.Equal(Guid.Empty, scoped);
     }
-
     [Fact]
     public async Task OrganizationAdminProjectClaim_IsHonoredWithoutDirectProjectMembership()
-    {
         var org = Org.Create("Org claim scope", null);
-        _db.Orgs.Add(org);
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-
         var project = Project.Create("Org claim project", null, org.Id);
-        _db.Projects.Add(project);
         var user = User.Create("org-claim-admin", "org-claim-admin@example.com", "hash");
-        _db.Users.Add(user);
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Admin));
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        Guid? scoped = null;
-        var middleware = new TenantIsolationMiddleware(_ =>
-        {
-            scoped = TenantScope.CurrentProjectId;
-            return Task.CompletedTask;
-        });
-        var http = new DefaultHttpContext
-        {
-            User = new ClaimsPrincipal(new ClaimsIdentity(
-            [
-                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString("D")),
                 new Claim("isAdmin", "false"),
                 new Claim("project_id", project.Id.ToString("D"))
-            ], "Cookies"))
-        };
-
-        await middleware.InvokeAsync(http, _db);
-
         Assert.Equal(project.Id, scoped);
-    }
-
-    [Fact]
     public async Task OrganizationClaim_PrefersManagedProjectOverMembershipInAnotherOrganization()
-    {
         var otherOrg = Org.Create("Other membership org", null);
         var selectedOrg = Org.Create("Selected org scope", null);
         _db.Orgs.AddRange(otherOrg, selectedOrg);
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-
         var otherProject = Project.Create("Other membership project", null, otherOrg.Id);
         var selectedProject = Project.Create("Selected org project", null, selectedOrg.Id);
         _db.Projects.AddRange(otherProject, selectedProject);
         var user = User.Create("multi-org-scope-owner", "multi-org-scope-owner@example.com", "hash");
-        _db.Users.Add(user);
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         _db.ProjectMembers.Add(ProjectMember.Create(otherProject.Id, user.Id, MemberRole.Member));
         _db.OrgMembers.AddRange(
             OrgMember.Create(otherOrg.Id, user.Id, MemberRole.Admin),
             OrgMember.Create(selectedOrg.Id, user.Id, MemberRole.Owner));
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        Guid? scoped = null;
-        var middleware = new TenantIsolationMiddleware(_ =>
-        {
-            scoped = TenantScope.CurrentProjectId;
-            return Task.CompletedTask;
-        });
-        var http = new DefaultHttpContext
-        {
-            User = new ClaimsPrincipal(new ClaimsIdentity(
-            [
-                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString("D")),
-                new Claim("isAdmin", "false"),
                 new Claim("org_id", selectedOrg.Id.ToString("D"))
-            ], "Cookies"))
-        };
-
-        await middleware.InvokeAsync(http, _db);
-
         Assert.Equal(selectedProject.Id, scoped);
-    }
-
-    [Fact]
     public async Task ForeignRouteProjectId_IgnoredForNonMember()
     {
         var org = Org.Create("Org", null);
