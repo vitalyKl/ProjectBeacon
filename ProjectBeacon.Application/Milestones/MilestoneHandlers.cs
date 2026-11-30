@@ -18,16 +18,16 @@ public class CreateMilestoneHandler : ICommandHandler<CreateMilestoneCommand, Re
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
-    public CreateMilestoneHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
-    {
-    }
-
-    public CreateMilestoneHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+    public CreateMilestoneHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter? contentWriter = null,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
-        _contentWriter = contentWriter;
+        _contentWriter = contentWriter ?? new ContentWriter();
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<MilestoneDto>> HandleAsync(CreateMilestoneCommand command, CancellationToken ct = default)
@@ -37,10 +37,13 @@ public class CreateMilestoneHandler : ICommandHandler<CreateMilestoneCommand, Re
             .AnyAsync(project => project.Id == command.Request.ProjectId, ct);
         if (!projectExists)
             return Result.Failure<MilestoneDto>("Project not found.");
-        if (command.Actor is not { IsHuman: true, UserId: not null } actor
-            || !await ProposalProjectAuthorization.CanWriteAsync(
-                db, actor, command.Request.ProjectId, ct))
-            return Result.Forbidden<MilestoneDto>("Project membership is required to create a milestone.");
+        if (command.Actor is not { } actor)
+            return Result.Forbidden<MilestoneDto>("A verified actor is required to create a milestone.");
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Milestone, AuthAction.Create,
+            projectId: command.Request.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<MilestoneDto>(permission);
 
         var milestone = Domain.Entities.Roadmap.Milestone.Create(
             command.Request.Name,
@@ -67,31 +70,29 @@ public class UpdateMilestoneHandler : ICommandHandler<UpdateMilestoneCommand, Re
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
-    public UpdateMilestoneHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
-    {
-    }
-
-    public UpdateMilestoneHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+    public UpdateMilestoneHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter? contentWriter = null,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
-        _contentWriter = contentWriter;
+        _contentWriter = contentWriter ?? new ContentWriter();
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<MilestoneDto>> HandleAsync(UpdateMilestoneCommand command, CancellationToken ct = default)
     {
         return await MilestoneMutationCoordinator.ExecuteAsync(
             _dbFactory,
+            _authorization,
+            AuthAction.Update,
             command.Request.MilestoneId,
             command.Request.ProjectId,
             command.Actor,
             async (db, milestone, token) =>
             {
-                if (command.Actor is not { IsHuman: true, UserId: not null } actor
-                    || !await ProposalProjectAuthorization.CanWriteAsync(db, actor, milestone.ProjectId, token))
-                    return Result.Forbidden<MilestoneDto>("Project membership is required to update a milestone.");
-
                 var contentChanged =
                     (command.Request.Name is not null && !string.Equals(milestone.Name, command.Request.Name, StringComparison.Ordinal))
                     || (command.Request.Description is not null && !string.Equals(milestone.Description, command.Request.Description, StringComparison.Ordinal))
@@ -139,40 +140,32 @@ public class DeleteMilestoneHandler : ICommandHandler<DeleteMilestoneCommand, Re
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
     private readonly IAuditWriter? _auditWriter;
-
-    public DeleteMilestoneHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter(), null)
-    {
-    }
-
-    public DeleteMilestoneHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
-        : this(dbFactory, contentWriter, null)
-    {
-    }
+    private readonly IAuthorizationService _authorization;
 
     public DeleteMilestoneHandler(
         IBeaconDbFactory dbFactory,
-        ContentWriter contentWriter,
-        IAuditWriter? auditWriter)
+        ContentWriter? contentWriter = null,
+        IAuditWriter? auditWriter = null,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
-        _contentWriter = contentWriter;
+        _contentWriter = contentWriter ?? new ContentWriter();
         _auditWriter = auditWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result> HandleAsync(DeleteMilestoneCommand command, CancellationToken ct = default)
     {
         var result = await MilestoneMutationCoordinator.ExecuteAsync<bool>(
             _dbFactory,
+            _authorization,
+            AuthAction.Delete,
             command.Request.MilestoneId,
             command.Request.ProjectId,
             command.Actor,
             async (db, milestone, token) =>
             {
-                if (command.Actor is not { IsHuman: true, UserId: not null } actor
-                    || !await ProposalProjectAuthorization.CanWriteAsync(db, actor, milestone.ProjectId, token))
-                    return Result.Forbidden<bool>("Project membership is required to delete a milestone.");
-
+                var actor = command.Actor!;
                 var orgId = await db.Projects.IgnoreQueryFilters()
                     .Where(project => project.Id == milestone.ProjectId)
                     .Select(project => (Guid?)project.OrgId)
@@ -211,8 +204,15 @@ public class DeleteMilestoneHandler : ICommandHandler<DeleteMilestoneCommand, Re
 public class GetMilestoneHandler : ICommandHandler<GetMilestoneCommand, Result<MilestoneDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public GetMilestoneHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public GetMilestoneHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<MilestoneDto>> HandleAsync(GetMilestoneCommand command, CancellationToken ct = default)
     {
@@ -225,9 +225,11 @@ public class GetMilestoneHandler : ICommandHandler<GetMilestoneCommand, Result<M
                 && (command.Request.ProjectId == null || item.ProjectId == command.Request.ProjectId), ct);
         if (milestone is null)
             return Result.Failure<MilestoneDto>("Milestone not found.", ErrorKind.NotFound);
-        if (!await ProposalProjectAuthorization.CanWriteAsync(
-                db, command.Actor, milestone.ProjectId, ct))
-            return Result.Forbidden<MilestoneDto>("Project membership is required to read a milestone.");
+        var permission = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Milestone, AuthAction.Read,
+            projectId: milestone.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<MilestoneDto>(permission);
 
         return Result.Ok(MapToDto(milestone));
     }
@@ -241,8 +243,15 @@ public class GetMilestoneHandler : ICommandHandler<GetMilestoneCommand, Result<M
 public class ListProjectMilestonesHandler : ICommandHandler<ListProjectMilestonesCommand, Result<IList<MilestoneDto>>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ListProjectMilestonesHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ListProjectMilestonesHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<IList<MilestoneDto>>> HandleAsync(ListProjectMilestonesCommand command, CancellationToken ct = default)
     {
@@ -251,10 +260,11 @@ public class ListProjectMilestonesHandler : ICommandHandler<ListProjectMilestone
             project => project.Id == command.Request.ProjectId, ct);
         if (!projectExists)
             return Result.Failure<IList<MilestoneDto>>("Project not found.", ErrorKind.NotFound);
-        if (!await ProposalProjectAuthorization.CanWriteAsync(
-                db, command.Actor, command.Request.ProjectId, ct))
-            return Result.Forbidden<IList<MilestoneDto>>(
-                "Project membership is required to list milestones.");
+        var permission = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Milestone, AuthAction.Read,
+            projectId: command.Request.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<IList<MilestoneDto>>(permission);
 
         var milestones = await db.Milestones
             .Where(m => m.ProjectId == command.Request.ProjectId)
@@ -273,31 +283,29 @@ public class CloseMilestoneHandler : ICommandHandler<CloseMilestoneCommand, Resu
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
-    public CloseMilestoneHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
-    {
-    }
-
-    public CloseMilestoneHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+    public CloseMilestoneHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter? contentWriter = null,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
-        _contentWriter = contentWriter;
+        _contentWriter = contentWriter ?? new ContentWriter();
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<MilestoneDto>> HandleAsync(CloseMilestoneCommand command, CancellationToken ct = default)
     {
         return await MilestoneMutationCoordinator.ExecuteAsync(
             _dbFactory,
+            _authorization,
+            AuthAction.Execute,
             command.Request.MilestoneId,
             command.Request.ProjectId,
             command.Actor,
             async (db, milestone, token) =>
             {
-                if (command.Actor is not { IsHuman: true, UserId: not null } actor
-                    || !await ProposalProjectAuthorization.CanWriteAsync(db, actor, milestone.ProjectId, token))
-                    return Result.Forbidden<MilestoneDto>("Project membership is required to close a milestone.");
-
                 var previousRevision = milestone.Revision;
                 milestone.Close();
                 if (milestone.Revision != previousRevision)
@@ -328,31 +336,29 @@ public class ReopenMilestoneHandler : ICommandHandler<ReopenMilestoneCommand, Re
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
-    public ReopenMilestoneHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
-    {
-    }
-
-    public ReopenMilestoneHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+    public ReopenMilestoneHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter? contentWriter = null,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
-        _contentWriter = contentWriter;
+        _contentWriter = contentWriter ?? new ContentWriter();
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<MilestoneDto>> HandleAsync(ReopenMilestoneCommand command, CancellationToken ct = default)
     {
         return await MilestoneMutationCoordinator.ExecuteAsync(
             _dbFactory,
+            _authorization,
+            AuthAction.Execute,
             command.Request.MilestoneId,
             command.Request.ProjectId,
             command.Actor,
             async (db, milestone, token) =>
             {
-                if (command.Actor is not { IsHuman: true, UserId: not null } actor
-                    || !await ProposalProjectAuthorization.CanWriteAsync(db, actor, milestone.ProjectId, token))
-                    return Result.Forbidden<MilestoneDto>("Project membership is required to reopen a milestone.");
-
                 var previousRevision = milestone.Revision;
                 milestone.Reopen();
                 if (milestone.Revision != previousRevision)
@@ -385,6 +391,8 @@ internal static class MilestoneMutationCoordinator
 {
     public static async Task<Result<T>> ExecuteAsync<T>(
         IBeaconDbFactory dbFactory,
+        IAuthorizationService authorization,
+        AuthAction action,
         Guid milestoneId,
         Guid? projectId,
         ActorContext? actor,
@@ -412,10 +420,10 @@ internal static class MilestoneMutationCoordinator
                 if (!scopedMilestoneExists)
                     return Result.Failure<T>("Milestone not found.", ErrorKind.NotFound);
 
-                if (actor is not { IsHuman: true, UserId: not null } humanActor
-                    || !await ProposalProjectAuthorization.CanWriteAsync(
-                        db, humanActor, requestedProjectId, ct))
-                    return Result.Forbidden<T>("Project membership is required to mutate this milestone.");
+                var permission = await AuthorizeAsync(
+                    db, authorization, actor, action, requestedProjectId, ct);
+                if (!permission.Success)
+                    return Result.Failure<T>(permission);
 
                 scopedProjectId = requestedProjectId;
                 if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, scopedProjectId, ct))
@@ -432,10 +440,10 @@ internal static class MilestoneMutationCoordinator
                     .FirstOrDefaultAsync(ct);
                 if (scope is null)
                     return Result.Failure<T>("Milestone not found.", ErrorKind.NotFound);
-                if (actor is not { IsHuman: true, UserId: not null } humanActor
-                    || !await ProposalProjectAuthorization.CanWriteAsync(
-                        db, humanActor, scope.ProjectId, ct))
-                    return Result.Forbidden<T>("Project membership is required to mutate this milestone.");
+                var permission = await AuthorizeAsync(
+                    db, authorization, actor, action, scope.ProjectId, ct);
+                if (!permission.Success)
+                    return Result.Failure<T>(permission);
 
                 scopedProjectId = scope.ProjectId;
                 if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, scopedProjectId, ct))
@@ -446,6 +454,13 @@ internal static class MilestoneMutationCoordinator
                 .FirstOrDefaultAsync(item => item.Id == milestoneId && item.ProjectId == scopedProjectId, ct);
             if (milestone is null)
                 return Result.Failure<T>("Milestone not found.", ErrorKind.NotFound);
+
+            // Revalidate after acquiring the project mutation lock so a concurrent role
+            // revocation cannot authorize a stale pre-lock decision.
+            var lockedPermission = await AuthorizeAsync(
+                db, authorization, actor, action, scopedProjectId, ct);
+            if (!lockedPermission.Success)
+                return Result.Failure<T>(lockedPermission);
 
             var blockReason = await ReleaseMilestoneMutationGuard.GetBlockReasonAsync(
                 db, milestone.ProjectId, milestone.Id, ct);
@@ -459,6 +474,20 @@ internal static class MilestoneMutationCoordinator
             await transaction.CommitAsync(ct);
             return result;
         });
+    }
+
+    private static Task<Result> AuthorizeAsync(
+        IBeaconDb db,
+        IAuthorizationService authorization,
+        ActorContext? actor,
+        AuthAction action,
+        Guid projectId,
+        CancellationToken ct)
+    {
+        if (actor is null)
+            return Task.FromResult(Result.Forbidden());
+        return authorization.CanAsync(
+            db, actor, ResourceType.Milestone, action, projectId: projectId, ct: ct);
     }
 }
 

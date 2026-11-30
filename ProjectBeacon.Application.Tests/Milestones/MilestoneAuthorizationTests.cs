@@ -90,6 +90,79 @@ public sealed class MilestoneAuthorizationTests : IDisposable
     }
 
     [Fact]
+    public async Task ProjectMember_CanReadButCannotMutateMilestones()
+    {
+        var manager = User.Create("milestone-policy-admin", "milestone-policy-admin@example.test", "hash");
+        var member = User.Create("milestone-policy-member", "milestone-policy-member@example.test", "hash");
+        _db.Users.AddRange(manager, member);
+        _db.ProjectMembers.Add(ProjectMember.Create(_projectId, manager.Id, MemberRole.Admin));
+        _db.ProjectMembers.Add(ProjectMember.Create(_projectId, member.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var factory = HandlerSqlite.Factory(_connection);
+        var managerActor = TestActorFactory.MemberFor(_projectId, manager.Id);
+        var memberActor = TestActorFactory.MemberFor(_projectId, member.Id);
+        var created = await new CreateMilestoneHandler(factory).HandleAsync(
+            new CreateMilestoneCommand(
+                new CreateMilestoneRequest("Member-readable", "Content", _projectId, 1), managerActor),
+            TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        var list = await new ListProjectMilestonesHandler(factory).HandleAsync(
+            new ListProjectMilestonesCommand(new ListProjectMilestonesRequest(_projectId), memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.True(list.Success, list.Error);
+        Assert.Single(list.Value!);
+
+        var get = await new GetMilestoneHandler(factory).HandleAsync(
+            new GetMilestoneCommand(new GetMilestoneRequest(created.Value!.Id, _projectId), memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.True(get.Success, get.Error);
+
+        var deniedCreate = await new CreateMilestoneHandler(factory).HandleAsync(
+            new CreateMilestoneCommand(
+                new CreateMilestoneRequest("Member-created", null, _projectId, 2), memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.False(deniedCreate.Success);
+        Assert.Equal(ErrorKind.Forbidden, deniedCreate.Kind);
+
+        var deniedUpdate = await new UpdateMilestoneHandler(factory).HandleAsync(
+            new UpdateMilestoneCommand(
+                new UpdateMilestoneRequest(
+                    created.Value.Id, "Member-edited", null, null, created.Value.Revision), memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.False(deniedUpdate.Success);
+        Assert.Equal(ErrorKind.Forbidden, deniedUpdate.Kind);
+
+        var deniedClose = await new CloseMilestoneHandler(factory).HandleAsync(
+            new CloseMilestoneCommand(
+                new CloseMilestoneRequest(created.Value.Id, _projectId), memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.False(deniedClose.Success);
+        Assert.Equal(ErrorKind.Forbidden, deniedClose.Kind);
+
+        var deniedReopen = await new ReopenMilestoneHandler(factory).HandleAsync(
+            new ReopenMilestoneCommand(
+                new ReopenMilestoneRequest(created.Value.Id, _projectId), memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.False(deniedReopen.Success);
+        Assert.Equal(ErrorKind.Forbidden, deniedReopen.Kind);
+
+        var deniedDelete = await new DeleteMilestoneHandler(factory).HandleAsync(
+            new DeleteMilestoneCommand(
+                new DeleteMilestoneRequest(created.Value.Id, _projectId), memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.False(deniedDelete.Success);
+        Assert.Equal(ErrorKind.Forbidden, deniedDelete.Kind);
+
+        var persisted = await _db.Milestones.SingleAsync(
+            item => item.Id == created.Value.Id, TestContext.Current.CancellationToken);
+        Assert.Equal("Member-readable", persisted.Name);
+        Assert.Null(persisted.ClosedAt);
+        Assert.Single(await _db.Milestones.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ApiToken_CannotReadOrMutateMilestones()
     {
         var factory = HandlerSqlite.Factory(_connection);
