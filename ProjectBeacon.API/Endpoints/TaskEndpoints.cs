@@ -141,10 +141,10 @@ public static class TaskEndpoints
             : result.FromResult(404);
     }
 
-    private static async Task<IResult> ListTasks(Guid projectId, [FromQuery] string? status, CancellationToken ct, ICommandDispatcher dispatcher)
+    private static async Task<IResult> ListTasks(Guid projectId, [FromQuery] string? status, HttpContext ctx, CancellationToken ct, ICommandDispatcher dispatcher)
     {
         var result = await dispatcher.SendAsync<Result<IList<TaskItemDto>>>(
-            new ListProjectTasksCommand(new ListProjectTasksRequest(projectId)), ct);
+            new ListProjectTasksCommand(new ListProjectTasksRequest(projectId), ctx.GetActor()), ct);
 
         if (!result.Success)
             return result.FromResult();
@@ -158,20 +158,20 @@ public static class TaskEndpoints
         return Results.Ok(tasks.Select(MapTaskResponse));
     }
 
-    private static async Task<IResult> GetTask(Guid taskId, ICommandDispatcher dispatcher, CancellationToken ct)
+    private static async Task<IResult> GetTask(Guid taskId, HttpContext ctx, ICommandDispatcher dispatcher, CancellationToken ct)
     {
         var result = await dispatcher.SendAsync<Result<TaskItemDto>>(
-            new GetTaskCommand(new GetTaskRequest(taskId)), ct);
+            new GetTaskCommand(new GetTaskRequest(taskId), ctx.GetActor()), ct);
 
         return result.Success
             ? Results.Ok(MapTaskResponse(result.Value!))
             : result.FromResult(404);
     }
 
-    private static async Task<IResult> GetTaskInProject(Guid projectId, Guid taskId, ICommandDispatcher dispatcher, CancellationToken ct)
+    private static async Task<IResult> GetTaskInProject(Guid projectId, Guid taskId, HttpContext ctx, ICommandDispatcher dispatcher, CancellationToken ct)
     {
         var result = await dispatcher.SendAsync<Result<TaskItemDto>>(
-            new GetTaskCommand(new GetTaskRequest(taskId, projectId)), ct);
+            new GetTaskCommand(new GetTaskRequest(taskId, projectId), ctx.GetActor()), ct);
 
         return result.Success
             ? Results.Ok(MapTaskResponse(result.Value!))
