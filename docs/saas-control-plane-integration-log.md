@@ -197,3 +197,38 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 - This is fail-closed actor propagation; it does not weaken the Application authorization checks or rely on a client-supplied user id.
 - The latest branch also provisions the dedicated runtime role before EF migrations so default grants apply to tables created by that migration pass; the Web PostgreSQL persistence fixture mirrors the same order. No legacy `beacon_app` password or live production database was changed.
 - CI #1837 had a WebTestFactory teardown failure; `e080d75` fixes the factory shutdown order. A fresh exact-head matrix is required after these actor-propagation changes.
+
+## 2026-11-30 — final historical-path reconciliation and runtime-role verification
+
+### PR #97 source-path accounting
+
+- The source PR #97 changed 315 paths. The original reconstruction commit changed 249 of those paths, leaving 66 source paths without a dedicated diff at that checkpoint (65 source files had diverged from current `main`; one source test file already existed in `main`).
+- Compared the complete source PR #97 file manifest with the current PR #255 manifest. 61 of the 66 initially omitted paths are now present as changed paths in the current integration branch after the follow-up actor propagation, authorization, tenant-scope, security, test and localization work.
+- The five remaining source paths are intentionally unchanged in PR #255 and their current feature-branch blob SHAs exactly match `main`:
+  - `ProjectBeacon.API/Endpoints/MilestoneEndpoints.cs`
+  - `ProjectBeacon.Application/Milestones/MilestoneCommands.cs`
+  - `ProjectBeacon.Application/Milestones/MilestoneQueries.cs`
+  - `ProjectBeacon.Web/Features/Tasks/TaskDialog.razor`
+  - `ProjectBeacon.Web/Features/Tasks/TaskReviewNotesPanel.razor`
+- Inspected the source PR patches for those five files. Current `main` already contains the authenticated actor propagation from the source patch, plus newer protections: explicit project-scoped milestone routes/queries, Owner/Admin checks, post-lock authorization revalidation, release-candidate mutation guards, and task content-revision concurrency. `TaskReviewNotesPanel` uses the current authenticated actor and expected content revision. No stale source version was copied over these exact current-main implementations.
+- Result: all 315 historical source paths are accounted for at path level (310 now have an integration-branch diff; five are exact current-main equivalents). This is a conflict-aware reconciliation, not a claim that every old source hunk was copied verbatim.
+
+### Focused authorization review
+
+- Milestone create/read/list paths pass a verified actor and enforce project-scoped authorization. Existing milestone mutations serialize on the project mutation gate, reload after locking, re-check authorization, and apply the Release candidate guard before updating/deleting/closing/reopening.
+- Decision create/propose/list/read handlers require an actor; project membership or the bound ContextRead capability gates proposal/read paths. Accept/deprecate/supersede require a Human Owner/Admin and authorize against the decision's actual owning project. The API routes use the authenticated actor; no permission check was weakened to make the integration compile.
+- The remaining control-plane limitations are operational/product acceptance items listed in `docs/saas-operator-foundation.md`, not silently treated as completed.
+
+### Runtime-role cutover test
+
+- Production Compose/Kubernetes use `beacon_runtime` with `NOSUPERUSER NOBYPASSRLS`; migration remains the separate `beacon` superuser. The one-shot migration entrypoint provisions `beacon_runtime` before applying schema migrations and grants existing/default table and sequence privileges.
+- Web and Worker have no migration connection string or superuser password in their effective environment. Production serving hosts fail closed if the connected role cannot be verified or has `SUPERUSER`/`BYPASSRLS`.
+- Legacy `beacon_app` is not altered by the production cutover and remains available through the rollback window. Existing operators must retain the password already stored in their initialized Postgres volume; changing `POSTGRES_PASSWORD` in an environment file does not itself rotate that database password.
+- Updated the end-to-end PostgreSQL RLS test to connect as the actual production role name `beacon_runtime`. It now reads `current_user`/role flags through `GetAppRoleStatusAsync` and asserts the exact role name, `NOSUPERUSER`, and `NOBYPASSRLS` before exercising cross-tenant select/insert/update/delete and unscoped access.
+
+### Verification status
+
+- CI #1846 completed successfully on Linux/PostgreSQL, Windows and macOS for exact HEAD `afbbcce7f52cbb5a2d62d6bad2acbf91d7a270a6`.
+- Subsequent commits replaced the RLS test's local-role helper with an explicit `beacon_runtime` connection and added role-flag assertions. The run on the prior test revision was cancelled after the branch advanced; the latest exact-head CI must complete before treating this added coverage as verified.
+- Current documentation commit is appended after the runtime-role test change. No production secrets, database, customer records or deployment were changed.
+- PR #255 remains Draft and unmerged. Owner-side DNS/TLS/browser checks, Docker socket/log behavior on the VPS, and a disposable-database upgrade/rollback smoke test remain required.
