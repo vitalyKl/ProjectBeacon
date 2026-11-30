@@ -79,7 +79,7 @@ public sealed class EvalPairHandlerTests : IDisposable
         Assert.True(beat.Success, beat.Error);
 
         var attach = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Id, user.Id, @"A:\work\eval")));
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Id, user.Id, @"A:\work\eval", TestActorFactory.MemberFor(project.Id, user.Id))));
         Assert.True(attach.Success, attach.Error);
     }
 
