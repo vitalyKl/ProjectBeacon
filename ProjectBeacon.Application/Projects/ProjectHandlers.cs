@@ -92,7 +92,11 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
         if (!await CanCreateInOrgAsync(authDb, command.Actor, orgId, ct))
             return Result.Forbidden<ProjectDto>("You need Owner or Admin rights in this org to create a project.");
 
-        await using var capacityTransaction = _entitlements is null
+        var supportsOrganizationAdvisoryLocks = string.Equals(
+            authDb.Database.ProviderName,
+            "Npgsql.EntityFrameworkCore.PostgreSQL",
+            StringComparison.Ordinal);
+        await using var capacityTransaction = _entitlements is null || !supportsOrganizationAdvisoryLocks
             ? null
             : await authDb.Database.BeginTransactionAsync(ct);
         if (capacityTransaction is not null)
