@@ -41,7 +41,7 @@ public sealed class ControlHostMiddleware(RequestDelegate next, IConfiguration c
 
         if (deploymentMode == "customer")
         {
-            var customerHost = ResolveCustomerHost();
+            var customerHost = ResolveCustomerHost(configuration);
             if (customerHost is null
                 || !string.Equals(requestHost, customerHost, StringComparison.OrdinalIgnoreCase)
                 || IsControlOnlyPath(path))
@@ -114,8 +114,9 @@ public sealed class ControlHostMiddleware(RequestDelegate next, IConfiguration c
         await next(context);
     }
 
-    private string? ResolveCustomerHost()
+    public static string? ResolveCustomerHost(IConfiguration configuration)
     {
+        ArgumentNullException.ThrowIfNull(configuration);
         var configured = configuration["Control:CustomerHost"]
             ?? Environment.GetEnvironmentVariable("BEACON_CUSTOMER_HOST");
         if (string.IsNullOrWhiteSpace(configured))
@@ -140,7 +141,7 @@ public sealed class ControlHostMiddleware(RequestDelegate next, IConfiguration c
         context.Response.StatusCode = StatusCodes.Status404NotFound;
     }
 
-    private static bool IsControlOnlyPath(PathString path) =>
+    public static bool IsControlOnlyPath(PathString path) =>
         path.StartsWithSegments("/admin")
         || path.StartsWithSegments("/control")
         || path.StartsWithSegments("/v1/admin")
@@ -150,7 +151,7 @@ public sealed class ControlHostMiddleware(RequestDelegate next, IConfiguration c
         || string.Equals(path.Value, "/bootstrap", StringComparison.OrdinalIgnoreCase)
         || string.Equals(path.Value, "/recover", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsAllowedOnControlHost(PathString path)
+    public static bool IsAllowedOnControlHost(PathString path)
     {
         if (path.StartsWithSegments("/_framework")
             || path.StartsWithSegments("/_content")

@@ -280,3 +280,12 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 - Added middleware and topology regression tests; an exact-head Linux/PostgreSQL + Windows + macOS CI run is required before accepting the split.
 - The previous CI #1851 passed all three platforms on the pre-split head. It is not evidence for these new changes.
 - Owner-side DNS/TLS and browser smoke checks remain required after the separate container is deployed.
+
+### Follow-up — protect client-side Blazor navigation
+
+- A separate Deployment is not sufficient if a route change inside an already-connected Blazor Server circuit bypasses the HTTP middleware.
+- `ControlPlaneHostGuard.IsRouteAllowed` now enforces the active deployment mode and reuses the exact static route predicates from `ControlHostMiddleware`; it does not maintain a second independent operator allowlist.
+- `Routes.razor` checks the current host and path before rendering any matched route and also guards the NotFound layout. A circuit on the Control Plane host cannot render customer pages; a circuit on the customer host cannot render operator routes.
+- Added customer/control/combined-mode route tests, including wrong-host, unknown-mode and missing-customer-host fail-closed cases.
+- The HTTP middleware remains authoritative for fresh requests, API routes, static files and WebSocket negotiation. The circuit guard covers subsequent in-circuit navigation.
+- This follow-up supersedes the earlier “host mode only” verification note: exact-head CI must include both middleware and Web route-guard tests.
