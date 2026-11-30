@@ -282,6 +282,13 @@ public class AcceptInviteHandler
             if (invite is null || invite.Status != InviteStatus.Pending || invite.ExpiredAt < now)
                 return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
 
+            var orgLifecycleStatus = await writeDb.Orgs.IgnoreQueryFilters()
+                .Where(org => org.Id == invite.OrgId)
+                .Select(org => (OrganizationLifecycleStatus?)org.LifecycleStatus)
+                .FirstOrDefaultAsync(ct);
+            if (orgLifecycleStatus != OrganizationLifecycleStatus.Active)
+                return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
             var alreadyOrgMember = await writeDb.OrgMembers.IgnoreQueryFilters()
                 .AnyAsync(m => m.OrgId == invite.OrgId && m.UserId == user.Id, ct);
             if (!alreadyOrgMember)
@@ -332,13 +339,22 @@ public class AcceptInviteHandler
 
         var projectInvite = await projectWriteDb.ProjectInvites.IgnoreQueryFilters()
             .FirstOrDefaultAsync(i => i.Id == projectInviteSnapshot.Id, ct);
-        if (projectInvite is null || !projectInvite.TryAccept(now))
+        if (projectInvite is null
+            || projectInvite.Status != InviteStatus.Pending
+            || projectInvite.ExpiredAt < now)
             return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
 
         var project = await projectWriteDb.Projects.IgnoreQueryFilters()
             .FirstOrDefaultAsync(p => p.Id == projectInvite.ProjectId, ct);
         if (project is null)
             return Result.Failure("Project not found.");
+
+        var projectOrgLifecycle = await projectWriteDb.Orgs.IgnoreQueryFilters()
+            .Where(org => org.Id == project.OrgId)
+            .Select(org => (OrganizationLifecycleStatus?)org.LifecycleStatus)
+            .FirstOrDefaultAsync(ct);
+        if (projectOrgLifecycle != OrganizationLifecycleStatus.Active)
+            return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
 
         var existingOrgMember = await projectWriteDb.OrgMembers.IgnoreQueryFilters()
             .AnyAsync(m => m.OrgId == project.OrgId && m.UserId == user.Id, ct);
@@ -547,17 +563,22 @@ internal static class InviteLookup
             .FirstOrDefaultAsync(i => i.TokenHash == hash, ct);
         if (orgInvite is not null)
         {
-            if (orgInvite.Status != InviteStatus.Pending || orgInvite.ExpiredAt < now)
+            if (orgInvite.Status != InviteStatus.Pending
+                || orgInvite.ExpiredAt < now
+                || orgInvite.Org.LifecycleStatus != OrganizationLifecycleStatus.Active)
                 return null;
             return new InvitePreviewDto("org", orgInvite.OrgId, orgInvite.Org.Name, orgInvite.Email, orgInvite.Role, orgInvite.ExpiredAt);
         }
 
         var projectInvite = await db.ProjectInvites.IgnoreQueryFilters()
             .Include(i => i.Project)
+                .ThenInclude(project => project.Org)
             .FirstOrDefaultAsync(i => i.TokenHash == hash, ct);
         if (projectInvite is null)
             return null;
-        if (projectInvite.Status != InviteStatus.Pending || projectInvite.ExpiredAt < now)
+        if (projectInvite.Status != InviteStatus.Pending
+            || projectInvite.ExpiredAt < now
+            || projectInvite.Project.Org.LifecycleStatus != OrganizationLifecycleStatus.Active)
             return null;
         return new InvitePreviewDto(
             "project", projectInvite.ProjectId, projectInvite.Project.Name,
