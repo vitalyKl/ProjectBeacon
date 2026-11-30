@@ -15,4 +15,15 @@ public static class TestActorFactory
             ProjectId: projectId,
             OrgId: null,
             Capabilities: ApiTokenCapability.None);
+
+    public static ActorContext AdminFor(Guid projectId) =>
+        new(
+            ActorType.ApiToken,
+            UserId: null,
+            IsAdmin: false,
+            TokenId: Guid.NewGuid(),
+            DeviceId: null,
+            ProjectId: projectId,
+            OrgId: null,
+            Capabilities: ApiTokenCapability.Admin);
 }
