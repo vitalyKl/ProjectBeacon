@@ -22,13 +22,13 @@ using Microsoft.Extensions.Configuration;
 /// </summary>
 public static class ProjectEndpoints
 {
-    /// <summary>Maps project, membership, invite, and token routes. Project detail reads also allow scoped TaskRead tokens; administrative operations remain human-only.</summary>
+    /// <summary>Maps project, membership, invite, and token routes. Project metadata is Human-only; agent tokens are limited to the explicitly exposed work/context resources.</summary>
     public static IEndpointRouteBuilder MapProjectEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("/v1/projects", CreateProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPut("/v1/projects/{projectId:guid}", UpdateProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapDelete("/v1/projects/{projectId:guid}", DeleteProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
-        app.MapGet("/v1/projects/{projectId:guid}", GetProject).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskRead);
+        app.MapGet("/v1/projects/{projectId:guid}", GetProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/projects/{projectId:guid}/git-policy", GetGitPolicy).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPut("/v1/projects/{projectId:guid}/git-policy", SetGitPolicy).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/projects/{projectId:guid}/version-policy", GetVersionPolicy).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskRead);
@@ -87,26 +87,16 @@ public static class ProjectEndpoints
     private static async Task<IResult> SetGitPolicy(
         Guid projectId, [FromBody] SetGitPolicyBody body,
         SetProjectGitPolicyHandler handler, HttpContext ctx, CancellationToken ct)
-    {
         var actor = ctx.GetActor();
         var result = await handler.HandleAsync(new SetProjectGitPolicyCommand(
             projectId, body.AutonomyLevel, body.DirtyCheckoutBehavior, body.ProtectedPaths,
             body.MaxChangedFiles, body.MaxChangedLines, body.AutoRevertMode,
             body.ExpectedRevision, actor, body.AutoSyncEnabled), ct);
-        return result.Success ? Results.Ok(result.Value) : result.FromResult();
-    }
-
     private static async Task<IResult> GetVersionPolicy(
         Guid projectId, GetProjectVersionPolicyHandler handler, HttpContext ctx, CancellationToken ct)
-    {
-        var result = await handler.HandleAsync(projectId, ctx.GetActor(), ct);
-        return result.Success ? Results.Ok(result.Value) : result.FromResult();
-    }
-
     private static async Task<IResult> SetVersionPolicy(
         Guid projectId, [FromBody] SetVersionPolicyBody body,
         SetProjectVersionPolicyHandler handler, HttpContext ctx, CancellationToken ct)
-    {
         var result = await handler.HandleAsync(new SetProjectVersionPolicyCommand(
             projectId,
             new ProjectVersionPolicy(
@@ -116,9 +106,6 @@ public static class ProjectEndpoints
             body.InitialOfficialVersion,
             body.ExpectedRevision,
             ctx.GetActor()), ct);
-        return result.Success ? Results.Ok(result.Value) : result.FromResult();
-    }
-
     public sealed record SetVersionPolicyBody(
         string Scheme,
         int ComponentCount,
@@ -130,32 +117,34 @@ public static class ProjectEndpoints
         int ExpectedRevision,
         bool ReleaseManagementEnabled = false,
         string? DeploymentVersionEndpoint = null);
-
     private static async Task<IResult> DeleteProject(Guid projectId, DeleteProjectHandler handler, HttpContext ctx)
     {
         var result = await handler.HandleAsync(new DeleteProjectCommand(projectId, ctx.GetActor()));
         return result.Success ? Results.NoContent() : result.FromResult(404);
     }
 
-    private static async Task<IResult> GetProject(Guid projectId, GetProjectHandler handler)
+    private static async Task<IResult> GetProject(Guid projectId, GetProjectHandler handler, HttpContext ctx, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new GetProjectCommand(new GetProjectRequest(projectId)));
+        var result = await handler.HandleAsync(
+            new GetProjectCommand(new GetProjectRequest(projectId), ctx.GetActor()), ct);
 
         return result.Success
             ? Results.Ok(MapProjectResponse(result.Value!))
             : result.FromResult(404);
     }
 
-    private static async Task<IResult> ListProjects(Guid orgId, ListProjectsHandler handler)
+    private static async Task<IResult> ListProjects(Guid orgId, ListProjectsHandler handler, HttpContext ctx, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new ListProjectsCommand(new ListProjectsRequest(orgId)));
+        var result = await handler.HandleAsync(
+            new ListProjectsCommand(new ListProjectsRequest(orgId), ctx.GetActor()), ct);
 
         return Results.Ok(result.Value?.Select(MapProjectResponse));
     }
 
-    private static async Task<IResult> ListAllProjects(ListProjectsHandler handler)
+    private static async Task<IResult> ListAllProjects(ListProjectsHandler handler, HttpContext ctx, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new ListProjectsCommand(new ListProjectsRequest(null)));
+        var result = await handler.HandleAsync(
+            new ListProjectsCommand(new ListProjectsRequest(null), ctx.GetActor()), ct);
 
         return Results.Ok(result.Value?.Select(MapProjectResponse));
     }

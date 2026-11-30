@@ -21,12 +21,6 @@ using Microsoft.EntityFrameworkCore;
 /// </summary>
 public sealed class ApiTokenAuthMiddleware
 {
-    private const ApiTokenCapability ChatAndPipelineCapabilities =
-        ApiTokenCapability.ContextRead | ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite;
-
-    private const ApiTokenCapability EvalCapabilities =
-        ApiTokenCapability.ContextRead | ApiTokenCapability.TaskRead;
-
     private readonly RequestDelegate _next;
     private readonly TimeProvider _timeProvider;
 
@@ -150,9 +144,7 @@ public sealed class ApiTokenAuthMiddleware
             || leaseExpiresAt <= utcNow)
             return false;
 
-        var expectedCapabilities = work.Kind == WorkstationCommandKind.RunEvalTurn
-            ? EvalCapabilities
-            : ChatAndPipelineCapabilities;
+        var expectedCapabilities = HarnessApiTokenCapabilities.For(work.Kind);
         if (token.Capabilities != expectedCapabilities)
             return false;
 
@@ -503,12 +495,15 @@ public sealed class ApiTokenAuthMiddleware
                 && segments[4] == "review")
                 return true;
 
-            return method == HttpMethods.Post
-                && segments.Length == 5
-                && segments[1] == "tasks"
-                && GuidSegmentEquals(segments, 2, scopedTaskId)
-                && segments[3] == "pipeline"
-                && segments[4] is "verdict" or "approve";
+            if (method != HttpMethods.Post
+                || segments.Length < 5
+                || segments[1] != "tasks"
+                || !GuidSegmentEquals(segments, 2, scopedTaskId)
+                || segments[3] != "pipeline")
+                return false;
+
+            return (segments.Length == 5 && segments[4] == "verdict")
+                || (segments.Length == 6 && segments[4] == "review" && segments[5] == "check");
         }
 
         return false;
@@ -584,31 +579,24 @@ public sealed class ApiTokenAuthMiddleware
                 || IsMcpToolGranted(grants, McpToolNames.ReleaseContext)
                 || IsMcpToolGranted(grants, McpToolNames.WriteFile)
                 || IsMcpToolGranted(grants, McpToolNames.ApplyPatch);
-        if (segments.Length == 4 && segments[1] == "projects"
             && GuidSegmentEquals(segments, 2, projectId) && segments[3] == "milestones")
             return IsMcpToolGranted(grants, McpToolNames.ReleaseContext)
                 || IsMcpToolGranted(grants, McpToolNames.ListMilestones);
-        if (segments.Length == 4 && segments[1] == "projects"
             && GuidSegmentEquals(segments, 2, projectId) && segments[3] == "releases")
-            return IsMcpToolGranted(grants, McpToolNames.ReleaseContext);
         if (segments.Length == 4 && segments[1] == "tasks"
             && GuidSegmentEquals(segments, 2, taskId) && segments[3] == "version-impact")
-            return IsMcpToolGranted(grants, McpToolNames.ReleaseContext)
                 || IsMcpToolGranted(grants, McpToolNames.GetTaskVersionImpact);
         return false;
     }
 
     private static string? ActorVersionImpactToolForRequest(
         string[] segments, Guid taskId, string method)
-    {
         if (method != HttpMethods.Put || segments.Length != 4
             || segments[0] != "v1" || segments[1] != "tasks"
             || !GuidSegmentEquals(segments, 2, taskId)
             || segments[3] != "version-impact")
             return null;
         return McpToolNames.VersionImpact;
-    }
-
     private static string? ActorKnowledgeWriteToolForRequest(string[] segments, Guid projectId, string method)
     {
         if (method != HttpMethods.Post || segments.Length < 4

@@ -6,6 +6,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ProjectBeacon.Domain.Entities.Identity;
+using ProjectBeacon.Domain.Entities.Projects;
+using ProjectBeacon.Domain.Enums;
+using ProjectBeacon.Infrastructure.Data;
 
 [Collection("api-http")]
 public sealed class P2AuthorizationHttpTests
@@ -26,7 +30,6 @@ public sealed class P2AuthorizationHttpTests
         var projectAId = projectA.GetProperty("id").GetGuid();
         var projectB = await PostJson(client, "/v1/projects", new { name = "Milestone project B", orgId });
         var projectBId = projectB.GetProperty("id").GetGuid();
-
         var milestone = await PostJson(
             client,
             $"/v1/projects/{projectAId}/milestones",
@@ -38,38 +41,24 @@ public sealed class P2AuthorizationHttpTests
                 order = 1
             });
         var milestoneId = milestone.GetProperty("id").GetGuid();
-
         var outsiderJwt = await RegisterAndLogin(
             client, "milestone-outsider", "milestone-outsider@beacon.local");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", outsiderJwt);
-
         var createDenied = await client.PostAsJsonAsync(
-            $"/v1/projects/{projectAId}/milestones",
-            new
-            {
                 name = "Unauthorized milestone",
                 description = (string?)null,
-                projectId = projectAId,
                 order = 2
             },
             TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, createDenied.StatusCode);
-
         var listDenied = await client.GetAsync(
-            $"/v1/projects/{projectAId}/milestones",
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, listDenied.StatusCode);
-
         var getDenied = await client.GetAsync(
             $"/v1/projects/{projectAId}/milestones/{milestoneId}",
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, getDenied.StatusCode);
-
         var legacyGetDenied = await client.GetAsync(
             $"/v1/milestones/{milestoneId}",
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, legacyGetDenied.StatusCode);
-
         var updateBody = new
         {
             milestoneId,
@@ -81,66 +70,35 @@ public sealed class P2AuthorizationHttpTests
         var wrongProjectUpdate = await client.PutAsJsonAsync(
             $"/v1/projects/{projectBId}/milestones/{milestoneId}",
             updateBody,
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, wrongProjectUpdate.StatusCode);
-
         var updateDenied = await client.PutAsJsonAsync(
-            $"/v1/projects/{projectAId}/milestones/{milestoneId}",
-            updateBody,
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, updateDenied.StatusCode);
-
         var closeDenied = await client.PostAsync(
             $"/v1/projects/{projectAId}/milestones/{milestoneId}/close",
             content: null,
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, closeDenied.StatusCode);
-
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminJwt);
         var closed = await client.PostAsync(
-            $"/v1/projects/{projectAId}/milestones/{milestoneId}/close",
-            content: null,
-            cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, closed.StatusCode);
-
         var wrongProjectReopen = await client.PostAsync(
             $"/v1/projects/{projectBId}/milestones/{milestoneId}/reopen",
-            content: null,
-            cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, wrongProjectReopen.StatusCode);
-
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", outsiderJwt);
         var reopenDenied = await client.PostAsync(
             $"/v1/projects/{projectAId}/milestones/{milestoneId}/reopen",
-            content: null,
-            cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, reopenDenied.StatusCode);
-
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminJwt);
         var wrongProjectDelete = await client.DeleteAsync(
-            $"/v1/projects/{projectBId}/milestones/{milestoneId}",
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, wrongProjectDelete.StatusCode);
-
         var wrongProjectGet = await client.GetAsync(
-            $"/v1/projects/{projectBId}/milestones/{milestoneId}",
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, wrongProjectGet.StatusCode);
-
         var stillExists = await client.GetAsync(
-            $"/v1/projects/{projectAId}/milestones/{milestoneId}",
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, stillExists.StatusCode);
         var listAllowed = await client.GetAsync(
-            $"/v1/projects/{projectAId}/milestones",
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, listAllowed.StatusCode);
         var savedMilestone = await stillExists.Content.ReadFromJsonAsync<JsonElement>(Json);
         Assert.Equal("Scoped milestone", savedMilestone.GetProperty("name").GetString());
         Assert.Equal(2, savedMilestone.GetProperty("revision").GetInt32());
         Assert.NotEqual(JsonValueKind.Null, savedMilestone.GetProperty("closedAt").ValueKind);
     }
-
     [Fact]
     public async Task AddMember_NonMember_Returns403()
     {
@@ -576,6 +534,82 @@ public sealed class P2AuthorizationHttpTests
     }
 
     [Fact]
+    public async Task GetProject_OrgMemberWithoutProjectMembership_IsForbidden()
+    {
+        await using var factory = new AuthApiFactory();
+        var client = factory.CreateClient();
+        var adminJwt = await BootstrapAndLogin(client);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminJwt);
+
+        var org = await PostJson(client, "/v1/orgs", new { name = "Read Scope Org" });
+        var orgId = org.GetProperty("id").GetGuid();
+        var project = await PostJson(client, "/v1/projects", new { name = "Private Project", orgId });
+        var projectId = project.GetProperty("id").GetGuid();
+        var memberJwt = await RegisterAndLogin(client, "org-only-reader", "org-only-reader@beacon.local");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", memberJwt);
+        var me = await client.GetFromJsonAsync<JsonElement>("/v1/auth/me", TestContext.Current.CancellationToken);
+        var memberId = me.GetProperty("id").GetGuid();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BeaconDbContext>();
+            using (TenantScope.EnterUnscoped())
+            {
+                db.OrgMembers.Add(OrgMember.Create(orgId, memberId, MemberRole.Member));
+                await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            }
+        }
+        var response = await client.GetAsync(
+            $"/v1/projects/{projectId}",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+    [Fact]
+    public async Task GetProject_ProjectMemberCanReadMetadataButNotTrustedReviewCommand()
+        var org = await PostJson(client, "/v1/orgs", new { name = "Project Read Org" });
+        var project = await PostJson(client, "/v1/projects", new { name = "Member Project", orgId });
+        var update = await client.PutAsJsonAsync($"/v1/projects/{projectId}", new
+            projectId,
+            name = "Member Project",
+            description = "Visible metadata",
+            reviewCheckCommand = "dotnet test --dangerous-shell-option"
+        }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(update.IsSuccessStatusCode,
+            await update.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var memberJwt = await RegisterAndLogin(client, "project-reader", "project-reader@beacon.local");
+                db.ProjectMembers.Add(ProjectMember.Create(projectId, memberId, MemberRole.Member));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("Member Project", body.GetProperty("name").GetString());
+        Assert.Null(body.GetProperty("reviewCheckCommand").GetString());
+    public async Task ListProjects_OrgMemberSeesOnlyExplicitProjectMemberships()
+        var org = await PostJson(client, "/v1/orgs", new { name = "Project Listing Org" });
+        var projectA = await PostJson(client, "/v1/projects", new { name = "Assigned", orgId });
+        var projectB = await PostJson(client, "/v1/projects", new { name = "Not Assigned", orgId });
+        var projectAId = projectA.GetProperty("id").GetGuid();
+        var projectBId = projectB.GetProperty("id").GetGuid();
+        var memberJwt = await RegisterAndLogin(client, "org-project-reader", "org-project-reader@beacon.local");
+                db.ProjectMembers.Add(ProjectMember.Create(projectAId, memberId, MemberRole.Member));
+            $"/v1/orgs/{orgId}/projects",
+        var projects = await response.Content.ReadFromJsonAsync<JsonElement>(
+        var ids = projects.EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToArray();
+        Assert.Contains(projectAId, ids);
+        Assert.DoesNotContain(projectBId, ids);
+    public async Task GetOrg_NonMember_IsForbiddenAndListOrgsReturnsOnlyMemberships()
+        var first = await PostJson(client, "/v1/orgs", new { name = "Visible Org" });
+        var firstId = first.GetProperty("id").GetGuid();
+        var second = await PostJson(client, "/v1/orgs", new { name = "Hidden Org" });
+        var secondId = second.GetProperty("id").GetGuid();
+        var memberJwt = await RegisterAndLogin(client, "single-org-reader", "single-org-reader@beacon.local");
+                db.OrgMembers.Add(OrgMember.Create(firstId, memberId, MemberRole.Member));
+        var visible = await client.GetAsync("/v1/orgs", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, visible.StatusCode);
+        var orgs = await visible.Content.ReadFromJsonAsync<JsonElement>(
+        var ids = orgs.EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToArray();
+        Assert.Contains(firstId, ids);
+        Assert.DoesNotContain(secondId, ids);
+        var hidden = await client.GetAsync($"/v1/orgs/{secondId}", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, hidden.StatusCode);
     public async Task ModelRoleBinding_NonAdminHuman_IsForbiddenByHttpRoute()
     {
         await using var factory = new AuthApiFactory();
@@ -604,19 +638,50 @@ public sealed class P2AuthorizationHttpTests
     }
 
     [Fact]
-    public async Task ApiToken_WithReadCapabilities_CanReadProjectLabelsAndContextNodes()
+    public async Task ApiToken_TaskCapabilities_CannotReadOrAdministerModelRegistryOrProxy()
     {
         await using var factory = new AuthApiFactory();
         var client = factory.CreateClient();
         var adminJwt = await BootstrapAndLogin(client);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminJwt);
 
+        var org = await PostJson(client, "/v1/orgs", new { name = "Model API Org" });
+        var orgId = org.GetProperty("id").GetGuid();
+        var project = await PostJson(client, "/v1/projects", new { name = "Model API Project", orgId });
+        var projectId = project.GetProperty("id").GetGuid();
+        var token = await PostJson(client, $"/v1/projects/{projectId}/tokens", new
+        {
+            projectId,
+            name = "task-capability-model-deny",
+            capabilities = (int)(Domain.Enums.ApiTokenCapability.TaskRead | Domain.Enums.ApiTokenCapability.TaskWrite)
+        });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer", token.GetProperty("token").GetString());
+
+        var registry = await client.GetAsync("/v1/models", TestContext.Current.CancellationToken);
+        var proxyStatus = await client.GetAsync("/v1/models/proxy/status", TestContext.Current.CancellationToken);
+        var reload = await client.PostAsync("/v1/models/proxy/reload", content: null,
+            cancellationToken: TestContext.Current.CancellationToken);
+        var unload = await client.PostAsync("/v1/models/proxy/unload", content: null,
+        Assert.Equal(HttpStatusCode.Forbidden, registry.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, proxyStatus.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, reload.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, unload.StatusCode);
+    }
+    [Fact]
+    public async Task ApiToken_WithReadCapabilities_CanReadLabelsAndContextNodes_ButNotProjectMetadata()
+    {
+        await using var factory = new AuthApiFactory();
+        var client = factory.CreateClient();
+        var adminJwt = await BootstrapAndLogin(client);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminJwt);
         var org = await PostJson(client, "/v1/orgs", new { name = "Read API Org" });
         var orgId = org.GetProperty("id").GetGuid();
         var project = await PostJson(client, "/v1/projects", new { name = "Read API Project", orgId });
         var projectId = project.GetProperty("id").GetGuid();
 
-        // TaskRead grants project metadata and label reads; ContextRead grants context-node reads.
+        // TaskRead grants explicitly exposed label reads; ContextRead grants context reads.
+        // Neither capability grants project metadata.
         var token = await PostJson(client, $"/v1/projects/{projectId}/tokens", new
         {
             projectId,
@@ -630,12 +695,22 @@ public sealed class P2AuthorizationHttpTests
         var labelsResponse = await client.GetAsync($"/v1/projects/{projectId}/labels", TestContext.Current.CancellationToken);
         var nodesResponse = await client.GetAsync($"/v1/projects/{projectId}/context/nodes", TestContext.Current.CancellationToken);
 
-        Assert.True(projectResponse.StatusCode == HttpStatusCode.OK,
-            $"Project read returned {(int)projectResponse.StatusCode}: {await projectResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
+        Assert.Equal(HttpStatusCode.Forbidden, projectResponse.StatusCode);
         Assert.True(labelsResponse.StatusCode == HttpStatusCode.OK,
             $"Label read returned {(int)labelsResponse.StatusCode}: {await labelsResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
         Assert.True(nodesResponse.StatusCode == HttpStatusCode.OK,
             $"Context-node read returned {(int)nodesResponse.StatusCode}: {await nodesResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)}");
+
+        var draftWrite = await client.PostAsJsonAsync(
+            $"/v1/projects/{projectId}/context/drafts", new { },
+            cancellationToken: TestContext.Current.CancellationToken);
+        var constraintProposal = await client.PostAsJsonAsync(
+            $"/v1/projects/{projectId}/constraints/propose", new { },
+        var decisionProposal = await client.PostAsJsonAsync(
+            $"/v1/projects/{projectId}/decisions/propose", new { },
+        Assert.Equal(HttpStatusCode.Forbidden, draftWrite.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, constraintProposal.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, decisionProposal.StatusCode);
     }
 
     [Fact]
@@ -650,71 +725,25 @@ public sealed class P2AuthorizationHttpTests
         var response = await client.GetAsync(
             $"/v1/projects/{projectId}/proposals/mine",
             TestContext.Current.CancellationToken);
-
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
-
-    [Fact]
     public async Task ProposalInbox_NonMember_Returns403()
-    {
-        await using var factory = new AuthApiFactory();
-        var client = factory.CreateClient();
-        var adminJwt = await BootstrapAndLogin(client);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminJwt);
-
         var org = await PostJson(client, "/v1/orgs", new { name = "Proposal Access Org" });
         var orgId = org.GetProperty("id").GetGuid();
         var project = await PostJson(client, "/v1/projects", new { name = "Proposal Access Project", orgId });
         var projectId = project.GetProperty("id").GetGuid();
-
         var outsiderJwt = await RegisterAndLogin(client, "proposal-outsider", "proposal-outsider@beacon.local");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", outsiderJwt);
         client.DefaultRequestHeaders.Remove("X-Project-Id");
         client.DefaultRequestHeaders.Add("X-Project-Id", projectId.ToString("D"));
-
-        var response = await client.GetAsync(
             $"/v1/projects/{projectId}/proposals",
-            TestContext.Current.CancellationToken);
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-    }
-
-    [Fact]
     public async Task ProposalInbox_ProjectOwner_Returns200()
-    {
-        await using var factory = new AuthApiFactory();
-        var client = factory.CreateClient();
-        var adminJwt = await BootstrapAndLogin(client);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminJwt);
-
         var org = await PostJson(client, "/v1/orgs", new { name = "Proposal Owner Org" });
-        var orgId = org.GetProperty("id").GetGuid();
         var project = await PostJson(client, "/v1/projects", new { name = "Proposal Owner Project", orgId });
-        var projectId = project.GetProperty("id").GetGuid();
-        client.DefaultRequestHeaders.Remove("X-Project-Id");
-        client.DefaultRequestHeaders.Add("X-Project-Id", projectId.ToString("D"));
-
-        var response = await client.GetAsync(
-            $"/v1/projects/{projectId}/proposals",
-            TestContext.Current.CancellationToken);
-
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
     public async Task CreateMilestoneProposal_OmitsTargetIdAndUsesIdempotentAcceptance()
-    {
-        await using var factory = new AuthApiFactory();
-        var client = factory.CreateClient();
-        var adminJwt = await BootstrapAndLogin(client);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminJwt);
-
         var org = await PostJson(client, "/v1/orgs", new { name = "Milestone proposal org" });
-        var orgId = org.GetProperty("id").GetGuid();
         var project = await PostJson(client, "/v1/projects", new { name = "Milestone proposal project", orgId });
-        var projectId = project.GetProperty("id").GetGuid();
-        client.DefaultRequestHeaders.Add("X-Project-Id", projectId.ToString("D"));
-
         var request = new
         {
             targetKind = "Milestone",
@@ -729,10 +758,8 @@ public sealed class P2AuthorizationHttpTests
             rationaleMarkdown = "Introduces the first roadmap checkpoint.",
             idempotencyKey = "milestone-create-http-" + Guid.NewGuid().ToString("N")
         };
-
         var created = await client.PostAsJsonAsync(
             $"/v1/projects/{projectId}/proposals", request,
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var proposal = await created.Content.ReadFromJsonAsync<JsonElement>(Json);
         var proposalId = proposal.GetProperty("id").GetGuid();
@@ -741,27 +768,20 @@ public sealed class P2AuthorizationHttpTests
         Assert.Equal("Create", proposal.GetProperty("operation").GetString());
         Assert.Equal(0, proposal.GetProperty("baseRevision").GetInt32());
         Assert.Equal("Pending", proposal.GetProperty("status").GetString());
-
         var duplicate = await client.PostAsJsonAsync(
-            $"/v1/projects/{projectId}/proposals", request,
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Created, duplicate.StatusCode);
         var duplicateProposal = await duplicate.Content.ReadFromJsonAsync<JsonElement>(Json);
         Assert.Equal(proposalId, duplicateProposal.GetProperty("id").GetGuid());
         Assert.Equal(milestoneId, duplicateProposal.GetProperty("targetId").GetGuid());
-
         var accepted = await client.PostAsJsonAsync(
             $"/v1/projects/{projectId}/proposals/{proposalId}/accept",
             new { },
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
         var acceptedProposal = await accepted.Content.ReadFromJsonAsync<JsonElement>(Json);
         Assert.Equal("Accepted", acceptedProposal.GetProperty("status").GetString());
         Assert.Equal(1, acceptedProposal.GetProperty("appliedRevision").GetInt32());
-
         var milestonesResponse = await client.GetAsync(
             $"/v1/projects/{projectId}/milestones",
-            TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, milestonesResponse.StatusCode);
         var milestones = await milestonesResponse.Content.ReadFromJsonAsync<JsonElement>(Json);
         var milestone = Assert.Single(milestones.EnumerateArray());
@@ -769,26 +789,10 @@ public sealed class P2AuthorizationHttpTests
         Assert.Equal("Alpha checkpoint", milestone.GetProperty("name").GetString());
         Assert.Equal("First reviewed roadmap milestone.", milestone.GetProperty("description").GetString());
         Assert.Equal(1, milestone.GetProperty("revision").GetInt32());
-    }
-
-    [Fact]
     public async Task AcceptProposal_InvalidAcceptedPayload_Returns400WithoutApplyingProposal()
-    {
-        await using var factory = new AuthApiFactory();
-        var client = factory.CreateClient();
-        var adminJwt = await BootstrapAndLogin(client);
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminJwt);
-
         var org = await PostJson(client, "/v1/orgs", new { name = "Proposal Payload Org" });
-        var orgId = org.GetProperty("id").GetGuid();
         var project = await PostJson(client, "/v1/projects", new { name = "Proposal Payload Project", orgId });
-        var projectId = project.GetProperty("id").GetGuid();
-        client.DefaultRequestHeaders.Add("X-Project-Id", projectId.ToString("D"));
-
-        var created = await client.PostAsJsonAsync(
-            $"/v1/projects/{projectId}/proposals",
             new
-            {
                 targetKind = "ProjectDescription",
                 targetId = projectId,
                 operation = "Update",
@@ -796,32 +800,19 @@ public sealed class P2AuthorizationHttpTests
                 payload = new { description = "Proposed description" },
                 rationaleMarkdown = "Clarifies the project purpose.",
                 idempotencyKey = "invalid-accepted-payload-http-test"
-            },
-            TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var proposal = await created.Content.ReadFromJsonAsync<JsonElement>(Json);
-        var proposalId = proposal.GetProperty("id").GetGuid();
-
         var invalid = await client.PostAsJsonAsync(
-            $"/v1/projects/{projectId}/proposals/{proposalId}/accept",
             new { acceptedPayload = new[] { "not", "an", "object" } },
-            TestContext.Current.CancellationToken);
-
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-
         var projectResponse = await client.GetAsync(
             $"/v1/projects/{projectId}", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, projectResponse.StatusCode);
         var projectJson = await projectResponse.Content.ReadFromJsonAsync<JsonElement>(Json);
         Assert.NotEqual("Proposed description", projectJson.GetProperty("description").GetString());
-
         var inbox = await client.GetAsync(
             $"/v1/projects/{projectId}/proposals", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, inbox.StatusCode);
         var proposals = await inbox.Content.ReadFromJsonAsync<JsonElement>(Json);
         Assert.Equal("Pending", proposals[0].GetProperty("status").GetString());
-    }
-
     private static async Task<string> BootstrapAndLogin(HttpClient client)
     {
         var bootRequest = new HttpRequestMessage(HttpMethod.Post, "/v1/auth/bootstrap");

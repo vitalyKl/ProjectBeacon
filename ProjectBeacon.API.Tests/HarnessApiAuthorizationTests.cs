@@ -15,6 +15,21 @@ public sealed class HarnessApiAuthorizationTests
     private readonly Guid _subtaskId = Guid.NewGuid();
 
     [Fact]
+    public void HarnessTokenCapabilities_AreCommandSpecificAndLeastPrivilege()
+    {
+        Assert.Equal(
+            ApiTokenCapability.ContextRead | ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite,
+            HarnessApiTokenCapabilities.For(WorkstationCommandKind.ChatPrompt));
+            ApiTokenCapability.ContextRead | ApiTokenCapability.TaskRead
+                | ApiTokenCapability.TaskWrite | ApiTokenCapability.SessionDrive,
+            HarnessApiTokenCapabilities.For(WorkstationCommandKind.RunPipelineSession));
+            ApiTokenCapability.ContextRead | ApiTokenCapability.TaskRead,
+            HarnessApiTokenCapabilities.For(WorkstationCommandKind.RunEvalTurn));
+
+        Assert.False(HarnessApiTokenCapabilities.Chat.HasFlag(ApiTokenCapability.SessionDrive));
+        Assert.True(HarnessApiTokenCapabilities.Pipeline.HasFlag(ApiTokenCapability.SessionDrive));
+    }
+    [Fact]
     public void ActorToken_IsBoundToItsOwnSubtaskLifecycleRoutes()
     {
         var resultPath = $"/v1/tasks/{_taskId:D}/subtasks/{_subtaskId:D}/result";
@@ -69,44 +84,26 @@ public sealed class HarnessApiAuthorizationTests
         };
 
         foreach (var (path, requiredTool) in routes)
-        {
             Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
                 HttpMethods.Post, path, _taskId, _subtaskId));
-            Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
                 HttpMethods.Post, path, _taskId, _subtaskId, [McpToolNames.GetContextNode]));
             Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
                 HttpMethods.Post, path, _taskId, _subtaskId, [requiredTool]));
-
             var foreignProjectPath = path.Replace(
                 $"/projects/{_projectId:D}/",
                 $"/projects/{Guid.NewGuid():D}/",
                 StringComparison.Ordinal);
-            Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
                 HttpMethods.Post, foreignProjectPath, _taskId, _subtaskId, [requiredTool]));
         }
     }
-
     [Fact]
     public void DocsWriterCannotUseLegacyKnowledgeWritesEvenWithPersistedOldGrants()
-    {
         var legacyWrites = new (string Path, string Tool)[]
-        {
-            ($"/v1/projects/{_projectId:D}/context/drafts", McpToolNames.ContextCreateDraft),
-            ($"/v1/projects/{_projectId:D}/constraints/propose", McpToolNames.ConstraintPropose),
             ($"/v1/projects/{_projectId:D}/decisions/propose", McpToolNames.DecisionPropose)
-        };
-
         foreach (var (path, tool) in legacyWrites)
-        {
             var staleGrant = new[] { tool };
-            Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
                 HttpMethods.Post, path, _taskId, _subtaskId, staleGrant, "knowledge-curator"));
-            Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
                 HttpMethods.Post, path, _taskId, _subtaskId, staleGrant, "docs-writer"));
-        }
-    }
-
-    [Fact]
     public void PlannerToken_CanOrchestrateOnlyItsPinnedTask()
     {
         Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Planner,
@@ -193,6 +190,11 @@ public sealed class HarnessApiAuthorizationTests
         Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Review,
             HttpMethods.Post, $"/v1/tasks/{_taskId:D}/pipeline/verdict", _taskId));
         Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Review,
+            HttpMethods.Post, $"/v1/tasks/{_taskId:D}/pipeline/review/check", _taskId));
+        Assert.False(ApiTokenAuthMiddleware.IsHarnessRequestAllowed(
+            WorkstationCommandKind.RunPipelineSession, PipelineRole.Review, _projectId, _taskId, null,
+            HttpMethods.Post, $"/v1/tasks/{Guid.NewGuid():D}/pipeline/review/check"));
+        Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Review,
             HttpMethods.Post, $"/v1/tasks/{_taskId:D}/pipeline/approve", _taskId));
 
         Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Review,
@@ -207,105 +209,45 @@ public sealed class HarnessApiAuthorizationTests
         Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, $"/v1/projects/{_projectId:D}/version-policy", _taskId, _subtaskId,
             [McpToolNames.VersionCheck]));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
-            HttpMethods.Get, $"/v1/projects/{_projectId:D}/version-policy", _taskId, _subtaskId,
             [McpToolNames.WriteFile]));
         Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, $"/v1/projects/{_projectId:D}/version-policy", _taskId, _subtaskId));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, $"/v1/projects/{_projectId:D}/milestones", _taskId, _subtaskId,
             [McpToolNames.ReleaseContext]));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, $"/v1/projects/{_projectId:D}/releases", _taskId, _subtaskId,
-            [McpToolNames.ReleaseContext]));
-        Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, $"/v1/projects/{_projectId:D}/releases", _taskId, _subtaskId));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
-            HttpMethods.Get, $"/v1/tasks/{_taskId:D}/version-impact", _taskId, _subtaskId,
-            [McpToolNames.ReleaseContext]));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, $"/v1/tasks/{_taskId:D}/version-impact", _taskId, _subtaskId,
             [McpToolNames.GetTaskVersionImpact]));
-        Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, $"/v1/tasks/{_taskId:D}/version-impact", _taskId, _subtaskId));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Put, $"/v1/tasks/{_taskId:D}/version-impact", _taskId, _subtaskId,
             [McpToolNames.VersionImpact]));
-        Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
-            HttpMethods.Put, $"/v1/tasks/{_taskId:D}/version-impact", _taskId, _subtaskId,
-            [McpToolNames.GetTaskVersionImpact]));
     }
 
     [Fact]
     public void ActorReleaseContext_CanReadOnlyItsOwnTask()
-    {
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, $"/v1/tasks/{_taskId:D}", _taskId, _subtaskId,
-            [McpToolNames.ReleaseContext]));
-        Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
-            HttpMethods.Get, $"/v1/tasks/{_taskId:D}", _taskId, _subtaskId,
-            [McpToolNames.VersionCheck]));
-        Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, $"/v1/tasks/{Guid.NewGuid():D}", _taskId, _subtaskId,
-            [McpToolNames.ReleaseContext]));
-        Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, $"/v1/tasks/{_taskId:D}", _taskId, _subtaskId));
-    }
-
-    [Fact]
     public void ReviewerVersionImpactConfirmation_IsAvailableOnlyToReviewerRole()
-    {
         Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Review,
             HttpMethods.Get, $"/v1/projects/{_projectId:D}/version-policy", _taskId));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Review,
             HttpMethods.Get, $"/v1/projects/{_projectId:D}/releases", _taskId));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Review,
             HttpMethods.Get, $"/v1/tasks/{_taskId:D}/version-impact", _taskId));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Review,
             HttpMethods.Post, $"/v1/tasks/{_taskId:D}/version-impact/review", _taskId));
-        Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Post, $"/v1/tasks/{_taskId:D}/version-impact/review", _taskId, _subtaskId));
         Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Planner,
-            HttpMethods.Post, $"/v1/tasks/{_taskId:D}/version-impact/review", _taskId));
-    }
-
-    [Fact]
     public void ReleaseContext_ReadsReleasesOnlyWithinPipelineRoleAndToolGrant()
-    {
         var releases = $"/v1/projects/{_projectId:D}/releases";
         var milestones = $"/v1/projects/{_projectId:D}/milestones";
-
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, releases, _taskId, _subtaskId, [McpToolNames.ReleaseContext]));
-        Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, releases, _taskId, _subtaskId));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Get, milestones, _taskId, _subtaskId, [McpToolNames.ReleaseContext]));
-
         Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Planner,
             HttpMethods.Get, releases, _taskId));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Review,
-            HttpMethods.Get, releases, _taskId));
-        Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Actor,
             HttpMethods.Post, releases, _taskId, _subtaskId, [McpToolNames.ReleaseContext]));
-    }
-
-    [Fact]
     public void PlannerAndReviewer_CanReadVersionContextButCannotDeclareActorImpact()
-    {
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Planner,
-            HttpMethods.Get, $"/v1/projects/{_projectId:D}/version-policy", _taskId));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Planner,
-            HttpMethods.Get, $"/v1/projects/{_projectId:D}/releases", _taskId));
-        Assert.True(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Planner,
-            HttpMethods.Get, $"/v1/tasks/{_taskId:D}/version-impact", _taskId));
-        Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Planner,
             HttpMethods.Put, $"/v1/tasks/{_taskId:D}/version-impact", _taskId));
         Assert.False(Allowed(WorkstationCommandKind.RunPipelineSession, PipelineRole.Review,
-            HttpMethods.Put, $"/v1/tasks/{_taskId:D}/version-impact", _taskId));
-    }
-
-    [Fact]
     public void EvalToken_IsReadOnlyAndCannotAccessPipelineLifecycle()
     {
         Assert.True(Allowed(WorkstationCommandKind.RunEvalTurn, null,

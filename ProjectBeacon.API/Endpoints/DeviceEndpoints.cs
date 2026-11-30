@@ -39,11 +39,8 @@ public static class DeviceEndpoints
         app.MapPost("/v1/devices/me/remote-landings/reconcile", ReconcileRemoteLanding)
             .RequireAuthorization().DisableAntiforgery().RequireDevice();
         app.MapPost("/v1/devices/me/remote-landings/failure", ReportRemoteLandingFailure)
-            .RequireAuthorization().DisableAntiforgery().RequireDevice();
         app.MapPost("/v1/devices/me/remote-landings/status", ReportRemoteLandingStatus)
-            .RequireAuthorization().DisableAntiforgery().RequireDevice();
         app.MapGet("/v1/devices/me/tasks/{taskId:guid}/workspace-bootstrap", GetTaskWorkspaceBootstrap)
-            .RequireAuthorization().DisableAntiforgery().RequireDevice();
         app.MapGet("/v1/devices/me/llamaswap-config", GetLlamaSwapConfig).RequireAuthorization().DisableAntiforgery().RequireDevice();
         app.MapGet(ApiRoutes.DeviceProviderConnections, GetAgentProviderConnections).RequireAuthorization().DisableAntiforgery().RequireDevice();
         return app;
@@ -75,7 +72,7 @@ public static class DeviceEndpoints
         [FromBody] CreateDeviceBody body, CreateDeviceHandler handler, HttpContext ctx, CancellationToken ct)
     {
         var actor = ctx.GetActor();
-        var result = await handler.HandleAsync(new CreateDeviceCommand(new CreateDeviceRequest(body.Name, body.Fingerprint, actor.UserId!.Value)), ct);
+        var result = await handler.HandleAsync(new CreateDeviceCommand(new CreateDeviceRequest(body.Name, body.Fingerprint, actor.UserId!.Value, Actor: actor)), ct);
         return result.Success
             ? Results.Created($"/v1/devices/{result.Value!.Id}", result.Value)
             : result.FromResult();
@@ -92,7 +89,7 @@ public static class DeviceEndpoints
         Guid id, RevokeDeviceHandler handler, HttpContext ctx, CancellationToken ct)
     {
         var actor = ctx.GetActor();
-        var result = await handler.HandleAsync(new RevokeDeviceCommand(new RevokeDeviceRequest(id, actor.UserId!.Value)), ct);
+        var result = await handler.HandleAsync(new RevokeDeviceCommand(new RevokeDeviceRequest(id, actor.UserId!.Value, actor)), ct);
         return result.Success ? Results.NoContent() : result.FromResult(404);
     }
 
@@ -227,7 +224,7 @@ public static class DeviceEndpoints
     {
         var actor = ctx.GetActor();
         var result = await handler.HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, body.DeviceId, actor.UserId!.Value, body.LocalRoot)), ct);
+            new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, body.DeviceId, actor.UserId!.Value, body.LocalRoot, actor)), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
@@ -237,7 +234,7 @@ public static class DeviceEndpoints
         Guid projectId, Guid id, DetachRuntimeHandler handler, HttpContext ctx, CancellationToken ct)
     {
         var actor = ctx.GetActor();
-        var result = await handler.HandleAsync(new DetachRuntimeCommand(new DetachRuntimeRequest(id, actor.UserId!.Value)), ct);
+        var result = await handler.HandleAsync(new DetachRuntimeCommand(new DetachRuntimeRequest(id, actor.UserId!.Value, actor)), ct);
         return result.Success ? Results.NoContent() : result.FromResult(404);
     }
 
@@ -252,45 +249,19 @@ public static class DeviceEndpoints
 
     private static async Task<IResult> GetAutoSyncTargets(
         GetDeviceAutoSyncTargetsHandler handler, HttpContext ctx, CancellationToken ct)
-    {
-        var actor = ctx.GetActor();
         var result = await handler.HandleAsync(actor.DeviceId!.Value, ct);
-        return result.Success ? Results.Ok(result.Value) : result.FromResult();
-    }
-
     private static async Task<IResult> ReconcileRemoteLanding(
         [FromBody] DeviceRemoteLandingReconciliationRequest body,
         ReconcileDeviceRemoteLandingHandler handler,
         HttpContext ctx,
         CancellationToken ct)
-    {
-        var actor = ctx.GetActor();
         var result = await handler.HandleAsync(actor.DeviceId!.Value, body, ct);
-        return result.Success ? Results.Ok(result.Value) : result.FromResult();
-    }
-
     private static async Task<IResult> ReportRemoteLandingStatus(
         [FromBody] DeviceRemoteLandingStatusRequest body,
-        ReconcileDeviceRemoteLandingHandler handler,
-        HttpContext ctx,
-        CancellationToken ct)
-    {
-        var actor = ctx.GetActor();
         var result = await handler.ReportAsyncMergeStatusAsync(actor.DeviceId!.Value, body, ct);
-        return result.Success ? Results.Ok(result.Value) : result.FromResult();
-    }
-
     private static async Task<IResult> ReportRemoteLandingFailure(
         [FromBody] DeviceRemoteLandingFailureRequest body,
-        ReconcileDeviceRemoteLandingHandler handler,
-        HttpContext ctx,
-        CancellationToken ct)
-    {
-        var actor = ctx.GetActor();
         var result = await handler.ReportFailureAsync(actor.DeviceId!.Value, body, ct);
-        return result.Success ? Results.Ok(result.Value) : result.FromResult();
-    }
-
     private static async Task<IResult> GetAgentProviderConnections(
         DeviceProviderConnectionsHandler handler, HttpContext ctx, CancellationToken ct)
     {
