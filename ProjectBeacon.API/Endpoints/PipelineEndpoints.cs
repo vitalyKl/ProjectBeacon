@@ -14,9 +14,11 @@ using ProjectBeacon.API.Auth;
 public static class PipelineEndpoints
 {
     /// <summary>
-    /// Maps <c>GET /v1/tasks/{taskId:guid}/pipeline</c> with <c>RequireHumanOrApiToken(ApiTokenCapability.TaskRead)</c>.
-    /// Maps <c>POST /v1/tasks/{taskId:guid}/pipeline/start</c>, <c>POST /v1/tasks/{taskId:guid}/pipeline/cancel</c>, <c>POST /v1/tasks/{taskId:guid}/pipeline/restart</c>, <c>POST /v1/tasks/{taskId:guid}/pipeline/sessions/{sessionId:guid}/cancel</c>, and <c>POST /v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/cancel</c>, <c>POST /v1/tasks/{taskId:guid}/subtasks</c>, <c>POST /v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/session</c>, <c>POST /v1/sessions/{sessionId:guid}/launch</c>, <c>POST /v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/result</c>, <c>POST /v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/fail</c>, <c>POST /v1/tasks/{taskId:guid}/pipeline/review/start</c>, <c>POST /v1/tasks/{taskId:guid}/pipeline/verdict</c>, <c>POST /v1/tasks/{taskId:guid}/pipeline/review/check</c>, and <c>POST /v1/tasks/{taskId:guid}/pipeline/approve</c> with <c>RequireHumanOrApiToken(ApiTokenCapability.TaskWrite)</c>.
-    /// Maps <c>POST /v1/tasks/{taskId:guid}/pipeline/force-close</c> with <c>RequireHumanOrApiToken(ApiTokenCapability.Admin)</c>. The body is task id plus an optional reason.
+    /// Maps <c>GET /v1/tasks/{taskId:guid}/pipeline</c> with <c>TaskRead</c>.
+    /// Pipeline start, cancel, restart, subtask/session control, launch, result reporting,
+    /// review start/verdict/check require <c>SessionDrive</c> and are re-authorized in Application.
+    /// Pipeline approval is Human-only; force-close requires <c>Admin</c>.
+    /// Landing request/revert keep their separate task-write policy; landing execution is Human-only.
     /// </summary>
     public static IEndpointRouteBuilder MapPipelineEndpoints(this IEndpointRouteBuilder app)
     {
