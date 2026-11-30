@@ -483,7 +483,7 @@ public sealed class AuditInstrumentationTests : IDisposable
 
         var detach = new DetachRuntimeHandler(scopedFactory, _auditWriter);
         var detached = await detach.HandleAsync(
-            new DetachRuntimeCommand(new DetachRuntimeRequest(attached.Value.Id, _admin.Id, actor)),
+            new DetachRuntimeCommand(new DetachRuntimeRequest(_project.Id, attached.Value.Id, _admin.Id, actor)),
             TestContext.Current.CancellationToken);
         Assert.True(detached.Success, detached.Error);
 
