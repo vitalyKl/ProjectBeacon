@@ -87,7 +87,7 @@ public class FinishWorkHandler
                 .Where(project => project.Id == task.ProjectId)
                 .Select(project => (Guid?)project.OrgId)
                 .FirstOrDefaultAsync(ct);
-            if (orgId is null && !auditActor.IsWorker)
+            if (orgId is null)
                 return Result.Failure("Task project not found.", ErrorKind.NotFound);
         }
 
