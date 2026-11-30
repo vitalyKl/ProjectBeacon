@@ -57,7 +57,8 @@ public sealed class TenantFilterTests : IDisposable
             var clr = entityType.ClrType;
             var isScoped = typeof(IProjectScoped).IsAssignableFrom(clr)
                 || typeof(IOrgScoped).IsAssignableFrom(clr);
-            var isSpecialTenantFiltered = clr == typeof(AuditEvent);
+            var isSpecialTenantFiltered = clr == typeof(AuditEvent)
+                || clr == typeof(Domain.Entities.Billing.BillingPlan);
             var hasFilter = entityType.GetQueryFilter() is not null;
             var expectsFilter = isScoped || isSpecialTenantFiltered;
             Assert.True(expectsFilter == hasFilter,
@@ -66,11 +67,13 @@ public sealed class TenantFilterTests : IDisposable
                 scoped.Add(clr.Name);
         }
 
-        // The project-scoped baseline now includes Release and ReleaseCandidateSnapshot.
+        // The project-scoped baseline includes Release and ReleaseCandidateSnapshot; BillingPlan
+        // is a platform catalog that is deliberately visible only in an explicit unscoped context.
         Assert.Contains(nameof(Domain.Entities.Content.ContentVersion), scoped);
         Assert.Contains(nameof(Domain.Entities.Roadmap.Release), scoped);
         Assert.Contains(nameof(Domain.Entities.Roadmap.ReleaseCandidateSnapshot), scoped);
         Assert.Contains(nameof(RemoteLandingProof), scoped);
-        Assert.Equal(36, scoped.Count);
+        Assert.Contains(nameof(Domain.Entities.Billing.BillingPlan), scoped);
+        Assert.Equal(37, scoped.Count);
     }
 }
