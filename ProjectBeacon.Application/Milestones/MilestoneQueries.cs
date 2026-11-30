@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Milestones;
 
 using Application.Authorization;
 using Application.Common;
+using Application.Authorization;
 /// <summary>
 /// Fields for get milestone.
 /// </summary>
