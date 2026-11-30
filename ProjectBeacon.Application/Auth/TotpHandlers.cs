@@ -17,7 +17,7 @@ using System.Text;
 public record TotpStatusDto(bool Enabled, bool Pending, string? OtpAuthUri, string? Secret, int RecoveryCodeCount = 0);
 public sealed record TotpConfirmationDto(IReadOnlyList<string> RecoveryCodes);
 public sealed record TotpRecoveryCodesDto(IReadOnlyList<string> RecoveryCodes);
-public sealed record RotateOperatorTotpRecoveryCodesCommand(AdminActor Actor, string Code);
+public sealed record RotateOperatorTotpRecoveryCodesCommand(AdminActor Actor);
 public sealed record RecoverOperatorTotpCommand(AdminActor Actor, string RecoveryCode);
 /// <summary>
 /// Command for get totp status.
@@ -171,8 +171,7 @@ public sealed class ConfirmTotpHandler : ICommandHandler<ConfirmTotpCommand, Res
 /// </summary>
 public sealed class RotateOperatorTotpRecoveryCodesHandler(
     IBeaconDbFactory dbFactory,
-    ISecretProtector secrets,
-    ITotp totp,
+    TimeProvider timeProvider,
     IAuditWriter? auditWriter = null)
 {
     public async Task<Result<TotpRecoveryCodesDto>> HandleAsync(
@@ -181,6 +180,10 @@ public sealed class RotateOperatorTotpRecoveryCodesHandler(
         var actor = command.Actor;
         if (!actor.HasPermission(OperatorPermission.OrganizationsRead))
             return Result.Failure<TotpRecoveryCodesDto>("Operator access is required.", ErrorKind.Forbidden);
+        if (!actor.IsElevatedAt(timeProvider.GetUtcNow()))
+            return Result.Failure<TotpRecoveryCodesDto>(
+                "Recent Control Plane authenticator verification is required to rotate recovery codes.",
+                ErrorKind.Forbidden);
 
         var tenant = new TenantContext();
         tenant.Assign(null, null, unscoped: true);
@@ -191,10 +194,6 @@ public sealed class RotateOperatorTotpRecoveryCodesHandler(
         var user = await db.Users.FirstOrDefaultAsync(item => item.Id == actor.UserId, ct);
         if (!OperatorTotpRecovery.IsActiveOperator(user) || !user!.TotpEnabled || string.IsNullOrWhiteSpace(user.TotpSecretCipher))
             return Result.Failure<TotpRecoveryCodesDto>("Operator authenticator is not available.", ErrorKind.Forbidden);
-        if (!secrets.TryOpen(user.TotpSecretCipher, out var secret))
-            return Result.Failure<TotpRecoveryCodesDto>("Authenticator secret cannot be read.");
-        if (!totp.Verify(secret, command.Code ?? string.Empty, DateTime.UtcNow))
-            return Result.Failure<TotpRecoveryCodesDto>("Authenticator code is not valid.", ErrorKind.Unauthorized);
 
         var codes = TotpRecoveryCodeGenerator.GenerateCodes();
         user.SetTotpRecoveryCodeHashes(codes.Select(TotpRecoveryCodeGenerator.HashCode));
