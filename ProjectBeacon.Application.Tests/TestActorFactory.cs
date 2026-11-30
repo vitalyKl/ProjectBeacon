@@ -5,11 +5,11 @@ using Domain.Enums;
 
 public static class TestActorFactory
 {
-    public static ActorContext AdminFor(Guid projectId) =>
+    public static ActorContext MemberFor(Guid projectId, Guid userId) =>
         new(
             ActorType.Human,
-            UserId: Guid.NewGuid(),
-            IsAdmin: true,
+            UserId: userId,
+            IsAdmin: false,
             TokenId: null,
             DeviceId: null,
             ProjectId: projectId,
