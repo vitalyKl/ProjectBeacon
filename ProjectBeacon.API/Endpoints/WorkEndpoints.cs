@@ -58,7 +58,7 @@ public static class WorkEndpoints
     public record FinishWorkReviewDto(bool ReviewerRun, int RegressionsFound, int RegressionsFixed);
 
     /// <summary>
-    /// JSON body for <c>POST /v1/work/finish_work</c>. Has no caller id; the handler actor is <c>HttpContext.GetActor().UserId</c>.
+    /// JSON body for <c>POST /v1/work/finish_work</c>. It has no caller id; the handler uses the server-resolved Human or API-token ActorContext.
     /// </summary>
     public record FinishWorkRequest(
         string TaskId,
