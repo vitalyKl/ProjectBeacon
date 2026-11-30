@@ -267,11 +267,11 @@ public static class PipelineEndpoints
             return ProblemResults.Bad("TaskId mismatch.");
 
         var actor = ctx.GetActor();
-        if (actor.UserId is null)
+        if (!actor.IsHuman || actor.UserId is null)
             return ProblemResults.Unauthorized();
 
         var result = await handler.HandleAsync(new ApprovePipelineCommand(
-            new ApprovePipelineRequest(body.TaskId, body.Note, actor.UserId.Value.ToString("D")), actor), ct);
+            new ApprovePipelineRequest(body.TaskId, body.Note), actor), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
