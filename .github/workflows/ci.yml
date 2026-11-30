@@ -8,7 +8,7 @@ on:
   # accumulated until the author explicitly requests a fresh CI run.
   pull_request:
     branches: [main]
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review]
   # Required checks must also run for the synthetic merge-group branch;
   # without this event, GitHub's merge queue waits forever for CI status.
   merge_group:
