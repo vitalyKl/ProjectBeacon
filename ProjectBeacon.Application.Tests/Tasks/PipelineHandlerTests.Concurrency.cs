@@ -25,12 +25,12 @@ public sealed partial class PipelineHandlerTests
         var start = new StartPipelineHandler(factory, spawner);
 
         var first = await start.HandleAsync(
-            new StartPipelineCommand(new StartPipelineRequest(task.Id)),
+            new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)),
             TestContext.Current.CancellationToken);
         Assert.True(first.Success, first.Error);
 
         var second = await start.HandleAsync(
-            new StartPipelineCommand(new StartPipelineRequest(task.Id)),
+            new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)),
             TestContext.Current.CancellationToken);
         Assert.False(second.Success);
         Assert.Single(spawner.Calls, call => call.Role == PipelineRole.Planner);
@@ -54,9 +54,9 @@ public sealed partial class PipelineHandlerTests
         var (projectId, task) = await SeedTaskAsync("T");
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         await new StartPipelineHandler(factory, new FakeSpawner())
-            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         var sub = await new CreateSubtaskHandler(factory)
-            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "work")), TestContext.Current.CancellationToken);
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "work"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(sub.Success, sub.Error);
 
         var next = Subtask.Create("next", task.Id, projectId);
@@ -70,7 +70,7 @@ public sealed partial class PipelineHandlerTests
         }
 
         var result = await new StartActorSessionHandler(factory, new FailingSpawner())
-            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, next.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, next.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(result.Success);
         Assert.Equal("spawn exploded", result.Error);
 
