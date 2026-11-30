@@ -59,8 +59,29 @@ public static class CurrentProjectLookup
                 .OrderBy(project => project.CreatedAt)
                 .Select(project => new { project.Id, project.OrgId })
                 .FirstOrDefaultAsync(ct);
-            return (managed?.Id, managed?.OrgId);
+            if (managed is not null)
+                return (managed.Id, managed.OrgId);
+
+            var organizationOnly = await db.OrgMembers.IgnoreQueryFilters()
+                .Where(member => member.UserId == userId
+                    && (preferredOrgId == null || member.OrgId == preferredOrgId)
+                    && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))
+                .OrderBy(member => member.JoinedAt)
+                .Select(member => (Guid?)member.OrgId)
+                .FirstOrDefaultAsync(ct);
+            return (null, organizationOnly);
         }
+
+        // Invited organization Owner/Admin accounts may not have a project yet.
+        // Resolve an org-only tenant before falling back to the platform-admin project picker.
+        var organizationOnly = await db.OrgMembers.IgnoreQueryFilters()
+            .Where(member => member.UserId == userId
+                && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))
+            .OrderBy(member => member.JoinedAt)
+            .Select(member => (Guid?)member.OrgId)
+            .FirstOrDefaultAsync(ct);
+        if (organizationOnly is { } organizationId)
+            return (null, organizationId);
 
         var projects = db.Projects.IgnoreQueryFilters().AsQueryable();
         if (preferredOrgId is { } selectedOrgId)
