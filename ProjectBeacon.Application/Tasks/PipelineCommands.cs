@@ -201,7 +201,7 @@ public record RevertLandingCommand(RevertLandingRequest Request, ActorContext Ac
     : ICommand<Result<LandingAttemptDto>>;
 
 /// <summary>Task to approve, with an optional note.</summary>
-public record ApprovePipelineRequest(Guid TaskId, string? Note = null, string? ActorId = null);
+public record ApprovePipelineRequest(Guid TaskId, string? Note = null);
 
 /// <summary>Approves a pipeline and returns its state.</summary>
 public record ApprovePipelineCommand(ApprovePipelineRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineStateDto>>;
