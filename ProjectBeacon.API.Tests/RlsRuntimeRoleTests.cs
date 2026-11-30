@@ -72,6 +72,11 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
                 Password = "beacon_runtime"
             }.ConnectionString;
             await PostgresConnection.EnsureAppRoleAsync(appConn, adminConn);
+            var appRoleStatus = await PostgresConnection.GetAppRoleStatusAsync(appConn);
+            Assert.True(appRoleStatus.Verified, PostgresConnection.DescribeAppRoleStatus(appRoleStatus));
+            Assert.Equal("beacon_runtime", appRoleStatus.RoleName);
+            Assert.False(appRoleStatus.Superuser);
+            Assert.False(appRoleStatus.BypassRls);
 
             await using (var seed = new BeaconDbContext(NewAppOptions(appConn)))
             {
