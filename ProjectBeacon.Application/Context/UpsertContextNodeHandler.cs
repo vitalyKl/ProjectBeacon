@@ -48,10 +48,9 @@ public class UpsertContextNodeHandler
                 return Result.Forbidden<ContextSectionDto>(
                     "Project membership or a project-bound ContextRead Actor token is required to create a context draft.");
         }
-        else if (command.Actor is { } humanActor
-            && (!humanActor.IsHuman
-                || !await ProposalProjectAuthorization.CanWriteAsync(
-                    db, humanActor, command.Request.ProjectId, ct)))
+        else if (command.Actor is not { IsHuman: true, UserId: not null } humanActor
+            || !await ProposalProjectAuthorization.CanWriteAsync(
+                db, humanActor, command.Request.ProjectId, ct))
         {
             return Result.Forbidden<ContextSectionDto>(
                 "Project membership is required to edit reviewed context.");
