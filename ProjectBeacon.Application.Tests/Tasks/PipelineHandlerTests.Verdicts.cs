@@ -229,9 +229,13 @@ public sealed partial class PipelineHandlerTests
                 .HandleAsync(new RecordReviewVerdictCommand(
                     new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "stuck", done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
 
+            var strangerActor = new ActorContext(
+                ActorType.Human, Guid.NewGuid(), false, null, null,
+                done.ProjectId, null, ApiTokenCapability.None);
             var stranger = await new ForceClosePipelineHandler(factory)
                 .HandleAsync(new ForceClosePipelineCommand(
-                    new ForceClosePipelineRequest(done.Task.Id, Guid.NewGuid().ToString(), "cleanup")), TestContext.Current.CancellationToken);
+                    new ForceClosePipelineRequest(done.Task.Id, "cleanup"), strangerActor),
+                    TestContext.Current.CancellationToken);
             Assert.False(stranger.Success);
             Assert.Equal("Force close requires admin privileges.", stranger.Error);
 
@@ -243,15 +247,23 @@ public sealed partial class PipelineHandlerTests
                 await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
             }
 
+            var memberActor = new ActorContext(
+                ActorType.Human, nonAdmin.Id, false, null, null,
+                done.ProjectId, null, ApiTokenCapability.None);
             var member = await new ForceClosePipelineHandler(factory)
                 .HandleAsync(new ForceClosePipelineCommand(
-                    new ForceClosePipelineRequest(done.Task.Id, nonAdmin.Id.ToString(), "cleanup")), TestContext.Current.CancellationToken);
+                    new ForceClosePipelineRequest(done.Task.Id, "cleanup"), memberActor),
+                    TestContext.Current.CancellationToken);
             Assert.False(member.Success);
             Assert.Equal("Force close requires admin privileges.", member.Error);
 
+            var adminActor = new ActorContext(
+                ActorType.Human, admin.Id, true, null, null,
+                done.ProjectId, null, ApiTokenCapability.None);
             var asAdmin = await new ForceClosePipelineHandler(factory)
                 .HandleAsync(new ForceClosePipelineCommand(
-                    new ForceClosePipelineRequest(done.Task.Id, admin.Id.ToString(), "obsolete")), TestContext.Current.CancellationToken);
+                    new ForceClosePipelineRequest(done.Task.Id, "obsolete"), adminActor),
+                    TestContext.Current.CancellationToken);
             Assert.True(asAdmin.Success, asAdmin.Error);
             Assert.Equal(TaskPipelineStage.Closed, asAdmin.Value!.Stage);
             Assert.Equal(TaskItemStatus.Done, asAdmin.Value.Status);
@@ -274,9 +286,14 @@ public sealed partial class PipelineHandlerTests
 
         using (new EnvGuard(WorkerTokenEnv, "bcn_test_worker_token"))
         {
+            var workerActor = new ActorContext(
+                ActorType.Worker, null, false, null, null,
+                done.ProjectId, null, ApiTokenCapability.None,
+                PipelineTaskId: done.Task.Id);
             var result = await new ForceClosePipelineHandler(factory)
                 .HandleAsync(new ForceClosePipelineCommand(
-                    new ForceClosePipelineRequest(done.Task.Id, "bcn_test_worker_token")), TestContext.Current.CancellationToken);
+                    new ForceClosePipelineRequest(done.Task.Id), workerActor, "bcn_test_worker_token"),
+                    TestContext.Current.CancellationToken);
             Assert.True(result.Success, result.Error);
             Assert.Equal(TaskPipelineStage.Closed, result.Value!.Stage);
             Assert.StartsWith("force-closed without review", result.Value.ReviewNotes);
