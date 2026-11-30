@@ -1413,7 +1413,9 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new RecordReviewVerdictHandler(factory)
-                    .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(taskId, ReviewVerdictKind.Approve, "looks good")));
+                    .HandleAsync(new RecordReviewVerdictCommand(
+                        new RecordReviewVerdictRequest(taskId, ReviewVerdictKind.Approve, "looks good"),
+                        HumanActor(userId)));
             }
         }
         async Task<Result> RunFailed()
