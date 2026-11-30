@@ -743,7 +743,7 @@ public sealed partial class PipelineHandlerTests
         Assert.Equal(ErrorKind.Forbidden, workerReviewLaunch.Kind);
 
         // Review is the one session the active Planner harness may auto-launch.
-        // With no workstation configured, reaching that validation proves the auth check passed.
+        // This fixture provisions a Planner backend but intentionally no Review backend.
         var plannerReviewLaunch = await new LaunchSessionHandler(factory)
             .HandleAsync(new LaunchSessionCommand(
                 new LaunchSessionRequest(reviewSession.Id), plannerActor),
