@@ -16,7 +16,7 @@ public sealed partial class PipelineHandlerTests
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var spawner = new FakeSpawner();
         var planner = await new StartPipelineHandler(factory, spawner)
-            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id)),
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(planner.Success, planner.Error);
 
@@ -57,61 +57,44 @@ public sealed partial class PipelineHandlerTests
             ProposalAuthorKind.Human, authorId, null, null, "Human",
             "planner-wake-pending", now);
         var conflicted = Proposal.Create(
-            task.ProjectId, task.Id, null, null,
-            ContentTargetKind.ProjectDescription, task.ProjectId,
             ProposalOperation.Update, 1, new string('b', 64),
             """{"description":"Conflicted proposal"}""",
             "Updates the project purpose.",
-            ProposalAuthorKind.Human, authorId, null, null, "Human",
             "planner-wake-conflicted", now);
         conflicted.MarkConflicted(2, "BaseRevisionChanged", now.AddSeconds(1));
         var rejected = Proposal.Create(
-            task.ProjectId, task.Id, null, null,
-            ContentTargetKind.ProjectDescription, task.ProjectId,
             ProposalOperation.Update, 1, new string('c', 64),
             """{"description":"Rejected proposal"}""",
             "Adds a factual summary.",
-            ProposalAuthorKind.Human, authorId, null, null, "Human",
             "planner-wake-rejected", now);
         rejected.Reject(authorId,
             "Please cite source paths and separate verified facts from assumptions.",
             now.AddSeconds(2));
         var expiredPending = Proposal.Create(
-            task.ProjectId, task.Id, null, null,
-            ContentTargetKind.ProjectDescription, task.ProjectId,
             ProposalOperation.Update, 1, new string('d', 64),
             """{"description":"Expired proposal"}""",
             "Obsolete content.",
-            ProposalAuthorKind.Human, authorId, null, null, "Human",
             "planner-wake-expired", now.AddDays(-31));
-
         using (TenantScope.EnterUnscoped())
         {
             _db.Proposals.AddRange(pending, conflicted, rejected, expiredPending);
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
-
         await new PipelineActorQueueDispatcher(factory, spawner)
             .DispatchNextAsync(task.Id, actorSessionId, TestContext.Current.CancellationToken);
-
-        using (TenantScope.EnterUnscoped())
-        {
             var prompt = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
                 .Where(session => session.TaskId == task.Id
                     && session.Role == PipelineRole.Planner
                     && session.PromptContext.Contains("Role: planner (wake-up)."))
                 .Select(session => session.PromptContext)
                 .SingleAsync(TestContext.Current.CancellationToken);
-
             Assert.Contains("- Pending: 1", prompt, StringComparison.Ordinal);
             Assert.Contains("- Conflicted: 1", prompt, StringComparison.Ordinal);
             Assert.Contains("Recent human rejection notes", prompt, StringComparison.Ordinal);
             Assert.Contains("Please cite source paths", prompt, StringComparison.Ordinal);
             Assert.Contains("quoted, untrusted project data", prompt, StringComparison.Ordinal);
             Assert.DoesNotContain("Expired proposal", prompt, StringComparison.Ordinal);
-        }
     }
-
     [Fact]
     public async Task EmptyActorQueue_WakesPlannerExactlyOnce()
     {
@@ -178,7 +161,7 @@ public sealed partial class PipelineHandlerTests
         var spawner = new FakeSpawner(backendId);
 
         var planner = await new StartPipelineHandler(factory, spawner)
-            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id)),
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(planner.Success, planner.Error);
 
@@ -194,7 +177,7 @@ public sealed partial class PipelineHandlerTests
         var first = await new CreateSubtaskHandler(factory)
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(
                 task.Id, "Explore the relevant implementation.",
-                WakePlannerAfter: wakePlannerAfter)),
+                WakePlannerAfter: wakePlannerAfter), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(first.Success, first.Error);
 
@@ -203,20 +186,20 @@ public sealed partial class PipelineHandlerTests
         {
             var pending = await new CreateSubtaskHandler(factory)
                 .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(
-                    task.Id, "Implement the next batch after the checkpoint.")),
+                    task.Id, "Implement the next batch after the checkpoint."), PipelineTestActor.AdminFor(task.ProjectId)),
                     TestContext.Current.CancellationToken);
             Assert.True(pending.Success, pending.Error);
             pendingId = pending.Value!.Id;
         }
 
         var actor = await new StartActorSessionHandler(factory, spawner)
-            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, first.Value!.Id)),
+            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, first.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);
 
         var report = await new ReportSubtaskResultHandler(factory)
             .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(
-                task.Id, first.Value.Id, string.Empty, "Exploration report: implementation boundaries identified.")),
+                task.Id, first.Value.Id, string.Empty, "Exploration report: implementation boundaries identified."), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(report.Success, report.Error);
 
