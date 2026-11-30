@@ -90,7 +90,7 @@ public abstract class BUnitRenderBase : IDisposable
         _bunit.Services.AddSingleton<IHostEnvironment>(new TestHostEnvironment("Testing"));
 
         var seededUserId = _dbContext.Users.Select(user => user.Id).Single();
-        var seededProjectId = _dbContext.Projects.Select(project => project.Id).Single();
+        var seededProject = _dbContext.Projects.Select(project => new { project.Id, project.OrgId }).Single();
         authProvider.TriggerAuthenticationStateChanged(
           "tester",
           Array.Empty<string>(),
@@ -98,7 +98,8 @@ public abstract class BUnitRenderBase : IDisposable
           {
         new Claim(ClaimTypes.NameIdentifier, seededUserId.ToString()),
         new Claim("isAdmin", "false"),
-        new Claim("project_id", seededProjectId.ToString())
+        new Claim("project_id", seededProject.Id.ToString()),
+        new Claim("org_id", seededProject.OrgId.ToString())
           },
           "TestAuth");
     }
