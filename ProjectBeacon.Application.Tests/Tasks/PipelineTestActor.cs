@@ -18,4 +18,14 @@ internal static class PipelineTestActor
         ProjectId: projectId,
         OrgId: null,
         Capabilities: ApiTokenCapability.Admin | ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite | ApiTokenCapability.SessionDrive);
+
+    public static ActorContext HumanAdminFor(Guid projectId) => new(
+        ActorType.Human,
+        UserId: Guid.NewGuid(),
+        IsAdmin: true,
+        TokenId: null,
+        DeviceId: null,
+        ProjectId: projectId,
+        OrgId: null,
+        Capabilities: ApiTokenCapability.None);
 }
