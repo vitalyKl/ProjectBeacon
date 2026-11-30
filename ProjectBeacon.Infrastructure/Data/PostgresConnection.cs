@@ -307,7 +307,7 @@ public static class PostgresConnection
             : IsDevelopment() ? "beacon" : null;
     }
 
-        private static string RequirePassword(string connectionString)
+    private static string RequirePassword(string connectionString)
     {
         var password = new NpgsqlConnectionStringBuilder(connectionString).Password;
         if (string.IsNullOrWhiteSpace(password))
