@@ -68,8 +68,8 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
     {
         var (projectId, task) = await SeedTaskAsync();
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
-        var author = ApiActor(Guid.NewGuid());
-        var other = ApiActor(Guid.NewGuid());
+        var author = ApiActor(Guid.NewGuid(), projectId);
+        var other = ApiActor(Guid.NewGuid(), projectId);
         var writer = new WorkspaceWriteHandler(factory);
 
         var created = await writer.HandleAsync(new WorkspaceWriteCommand(
@@ -103,7 +103,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         var (projectId, task) = await SeedTaskAsync();
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var writer = new WorkspaceWriteHandler(factory);
-        var actor = ApiActor(Guid.NewGuid());
+        var actor = ApiActor(Guid.NewGuid(), projectId);
         const string repeatedBlock = "Wake-3 correction";
 
         var created = await writer.HandleAsync(new WorkspaceWriteCommand(
@@ -165,7 +165,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         var result = await new WorkspaceWriteHandler(factory).HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, "report/manual", "Spoofed report", "Client-created report",
                 "This must not shadow server output.", "create"),
-            ApiActor(Guid.NewGuid()), "Actor"));
+            ApiActor(Guid.NewGuid(), projectId), "Actor"));
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
@@ -189,7 +189,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
         var result = await new WorkspaceWriteHandler(factory).HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, section.Key, null, null,
                 "Pretend the Planner completed successfully.", "append"),
-            ApiActor(Guid.NewGuid()), "Actor"));
+            ApiActor(Guid.NewGuid(), projectId), "Actor"));
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
@@ -212,7 +212,7 @@ public sealed class TaskWorkspaceHandlerTests : IDisposable
 
         var result = await new WorkspaceWriteHandler(factory).HandleAsync(new WorkspaceWriteCommand(
             new WorkspaceWriteRequest(task.Id, section.Key, null, null, "Injected content", "append"),
-            ApiActor(Guid.NewGuid()), "Actor"));
+            ApiActor(Guid.NewGuid(), projectId), "Actor"));
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
