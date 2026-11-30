@@ -1,6 +1,8 @@
 namespace ProjectBeacon.Application.Projects;
 
 using Application.Authorization;
+using Application.Audit;
+using Application.Entitlements;
 using Application.Common;
 using Application.Releases;
 using Domain.Entities.Projects;
@@ -20,9 +22,29 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
     private readonly IAuthorizationService? _auth;
     private readonly ITenantContext _tenant;
     private readonly ContentWriter _contentWriter;
+    private readonly IEntitlementEvaluator? _entitlements;
+    private readonly IAuditWriter? _auditWriter;
 
     public CreateProjectHandler(IBeaconDbFactory dbFactory, IAuthorizationService? auth, ITenantContext tenant)
-        : this(dbFactory, auth, tenant, new ContentWriter())
+        : this(dbFactory, auth, tenant, new ContentWriter(), null, null)
+    {
+    }
+
+    public CreateProjectHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? auth,
+        ITenantContext tenant,
+        IEntitlementEvaluator? entitlements)
+        : this(dbFactory, auth, tenant, new ContentWriter(), entitlements, null)
+    {
+    }
+
+    public CreateProjectHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? auth,
+        ITenantContext tenant,
+        IAuditWriter auditWriter)
+        : this(dbFactory, auth, tenant, new ContentWriter(), null, auditWriter)
     {
     }
 
@@ -31,11 +53,24 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
         IAuthorizationService? auth,
         ITenantContext tenant,
         ContentWriter contentWriter)
+        : this(dbFactory, auth, tenant, contentWriter, null, null)
+    {
+    }
+
+    public CreateProjectHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? auth,
+        ITenantContext tenant,
+        ContentWriter contentWriter,
+        IEntitlementEvaluator? entitlements,
+        IAuditWriter? auditWriter = null)
     {
         _dbFactory = dbFactory;
         _auth = auth;
         _tenant = tenant;
         _contentWriter = contentWriter;
+        _entitlements = entitlements;
+        _auditWriter = auditWriter;
     }
 
     public async Task<Result<ProjectDto>> HandleAsync(CreateProjectCommand command, CancellationToken ct = default)
@@ -57,6 +92,29 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
         if (!await CanCreateInOrgAsync(authDb, command.Actor, orgId, ct))
             return Result.Forbidden<ProjectDto>("You need Owner or Admin rights in this org to create a project.");
 
+        if (_entitlements is not null)
+        {
+            var currentUsage = await authDb.Projects.IgnoreQueryFilters()
+                .LongCountAsync(item => item.OrgId == orgId, ct);
+            var quota = await _entitlements.EvaluateAsync(
+                orgId,
+                new EntitlementRequirement(
+                    "projects.create",
+                    EntitlementLimitKeys.Projects,
+                    CurrentUsage: currentUsage),
+                ct);
+            if (!quota.Success)
+                return Result.Failure<ProjectDto>(
+                    quota.Error ?? "Organization project capacity could not be verified.",
+                    quota.ErrorCode ?? ErrorCodes.Unavailable,
+                    quota.Kind == ErrorKind.None ? ErrorKind.Unavailable : quota.Kind);
+            if (quota.Value is { Allowed: false })
+                return Result.Failure<ProjectDto>(
+                    "The organization project limit has been reached.",
+                    "entitlement_limit_exceeded",
+                    ErrorKind.Conflict);
+        }
+
         var project = Domain.Entities.Projects.Project.Create(command.Request.Name, command.Request.Description, orgId);
 
         window.Assign(project.Id, orgId, _tenant.Unscoped);
@@ -65,6 +123,14 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
         if (command.Actor.UserId is { } ownerId)
             writeDb.ProjectMembers.Add(ProjectMember.Create(project.Id, ownerId, MemberRole.Owner));
         SeedStarterLabels(writeDb, project.Id);
+        _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
+            command.Actor,
+            "project.created",
+            "Project",
+            project.Id.ToString(),
+            orgId,
+            project.Id,
+            detailsJson: """{"newState":"Active"}"""));
         var saved = await _contentWriter.SaveAsync(
             writeDb,
             project,
@@ -123,17 +189,33 @@ public class UpdateProjectHandler : ICommandHandler<UpdateProjectCommand, Result
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuthorizationService _auth;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuditWriter? _auditWriter;
 
     public UpdateProjectHandler(IBeaconDbFactory dbFactory, IAuthorizationService auth)
-        : this(dbFactory, auth, new ContentWriter())
+        : this(dbFactory, auth, new ContentWriter(), null)
+    {
+    }
+
+    public UpdateProjectHandler(IBeaconDbFactory dbFactory, IAuthorizationService auth, IAuditWriter auditWriter)
+        : this(dbFactory, auth, new ContentWriter(), auditWriter)
     {
     }
 
     public UpdateProjectHandler(IBeaconDbFactory dbFactory, IAuthorizationService auth, ContentWriter contentWriter)
+        : this(dbFactory, auth, contentWriter, null)
+    {
+    }
+
+    public UpdateProjectHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService auth,
+        ContentWriter contentWriter,
+        IAuditWriter? auditWriter)
     {
         _dbFactory = dbFactory;
         _auth = auth;
         _contentWriter = contentWriter;
+        _auditWriter = auditWriter;
     }
 
     public async Task<Result<ProjectDto>> HandleAsync(UpdateProjectCommand command, CancellationToken ct = default)
@@ -182,6 +264,14 @@ public class UpdateProjectHandler : ICommandHandler<UpdateProjectCommand, Result
                         ErrorKind.Conflict);
 
                 project.Update(name, command.Request.Description, command.Request.ReviewCheckCommand);
+                _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                    command.Actor,
+                    "project.updated",
+                    "Project",
+                    project.Id.ToString(),
+                    project.OrgId,
+                    project.Id,
+                    detailsJson: """{"newState":"Updated"}"""));
                 if (descriptionChanged)
                 {
                     var saved = await _contentWriter.SaveAsync(
@@ -257,11 +347,18 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuthorizationService _auth;
+    private readonly IAuditWriter? _auditWriter;
 
     public DeleteProjectHandler(IBeaconDbFactory dbFactory, IAuthorizationService auth)
+        : this(dbFactory, auth, null)
+    {
+    }
+
+    public DeleteProjectHandler(IBeaconDbFactory dbFactory, IAuthorizationService auth, IAuditWriter? auditWriter)
     {
         _dbFactory = dbFactory;
         _auth = auth;
+        _auditWriter = auditWriter;
     }
 
     public async Task<Result<bool>> HandleAsync(DeleteProjectCommand command, CancellationToken ct = default)
@@ -320,6 +417,14 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
                     .Where(constraint => constraint.ProjectId == command.ProjectId)
                     .ExecuteDeleteAsync(token);
 
+                _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                    command.Actor,
+                    "project.deleted",
+                    "Project",
+                    project.Id.ToString(),
+                    project.OrgId,
+                    project.Id,
+                    detailsJson: """{"previousState":"Active","newState":"Deleted"}"""));
                 db.Projects.Remove(project);
                 try
                 {
