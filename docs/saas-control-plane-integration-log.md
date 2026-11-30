@@ -42,3 +42,33 @@ This log records reconciliation work specific to PR #255. The requirements/statu
 - Separate operator identity/credential store; current operator roles reuse customer `User` accounts.
 
 These gaps remain governed by `docs/saas-operator-foundation.md` and are not merge blockers to claim as completed merely because the integration compiles. Any production release or expansion of alpha scope requires separate acceptance.
+
+
+## 2026-11-30 — authorization and exact-head CI reconciliation
+
+### Findings and fixes
+
+- Reproduced the exact-head failures from run `46404312071`: 7 Application tests, 4 API tests and 20 Web/BUnit render tests failed. Build and EF model checks were successful. The failures were traced to stale test actors/expectations and a missing `org_id` claim in the shared BUnit principal; production authorization checks were not relaxed.
+- Updated task-status concurrency tests to supply a scoped Human admin actor. Updated the pipeline approval and task deletion tests to use a verified Human actor where approval/deletion requires one. The planner/review test now asserts the actual missing-Review-backend guard. The token review-check test now uses a real active Review session instead of an unrelated random session id.
+- Added the Org lifecycle-filter entity to the tenant-filter inventory and updated the reviewed `LoginHandlers.cs` `IgnoreQueryFilters` allowlist from 9 to 16 after inspecting the additional explicitly scoped invite/session lookups.
+- Fixed the shared BUnit authentication principal to include the seeded project's `org_id`. Changed the organization-only circuit test to use an Org Member (an Org Owner/Admin intentionally inherits project administration scope).
+- Fixed circuit tenant selection: an old preferred tenant is no longer retained after its organization becomes inactive when the user has another active membership. The lookup still enforces lifecycle restrictions if no active tenant is available.
+- Security review found that `ReviewCheckCommand` (a trusted shell command) was exposed through ordinary project reads. `GetProjectHandler` now returns it only after `Project/Administer` authorization; collection reads redact it; `GetCurrentProjectHandler` applies the same authorization and redacts it for unbound informational reads. The API regression test verifies that administrators can read the field and ordinary Members cannot read it either from the detail route or the project list.
+- Added the customer Billing navigation entry. It is rendered only after `BillingInvoiceCustomerService.CanViewAsync` confirms Owner/Admin access in the active tenant. Visibility is rebound and recalculated on tenant changes; a failed check hides the entry and does not block the rest of the shell.
+- Extended the existing entitlement capacity tests with a `long.MaxValue` arithmetic boundary check. The test file already existed in current main, so it was extended rather than copied from the older source branch.
+- Compared the 315-file source PR #97 file list with the reconstructed PR #255 changes. The remaining source paths without a separate PR #255 diff were checked against current-main implementations: Milestone API/Application handlers, Decision authorization, task UI actor propagation and the existing entitlement tests already have current equivalents. The newer `.github/workflows/release.yml` from main remains intentionally untouched. The only functionality needed from this comparison was the customer Billing navigation, now added in this branch.
+
+### Verification status
+
+- Latest code HEAD at this checkpoint: `0e43f03764d2f5ea064e3865df4a9d8601bc2073`.
+- Exact-head CI run #1819: [46411684134](https://github.com/vitalyKl/ProjectBeacon/actions/runs/46411684134). At the time of this log update, Linux/PostgreSQL had started and macOS/Windows were queued or initializing; no final result was available.
+- Earlier follow-up runs #1816–#1818 were cancelled after subsequent commits were pushed. Their cancellation is not a pass or a test failure; only a completed run on the latest HEAD may be used as merge evidence.
+- PR #255 remains Draft and unmerged. No version bump, production configuration change or deployment was made.
+
+### Next actions
+
+1. Complete run #1819 on the exact current HEAD; inspect and fix only real build/test failures, preserving actor authorization, trusted-command redaction and tenant/RLS boundaries.
+2. Run a fresh full matrix after any further source edit; do not cite cancelled or superseded runs as green.
+3. Keep the 65-path historical reconstruction note distinct from actual missing functionality: current-main equivalents were reviewed rather than overwritten with stale source code. Continue the focused security review and record any remaining concrete gaps.
+4. Production DNS/TLS and browser smoke tests remain owner-side/unverified. Payment-provider integration, fiscal PDF delivery, expanded usage gates, data erasure/retention and Kubernetes log access remain the previously documented out-of-scope gaps.
+
