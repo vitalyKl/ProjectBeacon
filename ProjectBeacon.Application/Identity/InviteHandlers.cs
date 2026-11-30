@@ -645,11 +645,25 @@ internal static class OrgMemberCapacity
                 quota.ErrorCode ?? ErrorCodes.Unavailable,
                 quota.Kind == ErrorKind.None ? ErrorKind.Unavailable : quota.Kind);
 
-        if (quota.Value is { Allowed: false })
+        var decision = quota.Value;
+        if (decision is null)
             return Result.Failure(
-                "The organization member limit has been reached.",
-                "entitlement_limit_exceeded",
-                ErrorKind.Conflict);
+                "Organization member capacity could not be verified.",
+                ErrorCodes.Unavailable,
+                ErrorKind.Unavailable);
+
+        if (!decision.Allowed)
+        {
+            if (decision.ReasonCode == "limit_exceeded")
+                return Result.Failure(
+                    "The organization member limit has been reached.",
+                    "entitlement_limit_exceeded",
+                    ErrorKind.Conflict);
+            return Result.Failure(
+                "The organization is not entitled to add members.",
+                "entitlement_feature_required",
+                ErrorKind.Forbidden);
+        }
 
         return Result.Ok();
     }
