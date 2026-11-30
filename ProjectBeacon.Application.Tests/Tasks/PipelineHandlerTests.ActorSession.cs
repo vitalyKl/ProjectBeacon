@@ -733,8 +733,7 @@ public sealed partial class PipelineHandlerTests
             .HandleAsync(new LaunchSessionCommand(
                 new LaunchSessionRequest(actorSession.Value.Id), worker),
                 TestContext.Current.CancellationToken);
-        Assert.False(workerActorLaunch.Success);
-        Assert.Contains("No online pipeline workstation", workerActorLaunch.Error);
+        Assert.True(workerActorLaunch.Success, workerActorLaunch.Error);
 
         var workerReviewLaunch = await new LaunchSessionHandler(factory)
             .HandleAsync(new LaunchSessionCommand(
