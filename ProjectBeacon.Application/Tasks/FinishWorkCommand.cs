@@ -65,7 +65,8 @@ public class FinishWorkHandler
 
     /// <summary>
     /// <c>done</c> requires a review run id for a run of this task that is not failed and is check proof, plus review notes or output. Unfixed regressions block done.
-    /// The actor id string must be a project member, a system admin, or match <c>BEACON_WORKER_TOKEN</c> in constant time (remark: the HTTP layer supplies the principal user id, not a body field).
+    /// Authorization always uses the required server-resolved ActorContext. Internal Worker callers
+    /// must supply the separate WorkerToken value; neither value is derived from request ActorId.
     /// </summary>
     public async Task<Result> HandleAsync(FinishWorkCommand command, CancellationToken ct = default)
     {
@@ -306,7 +307,7 @@ public class FinishWorkHandler
                     userId));
             }
 
-            if (_auditWriter is not null && command.Actor is { } completedBy)
+            if (_auditWriter is not null)
             {
                 _auditWriter.Stage(db, AuditEventFactory.ForActor(
                     command.Actor,
