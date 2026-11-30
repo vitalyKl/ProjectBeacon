@@ -466,9 +466,8 @@ public sealed class OrgProjectTaskHttpTests
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", outsiderJwt);
 
         var listed = await client.GetAsync($"/v1/projects/{projectId}/tasks", cancellationToken: TestContext.Current.CancellationToken);
-        Assert.True(listed.IsSuccessStatusCode, await listed.Content.ReadAsStringAsync(cancellationToken: TestContext.Current.CancellationToken));
-        var tasks = await listed.Content.ReadFromJsonAsync<JsonElement>(Json, TestContext.Current.CancellationToken);
-        Assert.Equal(0, tasks.GetArrayLength());
+        // The tenant boundary rejects a non-member before the task collection is queried.
+        Assert.Equal(HttpStatusCode.Forbidden, listed.StatusCode);
     }
 
     [Fact]
