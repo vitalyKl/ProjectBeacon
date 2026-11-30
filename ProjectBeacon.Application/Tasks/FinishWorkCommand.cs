@@ -131,6 +131,22 @@ public class FinishWorkHandler
                 .FirstOrDefaultAsync(t => t.Id == taskId, ct);
             if (live is null)
                 return Result.Failure("Task not found.", ErrorKind.NotFound);
+            if (live.ProjectId != task.ProjectId)
+                return Result.Failure("Task project changed while finishing; retry.", ErrorKind.Conflict);
+
+            // Revalidate membership, token scope and organization lifecycle after the
+            // project lock. A revocation racing with the initial preflight must not
+            // authorize a write that starts after the project has been locked.
+            var livePermission = command.Actor.IsWorker
+                ? WorkerHasAccess(command.WorkerToken)
+                    ? Result.Ok()
+                    : Result.Forbidden()
+                : await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.Work, AuthAction.Execute,
+                    projectId: live.ProjectId, ct: ct);
+            if (!livePermission.Success)
+                return Result.Failure(livePermission);
+
             var milestoneBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(
                 db, live.ProjectId, [live.MilestoneId], ct);
             if (milestoneBlock is not null)
