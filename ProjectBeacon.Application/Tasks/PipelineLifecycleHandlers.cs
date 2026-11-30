@@ -404,6 +404,8 @@ public class ApprovePipelineHandler : ICommandHandler<ApprovePipelineCommand, Re
                 .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
+            if (!command.Actor.IsHuman || command.Actor.UserId is null)
+                return Result.Forbidden<PipelineStateDto>("A verified human actor is required to approve a pipeline.");
 
             var permission = await _authorization.CanAsync(
                 db, command.Actor, ResourceType.Pipeline, AuthAction.Administer,
@@ -421,6 +423,11 @@ public class ApprovePipelineHandler : ICommandHandler<ApprovePipelineCommand, Re
                 .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
+            permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Administer,
+                projectId: task.ProjectId, ct: ct);
+            if (!permission.Success)
+                return Result.Failure<PipelineStateDto>(permission);
             if (task.PipelineStage != TaskPipelineStage.Approved)
                 return Result.Failure<PipelineStateDto>("Pipeline is not approved.");
 
