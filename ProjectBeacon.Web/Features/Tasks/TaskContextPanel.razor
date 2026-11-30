@@ -1,8 +1,11 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Application.Context
 @using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Web.Features.Chat
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject CompileBriefHandler CompileBrief
+@inject AuthenticationStateProvider Auth
 
 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4">
     <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
@@ -58,8 +61,9 @@
         _error = null;
         try
         {
-            var result = await CompileBrief.HandleAsync(new CompileBriefCommand(new CompileBriefRequest(
-                Task.ProjectId, null, null, Task.Id, _budget, false, false, false)));
+            var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+            var result = await CompileBrief.HandleAsync(new CompileBriefCommand(
+                new CompileBriefRequest(Task.ProjectId, null, null, Task.Id, _budget, false, false, false), actor));
             if (!result.Success)
             {
                 _error = Notifications.FormatFailure(result, L["Tasks"].Value, L["Compile"].Value);
