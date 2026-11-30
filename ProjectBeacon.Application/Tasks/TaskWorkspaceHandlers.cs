@@ -200,6 +200,12 @@ public sealed class WorkspaceWriteHandler : ICommandHandler<WorkspaceWriteComman
             }
             else
             {
+                // Role labels for non-worker actors are derived from the verified
+                // ActorContext, never from a caller-supplied command field.
+                if (command.PipelineRole is not null || command.PipelineSubtaskId is not null
+                    || command.PipelineSessionId is not null)
+                    return Result.Failure<TaskWorkspaceSectionDto>("Pipeline workspace metadata requires a server-pinned actor session.", ErrorKind.Forbidden);
+
                 permission = await _authorization.CanAsync(
                     db, command.Actor, ResourceType.Task, AuthAction.Update,
                     projectId: task.ProjectId, ct: ct);
@@ -209,6 +215,9 @@ public sealed class WorkspaceWriteHandler : ICommandHandler<WorkspaceWriteComman
                 return Result.Failure<TaskWorkspaceSectionDto>(permission);
 
             var authorType = command.Actor.Type.ToString();
+            var authorRole = command.Actor.IsWorker
+                ? command.PipelineRole
+                : command.Actor.PipelineRole?.ToString();
             var authorId = command.Actor.UserId?.ToString("D")
                 ?? command.Actor.TokenId?.ToString("D")
                 ?? command.Actor.DeviceId?.ToString("D");
@@ -230,7 +239,7 @@ public sealed class WorkspaceWriteHandler : ICommandHandler<WorkspaceWriteComman
                     return Result.Failure<TaskWorkspaceSectionDto>("The task workspace has reached its total size limit.");
 
                 section = TaskWorkspaceSection.Create(request.TaskId, task.ProjectId, key, title, abstractText,
-                    "Notes", content, authorType, authorId, command.PipelineRole, null,
+                    "Notes", content, authorType, authorId, authorRole, null,
                     command.PipelineSubtaskId, command.PipelineSessionId);
                 db.TaskWorkspaceSections.Add(section);
                 await db.SaveChangesAsync(ct);
