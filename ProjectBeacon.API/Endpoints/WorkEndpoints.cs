@@ -37,12 +37,10 @@ public static class WorkEndpoints
         if (actor.IsHuman && actor.UserId is null || actor.IsApiToken && actor.TokenId is null)
             return ProblemResults.Unauthorized();
 
-        var actorId = actor.UserId?.ToString("D") ?? actor.TokenId!.Value.ToString("D");
         var command = new FinishWorkCommand(new Application.Tasks.FinishWorkRequest(
             request.TaskId,
             request.Result,
             request.Output,
-            actorId,
             request.Review is null
                 ? null
                 : new FinishWorkReview(request.Review.ReviewerRun, request.Review.RegressionsFound, request.Review.RegressionsFixed),
