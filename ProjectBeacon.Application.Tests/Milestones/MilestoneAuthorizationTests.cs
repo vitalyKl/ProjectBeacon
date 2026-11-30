@@ -40,7 +40,11 @@ public sealed class MilestoneAuthorizationTests : IDisposable
     [Fact]
     public async Task Manager_CanRunMilestoneLifecycle()
     {
-        var actor = TestActorFactory.AdminFor(_projectId);
+        var manager = User.Create("milestone-manager", "milestone-manager@example.test", "hash");
+        _db.Users.Add(manager);
+        _db.ProjectMembers.Add(ProjectMember.Create(_projectId, manager.Id, MemberRole.Admin));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var actor = TestActorFactory.MemberFor(_projectId, manager.Id);
         var factory = HandlerSqlite.Factory(_connection);
         var create = await new CreateMilestoneHandler(factory).HandleAsync(
             new CreateMilestoneCommand(
