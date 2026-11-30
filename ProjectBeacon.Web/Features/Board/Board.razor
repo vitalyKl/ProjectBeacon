@@ -166,7 +166,7 @@ else if (_error)
         _container?.Refresh();
 
         var result = await ChangeStatus.HandleAsync(new ChangeTaskStatusCommand(
-            new ChangeTaskStatusRequest(dropInfo.Item.Id, ParseStatus(dropInfo.DropzoneIdentifier))));
+            new ChangeTaskStatusRequest(dropInfo.Item.Id, ParseStatus(dropInfo.DropzoneIdentifier)), _actorContext));
         if (!result.Success)
         {
             Notifications.Add(Notifications.FormatFailure(result, L["Board"].Value, L["ChangeStatus"].Value), Severity.Warning);
@@ -190,7 +190,7 @@ else if (_error)
         _container?.Refresh();
 
         var result = await ChangeStatus.HandleAsync(new ChangeTaskStatusCommand(
-            new ChangeTaskStatusRequest(task.Id, status)));
+            new ChangeTaskStatusRequest(task.Id, status), _actorContext));
         if (!result.Success)
         {
             Notifications.Add(Notifications.FormatFailure(result, L["Board"].Value, L["ChangeStatus"].Value), Severity.Warning);
@@ -210,7 +210,7 @@ else if (_error)
             return;
         }
 
-        var listed = await ListTasks.HandleAsync(new ListProjectTasksCommand(new ListProjectTasksRequest(_project.Id)));
+        var listed = await ListTasks.HandleAsync(new ListProjectTasksCommand(new ListProjectTasksRequest(_project.Id), _actorContext));
         if (!listed.Success)
         {
             _error = true;
