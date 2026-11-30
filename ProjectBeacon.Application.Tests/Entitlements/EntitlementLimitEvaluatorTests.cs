@@ -78,6 +78,19 @@ public sealed class EntitlementLimitEvaluatorTests
     }
 
     [Fact]
+    public void EvaluateCapacity_DoesNotOverflowAtLongMaximum()
+    {
+        var result = EntitlementLimitEvaluator.EvaluateCapacity(
+            new Dictionary<string, long> { ["projects"] = long.MaxValue },
+            new EntitlementRequirement("projects.create", "projects", RequestedUnits: 1, CurrentUsage: long.MaxValue));
+
+        Assert.False(result.Allowed);
+        Assert.Equal("limit_exceeded", result.ReasonCode);
+        Assert.Equal(long.MaxValue, result.CurrentUsage);
+        Assert.Equal(long.MaxValue, result.Limit);
+    }
+
+    [Fact]
     public void EvaluateCapacity_RejectsNegativeConfiguredLimit()
     {
         var result = EntitlementLimitEvaluator.EvaluateCapacity(
