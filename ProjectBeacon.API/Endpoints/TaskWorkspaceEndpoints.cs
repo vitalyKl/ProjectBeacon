@@ -23,19 +23,19 @@ public static class TaskWorkspaceEndpoints
 
     private static async Task<IResult> Index(
         Guid taskId, [FromQuery] string? query, [FromQuery] string? kind, [FromQuery] DateTime? since,
-        [FromQuery] int? limit, WorkspaceIndexHandler handler, CancellationToken ct)
+        [FromQuery] int? limit, HttpContext context, WorkspaceIndexHandler handler, CancellationToken ct)
     {
         var result = await handler.HandleAsync(new WorkspaceIndexQuery(
-            new WorkspaceIndexRequest(taskId, query, kind, since, limit ?? 20)), ct);
+            new WorkspaceIndexRequest(taskId, query, kind, since, limit ?? 20), context.GetActor()), ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult(404);
     }
 
     private static async Task<IResult> Read(
         Guid taskId, string key, [FromQuery] int? offset, [FromQuery] int? limit,
-        WorkspaceReadHandler handler, CancellationToken ct)
+        HttpContext context, WorkspaceReadHandler handler, CancellationToken ct)
     {
         var result = await handler.HandleAsync(new WorkspaceReadQuery(
-            new WorkspaceReadRequest(taskId, key, offset ?? 0, limit ?? 8000)), ct);
+            new WorkspaceReadRequest(taskId, key, offset ?? 0, limit ?? 8000), context.GetActor()), ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult(404);
     }
 
