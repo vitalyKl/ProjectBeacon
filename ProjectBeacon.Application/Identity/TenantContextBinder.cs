@@ -3,6 +3,7 @@ namespace ProjectBeacon.Application.Identity;
 using Application.Persistence;
 using Microsoft.EntityFrameworkCore;
 using ProjectBeacon.Application.Authorization;
+using ProjectBeacon.Domain.Enums;
 /// <summary>
 /// Sets the request tenant from the actor's current project. Does nothing when a project is already bound or the scope is unscoped.
 /// </summary>
