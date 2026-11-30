@@ -89,14 +89,13 @@ public record ChangeTaskStatusCommand(ChangeTaskStatusRequest Request, ActorCont
 /// </summary>
 public record FinishWorkReview(bool ReviewerRun, int RegressionsFound, int RegressionsFixed);
 /// <summary>
-/// Result is done, failed, skipped, or partial. ActorId is a compatibility field only; authorization
-/// and attribution use the required server-resolved ActorContext on FinishWorkCommand. Done requires ReviewRunId.
+/// Result is done, failed, skipped, or partial. Authorization and attribution use the required
+/// server-resolved ActorContext on FinishWorkCommand. Done requires ReviewRunId.
 /// </summary>
 public record FinishWorkRequest(
     string TaskId,
     string Result,
     string? Output,
-    string ActorId = "",
     FinishWorkReview? Review = null,
     string? ReviewTranscriptRef = null,
     Guid? ReviewRunId = null);
