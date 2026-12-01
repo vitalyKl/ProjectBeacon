@@ -59,7 +59,7 @@ def _release_step_script(lines: list[str], step_name: str) -> str:
         if line.strip() and _indent(line) < 12:
             break
         script_lines.append(line[12:] if line.strip() else "")
-    script = "\\n".join(script_lines).rstrip() + "\\n"
+    script = "\n".join(script_lines).rstrip() + "\n"
     if not script.strip():
         raise AssertionError(f"JavaScript script block for {step_name!r} is empty")
     return script
@@ -193,7 +193,7 @@ class ReleaseWorkflowPermissionTests(unittest.TestCase):
     def test_release_assets_are_verified_before_publish_and_only_draft_retries_can_mutate(self) -> None:
         client = _mapping_block(self.release_lines, "client", 2)
         self.assertIsNotNone(client)
-        client_text = "\\n".join(client or [])
+        client_text = "\n".join(client or [])
         self.assertIn("actions/github-script@", client_text)
         self.assertIn("github-token: ${{ secrets.GITHUB_TOKEN }}", client_text)
         self.assertIn("github.paginate", client_text)
