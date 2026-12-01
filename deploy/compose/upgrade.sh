@@ -193,7 +193,7 @@ wait_all_healthy
 VERSION_JSON="$(curl -fsSk --resolve "$DOMAIN:443:$HEALTH_IP" "https://$DOMAIN/v1/version")"
 echo "Customer Web running: $VERSION_JSON"
 if [ -n "$EXPECTED_GIT_SHA" ]; then
-  if ! printf '%s' "$VERSION_JSON" | grep -Eq '"gitSha"[[:space:]]*:[[:space:]]*"'"$EXPECTED_GIT_SHA"'"; then
+  if ! printf '%s' "$VERSION_JSON" | grep -Eq "\"gitSha\"[[:space:]]*:[[:space:]]*\"${EXPECTED_GIT_SHA}\""; then
     echo "ERROR: customer Web Git SHA does not match expected release $EXPECTED_GIT_SHA." >&2
     false
   fi
