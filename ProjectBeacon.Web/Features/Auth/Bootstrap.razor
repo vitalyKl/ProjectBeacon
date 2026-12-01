@@ -39,6 +39,17 @@
             @L["GoToLogin"]
         </MudButton>
     }
+    else if (_alreadyCompleted)
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            @L["BootstrapAlreadyCompleted"]
+        </MudAlert>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                   OnClick="@(() => Navigation.NavigateTo("/control/login", forceLoad: true))"
+                   Class="w-100">
+            @L["GoToLogin"]
+        </MudButton>
+    }
     else
     {
         <MudTextField @bind-Value="_token"
@@ -65,6 +76,7 @@
 
 @code {
     private bool _success;
+    private bool _alreadyCompleted;
     private bool _blocked;
 
     protected override void OnInitialized()
@@ -88,6 +100,7 @@
         }
 
         _error = null;
+        _alreadyCompleted = false;
         _loading = true;
         StateHasChanged();
 
@@ -102,6 +115,12 @@
 
             if (!response.IsSuccessStatusCode)
             {
+                if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
+                {
+                    _alreadyCompleted = true;
+                    return;
+                }
+
                 _error = Notifications.FormatHttpFailure(response.StatusCode, null, L["AuthBootstrapOperation"].Value, L["Initialize"].Value);
                 return;
             }
