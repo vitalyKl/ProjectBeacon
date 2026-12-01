@@ -1789,13 +1789,19 @@ public sealed class NativeAgentRuntimeTests
             }
 
             Assert.Equal(1, provider.SummaryCalls);
-            var transcript = await File.ReadAllTextAsync(
+            var transcriptText = await File.ReadAllTextAsync(
                 Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
-            Assert.Contains("Continuation checkpoint (internal state; preserve and follow it)", transcript, StringComparison.Ordinal);
-            Assert.Contains("\"fallback\":true", transcript, StringComparison.Ordinal);
-            Assert.DoesNotContain("incomplete checkpoint from provider", transcript, StringComparison.Ordinal);
+            var transcript = JsonNode.Parse(transcriptText)!.AsObject();
+            var messages = transcript["messages"]!.AsArray();
+            var checkpointMessage = Assert.Single(messages.OfType<JsonObject>().Where(message =>
+                message["content"]?.GetValue<string>()?.StartsWith(
+                    "Continuation checkpoint (internal state; preserve and follow it)",
+                    StringComparison.Ordinal) == true));
+            var checkpointContent = checkpointMessage["content"]!.GetValue<string>();
+            Assert.Contains("\"fallback\":true", checkpointContent, StringComparison.Ordinal);
+            Assert.DoesNotContain("incomplete checkpoint from provider", checkpointContent, StringComparison.Ordinal);
             foreach (var i in Enumerable.Range(1, 4))
-                Assert.Contains($"User message {i}", transcript, StringComparison.Ordinal);
+                Assert.Contains($"User message {i}", transcriptText, StringComparison.Ordinal);
         }
         finally
         {
