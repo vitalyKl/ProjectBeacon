@@ -136,16 +136,18 @@ internal sealed class NativeAgentRuntime : IAgentRuntime, IAgentRuntimeCapabilit
             var modelChanged = !string.Equals(previousModel, selectedModel, StringComparison.Ordinal);
             if (modelChanged)
             {
-                // Another model counts tokens differently; its last reported prompt size and
-                // context window are not comparable to the newly selected model.
+                // Another model counts tokens differently; its last reported prompt size is not
+                // comparable to the newly selected model.
                 session.LastPromptTokens = 0;
                 session.LastPromptMessageCount = 0;
-                session.ContextLimitWarningLogged = false;
             }
             session.LastModel = selectedModel;
-            session.ContextLimit = controls?.ContextLimit is > 0
-                ? controls.ContextLimit
-                : modelChanged ? null : session.ContextLimit;
+            var requestedContextLimit = controls?.ContextLimit is > 0 ? controls.ContextLimit : null;
+            if (session.ContextLimit != requestedContextLimit || modelChanged)
+                session.ContextLimitWarningLogged = false;
+            // ContextLimit is a per-prompt model configuration, not a sticky session default.
+            // A missing value means the current model window is unknown; never reuse an old value.
+            session.ContextLimit = requestedContextLimit;
             turnNumber = ++session.TurnNumber;
             session.TurnStatus = new AgentTurnStatus(false, null, null, session.TurnStatus?.MessageId);
             if (!string.IsNullOrWhiteSpace(controls?.SystemPromptAddition))
