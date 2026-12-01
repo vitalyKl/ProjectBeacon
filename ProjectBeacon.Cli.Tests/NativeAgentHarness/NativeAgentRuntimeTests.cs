@@ -1500,7 +1500,22 @@ public sealed class NativeAgentRuntimeTests
     }
 
     [Fact]
-    public async Task NativeRuntimeDoesNotReusePreviousModelContextLimitAfterModelSwitch()
+    public void ContinuationCheckpointRequiresNonEmptyActionsAndArrayFields()
+    {
+        const string valid = """{"goal":"Continue the implementation.","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Run focused tests."}""";
+        const string missingGoal = """{"goal":"","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Run tests."}""";
+        const string wrongArrayType = """{"goal":"Continue the implementation.","constraints":"none","completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Run tests."}""";
+        const string missingNextAction = """{"goal":"Continue the implementation.","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":""}""";
+
+        Assert.True(NativeAgentRuntime.IsValidContinuationCheckpoint(valid));
+        Assert.False(NativeAgentRuntime.IsValidContinuationCheckpoint(missingGoal));
+        Assert.False(NativeAgentRuntime.IsValidContinuationCheckpoint(wrongArrayType));
+        Assert.False(NativeAgentRuntime.IsValidContinuationCheckpoint(missingNextAction));
+        Assert.False(NativeAgentRuntime.IsValidContinuationCheckpoint("{"));
+    }
+
+    [Fact]
+    public async Task NativeRuntimeClearsContextLimitWhenConfigurationIsRemovedOrModelChanges()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-native-context-limit-model-switch-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
@@ -1528,6 +1543,21 @@ public sealed class NativeAgentRuntimeTests
                 new AgentPromptControls(null, "medium", null) { ContextLimit = 32_768 });
             await firstStream.WaitAsync(TimeSpan.FromSeconds(15));
             Assert.Equal(32_768, await runtime.ReadContextLimitAsync(
+                "beacon-local/model-a", CancellationToken.None));
+
+            // The same model with no configured context size must not inherit the previous
+            // value; otherwise compaction can trigger too late after the user removes the setting.
+            var clearedStream = runtime.StreamTextAsync(
+                session,
+                (_, _, _, _, _) => Task.CompletedTask,
+                CancellationToken.None);
+            await runtime.SendPromptAsync(
+                session,
+                "The first model no longer has a configured context size.",
+                "beacon-local/model-a",
+                CancellationToken.None);
+            await clearedStream.WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.Null(await runtime.ReadContextLimitAsync(
                 "beacon-local/model-a", CancellationToken.None));
 
             var secondStream = runtime.StreamTextAsync(
