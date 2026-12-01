@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <Version>0.7.5.10</Version>
-    <InformationalVersion>0.7.5.10</InformationalVersion>
+    <Version>0.7.5.11</Version>
+    <InformationalVersion>0.7.5.11</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
