@@ -625,8 +625,8 @@ def main() -> None:
         output_path = os.environ.get("GITHUB_OUTPUT")
         if output_path:
             with open(output_path, "a", encoding="utf-8") as output:
-                output.write(f"version={version}\\n")
-                output.write(f"tag_name={tag}\\n")
+                output.write(f"version={version}\n")
+                output.write(f"tag_name={tag}\n")
         print(
             f"ProjectBeacon bootstrap tag verified: version={version} tag={tag}; "
             "Beacon Release Management metadata is not present yet"
