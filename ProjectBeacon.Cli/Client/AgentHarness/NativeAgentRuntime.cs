@@ -133,14 +133,18 @@ internal sealed class NativeAgentRuntime : IAgentRuntime, IAgentRuntimeCapabilit
 
             turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             session.ActiveTurn = turnCts;
-            if (!string.Equals(previousModel, selectedModel, StringComparison.Ordinal))
+            var modelChanged = !string.Equals(previousModel, selectedModel, StringComparison.Ordinal);
+            if (modelChanged)
             {
-                // Another model counts tokens differently; its last reported prompt size is not comparable.
+                // Another model counts tokens differently; its last reported prompt size and
+                // context window are not comparable to the newly selected model.
                 session.LastPromptTokens = 0;
                 session.LastPromptMessageCount = 0;
             }
             session.LastModel = selectedModel;
-            session.ContextLimit = controls?.ContextLimit is > 0 ? controls.ContextLimit : session.ContextLimit;
+            session.ContextLimit = controls?.ContextLimit is > 0
+                ? controls.ContextLimit
+                : modelChanged ? null : session.ContextLimit;
             turnNumber = ++session.TurnNumber;
             session.TurnStatus = new AgentTurnStatus(false, null, null, session.TurnStatus?.MessageId);
             if (!string.IsNullOrWhiteSpace(controls?.SystemPromptAddition))
