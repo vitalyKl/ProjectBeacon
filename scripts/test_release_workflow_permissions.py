@@ -90,6 +90,16 @@ class ReleaseWorkflowPermissionTests(unittest.TestCase):
             self.fail(f"Release workflow job is missing: {name}")
         return _permissions(_mapping_block(job, "permissions", 4), 4)
 
+    def test_production_upgrade_script_has_valid_bash_syntax(self) -> None:
+        script = ROOT / "deploy" / "compose" / "upgrade.sh"
+        checked = subprocess.run(
+            ["bash", "-n", str(script)],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(0, checked.returncode, checked.stderr)
+
     def test_workflow_level_permissions_are_read_only(self) -> None:
         permissions = _permissions(_mapping_block(self.release_lines, "permissions", 0), 0)
         self.assertEqual({"contents": "read"}, permissions)
