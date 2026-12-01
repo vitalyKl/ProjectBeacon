@@ -98,7 +98,7 @@ internal sealed class NativeAgentContextBuilder(
                             new JsonObject
                             {
                                 ["role"] = "system",
-                                ["content"] = "Create a compact continuation checkpoint as a valid JSON object with keys: goal, constraints, completed, inProgress, remaining, decisions, importantIdentifiers, importantFiles, toolResults, unresolvedQuestions, nextAction. Preserve exact identifiers, paths, tool outcomes, errors, and user constraints. The original task is preserved verbatim outside this checkpoint; do not duplicate or paraphrase it in the checkpoint. Distinguish verified facts from assumptions. Do not invent facts. The checkpoint is internal runtime state, not a user-facing final answer."
+                                ["content"] = "Create a compact continuation checkpoint as a JSON object with goal (non-empty string), constraints (array), completed (array), inProgress (array), remaining (array), decisions (array), importantIdentifiers (array), importantFiles (array), toolResults (array), unresolvedQuestions (array), and nextAction (non-empty string). Preserve exact identifiers, paths, tool outcomes, errors, and user constraints. The original task is preserved verbatim outside this checkpoint; do not duplicate or paraphrase it in the checkpoint. Distinguish verified facts from assumptions. Do not invent facts. The checkpoint is internal runtime state, not a user-facing final answer."
                             },
                             new JsonObject
                             {
@@ -240,9 +240,8 @@ internal sealed class NativeAgentContextBuilder(
         return items;
     }
 
-    private static readonly string[] RequiredCheckpointKeys =
+    private static readonly string[] RequiredCheckpointArrayKeys =
     [
-        "goal",
         "constraints",
         "completed",
         "inProgress",
@@ -251,8 +250,7 @@ internal sealed class NativeAgentContextBuilder(
         "importantIdentifiers",
         "importantFiles",
         "toolResults",
-        "unresolvedQuestions",
-        "nextAction"
+        "unresolvedQuestions"
     ];
 
     internal static bool IsValidContinuationCheckpoint(string? text)
@@ -264,9 +262,15 @@ internal sealed class NativeAgentContextBuilder(
         {
             if (JsonNode.Parse(text) is not JsonObject checkpoint)
                 return false;
-            return RequiredCheckpointKeys.All(checkpoint.ContainsKey);
+
+            var goal = checkpoint["goal"]?.GetValue<string>();
+            var nextAction = checkpoint["nextAction"]?.GetValue<string>();
+            if (string.IsNullOrWhiteSpace(goal) || string.IsNullOrWhiteSpace(nextAction))
+                return false;
+
+            return RequiredCheckpointArrayKeys.All(key => checkpoint[key] is JsonArray);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             return false;
         }
