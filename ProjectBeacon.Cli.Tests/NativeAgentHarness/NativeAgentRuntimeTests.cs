@@ -1615,6 +1615,10 @@ public sealed class NativeAgentRuntimeTests
                 ProjectRoot: temp,
                 IsolatedWorkspace: true);
 
+            // Preload the persisted transcript before starting the reader and writer concurrently.
+            // This avoids racing the session store's first lazy load in a test that deliberately
+            // recreates the runtime to simulate a restored pipeline session.
+            await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             var streamTask = runtime.StreamTextAsync(
                 session,
                 (_, _, _, _, _) => Task.CompletedTask,
@@ -1632,10 +1636,10 @@ public sealed class NativeAgentRuntimeTests
             await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
 
             Assert.Equal(1, provider.SummaryCalls);
-            var finalRequest = Assert.Single(provider.Requests.Where(request =>
+            var finalRequest = Assert.Single(provider.Requests, request =>
                 !request.Any(message =>
                     message?["content"]?.GetValue<string>()?.Contains(
-                        "Create a compact continuation checkpoint", StringComparison.Ordinal) == true)));
+                        "Create a compact continuation checkpoint", StringComparison.Ordinal) == true));
             Assert.Equal("system", finalRequest[0]?["role"]?.GetValue<string>());
             Assert.Equal("user", finalRequest[1]?["role"]?.GetValue<string>());
             Assert.Equal(originalTask, finalRequest[1]?["content"]?.GetValue<string>());
@@ -1793,10 +1797,10 @@ public sealed class NativeAgentRuntimeTests
                 Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
             var transcript = JsonNode.Parse(transcriptText)!.AsObject();
             var messages = transcript["messages"]!.AsArray();
-            var checkpointMessage = Assert.Single(messages.OfType<JsonObject>().Where(message =>
+            var checkpointMessage = Assert.Single(messages.OfType<JsonObject>(), message =>
                 message["content"]?.GetValue<string>()?.StartsWith(
                     "Continuation checkpoint (internal state; preserve and follow it)",
-                    StringComparison.Ordinal) == true));
+                    StringComparison.Ordinal) == true);
             var checkpointContent = checkpointMessage["content"]!.GetValue<string>();
             Assert.Contains("\"fallback\":true", checkpointContent, StringComparison.Ordinal);
             Assert.DoesNotContain("incomplete checkpoint from provider", checkpointContent, StringComparison.Ordinal);
