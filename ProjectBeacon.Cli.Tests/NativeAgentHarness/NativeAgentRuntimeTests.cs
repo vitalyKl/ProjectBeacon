@@ -1500,6 +1500,58 @@ public sealed class NativeAgentRuntimeTests
     }
 
     [Fact]
+    public async Task NativeRuntimeDoesNotReusePreviousModelContextLimitAfterModelSwitch()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-native-context-limit-model-switch-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap();
+        var provider = new ContextRecordingProvider();
+        var runtime = new NativeAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
+            providerFactory: (_, _, _) => provider);
+        try
+        {
+            var session = await runtime.CreateSessionAsync("context limit model switch", CancellationToken.None);
+            var firstStream = runtime.StreamTextAsync(
+                session,
+                (_, _, _, _, _) => Task.CompletedTask,
+                CancellationToken.None);
+            await runtime.SendPromptAsync(
+                session,
+                "Use the first model.",
+                "beacon-local/model-a",
+                CancellationToken.None,
+                new AgentPromptControls(null, "medium", null) { ContextLimit = 32_768 });
+            await firstStream.WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.Equal(32_768, await runtime.ReadContextLimitAsync(
+                "beacon-local/model-a", CancellationToken.None));
+
+            var secondStream = runtime.StreamTextAsync(
+                session,
+                (_, _, _, _, _) => Task.CompletedTask,
+                CancellationToken.None);
+            await runtime.SendPromptAsync(
+                session,
+                "Switch to the second model.",
+                "beacon-local/model-b",
+                CancellationToken.None);
+            await secondStream.WaitAsync(TimeSpan.FromSeconds(15));
+
+            Assert.Null(await runtime.ReadContextLimitAsync(
+                "beacon-local/model-b", CancellationToken.None));
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            Directory.Delete(temp, true);
+        }
+    }
+
+    [Fact]
     public async Task NativeRuntimeCompactionPreservesOriginalPipelineTaskPromptVerbatim()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-native-pipeline-task-context-" + Guid.NewGuid().ToString("N"));
