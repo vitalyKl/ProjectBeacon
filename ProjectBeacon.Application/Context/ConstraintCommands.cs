@@ -23,16 +23,21 @@ public class CreateConstraintHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
     public CreateConstraintHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
+        : this(dbFactory, new ContentWriter(), null)
     {
     }
 
-    public CreateConstraintHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+    public CreateConstraintHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<ConstraintDto>> HandleAsync(CreateConstraintRequest request, CancellationToken ct = default)
@@ -40,33 +45,37 @@ public class CreateConstraintHandler
         if (string.IsNullOrWhiteSpace(request.Body))
             return Result.Failure<ConstraintDto>("Constraint body is required.");
 
-        if (request.Actor is not { } actor)
-            return Result.Forbidden<ConstraintDto>("A verified actor is required to propose a constraint.");
+        if (request.Actor is not { IsHuman: true, UserId: not null } actor)
+            return Result.Forbidden<ConstraintDto>("An authenticated project member is required to create a constraint.");
 
         await using var db = _dbFactory.CreateDbContext();
-        if (!await ProposalProjectAuthorization.CanSubmitAsync(db, actor, request.ProjectId, ct))
-            return Result.Forbidden<ConstraintDto>("Project membership is required to propose a constraint.");
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Constraint, AuthAction.Create,
+            projectId: request.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<ConstraintDto>(permission);
 
         var constraint = Constraint.Create(request.Body.Trim(), request.Kind, request.ProjectId);
         db.Constraints.Add(constraint);
-        var attribution = ContentAttribution.FromActor(request.Actor, request.AgentId);
+        var attribution = ContentAttribution.FromActor(actor, request.AgentId);
         var saved = await _contentWriter.SaveAsync(db, constraint, attribution.Type, attribution.Id, ct);
         return saved.Success
             ? Result.Ok(Map(constraint))
             : Result.Failure<ConstraintDto>(saved.Error ?? "Constraint version could not be saved.", ErrorKind.Conflict);
     }
 
-    public async Task<Result<ConstraintDto>> HandleProposalAsync(CreateConstraintRequest request, CancellationToken ct = default)
+    public async Task<Result<ConstraintDto>> HandleProposalAsync(
+        CreateConstraintRequest request, ActorContext actor, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Body))
             return Result.Failure<ConstraintDto>("Constraint body is required.");
 
-        if (request.Actor is not { } actor)
-            return Result.Forbidden<ConstraintDto>("A verified actor is required to propose a constraint.");
-
         await using var db = _dbFactory.CreateDbContext();
-        if (!await ProposalProjectAuthorization.CanSubmitAsync(db, actor, request.ProjectId, ct))
-            return Result.Forbidden<ConstraintDto>("Project membership is required to propose a constraint.");
+        var permission = await KnowledgeWriteAuthorization.CanWriteAsync(
+            db, _authorization, actor, ResourceType.Constraint, AuthAction.Create,
+            request.ProjectId, ct);
+        if (!permission.Success)
+            return Result.Failure<ConstraintDto>(permission);
 
         var body = request.Body.Trim();
         var existing = await db.Constraints.FirstOrDefaultAsync(c =>
@@ -77,7 +86,7 @@ public class CreateConstraintHandler
 
         var constraint = Constraint.Create(body, request.Kind, request.ProjectId);
         db.Constraints.Add(constraint);
-        var attribution = ContentAttribution.FromActor(request.Actor, request.AgentId);
+        var attribution = ContentAttribution.FromActor(actor, request.AgentId);
         var saved = await _contentWriter.SaveAsync(db, constraint, attribution.Type, attribution.Id, ct);
         return saved.Success
             ? Result.Ok(Map(constraint))
@@ -93,12 +102,23 @@ public class CreateConstraintHandler
 public class ListConstraintsHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ListConstraintsHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ListConstraintsHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
-    public async Task<Result<IList<ConstraintDto>>> HandleAsync(Guid projectId, CancellationToken ct = default)
+    public async Task<Result<IList<ConstraintDto>>> HandleAsync(Guid projectId, ActorContext actor, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Constraint, AuthAction.Read,
+            projectId: projectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<IList<ConstraintDto>>(permission);
+
         var items = await db.Constraints
             .Where(c => c.ProjectId == projectId)
             .OrderByDescending(c => c.CreatedAt)

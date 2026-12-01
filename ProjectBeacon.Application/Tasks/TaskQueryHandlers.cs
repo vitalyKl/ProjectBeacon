@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Tasks;
 
 using Application.Common;
+using Application.Authorization;
 using Domain.Entities.Projects;
 using Domain.Enums;
 using Application.Persistence;
@@ -11,18 +12,37 @@ using Microsoft.EntityFrameworkCore;
 public class GetTaskHandler : ICommandHandler<GetTaskCommand, Result<TaskItemDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public GetTaskHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public GetTaskHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<TaskItemDto>> HandleAsync(GetTaskCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        var projectId = await db.Tasks.AsNoTracking()
+            .Where(item => item.Id == command.Request.TaskId
+                && (command.Request.ProjectId == null || item.ProjectId == command.Request.ProjectId))
+            .Select(item => (Guid?)item.ProjectId)
+            .FirstOrDefaultAsync(ct);
+        if (projectId is null)
+            return Result.Failure<TaskItemDto>("Task not found.");
+
+        var permission = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Task, AuthAction.Read,
+            projectId: projectId.Value, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<TaskItemDto>(permission);
+
         var query = db.Tasks
             .Include(t => t.Comments)
             .Include(t => t.Dependencies)
             .AsQueryable();
-        if (command.Request.ProjectId is Guid projectId)
-            query = query.Where(t => t.ProjectId == projectId);
+        if (command.Request.ProjectId is Guid requestedProjectId)
+            query = query.Where(t => t.ProjectId == requestedProjectId);
 
         var task = await query.FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
 
@@ -59,12 +79,23 @@ public class GetTaskHandler : ICommandHandler<GetTaskCommand, Result<TaskItemDto
 public class ListProjectTasksHandler : ICommandHandler<ListProjectTasksCommand, Result<IList<TaskItemDto>>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ListProjectTasksHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ListProjectTasksHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<IList<TaskItemDto>>> HandleAsync(ListProjectTasksCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        var permission = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Task, AuthAction.Read,
+            projectId: command.Request.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<IList<TaskItemDto>>(permission);
+
         var tasks = await db.Tasks
             .Where(t => t.ProjectId == command.Request.ProjectId)
             .OrderByDescending(t => t.Priority)
@@ -89,15 +120,26 @@ public class ListProjectTasksHandler : ICommandHandler<ListProjectTasksCommand, 
 public class ListTasksByStatusHandler : ICommandHandler<ListTasksByStatusCommand, Result<IList<TaskItemDto>>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ListTasksByStatusHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ListTasksByStatusHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<IList<TaskItemDto>>> HandleAsync(ListTasksByStatusCommand command, CancellationToken ct = default)
     {
+        await using var db = _dbFactory.CreateDbContext();
+        var permission = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Task, AuthAction.Read,
+            projectId: command.Request.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<IList<TaskItemDto>>(permission);
+
         if (!Enum.TryParse<TaskItemStatus>(command.Request.Status, ignoreCase: true, out var status))
             return Result.Ok((IList<TaskItemDto>)new List<TaskItemDto>());
 
-        await using var db = _dbFactory.CreateDbContext();
         var tasks = await db.Tasks
             .Where(t => t.ProjectId == command.Request.ProjectId && t.Status == status)
             .OrderByDescending(t => t.Priority)

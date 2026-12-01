@@ -403,7 +403,7 @@ else
             foreach (var proposal in _proposals)
                 _editedPayloads[proposal.Id] = proposal.AcceptedPayloadJson ?? proposal.PayloadJson;
 
-            var decisions = await ListDecisions.HandleAsync(_project.Id);
+            var decisions = await ListDecisions.HandleAsync(_project.Id, _actor);
             _proposedDecisions = decisions.Success
                 ? decisions.Value!.Where(item => item.Status == DecisionStatus.Proposed).ToList()
                 : [];
@@ -412,7 +412,7 @@ else
                     decisions, L["Decisions"].Value, L["Load"].Value,
                     new { ProjectId = _project.Id, Resource = "proposed decisions" }));
 
-            var constraints = await ListConstraints.HandleAsync(_project.Id);
+            var constraints = await ListConstraints.HandleAsync(_project.Id, _actor);
             _proposedConstraints = constraints.Success
                 ? constraints.Value!.Where(item => item.Status == ConstraintStatus.Proposed).ToList()
                 : [];
@@ -421,7 +421,7 @@ else
                     constraints, L["Context"].Value, L["Load"].Value,
                     new { ProjectId = _project.Id, Resource = "proposed constraints" }));
 
-            var sections = await ListContextNodes.HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_project.Id)));
+            var sections = await ListContextNodes.HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_project.Id), _actor));
             _contextDrafts = sections.Success
                 ? sections.Value!.Where(item => item.ReviewState == ContextReviewState.NeedsReview).ToList()
                 : [];

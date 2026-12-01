@@ -219,7 +219,9 @@ public sealed class CodeIndexTests
         }
         finally
         {
-            Directory.Delete(root, true);
+            // Windows antivirus/minifilter drivers can briefly retain a file handle
+            // after Git reports that the workspace is not a repository.
+            DeleteWithRetry(root);
         }
     }
 

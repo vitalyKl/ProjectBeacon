@@ -107,6 +107,43 @@ public sealed class DecisionLifecycleHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task List_RequiresProjectMembershipOrBoundContextReadToken()
+    {
+        var created = await new CreateDecisionHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new CreateDecisionRequest(
+                _projectId, "Visible decision", "ctx", "body", null, HumanActor()),
+                TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        var handler = new ListDecisionsHandler(
+            HandlerSqlite.Factory(_connection), new AuthorizationService());
+
+        var outsider = new ActorContext(
+            ActorType.Human, Guid.NewGuid(), false, null, null,
+            _projectId, null, ApiTokenCapability.None);
+        var denied = await handler.HandleAsync(
+            _projectId, outsider, TestContext.Current.CancellationToken);
+        Assert.False(denied.Success);
+        Assert.Equal(ErrorKind.Forbidden, denied.Kind);
+
+        var tokenWithoutCapability = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, null, ApiTokenCapability.TaskRead);
+        var tokenDenied = await handler.HandleAsync(
+            _projectId, tokenWithoutCapability, TestContext.Current.CancellationToken);
+        Assert.False(tokenDenied.Success);
+        Assert.Equal(ErrorKind.Forbidden, tokenDenied.Kind);
+
+        var contextReadToken = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, null, ApiTokenCapability.ContextRead);
+        var tokenAllowed = await handler.HandleAsync(
+            _projectId, contextReadToken, TestContext.Current.CancellationToken);
+        Assert.True(tokenAllowed.Success, tokenAllowed.Error);
+        Assert.Single(tokenAllowed.Value!);
+    }
+
+    [Fact]
     public async Task Accept_Then_Supersede_And_Deprecate()
     {
         var create = new CreateDecisionHandler(HandlerSqlite.Factory(_connection));

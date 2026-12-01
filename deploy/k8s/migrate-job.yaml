@@ -32,6 +32,8 @@ spec:
           envFrom:
             - secretRef:
                 name: beacon-web
+            - secretRef:
+                name: beacon-migrate
           env:
             - name: ASPNETCORE_ENVIRONMENT
               value: Production

@@ -4,8 +4,8 @@ using Application.Security;
 using Microsoft.EntityFrameworkCore;
 using ProjectBeacon.Infrastructure.Data;
 /// <summary>
-/// Applies pending EF migrations on the Web host as the superuser migration role, then
-/// bootstraps the non-superuser runtime role that the application connects as.
+/// Bootstraps the non-superuser runtime role before applying EF migrations as the
+/// superuser migration role. This preserves a usable runtime login if a later migration fails.
 /// </summary>
 public static class DatabaseExtensions
 {
@@ -14,9 +14,12 @@ public static class DatabaseExtensions
         var configuration = app.Services.GetRequiredService<IConfiguration>();
         var connectionString = PostgresConnection.ResolveMigration(configuration);
         var options = new DbContextOptionsBuilder<BeaconDbContext>().UseNpgsql(connectionString).Options;
+        // Create the new runtime login before touching the schema. If a later migration
+        // fails, the deployment can still roll back to the last-known-good image using
+        // the already-provisioned connection string. Default privileges cover new tables.
+        await PostgresConnection.EnsureAppRoleAsync(configuration);
         await using var context = new BeaconDbContext(options);
         await context.Database.MigrateAsync();
-        await PostgresConnection.EnsureAppRoleAsync(configuration);
     }
 
     /// <summary>

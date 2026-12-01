@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tests;
 
 using System.Text.Json;
 using Application.Common;
+using Application.Authorization;
 using Application.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
@@ -28,6 +29,9 @@ public sealed partial class DeviceHandlerTests : IDisposable
     }
 
     private BeaconDbFactory Factory() => HandlerSqlite.Factory(_connection);
+
+    private static ActorContext RuntimeActor(Guid userId, Guid projectId) =>
+        new(ActorType.Human, userId, false, null, null, projectId, null, ApiTokenCapability.None);
 
     private async Task<User> SeedUserAsync(string login = "dev")
     {

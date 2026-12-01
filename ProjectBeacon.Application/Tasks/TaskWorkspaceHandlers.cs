@@ -17,9 +17,9 @@ public sealed record TaskWorkspaceSectionDto(
     Guid? AuthorSubtaskId, Guid? AuthorSessionId, int Revision, DateTime CreatedAt, DateTime UpdatedAt);
 
 public sealed record WorkspaceIndexRequest(Guid TaskId, string? Query = null, string? Kind = null, DateTime? Since = null, int Limit = 20);
-public sealed record WorkspaceIndexQuery(WorkspaceIndexRequest Request) : IQuery<Result<IReadOnlyList<TaskWorkspaceSectionSummaryDto>>>;
+public sealed record WorkspaceIndexQuery(WorkspaceIndexRequest Request, ActorContext Actor = default) : IQuery<Result<IReadOnlyList<TaskWorkspaceSectionSummaryDto>>>;
 public sealed record WorkspaceReadRequest(Guid TaskId, string Key, int Offset = 0, int Limit = 8000);
-public sealed record WorkspaceReadQuery(WorkspaceReadRequest Request) : IQuery<Result<TaskWorkspaceSectionDto>>;
+public sealed record WorkspaceReadQuery(WorkspaceReadRequest Request, ActorContext Actor = default) : IQuery<Result<TaskWorkspaceSectionDto>>;
 public sealed record WorkspaceWriteRequest(
     Guid TaskId, string Key, string? Title, string? Abstract, string Content,
     string Mode = "append", int? ExpectedRevision = null);
@@ -31,7 +31,13 @@ public sealed record WorkspaceWriteCommand(
 public sealed class WorkspaceIndexHandler : IQueryHandler<WorkspaceIndexQuery, Result<IReadOnlyList<TaskWorkspaceSectionSummaryDto>>>
 {
     private readonly IBeaconDbFactory _dbFactory;
-    public WorkspaceIndexHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    private readonly IAuthorizationService _authorization;
+
+    public WorkspaceIndexHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<IReadOnlyList<TaskWorkspaceSectionSummaryDto>>> HandleAsync(WorkspaceIndexQuery query, CancellationToken ct = default)
     {
@@ -39,8 +45,18 @@ public sealed class WorkspaceIndexHandler : IQueryHandler<WorkspaceIndexQuery, R
             return Result.Failure<IReadOnlyList<TaskWorkspaceSectionSummaryDto>>("TaskId is required.");
         var limit = Math.Clamp(query.Request.Limit, 1, 100);
         await using var db = _dbFactory.CreateDbContext();
-        if (!await db.Tasks.AnyAsync(t => t.Id == query.Request.TaskId, ct))
+        var projectId = await db.Tasks.AsNoTracking()
+            .Where(task => task.Id == query.Request.TaskId)
+            .Select(task => (Guid?)task.ProjectId)
+            .FirstOrDefaultAsync(ct);
+        if (projectId is null)
             return Result.Failure<IReadOnlyList<TaskWorkspaceSectionSummaryDto>>("Task not found.", ErrorKind.NotFound);
+
+        var permission = await _authorization.CanAsync(
+            db, query.Actor, ResourceType.Task, AuthAction.Read,
+            projectId: projectId.Value, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<IReadOnlyList<TaskWorkspaceSectionSummaryDto>>(permission);
 
         var sections = db.TaskWorkspaceSections.AsNoTracking().Where(s => s.TaskId == query.Request.TaskId);
         if (!string.IsNullOrWhiteSpace(query.Request.Kind))
@@ -70,7 +86,13 @@ public sealed class WorkspaceIndexHandler : IQueryHandler<WorkspaceIndexQuery, R
 public sealed class WorkspaceReadHandler : IQueryHandler<WorkspaceReadQuery, Result<TaskWorkspaceSectionDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
-    public WorkspaceReadHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    private readonly IAuthorizationService _authorization;
+
+    public WorkspaceReadHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<TaskWorkspaceSectionDto>> HandleAsync(WorkspaceReadQuery query, CancellationToken ct = default)
     {
@@ -81,6 +103,19 @@ public sealed class WorkspaceReadHandler : IQueryHandler<WorkspaceReadQuery, Res
             return Result.Failure<TaskWorkspaceSectionDto>("Offset must be non-negative and limit must be between 1 and 8000.");
 
         await using var db = _dbFactory.CreateDbContext();
+        var projectId = await db.Tasks.AsNoTracking()
+            .Where(task => task.Id == request.TaskId)
+            .Select(task => (Guid?)task.ProjectId)
+            .FirstOrDefaultAsync(ct);
+        if (projectId is null)
+            return Result.Failure<TaskWorkspaceSectionDto>("Workspace section not found.", ErrorKind.NotFound);
+
+        var permission = await _authorization.CanAsync(
+            db, query.Actor, ResourceType.Task, AuthAction.Read,
+            projectId: projectId.Value, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<TaskWorkspaceSectionDto>(permission);
+
         var section = await db.TaskWorkspaceSections.AsNoTracking()
             .FirstOrDefaultAsync(s => s.TaskId == request.TaskId && s.Key == request.Key, ct);
         if (section is null)
@@ -105,7 +140,13 @@ public sealed class WorkspaceWriteHandler : ICommandHandler<WorkspaceWriteComman
     public const int MaxTaskLength = 500000;
 
     private readonly IBeaconDbFactory _dbFactory;
-    public WorkspaceWriteHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    private readonly IAuthorizationService _authorization;
+
+    public WorkspaceWriteHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<TaskWorkspaceSectionDto>> HandleAsync(WorkspaceWriteCommand command, CancellationToken ct = default)
     {
@@ -141,10 +182,47 @@ public sealed class WorkspaceWriteHandler : ICommandHandler<WorkspaceWriteComman
             if (task is null)
                 return Result.Failure<TaskWorkspaceSectionDto>("Task not found.", ErrorKind.NotFound);
 
+            Result permission;
+            if (command.Actor.IsWorker)
+            {
+                permission = PipelineExecutionAuthorization.CanDispatchInternally(command.Actor, task);
+            }
+            else if (command.Actor.IsApiToken && command.Actor.PipelineRole is { } harnessRole)
+            {
+                if (!string.Equals(command.PipelineRole, harnessRole.ToString(), StringComparison.Ordinal)
+                    || command.PipelineSubtaskId != command.Actor.PipelineSubtaskId
+                    || command.PipelineSessionId != command.Actor.PipelineSessionId)
+                    return Result.Failure<TaskWorkspaceSectionDto>("Workspace actor scope does not match the authenticated session.", ErrorKind.Forbidden);
+
+                permission = await PipelineExecutionAuthorization.CanDriveAsync(
+                    db, _authorization, command.Actor, task, harnessRole,
+                    command.Actor.PipelineSubtaskId, ct);
+            }
+            else
+            {
+                // Role labels for non-worker actors are derived from the verified
+                // ActorContext, never from a caller-supplied command field.
+                if (command.PipelineRole is not null || command.PipelineSubtaskId is not null
+                    || command.PipelineSessionId is not null)
+                    return Result.Failure<TaskWorkspaceSectionDto>("Pipeline workspace metadata requires a server-pinned actor session.", ErrorKind.Forbidden);
+
+                permission = await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.Task, AuthAction.Update,
+                    projectId: task.ProjectId, ct: ct);
+            }
+
+            if (!permission.Success)
+                return Result.Failure<TaskWorkspaceSectionDto>(permission);
+
             var authorType = command.Actor.Type.ToString();
-            var authorId = command.Actor.UserId?.ToString("D")
-                ?? command.Actor.TokenId?.ToString("D")
-                ?? command.Actor.DeviceId?.ToString("D");
+            var authorRole = command.Actor.IsWorker
+                ? command.PipelineRole
+                : command.Actor.PipelineRole?.ToString();
+            // API-token authorship is the token identity, not the user backing that token.
+            // Two different tokens for the same user must not be able to replace each other's sections.
+            var authorId = command.Actor.IsApiToken
+                ? command.Actor.TokenId?.ToString("D")
+                : command.Actor.UserId?.ToString("D") ?? command.Actor.DeviceId?.ToString("D");
 
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var section = await db.TaskWorkspaceSections
@@ -163,7 +241,7 @@ public sealed class WorkspaceWriteHandler : ICommandHandler<WorkspaceWriteComman
                     return Result.Failure<TaskWorkspaceSectionDto>("The task workspace has reached its total size limit.");
 
                 section = TaskWorkspaceSection.Create(request.TaskId, task.ProjectId, key, title, abstractText,
-                    "Notes", content, authorType, authorId, command.PipelineRole, null,
+                    "Notes", content, authorType, authorId, authorRole, null,
                     command.PipelineSubtaskId, command.PipelineSessionId);
                 db.TaskWorkspaceSections.Add(section);
                 await db.SaveChangesAsync(ct);

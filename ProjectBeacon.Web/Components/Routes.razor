@@ -3,13 +3,23 @@
 @using MudBlazor
 @using ProjectBeacon.Web.Resources
 @using ProjectBeacon.Web.Shared
+@using ProjectBeacon.Web.Authentication
 @inject IStringLocalizer<Web> L
 @inject NavigationManager Navigation
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 
 <CascadingAuthenticationState>
     <Router AppAssembly="typeof(App).Assembly">
         <Found Context="routeData">
-            <LoggingErrorBoundary @key="Navigation.Uri">
+            @if (!ControlPlaneHostGuard.IsRouteAllowed(Navigation, Configuration))
+            {
+                <LayoutView Layout="typeof(AuthLayout)">
+                    <MudAlert Severity="Severity.Info">@L["PageNotFound"]</MudAlert>
+                </LayoutView>
+            }
+            else
+            {
+                <LoggingErrorBoundary @key="Navigation.Uri">
                 <ErrorContent Context="exception">
                     <MudAlert Severity="Severity.Error">
                         <MudText Typo="Typo.body1">@L["PageRenderFailed"]</MudText>
@@ -33,6 +43,10 @@
                     {
                         <RedirectTo "/" />
                     }
+                    else if (ControlPlaneHostGuard.IsCurrentHost(Navigation, Configuration))
+                    {
+                        <RedirectTo "/control/login" />
+                    }
                     else
                     {
                         <RedirectToLogin />
@@ -43,21 +57,31 @@
                 </Authorizing>
             </AuthorizeRouteView>
                 </ChildContent>
-            </LoggingErrorBoundary>
+                </LoggingErrorBoundary>
+            }
         </Found>
         <NotFound>
-            <AuthorizeView>
-                <Authorized>
-                    <LayoutView Layout="typeof(MainLayout)">
-                        <MudAlert Severity="Severity.Info">@L["PageNotFound"]</MudAlert>
-                    </LayoutView>
-                </Authorized>
-                <NotAuthorized>
-                    <LayoutView Layout="typeof(AuthLayout)">
-                        <MudAlert Severity="Severity.Info">@L["PageNotFound"]</MudAlert>
-                    </LayoutView>
-                </NotAuthorized>
-            </AuthorizeView>
+            @if (!ControlPlaneHostGuard.IsRouteAllowed(Navigation, Configuration))
+            {
+                <LayoutView Layout="typeof(AuthLayout)">
+                    <MudAlert Severity="Severity.Info">@L["PageNotFound"]</MudAlert>
+                </LayoutView>
+            }
+            else
+            {
+                <AuthorizeView>
+                    <Authorized>
+                        <LayoutView Layout="typeof(MainLayout)">
+                            <MudAlert Severity="Severity.Info">@L["PageNotFound"]</MudAlert>
+                        </LayoutView>
+                    </Authorized>
+                    <NotAuthorized>
+                        <LayoutView Layout="typeof(AuthLayout)">
+                            <MudAlert Severity="Severity.Info">@L["PageNotFound"]</MudAlert>
+                        </LayoutView>
+                    </NotAuthorized>
+                </AuthorizeView>
+            }
         </NotFound>
     </Router>
 </CascadingAuthenticationState>

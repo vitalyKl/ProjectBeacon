@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tests;
 
 using System.Text.Json;
 using Application.Common;
+using Application.Authorization;
 using Application.Devices;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
@@ -29,6 +30,9 @@ public sealed class ProjectRuntimeResolverTests : IDisposable
     }
 
     private BeaconDbFactory Factory() => HandlerSqlite.Factory(_connection);
+
+    private static ActorContext RuntimeActor(Guid userId, Guid projectId) =>
+        new(ActorType.Human, userId, false, null, null, projectId, null, ApiTokenCapability.None);
 
     private async Task<(User User, Project Project, Guid DeviceId)> SeedOnlineProjectDeviceAsync()
     {
@@ -58,7 +62,7 @@ public sealed class ProjectRuntimeResolverTests : IDisposable
         using (TenantScope.EnterUnscoped())
         {
             var result = await new AttachRuntimeHandler(Factory())
-                .HandleAsync(new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, deviceId, userId, localRoot)));
+                .HandleAsync(new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, deviceId, userId, localRoot, RuntimeActor(userId, projectId))));
             return result.Value!.Id;
         }
     }

@@ -75,7 +75,7 @@ public sealed class DataProtectionRingTests : IClassFixture<PostgresFixture>, IA
                 }
             }
 
-            var appConn = PostgresConnection.DeriveAppConnectionString(adminConn);
+            var appConn = PostgresConnection.DeriveAppConnectionString(adminConn, "beacon_app");
             await PostgresConnection.EnsureAppRoleAsync(appConn, adminConn);
 
             var raceAdminConn = WithDatabase(_postgres.ConnectionString, RaceDbName);
@@ -83,7 +83,7 @@ public sealed class DataProtectionRingTests : IClassFixture<PostgresFixture>, IA
             await using (var raceDb = new BeaconDbContext(raceMigrateOptions))
                 await raceDb.Database.MigrateAsync();
 
-            var raceAppConn = PostgresConnection.DeriveAppConnectionString(raceAdminConn);
+            var raceAppConn = PostgresConnection.DeriveAppConnectionString(raceAdminConn, "beacon_app");
             await PostgresConnection.EnsureAppRoleAsync(raceAppConn, raceAdminConn);
 
             s_adminConn = adminConn;

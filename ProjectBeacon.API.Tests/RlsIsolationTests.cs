@@ -51,7 +51,7 @@ public sealed class RlsIsolationTests : IClassFixture<PostgresFixture>, IAsyncLi
 
             // Mirror production: the app role must exist with its grants, even though
             // this class does not log in as it.
-            var appConn = PostgresConnection.DeriveAppConnectionString(adminConn);
+            var appConn = PostgresConnection.DeriveAppConnectionString(adminConn, "beacon_app");
             await PostgresConnection.EnsureAppRoleAsync(appConn, adminConn);
 
             s_adminConn = adminConn;

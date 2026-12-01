@@ -3,6 +3,8 @@ namespace ProjectBeacon.Application.Tests;
 using Application.Authorization;
 using Application.Tasks;
 using Domain.Entities.Evals;
+using Domain.Entities.Identity;
+using Domain.Entities.Projects;
 using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
@@ -19,30 +21,33 @@ public sealed partial class PipelineHandlerTests
         var spawner = new FakeSpawner(backendId);
 
         var planner = await new StartPipelineHandler(factory, spawner)
-            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(planner.Success, planner.Error);
         var plannerLaunch = await new LaunchSessionHandler(factory)
-            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(planner.Value!.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(planner.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(plannerLaunch.Success, plannerLaunch.Error);
 
         var subtask = await new CreateSubtaskHandler(factory)
-            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "implement")), TestContext.Current.CancellationToken);
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "implement"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
         var actor = await new StartActorSessionHandler(factory, spawner)
-            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, subtask.Value!.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, subtask.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);
         var actorLaunch = await new LaunchSessionHandler(factory)
-            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(actor.Value!.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(actor.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actorLaunch.Success, actorLaunch.Error);
 
+        var actorUser = User.Create("cancel-actor", $"cancel-{Guid.NewGuid():N}@beacon.local", "hash");
         using (TenantScope.EnterUnscoped())
         {
+            _db.Users.Add(actorUser);
+            _db.ProjectMembers.Add(ProjectMember.Create(projectId, actorUser.Id, MemberRole.Admin));
             var taskForNotes = await _db.Tasks.FirstAsync(t => t.Id == task.Id, TestContext.Current.CancellationToken);
             taskForNotes.SetReviewNotes("notes to clear on cancellation");
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var actorUserId = Guid.NewGuid();
+        var actorUserId = actorUser.Id;
         var actorContext = new ActorContext(
             ActorType.Human, actorUserId, false, null, null, projectId, null, ApiTokenCapability.None);
         var cancelled = await new CancelPipelineHandler(factory)
@@ -81,19 +86,19 @@ public sealed partial class PipelineHandlerTests
         var spawner = new FakeSpawner(backendId);
 
         await new StartPipelineHandler(factory, spawner)
-            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         var subtask = await new CreateSubtaskHandler(factory)
-            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "implement")), TestContext.Current.CancellationToken);
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "implement"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
         var actor = await new StartActorSessionHandler(factory, spawner)
-            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, subtask.Value!.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, subtask.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);
         var launch = await new LaunchSessionHandler(factory)
-            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(actor.Value!.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(actor.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(launch.Success, launch.Error);
 
         var cancelled = await new CancelSubtaskHandler(factory)
-            .HandleAsync(new CancelSubtaskCommand(new CancelSubtaskRequest(task.Id, subtask.Value.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new CancelSubtaskCommand(new CancelSubtaskRequest(task.Id, subtask.Value.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(cancelled.Success, cancelled.Error);
         Assert.Equal(SubtaskStatus.Pending, cancelled.Value!.Subtasks.Single().Status);
@@ -113,11 +118,11 @@ public sealed partial class PipelineHandlerTests
         var (projectId, task) = await SeedTaskAsync("Restart pipeline");
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var planner = await new StartPipelineHandler(factory, new FakeSpawner())
-            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(planner.Success, planner.Error);
 
         var subtask = await new CreateSubtaskHandler(factory)
-            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "old plan")), TestContext.Current.CancellationToken);
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "old plan"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
         using (TenantScope.EnterUnscoped())
         {
@@ -126,14 +131,16 @@ public sealed partial class PipelineHandlerTests
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        Guid actorUserId;
+        var actorUser = User.Create("restart-actor", $"restart-{Guid.NewGuid():N}@beacon.local", "hash");
         using (TenantScope.EnterUnscoped())
         {
+            _db.Users.Add(actorUser);
+            _db.ProjectMembers.Add(ProjectMember.Create(projectId, actorUser.Id, MemberRole.Admin));
             var taskForNotes = await _db.Tasks.FirstAsync(t => t.Id == task.Id, TestContext.Current.CancellationToken);
             taskForNotes.SetReviewNotes("notes to clear on restart");
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-            actorUserId = Guid.NewGuid();
         }
+        var actorUserId = actorUser.Id;
         var actorContext = new ActorContext(
             ActorType.Human, actorUserId, false, null, null, projectId, null, ApiTokenCapability.None);
         var restarted = await new RestartPipelineHandler(factory)
@@ -175,14 +182,14 @@ public sealed partial class PipelineHandlerTests
         }
 
         var planner = await new StartPipelineHandler(factory, spawner)
-            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(planner.Success, planner.Error);
         var launch = await new LaunchSessionHandler(factory)
-            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(planner.Value!.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(planner.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(launch.Success, launch.Error);
 
         var deleted = await new DeleteTaskHandler(factory)
-            .HandleAsync(new DeleteTaskCommand(new DeleteTaskRequest(task.Id)), TestContext.Current.CancellationToken);
+            .HandleAsync(new DeleteTaskCommand(new DeleteTaskRequest(task.Id), PipelineTestActor.HumanAdminFor(projectId)), TestContext.Current.CancellationToken);
 
         Assert.True(deleted.Success, deleted.Error);
         using (TenantScope.EnterUnscoped())

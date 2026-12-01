@@ -1425,7 +1425,7 @@ else
         try
         {
             var attached = await AttachRuntime.HandleAsync(new AttachRuntimeCommand(
-                new AttachRuntimeRequest(projectId, deviceId, _userId, _folderPath)));
+                new AttachRuntimeRequest(projectId, deviceId, _userId, _folderPath, _actor)));
             if (!attached.Success)
             {
                 Notifications.Failure(attached, L["ProjectSettings"].Value, L["Attach"].Value);

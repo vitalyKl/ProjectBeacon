@@ -154,7 +154,7 @@ public sealed class ChatErrorPathTests : IDisposable
                         .HandleAsync(new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", "{}")), TestContext.Current.CancellationToken);
                     Assert.True(beat.Success, beat.Error);
                     var attach = await new AttachRuntimeHandler(factory)
-                        .HandleAsync(new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, deviceId, userId, @"A:\work")), TestContext.Current.CancellationToken);
+                        .HandleAsync(new AttachRuntimeCommand(new AttachRuntimeRequest(projectId, deviceId, userId, @"A:\work", TestActorFactory.MemberFor(projectId, userId))), TestContext.Current.CancellationToken);
                     Assert.True(attach.Success, attach.Error);
 
                     using (TenantScope.EnterUnscoped())

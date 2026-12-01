@@ -18,17 +18,35 @@ public record GetCurrentProjectQuery : IQuery<Result<ProjectDto?>>;
 public class GetCurrentProjectHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public GetCurrentProjectHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public GetCurrentProjectHandler(IBeaconDbFactory dbFactory)
+        : this(dbFactory, new AuthorizationService())
+    {
+    }
+
+    public GetCurrentProjectHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization;
+    }
 
     public Task<Result<ProjectDto?>> HandleAsync(CancellationToken ct = default)
-        => HandleAsync(userId: null, isAdmin: false, preferredProjectId: null, ct);
+        => HandleCoreAsync(userId: null, isAdmin: false, preferredProjectId: null, actor: null, ct);
 
     public Task<Result<ProjectDto?>> HandleAsync(ActorContext actor, CancellationToken ct = default)
-        => HandleAsync(actor.UserId, actor.IsAdmin, actor.ProjectId, ct);
+        => HandleCoreAsync(actor.UserId, actor.IsAdmin, actor.ProjectId, actor, ct);
 
-    public async Task<Result<ProjectDto?>> HandleAsync(
+    public Task<Result<ProjectDto?>> HandleAsync(
         Guid? userId, bool isAdmin, Guid? preferredProjectId = null, CancellationToken ct = default)
+        => HandleCoreAsync(userId, isAdmin, preferredProjectId, actor: null, ct);
+
+    private async Task<Result<ProjectDto?>> HandleCoreAsync(
+        Guid? userId,
+        bool isAdmin,
+        Guid? preferredProjectId,
+        ActorContext? actor,
+        CancellationToken ct)
     {
         await using var db = _dbFactory.CreateDbContext();
         if (userId is { } uid)
@@ -42,17 +60,28 @@ public class GetCurrentProjectHandler
             if (found is null)
                 return Result.Ok<ProjectDto?>(null);
 
-            return Result.Ok<ProjectDto?>(MapToDto(found));
+            var includeTrustedReviewCommand = false;
+            if (actor is { } caller)
+            {
+                var administer = await _authorization.CanAsync(
+                    db, caller, ResourceType.Project, AuthAction.Administer,
+                    projectId: found.Id, ct: ct);
+                includeTrustedReviewCommand = administer.Success;
+            }
+
+            return Result.Ok<ProjectDto?>(MapToDto(found, includeTrustedReviewCommand));
         }
 
         var project = await db.Projects.OrderBy(p => p.CreatedAt).FirstOrDefaultAsync(ct);
         if (project is null)
             return Result.Ok<ProjectDto?>(null);
 
-        return Result.Ok<ProjectDto?>(MapToDto(project));
+        // Calls without a verified actor are informational and never expose the
+        // trusted shell command.
+        return Result.Ok<ProjectDto?>(MapToDto(project, includeTrustedReviewCommand: false));
     }
 
-    private static ProjectDto MapToDto(Project project) =>
+    private static ProjectDto MapToDto(Project project, bool includeTrustedReviewCommand) =>
         new(
             project.Id,
             project.Name,
@@ -60,7 +89,7 @@ public class GetCurrentProjectHandler
             project.OrgId,
             project.CreatedAt,
             project.UpdatedAt,
-            project.ReviewCheckCommand,
+            includeTrustedReviewCommand ? project.ReviewCheckCommand : null,
             project.Revision);
 }
 /// <summary>

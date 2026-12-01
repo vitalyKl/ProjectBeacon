@@ -7,7 +7,8 @@ public enum PlatformLogTarget
 {
     Web = 0,
     Worker = 1,
-    Migrate = 2
+    Migrate = 2,
+    ControlPlane = 3
 }
 
 public sealed record PlatformContainerLogEntry(

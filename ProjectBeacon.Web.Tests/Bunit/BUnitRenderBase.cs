@@ -1,4 +1,6 @@
 using ProjectBeacon.Application;
+using ProjectBeacon.Application.Common;
+using ProjectBeacon.Application.Organizations;
 using ProjectBeacon.Domain.Entities.Devices;
 using ProjectBeacon.Domain.Entities.Identity;
 using ProjectBeacon.Domain.Entities.Projects;
@@ -68,6 +70,7 @@ public abstract class BUnitRenderBase : IDisposable
         _bunit.Services.AddApplicationPorts();
         _bunit.Services.AddScoped<IAuditWriter, EfAuditWriter>();
         _bunit.Services.AddScoped<IAttachmentService, FakeAttachmentService>();
+        _bunit.Services.AddScoped<IOrganizationDataExportService, DisabledOrganizationDataExportService>();
         _bunit.Services.AddApplicationHandlers();
         _bunit.Services.AddMudServices();
         _bunit.Services.AddUiNotifications();
@@ -86,14 +89,17 @@ public abstract class BUnitRenderBase : IDisposable
         _bunit.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         _bunit.Services.AddSingleton<IHostEnvironment>(new TestHostEnvironment("Testing"));
 
+        var seededUserId = _dbContext.Users.Select(user => user.Id).Single();
+        var seededProject = _dbContext.Projects.Select(project => new { project.Id, project.OrgId }).Single();
         authProvider.TriggerAuthenticationStateChanged(
           "tester",
           Array.Empty<string>(),
           new[]
           {
-        new Claim(ClaimTypes.NameIdentifier, "user-id"),
-        new Claim("isAdmin", "true"),
-        new Claim("project_id", "project-id")
+        new Claim(ClaimTypes.NameIdentifier, seededUserId.ToString()),
+        new Claim("isAdmin", "false"),
+        new Claim("project_id", seededProject.Id.ToString()),
+        new Claim("org_id", seededProject.OrgId.ToString())
           },
           "TestAuth");
     }
@@ -174,4 +180,19 @@ internal sealed class FakeAttachmentService : IAttachmentService
     public Task<(TaskAttachmentDto Attachment, byte[] Content)?> ReadTaskAsync(
         Guid projectId, Guid taskId, Guid attachmentId, CancellationToken ct = default, long? maxBytes = null)
         => Task.FromResult<(TaskAttachmentDto Attachment, byte[] Content)?>(null);
+}
+
+internal sealed class DisabledOrganizationDataExportService : IOrganizationDataExportService
+{
+    public Task<bool> CanExportAsync(
+        Guid orgId,
+        ProjectBeacon.Application.Authorization.ActorContext actor,
+        CancellationToken ct = default) =>
+        Task.FromResult(false);
+
+    public Task<Result<OrganizationDataExport>> ExportAsync(
+        Guid orgId,
+        ProjectBeacon.Application.Authorization.ActorContext actor,
+        CancellationToken ct = default) =>
+        throw new NotSupportedException("Organization export is disabled in BUnit render tests.");
 }

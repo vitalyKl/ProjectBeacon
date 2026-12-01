@@ -27,6 +27,26 @@ using Npgsql;
 [Collection("postgres-serial")]
 public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
 {
+    private static ActorContext HumanActor(Guid userId) => new(
+        ActorType.Human,
+        userId,
+        IsAdmin: false,
+        TokenId: null,
+        DeviceId: null,
+        ProjectId: null,
+        OrgId: null,
+        Capabilities: ApiTokenCapability.None);
+
+    private static ActorContext AdminActor(Guid projectId) => new(
+        ActorType.Human,
+        Guid.NewGuid(),
+        IsAdmin: true,
+        TokenId: null,
+        DeviceId: null,
+        ProjectId: projectId,
+        OrgId: null,
+        Capabilities: ApiTokenCapability.None);
+
     private readonly PostgresFixture _postgres;
 
     public ConcurrencyPostgresTests(PostgresFixture postgres) => _postgres = postgres;
@@ -100,7 +120,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new StartPipelineHandler(factory, spawner)
-                    .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(taskId)));
+                    .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(taskId), AdminActor(projectId)));
             }
         }
 
@@ -233,7 +253,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new ChangeTaskStatusHandler(factory)
-                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, TaskItemStatus.InProgress, projectId)));
+                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, TaskItemStatus.InProgress, projectId), AdminActor(projectId)));
             }
         }
 
@@ -324,14 +344,20 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     public async Task ConcurrentReviewVerdict_OnlyOneRecords()
     {
         _postgres.RequirePostgres();
-        Guid taskId, projectId;
+        Guid taskId, projectId, userId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var org = Org.Create("Verdict Race Org", null);
             seed.Orgs.Add(org);
+            var user = User.Create(
+                "verdict-race-" + Guid.NewGuid().ToString("N"),
+                "verdict-race-" + Guid.NewGuid().ToString("N") + "@beacon.local",
+                "hash");
+            seed.Users.Add(user);
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
             var project = Project.Create("Verdict Race Project", null, org.Id);
             seed.Projects.Add(project);
+            seed.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Admin));
             var task = TaskItem.Create("verdict race", project.Id);
             task.StartPipeline();
             task.EnterExecuting();
@@ -341,6 +367,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
             taskId = task.Id;
             projectId = project.Id;
+            userId = user.Id;
         }
 
         var factory = _postgres.CreateFactory();
@@ -349,7 +376,9 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new RecordReviewVerdictHandler(factory)
-                    .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(taskId, ReviewVerdictKind.Approve, "looks good")));
+                    .HandleAsync(new RecordReviewVerdictCommand(
+                        new RecordReviewVerdictRequest(taskId, ReviewVerdictKind.Approve, "looks good"),
+                        HumanActor(userId)));
             }
         }
 
@@ -376,7 +405,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     public async Task ConcurrentSubtaskReport_OnlyOneReports()
     {
         _postgres.RequirePostgres();
-        Guid taskId, subtaskId;
+        Guid taskId, subtaskId, projectId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var org = Org.Create("Subtask Race Org", null);
@@ -394,6 +423,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
             taskId = task.Id;
             subtaskId = sub.Id;
+            projectId = project.Id;
         }
 
         var factory = _postgres.CreateFactory();
@@ -402,7 +432,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new ReportSubtaskResultHandler(factory)
-                    .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(taskId, subtaskId, "diff-ref", summary)));
+                    .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(taskId, subtaskId, "diff-ref", summary), AdminActor(projectId)));
             }
         }
 
@@ -691,7 +721,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     public async Task ConcurrentStartActorSession_OnlyOneSpawn_OneActorSession()
     {
         _postgres.RequirePostgres();
-        Guid taskId, subtaskId, modelBackendId;
+        Guid taskId, subtaskId, modelBackendId, projectId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var owner = User.Create(
@@ -719,6 +749,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             taskId = task.Id;
             subtaskId = sub.Id;
             modelBackendId = backend.Id;
+            projectId = project.Id;
         }
 
         var spawner = new CountingSpawner(modelBackendId);
@@ -728,7 +759,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new StartActorSessionHandler(factory, spawner)
-                    .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(taskId, subtaskId)));
+                    .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(taskId, subtaskId), AdminActor(projectId)));
             }
         }
 
@@ -759,7 +790,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     {
         _postgres.RequirePostgres();
 
-        Guid taskId, subtaskId, sessionId, commandId, deviceId, modelBackendId;
+        Guid taskId, subtaskId, sessionId, commandId, deviceId, modelBackendId, projectId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var user = User.Create("actor-retry-" + Guid.NewGuid().ToString("N"), "actor-retry-" + Guid.NewGuid().ToString("N") + "@beacon.local", "hash");
@@ -812,6 +843,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             taskId = task.Id;
             subtaskId = subtask.Id;
             sessionId = session.Id;
+            projectId = project.Id;
             commandId = command.Id;
             deviceId = device.Id;
             modelBackendId = backend.Id;
@@ -851,7 +883,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
         {
             retry = await new RetryPipelineSessionHandler(factory, new RetrySpawner(modelBackendId))
                 .HandleAsync(
-                    new RetryPipelineSessionCommand(new RetryPipelineSessionRequest(sessionId)),
+                    new RetryPipelineSessionCommand(new RetryPipelineSessionRequest(sessionId), AdminActor(projectId)),
                     TestContext.Current.CancellationToken);
         }
         Assert.True(retry.Success, retry.Error);
@@ -880,7 +912,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     public async Task ConcurrentChangeTaskStatus_ToDone_BothOk()
     {
         _postgres.RequirePostgres();
-        Guid taskId;
+        Guid projectId, taskId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var org = Org.Create("Done Race Org", null);
@@ -888,6 +920,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
             var project = Project.Create("Done Race Project", null, org.Id);
             seed.Projects.Add(project);
+            projectId = project.Id;
             var task = TaskItem.Create("done race", project.Id);
             task.SetReviewNotes("reviewed");
             seed.Tasks.Add(task);
@@ -904,7 +937,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new ChangeTaskStatusHandler(factory)
-                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, TaskItemStatus.Done, null)));
+                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, TaskItemStatus.Done, null), AdminActor(projectId)));
             }
         }
 
@@ -925,7 +958,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
     public async Task ConcurrentChangeTaskStatus_MixedTargets_ClassifiedDeterministically()
     {
         _postgres.RequirePostgres();
-        Guid taskId;
+        Guid projectId, taskId;
         await using (var seed = _postgres.CreateAdminContext())
         {
             var org = Org.Create("Mix Race Org", null);
@@ -933,6 +966,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
             var project = Project.Create("Mix Race Project", null, org.Id);
             seed.Projects.Add(project);
+            projectId = project.Id;
             var task = TaskItem.Create("mixed race", project.Id);
             task.SetReviewNotes("reviewed");
             task.TransitionTo(TaskItemStatus.InProgress);
@@ -950,7 +984,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new ChangeTaskStatusHandler(factory)
-                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, target, null)));
+                    .HandleAsync(new ChangeTaskStatusCommand(new ChangeTaskStatusRequest(taskId, target, null), AdminActor(projectId)));
             }
         }
 
@@ -1011,8 +1045,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "done", output, userId.ToString(), ReviewRunId: runId)));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "done", output, ReviewRunId: runId), HumanActor(userId)));
             }
         }
 
@@ -1059,8 +1092,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", output, userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", output), HumanActor(userId)));
             }
         }
 
@@ -1137,8 +1169,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "done", "done-output", userId.ToString(), ReviewRunId: runId)));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "done", "done-output", ReviewRunId: runId), HumanActor(userId)));
             }
         }
         async Task<Result> RunFailed()
@@ -1146,8 +1177,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", "X", userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "X"), HumanActor(userId)));
             }
         }
 
@@ -1245,8 +1275,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "done", "done-output", userId.ToString(), ReviewRunId: runId)));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "done", "done-output", ReviewRunId: runId), HumanActor(userId)));
             }
         }
         async Task<Result> RunFailed()
@@ -1254,8 +1283,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", "X", userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "X"), HumanActor(userId)));
             }
         }
 
@@ -1341,8 +1369,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", "X", userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "X"), HumanActor(userId)));
             }
         }
 
@@ -1408,7 +1435,9 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new RecordReviewVerdictHandler(factory)
-                    .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(taskId, ReviewVerdictKind.Approve, "looks good")));
+                    .HandleAsync(new RecordReviewVerdictCommand(
+                        new RecordReviewVerdictRequest(taskId, ReviewVerdictKind.Approve, "looks good"),
+                        HumanActor(userId)));
             }
         }
         async Task<Result> RunFailed()
@@ -1416,8 +1445,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", "X", userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "X"), HumanActor(userId)));
             }
         }
 
@@ -1487,8 +1515,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 return await new FinishWorkHandler(factory)
-                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "skipped", output, userId.ToString())));
+                    .HandleAsync(new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "skipped", output), HumanActor(userId)));
             }
         }
 
@@ -1556,8 +1583,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             {
                 await Assert.ThrowsAsync<DbUpdateException>(() =>
                     new FinishWorkHandler(factory).HandleAsync(
-                        new FinishWorkCommand(new FinishWorkRequest(
-                            taskId.ToString(), "done", "injectFail", userId.ToString(), ReviewRunId: proofId)), TestContext.Current.CancellationToken));
+                        new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "done", "injectFail", ReviewRunId: proofId), HumanActor(userId)), TestContext.Current.CancellationToken));
             }
 
             // The state write rolled back with the failed comment: the row is exactly
@@ -1579,8 +1605,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 var retry = await new FinishWorkHandler(factory).HandleAsync(
-                    new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "done", "clean retry", userId.ToString(), ReviewRunId: proofId)), TestContext.Current.CancellationToken);
+                    new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "done", "clean retry", ReviewRunId: proofId), HumanActor(userId)), TestContext.Current.CancellationToken);
                 Assert.True(retry.Success, retry.Error);
             }
             await using (var db = _postgres.CreateAdminContext())
@@ -1647,8 +1672,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             {
                 await Assert.ThrowsAsync<DbUpdateException>(() =>
                     new FinishWorkHandler(factory).HandleAsync(
-                        new FinishWorkCommand(new FinishWorkRequest(
-                            taskId.ToString(), "failed", "injectFail", userId.ToString())), TestContext.Current.CancellationToken));
+                        new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "injectFail"), HumanActor(userId)), TestContext.Current.CancellationToken));
             }
 
             // The note append rolled back with the failed comment: the row is unchanged.
@@ -1668,8 +1692,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 var retry = await new FinishWorkHandler(factory).HandleAsync(
-                    new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "failed", "clean retry", userId.ToString())), TestContext.Current.CancellationToken);
+                    new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "failed", "clean retry"), HumanActor(userId)), TestContext.Current.CancellationToken);
                 Assert.True(retry.Success, retry.Error);
             }
             await using (var db = _postgres.CreateAdminContext())
@@ -1736,8 +1759,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             {
                 await Assert.ThrowsAsync<DbUpdateException>(() =>
                     new FinishWorkHandler(factory).HandleAsync(
-                        new FinishWorkCommand(new FinishWorkRequest(
-                            taskId.ToString(), "skipped", "injectFail", userId.ToString())), TestContext.Current.CancellationToken));
+                        new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "skipped", "injectFail"), HumanActor(userId)), TestContext.Current.CancellationToken));
             }
 
             // The note append rolled back with the failed comment; status never moves for skipped.
@@ -1757,8 +1779,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             using (TenantScope.EnterUnscoped())
             {
                 var retry = await new FinishWorkHandler(factory).HandleAsync(
-                    new FinishWorkCommand(new FinishWorkRequest(
-                        taskId.ToString(), "skipped", "clean retry", userId.ToString())), TestContext.Current.CancellationToken);
+                    new FinishWorkCommand(new FinishWorkRequest(taskId.ToString(), "skipped", "clean retry"), HumanActor(userId)), TestContext.Current.CancellationToken);
                 Assert.True(retry.Success, retry.Error);
             }
             await using (var db = _postgres.CreateAdminContext())
@@ -1822,7 +1843,7 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
                 .HandleAsync(new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(device.Id, "{}", "{}")), TestContext.Current.CancellationToken);
             Assert.True(beat.Success, beat.Error);
             var attach = await new AttachRuntimeHandler(factory)
-                .HandleAsync(new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Id, user.Id, @"A:\work")), TestContext.Current.CancellationToken);
+                .HandleAsync(new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Id, user.Id, @"A:\work", new ActorContext(ActorType.Human, user.Id, user.IsAdmin, null, null, project.Id, null, ApiTokenCapability.None))), TestContext.Current.CancellationToken);
             Assert.True(attach.Success, attach.Error);
             return (project.Id, device.Id, user.Id, session.Id);
         }

@@ -1,7 +1,10 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Application.Evals
 @using ProjectBeacon.Application.Reports
 @using ProjectBeacon.Application.Tasks
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject AuthenticationStateProvider Auth
 @inject ListProjectTasksHandler ListTasks
 @inject ContextCostReportHandler ContextCostHandler
 
@@ -63,6 +66,7 @@
     [Parameter] public Guid ProjectId { get; set; }
 
     private IList<TaskItemDto> _tasks = [];
+    private ActorContext _actorContext = ActorContext.Anonymous;
     private Guid? _selectedTaskId;
     private ContextCostReportDto? _report;
     private string? _errorMessage;
@@ -73,7 +77,9 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var listed = await ListTasks.HandleAsync(new ListProjectTasksCommand(new ListProjectTasksRequest(ProjectId)));
+        _actorContext = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+        var listed = await ListTasks.HandleAsync(
+            new ListProjectTasksCommand(new ListProjectTasksRequest(ProjectId), _actorContext));
         if (listed.Success)
         {
             _tasks = listed.Value!.ToList();
@@ -106,7 +112,8 @@
             return;
         }
 
-        var result = await ContextCostHandler.HandleAsync(new GetContextCostReportRequest(_selectedTaskId.Value, ProjectId));
+        var result = await ContextCostHandler.HandleAsync(
+            new GetContextCostReportRequest(_selectedTaskId.Value, ProjectId, _actorContext));
         if (result.Success)
         {
             _report = result.Value;

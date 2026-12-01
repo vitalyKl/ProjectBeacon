@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tests;
 
 using Application.Persistence;
 using Application.Tasks;
+using Application.Authorization;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Entities.Tasks;
@@ -31,6 +32,7 @@ public sealed class ListTasksByStatusHandlerTests : IDisposable
     {
         Guid projectId;
         Guid runningId;
+        Guid userId;
         using (TenantScope.EnterUnscoped())
         {
             var user = User.Create("dev", "dev@beacon.local", "hash");
@@ -40,19 +42,23 @@ public sealed class ListTasksByStatusHandlerTests : IDisposable
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
             var project = Project.Create("P", null, org.Id);
             _db.Projects.Add(project);
+            _db.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Owner));
             var running = TaskItem.Create("Running", project.Id);
             running.TransitionTo(TaskItemStatus.InProgress);
             var todo = TaskItem.Create("Waiting", project.Id);
             _db.Tasks.AddRange(running, todo);
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
             projectId = project.Id;
+            userId = user.Id;
             runningId = running.Id;
         }
 
         var tenant = new TenantContext();
         tenant.Assign(projectId, null, false);
         var result = await new ListTasksByStatusHandler(HandlerSqlite.Factory(_connection, tenant))
-            .HandleAsync(new ListTasksByStatusCommand(new ListTasksByStatusRequest(projectId, "inprogress")), TestContext.Current.CancellationToken);
+            .HandleAsync(new ListTasksByStatusCommand(
+                new ListTasksByStatusRequest(projectId, "inprogress"), TestActorFactory.MemberFor(projectId, userId)),
+                TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         var match = Assert.Single(result.Value!);

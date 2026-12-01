@@ -111,12 +111,26 @@ public class CreateDecisionHandler
 public class ListDecisionsHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ListDecisionsHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ListDecisionsHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
-    public async Task<Result<IList<DecisionDto>>> HandleAsync(Guid projectId, CancellationToken ct = default)
+    public async Task<Result<IList<DecisionDto>>> HandleAsync(
+        Guid projectId, ActorContext actor, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Decision, AuthAction.Read,
+            projectId: projectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<IList<DecisionDto>>(permission);
+
         var items = await db.Decisions
             .Where(d => d.ProjectId == projectId)
             .OrderByDescending(d => d.CreatedAt)

@@ -50,8 +50,12 @@ spec:
               value: Production
             - name: BEACON_MIGRATE_ON_START
               value: "false"
-            - name: BEACON_GIT_SHA
-              value: unknown
+            - name: CONTROL_HOST
+              value: control.projectbeacon.tech
+            - name: BEACON_HOST_MODE
+              value: customer
+            - name: BEACON_CUSTOMER_HOST
+              value: beacon.example.com
             # TLS terminates at the ingress. Set the ingress pod CIDR so the app
             # trusts X-Forwarded-Proto/For (Secure cookies, rate-limit keying).
             # - name: FORWARDEDHEADERS__KNOWNNETWORKS__0
@@ -64,7 +68,7 @@ spec:
             periodSeconds: 5
           livenessProbe:
             httpGet:
-              path: /health
+              path: /health/live
               port: http
             initialDelaySeconds: 15
             periodSeconds: 20
@@ -132,8 +136,12 @@ spec:
               value: Production
             - name: BEACON_MIGRATE_ON_START
               value: "false"
-            - name: BEACON_GIT_SHA
-              value: unknown
+            - name: CONTROL_HOST
+              value: control.projectbeacon.tech
+            - name: BEACON_HOST_MODE
+              value: customer
+            - name: BEACON_CUSTOMER_HOST
+              value: beacon.example.com
             # TLS terminates at the ingress. Set the ingress pod CIDR so the app
             # trusts X-Forwarded-Proto/For (Secure cookies, rate-limit keying).
             # - name: FORWARDEDHEADERS__KNOWNNETWORKS__0
@@ -146,7 +154,7 @@ spec:
             periodSeconds: 5
           livenessProbe:
             httpGet:
-              path: /health
+              path: /health/live
               port: http
             initialDelaySeconds: 15
             periodSeconds: 20

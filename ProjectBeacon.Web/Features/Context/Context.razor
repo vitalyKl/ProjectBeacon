@@ -315,7 +315,7 @@ else
     private async Task Reload()
     {
         if (_project is null) return;
-        var nodes = await ListNodes.HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_project.Id)));
+        var nodes = await ListNodes.HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_project.Id), _actor));
         if (nodes.Success)
         {
             _nodes = nodes.Value!.ToList();
@@ -338,7 +338,7 @@ else
         }
 
         var selectedConstraintId = _selectedConstraint?.Id;
-        var constraints = await ListConstraints.HandleAsync(_project.Id);
+        var constraints = await ListConstraints.HandleAsync(_project.Id, _actor);
         if (constraints.Success)
         {
             _constraints = constraints.Value!.ToList();
@@ -349,9 +349,9 @@ else
             _constraintsErrorMessage = Notifications.FormatFailure(constraints, L["Context"].Value, L["Load"].Value);
         }
 
-        if (constraints.Success && selectedConstraintId is { } constraintId)
+        if (constraints.Success && selectedConstraintId.HasValue)
         {
-            _selectedConstraint = _constraints.FirstOrDefault(item => item.Id == constraintId);
+            _selectedConstraint = _constraints.FirstOrDefault(item => item.Id == selectedConstraintId.Value);
             if (_selectedConstraint is null)
             {
                 _constraintHistory = [];
@@ -360,7 +360,7 @@ else
             else
             {
                 var history = await ContentVersions.HandleAsync(
-                    _project.Id, ContentTargetKind.Constraint, constraintId, _actor, 50);
+                    _project.Id, ContentTargetKind.Constraint, selectedConstraintId.Value, _actor, 50);
                 if (history.Success)
                 {
                     _constraintHistory = history.Value!.ToList();
@@ -373,7 +373,7 @@ else
                 if (!history.Success)
                     Notifications.Warning(Notifications.FormatFailure(
                         history, L["Context"].Value, L["Load"].Value,
-                        new { ProjectId = _project.Id, ConstraintId = constraintId, Resource = "constraint history" }));
+                        new { ProjectId = _project.Id, ConstraintId = selectedConstraintId.Value, Resource = "constraint history" }));
             }
         }
 
@@ -536,8 +536,8 @@ else
     {
         if (_project is null) return;
         _busy = true;
-        var result = await CompileBrief.HandleAsync(new CompileBriefCommand(new CompileBriefRequest(
-            _project.Id, null, null, null, _budget, false, false, false)));
+        var result = await CompileBrief.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_project.Id, null, null, null, _budget, false, false, false), _actor));
         _busy = false;
         if (!result.Success)
         {
@@ -561,7 +561,7 @@ else
     private async Task Export()
     {
         if (_project is null) return;
-        var result = await ExportAgents.HandleAsync(new ExportAgentsMdCommand(new ExportAgentsMdRequest(_project.Id, null, null)));
+        var result = await ExportAgents.HandleAsync(new ExportAgentsMdCommand(new ExportAgentsMdRequest(_project.Id, null, null), _actor));
         if (!result.Success)
         {
             Notifications.Failure(result, L["Context"].Value, L["Export"].Value);

@@ -62,7 +62,7 @@ public sealed class TenantlessCreateRlsTests : IClassFixture<PostgresFixture>, I
             await using (var migrateDb = new BeaconDbContext(migrateOptions))
                 await migrateDb.Database.MigrateAsync();
 
-            var appConn = PostgresConnection.DeriveAppConnectionString(adminConn);
+            var appConn = PostgresConnection.DeriveAppConnectionString(adminConn, "beacon_app");
             await PostgresConnection.EnsureAppRoleAsync(appConn, adminConn);
 
             await using (var seed = new BeaconDbContext(NewAppOptions(appConn)))
@@ -169,7 +169,7 @@ public sealed class TenantlessCreateRlsTests : IClassFixture<PostgresFixture>, I
 
         var (factory, tenant) = NewTenantlessSession();
 
-        var result = await new CreateProjectHandler(factory, null, tenant).HandleAsync(
+        var result = await new CreateProjectHandler(factory, new AuthorizationService(), tenant).HandleAsync(
             new CreateProjectCommand(new CreateProjectRequest("Tenantless New Proj", null, _orgA), Human(_userA)),
             TestContext.Current.CancellationToken);
 
@@ -197,7 +197,7 @@ public sealed class TenantlessCreateRlsTests : IClassFixture<PostgresFixture>, I
 
         var (factory, tenant) = NewTenantlessSession();
 
-        var result = await new CreateProjectHandler(factory, null, tenant).HandleAsync(
+        var result = await new CreateProjectHandler(factory, new AuthorizationService(), tenant).HandleAsync(
             new CreateProjectCommand(new CreateProjectRequest("Tenantless Intruder Proj", null, _orgA), Human(_userB)),
             TestContext.Current.CancellationToken);
 

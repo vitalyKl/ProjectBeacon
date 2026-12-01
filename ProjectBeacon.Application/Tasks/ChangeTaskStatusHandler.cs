@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Tasks;
 
 using Application.Common;
+using Application.Authorization;
 using Application.Releases;
 using Domain.Entities.Tasks;
 using Domain.Enums;
@@ -13,8 +14,13 @@ using Microsoft.EntityFrameworkCore;
 public class ChangeTaskStatusHandler : ICommandHandler<ChangeTaskStatusCommand, Result<TaskItemDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ChangeTaskStatusHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ChangeTaskStatusHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<TaskItemDto>> HandleAsync(ChangeTaskStatusCommand command, CancellationToken ct = default)
     {
@@ -24,6 +30,12 @@ public class ChangeTaskStatusHandler : ICommandHandler<ChangeTaskStatusCommand, 
             null,
             async (db, task, token) =>
             {
+                var permission = await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.Task, AuthAction.Update,
+                    projectId: task.ProjectId, ct: token);
+                if (!permission.Success)
+                    return Result.Failure<TaskItemDto>(permission);
+
                 if (command.Request.ProjectId is { } projectId && projectId != task.ProjectId)
                     return Result.Failure<TaskItemDto>("Task not found.", ErrorKind.NotFound);
 

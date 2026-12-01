@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Tasks;
 
 using Application.Common;
+using Application.Authorization;
 using Application.Devices;
 using Application.Persistence;
 using Application.Releases;
@@ -11,21 +12,34 @@ using Microsoft.EntityFrameworkCore;
 public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelineSessionCommand, Result<PipelineStateDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public CancelPipelineSessionHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public CancelPipelineSessionHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(CancelPipelineSessionCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var session = await db.PipelineSessions
-            .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.TaskId == command.Request.TaskId, ct);
-        if (session is null)
-            return Result.Failure<PipelineStateDto>("Pipeline session not found.");
-
         var task = await db.Tasks.AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Id == session.TaskId, ct);
+            .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
         if (task is null)
             return Result.Failure<PipelineStateDto>("Task not found.");
+
+        var permission = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Pipeline, AuthAction.Update,
+            projectId: task.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<PipelineStateDto>(permission);
+
+        // Authorize before resolving the session id so callers cannot probe sessions
+        // belonging to projects they are not allowed to control.
+        var session = await db.PipelineSessions
+            .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.TaskId == task.Id, ct);
+        if (session is null)
+            return Result.Failure<PipelineStateDto>("Pipeline session not found.");
 
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
@@ -61,8 +75,13 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
 public sealed class CancelSubtaskHandler : ICommandHandler<CancelSubtaskCommand, Result<PipelineStateDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public CancelSubtaskHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public CancelSubtaskHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(CancelSubtaskCommand command, CancellationToken ct = default)
     {
@@ -71,6 +90,12 @@ public sealed class CancelSubtaskHandler : ICommandHandler<CancelSubtaskCommand,
             .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
         if (task is null)
             return Result.Failure<PipelineStateDto>("Task not found.");
+
+        var permission = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Pipeline, AuthAction.Update,
+            projectId: task.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<PipelineStateDto>(permission);
 
         var subtask = await db.Subtasks
             .FirstOrDefaultAsync(s => s.Id == command.Request.SubtaskId && s.TaskId == task.Id, ct);
@@ -103,16 +128,26 @@ public sealed class CancelPipelineHandler : ICommandHandler<CancelPipelineComman
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
     public CancelPipelineHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
+        : this(dbFactory, new ContentWriter(), null)
     {
     }
 
-    public CancelPipelineHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+    public CancelPipelineHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
+    {
+    }
+
+    public CancelPipelineHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(CancelPipelineCommand command, CancellationToken ct = default)
@@ -128,6 +163,13 @@ public sealed class CancelPipelineHandler : ICommandHandler<CancelPipelineComman
                 .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
+
+            var permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Update,
+                projectId: task.ProjectId, ct: ct);
+            if (!permission.Success)
+                return Result.Failure<PipelineStateDto>(permission);
+
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, task.ProjectId, ct))
                 return Result.Failure<PipelineStateDto>("Project not found.", ErrorKind.NotFound);
             var releaseBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(
@@ -218,16 +260,26 @@ public sealed class RestartPipelineHandler : ICommandHandler<RestartPipelineComm
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
     public RestartPipelineHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
+        : this(dbFactory, new ContentWriter(), null)
     {
     }
 
-    public RestartPipelineHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+    public RestartPipelineHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
+    {
+    }
+
+    public RestartPipelineHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(RestartPipelineCommand command, CancellationToken ct = default)
@@ -243,6 +295,13 @@ public sealed class RestartPipelineHandler : ICommandHandler<RestartPipelineComm
                 .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
+
+            var permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Update,
+                projectId: task.ProjectId, ct: ct);
+            if (!permission.Success)
+                return Result.Failure<PipelineStateDto>(permission);
+
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, task.ProjectId, ct))
                 return Result.Failure<PipelineStateDto>("Project not found.", ErrorKind.NotFound);
             var releaseBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(

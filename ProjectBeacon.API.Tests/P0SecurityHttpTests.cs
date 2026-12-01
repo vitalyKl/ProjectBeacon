@@ -1,6 +1,7 @@
 namespace ProjectBeacon.API.Tests;
 
 using Application.Persistence;
+using Application.Authorization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -319,13 +320,13 @@ public sealed class P0SecurityHttpTests
         });
         var taskId = task.GetProperty("id").GetGuid();
 
-        // TaskWrite token created by the admin: the token actor carries the creator's UserId,
-        // so it passes the endpoint guard and reaches the handler.
+        // SessionDrive is required for review/check execution; TaskWrite alone must not
+        // pass the pipeline capability wall.
         var token = await PostJson(client, $"/v1/projects/{projectId}/tokens", new
         {
             projectId,
             name = "rc-token",
-            capabilities = 2
+            capabilities = (int)ApiTokenCapability.SessionDrive
         });
         var rawToken = token.GetProperty("token").GetString()!;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", rawToken);
@@ -399,17 +400,17 @@ public sealed class P0SecurityHttpTests
 
             // Attach runtime
             var runtime = new AttachRuntimeCommand(
-                new AttachRuntimeRequest(projectId, deviceId, adminUser.Id, @"A:\work\rc"));
+                new AttachRuntimeRequest(projectId, deviceId, adminUser.Id, @"A:\work\rc", new ActorContext(ActorType.Human, adminUser.Id, adminUser.IsAdmin, null, null, projectId, null, ApiTokenCapability.None)));
             var attach = await new AttachRuntimeHandler(factorySvc).HandleAsync(runtime, TestContext.Current.CancellationToken);
             if (!attach.Success) throw new InvalidOperationException("Runtime attach failed: " + attach.Error);
         }
 
-        // TaskWrite token with empty body: should resolve from project.ReviewCheckCommand → success
+        // SessionDrive token with empty body: should resolve from project.ReviewCheckCommand → success
         var tokenResp = await PostJson(client, $"/v1/projects/{projectId}/tokens", new
         {
             projectId,
             name = "rc-trust-token",
-            capabilities = 2
+            capabilities = (int)ApiTokenCapability.SessionDrive
         });
         var rawToken = tokenResp.GetProperty("token").GetString()!;
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", rawToken);

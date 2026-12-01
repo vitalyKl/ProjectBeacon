@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Tasks;
 
 using Application.Common;
+using Application.Authorization;
 using Application.Releases;
 using Domain.Entities.Projects;
 using Domain.Entities.Tasks;
@@ -14,16 +15,31 @@ public class CreateTaskHandler : ICommandHandler<CreateTaskCommand, Result<TaskI
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
     public CreateTaskHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
+        : this(dbFactory, new ContentWriter(), null)
+    {
+    }
+
+    public CreateTaskHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
     {
     }
 
     public CreateTaskHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+        : this(dbFactory, contentWriter, null)
+    {
+    }
+
+    public CreateTaskHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<TaskItemDto>> HandleAsync(CreateTaskCommand command, CancellationToken ct = default)
@@ -34,6 +50,12 @@ public class CreateTaskHandler : ICommandHandler<CreateTaskCommand, Result<TaskI
             [command.Request.MilestoneId],
             async (db, token) =>
             {
+                var permission = await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.Task, AuthAction.Create,
+                    projectId: command.Request.ProjectId, ct: token);
+                if (!permission.Success)
+                    return Result.Failure<TaskItemDto>(permission);
+
                 var projectExists = await db.Projects.AnyAsync(p => p.Id == command.Request.ProjectId, token);
                 if (!projectExists)
                     return Result.Failure<TaskItemDto>("Project not found.");
@@ -119,16 +141,31 @@ public class UpdateTaskHandler : ICommandHandler<UpdateTaskCommand, Result<TaskI
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
     public UpdateTaskHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
+        : this(dbFactory, new ContentWriter(), null)
+    {
+    }
+
+    public UpdateTaskHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
     {
     }
 
     public UpdateTaskHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+        : this(dbFactory, contentWriter, null)
+    {
+    }
+
+    public UpdateTaskHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<TaskItemDto>> HandleAsync(UpdateTaskCommand command, CancellationToken ct = default)
@@ -139,6 +176,12 @@ public class UpdateTaskHandler : ICommandHandler<UpdateTaskCommand, Result<TaskI
             [command.Request.MilestoneId],
             async (db, task, token) =>
             {
+                var permission = await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.Task, AuthAction.Update,
+                    projectId: task.ProjectId, ct: token);
+                if (!permission.Success)
+                    return Result.Failure<TaskItemDto>(permission);
+
                 if (command.Request.LabelId is not null)
                 {
                     var labelExists = await db.Labels.AnyAsync(
@@ -227,16 +270,31 @@ public class DeleteTaskHandler : ICommandHandler<DeleteTaskCommand, Result>
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
     public DeleteTaskHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
+        : this(dbFactory, new ContentWriter(), null)
+    {
+    }
+
+    public DeleteTaskHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
     {
     }
 
     public DeleteTaskHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+        : this(dbFactory, contentWriter, null)
+    {
+    }
+
+    public DeleteTaskHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result> HandleAsync(DeleteTaskCommand command, CancellationToken ct = default)
@@ -247,6 +305,12 @@ public class DeleteTaskHandler : ICommandHandler<DeleteTaskCommand, Result>
             null,
             async (db, task, token) =>
             {
+                var permission = await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.Task, AuthAction.Delete,
+                    projectId: task.ProjectId, ct: token);
+                if (!permission.Success)
+                    return Result.Failure<bool>(permission);
+
                 // Deleting a dependency target also removes dependency rows from other tasks.
                 // Those referencing tasks may be inside a frozen Candidate even when the
                 // deleted task itself is not assigned to a release milestone.
@@ -318,8 +382,13 @@ public class DeleteTaskHandler : ICommandHandler<DeleteTaskCommand, Result>
 public class ChangeSubStageHandler : ICommandHandler<ChangeSubStageCommand, Result<TaskItemDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ChangeSubStageHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ChangeSubStageHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<TaskItemDto>> HandleAsync(ChangeSubStageCommand command, CancellationToken ct = default)
     {
@@ -329,6 +398,12 @@ public class ChangeSubStageHandler : ICommandHandler<ChangeSubStageCommand, Resu
             null,
             async (db, task, token) =>
             {
+                var permission = await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.Task, AuthAction.Update,
+                    projectId: task.ProjectId, ct: token);
+                if (!permission.Success)
+                    return Result.Failure<TaskItemDto>(permission);
+
                 // Unguarded by design: this writer never touches StateRevision, so it cannot
                 // create a second finish-work winner. Under a race with finish_work it may leave
                 // a stale sub-stage on a Done task; the DTO hides sub-stage unless InProgress.
@@ -361,16 +436,31 @@ public class AddReviewNotesHandler : ICommandHandler<AddReviewNotesCommand, Resu
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
     public AddReviewNotesHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
+        : this(dbFactory, new ContentWriter(), null)
+    {
+    }
+
+    public AddReviewNotesHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
     {
     }
 
     public AddReviewNotesHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+        : this(dbFactory, contentWriter, null)
+    {
+    }
+
+    public AddReviewNotesHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<TaskItemDto>> HandleAsync(AddReviewNotesCommand command, CancellationToken ct = default)
@@ -381,6 +471,12 @@ public class AddReviewNotesHandler : ICommandHandler<AddReviewNotesCommand, Resu
             null,
             async (db, task, token) =>
             {
+                var permission = await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.Task, AuthAction.Update,
+                    projectId: task.ProjectId, ct: token);
+                if (!permission.Success)
+                    return Result.Failure<TaskItemDto>(permission);
+
                 var contentChanged = !string.Equals(
                     task.ReviewNotes, command.Request.ReviewNotes, StringComparison.Ordinal);
                 if (contentChanged && command.Request.ExpectedContentRevision != task.ContentRevision)

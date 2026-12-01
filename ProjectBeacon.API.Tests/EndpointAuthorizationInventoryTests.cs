@@ -19,7 +19,7 @@ public sealed class EndpointAuthorizationInventoryTests
         Assert.NotEmpty(routes);
         var unclassified = routes.Where(route => route.Policy == "UNCLASSIFIED").ToArray();
         Assert.True(unclassified.Length == 0,
-            "Every /v1 endpoint must declare AllowAnonymous, RequireAuthorization, or typed actor metadata.\n"
+            "Every /v1 endpoint must declare AllowAnonymous or typed actor metadata (Human, Device, API token/capability). A bare RequireAuthorization() is insufficient.\n"
             + EndpointAuthorizationInventory.ToMarkdown(unclassified));
 
         Assert.Contains(routes, route =>
@@ -70,13 +70,13 @@ public sealed class EndpointAuthorizationInventoryTests
             && route.Policy == "Human");
         Assert.Contains(routes, route =>
             route.Method == "POST" && route.Route == "/v1/projects/{projectId}/context/drafts"
-            && route.Policy == "Human or API token (ContextRead)");
+            && route.Policy == "Human or API token (SessionDrive)");
         Assert.Contains(routes, route =>
             route.Method == "POST" && route.Route == "/v1/projects/{projectId:guid}/decisions/propose"
             && route.Policy == "Human or API token (ContextRead)");
         Assert.Contains(routes, route =>
             route.Method == "POST" && route.Route == "/v1/projects/{projectId:guid}/constraints/propose"
-            && route.Policy == "Human or API token (ContextRead)");
+            && route.Policy == "Human or API token (SessionDrive)");
 
         Assert.Contains(routes, route =>
             route.Method == "POST" && route.Route == "/v1/projects/{projectId:guid}/milestones"
@@ -107,6 +107,13 @@ public sealed class EndpointAuthorizationInventoryTests
             route.Method == "POST" && route.Route == "/v1/projects/{projectId:guid}/git-sync" && route.Policy == "Human");
         Assert.Contains(routes, route =>
             route.Method == "GET" && route.Route == "/v1/projects/{projectId:guid}/git-sync/{commandId:guid}" && route.Policy == "Human");
+
+        Assert.Contains(routes, route =>
+            route.Method == "POST" && route.Route == "/v1/tasks/{taskId:guid}/pipeline/start"
+            && route.Policy == "Human or API token (SessionDrive)");
+        Assert.Contains(routes, route =>
+            route.Method == "POST" && route.Route == "/v1/tasks/{taskId:guid}/pipeline/approve"
+            && route.Policy == "Human");
     }
 
     [Fact]
@@ -123,5 +130,6 @@ public sealed class EndpointAuthorizationInventoryTests
         Assert.Contains("| POST | `/v1/devices/me/heartbeat` | Device |", markdown, StringComparison.Ordinal);
         Assert.Contains("| POST | `/v1/auth/login` | Anonymous |", markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("UNCLASSIFIED", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("| Authenticated |", markdown, StringComparison.Ordinal);
     }
 }

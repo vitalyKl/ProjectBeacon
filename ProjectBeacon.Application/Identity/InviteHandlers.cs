@@ -3,6 +3,7 @@ namespace ProjectBeacon.Application.Identity;
 using Application.Auth;
 using Application.Audit;
 using Application.Authorization;
+using Application.Entitlements;
 using Application.Common;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
@@ -22,6 +23,7 @@ public class CreateOrgInviteHandler
     private readonly IConfiguration? _configuration;
     private readonly TimeProvider _timeProvider;
     private readonly IAuditWriter? _auditWriter;
+    private readonly IEntitlementEvaluator? _entitlements;
 
     public CreateOrgInviteHandler(
         IBeaconDbFactory dbFactory,
@@ -29,7 +31,8 @@ public class CreateOrgInviteHandler
         IAuthorizationService auth,
         IConfiguration? configuration = null,
         TimeProvider? timeProvider = null,
-        IAuditWriter? auditWriter = null)
+        IAuditWriter? auditWriter = null,
+        IEntitlementEvaluator? entitlements = null)
     {
         _dbFactory = dbFactory;
         _email = email;
@@ -37,6 +40,7 @@ public class CreateOrgInviteHandler
         _configuration = configuration;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _auditWriter = auditWriter;
+        _entitlements = entitlements;
     }
 
     public async Task<Result<InviteCreatedDto>> HandleAsync(CreateOrgInviteRequest request, CancellationToken ct = default)
@@ -54,6 +58,10 @@ public class CreateOrgInviteHandler
         var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.Id == request.OrgId, ct);
         if (org is null)
             return Result.Failure<InviteCreatedDto>("Org not found.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await EntitlementCapacityLock.AcquireOrganizationAsync(
+            db.Database, transaction, request.OrgId, ct);
 
         var pending = await db.OrgInvites.IgnoreQueryFilters()
             .Where(i => i.OrgId == request.OrgId && i.Email == email && i.Status == InviteStatus.Pending)
@@ -76,6 +84,11 @@ public class CreateOrgInviteHandler
                 return Result.Failure<InviteCreatedDto>("Invite already pending.");
         }
 
+        var capacity = await OrgMemberCapacity.CheckAsync(
+            db, _entitlements, request.OrgId, now, reservationToConsume: null, ct);
+        if (!capacity.Success)
+            return Result.Failure<InviteCreatedDto>(capacity);
+
         var raw = OpaqueToken.Generate(OpaqueToken.InvitePrefix);
         var invite = OrgInvite.Create(request.OrgId, email, request.Role, request.Actor.UserId!.Value, OpaqueToken.Hash(raw), now);
         db.OrgInvites.Add(invite);
@@ -88,6 +101,7 @@ public class CreateOrgInviteHandler
             null,
             detailsJson: """{"newState":"Pending"}"""));
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         var url = InviteMail.Link(_configuration, raw);
         await InviteMail.TrySendAsync(_email, email, org.Name, url, ct);
@@ -209,15 +223,18 @@ public class AcceptInviteHandler
     private readonly IBeaconDbFactory _dbFactory;
     private readonly TimeProvider _timeProvider;
     private readonly IAuditWriter? _auditWriter;
+    private readonly IEntitlementEvaluator? _entitlements;
 
     public AcceptInviteHandler(
         IBeaconDbFactory dbFactory,
         TimeProvider? timeProvider = null,
-        IAuditWriter? auditWriter = null)
+        IAuditWriter? auditWriter = null,
+        IEntitlementEvaluator? entitlements = null)
     {
         _dbFactory = dbFactory;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _auditWriter = auditWriter;
+        _entitlements = entitlements;
     }
 
     public async Task<Result> HandleAsync(AcceptInviteRequest request, CancellationToken ct = default)
@@ -256,13 +273,36 @@ public class AcceptInviteHandler
             var tenant = new TenantContext();
             tenant.Assign(null, orgInviteSnapshot.OrgId, unscoped: false);
             await using var writeDb = _dbFactory.CreateDbContext(tenant);
+            await using var transaction = await writeDb.Database.BeginTransactionAsync(ct);
+            await EntitlementCapacityLock.AcquireOrganizationAsync(
+                writeDb.Database, transaction, orgInviteSnapshot.OrgId, ct);
+
             var invite = await writeDb.OrgInvites.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(i => i.Id == orgInviteSnapshot.Id, ct);
-            if (invite is null || !invite.TryAccept(now))
+            if (invite is null || invite.Status != InviteStatus.Pending || invite.ExpiredAt < now)
                 return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
 
-            if (!await writeDb.OrgMembers.IgnoreQueryFilters()
-                    .AnyAsync(m => m.OrgId == invite.OrgId && m.UserId == user.Id, ct))
+            var orgLifecycleStatus = await writeDb.Orgs.IgnoreQueryFilters()
+                .Where(org => org.Id == invite.OrgId)
+                .Select(org => (OrganizationLifecycleStatus?)org.LifecycleStatus)
+                .FirstOrDefaultAsync(ct);
+            if (orgLifecycleStatus != OrganizationLifecycleStatus.Active)
+                return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
+            var alreadyOrgMember = await writeDb.OrgMembers.IgnoreQueryFilters()
+                .AnyAsync(m => m.OrgId == invite.OrgId && m.UserId == user.Id, ct);
+            if (!alreadyOrgMember)
+            {
+                var capacity = await OrgMemberCapacity.CheckAsync(
+                    writeDb, _entitlements, invite.OrgId, now, invite.Id, ct);
+                if (!capacity.Success)
+                    return capacity;
+            }
+
+            if (!invite.TryAccept(now))
+                return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
+            if (!alreadyOrgMember)
                 writeDb.OrgMembers.Add(OrgMember.Create(invite.OrgId, user.Id, invite.Role));
 
             _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
@@ -274,6 +314,7 @@ public class AcceptInviteHandler
                 null,
                 detailsJson: """{"newState":"Accepted"}"""));
             await writeDb.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             return Result.Ok();
         }
 
@@ -292,9 +333,15 @@ public class AcceptInviteHandler
         var projectTenant = new TenantContext();
         projectTenant.Assign(projectSnapshot.Id, projectSnapshot.OrgId, unscoped: false);
         await using var projectWriteDb = _dbFactory.CreateDbContext(projectTenant);
+        await using var projectTransaction = await projectWriteDb.Database.BeginTransactionAsync(ct);
+        await EntitlementCapacityLock.AcquireOrganizationAsync(
+            projectWriteDb.Database, projectTransaction, projectSnapshot.OrgId, ct);
+
         var projectInvite = await projectWriteDb.ProjectInvites.IgnoreQueryFilters()
             .FirstOrDefaultAsync(i => i.Id == projectInviteSnapshot.Id, ct);
-        if (projectInvite is null || !projectInvite.TryAccept(now))
+        if (projectInvite is null
+            || projectInvite.Status != InviteStatus.Pending
+            || projectInvite.ExpiredAt < now)
             return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
 
         var project = await projectWriteDb.Projects.IgnoreQueryFilters()
@@ -302,9 +349,45 @@ public class AcceptInviteHandler
         if (project is null)
             return Result.Failure("Project not found.");
 
-        if (!await projectWriteDb.OrgMembers.IgnoreQueryFilters()
-                .AnyAsync(m => m.OrgId == project.OrgId && m.UserId == user.Id, ct))
+        var projectOrgLifecycle = await projectWriteDb.Orgs.IgnoreQueryFilters()
+            .Where(org => org.Id == project.OrgId)
+            .Select(org => (OrganizationLifecycleStatus?)org.LifecycleStatus)
+            .FirstOrDefaultAsync(ct);
+        if (projectOrgLifecycle != OrganizationLifecycleStatus.Active)
+            return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
+        var existingOrgMember = await projectWriteDb.OrgMembers.IgnoreQueryFilters()
+            .AnyAsync(m => m.OrgId == project.OrgId && m.UserId == user.Id, ct);
+        var matchingOrgInvite = await projectWriteDb.OrgInvites.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(i => i.OrgId == project.OrgId
+                && i.Email == user.Email
+                && i.Status == InviteStatus.Pending
+                && i.ExpiredAt >= now, ct);
+        if (!existingOrgMember)
+        {
+            var capacity = await OrgMemberCapacity.CheckAsync(
+                projectWriteDb, _entitlements, project.OrgId, now, matchingOrgInvite?.Id, ct);
+            if (!capacity.Success)
+                return capacity;
+        }
+
+        if (!projectInvite.TryAccept(now))
+            return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
+        if (!existingOrgMember)
             projectWriteDb.OrgMembers.Add(OrgMember.Create(project.OrgId, user.Id, MemberRole.Member));
+        if (matchingOrgInvite is not null)
+        {
+            matchingOrgInvite.Expire();
+            _auditWriter?.Stage(projectWriteDb, AuditEventFactory.ForActor(
+                request.Actor,
+                "org.invite.expired",
+                "OrgInvite",
+                matchingOrgInvite.Id.ToString(),
+                project.OrgId,
+                project.Id,
+                detailsJson: """{"previousState":"Pending","newState":"Expired"}"""));
+        }
         if (!await projectWriteDb.ProjectMembers.IgnoreQueryFilters()
                 .AnyAsync(m => m.ProjectId == projectInvite.ProjectId && m.UserId == user.Id, ct))
             projectWriteDb.ProjectMembers.Add(ProjectMember.Create(projectInvite.ProjectId, user.Id, projectInvite.Role));
@@ -318,6 +401,7 @@ public class AcceptInviteHandler
             project.Id,
             detailsJson: """{"newState":"Accepted"}"""));
         await projectWriteDb.SaveChangesAsync(ct);
+        await projectTransaction.CommitAsync(ct);
         return Result.Ok();
     }
 }
@@ -479,17 +563,22 @@ internal static class InviteLookup
             .FirstOrDefaultAsync(i => i.TokenHash == hash, ct);
         if (orgInvite is not null)
         {
-            if (orgInvite.Status != InviteStatus.Pending || orgInvite.ExpiredAt < now)
+            if (orgInvite.Status != InviteStatus.Pending
+                || orgInvite.ExpiredAt < now
+                || orgInvite.Org.LifecycleStatus != OrganizationLifecycleStatus.Active)
                 return null;
             return new InvitePreviewDto("org", orgInvite.OrgId, orgInvite.Org.Name, orgInvite.Email, orgInvite.Role, orgInvite.ExpiredAt);
         }
 
         var projectInvite = await db.ProjectInvites.IgnoreQueryFilters()
             .Include(i => i.Project)
+                .ThenInclude(project => project.Org)
             .FirstOrDefaultAsync(i => i.TokenHash == hash, ct);
         if (projectInvite is null)
             return null;
-        if (projectInvite.Status != InviteStatus.Pending || projectInvite.ExpiredAt < now)
+        if (projectInvite.Status != InviteStatus.Pending
+            || projectInvite.ExpiredAt < now
+            || projectInvite.Project.Org.LifecycleStatus != OrganizationLifecycleStatus.Active)
             return null;
         return new InvitePreviewDto(
             "project", projectInvite.ProjectId, projectInvite.Project.Name,
@@ -515,5 +604,67 @@ internal static class InviteMail
         catch
         {
         }
+    }
+}
+
+
+internal static class OrgMemberCapacity
+{
+    public static async Task<Result> CheckAsync(
+        IBeaconDb db,
+        IEntitlementEvaluator? entitlements,
+        Guid orgId,
+        DateTime now,
+        Guid? reservationToConsume,
+        CancellationToken ct)
+    {
+        if (entitlements is null)
+            return Result.Ok();
+
+        var members = await db.OrgMembers.IgnoreQueryFilters()
+            .LongCountAsync(member => member.OrgId == orgId, ct);
+        var reservations = db.OrgInvites.IgnoreQueryFilters()
+            .Where(invite => invite.OrgId == orgId
+                && invite.Status == InviteStatus.Pending
+                && invite.ExpiredAt >= now);
+        if (reservationToConsume is { } consumedId)
+            reservations = reservations.Where(invite => invite.Id != consumedId);
+
+        var currentUsage = members + await reservations.LongCountAsync(ct);
+        var quota = await entitlements.EvaluateAsync(
+            orgId,
+            new EntitlementRequirement(
+                EntitlementFeatureKeys.Core,
+                EntitlementLimitKeys.Members,
+                RequestedUnits: 1,
+                CurrentUsage: currentUsage),
+            ct);
+        if (!quota.Success)
+            return Result.Failure(
+                quota.Error ?? "Organization member capacity could not be verified.",
+                quota.ErrorCode ?? ErrorCodes.Unavailable,
+                quota.Kind == ErrorKind.None ? ErrorKind.Unavailable : quota.Kind);
+
+        var decision = quota.Value;
+        if (decision is null)
+            return Result.Failure(
+                "Organization member capacity could not be verified.",
+                ErrorCodes.Unavailable,
+                ErrorKind.Unavailable);
+
+        if (!decision.Allowed)
+        {
+            if (decision.ReasonCode == "limit_exceeded")
+                return Result.Failure(
+                    "The organization member limit has been reached.",
+                    "entitlement_limit_exceeded",
+                    ErrorKind.Conflict);
+            return Result.Failure(
+                "The organization is not entitled to add members.",
+                "entitlement_feature_required",
+                ErrorKind.Forbidden);
+        }
+
+        return Result.Ok();
     }
 }

@@ -8,7 +8,7 @@ on:
   # accumulated until the author explicitly requests a fresh CI run.
   pull_request:
     branches: [main]
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review]
   # Required checks must also run for the synthetic merge-group branch;
   # without this event, GitHub's merge queue waits forever for CI status.
   merge_group:
@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       POSTGRES_PASSWORD: beacon
+      POSTGRES_APP_PASSWORD: beacon_app
       TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
     services:
       postgres:
@@ -54,6 +55,8 @@ jobs:
         run: python3 scripts/test_release_workflow_permissions.py
       - name: Test release manifest tag policy
         run: python3 scripts/test_verify_release_manifest.py
+      - name: Verify deployment credential isolation
+        run: deploy/compose/verify-topology.sh
       - name: Setup .NET
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
@@ -208,6 +211,8 @@ jobs:
         os: [windows-latest, macos-latest]
     env:
       TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+      # Web/API test hosts resolve the runtime role even when PostgreSQL tests are explicitly skipped.
+      POSTGRES_APP_PASSWORD: beacon_app
       # The Testcontainers fallback is unreliable on shared GHA egress IPs
       # (observed: "No such image: postgres:16-alpine" -> all 35 Postgres tests
       # failed on both matrix lanes). Linux is the authoritative Postgres lane

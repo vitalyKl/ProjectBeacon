@@ -20,18 +20,23 @@ public sealed class CompileBriefTests : IDisposable
     private readonly IDisposable _unscoped;
     private Guid _orgId;
     private Guid _projectId;
+    private Guid _userId;
 
     public CompileBriefTests()
     {
         (_connection, _db, _unscoped) = HandlerSqlite.Open();
 
         var org = Org.Create("Test Org", null);
+        var user = User.Create("compile-brief-user", "compile-brief@example.test", "hash");
         _db.Orgs.Add(org);
+        _db.Users.Add(user);
         _db.SaveChanges();
         _orgId = org.Id;
+        _userId = user.Id;
 
         var project = Project.Create("Test Project", null, _orgId);
         _db.Projects.Add(project);
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Owner));
         _db.SaveChanges();
         _projectId = project.Id;
     }
@@ -50,7 +55,7 @@ public sealed class CompileBriefTests : IDisposable
         AddSection("goals", "Goals", "Build a great product");
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
-        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false));
+        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId));
 
         var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
 
@@ -68,7 +73,7 @@ public sealed class CompileBriefTests : IDisposable
         AddSection("goals", "Goals " + new string('x', 8000), "Build something " + new string('y', 8000));
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
-        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 40, false, false, false));
+        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 40, false, false, false), TestActorFactory.MemberFor(_projectId, _userId));
 
         var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
 
@@ -91,7 +96,7 @@ public sealed class CompileBriefTests : IDisposable
         AddSection("architecture", "Architecture", "Clean architecture");
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
-        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 15, false, false, false));
+        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 15, false, false, false), TestActorFactory.MemberFor(_projectId, _userId));
 
         var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
 
@@ -113,7 +118,7 @@ public sealed class CompileBriefTests : IDisposable
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
-        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false));
+        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId));
 
         var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
 
@@ -135,7 +140,7 @@ public sealed class CompileBriefTests : IDisposable
 
         var result = await new CompileBriefHandler(HandlerSqlite.Factory(_connection))
             .HandleAsync(new CompileBriefCommand(
-                new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false)),
+                new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId)),
                 TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
@@ -158,7 +163,7 @@ public sealed class CompileBriefTests : IDisposable
 
         var result = await new CompileBriefHandler(HandlerSqlite.Factory(_connection))
             .HandleAsync(new CompileBriefCommand(
-                new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false)),
+                new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId)),
                 TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
@@ -172,7 +177,7 @@ public sealed class CompileBriefTests : IDisposable
         AddSection("goals", "Goals", "Test goals");
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
-        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false));
+        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId));
 
         var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
 
@@ -192,10 +197,10 @@ public sealed class CompileBriefTests : IDisposable
         AddSection("goals", "Goals", "Consistent test");
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
-        var command1 = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false));
+        var command1 = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId));
         var result1 = await handler.HandleAsync(command1, TestContext.Current.CancellationToken);
 
-        var command2 = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false));
+        var command2 = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId));
         var result2 = await handler.HandleAsync(command2, TestContext.Current.CancellationToken);
 
         Assert.Equal(result1.Value!.CompiledHash, result2.Value!.CompiledHash);
@@ -216,7 +221,7 @@ public sealed class CompileBriefTests : IDisposable
             null,
             null,
             ContextSource.Native,
-            null));
+            null), TestActorFactory.MemberFor(_projectId, _userId));
 
         var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
 
@@ -331,7 +336,7 @@ public sealed class CompileBriefTests : IDisposable
             null,
             null,
             ContextSource.Native,
-            null)), TestContext.Current.CancellationToken);
+            null), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         var updateCommand = new UpsertContextNodeCommand(new UpsertContextNodeRequest(
             _projectId,
@@ -345,7 +350,7 @@ public sealed class CompileBriefTests : IDisposable
             null,
             ContextSource.Native,
             null,
-            created.Value!.Revision));
+            created.Value!.Revision), TestActorFactory.MemberFor(_projectId, _userId));
 
         var updateResult = await upsertHandler.HandleAsync(updateCommand, TestContext.Current.CancellationToken);
 
@@ -360,17 +365,17 @@ public sealed class CompileBriefTests : IDisposable
         var handler = new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection));
         var created = await handler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
             _projectId, "Goals", "Initial", "goals", ContextScopeType.Project,
-            null, null, null, null, ContextSource.Native, null)), TestContext.Current.CancellationToken);
+            null, null, null, null, ContextSource.Native, null), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
 
         var updated = await handler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
             _projectId, "Goals", "First update", "goals", ContextScopeType.Project,
-            null, null, null, null, ContextSource.Native, null, created.Value!.Revision)), TestContext.Current.CancellationToken);
+            null, null, null, null, ContextSource.Native, null, created.Value!.Revision), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
         Assert.True(updated.Success, updated.Error);
 
         var stale = await handler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
             _projectId, "Goals", "Stale update", "goals", ContextScopeType.Project,
-            null, null, null, null, ContextSource.Native, null, created.Value.Revision)), TestContext.Current.CancellationToken);
+            null, null, null, null, ContextSource.Native, null, created.Value.Revision), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         Assert.False(stale.Success);
         Assert.Equal(ErrorKind.Conflict, stale.Kind);
@@ -387,13 +392,13 @@ public sealed class CompileBriefTests : IDisposable
         var upsertHandler = new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection));
 
         await upsertHandler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
-            _projectId, "Goals", "Text 1", "goals", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null)), TestContext.Current.CancellationToken);
+            _projectId, "Goals", "Text 1", "goals", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         await upsertHandler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
-            _projectId, "Architecture", "Text 2", "architecture", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null)), TestContext.Current.CancellationToken);
+            _projectId, "Architecture", "Text 2", "architecture", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         var listHandler = new ListContextNodesHandler(HandlerSqlite.Factory(_connection));
-        var command = new ListContextNodesCommand(new ListContextNodesRequest(_projectId));
+        var command = new ListContextNodesCommand(new ListContextNodesRequest(_projectId), TestActorFactory.MemberFor(_projectId, _userId));
 
         var result = await listHandler.HandleAsync(command, TestContext.Current.CancellationToken);
 
@@ -415,7 +420,7 @@ public sealed class CompileBriefTests : IDisposable
         var upsertHandler = new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection));
 
         var createResult = await upsertHandler.HandleAsync(new UpsertContextNodeCommand(new UpsertContextNodeRequest(
-            _projectId, "Goals", "Text", "goals", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null)), TestContext.Current.CancellationToken);
+            _projectId, "Goals", "Text", "goals", ContextScopeType.Project, null, null, null, null, ContextSource.Native, null), actor), TestContext.Current.CancellationToken);
 
         var deleteHandler = new DeleteContextNodeHandler(HandlerSqlite.Factory(_connection));
         var command = new DeleteContextNodeCommand(
@@ -476,7 +481,7 @@ public sealed class CompileBriefTests : IDisposable
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
         var result = await handler.HandleAsync(new CompileBriefCommand(
-            new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false)), TestContext.Current.CancellationToken);
+            new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.Contains("SQLite tests are not proof", result.Value!.BriefMarkdown);
@@ -494,7 +499,7 @@ public sealed class CompileBriefTests : IDisposable
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
         var result = await handler.HandleAsync(new CompileBriefCommand(
-            new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false)), TestContext.Current.CancellationToken);
+            new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.Contains("conflicting constraints", result.Value!.BriefMarkdown);
@@ -514,7 +519,7 @@ public sealed class CompileBriefTests : IDisposable
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
         var result = await handler.HandleAsync(new CompileBriefCommand(
-            new CompileBriefRequest(_projectId, null, null, task.Id, 50, false, false, false)), TestContext.Current.CancellationToken);
+            new CompileBriefRequest(_projectId, null, null, task.Id, 50, false, false, false), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.Contains("Keep never-drop sections", result.Value!.BriefMarkdown);
@@ -528,7 +533,7 @@ public sealed class CompileBriefTests : IDisposable
     {
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
         var result = await handler.HandleAsync(new CompileBriefCommand(
-            new CompileBriefRequest(_projectId, Guid.NewGuid(), null, null, 8000, false, false, false)), TestContext.Current.CancellationToken);
+            new CompileBriefRequest(_projectId, Guid.NewGuid(), null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.DoesNotContain("## Tree", result.Value!.BriefMarkdown);
@@ -544,7 +549,7 @@ public sealed class CompileBriefTests : IDisposable
             new CompileBriefRequest(
                 _projectId, null, null, null, 8000, false, true, true,
                 TreeCapsule: "src/\n  App.cs",
-                ChangedScope: "src/App.cs")), TestContext.Current.CancellationToken);
+                ChangedScope: "src/App.cs"), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.Contains("src/\n  App.cs", result.Value!.BriefMarkdown);
@@ -561,7 +566,7 @@ public sealed class CompileBriefTests : IDisposable
         AddSection("goals", "Goals", "x");
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
         var result = await handler.HandleAsync(new CompileBriefCommand(
-            new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false)), TestContext.Current.CancellationToken);
+            new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         var stored = await _db.ContextRevisions.FirstAsync(r => r.ProjectId == _projectId, TestContext.Current.CancellationToken);
@@ -574,7 +579,7 @@ public sealed class CompileBriefTests : IDisposable
         var handler = new ImportFilesHandler(HandlerSqlite.Factory(_connection));
         var result = await handler.HandleAsync(new ImportFilesCommand(_projectId, [
             new ImportFileRequest("AGENTS.md", "# Hello", "/tmp/AGENTS.md")
-        ]), TestContext.Current.CancellationToken);
+        ], TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         var section = Assert.Single(_db.ContextSections);
@@ -625,7 +630,7 @@ public sealed class CompileBriefTests : IDisposable
     public async Task CompileBrief_ToolsSection_NamesIndexTools()
     {
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
-        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false));
+        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId));
 
         var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
 

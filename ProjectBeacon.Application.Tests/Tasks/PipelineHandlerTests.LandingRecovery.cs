@@ -263,29 +263,29 @@ public sealed partial class PipelineHandlerTests
 
         var (pinnedUser, pinnedDevice) = await SeedOnlineRuntimeAsync(projectId);
         var start = await new StartPipelineHandler(factory, new FakeSpawner())
-            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id)),
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(start.Success, start.Error);
 
         var subtask = await new CreateSubtaskHandler(factory)
-            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "Complete work for landing proof.")),
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "Complete work for landing proof."), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
 
         var reported = await new ReportSubtaskResultHandler(factory)
             .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(
-                task.Id, subtask.Value!.Id, "diff://landing-proof-test", "Implementation completed.")),
+                task.Id, subtask.Value!.Id, "diff://landing-proof-test", "Implementation completed."), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(reported.Success, reported.Error);
 
         var review = await new StartReviewHandler(factory, new FakeSpawner())
-            .HandleAsync(new StartReviewCommand(new StartReviewRequest(task.Id)),
+            .HandleAsync(new StartReviewCommand(new StartReviewRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(review.Success, review.Error);
 
         var verdict = await new RecordReviewVerdictHandler(factory)
             .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(
-                task.Id, ReviewVerdictKind.Approve, "Approve the task branch.")),
+                task.Id, ReviewVerdictKind.Approve, "Approve the task branch."), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(verdict.Success, verdict.Error);
         Assert.Equal(TaskPipelineStage.Approved, verdict.Value!.Stage);
@@ -360,13 +360,13 @@ public sealed partial class PipelineHandlerTests
         var spawner = new FakeSpawner();
 
         var firstReview = await new StartReviewHandler(factory, spawner)
-            .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id)),
+            .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(firstReview.Success, firstReview.Error);
 
         var firstApproval = await new RecordReviewVerdictHandler(factory)
             .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(
-                done.Task.Id, ReviewVerdictKind.Approve, "Original approval")),
+                done.Task.Id, ReviewVerdictKind.Approve, "Original approval"), PipelineTestActor.AdminFor(done.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(firstApproval.Success, firstApproval.Error);
         Assert.Equal(TaskPipelineStage.Approved, firstApproval.Value!.Stage);
@@ -396,7 +396,7 @@ public sealed partial class PipelineHandlerTests
         }
 
         var blocked = await new StartReviewHandler(factory, spawner)
-            .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id)),
+            .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.False(blocked.Success);
         Assert.Contains("latest landing attempt is conflicted", blocked.Error, StringComparison.OrdinalIgnoreCase);
@@ -418,13 +418,13 @@ public sealed partial class PipelineHandlerTests
         }
 
         var reopenedReview = await new StartReviewHandler(factory, spawner)
-            .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id)),
+            .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(reopenedReview.Success, reopenedReview.Error);
         Assert.NotEqual(firstReview.Value!.Id, reopenedReview.Value!.Id);
 
         var pipeline = await new GetPipelineHandler(factory)
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(done.Task.Id)),
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(pipeline.Success, pipeline.Error);
         Assert.Equal(TaskPipelineStage.Reviewing, pipeline.Value!.Stage);
@@ -433,7 +433,7 @@ public sealed partial class PipelineHandlerTests
 
         var secondApproval = await new RecordReviewVerdictHandler(factory)
             .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(
-                done.Task.Id, ReviewVerdictKind.Approve, "Approval after conflict resolution")),
+                done.Task.Id, ReviewVerdictKind.Approve, "Approval after conflict resolution"), PipelineTestActor.AdminFor(done.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(secondApproval.Success, secondApproval.Error);
         Assert.Equal(TaskPipelineStage.Approved, secondApproval.Value!.Stage);

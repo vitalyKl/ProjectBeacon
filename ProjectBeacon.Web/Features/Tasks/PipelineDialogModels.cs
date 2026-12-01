@@ -1,4 +1,5 @@
 using ProjectBeacon.Application.Tasks;
+using ProjectBeacon.Application.Authorization;
 
 namespace ProjectBeacon.Web.Features.Tasks;
 /// <summary>
@@ -15,11 +16,11 @@ public enum PipelineDialogMode
     ForceClose
 }
 /// <summary>
-/// Inputs for that dialog: mode, task, optional subtask, and the actor id the page already resolved.
+/// Inputs for that dialog: mode, task, optional subtask, and the trusted actor resolved by the page.
 /// </summary>
 public record PipelineDialogParams(
     PipelineDialogMode Mode,
     Guid TaskId,
+    ActorContext Actor,
     SubtaskDto? Subtask = null,
-    IReadOnlyList<SubtaskDto>? Subtasks = null,
-    string? ActorId = null);
+    IReadOnlyList<SubtaskDto>? Subtasks = null);

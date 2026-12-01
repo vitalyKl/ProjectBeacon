@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Application.Agents;
+using Application.Authorization;
 using Application.Common;
 using Application.Devices;
 using Application.Releases;
@@ -19,11 +20,16 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ISessionSpawner _spawner;
+    private readonly IAuthorizationService _authorization;
 
-    public StartPipelineHandler(IBeaconDbFactory dbFactory, ISessionSpawner spawner)
+    public StartPipelineHandler(
+        IBeaconDbFactory dbFactory,
+        ISessionSpawner spawner,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _spawner = spawner;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<PipelineSessionDto>> HandleAsync(StartPipelineCommand command, CancellationToken ct = default)
@@ -38,15 +44,24 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
             // Resolve the project id, then lock the same project row used by GitSync enqueue
             // and LaunchSession. The final preflight, stage transition, and Planner session
             // creation are committed atomically with respect to repository synchronization.
-            var projectId = await db.Tasks.AsNoTracking()
-                .Where(task => task.Id == command.Request.TaskId)
-                .Select(task => (Guid?)task.ProjectId)
-                .FirstOrDefaultAsync(ct);
-            if (projectId is null)
+            var initialTask = await db.Tasks.AsNoTracking()
+                .FirstOrDefaultAsync(candidate => candidate.Id == command.Request.TaskId, ct);
+            if (initialTask is null)
                 return Result.Failure<PipelineSessionDto>("Task not found.");
 
+            if (!command.Actor.IsHuman && !command.Actor.IsApiToken)
+                return Result.Failure<PipelineSessionDto>("Forbidden.", ErrorKind.Forbidden);
+            if (command.Actor.IsApiToken && command.Actor.PipelineRole is not null)
+                return Result.Failure<PipelineSessionDto>("Forbidden.", ErrorKind.Forbidden);
+
+            var initialPermission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Execute,
+                projectId: initialTask.ProjectId, ct: ct);
+            if (!initialPermission.Success)
+                return Result.Failure<PipelineSessionDto>(initialPermission);
+
             var projectLocked = await db.Projects.IgnoreQueryFilters()
-                .Where(project => project.Id == projectId.Value)
+                .Where(project => project.Id == initialTask.ProjectId)
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(project => project.Revision, project => project.Revision), ct);
             if (projectLocked != 1)
@@ -56,6 +71,18 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                 .FirstOrDefaultAsync(candidate => candidate.Id == command.Request.TaskId, ct);
             if (task is null)
                 return Result.Failure<PipelineSessionDto>("Task not found.");
+
+            if (!command.Actor.IsHuman && !command.Actor.IsApiToken)
+                return Result.Failure<PipelineSessionDto>("Forbidden.", ErrorKind.Forbidden);
+            if (command.Actor.IsApiToken && command.Actor.PipelineRole is not null)
+                return Result.Failure<PipelineSessionDto>("Forbidden.", ErrorKind.Forbidden);
+
+            var permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Execute,
+                projectId: task.ProjectId, ct: ct);
+            if (!permission.Success)
+                return Result.Failure<PipelineSessionDto>(permission);
+
             var releaseBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(
                 db, task.ProjectId, [task.MilestoneId], ct);
             if (releaseBlock is not null)
@@ -163,8 +190,13 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
 public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result<PipelineSessionDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public LaunchSessionHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public LaunchSessionHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<PipelineSessionDto>> HandleAsync(LaunchSessionCommand command, CancellationToken ct = default)
     {
@@ -182,8 +214,18 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
             if (session is null)
                 return Result.Failure<PipelineSessionDto>("Session not found.");
 
-            // Take the same project lock as ReleasePrepare before checking Candidate membership.
-            // Otherwise Prepare could freeze the scope after a stale guard read but before launch.
+            var initialTask = await db.Tasks.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == session.TaskId && t.ProjectId == session.ProjectId, ct);
+            if (initialTask is null)
+                return Result.Failure<PipelineSessionDto>("Task not found.");
+
+            var initialPermission = await PipelineExecutionAuthorization.CanLaunchAsync(
+                db, _authorization, command.Actor, initialTask, session, ct);
+            if (!initialPermission.Success)
+                return Result.Failure<PipelineSessionDto>(initialPermission);
+
+            // Authorize before taking the project lock. The same authorization is
+            // repeated after reloading the session/task below to close the race window.
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
                 return Result.Failure<PipelineSessionDto>("Project not found.", ErrorKind.NotFound);
 
@@ -191,6 +233,12 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                 .FirstOrDefaultAsync(t => t.Id == session.TaskId && t.ProjectId == session.ProjectId, ct);
             if (task is null)
                 return Result.Failure<PipelineSessionDto>("Task not found.");
+
+            var permission = await PipelineExecutionAuthorization.CanLaunchAsync(
+                db, _authorization, command.Actor, task, session, ct);
+            if (!permission.Success)
+                return Result.Failure<PipelineSessionDto>(permission);
+
             var releaseBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(
                 db, task.ProjectId, [task.MilestoneId], ct);
             if (releaseBlock is not null)
@@ -321,16 +369,26 @@ public class ApprovePipelineHandler : ICommandHandler<ApprovePipelineCommand, Re
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
     public ApprovePipelineHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
+        : this(dbFactory, new ContentWriter(), null)
     {
     }
 
-    public ApprovePipelineHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+    public ApprovePipelineHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization)
+    {
+    }
+
+    public ApprovePipelineHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(ApprovePipelineCommand command, CancellationToken ct = default)
@@ -346,6 +404,15 @@ public class ApprovePipelineHandler : ICommandHandler<ApprovePipelineCommand, Re
                 .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
+            if (!command.Actor.IsHuman || command.Actor.UserId is null)
+                return Result.Forbidden<PipelineStateDto>("A verified human actor is required to approve a pipeline.");
+
+            var permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Administer,
+                projectId: task.ProjectId, ct: ct);
+            if (!permission.Success)
+                return Result.Failure<PipelineStateDto>(permission);
+
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, task.ProjectId, ct))
                 return Result.Failure<PipelineStateDto>("Project not found.", ErrorKind.NotFound);
             var releaseBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(
@@ -356,6 +423,11 @@ public class ApprovePipelineHandler : ICommandHandler<ApprovePipelineCommand, Re
                 .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
+            permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Administer,
+                projectId: task.ProjectId, ct: ct);
+            if (!permission.Success)
+                return Result.Failure<PipelineStateDto>(permission);
             if (task.PipelineStage != TaskPipelineStage.Approved)
                 return Result.Failure<PipelineStateDto>("Pipeline is not approved.");
 
@@ -408,10 +480,8 @@ public class ApprovePipelineHandler : ICommandHandler<ApprovePipelineCommand, Re
             if (task.ContentRevision != expectedContentRevision)
             {
                 var attribution = ContentAttribution.FromActor(command.Actor);
-                if (attribution.Type is null)
-                    attribution = Guid.TryParse(command.Request.ActorId, out var userId)
-                        ? ("Human", userId.ToString("D"))
-                        : ("System", "pipeline-approval");
+                if (attribution.Type is null || attribution.Id is null)
+                    return Result.Failure<PipelineStateDto>("A verified human actor is required to approve a pipeline.", ErrorKind.Forbidden);
                 _contentWriter.AddVersion(db, task, attribution.Type, attribution.Id);
             }
 
@@ -428,16 +498,21 @@ public class ForceClosePipelineHandler : ICommandHandler<ForceClosePipelineComma
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
     public ForceClosePipelineHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
+        : this(dbFactory, new ContentWriter(), null)
     {
     }
 
-    public ForceClosePipelineHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+    public ForceClosePipelineHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(ForceClosePipelineCommand command, CancellationToken ct = default)
@@ -453,6 +528,12 @@ public class ForceClosePipelineHandler : ICommandHandler<ForceClosePipelineComma
                 .FirstOrDefaultAsync(t => t.Id == command.Request.TaskId, ct);
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
+
+            var initialPermission = await AuthorizeForceCloseAsync(
+                db, command.Actor, command.WorkerToken, task, ct);
+            if (!initialPermission.Success)
+                return Result.Failure<PipelineStateDto>(initialPermission);
+
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, task.ProjectId, ct))
                 return Result.Failure<PipelineStateDto>("Project not found.", ErrorKind.NotFound);
             var releaseBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(
@@ -464,8 +545,10 @@ public class ForceClosePipelineHandler : ICommandHandler<ForceClosePipelineComma
             if (task is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
 
-            if (!await PipelineSupport.IsPrivilegedAsync(db, command.Request.ActorId, ct))
-                return Result.Failure<PipelineStateDto>("Force close requires admin privileges.");
+            var permission = await AuthorizeForceCloseAsync(
+                db, command.Actor, command.WorkerToken, task, ct);
+            if (!permission.Success)
+                return Result.Failure<PipelineStateDto>(permission);
 
             var reason = command.Request.Reason?.Trim();
             var marker = string.IsNullOrEmpty(reason)
@@ -507,9 +590,7 @@ public class ForceClosePipelineHandler : ICommandHandler<ForceClosePipelineComma
             {
                 var attribution = ContentAttribution.FromActor(command.Actor);
                 if (attribution.Type is null)
-                    attribution = Guid.TryParse(command.Request.ActorId, out var userId)
-                        ? ("Human", userId.ToString("D"))
-                        : ("System", "pipeline-force-close");
+                    attribution = ("System", "pipeline-force-close");
                 _contentWriter.AddVersion(db, task, attribution.Type, attribution.Id);
             }
 
@@ -517,6 +598,43 @@ public class ForceClosePipelineHandler : ICommandHandler<ForceClosePipelineComma
             await transaction.CommitAsync(ct);
             return Result.Ok(await PipelineSupport.StateAsync(db, task, ct));
         });
+    }
+
+    private async Task<Result> AuthorizeForceCloseAsync(
+        IBeaconDb db,
+        ActorContext actor,
+        string? workerToken,
+        TaskItem task,
+        CancellationToken ct)
+    {
+        if (actor.IsWorker)
+        {
+            var workerAuthorized = WorkerHasAccess(workerToken)
+                && PipelineExecutionAuthorization.CanDispatchInternally(actor, task).Success;
+            return workerAuthorized
+                ? Result.Ok()
+                : Result.Forbidden("Force close requires admin privileges.");
+        }
+
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Pipeline, AuthAction.Administer,
+            projectId: task.ProjectId, ct: ct);
+        if (permission.Success)
+            return permission;
+        return permission.Kind == ErrorKind.Forbidden
+            ? Result.Forbidden("Force close requires admin privileges.")
+            : permission;
+    }
+
+    private static bool WorkerHasAccess(string? suppliedWorkerToken)
+    {
+        var workerToken = Environment.GetEnvironmentVariable("BEACON_WORKER_TOKEN");
+        if (string.IsNullOrEmpty(workerToken) || string.IsNullOrEmpty(suppliedWorkerToken))
+            return false;
+
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(suppliedWorkerToken),
+            Encoding.UTF8.GetBytes(workerToken));
     }
 }
 /// <summary>
@@ -526,11 +644,16 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ISessionSpawner _spawner;
+    private readonly IAuthorizationService _authorization;
 
-    public RetryPipelineSessionHandler(IBeaconDbFactory dbFactory, ISessionSpawner spawner)
+    public RetryPipelineSessionHandler(
+        IBeaconDbFactory dbFactory,
+        ISessionSpawner spawner,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _spawner = spawner;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<PipelineSessionDto>> HandleAsync(RetryPipelineSessionCommand command, CancellationToken ct = default)
@@ -546,6 +669,17 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
                 .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId, ct);
             if (previous is null)
                 return Result.Failure<PipelineSessionDto>("Session not found.");
+
+            var initialTask = await db.Tasks.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == previous.TaskId && t.ProjectId == previous.ProjectId, ct);
+            if (initialTask is null)
+                return Result.Failure<PipelineSessionDto>("Task not found.");
+
+            var initialPermission = await PipelineExecutionAuthorization.CanManageLifecycleAsync(
+                db, _authorization, command.Actor, initialTask, ct);
+            if (!initialPermission.Success)
+                return Result.Failure<PipelineSessionDto>(initialPermission);
+
             if (previous.Status is not (SessionStatus.Failed or SessionStatus.Closed))
                 return Result.Failure<PipelineSessionDto>("Only failed or closed sessions can be retried.");
 
@@ -556,6 +690,14 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
                 .FirstOrDefaultAsync(t => t.Id == previous.TaskId && t.ProjectId == previous.ProjectId, ct);
             if (task is null)
                 return Result.Failure<PipelineSessionDto>("Task not found.");
+            if (previous.ProjectId != task.ProjectId)
+                return Result.Failure<PipelineSessionDto>("Forbidden.", ErrorKind.Forbidden);
+
+            var permission = await PipelineExecutionAuthorization.CanManageLifecycleAsync(
+                db, _authorization, command.Actor, task, ct);
+            if (!permission.Success)
+                return Result.Failure<PipelineSessionDto>(permission);
+
             var releaseBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(
                 db, task.ProjectId, [task.MilestoneId], ct);
             if (releaseBlock is not null)

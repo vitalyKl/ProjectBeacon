@@ -1,6 +1,8 @@
 namespace ProjectBeacon.Application.Tasks;
 
 using Application.Common;
+using Application.Authorization;
+using Application.Audit;
 using Application.Devices;
 using Application.Releases;
 using Domain.Entities.Tasks;
@@ -9,6 +11,7 @@ using Application.Persistence;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 /// <summary>
 /// Finishes a task as done, failed, skipped, or partial, including review-proof and actor-access checks.
@@ -22,21 +25,48 @@ public class FinishWorkHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
+    private readonly IAuditWriter? _auditWriter;
 
     public FinishWorkHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
+        : this(dbFactory, new ContentWriter(), null, null)
+    {
+    }
+
+    public FinishWorkHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(dbFactory, new ContentWriter(), authorization, null)
+    {
+    }
+
+    public FinishWorkHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService authorization,
+        IAuditWriter auditWriter)
+        : this(dbFactory, new ContentWriter(), authorization, auditWriter)
     {
     }
 
     public FinishWorkHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+        : this(dbFactory, contentWriter, null, null)
+    {
+    }
+
+    public FinishWorkHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuthorizationService? authorization = null,
+        IAuditWriter? auditWriter = null)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
+        _authorization = authorization ?? new AuthorizationService();
+        _auditWriter = auditWriter;
     }
 
     /// <summary>
     /// <c>done</c> requires a review run id for a run of this task that is not failed and is check proof, plus review notes or output. Unfixed regressions block done.
-    /// The actor id string must be a project member, a system admin, or match <c>BEACON_WORKER_TOKEN</c> in constant time (remark: the HTTP layer supplies the principal user id, not a body field).
+    /// Authorization always uses the required server-resolved ActorContext. Internal Worker callers
+    /// must supply the separate WorkerToken value; neither value is derived from request ActorId.
     /// </summary>
     public async Task<Result> HandleAsync(FinishWorkCommand command, CancellationToken ct = default)
     {
@@ -48,10 +78,35 @@ public class FinishWorkHandler
             .FirstOrDefaultAsync(t => t.Id == taskId, ct);
 
         if (task is null)
-            return Result.Failure("Task not found.");
+        {
+            // A project-bound API token cannot distinguish a nonexistent task from a
+            // task hidden by its tenant scope. Return the same authorization denial for
+            // every out-of-scope identifier rather than exposing it as a validation error.
+            return command.Actor.IsApiToken
+                ? Result.Forbidden("The task is outside the API token's bound project.")
+                : Result.Failure("Task not found.", ErrorKind.NotFound);
+        }
 
-        if (!await ActorHasAccess(db, command.Request.ActorId, task.ProjectId, ct))
-            return Result.Failure("Actor does not have access to this project.");
+        var permission = command.Actor.IsWorker
+            ? WorkerHasAccess(command.WorkerToken)
+                ? Result.Ok()
+                : Result.Forbidden()
+            : await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Work, AuthAction.Execute,
+                projectId: task.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure(permission);
+
+        Guid? orgId = null;
+        if (_auditWriter is not null)
+        {
+            orgId = await db.Projects.IgnoreQueryFilters()
+                .Where(project => project.Id == task.ProjectId)
+                .Select(project => (Guid?)project.OrgId)
+                .FirstOrDefaultAsync(ct);
+            if (orgId is null)
+                return Result.Failure("Task project not found.", ErrorKind.NotFound);
+        }
 
         var resultType = command.Request.Result.ToLowerInvariant();
         var expectedStatus = task.Status;
@@ -83,6 +138,32 @@ public class FinishWorkHandler
                 .FirstOrDefaultAsync(t => t.Id == taskId, ct);
             if (live is null)
                 return Result.Failure("Task not found.", ErrorKind.NotFound);
+            if (live.ProjectId != task.ProjectId)
+                return Result.Failure("Task project changed while finishing; retry.", ErrorKind.Conflict);
+
+            // Revalidate membership, token scope and organization lifecycle after the
+            // project lock. A revocation racing with the initial preflight must not
+            // authorize a write that starts after the project has been locked.
+            var livePermission = command.Actor.IsWorker
+                ? WorkerHasAccess(command.WorkerToken)
+                    ? Result.Ok()
+                    : Result.Forbidden()
+                : await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.Work, AuthAction.Execute,
+                    projectId: live.ProjectId, ct: ct);
+            if (!livePermission.Success)
+                return Result.Failure(livePermission);
+
+            if (_auditWriter is not null)
+            {
+                orgId = await db.Projects.IgnoreQueryFilters()
+                    .Where(project => project.Id == live.ProjectId)
+                    .Select(project => (Guid?)project.OrgId)
+                    .FirstOrDefaultAsync(ct);
+                if (orgId is null)
+                    return Result.Failure("Task project not found.", ErrorKind.NotFound);
+            }
+
             var milestoneBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(
                 db, live.ProjectId, [live.MilestoneId], ct);
             if (milestoneBlock is not null)
@@ -247,13 +328,28 @@ public class FinishWorkHandler
                 _contentWriter.AddVersion(db, task, attribution.Type, attribution.Id);
             }
 
-            if (Guid.TryParse(command.Request.ActorId, out var userId))
+            // Task comments are human-authored; API tokens and workers are not
+            // attributed to the token owner's user id.
+            if (command.Actor.IsHuman
+                && command.Actor.UserId is { } userId)
             {
                 db.TaskComments.Add(TaskComment.Create(
                     $"Work finished: {command.Request.Result}" +
                     (command.Request.Output != null ? $"\nOutput: {command.Request.Output}" : ""),
                     taskId,
                     userId));
+            }
+
+            if (_auditWriter is not null)
+            {
+                _auditWriter.Stage(db, AuditEventFactory.ForActor(
+                    command.Actor,
+                    "work.finished",
+                    "Task",
+                    taskId.ToString(),
+                    orgId,
+                    task.ProjectId,
+                    detailsJson: JsonSerializer.Serialize(new { resultCode = resultType })));
             }
 
             try
@@ -281,15 +377,7 @@ public class FinishWorkHandler
 
     private static (string? Type, string? Id) ResolveContentAttribution(FinishWorkCommand command)
     {
-        var trusted = ContentAttribution.FromActor(command.Actor);
-        if (trusted.Type is not null)
-            return trusted;
-
-        // Legacy internal worker-token callers remain supported for authorization,
-        // but the secret itself must never be copied into the immutable history.
-        return Guid.TryParse(command.Request.ActorId, out var userId)
-            ? ("Human", userId.ToString("D"))
-            : ("Worker", "worker");
+        return ContentAttribution.FromActor(command.Actor);
     }
 
     private static async Task<Domain.Entities.Evals.ReviewRun?> FindReviewRun(
@@ -301,17 +389,12 @@ public class FinishWorkHandler
         return await db.ReviewRuns.FirstOrDefaultAsync(r => r.Id == reviewRunId && r.TaskId == taskId, ct);
     }
 
-    private static async Task<bool> ActorHasAccess(IBeaconDb db, string actorId, Guid projectId, CancellationToken ct)
+    private static bool WorkerHasAccess(string? suppliedWorkerToken)
     {
         var workerToken = Environment.GetEnvironmentVariable("BEACON_WORKER_TOKEN");
-        if (!string.IsNullOrEmpty(workerToken) && FixedTimeEquals(actorId, workerToken))
-            return true;
-
-        if (!Guid.TryParse(actorId, out var userId))
-            return false;
-
-        return await db.ProjectMembers.AnyAsync(m => m.ProjectId == projectId && m.UserId == userId, ct)
-            || await db.Users.AnyAsync(u => u.Id == userId && u.IsAdmin, ct);
+        return !string.IsNullOrEmpty(workerToken)
+            && !string.IsNullOrEmpty(suppliedWorkerToken)
+            && FixedTimeEquals(suppliedWorkerToken, workerToken);
     }
 
     private static string FormatReview(FinishWorkReview review, string? output)

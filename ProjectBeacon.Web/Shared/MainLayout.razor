@@ -10,6 +10,7 @@
 @using ProjectBeacon.Web.Shared
 @using ProjectBeacon.Web.Features.Chat
 @using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Billing
 @using ProjectBeacon.Application.Common
 @using ProjectBeacon.Application.Devices
 @using ProjectBeacon.Application.Identity
@@ -20,6 +21,7 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject NavigationManager Navigation
 @inject TenantContextBinder TenantBinder
+@inject BillingInvoiceCustomerService InvoiceBilling
 @inject GetCurrentProjectHandler CurrentProject
 @inject ListDevicesHandler Devices
 @inject GetLivePipelineTaskHandler LivePipeline
@@ -121,6 +123,12 @@
                 <MudNavLink Href="/project/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
                     @L["Projects"]
                 </MudNavLink>
+                @if (_canViewBilling)
+                {
+                    <MudNavLink Href="/billing" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Receipt">
+                        Billing
+                    </MudNavLink>
+                }
                 <MudNavLink Href="/settings" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Settings">
                     @L["Settings"]
                 </MudNavLink>
@@ -183,6 +191,7 @@
     private int _fleetTotal;
     private int _fleetOnline;
     private int _inboxAttentionCount;
+    private bool _canViewBilling;
     private readonly UiBackgroundFailureTracker _projectReadFailures = new();
     private readonly UiBackgroundFailureTracker _inboxSummaryFailures = new();
     private DotNetObjectReference<MainLayout>? _dotNet;
@@ -354,7 +363,21 @@
         var actor = ActorContextFactory.FromPrincipal(state.User);
         await LoadProfile(state);
         if (actor.UserId is not Guid userId)
+        {
+            _canViewBilling = false;
             return;
+        }
+
+        await TenantBinder.BindUserAsync(actor);
+        try
+        {
+            _canViewBilling = await InvoiceBilling.CanViewAsync(actor);
+        }
+        catch
+        {
+            // A billing visibility failure must not block the rest of the customer shell.
+            _canViewBilling = false;
+        }
 
         var project = await CurrentProject.HandleAsync(actor);
         ObserveBackgroundRead(
@@ -423,6 +446,7 @@
         if (AuthState is null)
         {
             _inboxAttentionCount = 0;
+            _canViewBilling = false;
             return;
         }
 
@@ -431,10 +455,20 @@
         if (actor.UserId is null)
         {
             _inboxAttentionCount = 0;
+            _canViewBilling = false;
             return;
         }
 
         await TenantBinder.BindUserAsync(actor);
+        try
+        {
+            _canViewBilling = await InvoiceBilling.CanViewAsync(actor);
+        }
+        catch
+        {
+            _canViewBilling = false;
+        }
+
         var project = await CurrentProject.HandleAsync(actor);
         ObserveBackgroundRead(
             _projectReadFailures, project, L["Projects"].Value, L["Load"].Value,

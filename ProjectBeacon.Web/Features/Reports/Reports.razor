@@ -104,7 +104,8 @@ else
     {
         if (_project is null)
             return;
-        var listed = await ListReports.HandleAsync(new ListReportsRequest(_project.Id));
+        var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+        var listed = await ListReports.HandleAsync(new ListReportsRequest(_project.Id, actor));
         if (!listed.Success)
         {
             _reportsLoadErrorMessage = Notifications.FormatFailure(listed, L["Reports"].Value, L["Load"].Value);
@@ -120,8 +121,9 @@ else
         if (_project is null)
             return;
         _busy = true;
+        var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
         var result = await GenerateReport.HandleAsync(new GenerateReportCommand(
-            new GenerateReportRequest(_project.Id, "user", "web")));
+            new GenerateReportRequest(_project.Id), actor));
         _busy = false;
         if (!result.Success)
         {
@@ -135,7 +137,8 @@ else
     {
         if (_project is null)
             return;
-        var result = await GetReport.HandleAsync(new GetReportRequest(_project.Id, report.Id));
+        var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+        var result = await GetReport.HandleAsync(new GetReportRequest(_project.Id, report.Id, actor));
         if (!result.Success)
         {
             Notifications.Failure(result, L["Reports"].Value, L["Read"].Value);

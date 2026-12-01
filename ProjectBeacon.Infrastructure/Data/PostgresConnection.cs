@@ -6,8 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 /// <summary>
-/// Resolves connection strings for the two Postgres roles. The runtime role (beacon_app) is a
-/// non-superuser bound by row-level security; the migration role (beacon) is a superuser that
+/// Resolves connection strings for the two Postgres roles. Production supplies its runtime
+/// role through ConnectionStrings:Default (the deployment uses beacon_runtime); local fallback
+/// uses beacon_app. The runtime role is non-superuser and RLS-bound; migration role (beacon) is a superuser that
 /// applies EF migrations and bootstraps the runtime role. Also hosts the fail-closed role guard:
 /// hosts refuse to serve in Production when the application role bypasses RLS or cannot be verified.
 /// </summary>
@@ -22,40 +23,78 @@ public static class PostgresConnection
     public static string Resolve(IConfiguration configuration)
     {
         var fromConfig = configuration.GetConnectionString("Default");
-        var password = ResolvePassword(configuration);
+        var appPassword = ResolveAppPassword(configuration);
 
         if (!string.IsNullOrWhiteSpace(fromConfig))
         {
-            var withPassword = EnsurePassword(fromConfig, password);
-            if (HasPassword(withPassword))
-                return withPassword;
+            var builder = new NpgsqlConnectionStringBuilder(fromConfig);
+            if (string.IsNullOrWhiteSpace(builder.Password) && !string.IsNullOrWhiteSpace(appPassword))
+                builder.Password = appPassword;
+            if (!string.IsNullOrWhiteSpace(builder.Password))
+                return builder.ConnectionString;
         }
 
-        if (!string.IsNullOrWhiteSpace(password))
-            return $"Host=localhost;Port=5432;Database=beacon;Username={AppRoleName};Password={password}";
+        if (!string.IsNullOrWhiteSpace(appPassword))
+        {
+            var builder = new NpgsqlConnectionStringBuilder
+            {
+                Host = "localhost",
+                Port = 5432,
+                Database = "beacon",
+                Username = AppRoleName,
+                Password = appPassword
+            };
+            return builder.ConnectionString;
+        }
 
         throw new InvalidOperationException(
-            "Set ConnectionStrings:Default (with Password) or POSTGRES_PASSWORD. For local runs, put them in .env at the repo root.");
+            "Set ConnectionStrings:Default with an app-role password or POSTGRES_APP_PASSWORD. " +
+            "POSTGRES_PASSWORD is reserved for the migration role.");
     }
 
     public static string ResolveMigration(IConfiguration configuration)
     {
         var fromMigration = configuration.GetConnectionString("Migration");
         var fromDefault = configuration.GetConnectionString("Default");
-        var password = ResolvePassword(configuration);
+        var migrationPassword = ResolveMigrationPassword(configuration);
 
-        string baseString;
+        NpgsqlConnectionStringBuilder builder;
         if (!string.IsNullOrWhiteSpace(fromMigration))
-            baseString = fromMigration;
+        {
+            builder = new NpgsqlConnectionStringBuilder(fromMigration);
+            if (string.IsNullOrWhiteSpace(builder.Password)
+                && !string.IsNullOrWhiteSpace(migrationPassword))
+                builder.Password = migrationPassword;
+        }
         else if (!string.IsNullOrWhiteSpace(fromDefault))
-            baseString = WithUsername(fromDefault, SuperuserName);
-        else if (!string.IsNullOrWhiteSpace(password))
-            baseString = $"Host=localhost;Port=5432;Database=beacon;Username={SuperuserName}";
+        {
+            // Reuse only the server/database settings. Never carry the runtime-role
+            // password across when switching to the migration/superuser login.
+            builder = new NpgsqlConnectionStringBuilder(fromDefault)
+            {
+                Username = SuperuserName,
+                Password = migrationPassword ?? string.Empty
+            };
+        }
+        else if (!string.IsNullOrWhiteSpace(migrationPassword))
+        {
+            builder = new NpgsqlConnectionStringBuilder
+            {
+                Host = "localhost",
+                Port = 5432,
+                Database = "beacon",
+                Username = SuperuserName,
+                Password = migrationPassword
+            };
+        }
         else
+        {
             throw new InvalidOperationException(
-                "Set ConnectionStrings:Migration, or ConnectionStrings:Default plus POSTGRES_PASSWORD. For local runs, put them in .env at the repo root.");
+                "Set ConnectionStrings:Migration with a password, or set POSTGRES_PASSWORD. " +
+                "The app-role password is not a migration credential.");
+        }
 
-        return RequirePassword(EnsurePassword(baseString, password));
+        return RequirePassword(builder.ConnectionString);
     }
 
     /// <summary>
@@ -72,8 +111,18 @@ public static class PostgresConnection
     /// Derives a runtime role connection string from a superuser one: same server and database,
     /// runtime role login.
     /// </summary>
-    public static string DeriveAppConnectionString(string migrationConnectionString)
-        => WithUsername(migrationConnectionString, AppRoleName);
+    public static string DeriveAppConnectionString(
+        string migrationConnectionString,
+        string? appPassword = null)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(migrationConnectionString)
+        {
+            Username = AppRoleName
+        };
+        if (appPassword is not null)
+            builder.Password = appPassword;
+        return builder.ConnectionString;
+    }
 
     /// <summary>
     /// Idempotently creates the runtime role and grants it schema, table, and sequence privileges
@@ -99,6 +148,13 @@ public static class PostgresConnection
 
         var role = app.Username ?? AppRoleName;
         var password = app.Password ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(migration.Password))
+            throw new InvalidOperationException(
+                "Both the application and migration roles require explicit passwords.");
+        if (string.Equals(password, migration.Password, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                "The application and migration roles must use different passwords. " +
+                "Set POSTGRES_APP_PASSWORD independently from POSTGRES_PASSWORD.");
 
         await using var connection = new NpgsqlConnection(migrationConnectionString);
         await connection.OpenAsync();
@@ -172,7 +228,7 @@ public static class PostgresConnection
         if (status.BypassRls) flags.Add("BYPASSRLS");
         return $"The application database role '{status.RoleName}' has {string.Join(" and ", flags)} " +
                "privileges, which bypass row-level security. Point the application connection " +
-               "(ConnectionStrings:Default) at a dedicated NOSUPERUSER NOBYPASSRLS role (beacon_app).";
+               "(ConnectionStrings:Default) at a dedicated NOSUPERUSER NOBYPASSRLS runtime role.";
     }
 
     /// <summary>
@@ -230,57 +286,35 @@ public static class PostgresConnection
         return "\"" + name + "\"";
     }
 
-    private static string? ResolvePassword(IConfiguration configuration)
+    private static string? ResolveAppPassword(IConfiguration configuration)
+    {
+        var password = FirstNonEmpty(
+            Environment.GetEnvironmentVariable("POSTGRES_APP_PASSWORD"),
+            configuration["POSTGRES_APP_PASSWORD"]);
+
+        return !string.IsNullOrWhiteSpace(password)
+            ? password
+            : IsDevelopment() ? "beacon_app" : null;
+    }
+
+    private static string? ResolveMigrationPassword(IConfiguration configuration)
     {
         var password = FirstNonEmpty(
             Environment.GetEnvironmentVariable("POSTGRES_PASSWORD"),
             configuration["POSTGRES_PASSWORD"]);
 
-        if (string.IsNullOrWhiteSpace(password) && IsDevelopment())
-            password = "beacon";
-
-        return password;
-    }
-
-    private static string EnsurePassword(string connectionString, string? password)
-    {
-        if (HasPassword(connectionString) || string.IsNullOrWhiteSpace(password))
-            return connectionString;
-        return connectionString.TrimEnd(';') + ";Password=" + password;
+        return !string.IsNullOrWhiteSpace(password)
+            ? password
+            : IsDevelopment() ? "beacon" : null;
     }
 
     private static string RequirePassword(string connectionString)
     {
-        if (!HasPassword(connectionString))
+        var password = new NpgsqlConnectionStringBuilder(connectionString).Password;
+        if (string.IsNullOrWhiteSpace(password))
             throw new InvalidOperationException(
                 "The migration connection string has no password and POSTGRES_PASSWORD is not set.");
         return connectionString;
-    }
-
-    private static string WithUsername(string connectionString, string username)
-    {
-        var parts = connectionString.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var replaced = false;
-        var result = new List<string>(parts.Length);
-        foreach (var part in parts)
-        {
-            if (part.StartsWith("Username=", StringComparison.OrdinalIgnoreCase)
-                || part.StartsWith("User ID=", StringComparison.OrdinalIgnoreCase)
-                || part.StartsWith("User Id=", StringComparison.OrdinalIgnoreCase))
-            {
-                result.Add("Username=" + username);
-                replaced = true;
-            }
-            else
-            {
-                result.Add(part);
-            }
-        }
-
-        if (!replaced)
-            result.Add("Username=" + username);
-
-        return string.Join(';', result);
     }
 
     private static bool IsDevelopment()

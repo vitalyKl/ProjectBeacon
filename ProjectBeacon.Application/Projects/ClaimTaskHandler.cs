@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Projects;
 
+using Application.Authorization;
 using Application.Common;
 using Application.Devices;
 using Application.Releases;
@@ -14,8 +15,13 @@ using Microsoft.EntityFrameworkCore;
 public class ClaimTaskHandler : ICommandHandler<ClaimTaskCommand, Result<TaskItemDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ClaimTaskHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ClaimTaskHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization;
+    }
 
     public async Task<Result<TaskItemDto>> HandleAsync(ClaimTaskCommand command, CancellationToken ct = default)
     {
@@ -29,6 +35,13 @@ public class ClaimTaskHandler : ICommandHandler<ClaimTaskCommand, Result<TaskIte
         return await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
+
+            var preflightPermission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Task, AuthAction.Update,
+                projectId: projectId, ct: ct);
+            if (!preflightPermission.Success)
+                return Result.Failure<TaskItemDto>(preflightPermission);
+
             await using var tx = await db.Database.BeginTransactionAsync(ct);
 
             // Serialize task claiming with ReleasePrepare before locking the task row.
@@ -46,6 +59,15 @@ public class ClaimTaskHandler : ICommandHandler<ClaimTaskCommand, Result<TaskIte
             {
                 await tx.RollbackAsync(ct);
                 return Result.Failure<TaskItemDto>("Task not found or already claimed.");
+            }
+
+            var permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Task, AuthAction.Update,
+                projectId: task.ProjectId, ct: ct);
+            if (!permission.Success)
+            {
+                await tx.RollbackAsync(ct);
+                return Result.Failure<TaskItemDto>(permission);
             }
 
             var releaseBlock = await ReleaseTaskMutationGuard.GetBlockReasonAsync(

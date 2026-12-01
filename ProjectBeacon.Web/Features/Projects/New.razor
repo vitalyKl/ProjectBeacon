@@ -179,7 +179,7 @@
             if (_deviceId is { } deviceId && !string.IsNullOrWhiteSpace(_localRoot))
             {
                 var attached = await AttachRuntime.HandleAsync(new AttachRuntimeCommand(
-                    new AttachRuntimeRequest(project.Value!.Id, deviceId, _userId, _localRoot)));
+                    new AttachRuntimeRequest(project.Value!.Id, deviceId, _userId, _localRoot, actor)));
                 if (!attached.Success)
                 {
                     _error = Notifications.FormatFailure(attached, L["Projects"].Value, L["Attach"].Value);

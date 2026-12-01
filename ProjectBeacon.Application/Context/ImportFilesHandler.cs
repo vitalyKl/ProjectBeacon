@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Context;
 
 using Application.Common;
+using Application.Authorization;
 using Domain.Entities.Context;
 using Domain.Entities.Projects;
 using Domain.Enums;
@@ -14,16 +15,21 @@ public class ImportFilesHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
+    private readonly IAuthorizationService _authorization;
 
-    public ImportFilesHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
+    public ImportFilesHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+        : this(dbFactory, new ContentWriter(), authorization)
     {
     }
 
-    public ImportFilesHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+    public ImportFilesHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<int>> HandleAsync(ImportFilesCommand command, CancellationToken ct = default)
@@ -45,6 +51,15 @@ public class ImportFilesHandler
         }
 
         await using var db = _dbFactory.CreateDbContext();
+        if (command.Actor is not { } actor)
+            return Result.Forbidden<int>("An authenticated project member is required to import context files.");
+
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Context, AuthAction.Create,
+            projectId: command.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<int>(permission);
+
         var createdCount = 0;
         var stagedRevisions = new HashSet<(Guid TargetId, int Revision)>();
         var stagedImportIdentities = new HashSet<string>(StringComparer.Ordinal);

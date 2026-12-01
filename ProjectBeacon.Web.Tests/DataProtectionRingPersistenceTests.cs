@@ -107,7 +107,7 @@ public sealed class DataProtectionRingPersistenceTests : IClassFixture<PostgresW
         await ExecAdminAsync(_serverConn, $"DROP DATABASE IF EXISTS {dbName} WITH (FORCE);");
         await ExecAdminAsync(_serverConn, $"CREATE DATABASE {dbName};");
         var admin = WithDatabase(_postgres.ConnectionString, dbName);
-        var app = PostgresConnection.DeriveAppConnectionString(admin);
+        var app = PostgresConnection.DeriveAppConnectionString(admin, "beacon_app_test");
         return (admin, app);
     }
 
@@ -165,10 +165,12 @@ public sealed class PostgresWebTestFactory : WebApplicationFactory<ProjectBeacon
 
         // The schema and the app role must exist before the host starts; both are
         // idempotent, so a second host against the same database is a no-op.
+        // Mirror the production rollout: provision the runtime login and its default
+        // privileges before migrations create the tables the application will use.
+        PostgresConnection.EnsureAppRoleAsync(appConn, adminConn).GetAwaiter().GetResult();
         var options = new DbContextOptionsBuilder<BeaconDbContext>().UseNpgsql(adminConn).Options;
         using var db = new BeaconDbContext(options);
         db.Database.Migrate();
-        PostgresConnection.EnsureAppRoleAsync(appConn, adminConn).GetAwaiter().GetResult();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

@@ -215,7 +215,7 @@ else if (_error)
             yesText: L["Delete"].Value, cancelText: L["Cancel"].Value);
         if (confirmed != true)
             return;
-        var deleted = await DeleteTaskHandler.HandleAsync(new DeleteTaskCommand(new DeleteTaskRequest(taskId)));
+        var deleted = await DeleteTaskHandler.HandleAsync(new DeleteTaskCommand(new DeleteTaskRequest(taskId), _actorContext));
         if (!deleted.Success)
         {
             Notifications.Failure(deleted, L["Backlog"].Value, L["Delete"].Value);

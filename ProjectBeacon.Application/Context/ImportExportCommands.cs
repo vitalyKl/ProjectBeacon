@@ -24,4 +24,4 @@ public record ExportAgentsMdRequest(Guid ProjectId, Guid? RepoId, string? Path);
 /// <summary>
 /// Command for export agents md.
 /// </summary>
-public record ExportAgentsMdCommand(ExportAgentsMdRequest Request) : ICommand<Result<string>>;
+public record ExportAgentsMdCommand(ExportAgentsMdRequest Request, ActorContext Actor = default) : ICommand<Result<string>>;

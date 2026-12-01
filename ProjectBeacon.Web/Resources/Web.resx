@@ -3714,4 +3714,99 @@ No Beacon-hosted coding agent.</value>
 <data name="InvalidRepoPatchPayload" xml:space="preserve">
     <value>The repository patch data is invalid or incomplete. Refresh the task and try again.</value>
   </data>
+  <data name="PlatformAdmin" xml:space="preserve">
+    <value>Platform administration</value>
+  </data>
+  <data name="AuditLog" xml:space="preserve">
+    <value>Audit log</value>
+  </data>
+  <data name="AuditLead" xml:space="preserve">
+    <value>Security and operator activity across organizations and projects. Event times are shown in your browser's local time zone; date filters and CSV timestamps use UTC.</value>
+  </data>
+  <data name="AuditAction" xml:space="preserve">
+    <value>Action code</value>
+  </data>
+  <data name="AuditActorKind" xml:space="preserve">
+    <value>Actor kind</value>
+  </data>
+  <data name="AuditActorUser" xml:space="preserve">
+    <value>Actor user ID</value>
+  </data>
+  <data name="AuditOutcome" xml:space="preserve">
+    <value>Outcome</value>
+  </data>
+  <data name="AuditTarget" xml:space="preserve">
+    <value>Target</value>
+  </data>
+  <data name="AuditScope" xml:space="preserve">
+    <value>Scope</value>
+  </data>
+  <data name="AuditWhen" xml:space="preserve">
+    <value>Time (local)</value>
+  </data>
+  <data name="AuditOrgId" xml:space="preserve">
+    <value>Organization ID</value>
+  </data>
+  <data name="AuditProjectId" xml:space="preserve">
+    <value>Project ID</value>
+  </data>
+  <data name="AuditFromUtc" xml:space="preserve">
+    <value>From (UTC)</value>
+  </data>
+  <data name="AuditToUtc" xml:space="preserve">
+    <value>To (UTC)</value>
+  </data>
+  <data name="AuditApplyFilters" xml:space="preserve">
+    <value>Apply filters</value>
+  </data>
+  <data name="AuditClearFilters" xml:space="preserve">
+    <value>Clear filters</value>
+  </data>
+  <data name="AuditExport" xml:space="preserve">
+    <value>Export CSV</value>
+  </data>
+  <data name="AuditPreviousPage" xml:space="preserve">
+    <value>Previous</value>
+  </data>
+  <data name="AuditNextPage" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="AuditPage" xml:space="preserve">
+    <value>Page {0}</value>
+  </data>
+  <data name="AuditTotal" xml:space="preserve">
+    <value>Events: {0}</value>
+  </data>
+  <data name="AuditNoEvents" xml:space="preserve">
+    <value>No audit events match these filters.</value>
+  </data>
+  <data name="AuditAccessDenied" xml:space="preserve">
+    <value>You do not have permission to read the platform audit log.</value>
+  </data>
+  <data name="AuditInvalidGuid" xml:space="preserve">
+    <value>One of the identifiers is not a valid GUID.</value>
+  </data>
+  <data name="AuditInvalidFilter" xml:space="preserve">
+    <value>Check the actor, outcome and UTC date filters.</value>
+  </data>
+<data name="AuditActorToken" xml:space="preserve">
+    <value>Actor API-token ID</value>
+  </data>
+<data name="AuditActorDevice" xml:space="preserve">
+    <value>Actor device ID</value>
+  </data>
+<data name="AuditTargetType" xml:space="preserve">
+    <value>Target type</value>
+  </data>
+<data name="AuditTargetId" xml:space="preserve">
+    <value>Target ID</value>
+  </data>
+<data name="AuditTraceId" xml:space="preserve">
+
+  <value>Trace ID</value>
+
+</data>
+<data name="OrganizationData" xml:space="preserve"><value>Organization data</value></data>
+<data name="OrganizationDataExportLead" xml:space="preserve"><value>Download a snapshot of your organization workspace, members, invoices and billing history. Credentials and provider identifiers are excluded.</value></data>
+<data name="DownloadOrganizationExport" xml:space="preserve"><value>Download organization export (ZIP)</value></data>
 </root>

@@ -40,10 +40,12 @@ public static class CurrentProjectLookup
         }
 
         var member = await db.ProjectMembers.IgnoreQueryFilters()
-            .Include(m => m.Project)
-            .Where(m => m.UserId == userId
-                && (preferredOrgId == null || m.Project.OrgId == preferredOrgId))
-            .OrderBy(m => m.JoinedAt)
+            .Include(member => member.Project)
+                .ThenInclude(project => project.Org)
+            .Where(member => member.UserId == userId
+                && (preferredOrgId == null || member.Project.OrgId == preferredOrgId))
+            .OrderBy(member => member.Project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active ? 0 : 1)
+            .ThenBy(member => member.JoinedAt)
             .FirstOrDefaultAsync(ct);
         if (member is not null)
             return (member.ProjectId, member.Project.OrgId);
@@ -59,7 +61,22 @@ public static class CurrentProjectLookup
                 .OrderBy(project => project.CreatedAt)
                 .Select(project => new { project.Id, project.OrgId })
                 .FirstOrDefaultAsync(ct);
-            return (managed?.Id, managed?.OrgId);
+            if (managed is not null)
+                return (managed.Id, managed.OrgId);
+
+            // An invited organization Owner/Admin may enter the organization scope before
+            // the first project exists. Ordinary organization Members still need project
+            // membership to obtain a tenant scope.
+            var organizationId = await db.OrgMembers.IgnoreQueryFilters()
+                .Include(member => member.Org)
+                .Where(member => member.UserId == userId
+                    && (preferredOrgId == null || member.OrgId == preferredOrgId)
+                    && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))
+                .OrderBy(member => member.Org.LifecycleStatus == OrganizationLifecycleStatus.Active ? 0 : 1)
+                .ThenBy(member => member.JoinedAt)
+                .Select(member => (Guid?)member.OrgId)
+                .FirstOrDefaultAsync(ct);
+            return (null, organizationId);
         }
 
         var projects = db.Projects.IgnoreQueryFilters().AsQueryable();

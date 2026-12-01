@@ -52,8 +52,8 @@ public sealed class ConstraintHandlerTests : IDisposable
         var handler = new CreateConstraintHandler(HandlerSqlite.Factory(_connection));
         var request = new CreateConstraintRequest(_projectId, "Agents may only propose constraints", ConstraintKind.Must, HumanActor());
 
-        var first = await handler.HandleProposalAsync(request, TestContext.Current.CancellationToken);
-        var retry = await handler.HandleProposalAsync(request, TestContext.Current.CancellationToken);
+        var first = await handler.HandleProposalAsync(request, HumanActor(), TestContext.Current.CancellationToken);
+        var retry = await handler.HandleProposalAsync(request, HumanActor(), TestContext.Current.CancellationToken);
 
         Assert.True(first.Success, first.Error);
         Assert.True(retry.Success, retry.Error);
@@ -66,14 +66,14 @@ public sealed class ConstraintHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ConstraintProposals_RequireProjectMemberOrBoundContextReadToken()
+    public async Task ConstraintProposals_RequireProjectMemberOrActiveTaskBoundActorSession()
     {
         var handler = new CreateConstraintHandler(HandlerSqlite.Factory(_connection));
         var outsider = new ActorContext(
             ActorType.Human, Guid.NewGuid(), false, null, null, _projectId, null, ApiTokenCapability.None);
         var outsiderResult = await handler.HandleProposalAsync(
             new CreateConstraintRequest(_projectId, "Outsider rule", ConstraintKind.Must, outsider),
-            TestContext.Current.CancellationToken);
+            outsider, TestContext.Current.CancellationToken);
         Assert.False(outsiderResult.Success);
         Assert.Equal(ErrorKind.Forbidden, outsiderResult.Kind);
 
@@ -82,7 +82,7 @@ public sealed class ConstraintHandlerTests : IDisposable
             Guid.NewGuid(), null, ApiTokenCapability.ContextRead);
         var unboundResult = await handler.HandleProposalAsync(
             new CreateConstraintRequest(_projectId, "Unbound rule", ConstraintKind.Must, unboundToken),
-            TestContext.Current.CancellationToken);
+            unboundToken, TestContext.Current.CancellationToken);
         Assert.False(unboundResult.Success);
         Assert.Equal(ErrorKind.Forbidden, unboundResult.Kind);
 
@@ -91,18 +91,20 @@ public sealed class ConstraintHandlerTests : IDisposable
             _projectId, null, ApiTokenCapability.TaskRead);
         var capabilityResult = await handler.HandleProposalAsync(
             new CreateConstraintRequest(_projectId, "Wrong capability rule", ConstraintKind.Must, tokenWithoutCapability),
-            TestContext.Current.CancellationToken);
+            tokenWithoutCapability, TestContext.Current.CancellationToken);
         Assert.False(capabilityResult.Success);
         Assert.Equal(ErrorKind.Forbidden, capabilityResult.Kind);
 
+        // A project-bound token with broad capabilities is still not an Actor harness.
+        // Agent proposals require a server-pinned task/subtask/session context.
         var agent = new ActorContext(
             ActorType.ApiToken, null, false, Guid.NewGuid(), null,
-            _projectId, null, ApiTokenCapability.ContextRead);
-        var accepted = await handler.HandleProposalAsync(
-            new CreateConstraintRequest(_projectId, "Bound Actor rule", ConstraintKind.Must, agent),
-            TestContext.Current.CancellationToken);
-        Assert.True(accepted.Success, accepted.Error);
-        Assert.Equal(ConstraintStatus.Proposed, accepted.Value!.Status);
+            _projectId, null, ApiTokenCapability.ContextRead | ApiTokenCapability.SessionDrive);
+        var rejectedAgent = await handler.HandleProposalAsync(
+            new CreateConstraintRequest(_projectId, "Unscoped Actor rule", ConstraintKind.Must, agent),
+            agent, TestContext.Current.CancellationToken);
+        Assert.False(rejectedAgent.Success);
+        Assert.Equal(ErrorKind.Forbidden, rejectedAgent.Kind);
     }
 
     [Fact]

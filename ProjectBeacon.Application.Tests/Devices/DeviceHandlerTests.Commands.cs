@@ -40,7 +40,7 @@ public sealed partial class DeviceHandlerTests
     {
         var (user, project, deviceId) = await OnlineProjectDeviceAsync();
         await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, @"/workspace/project")),
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, @"/workspace/project", RuntimeActor(user.Id, project.Id))),
             TestContext.Current.CancellationToken);
 
         var payload = JsonSerializer.Serialize(new
@@ -80,7 +80,7 @@ public sealed partial class DeviceHandlerTests
     {
         var (user, project, deviceId) = await OnlineProjectDeviceAsync();
         await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, @"/workspace/project")),
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, @"/workspace/project", RuntimeActor(user.Id, project.Id))),
             TestContext.Current.CancellationToken);
 
         var payload = JsonSerializer.Serialize(new
@@ -122,7 +122,7 @@ public sealed partial class DeviceHandlerTests
     {
         var (user, project, deviceId) = await OnlineProjectDeviceAsync();
         await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, @"/workspace/project")),
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, @"/workspace/project", RuntimeActor(user.Id, project.Id))),
             TestContext.Current.CancellationToken);
 
         project.Update(reviewCheckCommand: "dotnet test");
@@ -379,7 +379,7 @@ public sealed partial class DeviceHandlerTests
         await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", "{}")), TestContext.Current.CancellationToken);
         var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, owner.Id, @"A:\secret\repo")), TestContext.Current.CancellationToken);
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, owner.Id, @"A:\secret\repo", RuntimeActor(owner.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
         Assert.Equal(@"A:\secret\repo", attached.Value!.LocalRoot);
         var queued = await new EnqueueCommandHandler(Factory()).HandleAsync(
@@ -433,7 +433,7 @@ public sealed partial class DeviceHandlerTests
     {
         var (user, project, deviceId) = await OnlineProjectDeviceAsync();
         await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, @"A:\work\app")), TestContext.Current.CancellationToken);
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, user.Id, @"A:\work\app", RuntimeActor(user.Id, project.Id))), TestContext.Current.CancellationToken);
 
         var evalAbsolute = await new EnqueueCommandHandler(Factory()).HandleAsync(
             new EnqueueCommandCommand(new EnqueueCommandRequest(
@@ -474,7 +474,7 @@ public sealed partial class DeviceHandlerTests
         await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", "{}")), TestContext.Current.CancellationToken);
         var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, owner.Id, @"A:\secret\repo")), TestContext.Current.CancellationToken);
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, owner.Id, @"A:\secret\repo", RuntimeActor(owner.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
         var got = await new GetRuntimeDiagnosticsHandler(Factory()).HandleAsync(
             new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(attached.Value!.Id, member.Id)), TestContext.Current.CancellationToken);
@@ -492,7 +492,7 @@ public sealed partial class DeviceHandlerTests
         await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", "{}")), TestContext.Current.CancellationToken);
         var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, owner.Id, @"A:\secret\repo")), TestContext.Current.CancellationToken);
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, owner.Id, @"A:\secret\repo", RuntimeActor(owner.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
         var got = await new GetRuntimeDiagnosticsHandler(Factory()).HandleAsync(
             new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(attached.Value!.Id, owner.Id)), TestContext.Current.CancellationToken);
@@ -510,7 +510,7 @@ public sealed partial class DeviceHandlerTests
         await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", "{}")), TestContext.Current.CancellationToken);
         var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, member.Id, @"B:\member\repo")), TestContext.Current.CancellationToken);
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, member.Id, @"B:\member\repo", RuntimeActor(member.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
         var got = await new GetRuntimeDiagnosticsHandler(Factory()).HandleAsync(
             new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(attached.Value!.Id, member.Id)), TestContext.Current.CancellationToken);
@@ -529,7 +529,7 @@ public sealed partial class DeviceHandlerTests
         await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", "{}")), TestContext.Current.CancellationToken);
         var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, owner.Id, @"A:\secret\repo")), TestContext.Current.CancellationToken);
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, owner.Id, @"A:\secret\repo", RuntimeActor(owner.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
         var got = await new GetRuntimeDiagnosticsHandler(Factory()).HandleAsync(
             new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(attached.Value!.Id, outsider.Id)), TestContext.Current.CancellationToken);
