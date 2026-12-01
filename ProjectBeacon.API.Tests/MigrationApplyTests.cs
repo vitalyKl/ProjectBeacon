@@ -33,6 +33,31 @@ public sealed class MigrationApplyTests : IClassFixture<PostgresFixture>
         {
             await migrateDb.Database.MigrateAsync(TestContext.Current.CancellationToken);
             Assert.Empty(await migrateDb.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken));
+
+            // The deployed Control Plane is a distinct first-party process. Verify the
+            // latest schema accepts its service name, not only the older Web/API/Worker set.
+            await migrateDb.Database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+            try
+            {
+                await using var command = migrateDb.Database.GetDbConnection().CreateCommand();
+                command.CommandText = "SET app.tenant_unscoped = 'true';";
+                await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+                command.CommandText = """
+                    INSERT INTO "PlatformServiceHeartbeats"
+                        ("ServiceName", "InstanceId", "Version", "EnvironmentName",
+                         "StartedAtUtc", "HeartbeatAtUtc", "HealthStatus")
+                    VALUES
+                        ('ControlPlane', 'control-plane-migration-test', '0.7.5.14', 'Testing',
+                         TIMESTAMPTZ '2026-12-01 10:00:00+00',
+                         TIMESTAMPTZ '2026-12-01 10:00:30+00', 'Healthy');
+                    """;
+                await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+            }
+            finally
+            {
+                await migrateDb.Database.CloseConnectionAsync();
+            }
         }
 
         await ExecAdminAsync(serverConn, $"DROP DATABASE IF EXISTS {dbName} WITH (FORCE);");
