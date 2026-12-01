@@ -146,6 +146,8 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
     public async Task<string> SummarizeAsync(ChatProviderRequest summaryRequest, CancellationToken requestCt)
     {
         var summary = new StringBuilder();
+        string? finishReason = null;
+        var streamCompleted = false;
         await RunModelRequestAsync(async () =>
         {
             var summaryProvider = CreateProvider();
@@ -153,8 +155,22 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
             {
                 if (item.Kind == ChatProviderEventKind.TextDelta && item.Text is not null)
                     summary.Append(item.Text);
+                else if (item.Kind == ChatProviderEventKind.Finished)
+                {
+                    if (string.Equals(item.FinishReason, "done", StringComparison.OrdinalIgnoreCase))
+                        streamCompleted = true;
+                    else if (!string.IsNullOrWhiteSpace(item.FinishReason))
+                        finishReason = item.FinishReason;
+                }
             }
         }, requestCt);
+
+        if (!streamCompleted)
+            throw new InvalidDataException("Context summary stream ended before the provider completed it.");
+        if (!string.Equals(finishReason, "stop", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException(
+                $"Context summary did not finish normally (finish reason: {finishReason ?? "missing"}).");
+
         return summary.ToString();
     }
 
