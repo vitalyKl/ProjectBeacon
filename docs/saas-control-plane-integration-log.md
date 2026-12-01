@@ -317,3 +317,19 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 
 - No production DNS, ingress, Kubernetes Deployment, Compose stack, VPS or database was changed.
 - Exact-head Linux/PostgreSQL, Windows and macOS CI must pass after these source/manifest changes. A real cluster dry-run and pod-failure drill remain owner-side rollout verification.
+
+## 2026-12-01 — final historical source-path reconciliation and CI follow-up
+
+### Historical source paths
+
+- Reconstructed the source-change set from the exact PR #97 base tree and source head, then compared it with current `main` and the integration branch. The current PR's changed-file manifest contains 356 paths; the only five source PR #97 paths without a separate PR #255 diff are the Milestone API endpoint, Milestone command/query contracts, TaskDialog and TaskReviewNotesPanel.
+- Fetched the exact PR #97 patches for all five paths and inspected their current-`main` implementations. Milestone routes already require authorization and Human actors, handlers resolve actors from the server context and recheck project membership inside the Application layer, and mutation coordination retains project locking, content revision and Release immutability protections. TaskDialog and TaskReviewNotesPanel already resolve the authenticated actor from the current principal and pass it to the relevant handlers.
+- These five paths need no stale source-branch copy. Their current-`main` implementations are retained as equivalent or stronger replacements. This closes the filename-level 65-path reconciliation noted at the initial checkpoint; it does not claim that every historical source hunk was copied verbatim.
+- Aligned the Operations UI and Compose runbook with the existing Control Plane container-log target, so the operator-visible allowlist explicitly includes Web, Control Plane, Worker and Migrate.
+
+### Exact-head CI #1855
+
+- Run #1855 on `903746f04f3b151c3cef4e4ebee5ca28bff18ba2` passed the full macOS matrix and the full Linux test modules, TRX guards and formatting checks. The Linux job also passed the new Control Plane/Kubernetes deployment topology gate.
+- Windows passed Build, EF model check, API and the remaining CLI/Domain/Infrastructure/Web/Worker modules. Its single Application test failure was `CodeIndexTests.GetChangedFiles_OutsideGitRepository_Fails`: the assertion passed, but the test's cleanup threw `IOException` when Windows antivirus/minifilter still held a handle in the temporary workspace.
+- The failing test now uses the suite's existing best-effort `DeleteWithRetry` cleanup helper, with a comment documenting the Windows handle-lock scenario. This changes only test cleanup; it does not relax assertions or product behavior.
+- A fresh full cross-platform CI run is required on the resulting HEAD. PR #255 remains Draft and unmerged.

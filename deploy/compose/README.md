@@ -427,7 +427,7 @@ Set `OPS_AGENT_SHARED_SECRET` in `.env` to a freshly generated 32-byte hexadecim
 openssl rand -hex 32
 ```
 
-The Control Plane Web host signs requests to the private `ops-agent`. The agent signs a second request to `docker-log-proxy` on the separate `beacon-alpha-ops-internal` network. Only `docker-log-proxy` mounts `/var/run/docker.sock`; it exposes a single HMAC-authenticated GET endpoint and returns normalized log frames for the allowlisted Compose services `web`, `worker` and `migrate` in project `beacon-alpha`. The proxy has no published port. OpsAgent has no Docker socket or host filesystem mount. Worker and migration containers receive an empty `OPS_AGENT_SHARED_SECRET`.
+The Control Plane Web host signs requests to the private `ops-agent`. The agent signs a second request to `docker-log-proxy` on the separate `beacon-alpha-ops-internal` network. Only `docker-log-proxy` mounts `/var/run/docker.sock`; it exposes a single HMAC-authenticated GET endpoint and returns normalized log frames for the allowlisted Compose services `web`, `control-plane`, `worker` and `migrate` in project `beacon-alpha`. The proxy has no published port. OpsAgent has no Docker socket or host filesystem mount. Worker and migration containers receive an empty `OPS_AGENT_SHARED_SECRET`.
 
 Container log access is available in Control Plane **Operations** only to operators with both `OperationsRead` and `ContainerLogsRead`. Successful reads append `platform.container_logs.read` to the platform audit journal before the response is returned. PostgreSQL, Caddy and arbitrary container logs are not exposed. Log lines may contain customer data or secrets; use the viewer only for incident response.
 
