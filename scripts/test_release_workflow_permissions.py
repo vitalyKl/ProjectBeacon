@@ -159,7 +159,7 @@ class ReleaseWorkflowPermissionTests(unittest.TestCase):
             "Publish client archives to GitHub Release",
         )
         checked = subprocess.run(
-            ["node", "--check", "-"],
+            ["node", "--input-type=module", "--check", "-"],
             input=script,
             text=True,
             capture_output=True,
