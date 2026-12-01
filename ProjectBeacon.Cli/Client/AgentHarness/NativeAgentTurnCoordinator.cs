@@ -19,6 +19,13 @@ internal sealed class NativeAgentTurnCoordinator(
     Func<AgentHarnessAuthorization, CancellationToken, Task<IMcpToolClient>> mcpClientFactory,
     Action<string>? log)
 {
+    private const int MaxOutputContinuations = 3;
+    private const string OutputContinuationPrompt =
+        "The previous assistant response stopped because the output-token limit was reached. " +
+        "Continue from the exact point where it ended. Do not repeat content already provided. " +
+        "Preserve every requirement from the original task, complete any remaining requested work, " +
+        "and do not claim the task is complete until all requested parts are addressed.";
+
     private readonly NativeAgentSessionStore _sessionStore = sessionStore;
     private readonly NativeAgentProviderService _providerService = providerService;
     private readonly NativeAgentToolCatalog _toolCatalog = toolCatalog;
@@ -54,6 +61,7 @@ internal sealed class NativeAgentTurnCoordinator(
             var mcpTools = toolCatalog.Tools;
 
             var hasFinalText = false;
+            var outputContinuations = 0;
             var loopState = new NativeAgentToolLoopState();
             var stepOrdinal = 0;
             while (true)
@@ -108,6 +116,43 @@ internal sealed class NativeAgentTurnCoordinator(
                 {
                     finish = "tool_calls";
                     stepOrdinal++;
+                    continue;
+                }
+
+                if (IsOutputLimitFinishReason(step.FinishReason))
+                {
+                    // A provider "length" stop is not a successful final answer. Preserve the
+                    // partial text in the durable transcript, then ask for a bounded continuation.
+                    if (step.Text.Length > 0)
+                    {
+                        lock (session.Sync)
+                            session.Messages.Add(new JsonObject
+                            {
+                                ["role"] = "assistant",
+                                ["content"] = step.Text
+                            });
+                        await _sessionStore.PersistAsync(session, ct);
+                    }
+
+                    if (outputContinuations >= MaxOutputContinuations)
+                    {
+                        finish = "error";
+                        error = "The model repeatedly reached its output-token limit. The answer may be incomplete; increase the response token limit or split the task.";
+                        break;
+                    }
+
+                    lock (session.Sync)
+                        session.Messages.Add(new JsonObject
+                        {
+                            ["role"] = "user",
+                            ["content"] = OutputContinuationPrompt
+                        });
+                    await _sessionStore.PersistAsync(session, ct);
+
+                    outputContinuations++;
+                    stepOrdinal++;
+                    _log?.Invoke(
+                        $"native output reached provider token limit; continuing response ({outputContinuations}/{MaxOutputContinuations})");
                     continue;
                 }
 
@@ -169,6 +214,11 @@ internal sealed class NativeAgentTurnCoordinator(
         }
     }
 
+
+    private static bool IsOutputLimitFinishReason(string finishReason) =>
+        finishReason.Equals("length", StringComparison.OrdinalIgnoreCase)
+        || finishReason.Equals("max_tokens", StringComparison.OrdinalIgnoreCase)
+        || finishReason.Equals("max_output_tokens", StringComparison.OrdinalIgnoreCase);
 
     private static string SafeError(Exception ex) => ex switch
     {
