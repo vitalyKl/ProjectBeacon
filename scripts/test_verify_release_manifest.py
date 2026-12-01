@@ -26,6 +26,7 @@ from verify_release_manifest import (
     validate_release_snapshot,
     validate_tag_pattern,
     validate_version,
+    verify_bootstrap_release,
 )
 
 
@@ -335,6 +336,67 @@ class ReleaseTagPatternTests(unittest.TestCase):
         ):
             with self.subTest(tag=tag):
                 self.assertFalse(is_safe_git_tag_name(tag))
+
+
+class ProjectBootstrapReleaseTests(unittest.TestCase):
+    def write_project(self, root: Path, *, version: str = "0.7.5.12", informational_version: str | None = None) -> None:
+        informational_version = informational_version or version
+        (root / "Directory.Build.props").write_text(
+            "<Project><PropertyGroup>"
+            f"<Version>{version}</Version>"
+            f"<InformationalVersion>{informational_version}</InformationalVersion>"
+            "</PropertyGroup></Project>",
+            encoding="utf-8",
+        )
+
+    def test_accepts_matching_four_component_version_and_tag_without_server_metadata(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.write_project(root)
+            self.assertEqual("0.7.5.12", verify_bootstrap_release(root, "v0.7.5.12"))
+
+    def test_rejects_tag_that_does_not_match_project_version(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.write_project(root)
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                verify_bootstrap_release(root, "v0.7.5.11")
+
+    def test_rejects_mismatched_informational_version(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.write_project(root, informational_version="0.7.5.11")
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                verify_bootstrap_release(root, "v0.7.5.12")
+
+    def test_rejects_non_four_component_project_version(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.write_project(root, version="0.7.5")
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                verify_bootstrap_release(root, "v0.7.5")
+
+    def test_refuses_bootstrap_when_beacon_metadata_directory_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.write_project(root)
+            (root / ".beacon").mkdir()
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                verify_bootstrap_release(root, "v0.7.5.12")
+
+    def test_rejects_symlinked_version_source(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            outside = Path(temporary) / "outside.props"
+            outside.write_text(
+                "<Project><PropertyGroup><Version>0.7.5.12</Version>"
+                "<InformationalVersion>0.7.5.12</InformationalVersion>"
+                "</PropertyGroup></Project>",
+                encoding="utf-8",
+            )
+            (root / "Directory.Build.props").symlink_to(outside)
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                verify_bootstrap_release(root, "v0.7.5.12")
 
 
 if __name__ == "__main__":

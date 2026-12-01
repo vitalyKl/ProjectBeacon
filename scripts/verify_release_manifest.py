@@ -8,6 +8,7 @@ that version. It never writes repository files.
 """
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import json
 import os
@@ -560,10 +561,78 @@ def validate_release_snapshot(
         fail("release snapshot releaseRevision differs from the release manifest")
 
 
+def verify_bootstrap_release(root: Path, tag: str) -> str:
+    """Verify ProjectBeacon's own tag release before Beacon Release Management is live.
+
+    This opt-in path is intentionally unavailable once a .beacon directory exists:
+    at that point the full server-generated release manifest must be validated.
+    """
+    if not is_safe_git_tag_name(tag):
+        fail("bootstrap release requires a safe, non-empty Git tag")
+
+    root = root.resolve(strict=True)
+    beacon_dir = root / ".beacon"
+    if beacon_dir.exists() or beacon_dir.is_symlink():
+        fail("bootstrap release is only allowed when .beacon is absent; validate existing Beacon metadata strictly")
+
+    version_file = root / "Directory.Build.props"
+    if version_file.is_symlink() or not version_file.is_file():
+        fail("bootstrap release requires a regular Directory.Build.props file")
+    if version_file.stat().st_size > MAX_SOURCE_BYTES:
+        fail("Directory.Build.props exceeds the bootstrap release size limit")
+
+    try:
+        version_source = version_file.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        fail(f"Directory.Build.props cannot be read as UTF-8: {exc}")
+
+    version = read_xml_version(version_source, "/Project/PropertyGroup/Version")
+    informational_version = read_xml_version(version_source, "/Project/PropertyGroup/InformationalVersion")
+    if version != informational_version:
+        fail(
+            "bootstrap release Version and InformationalVersion must match "
+            f"(Version={version!r}, InformationalVersion={informational_version!r})"
+        )
+
+    # ProjectBeacon currently uses four numeric components (for example 0.7.5.11).
+    # This bootstrap is limited to this repository's current release convention.
+    validate_version(
+        {"scheme": "NumericComponents", "componentCount": 4, "allowPrerelease": False},
+        version,
+    )
+    validate_tag_pattern("v{version}", version, tag)
+    return version
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Verify a Beacon-managed release tag.")
+    parser.add_argument(
+        "--allow-bootstrap-release",
+        action="store_true",
+        help="allow ProjectBeacon's initial tag-only release only while .beacon is absent",
+    )
+    args = parser.parse_args()
+
     tag = os.environ.get("GITHUB_REF_NAME", "")
     if not is_safe_git_tag_name(tag):
         fail("release workflow must be triggered by a safe, non-empty Git tag")
+
+    beacon_dir = ROOT / ".beacon"
+    if not beacon_dir.exists() and not beacon_dir.is_symlink():
+        if not args.allow_bootstrap_release:
+            fail("tagged commit has no .beacon metadata; this workflow requires a Beacon-prepared release")
+        version = verify_bootstrap_release(ROOT, tag)
+        output_path = os.environ.get("GITHUB_OUTPUT")
+        if output_path:
+            with open(output_path, "a", encoding="utf-8") as output:
+                output.write(f"version={version}\n")
+                output.write(f"tag_name={tag}\n")
+        print(
+            f"ProjectBeacon bootstrap tag verified: version={version} tag={tag}; "
+            "Beacon Release Management metadata is not present yet"
+        )
+        return
+
     manifest_path = safe_manifest_path(ROOT)
     if manifest_path.stat().st_size > MAX_MANIFEST_BYTES:
         fail(".beacon/release.json exceeds the size limit")
