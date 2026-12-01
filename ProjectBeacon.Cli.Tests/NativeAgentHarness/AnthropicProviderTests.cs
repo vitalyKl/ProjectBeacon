@@ -104,6 +104,35 @@ public sealed class AnthropicProviderTests
     }
 
     [Fact]
+    public async Task MapsMaxTokensStopReasonToNativeOutputLength()
+    {
+        const string stream = """
+            event: message_start
+            data: {"type":"message_start","message":{"usage":{"input_tokens":10,"output_tokens":1}}}
+
+            event: message_delta
+            data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"input_tokens":10,"output_tokens":20}}
+
+            event: message_stop
+            data: {"type":"message_stop"}
+
+            """;
+        using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(stream, Encoding.UTF8, "text/event-stream")
+        }));
+        var provider = new AnthropicProvider(http, "https://api.anthropic.test/v1", null);
+        var events = new List<ChatProviderEvent>();
+        await foreach (var item in provider.StreamAsync(
+            new ChatProviderRequest("claude-test", new JsonArray(), new JsonArray()),
+            CancellationToken.None))
+            events.Add(item);
+
+        Assert.Contains(events, item =>
+            item.Kind == ChatProviderEventKind.Finished && item.FinishReason == "length");
+    }
+
+    [Fact]
     public async Task DoesNotEchoAnthropicErrorBody()
     {
         using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage((HttpStatusCode)529)
