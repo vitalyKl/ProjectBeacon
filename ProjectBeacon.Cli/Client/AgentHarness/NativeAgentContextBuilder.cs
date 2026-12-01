@@ -128,17 +128,18 @@ internal sealed class NativeAgentContextBuilder(
                         _log?.Invoke($"native context summary request failed ({ex.GetType().Name})");
                     }
 
-                    if (summary.Length == 0)
+                    if (!IsValidContinuationCheckpoint(summary.ToString()))
                     {
-                        // A failed/empty model summary must not terminate the user's task. Preserve
-                        // a deterministic structured checkpoint from the recent transcript and tool journal.
+                        // A partial, malformed, or non-JSON summary is not a checkpoint. Accepting it
+                        // would silently discard the history that compaction is supposed to preserve.
+                        summary.Clear();
                         var fallbackJournal = toolJournal.TakeLast(8)
                             .Select(entry => entry with
                             {
                                 Result = entry.Result.Length <= 400 ? entry.Result : entry.Result[..400] + " [fallback journal entry clipped]"
                             }).ToArray();
                         summary.Append(BuildFallbackCheckpoint(old, fallbackJournal));
-                        _log?.Invoke("native context compaction used a deterministic fallback checkpoint");
+                        _log?.Invoke("native context compaction used a deterministic fallback checkpoint (summary was empty, truncated, or invalid)");
                     }
 
                     var compacted = snapshot.Take(protectedPrefixCount).Select(message => (JsonObject)message.DeepClone()).ToList();
@@ -237,6 +238,38 @@ internal sealed class NativeAgentContextBuilder(
         }
 
         return items;
+    }
+
+    private static readonly string[] RequiredCheckpointKeys =
+    [
+        "goal",
+        "constraints",
+        "completed",
+        "inProgress",
+        "remaining",
+        "decisions",
+        "importantIdentifiers",
+        "importantFiles",
+        "toolResults",
+        "unresolvedQuestions",
+        "nextAction"
+    ];
+
+    internal static bool IsValidContinuationCheckpoint(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+
+        try
+        {
+            if (JsonNode.Parse(text) is not JsonObject checkpoint)
+                return false;
+            return RequiredCheckpointKeys.All(checkpoint.ContainsKey);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static JsonObject ClipMessageForSummary(JsonObject message, int maxChars)
