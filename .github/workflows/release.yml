@@ -206,13 +206,30 @@ jobs:
           (cd release-assets && sha256sum beacon-client-*.zip > SHA256SUMS.txt)
       - name: Publish client archives to GitHub Release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
 
-          tag_encoded="$(jq -rn --arg tag "$GITHUB_REF_NAME" '$tag | @uri')"
-          release_api="repos/${GITHUB_REPOSITORY}/releases/tags/${tag_encoded}"
+          releases_api="repos/$GITHUB_REPOSITORY/releases?per_page=100"
+
+          # Draft releases are returned by List releases for tokens with push
+          # access, but Get a release by tag intentionally returns published
+          # releases only. Resolve the release once, then use its stable ID.
+          find_release_json() {
+            local pages
+            local matches
+            pages="$(gh api --paginate --slurp "$releases_api")"
+            matches="$(jq -c --arg tag "$GITHUB_REF_NAME" '[.[][] | select(.tag_name == $tag)]' <<< "$pages")"
+            case "$(jq -r 'length' <<< "$matches")" in
+              0) return 0 ;;
+              1) jq -c '.[0]' <<< "$matches" ;;
+              *)
+                echo "::error::Multiple GitHub Releases exist for tag $GITHUB_REF_NAME; refusing to choose one." >&2
+                return 1
+                ;;
+            esac
+          }
 
           # Build the exact expected asset inventory from the files produced above.
           expected_assets="$(
@@ -242,45 +259,100 @@ jobs:
             fi
           }
 
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            release_json="$(gh api "$release_api")"
-            if jq -e '.immutable == true and .draft == false' <<< "$release_json" >/dev/null; then
-              # A published immutable release is an idempotent retry only when every
-              # asset is already present with the exact server-computed digest.
-              verify_release_assets "$release_json"
-              echo "Existing immutable Release already contains the exact client assets; no mutation performed."
-              exit 0
-            fi
-            if ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
-              echo "::error::An existing published/mutable Release cannot be safely resumed. Refusing to modify it."
-              exit 1
-            fi
-            echo "Resuming an unpublished draft Release; only draft assets may be replaced."
-          else
-            # Explicitly create a draft so all assets can be verified before publication.
+          if ! release_json="$(find_release_json)"; then
+            exit 1
+          fi
+
+          if [[ -z "$release_json" ]]; then
+            # Explicitly create a draft so every asset can be verified before publication.
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
               --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
-            release_json="$(gh api "$release_api")"
-            if ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
-              echo "::error::GitHub did not create an unpublished draft Release. Refusing further publication."
+            if ! release_json="$(find_release_json)"; then
+              exit 1
+            fi
+            if [[ -z "$release_json" ]]; then
+              echo "::error::GitHub created the draft Release but it is not visible in the release list."
               exit 1
             fi
           fi
 
-          # Resume only while GitHub confirms the Release is still an unpublished draft.
-          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt --clobber
-          release_json="$(gh api "$release_api")"
+          if [[ "$(jq -r '.tag_name // ""' <<< "$release_json")" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::The resolved GitHub Release does not match the pushed tag."
+            exit 1
+          fi
+
+          if jq -e '.immutable == true and .draft == false' <<< "$release_json" >/dev/null; then
+            # A published immutable release is an idempotent retry only when every
+            # asset is already present with the exact server-computed digest.
+            verify_release_assets "$release_json"
+            echo "Existing immutable Release already contains the exact client assets; no mutation performed."
+            exit 0
+          fi
+
+          if ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
+            echo "::error::An existing published/mutable Release cannot be safely resumed. Refusing to modify it."
+            exit 1
+          fi
+
+          release_id="$(jq -er '.id | select(type == "number")' <<< "$release_json")"
+          release_api_by_id="repos/$GITHUB_REPOSITORY/releases/$release_id"
+
+          # Re-read by ID immediately before mutation and fail closed if the draft
+          # changed state or tag after it was discovered.
+          release_json="$(gh api "$release_api_by_id")"
+          if [[ "$(jq -r '.tag_name // ""' <<< "$release_json")" != "$GITHUB_REF_NAME" ]] ||
+             ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
+            echo "::error::The Release is no longer the expected mutable draft. Refusing to upload assets."
+            exit 1
+          fi
+
+          # A failed previous attempt may have left a partial set of draft assets.
+          # Drafts are mutable, so remove that partial set and upload this build's
+          # complete, freshly hashed inventory. Published releases are never changed.
+          while IFS= read -r asset_id; do
+            [[ -n "$asset_id" ]] || continue
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" >/dev/null
+          done < <(jq -r '.assets[]?.id // empty' <<< "$release_json")
+
+          upload_url="$(jq -er '.upload_url | sub("\\{\\?name,label\\}$"; "")' <<< "$release_json")"
+          expected_upload_url="https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$release_id/assets"
+          if [[ "$upload_url" != "$expected_upload_url" ]]; then
+            echo "::error::GitHub returned an unexpected release asset upload URL."
+            exit 1
+          fi
+
+          for file in release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt; do
+            name="$(basename "$file")"
+            name_encoded="$(jq -rn --arg name "$name" '$name | @uri')"
+            content_type="application/octet-stream"
+            case "$file" in
+              *.zip) content_type="application/zip" ;;
+              *.txt) content_type="text/plain" ;;
+            esac
+
+            upload_response="$(curl --fail-with-body --silent --show-error \
+              -X POST \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              -H "Content-Type: $content_type" \
+              --data-binary "@$file" \
+              "$upload_url?name=$name_encoded")"
+            jq -e --arg name "$name" '.name == $name and .state == "uploaded"' \
+              <<< "$upload_response" >/dev/null
+          done
+
+          release_json="$(gh api "$release_api_by_id")"
           if ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
             echo "::error::The Release stopped being a draft before asset verification. Refusing to publish."
             exit 1
           fi
           verify_release_assets "$release_json"
 
-          # Publishing is the immutability boundary. Fail the deployment unless GitHub
-          # reports the final published Release as immutable and all digests still match.
-          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
-          release_json="$(gh api "$release_api")"
+          # Publishing is the immutability boundary. Keep using the release ID;
+          # the tag lookup endpoint does not expose draft releases.
+          gh api --method PATCH "$release_api_by_id" -F draft=false >/dev/null
+          release_json="$(gh api "$release_api_by_id")"
           if ! jq -e --arg tag "$GITHUB_REF_NAME" \
             '.immutable == true and .draft == false and .tag_name == $tag' \
             <<< "$release_json" >/dev/null; then
