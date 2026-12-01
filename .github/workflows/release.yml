@@ -205,162 +205,195 @@ jobs:
           done
           (cd release-assets && sha256sum beacon-client-*.zip > SHA256SUMS.txt)
       - name: Publish client archives to GitHub Release
-        env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
 
-          releases_api="repos/$GITHUB_REPOSITORY/releases?per_page=100"
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const tag = process.env.GITHUB_REF_NAME;
+            const expectedCommit = context.sha;
+            const releaseFileDir = "release-assets";
+            const expectedZipNames = [
+              "beacon-client-linux-arm64.zip",
+              "beacon-client-linux-x64.zip",
+              "beacon-client-osx-arm64.zip",
+              "beacon-client-osx-x64.zip",
+              "beacon-client-win-x64.zip",
+            ].sort();
 
-          # Draft releases are returned by List releases for tokens with push
-          # access, but Get a release by tag intentionally returns published
-          # releases only. Resolve the release once, then use its stable ID.
-          find_release_json() {
-            local pages
-            local matches
-            pages="$(gh api --paginate --slurp "$releases_api")"
-            matches="$(jq -c --arg tag "$GITHUB_REF_NAME" '[.[][] | select(.tag_name == $tag)]' <<< "$pages")"
-            case "$(jq -r 'length' <<< "$matches")" in
-              0) return 0 ;;
-              1) jq -c '.[0]' <<< "$matches" ;;
-              *)
-                echo "::error::Multiple GitHub Releases exist for tag $GITHUB_REF_NAME; refusing to choose one." >&2
-                return 1
-                ;;
-            esac
-          }
+            if (!tag || !expectedCommit) {
+              throw new Error("Release tag or target commit is missing from the workflow context.");
+            }
 
-          # Build the exact expected asset inventory from the files produced above.
-          expected_assets="$(
-            for file in release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt; do
-              [[ -f "$file" ]] || {
-                echo "::error::Expected release asset is missing: $file"
-                exit 1
+            // Resolve annotated tags to their commit and ensure this release run
+            // is publishing the exact commit that triggered the workflow.
+            const { data: tagRef } = await github.rest.git.getRef({
+              owner,
+              repo,
+              ref: "tags/" + tag,
+            });
+            let taggedObject = tagRef.object;
+            while (taggedObject.type === "tag") {
+              const { data: annotatedTag } = await github.rest.git.getTag({
+                owner,
+                repo,
+                tag_sha: taggedObject.sha,
+              });
+              taggedObject = annotatedTag.object;
+            }
+            if (taggedObject.type !== "commit" || taggedObject.sha !== expectedCommit) {
+              throw new Error("The release tag does not resolve to the commit that triggered this workflow.");
+            }
+
+            const zipNames = fs.readdirSync(releaseFileDir)
+              .filter((name) => name.startsWith("beacon-client-") && name.endsWith(".zip"))
+              .sort();
+            if (JSON.stringify(zipNames) !== JSON.stringify(expectedZipNames)) {
+              throw new Error("The client archive inventory does not contain exactly the five supported RID packages.");
+            }
+
+            const expectedFiles = [...zipNames, "SHA256SUMS.txt"];
+            const expectedAssets = expectedFiles.map((name) => {
+              const data = fs.readFileSync(releaseFileDir + "/" + name);
+              const digest = crypto.createHash("sha256").update(data).digest("hex");
+              const contentType = name.endsWith(".zip") ? "application/zip" : "text/plain";
+              return {
+                name,
+                size: data.length,
+                digest: "sha256:" + digest,
+                contentType,
+                data,
+              };
+            });
+            const expectedInventory = expectedAssets
+              .map(({ name, size, digest }) => ({ name, size, digest }))
+              .sort((a, b) => a.name.localeCompare(b.name));
+
+            async function verifyReleaseAssets(release) {
+              const actualInventory = release.assets
+                .map(({ name, size, digest }) => ({ name, size, digest }))
+                .sort((a, b) => a.name.localeCompare(b.name));
+              if (JSON.stringify(actualInventory) !== JSON.stringify(expectedInventory)) {
+                throw new Error(
+                  "GitHub Release asset inventory or server-computed SHA-256 digest differs from this build. " +
+                  "Expected: " + JSON.stringify(expectedInventory) +
+                  " Actual: " + JSON.stringify(actualInventory)
+                );
               }
-              name="$(basename "$file")"
-              size="$(wc -c < "$file" | tr -d '[:space:]')"
-              digest="$(sha256sum "$file" | awk '{print $1}')"
-              jq -cnS --arg name "$name" --arg size "$size" --arg digest "$digest" \
-                '{name:$name,size:($size|tonumber),digest:("sha256:"+$digest)}'
-            done | jq -scS 'sort_by(.name)'
-          )"
+            }
 
-          verify_release_assets() {
-            local release_json="$1"
-            local actual_assets
-            actual_assets="$(jq -cS '[.assets[] | {name,size,digest}] | sort_by(.name)' <<< "$release_json")"
-            if [[ "$actual_assets" != "$expected_assets" ]]; then
-              echo "::error::The GitHub Release asset inventory or server-computed digest differs from this build."
-              echo "::error::Immutable release assets are never replaced; publish a new version after investigating the mismatch."
-              echo "Expected asset inventory: $expected_assets"
-              echo "Actual asset inventory:   $actual_assets"
-              return 1
-            fi
-          }
+            // GitHub's Get-a-release-by-tag endpoint intentionally returns only
+            // published releases. List releases includes drafts for this write-scoped
+            // token; resolve the draft there and use its release ID for every action.
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner,
+              repo,
+              per_page: 100,
+            });
+            const matchingReleases = releases.filter((release) => release.tag_name === tag);
+            if (matchingReleases.length > 1) {
+              throw new Error("Multiple GitHub Releases exist for tag " + tag + "; refusing to choose one.");
+            }
 
-          if ! release_json="$(find_release_json)"; then
-            exit 1
-          fi
+            let release = matchingReleases[0] ?? null;
+            if (!release) {
+              const { data: created } = await github.rest.repos.createRelease({
+                owner,
+                repo,
+                tag_name: tag,
+                target_commitish: expectedCommit,
+                name: tag,
+                generate_release_notes: true,
+                draft: true,
+                prerelease: false,
+              });
+              release = created;
+            }
 
-          if [[ -z "$release_json" ]]; then
-            # Explicitly create a draft so every asset can be verified before publication.
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
-            if ! release_json="$(find_release_json)"; then
-              exit 1
-            fi
-            if [[ -z "$release_json" ]]; then
-              echo "::error::GitHub created the draft Release but it is not visible in the release list."
-              exit 1
-            fi
-          fi
+            if (release.tag_name !== tag) {
+              throw new Error("The resolved GitHub Release does not match the pushed tag.");
+            }
 
-          if [[ "$(jq -r '.tag_name // ""' <<< "$release_json")" != "$GITHUB_REF_NAME" ]]; then
-            echo "::error::The resolved GitHub Release does not match the pushed tag."
-            exit 1
-          fi
+            if (release.immutable === true && release.draft === false) {
+              await verifyReleaseAssets(release);
+              core.notice("Existing immutable Release already contains the exact client assets; no mutation performed.");
+              return;
+            }
 
-          if jq -e '.immutable == true and .draft == false' <<< "$release_json" >/dev/null; then
-            # A published immutable release is an idempotent retry only when every
-            # asset is already present with the exact server-computed digest.
-            verify_release_assets "$release_json"
-            echo "Existing immutable Release already contains the exact client assets; no mutation performed."
-            exit 0
-          fi
+            if (release.draft !== true || release.immutable === true) {
+              throw new Error("An existing published/mutable Release cannot be safely resumed. Refusing to modify it.");
+            }
 
-          if ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
-            echo "::error::An existing published/mutable Release cannot be safely resumed. Refusing to modify it."
-            exit 1
-          fi
+            // Re-read by ID immediately before mutation and fail closed if the draft
+            // changed state or tag after it was discovered.
+            const releaseId = release.id;
+            const getRelease = async () => (await github.rest.repos.getRelease({
+              owner,
+              repo,
+              release_id: releaseId,
+            })).data;
+            release = await getRelease();
+            if (release.tag_name !== tag || release.draft !== true || release.immutable === true) {
+              throw new Error("The Release is no longer the expected mutable draft. Refusing to upload assets.");
+            }
 
-          release_id="$(jq -er '.id | select(type == "number")' <<< "$release_json")"
-          release_api_by_id="repos/$GITHUB_REPOSITORY/releases/$release_id"
+            // A failed previous attempt may have left a partial set of draft assets.
+            // Drafts are mutable, so remove that partial set and upload this build's
+            // complete, freshly hashed inventory. Published releases are never changed.
+            for (const asset of release.assets) {
+              await github.rest.repos.deleteReleaseAsset({
+                owner,
+                repo,
+                asset_id: asset.id,
+              });
+            }
 
-          # Re-read by ID immediately before mutation and fail closed if the draft
-          # changed state or tag after it was discovered.
-          release_json="$(gh api "$release_api_by_id")"
-          if [[ "$(jq -r '.tag_name // ""' <<< "$release_json")" != "$GITHUB_REF_NAME" ]] ||
-             ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
-            echo "::error::The Release is no longer the expected mutable draft. Refusing to upload assets."
-            exit 1
-          fi
+            release = await getRelease();
+            if (release.tag_name !== tag || release.draft !== true || release.immutable === true) {
+              throw new Error("The Release stopped being a mutable draft before upload.");
+            }
 
-          # A failed previous attempt may have left a partial set of draft assets.
-          # Drafts are mutable, so remove that partial set and upload this build's
-          # complete, freshly hashed inventory. Published releases are never changed.
-          while IFS= read -r asset_id; do
-            [[ -n "$asset_id" ]] || continue
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" >/dev/null
-          done < <(jq -r '.assets[]?.id // empty' <<< "$release_json")
+            for (const asset of expectedAssets) {
+              const { data: uploaded } = await github.rest.repos.uploadReleaseAsset({
+                owner,
+                repo,
+                release_id: releaseId,
+                name: asset.name,
+                data: asset.data,
+                headers: {
+                  "content-type": asset.contentType,
+                  "content-length": String(asset.size),
+                },
+              });
+              if (uploaded.name !== asset.name || uploaded.state !== "uploaded") {
+                throw new Error("GitHub did not confirm upload of release asset " + asset.name + ".");
+              }
+            }
 
-          upload_url="$(jq -er '.upload_url | sub("\\{\\?name,label\\}$"; "")' <<< "$release_json")"
-          expected_upload_url="https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$release_id/assets"
-          if [[ "$upload_url" != "$expected_upload_url" ]]; then
-            echo "::error::GitHub returned an unexpected release asset upload URL."
-            exit 1
-          fi
+            release = await getRelease();
+            if (release.tag_name !== tag || release.draft !== true || release.immutable === true) {
+              throw new Error("The Release stopped being a draft before asset verification. Refusing to publish.");
+            }
+            await verifyReleaseAssets(release);
 
-          for file in release-assets/beacon-client-*.zip release-assets/SHA256SUMS.txt; do
-            name="$(basename "$file")"
-            name_encoded="$(jq -rn --arg name "$name" '$name | @uri')"
-            content_type="application/octet-stream"
-            case "$file" in
-              *.zip) content_type="application/zip" ;;
-              *.txt) content_type="text/plain" ;;
-            esac
-
-            upload_response="$(curl --fail-with-body --silent --show-error \
-              -X POST \
-              -H "Accept: application/vnd.github+json" \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "X-GitHub-Api-Version: 2022-11-28" \
-              -H "Content-Type: $content_type" \
-              --data-binary "@$file" \
-              "$upload_url?name=$name_encoded")"
-            jq -e --arg name "$name" '.name == $name and .state == "uploaded"' \
-              <<< "$upload_response" >/dev/null
-          done
-
-          release_json="$(gh api "$release_api_by_id")"
-          if ! jq -e '.draft == true and .immutable != true' <<< "$release_json" >/dev/null; then
-            echo "::error::The Release stopped being a draft before asset verification. Refusing to publish."
-            exit 1
-          fi
-          verify_release_assets "$release_json"
-
-          # Publishing is the immutability boundary. Keep using the release ID;
-          # the tag lookup endpoint does not expose draft releases.
-          gh api --method PATCH "$release_api_by_id" -F draft=false >/dev/null
-          release_json="$(gh api "$release_api_by_id")"
-          if ! jq -e --arg tag "$GITHUB_REF_NAME" \
-            '.immutable == true and .draft == false and .tag_name == $tag' \
-            <<< "$release_json" >/dev/null; then
-            echo "::error::GitHub did not report this published Release as immutable. Deployment is blocked."
-            exit 1
-          fi
-          verify_release_assets "$release_json"
-          echo "Published immutable Release and verified every asset digest."
+            // Publication is the immutability boundary. Keep using the release ID;
+            // draft lookup by tag is intentionally unsupported by the REST API.
+            await github.rest.repos.updateRelease({
+              owner,
+              repo,
+              release_id: releaseId,
+              draft: false,
+            });
+            release = await getRelease();
+            if (release.immutable !== true || release.draft !== false || release.tag_name !== tag) {
+              throw new Error("GitHub did not report this published Release as immutable. Deployment is blocked.");
+            }
+            await verifyReleaseAssets(release);
+            core.notice("Published immutable Release and verified every asset digest.");
 
 
   image:
