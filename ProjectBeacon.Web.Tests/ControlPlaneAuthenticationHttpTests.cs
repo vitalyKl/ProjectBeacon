@@ -25,6 +25,25 @@ public sealed class ControlPlaneAuthenticationHttpTests
     }
 
     [Fact]
+    public async Task Bootstrap_RejectsSecondInitializationWithConflict()
+    {
+        await using var factory = new ControlPlaneWebTestFactory();
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+
+        await BootstrapOnControlHostAsync(client);
+
+        using var request = Request(HttpMethod.Post, "/v1/auth/bootstrap", "control.localhost");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", WebTestFactory.BootstrapToken);
+        request.Content = JsonContent.Create(new { });
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ControlCookie_AuthenticatesAuditApi_ButCustomerCookieDoesNot()
     {
         await using var factory = new ControlPlaneWebTestFactory();
