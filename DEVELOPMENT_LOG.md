@@ -3433,3 +3433,16 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Create/protect Environment `production`, verify deployment reviewers and ref restrictions, and keep the four SSH secrets exclusively at Environment scope.
 - Provide a writable public organization-owned disposable repository for live async landing / Merge Queue acceptance.
 - No production release tag or deployment has been created. Do not treat this implementation/CI merge as proof that the external owner settings are configured.
+
+## 2026-12-01 — native harness context completion safeguards
+
+### Findings
+- Native provider adapters already exposed output-cap termination (length; Anthropic max_tokens), but the turn coordinator treated a non-empty partial response as a completed answer. This could mark a task successful while the answer was truncated.
+- Context summarization previously accepted any non-empty text without checking the provider finish reason, stream completion, or required checkpoint structure. A truncated summary could therefore replace the history it was meant to preserve.
+- The pipeline supplies the configured backend context size to the native runtime. If no context limit is supplied for an interactive session, compaction remains disabled and the runtime logs that condition; this is intentionally not guessed from a model name.
+
+### Changes
+- Output-cap responses are persisted as partial assistant turns and resumed with a continuation instruction, with a hard limit of three continuation attempts. Repeated truncation ends as an explicit error that says the answer may be incomplete; it is not reported as successful completion.
+- The summary provider now requires a completed stream and a normal stop reason. The context builder accepts a checkpoint only when it is a JSON object with every required checkpoint key; empty, malformed and length-truncated summaries use the deterministic fallback checkpoint instead.
+- Regression tests cover OpenAI-compatible and Anthropic output-limit finish reasons, successful response continuation, bounded continuation exhaustion, successful structured summarization, and fallback from a truncated summary.
+- This work is isolated on fix/native-agent-context-completion. Exact-head CI and review are pending. No merge, version bump or production deployment has been performed.
