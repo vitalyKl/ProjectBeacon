@@ -21,12 +21,13 @@ using ProjectBeacon.Web.Shared;
 
 namespace ProjectBeacon.Web.Extensions;
 /// <summary>
-/// Maps /health, the culture cookie, the /v1 API, and cookie login. /health checks that the database accepts a connection.
+/// Maps process liveness (/health/live), database readiness (/health), the culture cookie, the /v1 API, and cookie login.
 /// </summary>
 public static class EndpointExtensions
 {
     public static WebApplication MapEndpoints(this WebApplication app)
     {
+        app.MapGet("/health/live", () => Results.Ok(new { status = "live" })).AllowAnonymous();
         app.MapGet("/health", async (BeaconDbContext db) =>
         {
             var ok = await db.Database.CanConnectAsync();

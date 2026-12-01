@@ -156,9 +156,28 @@ if "name: beacon-control" not in control_manifest or "name: BEACON_HOST_MODE" no
     raise SystemExit("::error::Kubernetes must define an independent Control Plane Deployment in control host mode.")
 if "name: beacon-web" not in control_manifest:
     raise SystemExit("::error::The Control Plane Deployment must consume only the shared runtime Secret.")
+
+control_documents = [part for part in control_manifest.split("---") if part.strip()]
+control_deployment = next((part for part in control_documents if "kind: Deployment" in part), "")
+control_pdb = next((part for part in control_documents if "kind: PodDisruptionBudget" in part), "")
+if "  replicas: 2" not in control_deployment:
+    raise SystemExit("::error::The Kubernetes Control Plane must run at least two replicas.")
+if "preferredDuringSchedulingIgnoredDuringExecution" not in control_deployment or "topologyKey: kubernetes.io/hostname" not in control_deployment:
+    raise SystemExit("::error::Control Plane pods must prefer separate Kubernetes nodes.")
+if "minAvailable: 1" not in control_pdb or "kind: PodDisruptionBudget" not in control_pdb:
+    raise SystemExit("::error::Control Plane must have a PDB keeping one replica available.")
+control_readiness = control_deployment.split("readinessProbe:", 1)[1].split("livenessProbe:", 1)[0]
+control_liveness = control_deployment.split("livenessProbe:", 1)[1]
+if "path: /health" not in control_readiness:
+    raise SystemExit("::error::Control Plane readiness must require database health.")
+if "path: /health/live" not in control_liveness:
+    raise SystemExit("::error::Control Plane liveness must not depend on database health.")
+
 web_text = Path(k8s_web_path).read_text(encoding="utf-8")
 if web_text.count("name: BEACON_HOST_MODE") != 2 or web_text.count("value: customer") != 2:
     raise SystemExit("::error::Both blue/green customer Web Deployments must be isolated in customer host mode.")
+if web_text.count("path: /health/live") != 2:
+    raise SystemExit("::error::Both blue/green customer Web Deployments must use process-only liveness probes.")
 
 dockerfile = Path(dockerfile_path).read_text(encoding="utf-8")
 if "dotnet publish ProjectBeacon.DockerLogProxy/ProjectBeacon.DockerLogProxy.csproj" not in dockerfile:

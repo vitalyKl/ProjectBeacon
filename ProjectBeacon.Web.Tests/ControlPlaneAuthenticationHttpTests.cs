@@ -10,6 +10,21 @@ using Microsoft.AspNetCore.Mvc.Testing;
 public sealed class ControlPlaneAuthenticationHttpTests
 {
     [Fact]
+    public async Task ProcessLiveness_DoesNotDependOnDatabaseReadiness()
+    {
+        await using var factory = new ControlPlaneWebTestFactory();
+        var client = factory.CreateClient();
+
+        using var response = await client.GetAsync(
+            "/health/live", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var payload = await response.Content.ReadFromJsonAsync<JsonElement>(
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("live", payload.GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task ControlCookie_AuthenticatesAuditApi_ButCustomerCookieDoesNot()
     {
         await using var factory = new ControlPlaneWebTestFactory();

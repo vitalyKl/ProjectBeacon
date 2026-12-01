@@ -56,12 +56,16 @@ public sealed class ControlHostMiddlewareTests
     }
 
     [Theory]
-    [InlineData("customer")]
-    [InlineData("control")]
-    [InlineData("invalid")]
-    public async Task HealthProbe_RemainsAvailableForIndependentContainerChecks(string deploymentMode)
+    [InlineData("customer", "/health")]
+    [InlineData("customer", "/health/live")]
+    [InlineData("control", "/health")]
+    [InlineData("control", "/health/live")]
+    [InlineData("invalid", "/health")]
+    [InlineData("invalid", "/health/live")]
+    public async Task HealthProbes_RemainAvailableForIndependentContainerChecks(
+        string deploymentMode, string path)
     {
-        var context = Context("internal-service", "/health");
+        var context = Context("internal-service", path);
         var nextCalled = false;
         var middleware = new ControlHostMiddleware(
             _ => { nextCalled = true; return Task.CompletedTask; },

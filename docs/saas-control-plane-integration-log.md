@@ -297,3 +297,23 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 - Added Control Plane to the restricted container-log target enum and exact Compose-service allowlists in the operator client, OpsAgent and DockerLogProxy. DockerLogProxy still filters by the configured Compose project and exact `com.docker.compose.service=control-plane` label; its Docker socket remains read-only and isolated from both application containers.
 - Added regression coverage proving that a Control Plane log request selects only the Control Plane Compose container and uses the dedicated `/internal/v1/logs/control-plane` route.
 - The Web test run #1853 exposed only a test-fixture error in the route-guard theories: NavigationManager correctly refuses initialization when the target URL is on another origin from BaseUri. The fixture now initializes each scenario on the target URL's own origin. This models a fresh circuit on that host; cross-host navigation necessarily creates a new HTTP request/circuit.
+
+## 2026-12-01 — independent Control Plane runtime and Kubernetes availability
+
+### Runtime separation
+
+- Verified the existing dedicated `control-plane` Compose service uses the same immutable Web image in a separate process/container, `BEACON_HOST_MODE=control`, its own 512 MiB memory limit and `restart: unless-stopped`. Caddy routes `CONTROL_HOST` only to `control-plane:8080`; customer traffic goes only to `web:8080`. Each upstream has an independent `/health` check.
+- Verified the Kubernetes `beacon-control` Deployment and Service are distinct from the blue/green customer Web Deployment/Service, and the Control Plane host has its own ingress route. The release switch updates and waits for Control Plane readiness before swapping customer Web.
+- These boundaries isolate application crashes, process restarts and independent rollouts. The database, Data Protection key ring and OpsAgent remain shared dependencies; this is not database high availability or multi-node VPS failover.
+
+### Availability hardening
+
+- Scaled the Kubernetes Control Plane from one to two replicas with preferred pod anti-affinity across nodes and a `PodDisruptionBudget` (`minAvailable: 1`). The rollout strategy remains `maxUnavailable: 0` / `maxSurge: 1`. Existing ingress cookie affinity remains required for Blazor Server circuits.
+- Added `GET /health/live`, a process-only probe that does not query PostgreSQL. Kubernetes liveness now uses this endpoint; readiness and Caddy's upstream health continue to use `GET /health`, which verifies database connectivity. Customer Web blue/green pods use the same split so an outage in the shared database does not cause a liveness restart storm.
+- Extended ControlHostMiddleware coverage to ensure both probes remain reachable through internal service names in customer and control host modes, and added an HTTP regression test for the process-only endpoint.
+- Extended `verify-topology.sh` (already executed by CI and Release) to require two Control Plane replicas, the PDB, node-spread preference, DB-aware readiness and process-only liveness.
+
+### Verification status
+
+- No production DNS, ingress, Kubernetes Deployment, Compose stack, VPS or database was changed.
+- Exact-head Linux/PostgreSQL, Windows and macOS CI must pass after these source/manifest changes. A real cluster dry-run and pod-failure drill remain owner-side rollout verification.

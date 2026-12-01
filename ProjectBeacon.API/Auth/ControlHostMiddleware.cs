@@ -23,7 +23,8 @@ public sealed class ControlHostMiddleware(RequestDelegate next, IConfiguration c
         var path = context.Request.Path;
         // Liveness/readiness probes may use an internal service DNS name rather than
         // either public host. The only route they can reach is the database health check.
-        if (string.Equals(path.Value, "/health", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(path.Value, "/health", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path.Value, "/health/live", StringComparison.OrdinalIgnoreCase))
         {
             await next(context);
             return;
@@ -160,6 +161,7 @@ public sealed class ControlHostMiddleware(RequestDelegate next, IConfiguration c
 
         var exactAllowedRoute =
             string.Equals(path.Value, "/health", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(path.Value, "/health/live", StringComparison.OrdinalIgnoreCase)
             || string.Equals(path.Value, "/culture", StringComparison.OrdinalIgnoreCase)
             || string.Equals(path.Value, "/control/login", StringComparison.OrdinalIgnoreCase)
             || string.Equals(path.Value, "/control/bootstrap", StringComparison.OrdinalIgnoreCase)

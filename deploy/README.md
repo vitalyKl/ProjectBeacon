@@ -1,6 +1,6 @@
 # Control-plane deploy (Kubernetes blue-green)
 
-Ships customer **Web** (Blazor + `/v1`) and operator **Control Plane** as two independent Deployments/Services from the same immutable image. The customer host targets `beacon-web`; `control.projectbeacon.tech` targets `beacon-control`. Host-mode middleware also enforces the route boundary inside each container. Postgres is shared and is not blue-green. `beacon client` on developer machines is **not** auto-updated.
+Ships customer **Web** (Blazor + `/v1`) and operator **Control Plane** as independent Deployments/Services from the same immutable image. The customer host targets `beacon-web`; `control.projectbeacon.tech` targets `beacon-control`. The Control Plane Deployment runs **two replicas**, prefers separate nodes, and has a PodDisruptionBudget that keeps at least one pod available during voluntary maintenance. Host-mode middleware also enforces the route boundary inside each container. Postgres is shared and is not blue-green. `beacon client` on developer machines is **not** auto-updated.
 
 ## Image
 
@@ -15,6 +15,8 @@ docker build -t ghcr.io/<org>/projectbeacon-web:<tag> \
 Replace `OWNER` in `deploy/k8s/*.yaml` with the GHCR owner and `__PINNED_TAG__` with the immutable version tag (e.g. `v1.2.3`). Never run from a mutable `latest` tag.
 
 Containers run as non-root (UID `1654`, the `app` user of the base image) with a read-only root filesystem and a writable `emptyDir` at `/tmp`. The namespace enforces `restricted` Pod Security Admission.
+
+The Control Plane has two serving pods. Ingress cookie affinity is required for Blazor Server circuits; the PDB and rolling update policy prevent voluntary maintenance or a deployment from removing the last ready replica. Pod anti-affinity is preferred rather than mandatory so a single-node alpha cluster can still schedule both replicas. The liveness probe checks only that the process responds at `/health/live`; readiness uses `/health` and removes a pod from service while PostgreSQL is unavailable. Thus a database outage does not trigger a restart storm, but the shared database remains a common dependency for both customer Web and Control Plane.
 
 Container env: `BEACON_MIGRATE_ON_START=false`. Local `dotnet run` still migrates (non-Production).
 
