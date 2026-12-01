@@ -333,3 +333,25 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 - Windows passed Build, EF model check, API and the remaining CLI/Domain/Infrastructure/Web/Worker modules. Its single Application test failure was `CodeIndexTests.GetChangedFiles_OutsideGitRepository_Fails`: the assertion passed, but the test's cleanup threw `IOException` when Windows antivirus/minifilter still held a handle in the temporary workspace.
 - The failing test now uses the suite's existing best-effort `DeleteWithRetry` cleanup helper, with a comment documenting the Windows handle-lock scenario. This changes only test cleanup; it does not relax assertions or product behavior.
 - A fresh full cross-platform CI run is required on the resulting HEAD. PR #255 remains Draft and unmerged.
+
+## 2026-12-01 — exact-head CI green and Control Plane availability verification
+
+### Verification
+
+- Exact-head CI #1856 ([run 46581043899](https://github.com/vitalyKl/ProjectBeacon/actions/runs/46581043899)) completed successfully on `5d0d9ed23c03043c5cf27dd1644fa4110dab19a0`.
+- Linux/PostgreSQL passed the deployment credential-isolation/topology gate, Build, EF no-pending-model-changes, all seven test modules, TRX guards and formatting.
+- Windows and macOS passed Build, EF model check, all seven test modules, TRX reporting and formatting.
+- The previous Windows-only failure in #1855 was a test cleanup race, not a product failure: `GetChangedFiles_OutsideGitRepository_Fails` asserted the expected Git failure, but one-shot temp-directory deletion hit a transient Windows AV/minifilter file lock. The test now uses its existing best-effort `DeleteWithRetry` helper; the complete Windows Application module passed in #1856.
+
+### Control Plane deployment boundary
+
+- Compose runs the customer Web and the operator Control Plane as separate containers from the same immutable image, with separate host modes and Caddy upstreams. The Control Plane has its own 512 MiB memory limit and `restart: unless-stopped`; its private internal-network route is `CONTROL_HOST → control-plane:8080`. The customer hostname routes only to `web:8080`.
+- Kubernetes runs the Control Plane as two pods behind the dedicated `beacon-control` Service/Ingress route. The Deployment prefers to spread pods across nodes, uses a PDB with `minAvailable: 1`, and rolls out with `maxUnavailable: 0` / `maxSurge: 1`. Existing ingress cookie affinity is retained for Blazor Server circuits.
+- Liveness is process-only (`/health/live`); readiness continues to require database connectivity (`/health`). A PostgreSQL outage therefore removes pods from ready service without causing a process restart storm.
+- This improves isolation from customer-Web process failures and from a single Control Plane pod failure/voluntary disruption. It is not full infrastructure HA: the single-VPS Compose deployment has one Control Plane container, and both deployments still share PostgreSQL, the Data Protection key ring and OpsAgent. Host/node or database failure remains a common failure domain.
+- Production DNS/TLS/browser smoke tests, a real Kubernetes pod-failure drill and an upgrade/rollback test against a disposable copy of the deployed database remain owner-side acceptance work. No live environment was changed by this branch work.
+
+### Remaining disposition
+
+- Historical PR #97 path reconciliation is complete; the five unchanged current-main files were verified against their exact source patches and retained as stronger/equivalent implementations.
+- PR #255 remains Draft and unmerged. No version bump, production secret rotation or deployment has been performed.
