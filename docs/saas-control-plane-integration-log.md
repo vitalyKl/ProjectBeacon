@@ -355,3 +355,21 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 
 - Historical PR #97 path reconciliation is complete; the five unchanged current-main files were verified against their exact source patches and retained as stronger/equivalent implementations.
 - PR #255 remains Draft and unmerged. No version bump, production secret rotation or deployment has been performed.
+
+
+## 2026-12-01 — production Control Plane smoke-test corrections
+
+### Findings reproduced from the production container
+
+- The initial bootstrap had already completed. The persisted `IsAdmin` account was promoted to `SystemAdministrator` by the operator-role migration; the Control Plane correctly rejects a second bootstrap with HTTP 409. The bootstrap page now explains that initialization is complete and offers a direct route to operator sign-in.
+- The operator and customer experiences still share the existing `Users` identity record, as documented above. Their authentication sessions remain separate: customer `BeaconAuth` and host-only Control Plane `BeaconControlAuth`. A separate operator credential store remains a product gap, not something implied by this hotfix.
+- The production audit-page diagnostic reproduced a framework exception: Blazor `AuthorizeRouteView` cannot process component `[Authorize]` metadata that explicitly sets `AuthenticationSchemes`. The control-host-aware default `smart` policy scheme already selects `ControlCookie` for `control.projectbeacon.tech`; the eight Control Plane pages now use plain `[Authorize]` metadata. HTTP API endpoints keep their explicit control-cookie scheme requirements.
+- The Control Plane heartbeat writer already emitted `PlatformServiceKind.ControlPlane`, but the original database check constraint allowed only `Web`, `Api`, and `Worker`. Added a forward migration to include `ControlPlane`; rollback removes Control Plane heartbeat rows before restoring the old constraint.
+
+### Regression coverage added
+
+- The Control Plane authentication HTTP test now signs in with the operator cookie and requests the rendered `/admin/audit` page, checking that the page renders rather than falling into the diagnostic error boundary.
+- Added an API test asserting a second bootstrap attempt returns HTTP 409 after the first administrator has been created.
+- Extended the fresh-database migration test to insert a `ControlPlane` heartbeat after applying all migrations.
+- Full CI on the final branch head and production browser verification are pending. Do not treat either as complete until there is exact-head CI evidence and a successful post-deployment check of the audit page and Operations heartbeat.
+
