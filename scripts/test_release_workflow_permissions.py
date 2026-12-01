@@ -168,36 +168,39 @@ class ReleaseWorkflowPermissionTests(unittest.TestCase):
         )
         self.assertEqual(0, checked.returncode, checked.stderr)
 
-        first_draft_guard = script.index("if ! jq -e '.draft == true and .immutable != true'")
-        upload = script.index("gh release upload")
-        second_draft_guard = script.index(
-            "if ! jq -e '.draft == true and .immutable != true'",
-            upload,
-        )
-        verify_before_publish = script.index("verify_release_assets", upload)
-        publish = script.index("gh release edit")
+        self.assertIn("gh api --paginate --slurp", script)
+        self.assertNotIn("releases/tags/", script)
+        self.assertNotIn("gh release upload", script)
+        self.assertNotIn("gh release edit", script)
+
+        release_id = script.index('release_id="$(jq -er')
+        first_upload = script.index("curl --fail-with-body")
+        verify_after_upload = script.index('verify_release_assets "$release_json"', first_upload)
+        publish = script.index('gh api --method PATCH "$release_api_by_id" -F draft=false')
         immutable_after_publish = script.index(
             ".immutable == true and .draft == false",
             publish,
         )
-        self.assertLess(first_draft_guard, upload)
-        self.assertLess(upload, second_draft_guard)
-        self.assertLess(second_draft_guard, verify_before_publish)
-        self.assertLess(verify_before_publish, publish)
+        self.assertLess(release_id, first_upload)
+        self.assertLess(first_upload, verify_after_upload)
+        self.assertLess(verify_after_upload, publish)
         self.assertLess(publish, immutable_after_publish)
 
-    def test_release_assets_are_verified_before_publish_and_only_draft_retries_can_clobber(self) -> None:
+    def test_release_assets_are_verified_before_publish_and_only_draft_retries_can_mutate(self) -> None:
         client = _mapping_block(self.release_lines, "client", 2)
         self.assertIsNotNone(client)
-        client_text = "\n".join(client or [])
+        client_text = "\\n".join(client or [])
         self.assertIn("gh release create", client_text)
         self.assertIn("--draft", client_text)
         self.assertIn("--verify-tag", client_text)
-        self.assertIn("gh release upload", client_text)
-        self.assertIn("--clobber", client_text)
+        self.assertIn("gh api --paginate --slurp", client_text)
+        self.assertIn("release_id", client_text)
+        self.assertIn("upload_url", client_text)
+        self.assertIn("curl --fail-with-body", client_text)
+        self.assertIn("--data-binary", client_text)
+        self.assertIn("gh api --method DELETE", client_text)
+        self.assertIn("gh api --method PATCH", client_text)
         self.assertIn(".draft == true and .immutable != true", client_text)
-        self.assertIn("gh release edit", client_text)
-        self.assertIn("--draft=false", client_text)
         self.assertIn(".immutable == true and .draft == false", client_text)
         self.assertIn("digest", client_text)
         self.assertIn("sha256sum", client_text)
