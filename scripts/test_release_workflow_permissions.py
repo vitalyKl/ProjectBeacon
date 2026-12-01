@@ -158,7 +158,7 @@ class ReleaseWorkflowPermissionTests(unittest.TestCase):
             self.release_lines,
             "Publish client archives to GitHub Release",
         )
-        syntax_source = "async function __releaseWorkflow() {\\n" + script + "\\n}\\n"
+        syntax_source = "async function __releaseWorkflow() {\n" + script + "\n}\n"
         checked = subprocess.run(
             ["node", "--check", "-"],
             input=syntax_source,
