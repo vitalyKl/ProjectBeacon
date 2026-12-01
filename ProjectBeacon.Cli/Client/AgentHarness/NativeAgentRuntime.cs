@@ -140,6 +140,7 @@ internal sealed class NativeAgentRuntime : IAgentRuntime, IAgentRuntimeCapabilit
                 // context window are not comparable to the newly selected model.
                 session.LastPromptTokens = 0;
                 session.LastPromptMessageCount = 0;
+                session.ContextLimitWarningLogged = false;
             }
             session.LastModel = selectedModel;
             session.ContextLimit = controls?.ContextLimit is > 0
