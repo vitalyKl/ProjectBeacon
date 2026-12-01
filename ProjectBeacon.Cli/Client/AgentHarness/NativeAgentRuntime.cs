@@ -396,6 +396,9 @@ internal sealed class NativeAgentRuntime : IAgentRuntime, IAgentRuntimeCapabilit
     internal static int EstimateToolTokens(JsonArray tools)
         => NativeAgentContextBuilder.EstimateToolTokens(tools);
 
+    internal static bool IsValidContinuationCheckpoint(string? text)
+        => NativeAgentContextBuilder.IsValidContinuationCheckpoint(text);
+
     internal static List<JsonObject> PrepareSummaryInput(IReadOnlyList<JsonObject> old, int limit)
         => NativeAgentContextBuilder.PrepareSummaryInput(old, limit);
 
