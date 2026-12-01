@@ -35,7 +35,7 @@ def _mapping_block(lines: list[str], header: str, indent: int) -> list[str] | No
 
 
 def _release_step_script(lines: list[str], step_name: str) -> str:
-    """Extract a literal Bash run: | block from a named release workflow step."""
+    """Extract a literal JavaScript script: | block from a named release workflow step."""
     marker = f"      - name: {step_name}"
     starts = [index for index, line in enumerate(lines) if line.rstrip() == marker]
     if len(starts) != 1:
@@ -50,20 +50,19 @@ def _release_step_script(lines: list[str], step_name: str) -> str:
         len(lines),
     )
     block = lines[start:end]
-    run_headers = [index for index, line in enumerate(block) if line.rstrip() == "        run: |"]
-    if len(run_headers) != 1:
-        raise AssertionError(f"Expected exactly one literal run block in {step_name!r}")
+    script_headers = [index for index, line in enumerate(block) if line.rstrip() == "          script: |"]
+    if len(script_headers) != 1:
+        raise AssertionError(f"Expected exactly one literal script block in {step_name!r}")
 
     script_lines: list[str] = []
-    for line in block[run_headers[0] + 1:]:
-        if line.strip() and _indent(line) < 10:
+    for line in block[script_headers[0] + 1:]:
+        if line.strip() and _indent(line) < 12:
             break
-        script_lines.append(line[10:] if line.strip() else "")
-    script = "\n".join(script_lines).rstrip() + "\n"
+        script_lines.append(line[12:] if line.strip() else "")
+    script = "\\n".join(script_lines).rstrip() + "\\n"
     if not script.strip():
-        raise AssertionError(f"Bash run block for {step_name!r} is empty")
+        raise AssertionError(f"JavaScript script block for {step_name!r} is empty")
     return script
-
 
 def _permissions(block: list[str] | None, header_indent: int) -> dict[str, str] | None:
     if block is None:
@@ -154,13 +153,13 @@ class ReleaseWorkflowPermissionTests(unittest.TestCase):
             r"\$\{\{\s*secrets\.",
         )
 
-    def test_release_publication_bash_has_valid_syntax_and_guard_order(self) -> None:
+    def test_release_publication_script_has_valid_syntax_and_guard_order(self) -> None:
         script = _release_step_script(
             self.release_lines,
             "Publish client archives to GitHub Release",
         )
         checked = subprocess.run(
-            ["bash", "-n"],
+            ["node", "--check", "-"],
             input=script,
             text=True,
             capture_output=True,
@@ -168,20 +167,25 @@ class ReleaseWorkflowPermissionTests(unittest.TestCase):
         )
         self.assertEqual(0, checked.returncode, checked.stderr)
 
-        self.assertIn("gh api --paginate --slurp", script)
+        self.assertIn("github.paginate(github.rest.repos.listReleases", script)
+        self.assertIn("github.rest.repos.createRelease", script)
+        self.assertIn("github.rest.repos.getRelease", script)
+        self.assertIn("github.rest.repos.deleteReleaseAsset", script)
+        self.assertIn("github.rest.repos.uploadReleaseAsset", script)
+        self.assertIn("github.rest.repos.updateRelease", script)
         self.assertNotIn("releases/tags/", script)
-        self.assertNotIn("gh release upload", script)
-        self.assertNotIn("gh release edit", script)
 
-        release_id = script.index('release_id="$(jq -er')
-        first_upload = script.index("curl --fail-with-body")
-        verify_after_upload = script.index('verify_release_assets "$release_json"', first_upload)
-        publish = script.index('gh api --method PATCH "$release_api_by_id" -F draft=false')
+        lookup = script.index("github.paginate(github.rest.repos.listReleases")
+        create_draft = script.index("github.rest.repos.createRelease")
+        first_upload = script.index("github.rest.repos.uploadReleaseAsset")
+        verify_after_upload = script.index("await verifyReleaseAssets(release);", first_upload)
+        publish = script.index("github.rest.repos.updateRelease")
         immutable_after_publish = script.index(
-            ".immutable == true and .draft == false",
+            "release.immutable !== true || release.draft !== false",
             publish,
         )
-        self.assertLess(release_id, first_upload)
+        self.assertLess(lookup, create_draft)
+        self.assertLess(create_draft, first_upload)
         self.assertLess(first_upload, verify_after_upload)
         self.assertLess(verify_after_upload, publish)
         self.assertLess(publish, immutable_after_publish)
@@ -190,20 +194,14 @@ class ReleaseWorkflowPermissionTests(unittest.TestCase):
         client = _mapping_block(self.release_lines, "client", 2)
         self.assertIsNotNone(client)
         client_text = "\\n".join(client or [])
-        self.assertIn("gh release create", client_text)
-        self.assertIn("--draft", client_text)
-        self.assertIn("--verify-tag", client_text)
-        self.assertIn("gh api --paginate --slurp", client_text)
-        self.assertIn("release_id", client_text)
-        self.assertIn("upload_url", client_text)
-        self.assertIn("curl --fail-with-body", client_text)
-        self.assertIn("--data-binary", client_text)
-        self.assertIn("gh api --method DELETE", client_text)
-        self.assertIn("gh api --method PATCH", client_text)
-        self.assertIn(".draft == true and .immutable != true", client_text)
-        self.assertIn(".immutable == true and .draft == false", client_text)
-        self.assertIn("digest", client_text)
-        self.assertIn("sha256sum", client_text)
+        self.assertIn("actions/github-script@", client_text)
+        self.assertIn("github-token: ${{ secrets.GITHUB_TOKEN }}", client_text)
+        self.assertIn("github.paginate", client_text)
+        self.assertIn("release.draft !== true", client_text)
+        self.assertIn("github.rest.repos.deleteReleaseAsset", client_text)
+        self.assertIn("github.rest.repos.uploadReleaseAsset", client_text)
+        self.assertIn("sha256", client_text)
+        self.assertIn("github.rest.repos.updateRelease", client_text)
         self.assertIn("no mutation performed", client_text)
 
     def test_production_ssh_secrets_are_scoped_to_the_reviewable_deploy_job(self) -> None:
