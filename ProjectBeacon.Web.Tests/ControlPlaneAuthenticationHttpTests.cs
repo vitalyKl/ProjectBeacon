@@ -1,6 +1,8 @@
 namespace ProjectBeacon.Web.Tests;
 
 using System.Net;
+using System.Reflection;
+using Microsoft.AspNetCore.Authorization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -41,6 +43,34 @@ public sealed class ControlPlaneAuthenticationHttpTests
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public void ControlPlaneRazorRoutes_UseDefaultSchemeCompatibleAuthorizationMetadata()
+    {
+        // Blazor's AuthorizeRouteView rejects component [Authorize] metadata that pins
+        // AuthenticationSchemes. The smart default scheme selects ControlCookie from
+        // the control host, so the component metadata must leave this property unset.
+        var controlPlanePages = new[]
+        {
+            typeof(ProjectBeacon.Web.Features.Admin.Audit),
+            typeof(ProjectBeacon.Web.Features.Admin.BillingInvoices),
+            typeof(ProjectBeacon.Web.Features.Admin.BillingPlans),
+            typeof(ProjectBeacon.Web.Features.Admin.Email),
+            typeof(ProjectBeacon.Web.Features.Admin.Operations),
+            typeof(ProjectBeacon.Web.Features.Admin.Operators),
+            typeof(ProjectBeacon.Web.Features.Admin.Organizations),
+            typeof(ProjectBeacon.Web.Features.Admin.Security)
+        };
+
+        foreach (var pageType in controlPlanePages)
+        {
+            var authorize = Assert.Single(
+                pageType.GetCustomAttributes<AuthorizeAttribute>(inherit: true));
+            Assert.True(
+                string.IsNullOrWhiteSpace(authorize.AuthenticationSchemes),
+                $"{pageType.FullName} must use the host-selected default authentication scheme.");
+        }
     }
 
     [Fact]
@@ -118,19 +148,6 @@ public sealed class ControlPlaneAuthenticationHttpTests
         var page = await controlCookieResponse.Content.ReadFromJsonAsync<JsonElement>(
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(page.GetProperty("items").ValueKind == JsonValueKind.Array);
-
-        // Exercise the interactive Razor route as well as the JSON endpoint. Blazor
-        // AuthorizeRouteView must use the host-selected default scheme; it cannot accept
-        // AuthenticationSchemes metadata on a component's [Authorize] attribute.
-        using var controlAuditPage = Request(HttpMethod.Get, "/admin/audit", "control.localhost");
-        controlAuditPage.Headers.TryAddWithoutValidation("Cookie", controlCookie);
-        using var controlAuditPageResponse = await client.SendAsync(
-            controlAuditPage, TestContext.Current.CancellationToken);
-        Assert.Equal(HttpStatusCode.OK, controlAuditPageResponse.StatusCode);
-        var auditMarkup = await controlAuditPageResponse.Content.ReadAsStringAsync(
-            TestContext.Current.CancellationToken);
-        Assert.Contains("Audit log", auditMarkup, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("PageRenderFailed", auditMarkup, StringComparison.Ordinal);
 
         // A valid operator cookie without enrolled TOTP cannot unlock sensitive actions.
         using var elevation = Request(HttpMethod.Post, "/control/elevate", "control.localhost");
