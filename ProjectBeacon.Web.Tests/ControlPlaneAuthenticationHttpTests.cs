@@ -100,6 +100,19 @@ public sealed class ControlPlaneAuthenticationHttpTests
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(page.GetProperty("items").ValueKind == JsonValueKind.Array);
 
+        // Exercise the interactive Razor route as well as the JSON endpoint. Blazor
+        // AuthorizeRouteView must use the host-selected default scheme; it cannot accept
+        // AuthenticationSchemes metadata on a component's [Authorize] attribute.
+        using var controlAuditPage = Request(HttpMethod.Get, "/admin/audit", "control.localhost");
+        controlAuditPage.Headers.TryAddWithoutValidation("Cookie", controlCookie);
+        using var controlAuditPageResponse = await client.SendAsync(
+            controlAuditPage, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, controlAuditPageResponse.StatusCode);
+        var auditMarkup = await controlAuditPageResponse.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken);
+        Assert.Contains("Audit log", auditMarkup, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("PageRenderFailed", auditMarkup, StringComparison.Ordinal);
+
         // A valid operator cookie without enrolled TOTP cannot unlock sensitive actions.
         using var elevation = Request(HttpMethod.Post, "/control/elevate", "control.localhost");
         elevation.Headers.TryAddWithoutValidation("Origin", "http://control.localhost");
