@@ -266,7 +266,6 @@ jobs:
                 size: data.length,
                 digest: "sha256:" + digest,
                 contentType,
-                data,
               };
             });
             const expectedInventory = expectedAssets
@@ -358,12 +357,17 @@ jobs:
             }
 
             for (const asset of expectedAssets) {
+              const data = fs.readFileSync(releaseFileDir + "/" + asset.name);
+              const uploadDigest = crypto.createHash("sha256").update(data).digest("hex");
+              if (data.length !== asset.size || "sha256:" + uploadDigest !== asset.digest) {
+                throw new Error("Release asset changed after it was hashed: " + asset.name);
+              }
               const { data: uploaded } = await github.rest.repos.uploadReleaseAsset({
                 owner,
                 repo,
                 release_id: releaseId,
                 name: asset.name,
-                data: asset.data,
+                data,
                 headers: {
                   "content-type": asset.contentType,
                   "content-length": String(asset.size),
