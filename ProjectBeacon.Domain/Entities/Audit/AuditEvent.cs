@@ -14,7 +14,7 @@ public sealed class AuditEvent : Entity
 {
     private static readonly HashSet<string> AllowedDetailKeys = new(StringComparer.Ordinal)
     {
-        "reasonCode", "permission", "authMethod", "source", "previousState",
+        "reasonCode", "permission", "authMethod", "source", "mode", "previousState",
         "newState", "previousRole", "newRole", "scope", "count", "policyCode", "resultCode", "authenticatorReset",
         "sourceVersionId", "restoredRevision", "restoredTaskLinks",
         "sourceBranch", "targetBranch", "sourceSha", "reviewTreeSha",
@@ -153,6 +153,12 @@ public sealed class AuditEvent : Entity
                     && value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     throw new ArgumentException(
                         $"Audit detail '{property.Name}' must be a JSON boolean.", nameof(detailsJson));
+
+                if (property.Name == "mode"
+                    && (value.ValueKind != JsonValueKind.String
+                        || value.GetString() is not ("Status" or "PullFastForward")))
+                    throw new ArgumentException(
+                        "Audit detail 'mode' must be a supported GitSync mode.", nameof(detailsJson));
 
                 if (value.ValueKind == JsonValueKind.String)
                 {
