@@ -1901,6 +1901,15 @@ public sealed class NativeAgentRuntimeTests
             Assert.Contains("Continuation checkpoint (internal state; preserve and follow it)", transcript, StringComparison.Ordinal);
             Assert.Contains("Preserve earlier user goals and decisions.", transcript, StringComparison.Ordinal);
             Assert.Contains("User message 4", transcript, StringComparison.Ordinal);
+            var finalRequest = provider.Requests.Last();
+            Assert.Equal(1, finalRequest.OfType<JsonObject>().Count(message =>
+                message["role"]?.GetValue<string>() == "system"));
+            Assert.Equal("system", finalRequest[0]?["role"]?.GetValue<string>());
+            Assert.Contains(finalRequest.OfType<JsonObject>(), message =>
+                message["role"]?.GetValue<string>() == "user"
+                && message["content"]?.GetValue<string>()?.StartsWith(
+                    "Continuation checkpoint (internal state; preserve and follow it):",
+                    StringComparison.Ordinal) == true);
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(status!.Ended);
             Assert.Equal("stop", status.Finish);
