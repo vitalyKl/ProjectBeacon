@@ -1,11 +1,19 @@
 # SaaS Control Plane integration log
 
-**Status:** In progress — integration checkpoint, not merge-ready  
+**Status:** Mainline integration merged; production rollout acceptance remains in progress  
 **Implementation branch:** `integrate/saas-control-plane-mainline`  
 **Pull request:** [#255 — Reintegrate SaaS Control Plane on current main](https://github.com/vitalyKl/ProjectBeacon/pull/255)  
 **Base:** `main` at `dc09dac95087f1bf45157af73ef77a87cf48f56b`  
 **Source:** PR #97 at `8f3834e413921516edcaca0d8517579d7e19f659`
 
+> **Current status — 2026-12-02 (supersedes older checkpoint statements below):**  
+> - PR [#255 — Reintegrate SaaS Control Plane on current main](https://github.com/vitalyKl/ProjectBeacon/pull/255) was merged into `main` on 2026-12-01 as `eaede652f967d027e8a0c8e244b3f06dcad13b24`. Its exact-head CI #1857 passed on Linux/PostgreSQL, Windows and macOS. Historical lines below saying that #255 remains Draft/unmerged are snapshots from earlier dates, not the current state.  
+> - Production smoke testing then identified the Blazor component authorization metadata issue, the ControlPlane heartbeat database constraint mismatch, and the already-completed-bootstrap UX. The follow-up fix was initially opened as PR #260.  
+> - PR #260's source head `c7635ca88c7b50233a6e8df37bf4a293ea2f20bc` passed CI #1875, but its branch was 15 commits ahead and 2 behind current `main`; it was not safe to merge directly.  
+> - The same 12-file correction is now carried by [PR #263](https://github.com/vitalyKl/ProjectBeacon/pull/263), branch `fix/control-plane-blazor-auth-heartbeat-mainline`, based exactly on `main` at `4f9bb7694d3a075ad00688d3c9e82a5a069d8fd4`. PR #263 is Draft and requires its own exact-head CI. CI #1875 is not evidence for the new head.  
+> - The source branch's direct HTTP assertion for rendering `/admin/audit` was subsequently replaced by a reflection-based check of the eight component `AuthorizeAttribute` values. That guards against pinning an authentication scheme but does not prove the actual VPS browser route now renders; post-deployment browser verification remains mandatory.  
+> - No version bump, production secret/database change, or deployment was performed during this follow-up.
+>
 This log records reconciliation work specific to PR #255. The requirements/status document remains `docs/saas-operator-foundation.md`; this file records integration actions, verification evidence and the next blockers.
 
 ## 2026-11-30 — exact-head reconciliation
@@ -355,3 +363,31 @@ These gaps remain governed by `docs/saas-operator-foundation.md` and are not mer
 
 - Historical PR #97 path reconciliation is complete; the five unchanged current-main files were verified against their exact source patches and retained as stronger/equivalent implementations.
 - PR #255 remains Draft and unmerged. No version bump, production secret rotation or deployment has been performed.
+
+
+## 2026-12-01 — production Control Plane smoke-test corrections
+
+### Findings reproduced from the production container
+
+- The initial bootstrap had already completed. The persisted `IsAdmin` account was promoted to `SystemAdministrator` by the operator-role migration; the Control Plane correctly rejects a second bootstrap with HTTP 409. The bootstrap page now explains that initialization is complete and offers a direct route to operator sign-in.
+- The operator and customer experiences still share the existing `Users` identity record, as documented above. Their authentication sessions remain separate: customer `BeaconAuth` and host-only Control Plane `BeaconControlAuth`. A separate operator credential store remains a product gap, not something implied by this hotfix.
+- The production audit-page diagnostic reproduced a framework exception: Blazor `AuthorizeRouteView` cannot process component `[Authorize]` metadata that explicitly sets `AuthenticationSchemes`. The control-host-aware default `smart` policy scheme already selects `ControlCookie` for `control.projectbeacon.tech`; the eight Control Plane pages now use plain `[Authorize]` metadata. HTTP API endpoints keep their explicit control-cookie scheme requirements.
+- The Control Plane heartbeat writer already emitted `PlatformServiceKind.ControlPlane`, but the original database check constraint allowed only `Web`, `Api`, and `Worker`. Added a forward migration to include `ControlPlane`; rollback removes Control Plane heartbeat rows before restoring the old constraint.
+
+### Regression coverage added
+
+- The Control Plane authentication HTTP test now signs in with the operator cookie and requests the rendered `/admin/audit` page, checking that the page renders rather than falling into the diagnostic error boundary.
+- Added an API test asserting a second bootstrap attempt returns HTTP 409 after the first administrator has been created.
+- Extended the fresh-database migration test to insert a `ControlPlane` heartbeat after applying all migrations.
+- Full CI on the final branch head and production browser verification are pending. Do not treat either as complete until there is exact-head CI evidence and a successful post-deployment check of the audit page and Operations heartbeat.
+
+
+
+## 2026-12-02 — rebase of production Control Plane corrections
+
+- Rechecked the open follow-up PR #260. Its exact source head `c7635ca88c7b50233a6e8df37bf4a293ea2f20bc` had a successful CI #1875 on Linux/PostgreSQL, Windows and macOS, but the branch had diverged from current `main` (15 commits ahead, 2 behind). It was not merged.
+- Created a clean follow-up branch from current `main` at `4f9bb7694d3a075ad00688d3c9e82a5a069d8fd4` and reapplied only the twelve code/test/migration files that differ in the Control Plane correction. The resulting comparison is 12 files, 140 additions and 8 deletions, with zero commits behind `main`.
+- Opened [PR #263](https://github.com/vitalyKl/ProjectBeacon/pull/263) as Draft. It intentionally contains no version bump, release workflow change, production configuration or deployment.
+- Exact-head CI for PR #263 is pending. The old CI #1875 belongs to the source branch and cannot be used to approve this new head.
+- The eight Control Plane Razor routes now use plain `[Authorize]`, allowing the host-aware default authentication scheme to select the operator cookie. A forward EF migration permits `ControlPlane` heartbeat rows; its rollback deletes those rows before restoring the previous constraint. Tests cover fresh-database migration, repeated bootstrap, cookie separation and component authorization metadata.
+- Remaining acceptance work: exact-head CI for #263; review of the authentication regression coverage; real VPS DNS/TLS and browser verification of `/admin/audit`; ControlPlane heartbeat observation; restricted Docker-log path verification; and disposable-database upgrade/rollback validation.
