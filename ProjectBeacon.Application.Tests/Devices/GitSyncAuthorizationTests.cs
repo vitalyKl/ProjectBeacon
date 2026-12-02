@@ -1,10 +1,12 @@
 namespace ProjectBeacon.Application.Tests.Devices;
 
 using ProjectBeacon.Application.Common;
+using ProjectBeacon.Application.Audit;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Persistence;
 using ProjectBeacon.Application.Devices;
 using ProjectBeacon.Domain.Entities.Devices;
+using ProjectBeacon.Domain.Entities.Audit;
 using ProjectBeacon.Domain.Entities.Identity;
 using ProjectBeacon.Domain.Entities.Projects;
 using ProjectBeacon.Domain.Enums;
@@ -92,11 +94,17 @@ public sealed class GitSyncAuthorizationTests
             var authorization = new AuthorizationService();
             var actor = new ActorContext(
                 ActorType.Human, owner.Id, false, null, null, project.Id, org.Id, ApiTokenCapability.None);
-            var enqueue = new EnqueueProjectGitSyncHandler(factory, authorization);
+            var auditWriter = new CapturingAuditWriter();
+            var enqueue = new EnqueueProjectGitSyncHandler(factory, authorization, auditWriter: auditWriter);
             var inspect = new GetProjectGitSyncCommandHandler(factory, authorization);
 
             var first = await enqueue.HandleAsync(
                 project.Id, actor, GitSyncMode.PullFastForward, TestContext.Current.CancellationToken);
+
+            Assert.True(first.Success, first.Error);
+            var firstAudit = Assert.Single(auditWriter.Events);
+            using (var details = JsonDocument.Parse(firstAudit.DetailsJson!))
+                Assert.Equal("PullFastForward", details.RootElement.GetProperty("mode").GetString());
 
             // A newer, separately attached workstation must not receive a second project-level
             // GitSync while the first workstation still owns a pending command.
@@ -1013,4 +1021,10 @@ public sealed class GitSyncAuthorizationTests
         }
     }
 
+    private sealed class CapturingAuditWriter : IAuditWriter
+    {
+        public List<AuditEvent> Events { get; } = [];
+
+        public void Stage(IBeaconDb db, AuditEvent auditEvent) => Events.Add(auditEvent);
+    }
 }
