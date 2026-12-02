@@ -1500,6 +1500,351 @@ public sealed class NativeAgentRuntimeTests
     }
 
     [Fact]
+    public void ContinuationCheckpointRequiresNonEmptyActionsAndArrayFields()
+    {
+        const string valid = """{"goal":"Continue the implementation.","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Run focused tests."}""";
+        const string missingGoal = """{"goal":"","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Run tests."}""";
+        const string wrongArrayType = """{"goal":"Continue the implementation.","constraints":"none","completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Run tests."}""";
+        const string missingNextAction = """{"goal":"Continue the implementation.","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":""}""";
+
+        Assert.True(NativeAgentRuntime.IsValidContinuationCheckpoint(valid));
+        Assert.False(NativeAgentRuntime.IsValidContinuationCheckpoint(missingGoal));
+        Assert.False(NativeAgentRuntime.IsValidContinuationCheckpoint(wrongArrayType));
+        Assert.False(NativeAgentRuntime.IsValidContinuationCheckpoint(missingNextAction));
+        Assert.False(NativeAgentRuntime.IsValidContinuationCheckpoint("{"));
+    }
+
+    [Fact]
+    public async Task NativeRuntimeClearsContextLimitWhenConfigurationIsRemovedOrModelChanges()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-native-context-limit-model-switch-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap();
+        var provider = new ContextRecordingProvider();
+        var runtime = new NativeAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
+            providerFactory: (_, _, _) => provider);
+        try
+        {
+            var session = await runtime.CreateSessionAsync("context limit model switch", CancellationToken.None);
+            var firstStream = runtime.StreamTextAsync(
+                session,
+                (_, _, _, _, _) => Task.CompletedTask,
+                CancellationToken.None);
+            await runtime.SendPromptAsync(
+                session,
+                "Use the first model.",
+                "beacon-local/model-a",
+                CancellationToken.None,
+                new AgentPromptControls(null, "medium", null) { ContextLimit = 32_768 });
+            await firstStream.WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.Equal(32_768, await runtime.ReadContextLimitAsync(
+                "beacon-local/model-a", CancellationToken.None));
+
+            // The same model with no configured context size must not inherit the previous
+            // value; otherwise compaction can trigger too late after the user removes the setting.
+            var clearedStream = runtime.StreamTextAsync(
+                session,
+                (_, _, _, _, _) => Task.CompletedTask,
+                CancellationToken.None);
+            await runtime.SendPromptAsync(
+                session,
+                "The first model no longer has a configured context size.",
+                "beacon-local/model-a",
+                CancellationToken.None);
+            await clearedStream.WaitAsync(TimeSpan.FromSeconds(15));
+            Assert.Null(await runtime.ReadContextLimitAsync(
+                "beacon-local/model-a", CancellationToken.None));
+
+            var secondStream = runtime.StreamTextAsync(
+                session,
+                (_, _, _, _, _) => Task.CompletedTask,
+                CancellationToken.None);
+            await runtime.SendPromptAsync(
+                session,
+                "Switch to the second model.",
+                "beacon-local/model-b",
+                CancellationToken.None);
+            await secondStream.WaitAsync(TimeSpan.FromSeconds(15));
+
+            Assert.Null(await runtime.ReadContextLimitAsync(
+                "beacon-local/model-b", CancellationToken.None));
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            Directory.Delete(temp, true);
+        }
+    }
+
+    [Fact]
+    public async Task NativeRuntimeCompactionPreservesOriginalPipelineTaskPromptVerbatim()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-native-pipeline-task-context-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var dataDir = Path.Combine(temp, ".beacon-agent", "data");
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap();
+        var bootstrap = new NativeAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            () => new WorkstationSettings { AgentDataDir = dataDir });
+        string session;
+        try
+        {
+            session = await bootstrap.CreateSessionAsync("pipeline context preservation", CancellationToken.None);
+        }
+        finally
+        {
+            await bootstrap.DisposeAsync();
+        }
+
+        const string originalTask =
+            "TASK REQUIREMENTS: preserve the public API, add the missing validation, run the focused tests, and report exact test results.";
+        var transcriptPath = Path.Combine(temp, ".beacon-agent", "sessions", session + ".json");
+        var transcript = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+        transcript["messages"] = new JsonArray(
+            new JsonObject { ["role"] = "system", ["content"] = transcript["messages"]![0]!["content"]!.GetValue<string>() },
+            new JsonObject { ["role"] = "user", ["content"] = originalTask },
+            new JsonObject { ["role"] = "assistant", ["content"] = "Completed initial repository inspection." },
+            new JsonObject { ["role"] = "user", ["content"] = "Continue with the implementation." },
+            new JsonObject { ["role"] = "assistant", ["content"] = "Completed the first implementation step." },
+            new JsonObject { ["role"] = "user", ["content"] = "Continue with verification." },
+            new JsonObject { ["role"] = "assistant", ["content"] = "Completed the second implementation step." },
+            new JsonObject { ["role"] = "user", ["content"] = "Continue with final checks." },
+            new JsonObject { ["role"] = "assistant", ["content"] = "The final checks are being prepared." });
+        await File.WriteAllTextAsync(transcriptPath, transcript.ToJsonString());
+
+        var provider = new PipelineTaskPreservingProvider();
+        var mcp = new StubMcpToolClient();
+        var runtime = new NativeAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            () => new WorkstationSettings { AgentDataDir = dataDir },
+            providerFactory: (_, _, _) => provider,
+            mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
+        try
+        {
+            var authorization = new AgentHarnessAuthorization(
+                "https://beacon.test",
+                "ephemeral-token",
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                1,
+                temp,
+                DateTime.UtcNow.AddMinutes(2),
+                Guid.NewGuid(),
+                "Actor",
+                ProjectRoot: temp,
+                IsolatedWorkspace: true);
+
+            // Preload the persisted transcript before starting the reader and writer concurrently.
+            // This avoids racing the session store's first lazy load in a test that deliberately
+            // recreates the runtime to simulate a restored pipeline session.
+            await runtime.GetTurnStatusAsync(session, CancellationToken.None);
+            var streamTask = runtime.StreamTextAsync(
+                session,
+                (_, _, _, _, _) => Task.CompletedTask,
+                CancellationToken.None);
+            await runtime.SendPromptAsync(
+                session,
+                "Run the final verification and report the results.",
+                "beacon-local/test-model",
+                CancellationToken.None,
+                new AgentPromptControls(null, "medium", null)
+                {
+                    ContextLimit = 1,
+                    HarnessAuthorization = authorization
+                });
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
+
+            Assert.Equal(1, provider.SummaryCalls);
+            var finalRequest = Assert.Single(provider.Requests, request =>
+                !request.Any(message =>
+                    message?["content"]?.GetValue<string>()?.Contains(
+                        "Create a compact continuation checkpoint", StringComparison.Ordinal) == true));
+            Assert.Equal("system", finalRequest[0]?["role"]?.GetValue<string>());
+            Assert.Equal("user", finalRequest[1]?["role"]?.GetValue<string>());
+            Assert.Equal(originalTask, finalRequest[1]?["content"]?.GetValue<string>());
+            Assert.Contains(finalRequest.OfType<JsonObject>(), message =>
+                message["role"]?.GetValue<string>() == "system"
+                && message["content"]?.GetValue<string>()?.StartsWith(
+                    "Continuation checkpoint (internal state; preserve and follow it):",
+                    StringComparison.Ordinal) == true);
+            var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
+            Assert.True(status!.Ended);
+            Assert.Equal("stop", status.Finish);
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            Directory.Delete(temp, true);
+        }
+    }
+
+    [Fact]
+    public async Task NativeRuntimeContinuesWhenProviderStopsAtOutputTokenLimit()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-native-output-continuation-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap();
+        var provider = new LengthThenCompleteProvider();
+        var runtime = new NativeAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
+            providerFactory: (_, _, _) => provider);
+        try
+        {
+            var session = await runtime.CreateSessionAsync("output continuation", CancellationToken.None);
+            var streamed = new List<string>();
+            var streamTask = runtime.StreamTextAsync(
+                session,
+                (kind, _, _, delta, _) =>
+                {
+                    if (kind == "text")
+                        streamed.Add(delta);
+                    return Task.CompletedTask;
+                },
+                CancellationToken.None);
+
+            await runtime.SendPromptAsync(
+                session,
+                "Complete every requested part of this task.",
+                "beacon-local/test-model",
+                CancellationToken.None,
+                new AgentPromptControls(null, "medium", null) { ContextLimit = 32_768 });
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
+
+            var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
+            Assert.True(status!.Ended);
+            Assert.Equal("stop", status.Finish);
+            Assert.Null(status.Error);
+            Assert.Equal("Partial answer and complete continuation.", string.Concat(streamed));
+            Assert.Equal(2, provider.Requests.Count);
+            Assert.Contains(provider.Requests[1].OfType<JsonObject>(), message =>
+                message["role"]?.GetValue<string>() == "assistant"
+                && message["content"]?.GetValue<string>() == "Partial answer");
+            Assert.Contains(provider.Requests[1].OfType<JsonObject>(), message =>
+                message["role"]?.GetValue<string>() == "user"
+                && message["content"]?.GetValue<string>()?.Contains(
+                    "Continue from the exact point where it ended", StringComparison.Ordinal) == true);
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            Directory.Delete(temp, true);
+        }
+    }
+
+    [Fact]
+    public async Task NativeRuntimeReportsIncompleteAnswerAfterBoundedOutputContinuations()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-native-output-limit-exhausted-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap();
+        var provider = new AlwaysLengthProvider();
+        var runtime = new NativeAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
+            providerFactory: (_, _, _) => provider);
+        try
+        {
+            var session = await runtime.CreateSessionAsync("bounded output continuation", CancellationToken.None);
+            var streamTask = runtime.StreamTextAsync(
+                session,
+                (_, _, _, _, _) => Task.CompletedTask,
+                CancellationToken.None);
+            await runtime.SendPromptAsync(
+                session,
+                "Complete the task.",
+                "beacon-local/test-model",
+                CancellationToken.None,
+                new AgentPromptControls(null, "medium", null) { ContextLimit = 32_768 });
+            await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
+
+            var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
+            Assert.True(status!.Ended);
+            Assert.Equal("error", status.Finish);
+            Assert.Contains("answer may be incomplete", status.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(4, provider.RequestCount);
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            Directory.Delete(temp, true);
+        }
+    }
+
+    [Fact]
+    public async Task NativeRuntimeFallsBackWhenContextSummaryIsCutOffByOutputLimit()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-native-truncated-summary-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var project = Path.Combine(temp, "project");
+        Directory.CreateDirectory(project);
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap();
+        var provider = new TruncatedSummaryProvider();
+        var runtime = new NativeAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
+            providerFactory: (_, _, _) => provider);
+        try
+        {
+            var session = await runtime.CreateSessionAsync("truncated summary", CancellationToken.None);
+            for (var i = 1; i <= 4; i++)
+            {
+                var streamTask = runtime.StreamTextAsync(
+                    session,
+                    (_, _, _, _, _) => Task.CompletedTask,
+                    CancellationToken.None);
+                await runtime.SendPromptAsync(
+                    session,
+                    $"User message {i}",
+                    "beacon-local/test-model",
+                    CancellationToken.None,
+                    new AgentPromptControls(null, "medium", null) { ContextLimit = 1 });
+                await streamTask.WaitAsync(TimeSpan.FromSeconds(15));
+            }
+
+            Assert.Equal(1, provider.SummaryCalls);
+            var transcriptText = await File.ReadAllTextAsync(
+                Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
+            var transcript = JsonNode.Parse(transcriptText)!.AsObject();
+            var messages = transcript["messages"]!.AsArray();
+            var checkpointMessage = Assert.Single(messages.OfType<JsonObject>(), message =>
+                message["content"]?.GetValue<string>()?.StartsWith(
+                    "Continuation checkpoint (internal state; preserve and follow it)",
+                    StringComparison.Ordinal) == true);
+            var checkpointContent = checkpointMessage["content"]!.GetValue<string>();
+            Assert.Contains("\"fallback\":true", checkpointContent, StringComparison.Ordinal);
+            Assert.DoesNotContain("incomplete checkpoint from provider", checkpointContent, StringComparison.Ordinal);
+            foreach (var i in Enumerable.Range(1, 4))
+                Assert.Contains($"User message {i}", transcriptText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            Directory.Delete(temp, true);
+        }
+    }
+
+    [Fact]
     public async Task NativeRuntimeCompactsOldConversationWhenContextBudgetIsExceeded()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-native-context-" + Guid.NewGuid().ToString("N"));
@@ -1547,6 +1892,7 @@ public sealed class NativeAgentRuntimeTests
             Assert.True(provider.SummaryCalls > 0);
             var transcript = await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
             Assert.Contains("Continuation checkpoint (internal state; preserve and follow it)", transcript, StringComparison.Ordinal);
+            Assert.Contains("Preserve earlier user goals and decisions.", transcript, StringComparison.Ordinal);
             Assert.Contains("User message 4", transcript, StringComparison.Ordinal);
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(status!.Ended);
@@ -2368,6 +2714,115 @@ public sealed class NativeAgentRuntimeTests
         }
     }
 
+    private sealed class PipelineTaskPreservingProvider : IChatProvider
+    {
+        public int SummaryCalls { get; private set; }
+        public List<JsonArray> Requests { get; } = [];
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Requests.Add((JsonArray)request.Messages.DeepClone());
+            var isSummary = request.Messages.Any(message =>
+                message?["content"]?.GetValue<string>()?.Contains(
+                    "Create a compact continuation checkpoint", StringComparison.Ordinal) == true);
+            if (isSummary)
+            {
+                SummaryCalls++;
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.TextDelta,
+                    Text: """{"goal":"Preserve the complete original task.","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Finish the original task."}""");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            }
+            else
+            {
+                yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Verification complete.");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            }
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+            await Task.CompletedTask;
+        }
+    }
+
+    private sealed class LengthThenCompleteProvider : IChatProvider
+    {
+        private int _requestCount;
+        public List<JsonArray> Requests { get; } = [];
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Requests.Add((JsonArray)request.Messages.DeepClone());
+            if (Interlocked.Increment(ref _requestCount) == 1)
+            {
+                yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Partial answer");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "length");
+            }
+            else
+            {
+                yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: " and complete continuation.");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            }
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+            await Task.CompletedTask;
+        }
+    }
+
+    private sealed class AlwaysLengthProvider : IChatProvider
+    {
+        private int _requestCount;
+        public int RequestCount => Volatile.Read(ref _requestCount);
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Interlocked.Increment(ref _requestCount);
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Still incomplete.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "length");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+            await Task.CompletedTask;
+        }
+    }
+
+    private sealed class TruncatedSummaryProvider : IChatProvider
+    {
+        public int SummaryCalls { get; private set; }
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            var isSummary = request.Messages.Any(message =>
+                message?["content"]?.GetValue<string>()?.Contains(
+                    "Create a compact continuation checkpoint", StringComparison.Ordinal) == true);
+            if (isSummary)
+            {
+                SummaryCalls++;
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.TextDelta,
+                    Text: "{\"goal\":\"incomplete checkpoint from provider");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "length");
+            }
+            else
+            {
+                yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Context test response.");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            }
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+            await Task.CompletedTask;
+        }
+    }
+
     private sealed class ContextRecordingProvider : IChatProvider
     {
         public int SummaryCalls { get; private set; }
@@ -2382,7 +2837,10 @@ public sealed class NativeAgentRuntimeTests
             if (isSummary)
             {
                 SummaryCalls++;
-                yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Preserve earlier user goals and decisions.");
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.TextDelta,
+                    Text: """{"goal":"Preserve earlier user goals and decisions.","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Continue the retained task."}""");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
             }
             else
             {

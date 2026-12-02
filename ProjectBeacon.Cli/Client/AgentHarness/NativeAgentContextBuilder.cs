@@ -98,7 +98,7 @@ internal sealed class NativeAgentContextBuilder(
                             new JsonObject
                             {
                                 ["role"] = "system",
-                                ["content"] = "Create a compact continuation checkpoint as a valid JSON object with keys: goal, constraints, completed, inProgress, remaining, decisions, importantIdentifiers, importantFiles, toolResults, unresolvedQuestions, nextAction. Preserve exact identifiers, paths, tool outcomes, errors, and user constraints. The original task is preserved verbatim outside this checkpoint; do not duplicate or paraphrase it in the checkpoint. Distinguish verified facts from assumptions. Do not invent facts. The checkpoint is internal runtime state, not a user-facing final answer."
+                                ["content"] = "Create a compact continuation checkpoint as a JSON object with goal (non-empty string), constraints (array), completed (array), inProgress (array), remaining (array), decisions (array), importantIdentifiers (array), importantFiles (array), toolResults (array), unresolvedQuestions (array), and nextAction (non-empty string). Preserve exact identifiers, paths, tool outcomes, errors, and user constraints. The original task is preserved verbatim outside this checkpoint; do not duplicate or paraphrase it in the checkpoint. Distinguish verified facts from assumptions. Do not invent facts. The checkpoint is internal runtime state, not a user-facing final answer."
                             },
                             new JsonObject
                             {
@@ -128,17 +128,18 @@ internal sealed class NativeAgentContextBuilder(
                         _log?.Invoke($"native context summary request failed ({ex.GetType().Name})");
                     }
 
-                    if (summary.Length == 0)
+                    if (!IsValidContinuationCheckpoint(summary.ToString()))
                     {
-                        // A failed/empty model summary must not terminate the user's task. Preserve
-                        // a deterministic structured checkpoint from the recent transcript and tool journal.
+                        // A partial, malformed, or non-JSON summary is not a checkpoint. Accepting it
+                        // would silently discard the history that compaction is supposed to preserve.
+                        summary.Clear();
                         var fallbackJournal = toolJournal.TakeLast(8)
                             .Select(entry => entry with
                             {
                                 Result = entry.Result.Length <= 400 ? entry.Result : entry.Result[..400] + " [fallback journal entry clipped]"
                             }).ToArray();
                         summary.Append(BuildFallbackCheckpoint(old, fallbackJournal));
-                        _log?.Invoke("native context compaction used a deterministic fallback checkpoint");
+                        _log?.Invoke("native context compaction used a deterministic fallback checkpoint (summary was empty, truncated, or invalid)");
                     }
 
                     var compacted = snapshot.Take(protectedPrefixCount).Select(message => (JsonObject)message.DeepClone()).ToList();
@@ -237,6 +238,42 @@ internal sealed class NativeAgentContextBuilder(
         }
 
         return items;
+    }
+
+    private static readonly string[] RequiredCheckpointArrayKeys =
+    [
+        "constraints",
+        "completed",
+        "inProgress",
+        "remaining",
+        "decisions",
+        "importantIdentifiers",
+        "importantFiles",
+        "toolResults",
+        "unresolvedQuestions"
+    ];
+
+    internal static bool IsValidContinuationCheckpoint(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+
+        try
+        {
+            if (JsonNode.Parse(text) is not JsonObject checkpoint)
+                return false;
+
+            var goal = checkpoint["goal"]?.GetValue<string>();
+            var nextAction = checkpoint["nextAction"]?.GetValue<string>();
+            if (string.IsNullOrWhiteSpace(goal) || string.IsNullOrWhiteSpace(nextAction))
+                return false;
+
+            return RequiredCheckpointArrayKeys.All(key => checkpoint[key] is JsonArray);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     private static JsonObject ClipMessageForSummary(JsonObject message, int maxChars)

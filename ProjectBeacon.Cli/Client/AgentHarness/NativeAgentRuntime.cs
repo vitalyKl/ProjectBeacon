@@ -133,14 +133,21 @@ internal sealed class NativeAgentRuntime : IAgentRuntime, IAgentRuntimeCapabilit
 
             turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             session.ActiveTurn = turnCts;
-            if (!string.Equals(previousModel, selectedModel, StringComparison.Ordinal))
+            var modelChanged = !string.Equals(previousModel, selectedModel, StringComparison.Ordinal);
+            if (modelChanged)
             {
-                // Another model counts tokens differently; its last reported prompt size is not comparable.
+                // Another model counts tokens differently; its last reported prompt size is not
+                // comparable to the newly selected model.
                 session.LastPromptTokens = 0;
                 session.LastPromptMessageCount = 0;
             }
             session.LastModel = selectedModel;
-            session.ContextLimit = controls?.ContextLimit is > 0 ? controls.ContextLimit : session.ContextLimit;
+            var requestedContextLimit = controls?.ContextLimit is > 0 ? controls.ContextLimit : null;
+            if (session.ContextLimit != requestedContextLimit || modelChanged)
+                session.ContextLimitWarningLogged = false;
+            // ContextLimit is a per-prompt model configuration, not a sticky session default.
+            // A missing value means the current model window is unknown; never reuse an old value.
+            session.ContextLimit = requestedContextLimit;
             turnNumber = ++session.TurnNumber;
             session.TurnStatus = new AgentTurnStatus(false, null, null, session.TurnStatus?.MessageId);
             if (!string.IsNullOrWhiteSpace(controls?.SystemPromptAddition))
@@ -388,6 +395,9 @@ internal sealed class NativeAgentRuntime : IAgentRuntime, IAgentRuntimeCapabilit
 
     internal static int EstimateToolTokens(JsonArray tools)
         => NativeAgentContextBuilder.EstimateToolTokens(tools);
+
+    internal static bool IsValidContinuationCheckpoint(string? text)
+        => NativeAgentContextBuilder.IsValidContinuationCheckpoint(text);
 
     internal static List<JsonObject> PrepareSummaryInput(IReadOnlyList<JsonObject> old, int limit)
         => NativeAgentContextBuilder.PrepareSummaryInput(old, limit);

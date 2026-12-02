@@ -85,6 +85,30 @@ public sealed class OpenAiCompatProviderTests
     }
 
     [Fact]
+    public async Task PreservesLengthFinishReasonForNativeRuntimeContinuation()
+    {
+        const string stream = """
+            data: {"choices":[{"delta":{"content":"partial"},"finish_reason":"length"}]}
+
+            data: [DONE]
+
+            """;
+        using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(stream, Encoding.UTF8, "text/event-stream")
+        }));
+        var provider = new OpenAiCompatProvider(http, "http://127.0.0.1:8080/v1", null);
+        var events = new List<ChatProviderEvent>();
+        await foreach (var item in provider.StreamAsync(
+            new ChatProviderRequest("model", new JsonArray(), new JsonArray()),
+            CancellationToken.None))
+            events.Add(item);
+
+        Assert.Contains(events, item =>
+            item.Kind == ChatProviderEventKind.Finished && item.FinishReason == "length");
+    }
+
+    [Fact]
     public async Task RejectsStreamThatEndsAfterToolCallFinishWithoutDoneSentinel()
     {
         const string stream = """
