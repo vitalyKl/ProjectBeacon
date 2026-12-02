@@ -12,6 +12,27 @@ public sealed class AuditEventTests
         Assert.Equal("""{"reasonCode":"user.disabled","count":1}""", auditEvent.DetailsJson);
     }
 
+    [Theory]
+    [InlineData("Status")]
+    [InlineData("PullFastForward")]
+    public void Create_AcceptsSupportedGitSyncModeAuditMetadata(string mode)
+    {
+        var detailsJson = System.Text.Json.JsonSerializer.Serialize(new { mode });
+
+        var auditEvent = Create(detailsJson);
+
+        Assert.Equal(detailsJson, auditEvent.DetailsJson);
+    }
+
+    [Theory]
+    [InlineData("""{"mode":"ForcePush"}""")]
+    [InlineData("""{"mode":1}""")]
+    [InlineData("""{"mode":"PullFastForward --force"}""")]
+    public void Create_RejectsUnsupportedGitSyncModeAuditMetadata(string detailsJson)
+    {
+        Assert.Throws<ArgumentException>(() => Create(detailsJson));
+    }
+
     [Fact]
     public void Create_AcceptsAuthenticatorResetBoolean()
     {
