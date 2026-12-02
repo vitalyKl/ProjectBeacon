@@ -8,6 +8,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using ProjectBeacon.Infrastructure;
 
 public sealed class ControlPlaneAuthenticationHttpTests
 {
@@ -330,5 +333,17 @@ public sealed class ControlPlaneWebTestFactory : WebTestFactory
         base.ConfigureWebHost(builder);
         builder.UseEnvironment("Production");
         builder.UseSetting("Control:Host", "control.localhost");
+        builder.ConfigureServices(services =>
+        {
+            // This factory uses one externally-owned in-memory SQLite connection.
+            // A periodic background heartbeat can still be unwinding a scoped DbContext
+            // while WebApplicationFactory tears down that connection. Heartbeat persistence
+            // is covered by the PostgreSQL migration integration test instead.
+            var heartbeat = services.FirstOrDefault(descriptor =>
+                descriptor.ServiceType == typeof(IHostedService)
+                && descriptor.ImplementationType == typeof(PlatformHeartbeatHostedService));
+            if (heartbeat is not null)
+                services.Remove(heartbeat);
+        });
     }
 }
