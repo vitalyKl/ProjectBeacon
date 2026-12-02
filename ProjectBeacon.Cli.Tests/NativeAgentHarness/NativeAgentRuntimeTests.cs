@@ -1634,6 +1634,7 @@ public sealed class NativeAgentRuntimeTests
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
         try
         {
+            var subtaskId = pipelineRole == "Actor" ? Guid.NewGuid() : (Guid?)null;
             var authorization = new AgentHarnessAuthorization(
                 "https://beacon.test",
                 "ephemeral-token",
@@ -1643,7 +1644,7 @@ public sealed class NativeAgentRuntimeTests
                 1,
                 temp,
                 DateTime.UtcNow.AddMinutes(2),
-                Guid.NewGuid(),
+                subtaskId,
                 pipelineRole,
                 ProjectRoot: temp,
                 IsolatedWorkspace: true);
@@ -2345,7 +2346,12 @@ public sealed class NativeAgentRuntimeTests
             // not read while the Windows atomic replace is still in flight.
             await runtime.DisposeAsync();
             runtimeDisposed = true;
-            Assert.Contains("PRIOR-CHECKPOINT-MARKER", await File.ReadAllTextAsync(transcriptPath), StringComparison.Ordinal);
+            var repairedTranscript = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+            var repairedMessages = repairedTranscript["messages"]!.AsArray();
+            Assert.Equal(1, repairedMessages.Count(message =>
+                message?["role"]?.GetValue<string>() == "system"));
+            Assert.Equal("user", repairedMessages[1]?["role"]?.GetValue<string>());
+            Assert.Contains("PRIOR-CHECKPOINT-MARKER", repairedTranscript.ToJsonString(), StringComparison.Ordinal);
         }
         finally
         {
