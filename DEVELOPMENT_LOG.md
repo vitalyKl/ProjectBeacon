@@ -3449,3 +3449,13 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The pipeline compaction regression test preloads the restored transcript before starting concurrent stream/prompt operations, isolating the assertion on prompt preservation from a first-load lazy-restore race. Formatting diagnostics exposed two xUnit2031 usages in new tests; both now use `Assert.Single` predicate overloads.
 - CI run #1885 attempt 2 passed on source head `e207f4a7e4e58b2da12fa6ea45c8ef79e9904754`: Linux, macOS and Windows build/test/model-drift/format checks all succeeded. Attempt 1 had one transient Windows Web test teardown failure in an unchanged SQLite fixture; retry passed. This journal update creates a new branch head and requires a fresh exact-head CI run.
 - This work is isolated on fix/native-agent-context-completion. No merge, version bump or production deployment has been performed.
+
+
+## 2026-12-02 — Control Plane corrections merged; prepare 0.7.5.15
+
+- PR #263, **Fix Control Plane Blazor authorization and heartbeat schema**, merged into `main` as squash commit `2dc43f4212544c69ba21fee1b33d6b669ac5761c`. Its exact PR head `a5100f11fdeda11594c378f5e70bf647ae916598` passed CI #1893 on Linux/PostgreSQL, Windows and macOS: build, EF model check, all test modules, TRX guards and formatting succeeded.
+- The merged corrections use default-scheme-compatible component authorization metadata on all eight Control Plane Razor routes, allow the ControlPlane heartbeat service name through a forward PostgreSQL migration, make repeated bootstrap explicit, and isolate the production-mode WebApplicationFactory from its periodic SQLite teardown race.
+- PR #261 native context safeguards are also merged as `4f9bb7694d3a075ad00688d3c9e82a5a069d8fd4` with successful exact-head CI #1886. Their bounded continuation and safe checkpoint validation are included in this release baseline.
+- Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
+- The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
+- Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
