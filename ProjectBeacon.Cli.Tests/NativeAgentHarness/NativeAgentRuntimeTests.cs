@@ -1581,8 +1581,11 @@ public sealed class NativeAgentRuntimeTests
         }
     }
 
-    [Fact]
-    public async Task NativeRuntimeCompactionPreservesOriginalPipelineTaskPromptVerbatim()
+    [Theory]
+    [InlineData("Planner")]
+    [InlineData("Actor")]
+    [InlineData("Review")]
+    public async Task NativeRuntimeCompactionPreservesOriginalPipelineTaskPromptVerbatim(string pipelineRole)
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-native-pipeline-task-context-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
@@ -1631,6 +1634,7 @@ public sealed class NativeAgentRuntimeTests
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
         try
         {
+            var subtaskId = pipelineRole == "Actor" ? Guid.NewGuid() : (Guid?)null;
             var authorization = new AgentHarnessAuthorization(
                 "https://beacon.test",
                 "ephemeral-token",
@@ -1640,8 +1644,8 @@ public sealed class NativeAgentRuntimeTests
                 1,
                 temp,
                 DateTime.UtcNow.AddMinutes(2),
-                Guid.NewGuid(),
-                "Actor",
+                subtaskId,
+                pipelineRole,
                 ProjectRoot: temp,
                 IsolatedWorkspace: true);
 
@@ -1673,8 +1677,12 @@ public sealed class NativeAgentRuntimeTests
             Assert.Equal("system", finalRequest[0]?["role"]?.GetValue<string>());
             Assert.Equal("user", finalRequest[1]?["role"]?.GetValue<string>());
             Assert.Equal(originalTask, finalRequest[1]?["content"]?.GetValue<string>());
+            Assert.Equal(1, finalRequest.OfType<JsonObject>().Count(message =>
+                message["role"]?.GetValue<string>() == "system"));
+            Assert.DoesNotContain(finalRequest.Skip(1).OfType<JsonObject>(), message =>
+                message["role"]?.GetValue<string>() == "system");
             Assert.Contains(finalRequest.OfType<JsonObject>(), message =>
-                message["role"]?.GetValue<string>() == "system"
+                message["role"]?.GetValue<string>() == "user"
                 && message["content"]?.GetValue<string>()?.StartsWith(
                     "Continuation checkpoint (internal state; preserve and follow it):",
                     StringComparison.Ordinal) == true);
@@ -1894,6 +1902,15 @@ public sealed class NativeAgentRuntimeTests
             Assert.Contains("Continuation checkpoint (internal state; preserve and follow it)", transcript, StringComparison.Ordinal);
             Assert.Contains("Preserve earlier user goals and decisions.", transcript, StringComparison.Ordinal);
             Assert.Contains("User message 4", transcript, StringComparison.Ordinal);
+            var finalRequest = provider.Requests.Last();
+            Assert.Equal(1, finalRequest.OfType<JsonObject>().Count(message =>
+                message["role"]?.GetValue<string>() == "system"));
+            Assert.Equal("system", finalRequest[0]?["role"]?.GetValue<string>());
+            Assert.Contains(finalRequest.OfType<JsonObject>(), message =>
+                message["role"]?.GetValue<string>() == "user"
+                && message["content"]?.GetValue<string>()?.StartsWith(
+                    "Continuation checkpoint (internal state; preserve and follow it):",
+                    StringComparison.Ordinal) == true);
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
             Assert.True(status!.Ended);
             Assert.Equal("stop", status.Finish);
@@ -2265,8 +2282,9 @@ public sealed class NativeAgentRuntimeTests
             await first.DisposeAsync();
         }
 
-        // Seven stored messages plus the new prompt make eight: system, a checkpoint and the six
-        // retained messages. The only thing left to compress is the checkpoint itself.
+        // Seven stored messages plus the new prompt make eight: the leading system message,
+        // a legacy checkpoint stored with role=system, and six retained messages. The runtime
+        // must normalize the legacy checkpoint before sending anything to the provider.
         var transcriptPath = Path.Combine(temp, ".beacon-agent", "sessions", session + ".json");
         var stored = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
         var systemMessage = stored["messages"]!.AsArray()[0]!.DeepClone();
@@ -2314,13 +2332,26 @@ public sealed class NativeAgentRuntimeTests
             Assert.True(status?.Ended, status?.Error ?? "The lone-checkpoint turn did not finish before the timeout.");
             Assert.Equal("stop", status.Finish);
             Assert.Equal(0, provider.SummaryCalls);
+            var request = Assert.Single(provider.Requests);
+            Assert.Equal(1, request.OfType<JsonObject>().Count(message =>
+                message["role"]?.GetValue<string>() == "system"));
+            Assert.Equal("system", request[0]?["role"]?.GetValue<string>());
+            Assert.Equal("user", request[1]?["role"]?.GetValue<string>());
+            Assert.StartsWith(
+                "Continuation checkpoint (internal state; preserve and follow it):",
+                request[1]?["content"]?.GetValue<string>());
 
             // Ended is published in memory before the final durable transcript write completes.
             // Dispose waits for the active turn task and its final persistence, so the file is
             // not read while the Windows atomic replace is still in flight.
             await runtime.DisposeAsync();
             runtimeDisposed = true;
-            Assert.Contains("PRIOR-CHECKPOINT-MARKER", await File.ReadAllTextAsync(transcriptPath), StringComparison.Ordinal);
+            var repairedTranscript = JsonNode.Parse(await File.ReadAllTextAsync(transcriptPath))!.AsObject();
+            var repairedMessages = repairedTranscript["messages"]!.AsArray();
+            Assert.Equal(1, repairedMessages.Count(message =>
+                message?["role"]?.GetValue<string>() == "system"));
+            Assert.Equal("user", repairedMessages[1]?["role"]?.GetValue<string>());
+            Assert.Contains("PRIOR-CHECKPOINT-MARKER", repairedTranscript.ToJsonString(), StringComparison.Ordinal);
         }
         finally
         {
@@ -2826,12 +2857,14 @@ public sealed class NativeAgentRuntimeTests
     private sealed class ContextRecordingProvider : IChatProvider
     {
         public int SummaryCalls { get; private set; }
+        public List<JsonArray> Requests { get; } = [];
 
         public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
             ChatProviderRequest request,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
+            Requests.Add((JsonArray)request.Messages.DeepClone());
             var isSummary = request.Messages.Any(message =>
                 message?["content"]?.GetValue<string>()?.Contains("Create a compact continuation checkpoint", StringComparison.Ordinal) == true);
             if (isSummary)

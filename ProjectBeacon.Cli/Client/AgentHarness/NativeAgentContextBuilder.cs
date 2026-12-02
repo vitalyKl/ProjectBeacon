@@ -55,6 +55,16 @@ internal sealed class NativeAgentContextBuilder(
             lastPromptMessageCount = session.LastPromptMessageCount;
         }
 
+        // Older transcripts may contain a second system message from pre-fix compaction.
+        // Chat templates such as llama.cpp's Jinja templates require the system message first.
+        var changed = NormalizeNonLeadingSystemMessages(snapshot);
+        if (changed)
+        {
+            // A normalized transcript no longer matches the provider's previously reported prompt size.
+            lastPromptTokens = 0;
+            lastPromptMessageCount = 0;
+        }
+        var contextCompacted = false;
         var limit = controls?.ContextLimit is > 0 ? controls.ContextLimit.Value : session.ContextLimit.GetValueOrDefault();
         if (limit <= 0)
         {
@@ -77,7 +87,6 @@ internal sealed class NativeAgentContextBuilder(
             if ((forceCompaction || promptTokens > promptBudget)
                 && snapshot.Count > (controls?.HarnessAuthorization?.PipelineRole is null ? 3 : 4))
             {
-                var changed = false;
                 var protectedPrefixCount = controls?.HarnessAuthorization?.PipelineRole is null ? 1 : 2;
                 var preserve = Math.Min(6, snapshot.Count - protectedPrefixCount);
                 var splitAt = Math.Max(protectedPrefixCount,
@@ -143,32 +152,41 @@ internal sealed class NativeAgentContextBuilder(
                     }
 
                     var compacted = snapshot.Take(protectedPrefixCount).Select(message => (JsonObject)message.DeepClone()).ToList();
-                    compacted.Add(new JsonObject { ["role"] = "system", ["content"] = CheckpointHeader + "\n" + summary.ToString() });
+                    // A continuation checkpoint is conversational context, not a second system
+                    // instruction. Keeping it as a user message preserves the original task and
+                    // stays compatible with providers whose chat templates allow only one leading system message.
+                    compacted.Add(new JsonObject { ["role"] = "user", ["content"] = CheckpointHeader + "\n" + summary.ToString() });
                     compacted.AddRange(keep);
                     snapshot = compacted;
                     changed = true;
+                    contextCompacted = true;
                 }
 
                 // The retained tail can still be too large (parallel reads, big tool results). Older tool
                 // results are replaced by a pointer so the next step does not immediately compact again.
                 if (EstimatePromptTokens(snapshot, toolTokens, 0, 0) > (int)(limit * CompactionTargetRatio)
                     && ElideOlderToolResults(snapshot, ElidedToolResultThreshold) > 0)
-                    changed = true;
-
-                if (changed)
                 {
-                    lock (session.Sync)
-                    {
-                        session.Messages.Clear();
-                        session.Messages.AddRange(snapshot.Select(m => (JsonObject)m.DeepClone()));
-                        // The reported size described the transcript that no longer exists.
-                        session.LastPromptTokens = 0;
-                        session.LastPromptMessageCount = 0;
-                    }
-                    await _persistAsync(session, ct);
-                    _log?.Invoke($"native context after compaction: about {EstimatePromptTokens(snapshot, toolTokens, 0, 0)} of {limit} tokens");
+                    changed = true;
+                    contextCompacted = true;
                 }
+
+                if (contextCompacted)
+                    _log?.Invoke($"native context after compaction: about {EstimatePromptTokens(snapshot, toolTokens, 0, 0)} of {limit} tokens");
             }
+        }
+
+        if (changed)
+        {
+            lock (session.Sync)
+            {
+                session.Messages.Clear();
+                session.Messages.AddRange(snapshot.Select(message => (JsonObject)message.DeepClone()));
+                // The reported size described a transcript that was normalized or compacted.
+                session.LastPromptTokens = 0;
+                session.LastPromptMessageCount = 0;
+            }
+            await _persistAsync(session, ct);
         }
 
         var result = new JsonArray();
@@ -213,10 +231,32 @@ internal sealed class NativeAgentContextBuilder(
         tools.Count == 0 ? 0 : Math.Max(1, Encoding.UTF8.GetByteCount(tools.ToJsonString()) / 4);
 
     internal static bool IsCheckpointMessage(JsonObject message) =>
-        string.Equals(message["role"]?.GetValue<string>(), "system", StringComparison.Ordinal)
+        (message["role"]?.GetValue<string>() is "user" or "system")
         && message["content"] is JsonValue content
         && content.TryGetValue<string>(out var text)
         && text.StartsWith(CheckpointHeader, StringComparison.Ordinal);
+
+    private static bool NormalizeNonLeadingSystemMessages(IList<JsonObject> messages)
+    {
+        var changed = false;
+        for (var index = 1; index < messages.Count; index++)
+        {
+            var message = messages[index];
+            if (!string.Equals(message["role"]?.GetValue<string>(), "system", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var content = message["content"] is JsonValue value && value.TryGetValue<string>(out var text)
+                ? text
+                : message["content"]?.ToJsonString() ?? string.Empty;
+            message["role"] = "user";
+            if (!content.StartsWith(CheckpointHeader, StringComparison.Ordinal))
+                content = "Additional context preserved from an older native transcript:\n" + content;
+            message["content"] = content;
+            changed = true;
+        }
+
+        return changed;
+    }
 
     /// <summary>
     /// Bounds what the summary request sends. The summary call must fit the same window it is
@@ -392,7 +432,8 @@ internal sealed class NativeAgentContextBuilder(
         IReadOnlyList<NativeToolJournalEntry> toolJournal)
     {
         var recentUserMessages = olderMessages
-            .Where(message => string.Equals(message["role"]?.GetValue<string>(), "user", StringComparison.Ordinal))
+            .Where(message => string.Equals(message["role"]?.GetValue<string>(), "user", StringComparison.Ordinal)
+                && !IsCheckpointMessage(message))
             .Select(message => message["content"]?.ToString() ?? "")
             .Where(content => !string.IsNullOrWhiteSpace(content))
             .TakeLast(6)
