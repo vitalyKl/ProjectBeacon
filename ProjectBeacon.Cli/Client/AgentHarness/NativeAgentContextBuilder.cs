@@ -231,7 +231,7 @@ internal sealed class NativeAgentContextBuilder(
         tools.Count == 0 ? 0 : Math.Max(1, Encoding.UTF8.GetByteCount(tools.ToJsonString()) / 4);
 
     internal static bool IsCheckpointMessage(JsonObject message) =>
-        message["role"]?.GetValue<string>() is "user" or "system"
+        (message["role"]?.GetValue<string>() is "user" or "system")
         && message["content"] is JsonValue content
         && content.TryGetValue<string>(out var text)
         && text.StartsWith(CheckpointHeader, StringComparison.Ordinal);
