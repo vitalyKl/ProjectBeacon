@@ -58,6 +58,13 @@ internal sealed class NativeAgentContextBuilder(
         // Older transcripts may contain a second system message from pre-fix compaction.
         // Chat templates such as llama.cpp's Jinja templates require the system message first.
         var changed = NormalizeNonLeadingSystemMessages(snapshot);
+        if (changed)
+        {
+            // A normalized transcript no longer matches the provider's previously reported prompt size.
+            lastPromptTokens = 0;
+            lastPromptMessageCount = 0;
+        }
+        var contextCompacted = false;
         var limit = controls?.ContextLimit is > 0 ? controls.ContextLimit.Value : session.ContextLimit.GetValueOrDefault();
         if (limit <= 0)
         {
@@ -152,15 +159,19 @@ internal sealed class NativeAgentContextBuilder(
                     compacted.AddRange(keep);
                     snapshot = compacted;
                     changed = true;
+                    contextCompacted = true;
                 }
 
                 // The retained tail can still be too large (parallel reads, big tool results). Older tool
                 // results are replaced by a pointer so the next step does not immediately compact again.
                 if (EstimatePromptTokens(snapshot, toolTokens, 0, 0) > (int)(limit * CompactionTargetRatio)
                     && ElideOlderToolResults(snapshot, ElidedToolResultThreshold) > 0)
+                {
                     changed = true;
+                    contextCompacted = true;
+                }
 
-                if (changed)
+                if (contextCompacted)
                     _log?.Invoke($"native context after compaction: about {EstimatePromptTokens(snapshot, toolTokens, 0, 0)} of {limit} tokens");
             }
         }
@@ -220,7 +231,7 @@ internal sealed class NativeAgentContextBuilder(
         tools.Count == 0 ? 0 : Math.Max(1, Encoding.UTF8.GetByteCount(tools.ToJsonString()) / 4);
 
     internal static bool IsCheckpointMessage(JsonObject message) =>
-        string.Equals(message["role"]?.GetValue<string>(), "user", StringComparison.Ordinal)
+        message["role"]?.GetValue<string>() is "user" or "system"
         && message["content"] is JsonValue content
         && content.TryGetValue<string>(out var text)
         && text.StartsWith(CheckpointHeader, StringComparison.Ordinal);
@@ -421,7 +432,8 @@ internal sealed class NativeAgentContextBuilder(
         IReadOnlyList<NativeToolJournalEntry> toolJournal)
     {
         var recentUserMessages = olderMessages
-            .Where(message => string.Equals(message["role"]?.GetValue<string>(), "user", StringComparison.Ordinal))
+            .Where(message => string.Equals(message["role"]?.GetValue<string>(), "user", StringComparison.Ordinal)
+                && !IsCheckpointMessage(message))
             .Select(message => message["content"]?.ToString() ?? "")
             .Where(content => !string.IsNullOrWhiteSpace(content))
             .TakeLast(6)
