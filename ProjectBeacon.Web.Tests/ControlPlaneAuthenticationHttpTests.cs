@@ -1,6 +1,8 @@
 namespace ProjectBeacon.Web.Tests;
 
 using System.Net;
+using System.Reflection;
+using Microsoft.AspNetCore.Authorization;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -22,6 +24,53 @@ public sealed class ControlPlaneAuthenticationHttpTests
         var payload = await response.Content.ReadFromJsonAsync<JsonElement>(
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal("live", payload.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task Bootstrap_RejectsSecondInitializationWithConflict()
+    {
+        await using var factory = new ControlPlaneWebTestFactory();
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+
+        await BootstrapOnControlHostAsync(client);
+
+        using var request = Request(HttpMethod.Post, "/v1/auth/bootstrap", "control.localhost");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", WebTestFactory.BootstrapToken);
+        request.Content = JsonContent.Create(new { });
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public void ControlPlaneRazorRoutes_UseDefaultSchemeCompatibleAuthorizationMetadata()
+    {
+        // Blazor's AuthorizeRouteView rejects component [Authorize] metadata that pins
+        // AuthenticationSchemes. The smart default scheme selects ControlCookie from
+        // the control host, so the component metadata must leave this property unset.
+        var controlPlanePages = new[]
+        {
+            typeof(ProjectBeacon.Web.Features.Admin.Audit),
+            typeof(ProjectBeacon.Web.Features.Admin.BillingInvoices),
+            typeof(ProjectBeacon.Web.Features.Admin.BillingPlans),
+            typeof(ProjectBeacon.Web.Features.Admin.Email),
+            typeof(ProjectBeacon.Web.Features.Admin.Operations),
+            typeof(ProjectBeacon.Web.Features.Admin.Operators),
+            typeof(ProjectBeacon.Web.Features.Admin.Organizations),
+            typeof(ProjectBeacon.Web.Features.Admin.Security)
+        };
+
+        foreach (var pageType in controlPlanePages)
+        {
+            var authorize = Assert.Single(
+                pageType.GetCustomAttributes<AuthorizeAttribute>(inherit: true));
+            Assert.True(
+                string.IsNullOrWhiteSpace(authorize.AuthenticationSchemes),
+                $"{pageType.FullName} must use the host-selected default authentication scheme.");
+        }
     }
 
     [Fact]
