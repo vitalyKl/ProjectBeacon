@@ -75,9 +75,10 @@ internal sealed record ProjectMcpRuntimeIdentity(
                 throw new InvalidOperationException("MCP script and loader entrypoints must remain inside the authorized project root or task worktree.");
         }
         var codeFile = codeFiles.FirstOrDefault();
+        var codeFileRelativePath = codeFile is null ? null : NormalizeRelativePath(working, codeFile);
         var codeHash = codeFiles.Length == 0
             ? null
-            : HashFileSet(codeFiles);
+            : HashFileSet(codeFiles, working);
 
         // A non-interpreter executable is itself the code being approved. For language
         // interpreters, pin every file argument that resolves to executable code.
@@ -103,11 +104,13 @@ internal sealed record ProjectMcpRuntimeIdentity(
         var launcherHost = usesWindowsCommandProcessor
             ? ResolveExecutable(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", working)
             : null;
-        var lockHashes = lockFiles.Select(path => path + "\0" + HashFile(path)).ToArray();
+        var lockHashes = lockFiles
+            .Select(path => NormalizeRelativePath(working, path) + "\0" + HashFile(path))
+            .ToArray();
         var identityText = string.Join("\n",
             descriptor,
             Path.GetFullPath(executable),
-            codeFile is null ? string.Empty : Path.GetFullPath(codeFile),
+            codeFileRelativePath ?? string.Empty,
             codeHash ?? string.Empty,
             string.Join("\n", lockHashes),
             launcherHost ?? string.Empty);
@@ -115,7 +118,7 @@ internal sealed record ProjectMcpRuntimeIdentity(
             SHA256.HashData(Encoding.UTF8.GetBytes(identityText))).ToLowerInvariant();
 
         return new ProjectMcpRuntimeIdentity(descriptor, runtimeFingerprint,
-            Path.GetFullPath(executable), codeFile is null ? null : Path.GetFullPath(codeFile), codeHash, launcherHost);
+            Path.GetFullPath(executable), codeFileRelativePath, codeHash, launcherHost);
     }
 
     public static string ResolveExecutable(string command, string workingDirectory)
@@ -325,13 +328,19 @@ internal sealed record ProjectMcpRuntimeIdentity(
         return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
     }
 
-    private static string HashFileSet(IEnumerable<string> paths)
+    private static string HashFileSet(IEnumerable<string> paths, string workingDirectory)
     {
-        var entries = paths.OrderBy(path => path, StringComparer.Ordinal)
-            .Select(path => Path.GetFullPath(path) + "\0" + HashFile(path));
+        var entries = paths
+            .Select(path => NormalizeRelativePath(workingDirectory, path) + "\0" + HashFile(path))
+            .OrderBy(entry => entry, StringComparer.Ordinal);
         var material = string.Join("\n", entries);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material))).ToLowerInvariant();
     }
+
+    private static string NormalizeRelativePath(string workingDirectory, string filePath) =>
+        Path.GetRelativePath(workingDirectory, filePath)
+            .Replace(Path.DirectorySeparatorChar, '/')
+            .Replace(Path.AltDirectorySeparatorChar, '/');
 
     private static ProjectMcpRuntimeIdentity Build(
         string descriptorFingerprint, string? executablePath, string? codeFilePath, string? codeSha256)
