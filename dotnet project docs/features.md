@@ -3,10 +3,10 @@
 Current shipped behavior and explicitly incomplete product areas. This is a behavior index, not an implementation roadmap.
 
 Architecture and trust boundaries: ProjectBeacon-design-doc-v3.md.  
-Current product reorganization audit: ../../docs/product-functionality-audit-and-reorganization-plan-2026-12-04.md.  
+Current product reorganization audit: ../docs/product-functionality-audit-and-reorganization-plan-2026-12-04.md.  
 Pipeline contract: task-pipeline-local-agents.md.  
 Workstation/MCP contract: mcp-host.md and ProjectBeacon.Application/Devices/WorkstationCommandCatalog.cs.  
-SaaS/operator scope and remaining commercial gaps: ../../docs/saas-operator-foundation.md.
+SaaS/operator scope and remaining commercial gaps: ../docs/saas-operator-foundation.md.
 
 ## Product model
 
