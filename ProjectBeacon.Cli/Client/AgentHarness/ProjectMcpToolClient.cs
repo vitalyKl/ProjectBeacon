@@ -56,7 +56,7 @@ internal static class ProjectMcpToolClient
                     client = server.Transport switch
                     {
                         "stdio" => await ExternalMcpStdioClient.StartAsync(server, authorization.WorkingDirectory, ct),
-                        "streamable-http" => await McpStreamableHttpClient.StartAsync(server, ct),
+                        "streamable-http" => await McpStreamableHttpClient.StartAsync(server, ct, log),
                         _ => throw new InvalidOperationException("Unsupported MCP transport.")
                     };
 
@@ -518,14 +518,24 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
 /// <summary>MCP Streamable HTTP client (JSON or server-sent-event responses).</summary>
 internal sealed class McpStreamableHttpClient : IMcpToolClient
 {
-    private const string ProtocolVersion = "2024-11-05";
+    private const string ModernProtocolVersion = "2026-07-28";
+    private const string LegacyProtocolVersion = "2025-11-25";
+    private static readonly string[] SupportedLegacyProtocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26"];
+    private const string ProtocolVersionMetadataKey = "io.modelcontextprotocol/protocolVersion";
+    private const string ClientInfoMetadataKey = "io.modelcontextprotocol/clientInfo";
+    private const string ClientCapabilitiesMetadataKey = "io.modelcontextprotocol/clientCapabilities";
     private const int MaxResultCharacters = 16_000;
     private readonly HttpClient _http;
+    private IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> _toolHeaderParameters =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+    private Action<string>? _log;
     private readonly Uri _endpoint;
     private readonly IReadOnlyDictionary<string, string> _headers;
     private readonly SemaphoreSlim _requestLock = new(1, 1);
     private string? _sessionId;
+    private string _legacyProtocolVersion = LegacyProtocolVersion;
     private int _nextId;
+    private bool _legacyProtocol;
     private bool _disposed;
 
     private McpStreamableHttpClient(McpServerConfiguration config)
@@ -543,63 +553,71 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
 
     public JsonArray OpenAiTools { get; private set; } = [];
 
-    public static async Task<McpStreamableHttpClient> StartAsync(McpServerConfiguration config, CancellationToken ct)
+    public static async Task<McpStreamableHttpClient> StartAsync(
+        McpServerConfiguration config, CancellationToken ct, Action<string>? log = null)
     {
-        var client = new McpStreamableHttpClient(config);
+        var client = new McpStreamableHttpClient(config)
+        {
+            _log = log
+        };
         try
         {
-            var initialized = await client.RequestAsync("initialize", new JsonObject
+            JsonObject? listed;
+            try
             {
-                ["protocolVersion"] = ProtocolVersion,
-                ["capabilities"] = new JsonObject(),
-                ["clientInfo"] = new JsonObject { ["name"] = "projectbeacon-native", ["version"] = "1" }
-            }, ct, includeProtocolHeader: false);
-            if (initialized?["protocolVersion"]?.GetValue<string>() is not { Length: > 0 })
-                throw new InvalidDataException("The remote MCP server did not complete initialization.");
+                listed = await client.RequestAsync("tools/list", new JsonObject(), ct);
+            }
+            catch (RemoteMcpHttpException exception) when (ShouldFallbackToLegacy(exception.StatusCode, exception.ResponseBody))
+            {
+                client.SelectLegacyVersion(exception.ResponseBody);
+                await client.InitializeLegacyAsync(ct);
+                return client;
+            }
+            catch (RemoteMcpRpcException exception) when (ShouldFallbackToLegacy(exception.Code, exception.Error))
+            {
+                client.SelectLegacyVersion(exception.Error);
+                await client.InitializeLegacyAsync(ct);
+                return client;
+            }
 
-            await client.NotifyAsync("notifications/initialized", new JsonObject(), ct);
-            var listed = await client.RequestAsync("tools/list", new JsonObject(), ct);
             if (listed?["tools"] is not JsonArray tools)
                 throw new InvalidDataException("The remote MCP server did not return a tools list.");
-            client.OpenAiTools = McpResponse.ToOpenAiTools(tools);
+            client.SetTools(tools, log);
             return client;
         }
         catch
         {
-            client.Dispose();
+            await client.DisposeAsync();
             throw;
         }
     }
 
     public async Task<McpToolResult> CallToolAsync(string name, JsonObject arguments, CancellationToken ct)
     {
+        var extraHeaders = BuildToolParameterHeaders(name, arguments, _toolHeaderParameters);
         var response = await RequestAsync("tools/call", new JsonObject
         {
             ["name"] = name,
             ["arguments"] = arguments.DeepClone()
-        }, ct);
+        }, ct, extraHeaders);
         return response is null
             ? new McpToolResult(true, "The remote MCP server returned an empty response.")
             : McpResponse.ReadToolResult(response, MaxResultCharacters);
     }
 
     private async Task<JsonObject?> RequestAsync(
-        string method, JsonObject parameters, CancellationToken ct, bool includeProtocolHeader = true)
+        string method,
+        JsonObject parameters,
+        CancellationToken ct,
+        IReadOnlyDictionary<string, string>? extraHeaders = null)
     {
         await _requestLock.WaitAsync(ct);
         try
         {
             if (_disposed)
                 throw new ObjectDisposedException(nameof(McpStreamableHttpClient));
-            var id = Interlocked.Increment(ref _nextId);
-            var body = new JsonObject
-            {
-                ["jsonrpc"] = "2.0",
-                ["id"] = id,
-                ["method"] = method,
-                ["params"] = parameters
-            };
-            return await PostAsync(body, id, ct, includeProtocolHeader);
+            return await RequestLockedAsync(
+                method, parameters, ct, retryExpiredSession: true, extraHeaders: extraHeaders);
         }
         finally
         {
@@ -607,25 +625,315 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
         }
     }
 
-    private async Task NotifyAsync(string method, JsonObject parameters, CancellationToken ct)
+    private async Task<JsonObject?> RequestLockedAsync(
+        string method,
+        JsonObject parameters,
+        CancellationToken ct,
+        bool retryExpiredSession,
+        IReadOnlyDictionary<string, string>? extraHeaders = null)
+    {
+        var id = Interlocked.Increment(ref _nextId);
+        var body = CreateRequestBody(id, method, parameters, _legacyProtocol);
+        try
+        {
+            return await PostAsync(body, id, ct, extraHeaders);
+        }
+        catch (RemoteMcpHttpException exception) when (
+            retryExpiredSession
+            && _legacyProtocol
+            && _sessionId is not null
+            && exception.StatusCode == HttpStatusCode.NotFound
+            && method != "initialize")
+        {
+            // Legacy Streamable HTTP servers terminate sessions. A 404 for a session-bound
+            // request means the client must start a fresh session and retry the request once.
+            _sessionId = null;
+            await InitializeLegacyLockedAsync(ct);
+            return await RequestLockedAsync(
+                method, parameters, ct, retryExpiredSession: false, extraHeaders: extraHeaders);
+        }
+    }
+
+    private void SelectLegacyVersion(string? errorBody)
+    {
+        if (TryReadModernErrorCode(errorBody, out _, out var error) && error is not null)
+            SelectLegacyVersion(error);
+    }
+
+    private void SelectLegacyVersion(JsonObject error)
+    {
+        if (error["data"]?["supported"] is not JsonArray supported)
+            return;
+        var preferred = SupportedLegacyProtocolVersions.FirstOrDefault(version =>
+            supported.Any(item => item is JsonValue value
+                && value.TryGetValue<string>(out var candidate)
+                && string.Equals(candidate, version, StringComparison.Ordinal)));
+        if (preferred is not null)
+            _legacyProtocolVersion = preferred;
+    }
+
+    private async Task InitializeLegacyAsync(CancellationToken ct)
+    {
+        _legacyProtocol = true;
+        await _requestLock.WaitAsync(ct);
+        try
+        {
+            await InitializeLegacyLockedAsync(ct);
+        }
+        finally
+        {
+            _requestLock.Release();
+        }
+    }
+
+    private void SetTools(JsonArray tools, Action<string>? log)
+    {
+        _log = log;
+        OpenAiTools = ConvertToolsForStreamableHttp(tools, log, out var headerParameters);
+        _toolHeaderParameters = headerParameters;
+    }
+
+    private async Task InitializeLegacyLockedAsync(CancellationToken ct)
+    {
+        _legacyProtocol = true;
+        var initialized = await RequestLockedAsync("initialize", new JsonObject
+        {
+            ["protocolVersion"] = _legacyProtocolVersion,
+            ["capabilities"] = new JsonObject(),
+            ["clientInfo"] = new JsonObject { ["name"] = "projectbeacon-native", ["version"] = "1" }
+        }, ct, retryExpiredSession: false);
+        var negotiatedVersion = initialized?["protocolVersion"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(negotiatedVersion)
+            || !SupportedLegacyProtocolVersions.Contains(negotiatedVersion, StringComparer.Ordinal))
+        {
+            throw new InvalidDataException(
+                $"The remote MCP server negotiated unsupported legacy protocol version '{negotiatedVersion ?? "unknown"}'.");
+        }
+        _legacyProtocolVersion = negotiatedVersion;
+
+        await NotifyLegacyInitializedLockedAsync(ct);
+        var listed = await RequestLockedAsync("tools/list", new JsonObject(), ct, retryExpiredSession: false);
+        if (listed?["tools"] is not JsonArray tools)
+            throw new InvalidDataException("The remote MCP server did not return a tools list.");
+        SetTools(tools, _log);
+    }
+
+    private async Task NotifyLegacyInitializedLockedAsync(CancellationToken ct)
     {
         var body = new JsonObject
         {
             ["jsonrpc"] = "2.0",
-            ["method"] = method,
-            ["params"] = parameters
+            ["method"] = "notifications/initialized",
+            ["params"] = new JsonObject()
         };
-        using var response = await SendAsync(body, ct, includeProtocolHeader: true);
+        using var response = await SendAsync(body, ct);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"Remote MCP notification failed with HTTP {(int)response.StatusCode}.");
+        {
+            var error = await response.Content.ReadAsStringAsync(ct);
+            throw new HttpRequestException(
+                $"Remote MCP initialization notification failed with HTTP {(int)response.StatusCode}: {error}");
+        }
     }
 
-    private async Task<JsonObject?> PostAsync(JsonObject body, int id, CancellationToken ct, bool includeProtocolHeader)
+    internal static JsonArray ConvertToolsForStreamableHttp(
+        JsonArray tools,
+        Action<string>? log,
+        out IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> headerParametersByTool)
     {
-        using var response = await SendAsync(body, ct, includeProtocolHeader);
+        var filtered = new JsonArray();
+        var headerMappings = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+
+        foreach (var rawTool in tools)
+        {
+            if (rawTool is not JsonObject tool
+                || tool["name"]?.GetValue<string>() is not { Length: > 0 } name)
+                continue;
+
+            var clone = (JsonObject)tool.DeepClone();
+            var mappings = new Dictionary<string, string>(StringComparer.Ordinal);
+            var headerNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var valid = true;
+
+            if (clone["inputSchema"] is JsonObject schema
+                && schema["properties"] is JsonObject properties)
+            {
+                foreach (var property in properties.ToArray())
+                {
+                    if (property.Value is not JsonObject propertySchema
+                        || !propertySchema.ContainsKey("x-mcp-header"))
+                        continue;
+
+                    var headerNode = propertySchema["x-mcp-header"];
+                    if (headerNode is not JsonValue headerValue
+                        || !headerValue.TryGetValue<string>(out var headerName)
+                        || !IsValidHeaderToken(headerName)
+                        || !headerNames.Add(headerName))
+                    {
+                        log?.Invoke(
+                            $"Streamable HTTP MCP tool '{name}' was excluded because its x-mcp-header annotation is invalid or duplicated.");
+                        valid = false;
+                        break;
+                    }
+
+                    mappings[property.Key] = headerName;
+                    propertySchema.Remove("x-mcp-header");
+                }
+            }
+
+            if (!valid)
+                continue;
+
+            if (mappings.Count > 0)
+                headerMappings[name] = mappings;
+            filtered.Add(clone);
+        }
+
+        headerParametersByTool = headerMappings;
+        return McpResponse.ToOpenAiTools(filtered);
+    }
+
+    private static bool IsValidHeaderToken(string? value)
+    {
+        const string separators = "!#$%&'*+-.^_" + (char)96 + "|~";
+        return !string.IsNullOrEmpty(value)
+            && value.All(character => char.IsAsciiLetterOrDigit(character) || separators.IndexOf(character) >= 0);
+    }
+
+    internal static IReadOnlyDictionary<string, string> BuildToolParameterHeaders(
+        string toolName,
+        JsonObject arguments,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> headerParametersByTool)
+    {
+        if (!headerParametersByTool.TryGetValue(toolName, out var mappings))
+            return new Dictionary<string, string>();
+
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (parameterName, headerName) in mappings)
+        {
+            if (!arguments.TryGetPropertyValue(parameterName, out var value) || value is null)
+                continue;
+            if (value is not JsonValue)
+                throw new InvalidOperationException(
+                    $"MCP parameter '{parameterName}' annotated for an HTTP header must be a scalar value.");
+            var rawValue = value.TryGetValue<string>(out var textValue)
+                ? textValue
+                : value.ToJsonString();
+            headers[$"Mcp-Param-{headerName}"] = EncodeStandardHeaderValue(rawValue);
+        }
+
+        return headers;
+    }
+
+    internal static JsonObject CreateRequestBody(int id, string method, JsonObject parameters, bool legacy)
+    {
+        var requestParameters = (JsonObject)parameters.DeepClone();
+        if (!legacy)
+            AddModernMetadata(requestParameters);
+
+        return new JsonObject
+        {
+            ["jsonrpc"] = "2.0",
+            ["id"] = id,
+            ["method"] = method,
+            ["params"] = requestParameters
+        };
+    }
+
+    private static void AddModernMetadata(JsonObject parameters)
+    {
+        var metadata = parameters["_meta"] is JsonObject existing
+            ? (JsonObject)existing.DeepClone()
+            : new JsonObject();
+        metadata[ProtocolVersionMetadataKey] = ModernProtocolVersion;
+        metadata[ClientInfoMetadataKey] = new JsonObject
+        {
+            ["name"] = "projectbeacon-native",
+            ["version"] = "1"
+        };
+        metadata[ClientCapabilitiesMetadataKey] = new JsonObject();
+        parameters["_meta"] = metadata;
+    }
+
+    internal static string EncodeStandardHeaderValue(string value)
+    {
+        var requiresEncoding = value.Any(character => character < 0x20 || character > 0x7E)
+            || !string.Equals(value, value.Trim(), StringComparison.Ordinal)
+            || (value.StartsWith("=?base64?", StringComparison.Ordinal)
+                && value.EndsWith("?=", StringComparison.Ordinal));
+        return requiresEncoding
+            ? $"=?base64?{Convert.ToBase64String(Encoding.UTF8.GetBytes(value))}?="
+            : value;
+    }
+
+    internal static bool ShouldFallbackToLegacy(HttpStatusCode statusCode, string? responseBody)
+    {
+        if (statusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed))
+            return false;
+
+        if (!TryReadModernErrorCode(responseBody, out var errorCode, out var error))
+            return true;
+
+        if (errorCode == -32022)
+            return SupportsLegacyVersion(error);
+
+        return errorCode is not (-32020 or -32021 or -32601);
+    }
+
+    private static bool ShouldFallbackToLegacy(int errorCode, JsonObject error)
+    {
+        if (errorCode == -32022)
+            return SupportsLegacyVersion(error);
+
+        return errorCode is not (-32020 or -32021 or -32601);
+    }
+
+    private static bool SupportsLegacyVersion(JsonObject? error)
+    {
+        if (error?["data"]?["supported"] is not JsonArray supported)
+            return false;
+        return SupportedLegacyProtocolVersions.Any(version =>
+            supported.Any(item => item is JsonValue value
+                && value.TryGetValue<string>(out var supportedVersion)
+                && string.Equals(supportedVersion, version, StringComparison.Ordinal)));
+    }
+
+    private static bool TryReadModernErrorCode(string? body, out int code, out JsonObject? error)
+    {
+        code = 0;
+        error = null;
+        if (string.IsNullOrWhiteSpace(body))
+            return false;
+        try
+        {
+            if (JsonNode.Parse(body) is not JsonObject response
+                || response["error"] is not JsonObject parsedError
+                || parsedError["code"] is not JsonValue codeValue
+                || !codeValue.TryGetValue<int>(out code))
+                return false;
+            error = parsedError;
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<JsonObject?> PostAsync(
+        JsonObject body,
+        int id,
+        CancellationToken ct,
+        IReadOnlyDictionary<string, string>? extraHeaders = null)
+    {
+        using var response = await SendAsync(body, ct, extraHeaders);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"Remote MCP request failed with HTTP {(int)response.StatusCode}.");
-        CaptureSession(response);
+        {
+            var errorBody = await response.Content.ReadAsStringAsync(ct);
+            throw new RemoteMcpHttpException(response.StatusCode, errorBody);
+        }
+
+        if (_legacyProtocol)
+            CaptureSession(response);
         if (response.StatusCode == HttpStatusCode.Accepted || response.Content.Headers.ContentLength == 0)
             return null;
 
@@ -647,7 +955,7 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
                 if (message is null || message["id"]?.ToJsonString() != JsonValue.Create(id)!.ToJsonString())
                     continue;
                 if (message["error"] is JsonObject error)
-                    throw new InvalidOperationException(error["message"]?.GetValue<string>() ?? "The remote MCP request failed.");
+                    throw new RemoteMcpRpcException(error);
                 return message["result"] as JsonObject
                     ?? throw new InvalidDataException("The remote MCP server returned an invalid response.");
             }
@@ -660,7 +968,7 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
         var parsed = JsonNode.Parse(json) as JsonObject
             ?? throw new InvalidDataException("The remote MCP server returned an invalid JSON response.");
         if (parsed["error"] is JsonObject rpcError)
-            throw new InvalidOperationException(rpcError["message"]?.GetValue<string>() ?? "The remote MCP request failed.");
+            throw new RemoteMcpRpcException(rpcError);
         return parsed["result"] as JsonObject
             ?? throw new InvalidDataException("The remote MCP server returned an invalid response.");
     }
@@ -765,7 +1073,24 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
         return (address & mask) == network;
     }
 
-    private async Task<HttpResponseMessage> SendAsync(JsonObject body, CancellationToken ct, bool includeProtocolHeader)
+    private sealed class RemoteMcpHttpException(HttpStatusCode statusCode, string responseBody)
+        : HttpRequestException($"Remote MCP request failed with HTTP {(int)statusCode}.", null, statusCode)
+    {
+        public HttpStatusCode StatusCode { get; } = statusCode;
+        public string ResponseBody { get; } = responseBody;
+    }
+
+    private sealed class RemoteMcpRpcException(JsonObject error)
+        : InvalidOperationException(error["message"]?.GetValue<string>() ?? "The remote MCP request failed.")
+    {
+        public int Code { get; } = error["code"]?.GetValue<int>() ?? -32603;
+        public JsonObject Error { get; } = (JsonObject)error.DeepClone();
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        JsonObject body,
+        CancellationToken ct,
+        IReadOnlyDictionary<string, string>? extraHeaders = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, _endpoint)
         {
@@ -773,12 +1098,44 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
         };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        if (includeProtocolHeader)
-            request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", ProtocolVersion);
-        if (!string.IsNullOrWhiteSpace(_sessionId))
-            request.Headers.TryAddWithoutValidation("MCP-Session-Id", _sessionId);
+        if (_legacyProtocol)
+        {
+            if (!string.Equals(body["method"]?.GetValue<string>(), "initialize", StringComparison.Ordinal))
+            {
+                if (!string.Equals(_legacyProtocolVersion, "2025-03-26", StringComparison.Ordinal))
+                    request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", _legacyProtocolVersion);
+                if (!string.IsNullOrWhiteSpace(_sessionId))
+                    request.Headers.TryAddWithoutValidation("MCP-Session-Id", _sessionId);
+            }
+        }
+        else
+        {
+            request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", ModernProtocolVersion);
+            var method = body["method"]?.GetValue<string>();
+            if (!string.IsNullOrWhiteSpace(method))
+                request.Headers.TryAddWithoutValidation("Mcp-Method", method);
+            var name = body["params"]?["name"]?.GetValue<string>()
+                ?? body["params"]?["uri"]?.GetValue<string>();
+            if (!string.IsNullOrEmpty(name))
+                request.Headers.TryAddWithoutValidation("Mcp-Name", EncodeStandardHeaderValue(name));
+        }
+
         foreach (var header in _headers)
+        {
+            if (header.Key.Equals("MCP-Protocol-Version", StringComparison.OrdinalIgnoreCase)
+                || header.Key.Equals("Mcp-Method", StringComparison.OrdinalIgnoreCase)
+                || header.Key.Equals("Mcp-Name", StringComparison.OrdinalIgnoreCase)
+                || header.Key.Equals("Mcp-Session-Id", StringComparison.OrdinalIgnoreCase)
+                || header.Key.StartsWith("Mcp-Param-", StringComparison.OrdinalIgnoreCase))
+                continue;
             request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+
+        if (!_legacyProtocol && extraHeaders is not null)
+        {
+            foreach (var header in extraHeaders)
+                request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
 
         try
         {
@@ -796,17 +1153,37 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
             _sessionId = values.FirstOrDefault();
     }
 
-    public ValueTask DisposeAsync()
-    {
-        Dispose();
-        return ValueTask.CompletedTask;
-    }
-
-    private void Dispose()
+    public async ValueTask DisposeAsync()
     {
         if (_disposed)
             return;
         _disposed = true;
+
+        if (_legacyProtocol && !string.IsNullOrWhiteSpace(_sessionId))
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                using var request = new HttpRequestMessage(HttpMethod.Delete, _endpoint);
+                if (!string.Equals(_legacyProtocolVersion, "2025-03-26", StringComparison.Ordinal))
+                    request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", _legacyProtocolVersion);
+                request.Headers.TryAddWithoutValidation("MCP-Session-Id", _sessionId);
+                foreach (var header in _headers)
+                {
+                    if (header.Key.Equals("MCP-Protocol-Version", StringComparison.OrdinalIgnoreCase)
+                        || header.Key.Equals("Mcp-Session-Id", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
+                using var response = await _http.SendAsync(request, timeout.Token);
+                // A server MAY reject explicit session deletion with 405.
+            }
+            catch
+            {
+                // Best-effort cleanup; the remote server can expire the session independently.
+            }
+        }
+
         _http.Dispose();
         _requestLock.Dispose();
     }

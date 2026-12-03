@@ -29,6 +29,7 @@ public static class McpServerGrantPolicy
         foreach (var allowed in allowedMcpTools)
         {
             if (string.IsNullOrWhiteSpace(allowed)
+                || allowed.Contains('*')
                 || !allowed.StartsWith("mcp_", StringComparison.OrdinalIgnoreCase))
                 continue;
 
