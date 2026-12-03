@@ -1,0 +1,285 @@
+namespace ProjectBeacon.Cli.Client.AgentHarness;
+
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using ProjectBeacon.Application.Runtime;
+
+internal sealed record ProjectMcpRuntimeIdentity(
+    string DescriptorFingerprint,
+    string ApprovalFingerprint,
+    string? ExecutablePath,
+    string? CodeFilePath,
+    string? CodeSha256,
+    string? LauncherHostPath = null)
+{
+    private static readonly Regex NpmPinnedPackage = new(
+        @"(?:^|[\s])(?:@[^/\s]+/)?[^@\s]+@v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?:$|[\s])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex UvPinnedPackage = new(
+        @"(?:^|[\s])(?:--from\s+)?(?:[A-Za-z0-9_.-]+)(?:==|@)v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?:$|[\s])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex PipxPinnedPackage = new(
+        @"(?:^|[\s])(?:--spec\s+)?(?:[A-Za-z0-9_.-]+)==v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?:$|[\s])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly HashSet<string> InterpreterNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "node", "node.exe", "nodejs", "python", "python.exe", "python3", "python3.exe",
+        "pythonw.exe", "pypy", "ruby", "ruby.exe", "perl", "perl.exe", "php", "php.exe",
+        "dotnet", "java", "java.exe", "bun", "bun.exe", "deno", "deno.exe"
+    };
+
+    public static ProjectMcpRuntimeIdentity Create(
+        Guid projectId,
+        McpServerConfiguration server,
+        string workingDirectory)
+    {
+        var descriptor = ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(projectId, server);
+        var environmentError = ProjectMcpApprovalFingerprint.ValidateProjectEnvironment(server.Environment);
+        if (environmentError is not null)
+            throw new InvalidOperationException(environmentError);
+
+        if (string.Equals(server.Transport, "streamable-http", StringComparison.OrdinalIgnoreCase))
+            return Build(descriptor, null, null, null);
+
+        if (string.IsNullOrWhiteSpace(server.Command))
+            throw new InvalidOperationException("The MCP executable command is missing.");
+
+        var requestedExecutableName = Path.GetFileName(server.Command.Trim().Trim('"'));
+        var executable = ResolveExecutable(server.Command, workingDirectory);
+        var executableName = Path.GetFileName(executable);
+        var isInterpreter = IsInterpreterName(requestedExecutableName) || IsInterpreterName(executableName);
+        if (IsUnpinnedLauncher(requestedExecutableName, server.Arguments ?? []))
+            throw new InvalidOperationException(
+                $"Launcher '{executableName}' requires a pinned package version (for example package@1.2.3) before this MCP server can receive a persistent local approval.");
+
+        var working = ResolvePhysicalDirectoryPath(workingDirectory);
+        if (!Directory.Exists(working))
+            throw new InvalidOperationException("The MCP working directory does not exist.");
+        var codeFile = isInterpreter ? FindCodeFile(requestedExecutableName, server.Arguments ?? [], working)
+            ?? FindCodeFile(executableName, server.Arguments ?? [], working) : null;
+        if (codeFile is not null)
+        {
+            codeFile = ResolvePhysicalFilePath(codeFile);
+            if (!IsWithinDirectory(codeFile, working))
+                throw new InvalidOperationException("The MCP script entrypoint must remain inside the authorized project root or task worktree.");
+        }
+        var codeHash = codeFile is null ? null : HashFile(codeFile);
+
+        // A non-interpreter executable is itself the code being approved. For language
+        // interpreters, pin the resolved path and the actual script when one is present.
+        if (codeFile is null && !isInterpreter)
+            codeHash = HashFile(executable);
+
+        var lockFiles = FindLockFiles(working);
+        for (var index = 0; index < lockFiles.Length; index++)
+        {
+            lockFiles[index] = ResolvePhysicalFilePath(lockFiles[index]);
+            if (!IsWithinDirectory(lockFiles[index], working))
+                throw new InvalidOperationException("MCP dependency lock files must remain inside the authorized project root or task worktree.");
+        }
+        if (isInterpreter
+            && (server.Arguments ?? []).Any(argument => argument == "-m")
+            && lockFiles.Length == 0)
+            throw new InvalidOperationException("Interpreter module launches require a project lock file before persistent approval.");
+
+        var launcherHost = OperatingSystem.IsWindows()
+            && Path.GetExtension(executable).Equals(".cmd", StringComparison.OrdinalIgnoreCase)
+                || OperatingSystem.IsWindows()
+                    && Path.GetExtension(executable).Equals(".bat", StringComparison.OrdinalIgnoreCase)
+            ? ResolveExecutable(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", working)
+            : null;
+        var lockHashes = lockFiles.Select(path => path + "\0" + HashFile(path)).ToArray();
+        var identityText = string.Join("\n",
+            descriptor,
+            Path.GetFullPath(executable),
+            codeFile is null ? string.Empty : Path.GetFullPath(codeFile),
+            codeHash ?? string.Empty,
+            string.Join("\n", lockHashes),
+            launcherHost ?? string.Empty);
+        var runtimeFingerprint = Convert.ToHexString(
+            SHA256.HashData(Encoding.UTF8.GetBytes(identityText))).ToLowerInvariant();
+
+        return new ProjectMcpRuntimeIdentity(descriptor, runtimeFingerprint,
+            Path.GetFullPath(executable), codeFile is null ? null : Path.GetFullPath(codeFile), codeHash, launcherHost);
+    }
+
+    public static string ResolveExecutable(string command, string workingDirectory)
+    {
+        var trimmed = command.Trim().Trim('"');
+        if (trimmed.Length == 0 || trimmed.Any(char.IsControl))
+            throw new InvalidOperationException("The MCP executable path is invalid.");
+
+        if (Path.IsPathRooted(trimmed)
+            || trimmed.Contains(Path.DirectorySeparatorChar)
+            || trimmed.Contains(Path.AltDirectorySeparatorChar))
+        {
+            var candidate = Path.GetFullPath(trimmed, workingDirectory);
+            if (File.Exists(candidate))
+                return ResolvePhysicalFilePath(candidate);
+            if (OperatingSystem.IsWindows() && Path.GetExtension(candidate).Length == 0)
+            {
+                var withExtension = FindWithExtensions(candidate, Environment.GetEnvironmentVariable("PATHEXT"));
+                if (withExtension is not null)
+                    return ResolvePhysicalFilePath(withExtension);
+            }
+            throw new FileNotFoundException($"MCP executable '{Path.GetFileName(trimmed)}' was not found.");
+        }
+
+        var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        var directories = path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var directory in directories)
+        {
+            var candidate = Path.GetFullPath(Path.Combine(directory, trimmed));
+            if (File.Exists(candidate))
+                return ResolvePhysicalFilePath(candidate);
+            if (OperatingSystem.IsWindows())
+            {
+                var withExtension = FindWithExtensions(candidate, Environment.GetEnvironmentVariable("PATHEXT"));
+                if (withExtension is not null)
+                    return ResolvePhysicalFilePath(withExtension);
+            }
+        }
+
+        throw new FileNotFoundException($"MCP executable '{Path.GetFileName(trimmed)}' was not found on the workstation PATH.");
+    }
+
+    internal static bool IsInterpreterName(string executableName) =>
+        InterpreterNames.Contains(Path.GetFileName(executableName));
+
+    internal static bool IsUnpinnedLauncher(string executableName, IReadOnlyList<string> arguments)
+    {
+        var name = Path.GetFileNameWithoutExtension(executableName);
+        if (string.Equals(name, "npx", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "npm", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "pnpm", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "yarn", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "bunx", StringComparison.OrdinalIgnoreCase))
+        {
+            return !NpmPinnedPackage.IsMatch(string.Join(" ", arguments));
+        }
+
+        if (string.Equals(name, "uvx", StringComparison.OrdinalIgnoreCase))
+            return !UvPinnedPackage.IsMatch(string.Join(" ", arguments));
+
+        if (string.Equals(name, "pipx", StringComparison.OrdinalIgnoreCase))
+            return !PipxPinnedPackage.IsMatch(string.Join(" ", arguments));
+
+        if (string.Equals(name, "uv", StringComparison.OrdinalIgnoreCase)
+            && arguments.Count >= 2
+            && string.Equals(arguments[0], "tool", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(arguments[1], "run", StringComparison.OrdinalIgnoreCase))
+            return !UvPinnedPackage.IsMatch(string.Join(" ", arguments));
+
+        return false;
+    }
+
+    internal static string? FindCodeFile(string executableName, IReadOnlyList<string> arguments, string workingDirectory)
+    {
+        if (!InterpreterNames.Contains(executableName))
+            return null;
+
+        var skipNext = false;
+        foreach (var argument in arguments)
+        {
+            if (skipNext)
+            {
+                skipNext = false;
+                continue;
+            }
+
+            if (argument is "-c" or "-e" or "-m" or "-p" or "-Command" or "--eval")
+            {
+                skipNext = argument != "-m";
+                continue;
+            }
+
+            if (argument.StartsWith('-', StringComparison.Ordinal))
+                continue;
+
+            var candidate = ResolvePhysicalFilePath(Path.GetFullPath(argument, workingDirectory));
+            if (File.Exists(candidate))
+                return candidate;
+        }
+        return null;
+    }
+
+    private static string[] FindLockFiles(string workingDirectory)
+    {
+        var names = new[]
+        {
+            "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock",
+            "uv.lock", "poetry.lock", "Pipfile.lock", "Cargo.lock", "Gemfile.lock",
+            "packages.lock.json", "go.sum"
+        };
+        return names.Select(name => Path.Combine(workingDirectory, name))
+            .Where(File.Exists)
+            .Select(Path.GetFullPath)
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static string? FindWithExtensions(string pathWithoutExtension, string? pathExt)
+    {
+        var extensions = string.IsNullOrWhiteSpace(pathExt)
+            ? new[] { ".EXE", ".CMD", ".BAT", ".COM" }
+            : pathExt.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var extension in extensions)
+        {
+            var candidate = pathWithoutExtension + extension;
+            if (File.Exists(candidate))
+                return ResolvePhysicalFilePath(candidate);
+        }
+        return null;
+    }
+
+    internal static string ResolvePhysicalDirectoryPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (!Directory.Exists(full))
+            return full;
+        var target = new DirectoryInfo(full).ResolveLinkTarget(returnFinalTarget: true);
+        return Path.GetFullPath(target?.FullName ?? full);
+    }
+
+    private static string ResolvePhysicalFilePath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        if (!File.Exists(full))
+            return full;
+        var target = new FileInfo(full).ResolveLinkTarget(returnFinalTarget: true);
+        return Path.GetFullPath(target?.FullName ?? full);
+    }
+
+    private static bool IsWithinDirectory(string candidate, string root)
+    {
+        var fullCandidate = Path.TrimEndingDirectorySeparator(
+            File.Exists(candidate) ? ResolvePhysicalFilePath(candidate) : ResolvePhysicalDirectoryPath(candidate));
+        var fullRoot = Path.TrimEndingDirectorySeparator(ResolvePhysicalDirectoryPath(root));
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(fullCandidate, fullRoot, comparison)
+            || fullCandidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison);
+    }
+
+    private static string HashFile(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    private static ProjectMcpRuntimeIdentity Build(
+        string descriptorFingerprint, string? executablePath, string? codeFilePath, string? codeSha256)
+    {
+        var identity = string.Join("\n", descriptorFingerprint,
+            executablePath ?? string.Empty, codeFilePath ?? string.Empty, codeSha256 ?? string.Empty);
+        return new ProjectMcpRuntimeIdentity(descriptorFingerprint,
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant(),
+            executablePath, codeFilePath, codeSha256);
+    }
+}
