@@ -1859,7 +1859,7 @@
     <value>讨论</value>
   </data>
 <data name="RuntimeDiagnostics" xml:space="preserve">
-    <value>运行时</value>
+    <value>模型运行时</value>
   </data>
 <data name="Advanced" xml:space="preserve">
     <value>高级</value>
