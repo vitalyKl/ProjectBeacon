@@ -3420,6 +3420,9 @@
   <data name="NavGovern" xml:space="preserve">
     <value>Управление</value>
   </data>
+<data name="NavPlanning" xml:space="preserve">
+    <value>Планирование</value>
+  </data>
   <data name="Reviews" xml:space="preserve">
     <value>Проверки</value>
   </data>
