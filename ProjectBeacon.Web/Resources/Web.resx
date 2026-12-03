@@ -2075,6 +2075,9 @@ No Beacon-hosted coding agent.</value>
 <data name="NavGovern" xml:space="preserve">
     <value>Govern</value>
   </data>
+<data name="NavPlanning" xml:space="preserve">
+    <value>Planning</value>
+  </data>
 <data name="Reviews" xml:space="preserve">
     <value>Reviews</value>
   </data>
