@@ -25,6 +25,7 @@ public static class ProjectMcpApprovalFingerprint
         "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_HOST_PATH", "DOTNET_MULTILEVEL_LOOKUP",
         "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS", "DOTNET_SHARED_STORE",
         "CORECLR_ENABLE_PROFILING", "CORECLR_PROFILER", "MONO_ENV_OPTIONS",
+        "PSMODULEPATH", "PSEXECUTIONPOLICYPREFERENCE",
         "GLIBC_TUNABLES", "GCONV_PATH", "IFS", "GIT_SSL_NO_VERIFY"
     };
 
@@ -317,6 +318,7 @@ public static class ProjectMcpApprovalFingerprint
         return ProtectedEnvironmentNames.Contains(normalized)
             || normalized.StartsWith("DYLD_", StringComparison.OrdinalIgnoreCase)
             || normalized.StartsWith("CORECLR_", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("COR_", StringComparison.OrdinalIgnoreCase)
             || normalized.StartsWith("LD_", StringComparison.OrdinalIgnoreCase);
     }
 
