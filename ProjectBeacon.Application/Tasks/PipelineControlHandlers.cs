@@ -66,19 +66,25 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
             await transaction.CommitAsync(ct);
         }
 
-        var state = await ReloadStateAsync(db, task.Id, ct);
-        if (_pipelineQueue is not null
-            && session.Role == PipelineRole.Planner
-            && state.Stage is TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision)
+        if (_pipelineQueue is not null && session.Role == PipelineRole.Planner)
         {
-            // A manually closed Planner turn is a terminal queue event too. Once its
-            // command is cancelled and the transaction committed, let the first queued
-            // Actor start instead of leaving the task idle until another unrelated event.
-            await _pipelineQueue.DispatchNextAsync(task.Id, session.Id, ct);
-            state = await ReloadStateAsync(db, task.Id, ct);
+            // Re-read only the stage before dispatch. Loading the full pipeline snapshot
+            // first is unnecessary and can leave tracked session state in this context
+            // while the dispatcher opens its own unit of work.
+            var currentStage = await db.Tasks.AsNoTracking()
+                .Where(candidate => candidate.Id == task.Id)
+                .Select(candidate => candidate.PipelineStage)
+                .FirstOrDefaultAsync(ct);
+            if (currentStage is TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision)
+            {
+                // A manually closed Planner turn is a terminal queue event too. Once its
+                // command is cancelled and the transaction is committed, let the first
+                // queued Actor start instead of waiting for an unrelated future event.
+                await _pipelineQueue.DispatchNextAsync(task.Id, session.Id, ct);
+            }
         }
 
-        return Result.Ok(state);
+        return Result.Ok(await ReloadStateAsync(db, task.Id, ct));
     }
 
     private static async Task<PipelineStateDto> ReloadStateAsync(IBeaconDb db, Guid taskId, CancellationToken ct)
