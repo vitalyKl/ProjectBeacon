@@ -258,10 +258,10 @@ public class StartActorSessionHandler : ICommandHandler<StartActorSessionCommand
                     "The Planner session is still open. Wait for it to finish before starting an Actor.");
 
             // Manual starts must preserve the same FIFO order as automatic queue dispatch.
-            if (await PipelineSupport.HasEarlierPendingSubtaskAsync(
+            if (await PipelineSupport.HasEarlierUnfinishedSubtaskAsync(
                 db, task.Id, subtask.Id, ct))
                 return Result.Failure<PipelineSessionDto>(
-                    "An earlier subtask is still pending. Start the next subtask in queue order.");
+                    "An earlier subtask is still unfinished. Complete or recover it before starting the next item.");
 
             // The task-row update above serializes actor starts across callers.
             // Only one Actor session may be queued or running for a task at a time.
