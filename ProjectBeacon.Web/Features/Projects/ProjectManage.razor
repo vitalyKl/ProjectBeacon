@@ -92,10 +92,7 @@
     </MudExpansionPanel>
 </MudExpansionPanels>
 
-@if (_projectId is null)
-{
-}
-else
+@if (_projectId is not null)
 {
     <nav class="beacon-section-nav project-settings-nav" aria-label="@L["ProjectSettings"]">
         <a href="#project-settings-general">@L["ThisProject"]</a>
