@@ -620,7 +620,7 @@ else
         else
             loadErrors.Add(Notifications.FormatFailure(deleted, L["Roadmap"].Value, L["Load"].Value));
 
-        var tasks = await ListTasks.HandleAsync(new ListProjectTasksCommand(new ListProjectTasksRequest(_project.Id)));
+        var tasks = await ListTasks.HandleAsync(new ListProjectTasksCommand(new ListProjectTasksRequest(_project.Id), _actorContext));
         if (tasks.Success)
             _tasks = tasks.Value!.ToList();
         else
