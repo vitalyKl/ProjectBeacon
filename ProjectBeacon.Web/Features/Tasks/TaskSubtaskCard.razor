@@ -59,7 +59,7 @@
                            Disabled="Busy || !CanStartActorSession">@L["StartActorSession"]</MudButton>
                 @if (!CanStartActorSession)
                 {
-                    <MudText Typo="Typo.caption" Color="Color.Warning">@PreflightMessage(PipelineRole.Actor)</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Warning">@StartBlockedMessage</MudText>
                 }
             }
             @if (Subtask.Status == SubtaskStatus.InProgress)
@@ -88,6 +88,8 @@
     [Parameter] public bool Busy { get; set; }
     [Parameter] public PipelinePreflightDto? Preflight { get; set; }
     [Parameter] public TaskPipelineStage? PipelineStage { get; set; }
+    [Parameter] public bool PlannerTurnOpen { get; set; }
+    [Parameter] public bool IsNextInQueue { get; set; } = true;
 
     private bool HasSessionFailure => Subtask.Status == SubtaskStatus.Failed
         && Sessions.Any(session => !string.IsNullOrWhiteSpace(session.FailureReason));
@@ -110,7 +112,15 @@
     }
 
     private bool CanActOnSubtask => PipelineStage is TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision;
-    private bool CanStartActorSession => CanActOnSubtask && Preflight is { HasOnlineNativeWorkstation: true, ActorModelConfigured: true };
+    private bool CanStartActorSession => CanActOnSubtask
+        && !PlannerTurnOpen
+        && IsNextInQueue
+        && Preflight is { HasOnlineNativeWorkstation: true, ActorModelConfigured: true };
+    private string StartBlockedMessage => PlannerTurnOpen
+        ? L["PlannerTurnStillOpen"].Value
+        : !IsNextInQueue
+            ? L["EarlierSubtaskPending"].Value
+            : PreflightMessage(PipelineRole.Actor);
     private bool CanLaunch(PipelineSessionDto session) => session.CanLaunch;
     private string PreflightMessage(PipelineSessionDto session)
     {
