@@ -117,6 +117,11 @@ public sealed partial class PipelineHandlerTests
             .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(started.Success, started.Error);
+        var plannerLaunch = await new LaunchSessionHandler(factory)
+            .HandleAsync(new LaunchSessionCommand(
+                new LaunchSessionRequest(started.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(plannerLaunch.Success, plannerLaunch.Error);
 
         var secrets = TestProtectors.Dev();
         var server = new McpServerConfiguration("github", "stdio", "node", ["server.js"]);
@@ -197,6 +202,18 @@ public sealed partial class PipelineHandlerTests
             TestContext.Current.CancellationToken);
         Assert.False(staleApproval.Success);
         Assert.Contains("not locally approved", staleApproval.Error!, StringComparison.OrdinalIgnoreCase);
+
+        var actorSession = await new StartActorSessionHandler(factory, new FakeSpawner())
+            .HandleAsync(new StartActorSessionCommand(
+                new StartActorSessionRequest(task.Id, accepted.Value.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(actorSession.Success, actorSession.Error);
+        var actorLaunch = await new LaunchSessionHandler(factory, secrets: secrets)
+            .HandleAsync(new LaunchSessionCommand(
+                new LaunchSessionRequest(actorSession.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.False(actorLaunch.Success);
+        Assert.Contains("not locally approved", actorLaunch.Error!, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
