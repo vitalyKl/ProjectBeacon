@@ -14,6 +14,7 @@
 - Added a localized Planning navigation group and aligned Command Palette grouping with the sidebar.
 - Added narrow-screen wrapping for local section navigation to avoid long-label horizontal overflow.
 - Replaced the limited mobile bottom-nav destinations with five primary links and a localized More menu for the remaining non-task areas; menu height is bounded for short screens.
+- Extended ShellChromeTests to assert the More control and Roadmap, Decisions, Reports and Connections destinations.
 - Separated the project list from the selected project's settings and added anchor navigation for settings sections.
 - Grouped Agent settings by user scope and project scope while leaving TaskKinds untouched.
 - Removed the repeated runtime summary from Agent Overview; the dedicated Model Runtime area owns model state and model lifecycle actions, with a direct link to Workstations.
@@ -33,4 +34,4 @@
 ### Blockers
 - Browser-level visual regression has not yet been run in this environment.
 - CI previously failed only because InboxRenderTests still asserted the in-page title after title ownership moved to MainLayout. The assertion has been corrected.
-- CI is being refreshed for the latest mobile navigation head; its final result is not yet confirmed.
+- CI is being refreshed for the latest mobile navigation and shell-test head; its final result is not yet confirmed.
