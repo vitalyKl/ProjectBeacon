@@ -93,6 +93,14 @@ public static class ProjectMcpApprovalFingerprint
         return null;
     }
 
+    /// <summary>
+    /// Returns a safe representation of legacy command arguments for project-settings DTOs.
+    /// New configurations reject credentials in argv, but older stored values may predate that
+    /// validation and must never be exposed by the read-only settings endpoint.
+    /// </summary>
+    public static IReadOnlyList<string> RedactArgumentsForDisplay(IReadOnlyList<string>? arguments) =>
+        NormalizeArgumentsForFingerprint(arguments ?? []);
+
     private static IReadOnlyList<string> NormalizeArgumentsForFingerprint(IReadOnlyList<string> arguments)
     {
         var normalized = new List<string>(arguments.Count);
