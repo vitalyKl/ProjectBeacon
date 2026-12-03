@@ -100,6 +100,18 @@ public sealed class PipelineActorQueueDispatcher
                 if (unfinishedAfterReopen)
                     return;
 
+                // A legacy duplicate Planner may still be open. Do not move the stage
+                // forward until every Planner turn is terminal; its later completion will
+                // retry this ReopenedForRevision branch.
+                var anotherPlannerIsOpen = await db.PipelineSessions.AnyAsync(session =>
+                    session.TaskId == taskId
+                    && session.Role == PipelineRole.Planner
+                    && (session.Status == SessionStatus.Ready
+                        || session.Status == SessionStatus.Active
+                        || session.Status == SessionStatus.WaitingForUser), ct);
+                if (anotherPlannerIsOpen)
+                    return;
+
                 await using var reopenDb = _dbFactory.CreateDbContext();
                 var entered = await PipelineSupport.EnterExecutingClaimAsync(reopenDb, taskId, ct);
                 if (entered == 1)
