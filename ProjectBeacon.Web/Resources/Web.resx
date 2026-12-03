@@ -3832,10 +3832,10 @@ No Beacon-hosted coding agent.</value>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>Download a snapshot of your organization workspace, members, invoices and billing history. Credentials and provider identifiers are excluded.</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>Download organization export (ZIP)</value></data>
   <data name="TaskAgentResults" xml:space="preserve">
-    <value>Agent results</value>
+    <value>Agent results &amp; findings</value>
   </data>
   <data name="TaskAgentResultsSharedHelp" xml:space="preserve">
-    <value>Final reports are stored in the shared task workspace. Other agents in this task can read them through WorkspaceIndex and WorkspaceRead.</value>
+    <value>Final reports and findings published by Planner, Actors and Review are collected here. They are stored in the shared task workspace and can be read by other agents in this task through WorkspaceIndex and WorkspaceRead.</value>
   </data>
   <data name="TaskAgentResultsEmpty" xml:space="preserve">
     <value>No agent reports or review findings have been published yet.</value>
