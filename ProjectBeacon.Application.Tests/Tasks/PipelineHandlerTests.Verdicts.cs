@@ -25,6 +25,7 @@ public sealed partial class PipelineHandlerTests
         var subtask = await new CreateSubtaskHandler(factory)
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "implement the requested feature"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actor = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, subtask.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);
@@ -147,6 +148,7 @@ public sealed partial class PipelineHandlerTests
             Assert.Contains("Fix the null check", subtask.Instructions);
             Assert.Single(reopened.Value.Verdicts);
 
+            await ClosePlannerTurnForTestAsync(done.Task.Id);
             var actor = await new StartActorSessionHandler(factory, spawner)
                 .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(done.Task.Id, done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(actor.Success, actor.Error);
@@ -197,6 +199,7 @@ public sealed partial class PipelineHandlerTests
             Assert.True(first.Success, first.Error);
             Assert.Equal(1, first.Value!.Subtasks.Single(s => s.Id == done.SubtaskId).ReopenCount);
 
+            await ClosePlannerTurnForTestAsync(done.Task.Id);
             var actor = await new StartActorSessionHandler(factory, spawner)
                 .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(done.Task.Id, done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(actor.Success, actor.Error);
