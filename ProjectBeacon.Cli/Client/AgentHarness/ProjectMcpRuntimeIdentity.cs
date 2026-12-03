@@ -69,9 +69,9 @@ internal sealed record ProjectMcpRuntimeIdentity(
                 .OrderBy(file => file, StringComparer.Ordinal)
                 .ToArray();
         }
-        foreach (var codeFile in codeFiles)
+        foreach (var codeFilePath in codeFiles)
         {
-            if (!IsWithinDirectory(codeFile, working))
+            if (!IsWithinDirectory(codeFilePath, working))
                 throw new InvalidOperationException("MCP script and loader entrypoints must remain inside the authorized project root or task worktree.");
         }
         var codeFile = codeFiles.FirstOrDefault();
