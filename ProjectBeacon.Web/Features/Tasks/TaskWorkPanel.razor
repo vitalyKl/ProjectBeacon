@@ -47,7 +47,8 @@
                 }
             }
 
-            @if (Pipeline is { Subtasks.Count: 0 })
+            @if (Pipeline is { Subtasks.Count: 0 }
+                && Pipeline.Stage is TaskPipelineStage.Planning or TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision)
             {
                 <EmptyState>@L["NoSubtasksYet"]</EmptyState>
             }
