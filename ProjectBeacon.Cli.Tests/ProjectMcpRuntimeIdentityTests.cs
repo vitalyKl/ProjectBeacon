@@ -301,6 +301,23 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
         Assert.DoesNotContain("sensitive-value", exception.Message);
     }
 
+    [Theory]
+    [InlineData("--user=alice:secret")]
+    [InlineData("--basic-auth=alice:secret")]
+    [InlineData("--auth=Bearer secret")]
+    public void RuntimeIdentity_RejectsInlineCredentialArguments(string argument)
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
+        File.WriteAllText(interpreter, "interpreter");
+        var config = new McpServerConfiguration("test", "stdio", interpreter, [argument]);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root));
+
+        Assert.Contains("Store credentials in encrypted environment variables or HTTP headers", exception.Message);
+        Assert.DoesNotContain("secret", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void RuntimeIdentity_RejectsProjectOverridesOfLoaderEnvironment()
     {
