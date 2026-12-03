@@ -108,6 +108,12 @@ internal static class PipelineSupport
                     || t.PipelineStage == TaskPipelineStage.Executing))
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.PipelineStage, t => t.PipelineStage), ct);
 
+    public static Task<int> LockPipelineStageAsync(
+        IBeaconDb db, Guid taskId, TaskPipelineStage expectedStage, CancellationToken ct)
+        => db.Tasks
+            .Where(t => t.Id == taskId && t.PipelineStage == expectedStage)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.PipelineStage, t => t.PipelineStage), ct);
+
     public static Task<bool> HasOpenPlannerSessionAsync(IBeaconDb db, Guid taskId, CancellationToken ct)
         => db.PipelineSessions.AnyAsync(s => s.TaskId == taskId
             && s.Role == PipelineRole.Planner
