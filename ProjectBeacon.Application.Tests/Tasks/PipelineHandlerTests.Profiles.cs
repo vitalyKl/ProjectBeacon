@@ -204,6 +204,7 @@ public sealed partial class PipelineHandlerTests
         Assert.False(staleApproval.Success);
         Assert.Contains("not locally approved", staleApproval.Error!, StringComparison.OrdinalIgnoreCase);
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actorSession = await new StartActorSessionHandler(factory, new FakeSpawner())
             .HandleAsync(new StartActorSessionCommand(
                 new StartActorSessionRequest(task.Id, accepted.Value.Id), PipelineTestActor.AdminFor(projectId)),
