@@ -26,7 +26,7 @@ internal sealed record ProjectMcpRuntimeIdentity(
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex VersionedInterpreterName = new(
-        @"^(?:node|nodejs|python|pypy|ruby|perl|php|java|bun|deno|rscript|bash|dash|zsh|fish|ksh|csh|tcsh|powershell|pwsh)\\d+(?:\\.\\d+)*(?:t)?(?:\\.exe)?$",
+        @"^(?:node|nodejs|python|pypy|ruby|perl|php|java|bun|deno|rscript|bash|dash|zsh|fish|ksh|csh|tcsh|powershell|pwsh)\d+(?:\.\d+)*(?:t)?(?:\.exe)?$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly HashSet<string> InterpreterNames = new(StringComparer.OrdinalIgnoreCase)
