@@ -209,7 +209,7 @@ internal sealed record ProjectMcpRuntimeIdentity(
                 if (separator > 2)
                     value = value[(separator + 1)..];
             }
-            if (value.StartsWith('-', StringComparison.Ordinal))
+            if (value.StartsWith("-", StringComparison.Ordinal))
                 continue;
 
             // Java and other runtimes may pass several executable files in a classpath.
