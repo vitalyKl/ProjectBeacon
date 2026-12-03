@@ -103,7 +103,7 @@ internal static class ProjectMcpToolClient
                     server.Name, StringComparer.OrdinalIgnoreCase) == true)
                 {
                     var message =
-                        $"MCP server '{server.Name}' has a local approval, but Beacon has not yet received the matching approval heartbeat. Its credential values were withheld from this harness token. Wait for the next workstation heartbeat, then start a new chat session.";
+                        $"MCP server '{server.Name}' has a local approval, but Beacon has not yet received the matching approval heartbeat or the legacy endpoint URL contains user-info, a query string, or a fragment. Credential values were withheld from this harness token. Wait for the next workstation heartbeat, then start a new chat session. For a legacy HTTP endpoint, remove user-info, query strings, and fragments in Project Settings and save the server.";
                     log?.Invoke(message);
                     if (requiredForActor)
                     {
