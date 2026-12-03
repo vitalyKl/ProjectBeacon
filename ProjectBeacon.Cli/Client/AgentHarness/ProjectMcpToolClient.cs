@@ -199,7 +199,7 @@ internal static class ProjectMcpToolClient
             authorization.GitWorkspace?.RepositoryRoot,
             authorization.GitWorkspace?.WorktreeRoot,
             authorization.IsolatedWorkspace ? managedSnapshotRoot : null
-        }.Where(path => !string.IsNullOrWhiteSpace(path))
+        }.OfType<string>()
             .Select(ProjectMcpRuntimeIdentity.ResolvePhysicalDirectoryPath)
             .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .ToArray();
