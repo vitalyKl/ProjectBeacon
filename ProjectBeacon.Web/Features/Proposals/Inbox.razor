@@ -261,8 +261,9 @@ else
             }
         }
 
-        <MudText Typo="Typo.h6" Class="mt-2">@L["LegacyReviewItems"]</MudText>
-        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
+        <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-4">
+            <MudExpansionPanel Text="@($"{L["LegacyReviewItems"]} ({_contextDrafts.Count + _proposedDecisions.Count + _proposedConstraints.Count})")">
+                <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
             <MudText Typo="Typo.subtitle2">@L["NeedsReviewContext"] (@_contextDrafts.Count)</MudText>
             @if (_contextDrafts.Count == 0)
             {
@@ -323,7 +324,9 @@ else
                     <MudText Typo="Typo.caption" Color="Color.Secondary">@L["GovernanceOwnerAdminOnly"]</MudText>
                 }
             }
-        </MudPaper>
+                </MudPaper>
+            </MudExpansionPanel>
+        </MudExpansionPanels>
     </MudStack>
 }
 
