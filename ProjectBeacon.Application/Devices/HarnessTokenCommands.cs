@@ -253,6 +253,21 @@ public sealed class IssueHarnessTokenHandler(
                 var withheldServers = new List<string>();
                 foreach (var server in selectedServers)
                 {
+                    var safeEndpointServer = ProjectMcpApprovalFingerprint.WithoutEndpointCredentials(
+                        server, out var endpointValueWithheld);
+                    if (endpointValueWithheld)
+                    {
+                        if (work.Kind == WorkstationCommandKind.RunPipelineSession)
+                            return Result.Failure<HarnessTokenDto>(
+                                $"Actor MCP server '{server.Name}' has a legacy endpoint containing user-info, a query string, a fragment, or an invalid URL. Remove those URL components in project settings before retrying; URL credentials are not issued to Actor sessions.",
+                                ErrorKind.Forbidden);
+
+                        var safeServer = ProjectMcpApprovalFingerprint.WithoutSecretValues(server, out _);
+                        issuedServers.Add(safeServer);
+                        withheldServers.Add(server.Name);
+                        continue;
+                    }
+
                     var descriptor = ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(projectId, server);
                     var approved = masterSwitchEnabled
                         && ProjectMcpApprovalFingerprint.IsReportedApproved(
