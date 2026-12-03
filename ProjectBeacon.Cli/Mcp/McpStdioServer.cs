@@ -243,7 +243,7 @@ public static partial class McpStdioServer
         }
     }
 
-    private static async Task<string?> RejectVersionSourceMutationAsync
+    private static async Task<string?> RejectVersionSourceMutationAsync(
         string tool, JsonObject? arguments, BeaconApiClient? api, McpEnvironment env)
     {
         var path = arguments?["path"]?.GetValue<string>();

@@ -118,7 +118,7 @@ public sealed partial class PipelineHandlerTests
         var handler = new CreateSubtaskHandler(factory);
         var externalGrant = await handler.HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(
             task.Id, "Attempt an external MCP grant",
-            AllowedMcpTools: ["mcp_github_pull_request"])), PipelineTestActor.AdminFor(task.ProjectId)),
+            AllowedMcpTools: ["mcp_github_pull_request"]), PipelineTestActor.AdminFor(task.ProjectId)),
             TestContext.Current.CancellationToken);
         Assert.False(externalGrant.Success);
         Assert.Contains("profile-less", externalGrant.Error!, StringComparison.OrdinalIgnoreCase);
