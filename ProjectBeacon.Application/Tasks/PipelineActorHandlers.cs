@@ -259,7 +259,7 @@ public class StartActorSessionHandler : ICommandHandler<StartActorSessionCommand
 
             // Manual starts must preserve the same FIFO order as automatic queue dispatch.
             if (await PipelineSupport.HasEarlierPendingSubtaskAsync(
-                db, task.Id, subtask.CreatedAt, subtask.Id, ct))
+                db, task.Id, subtask.Id, ct))
                 return Result.Failure<PipelineSessionDto>(
                     "An earlier subtask is still pending. Start the next subtask in queue order.");
 
