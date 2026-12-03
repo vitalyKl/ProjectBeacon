@@ -29,7 +29,7 @@
                     @foreach (var sub in PhaseSubtasks(open.Id))
                     {
                         <TaskSubtaskCard TaskId="Pipeline!.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
-                                         PlannerTurnOpen="PlannerTurnOpen" IsNextInQueue="@(NextPendingSubtaskId == sub.Id)"
+                                         PlannerTurnOpen="PlannerTurnOpen" IsNextInQueue="@(NextUnfinishedSubtaskId == sub.Id)"
                                          OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult" OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
                     }
                 </div>
@@ -42,7 +42,7 @@
                 @foreach (var sub in pipeline.Subtasks.Where(s => s.TaskPhaseId is null))
                 {
                     <TaskSubtaskCard TaskId="pipeline.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
-                                         PlannerTurnOpen="PlannerTurnOpen" IsNextInQueue="@(NextPendingSubtaskId == sub.Id)"
+                                         PlannerTurnOpen="PlannerTurnOpen" IsNextInQueue="@(NextUnfinishedSubtaskId == sub.Id)"
                                          OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult" OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
                 }
             }
@@ -52,7 +52,7 @@
             @foreach (var sub in pipeline.Subtasks)
             {
                 <TaskSubtaskCard TaskId="pipeline.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
-                                 PlannerTurnOpen="PlannerTurnOpen" IsNextInQueue="@(NextPendingSubtaskId == sub.Id)"
+                                 PlannerTurnOpen="PlannerTurnOpen" IsNextInQueue="@(NextUnfinishedSubtaskId == sub.Id)"
                                  OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult"
                                  OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
             }
@@ -82,8 +82,9 @@
         session.Role == PipelineRole.Planner
         && session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser) == true;
 
-    private Guid? NextPendingSubtaskId => Pipeline?.Subtasks
-        .Where(subtask => subtask.Status == SubtaskStatus.Pending)
+    private Guid? NextUnfinishedSubtaskId => Pipeline?.Subtasks
+        .Where(subtask => subtask.Status is SubtaskStatus.Pending
+            or SubtaskStatus.InProgress or SubtaskStatus.WaitingForUser)
         .OrderBy(subtask => subtask.CreatedAt)
         .ThenBy(subtask => subtask.Id)
         .Select(subtask => (Guid?)subtask.Id)
