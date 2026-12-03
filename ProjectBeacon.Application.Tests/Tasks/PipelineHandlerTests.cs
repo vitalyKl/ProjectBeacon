@@ -87,6 +87,32 @@ public sealed partial class PipelineHandlerTests : IDisposable
         }
     }
 
+    private async Task ClosePlannerTurnForTestAsync(Guid taskId)
+    {
+        using (TenantScope.EnterUnscoped())
+        {
+            var openPlanners = await _db.PipelineSessions.IgnoreQueryFilters()
+                .Where(session => session.TaskId == taskId
+                    && session.Role == PipelineRole.Planner
+                    && (session.Status == SessionStatus.Ready
+                        || session.Status == SessionStatus.Active
+                        || session.Status == SessionStatus.WaitingForUser))
+                .ToListAsync(TestContext.Current.CancellationToken);
+            if (openPlanners.Count == 0)
+                return;
+
+            foreach (var session in openPlanners)
+                session.Close();
+
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await PipelineSupport.CancelPipelineCommandsAsync(
+                _db,
+                openPlanners[0].ProjectId,
+                openPlanners.Select(session => session.Id).ToArray(),
+                TestContext.Current.CancellationToken);
+        }
+    }
+
     private async Task<Guid> SeedNativeRuntimeAsync(Guid projectId)
     {
         // Seed an additional backend for the scenario. SeedTaskAsync already creates
