@@ -949,6 +949,46 @@
 }
 
 @media (max-width: 480px) {
+
+    /* Keep the customer shell's fixed app bar usable on narrow phones. */
+    .mud-layout:not(.control-layout) .beacon-appbar.mud-appbar .mud-toolbar-appbar {
+        padding-inline: var(--space-2);
+        gap: var(--space-1);
+    }
+
+    .mud-layout:not(.control-layout) .beacon-appbar .mud-spacer {
+        display: none;
+    }
+
+    .mud-layout:not(.control-layout) .beacon-app-mark {
+        width: 28px;
+        height: 28px;
+        flex: 0 0 28px;
+        margin-right: var(--space-1);
+    }
+
+    .mud-layout:not(.control-layout) .beacon-heading {
+        flex: 1 1 0;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .mud-layout:not(.control-layout) .beacon-page-title {
+        max-width: 100%;
+        overflow: hidden;
+        font-size: 15px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .mud-layout:not(.control-layout) .beacon-tool,
+    .mud-layout:not(.control-layout) .beacon-avatar {
+        width: 32px;
+        min-width: 32px;
+        height: 32px;
+        flex: 0 0 32px;
+        margin-left: var(--space-1);
+    }
     .control-layout .beacon-appbar.mud-appbar .mud-toolbar-appbar {
         padding-inline: var(--space-2);
         gap: var(--space-1);

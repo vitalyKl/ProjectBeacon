@@ -17,6 +17,7 @@
 - Added Backlog to the desktop sidebar and exposed Billing in the Command Palette only when the current actor can view billing; localized the Billing navigation/title label in all five supported UI locales.
 - Localized the Audit advanced-filter label and stacked workstation registration inputs/actions on narrow screens.
 - Wrapped action rows in Admin, Inbox, Project Settings and Roadmap for narrow viewports; Project Settings Save/Delete and Git Sync actions switch to a full-width vertical stack on phone widths.
+- Added a compact MainLayout app bar at phone widths: reduced logo/action dimensions, removed unused spacer, and constrained long page titles to one ellipsized line with a full-title tooltip.
 - Extended ShellChromeTests to assert the More control and Roadmap, Decisions, Reports and Connections destinations.
 - Separated the project list from the selected project's settings and added anchor navigation for settings sections.
 - Grouped Agent settings by user scope and project scope while leaving TaskKinds untouched.
@@ -38,4 +39,5 @@
 - CI passed at the pre-follow-up head `656b615d95c3da5984764d8978cb12835cd5171a` on Linux, Windows and macOS, including all Web tests and formatting checks.
 - Browser-level visual regression has not yet been run in this environment. Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths; review keyboard navigation, active-route states, long translations and horizontal overflow.
 - The viewport-aware mobile More menu, bottom-nav labels and localized desktop/mobile navigation were covered by the successful CI run at `1216ddda49cc388bb44695ee4d1df64523230d45`.
-- The current `803248c` head passed Linux and macOS. Its first Windows attempt had one unrelated `CookieLoginHttpTests` teardown `NullReferenceException` in `WebTestFactory.Dispose`; the test source is unchanged from `main`. A retry of the Windows job is in progress.
+- The current `803248c` head passed Linux, macOS and the Windows retry. Its first Windows attempt had one unrelated `CookieLoginHttpTests` teardown `NullReferenceException` in `WebTestFactory.Dispose`; the test source is unchanged from `main` and the retry passed.
+- The current `d9bd683` head is under CI on all three platforms. The compact MainLayout app-bar follow-up is prepared but not yet part of the branch.

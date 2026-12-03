@@ -46,7 +46,7 @@
             OnClick="@(() => _drawerOpen = !_drawerOpen)" />
         <img class="beacon-app-mark" src="brand/beacon-mark.svg" alt="" aria-hidden="true" />
         <div class="beacon-heading">
-            <div class="beacon-page-title">@_pageTitle</div>
+            <div class="beacon-page-title" title="@_pageTitle">@_pageTitle</div>
             <div class="beacon-page-subtitle">
                 @if (!string.IsNullOrEmpty(_parentHref))
                 {
