@@ -4,6 +4,7 @@ using System.Text.Json;
 using Application.Common;
 using Application.Authorization;
 using Application.Devices;
+using Application.Runtime;
 using Domain.Entities.Chat;
 using Domain.Entities.Devices;
 using Domain.Entities.Evals;
@@ -613,6 +614,119 @@ public sealed partial class DeviceHandlerTests
         Assert.NotEqual(issued.Value.Token, stored.TokenHash);
         Assert.Equal(Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(issued.Value.Token))), stored.TokenHash);
+    }
+
+    [Fact]
+    public async Task HarnessToken_WithholdsMcpCredentialsUntilDeviceReportsLocalApproval()
+    {
+        var (owner, _, project) = await SeedOwnerAndMemberAsync();
+        var secrets = TestProtectors.Dev();
+        var localServer = new McpServerConfiguration(
+            "local", "stdio", "node",
+            ["server.js", "--token", "legacy-argv-secret"],
+            Environment: new Dictionary<string, string>
+            {
+                ["GITHUB_TOKEN"] = "local-env-secret",
+                ["MODE"] = "readonly"
+            });
+        var remoteServer = new McpServerConfiguration(
+            "remote", "streamable-http",
+            Endpoint: "https://mcp.example.test/mcp",
+            Headers: new Dictionary<string, string>
+            {
+                ["Authorization"] = "Bearer remote-header-secret",
+                ["X-Region"] = "eu-west"
+            });
+        var servers = new[] { localServer, remoteServer };
+        await using (var db = Factory().CreateDbContext())
+        {
+            var storedProject = await db.Projects.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == project.Id, TestContext.Current.CancellationToken);
+            storedProject.SetMcpServersCipher(secrets.Seal(JsonSerializer.Serialize(
+                servers, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var device = await new CreateDeviceHandler(Factory()).HandleAsync(
+            new CreateDeviceCommand(new CreateDeviceRequest("mcp-approval", "mcp-" + Guid.NewGuid().ToString("N"), owner.Id)),
+            TestContext.Current.CancellationToken);
+        var deviceId = device.Value!.Id;
+        var instanceId = "mcp-instance-" + Guid.NewGuid().ToString("N");
+        string WorkstationJson(IReadOnlyList<ProjectMcpApprovalReport> reports) =>
+            JsonSerializer.Serialize(new
+            {
+                agentRuntime = "native",
+                allowProjectMcpServers = true,
+                projectMcpApprovals = reports
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        var heartbeat = new HeartbeatDeviceHandler(Factory());
+        var firstHeartbeat = await heartbeat.HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", WorkstationJson([]), instanceId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(firstHeartbeat.Success, firstHeartbeat.Error);
+
+        Guid commandId;
+        await using (var db = Factory().CreateDbContext())
+        {
+            var chatSession = ChatSession.Create(project.Id, deviceId, "MCP approval chat", @"A:\\repo");
+            chatSession.SetExternalSessionId("mcp-approval-session");
+            chatSession.SetStreaming();
+            var work = Domain.Entities.Devices.WorkstationCommand.Create(
+                deviceId,
+                WorkstationCommandKind.ChatPrompt,
+                JsonSerializer.Serialize(new
+                {
+                    chatSessionId = chatSession.Id,
+                    externalSessionId = chatSession.ExternalSessionId
+                }),
+                project.Id,
+                owner.Id);
+            work.Claim(TimeSpan.FromMinutes(10), instanceId);
+            db.ChatSessions.Add(chatSession);
+            db.WorkstationCommands.Add(work);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            commandId = work.Id;
+        }
+
+        var actor = new Application.Authorization.ActorContext(
+            ActorType.Device, owner.Id, false, null, deviceId, null, null, ApiTokenCapability.None);
+        var tokenHandler = new IssueHarnessTokenHandler(Factory(), secrets);
+        var unapproved = await tokenHandler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+
+        Assert.True(unapproved.Success, unapproved.Error);
+        Assert.Contains("local", unapproved.Value!.McpServersWithheldSecrets!);
+        Assert.Contains("remote", unapproved.Value.McpServersWithheldSecrets!);
+        var unapprovedServers = unapproved.Value.McpServers!.ToDictionary(server => server.Name);
+        Assert.Equal(string.Empty, unapprovedServers["local"].Environment!["GITHUB_TOKEN"]);
+        Assert.Equal("readonly", unapprovedServers["local"].Environment["MODE"]);
+        Assert.Equal(new[] { "server.js", "--token", "<redacted>" }, unapprovedServers["local"].Arguments);
+        Assert.Equal(string.Empty, unapprovedServers["remote"].Headers!["Authorization"]);
+        Assert.Equal("eu-west", unapprovedServers["remote"].Headers["X-Region"]);
+        var unapprovedJson = JsonSerializer.Serialize(unapproved.Value);
+        Assert.DoesNotContain("legacy-argv-secret", unapprovedJson);
+        Assert.DoesNotContain("local-env-secret", unapprovedJson);
+        Assert.DoesNotContain("remote-header-secret", unapprovedJson);
+
+        var approvals = servers.Select((server, index) => new ProjectMcpApprovalReport(
+            project.Id,
+            server.Name,
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(project.Id, server),
+            new string(index == 0 ? 'b' : 'c', 64))).ToArray();
+        var approvedHeartbeat = await heartbeat.HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", WorkstationJson(approvals), instanceId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(approvedHeartbeat.Success, approvedHeartbeat.Error);
+
+        var approved = await tokenHandler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.True(approved.Success, approved.Error);
+        Assert.Null(approved.Value!.McpServersWithheldSecrets);
+        var approvedServers = approved.Value.McpServers!.ToDictionary(server => server.Name);
+        Assert.Equal("legacy-argv-secret", approvedServers["local"].Arguments![2]);
+        Assert.Equal("local-env-secret", approvedServers["local"].Environment!["GITHUB_TOKEN"]);
+        Assert.Equal("Bearer remote-header-secret", approvedServers["remote"].Headers!["Authorization"]);
     }
 
     [Fact]
