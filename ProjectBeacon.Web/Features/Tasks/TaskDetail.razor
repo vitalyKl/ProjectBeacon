@@ -1449,7 +1449,9 @@ else
         if (phases.Success)
         {
             _phases = phases.Value!.ToList();
-            _openPhaseId ??= _phases.FirstOrDefault(p => p.Status == TaskPhaseStatus.Active)?.Id ?? _phases.FirstOrDefault()?.Id;
+            if (_openPhaseId is not { } selectedPhaseId || _phases.All(phase => phase.Id != selectedPhaseId))
+                _openPhaseId = _phases.FirstOrDefault(phase => phase.Status == TaskPhaseStatus.Active)?.Id
+                    ?? _phases.FirstOrDefault()?.Id;
         }
         else
             Notifications.Warning(Notifications.FormatFailure(
