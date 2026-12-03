@@ -108,15 +108,19 @@ public sealed partial class PipelineHandlerTests
                 TestContext.Current.CancellationToken);
 
         Assert.True(cancelled.Success, cancelled.Error);
-        Assert.Equal(TaskPipelineStage.Executing, cancelled.Value!.Stage);
+        var state = cancelled.Value!;
+        var firstId = first.Value!.Id;
+        var secondId = second.Value!.Id;
+        var plannerId = planner.Value!.Id;
+        Assert.Equal(TaskPipelineStage.Executing, state.Stage);
         Assert.Equal(SubtaskStatus.InProgress,
-            cancelled.Value.Subtasks.Single(subtask => subtask.Id == first.Value!.Id).Status);
+            state.Subtasks.Single(subtask => subtask.Id == firstId).Status);
         Assert.Equal(SubtaskStatus.Pending,
-            cancelled.Value.Subtasks.Single(subtask => subtask.Id == second.Value!.Id).Status);
+            state.Subtasks.Single(subtask => subtask.Id == secondId).Status);
         Assert.Equal(SessionStatus.Closed,
-            cancelled.Value.Sessions.Single(session => session.Id == planner.Value.Id).Status);
-        var actor = Assert.Single(cancelled.Value.Sessions.Where(session => session.Role == PipelineRole.Actor));
-        Assert.Equal(first.Value.Id, actor.SubtaskId);
+            state.Sessions.Single(session => session.Id == plannerId).Status);
+        var actor = Assert.Single(state.Sessions.Where(session => session.Role == PipelineRole.Actor));
+        Assert.Equal(firstId, actor.SubtaskId);
         Assert.Equal(SessionStatus.Active, actor.Status);
     }
 
