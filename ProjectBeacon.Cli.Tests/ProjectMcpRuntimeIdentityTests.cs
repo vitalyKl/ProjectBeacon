@@ -32,9 +32,36 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
         var second = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
 
         Assert.Equal(Path.GetFullPath(interpreter), first.ExecutablePath);
-        Assert.Equal(Path.GetFullPath(script), first.CodeFilePath);
+        Assert.Equal("server.js", first.CodeFilePath);
         Assert.NotNull(first.CodeSha256);
         Assert.NotEqual(first.CodeSha256, second.CodeSha256);
+    }
+
+    [Fact]
+    public void RuntimeIdentity_IsStableAcrossDifferentSessionWorktreePaths()
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
+        var firstWorktree = Path.Combine(_root, "session-one");
+        var secondWorktree = Path.Combine(_root, "session-two");
+        Directory.CreateDirectory(firstWorktree);
+        Directory.CreateDirectory(secondWorktree);
+        File.WriteAllText(interpreter, "interpreter placeholder");
+        foreach (var worktree in new[] { firstWorktree, secondWorktree })
+        {
+            File.WriteAllText(Path.Combine(worktree, "server.js"), "console.log('same server');");
+            File.WriteAllText(Path.Combine(worktree, "uv.lock"), "version = 1");
+        }
+
+        var config = new McpServerConfiguration("test", "stdio", interpreter, ["server.js"]);
+        var projectId = Guid.NewGuid();
+
+        var first = ProjectMcpRuntimeIdentity.Create(projectId, config, firstWorktree);
+        var second = ProjectMcpRuntimeIdentity.Create(projectId, config, secondWorktree);
+
+        Assert.Equal(first.DescriptorFingerprint, second.DescriptorFingerprint);
+        Assert.Equal(first.ApprovalFingerprint, second.ApprovalFingerprint);
+        Assert.Equal("server.js", first.CodeFilePath);
+        Assert.Equal(first.CodeFilePath, second.CodeFilePath);
     }
 
     [Fact]
