@@ -257,13 +257,8 @@ public class StartActorSessionHandler : ICommandHandler<StartActorSessionCommand
                 return Result.Failure<PipelineSessionDto>(
                     "The Planner session is still open. Wait for it to finish before starting an Actor.");
 
-            // Manual starts must preserve the same FIFO order as automatic queue dispatch.
-            if (await PipelineSupport.HasEarlierUnfinishedSubtaskAsync(
-                db, task.Id, subtask.Id, ct))
-                return Result.Failure<PipelineSessionDto>(
-                    "An earlier subtask is still unfinished. Complete or recover it before starting the next item.");
-
             // The task-row update above serializes actor starts across callers.
+            // Prefer the concrete active-session blocker before the broader FIFO guard.
             // Only one Actor session may be queued or running for a task at a time.
             var anotherActorIsOpen = await db.PipelineSessions.AnyAsync(s =>
                 s.TaskId == task.Id
@@ -274,6 +269,12 @@ public class StartActorSessionHandler : ICommandHandler<StartActorSessionCommand
                     || s.Status == SessionStatus.WaitingForUser), ct);
             if (anotherActorIsOpen)
                 return Result.Failure<PipelineSessionDto>("Another Actor session is already queued or running for this task.");
+
+            // Manual starts must preserve the same FIFO order as automatic queue dispatch.
+            if (await PipelineSupport.HasEarlierUnfinishedSubtaskAsync(
+                db, task.Id, subtask.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "An earlier subtask is still unfinished. Complete or recover it before starting the next item.");
 
             subtask.Start();
             var started = await db.Subtasks
