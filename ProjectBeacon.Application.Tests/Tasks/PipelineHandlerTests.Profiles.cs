@@ -140,7 +140,7 @@ public sealed partial class PipelineHandlerTests
             storedProject.SetMcpServersCipher(secrets.Seal(JsonSerializer.Serialize(
                 new[] { server }, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
 
-            var currentTask = await _db.Tasks.IgnoreQueryFilters()
+            var currentTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(row => row.Id == task.Id, TestContext.Current.CancellationToken);
             Assert.NotNull(currentTask.PipelineDeviceId);
             var device = await _db.DaemonDevices.IgnoreQueryFilters()
@@ -173,7 +173,7 @@ public sealed partial class PipelineHandlerTests
         }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         using (TenantScope.EnterUnscoped())
         {
-            var currentTask = await _db.Tasks.IgnoreQueryFilters()
+            var currentTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(row => row.Id == task.Id, TestContext.Current.CancellationToken);
             var device = await _db.DaemonDevices.IgnoreQueryFilters()
                 .SingleAsync(row => row.Id == currentTask.PipelineDeviceId, TestContext.Current.CancellationToken);
