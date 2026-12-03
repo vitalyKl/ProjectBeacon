@@ -3452,6 +3452,9 @@
   <data name="NavGovern" xml:space="preserve">
     <value>治理</value>
   </data>
+<data name="NavPlanning" xml:space="preserve">
+    <value>规划</value>
+  </data>
   <data name="Reviews" xml:space="preserve">
     <value>审查</value>
   </data>
