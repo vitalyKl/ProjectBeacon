@@ -8,6 +8,8 @@ using Application.Authorization;
 using Application.Common;
 using Application.Devices;
 using Application.Releases;
+using Application.Runtime;
+using Application.Security;
 using Domain.Entities.Tasks;
 using Domain.Entities.Devices;
 using Domain.Enums;
@@ -191,11 +193,16 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuthorizationService _authorization;
+    private readonly ISecretProtector? _secrets;
 
-    public LaunchSessionHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    public LaunchSessionHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null,
+        ISecretProtector? secrets = null)
     {
         _dbFactory = dbFactory;
         _authorization = authorization ?? new AuthorizationService();
+        _secrets = secrets;
     }
 
     public async Task<Result<PipelineSessionDto>> HandleAsync(LaunchSessionCommand command, CancellationToken ct = default)
@@ -274,6 +281,53 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                     ProjectGitSyncPreflight.WorkstationBlockedMessage(workstation.BlockedReason),
                     ErrorKind.Conflict);
             var selectedDevice = workstation.Device;
+            if (session.Role == PipelineRole.Actor && session.SubtaskId is { } actorSubtaskId)
+            {
+                var actorGrants = await db.Subtasks.AsNoTracking()
+                    .Where(subtask => subtask.Id == actorSubtaskId && subtask.TaskId == task.Id)
+                    .Select(subtask => subtask.AllowedMcpTools)
+                    .FirstOrDefaultAsync(ct) ?? [];
+                var externalGrants = actorGrants
+                    .Where(tool => tool.StartsWith("mcp_", StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                if (externalGrants.Length > 0)
+                {
+                    if (_secrets is null)
+                        return Result.Failure<PipelineSessionDto>(
+                            "The server cannot verify local MCP approval for this Actor. The launch was rejected.", ErrorKind.Conflict);
+
+                    if (!TryReadMasterMcpSwitch(selectedDevice.WorkstationJson))
+                        return Result.Failure<PipelineSessionDto>(
+                            "The workstation-wide AllowProjectMcpServers master switch is off on the task's pinned workstation.", ErrorKind.Conflict);
+
+                    var project = await db.Projects.IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(row => row.Id == task.ProjectId, ct);
+                    if (project is null)
+                        return Result.Failure<PipelineSessionDto>("Project not found.", ErrorKind.NotFound);
+
+                    var loadedServers = ListProjectMcpServersHandler.ReadStored(project.McpServersCipher, _secrets);
+                    if (!loadedServers.Success)
+                        return Result.Failure<PipelineSessionDto>(loadedServers.Error ?? "Project MCP configuration could not be read.", ErrorKind.Conflict);
+
+                    var servers = loadedServers.Value ?? [];
+                    var names = servers.Select(server => server.Name).ToArray();
+                    foreach (var grant in externalGrants)
+                    {
+                        var server = servers.FirstOrDefault(candidate => candidate.Enabled
+                            && McpServerGrantPolicy.IsGrantedToServer(candidate.Name, names, [grant]));
+                        if (server is null)
+                            return Result.Failure<PipelineSessionDto>(
+                                $"Actor MCP grant '{grant}' no longer matches an enabled project server. Recreate the subtask with an explicit valid grant.", ErrorKind.Conflict);
+
+                        var descriptor = ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(task.ProjectId, server);
+                        if (!ProjectMcpApprovalFingerprint.IsReportedApproved(
+                            selectedDevice.WorkstationJson, task.ProjectId, server.Name, descriptor))
+                            return Result.Failure<PipelineSessionDto>(
+                                $"MCP server '{server.Name}' is no longer reported as locally approved by the workstation pinned to this task. Approve it locally and recreate or retry the Actor launch.", ErrorKind.Conflict);
+                    }
+                }
+            }
+
             var repositorySync = await ProjectGitSyncPreflight.EvaluateAsync(
                 db, session.ProjectId, selectedDevice, ct);
             if (repositorySync.InProgress)
@@ -359,6 +413,28 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
             await transaction.CommitAsync(ct);
             return Result.Ok(PipelineMappers.ToDto(session));
         });
+    }
+
+    private static bool TryReadMasterMcpSwitch(string? workstationJson)
+    {
+        if (string.IsNullOrWhiteSpace(workstationJson))
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(workstationJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (string.Equals(property.Name, "allowProjectMcpServers", StringComparison.OrdinalIgnoreCase))
+                    return property.Value.ValueKind == JsonValueKind.True;
+            }
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        return false;
     }
 
 }
