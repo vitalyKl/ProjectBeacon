@@ -13,7 +13,7 @@
 - Added responsive sizing for the Control Plane elevation and sign-out controls.
 - Added a localized Planning navigation group and aligned Command Palette grouping with the sidebar.
 - Added narrow-screen wrapping for local section navigation to avoid long-label horizontal overflow.
-- Replaced the limited mobile bottom-nav destinations with five primary links and a localized More menu for the remaining non-task areas; menu height is bounded for short screens.
+- Replaced the limited mobile bottom-nav destinations with five primary links and a localized More menu for the remaining non-task areas; the menu now adapts its scroll height to the available viewport and long bottom-nav labels cannot widen their slots.
 - Extended ShellChromeTests to assert the More control and Roadmap, Decisions, Reports and Connections destinations.
 - Separated the project list from the selected project's settings and added anchor navigation for settings sections.
 - Grouped Agent settings by user scope and project scope while leaving TaskKinds untouched.
@@ -31,7 +31,7 @@
 - Validate the shell and all changed screens at desktop, tablet and mobile breakpoints in a running browser.
 - Review keyboard navigation, active-route states, long translations and horizontal overflow.
 
-### Blockers
-- Browser-level visual regression has not yet been run in this environment.
-- CI previously failed only because InboxRenderTests still asserted the in-page title after title ownership moved to MainLayout. The assertion has been corrected.
-- CI is being refreshed for the latest mobile navigation and shell-test head; its final result is not yet confirmed.
+### Validation and remaining work
+- CI passed at the pre-follow-up head `656b615d95c3da5984764d8978cb12835cd5171a` on Linux, Windows and macOS, including all Web tests and formatting checks.
+- Browser-level visual regression has not yet been run in this environment. Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths; review keyboard navigation, active-route states, long translations and horizontal overflow.
+- The viewport-aware mobile More menu and bottom-nav label sizing are an additional follow-up on top of that green CI head and must be covered by the resulting CI run.

@@ -19,6 +19,7 @@ The work is split into reviewable increments. Each increment should avoid unrela
 - [x] Give Control Plane a responsive drawer navigation grouped by responsibility.
 - [x] Ensure Control Plane pages render their own page heading.
 - [ ] Verify keyboard, narrow-screen and active-route behavior in a running browser.
+- [x] Run the full CI matrix (Linux, Windows and macOS) on the initial mobile-navigation implementation; the follow-up viewport-sizing adjustment is sent for a fresh CI run.
 - [x] Add a shell render regression test for the mobile More menu and its Planning/Connections destinations.
 
 ### 2. Project settings information architecture

@@ -177,7 +177,7 @@
     <a href="/board" class="@MobileActive("board")"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /><span>@L["Tasks"]</span></a>
     <a href="/inbox" class="@MobileActive("inbox")"><MudIcon Icon="@Icons.Material.Filled.Inbox" Size="Size.Small" /><span>@L["ProposalInbox"]</span>@if (_inboxAttentionCount > 0) { <span class="beacon-mobile-badge">@_inboxAttentionCount</span> }</a>
     <a href="/chat" class="@MobileActive("chat")"><MudIcon Icon="@Icons.Material.Filled.Chat" Size="Size.Small" /><span>@L["Chat"]</span></a>
-    <MudMenu Dense="true" MaxHeight="480" AnchorOrigin="Origin.TopCenter" TransformOrigin="Origin.BottomCenter" Class="beacon-mobile-more">
+    <MudMenu Dense="true" MaxHeight="480" PopoverClass="beacon-mobile-more-popover" ListClass="beacon-mobile-more-list" AnchorOrigin="Origin.TopCenter" TransformOrigin="Origin.BottomCenter" Class="beacon-mobile-more">
         <ActivatorContent>
             <button type="button" class="beacon-mobile-more-trigger @MobileMoreActive()" aria-label="@L["More"]" @onclick="context.ToggleAsync">
                 <MudIcon Icon="@Icons.Material.Filled.MoreHoriz" Size="Size.Small" />
