@@ -113,13 +113,25 @@
                 <MudNavLink Href="/chat" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Chat">
                     @L["AgentChat"]
                 </MudNavLink>
+                <MudNavLink Href="/settings/connections" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Link">
+                    @L["Connections"]
+                </MudNavLink>
+                <div class="beacon-nav-label">@L["NavGovern"]</div>
                 <MudNavLink Href="/inbox" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inbox">
                     <MudBadge Content="@_inboxAttentionCount" Visible="@(_inboxAttentionCount > 0)"
                               Color="Color.Warning" Overlap="true" Bordered="true">
                         @L["ProposalInbox"]
                     </MudBadge>
                 </MudNavLink>
-                <div class="beacon-nav-label">@L["NavGovern"]</div>
+                <MudNavLink Href="/decisions" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Gavel">
+                    @L["Decisions"]
+                </MudNavLink>
+                <MudNavLink Href="/roadmap" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.EventNote">
+                    @L["Roadmap"]
+                </MudNavLink>
+                <MudNavLink Href="/reports" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Assessment">
+                    @L["Reports"]
+                </MudNavLink>
                 <MudNavLink Href="/project/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
                     @L["Projects"]
                 </MudNavLink>
@@ -529,6 +541,7 @@
             "decisions" => (L["Decisions"].Value, L["ShellHintDecisions"].Value),
             "chat" => (L["AgentChat"].Value, L["ShellHintChat"].Value),
             "reports" => (L["Reports"].Value, L["ShellHintReports"].Value),
+            "billing" => ("Billing", string.Empty),
             "settings" => (L["Settings"].Value, L["ShellHintSettings"].Value),
             "task" => (L["TaskDetail"].Value, L["ShellHintTask"].Value),
             "projects" => (L["CreateProject"].Value, L["ShellHintNewProject"].Value),
