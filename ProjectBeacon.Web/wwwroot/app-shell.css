@@ -426,11 +426,48 @@
     color: var(--color-text-muted);
 }
 
+.control-elevation-form {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.control-elevation-input {
+    width: 84px;
+    min-width: 84px;
+    padding: 6px 8px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-1);
+    color: var(--color-text-primary);
+    font: inherit;
+}
+
+.control-elevation-submit,
+.control-signout {
+    white-space: nowrap;
+}
+
 .beacon-mobile-nav {
     display: none;
 }
 
 @media (max-width: 959.98px) {
+    .control-layout .beacon-heading .beacon-page-subtitle {
+        display: none;
+    }
+
+    .control-elevation-input {
+        width: 68px;
+        min-width: 68px;
+    }
+
+    .control-elevation-submit,
+    .control-signout {
+        padding-inline: var(--space-2);
+        font-size: var(--type-caption);
+    }
+
     .beacon-command-trigger,
     .beacon-page-subtitle,
     .beacon-eyebrow {
