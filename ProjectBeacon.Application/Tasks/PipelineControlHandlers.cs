@@ -13,11 +13,16 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuthorizationService _authorization;
+    private readonly PipelineActorQueueDispatcher? _pipelineQueue;
 
-    public CancelPipelineSessionHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    public CancelPipelineSessionHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null,
+        PipelineActorQueueDispatcher? pipelineQueue = null)
     {
         _dbFactory = dbFactory;
         _authorization = authorization ?? new AuthorizationService();
+        _pipelineQueue = pipelineQueue;
     }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(CancelPipelineSessionCommand command, CancellationToken ct = default)
@@ -61,7 +66,19 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
             await transaction.CommitAsync(ct);
         }
 
-        return Result.Ok(await ReloadStateAsync(db, task.Id, ct));
+        var state = await ReloadStateAsync(db, task.Id, ct);
+        if (_pipelineQueue is not null
+            && session.Role == PipelineRole.Planner
+            && state.Stage is TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision)
+        {
+            // A manually closed Planner turn is a terminal queue event too. Once its
+            // command is cancelled and the transaction committed, let the first queued
+            // Actor start instead of leaving the task idle until another unrelated event.
+            await _pipelineQueue.DispatchNextAsync(task.Id, session.Id, ct);
+            state = await ReloadStateAsync(db, task.Id, ct);
+        }
+
+        return Result.Ok(state);
     }
 
     private static async Task<PipelineStateDto> ReloadStateAsync(IBeaconDb db, Guid taskId, CancellationToken ct)
