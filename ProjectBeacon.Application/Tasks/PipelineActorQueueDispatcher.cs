@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tasks;
 
 using Application.Persistence;
 using Application.Authorization;
+using Application.Security;
 using Domain.Entities.Tasks;
 using Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -15,11 +16,16 @@ public sealed class PipelineActorQueueDispatcher
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ISessionSpawner _spawner;
+    private readonly ISecretProtector? _secrets;
 
-    public PipelineActorQueueDispatcher(IBeaconDbFactory dbFactory, ISessionSpawner spawner)
+    public PipelineActorQueueDispatcher(
+        IBeaconDbFactory dbFactory,
+        ISessionSpawner spawner,
+        ISecretProtector? secrets = null)
     {
         _dbFactory = dbFactory;
         _spawner = spawner;
+        _secrets = secrets;
     }
 
     public Task DispatchNextAsync(Guid taskId, CancellationToken ct = default) =>
@@ -187,7 +193,7 @@ public sealed class PipelineActorQueueDispatcher
 
         // If no native executor is online, the session stays Ready for the human fallback.
         var dispatcherActorForTask = DispatcherActor(task.ProjectId, task.Id);
-        await new LaunchSessionHandler(_dbFactory)
+        await new LaunchSessionHandler(_dbFactory, secrets: _secrets)
             .HandleAsync(new LaunchSessionCommand(
                 new LaunchSessionRequest(sessionId), dispatcherActorForTask), ct);
     }
@@ -325,7 +331,7 @@ public sealed class PipelineActorQueueDispatcher
                 return;
 
             var dispatcherActor = DispatcherActor(task.ProjectId, task.Id);
-            await new LaunchSessionHandler(_dbFactory)
+            await new LaunchSessionHandler(_dbFactory, secrets: _secrets)
                 .HandleAsync(new LaunchSessionCommand(
                     new LaunchSessionRequest(sessionId), dispatcherActor), ct);
         }
