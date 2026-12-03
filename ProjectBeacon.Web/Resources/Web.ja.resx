@@ -1859,7 +1859,7 @@ Beacon がホストするコーディングエージェントは置かない。<
     <value>議論</value>
   </data>
 <data name="RuntimeDiagnostics" xml:space="preserve">
-    <value>実行環境</value>
+    <value>モデルランタイム</value>
   </data>
 <data name="Advanced" xml:space="preserve">
     <value>詳細</value>
