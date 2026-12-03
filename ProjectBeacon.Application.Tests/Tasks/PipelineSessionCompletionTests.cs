@@ -152,6 +152,7 @@ public sealed partial class PipelineHandlerTests
             TestContext.Current.CancellationToken);
         Assert.True(plannerFailed.Success, plannerFailed.Error);
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var manualSecondStart = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, second.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
