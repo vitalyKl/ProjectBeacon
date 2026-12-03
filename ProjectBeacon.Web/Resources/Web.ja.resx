@@ -3819,10 +3819,10 @@ Beacon がホストするコーディングエージェントは置かない。<
     <value>Planner はまだ作業中です。Planner のターンが終了すると Actor が開始します。</value>
   </data>
   <data name="TaskAgentResults" xml:space="preserve">
-    <value>エージェントの結果</value>
+    <value>エージェントの結果と知見</value>
   </data>
   <data name="TaskAgentResultsSharedHelp" xml:space="preserve">
-    <value>最終レポートはタスク共有ワークスペースに保存されます。このタスクの他のエージェントは WorkspaceIndex と WorkspaceRead で参照できます。</value>
+    <value>Planner、Actor、Review が公開した最終レポートと知見をここに集約します。タスク共有ワークスペースに保存され、他のエージェントも WorkspaceIndex と WorkspaceRead で参照できます。</value>
   </data>
   <data name="TaskAgentResultsEmpty" xml:space="preserve">
     <value>エージェントのレポートやレビュー結果はまだ公開されていません。</value>
