@@ -188,6 +188,54 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task AutomaticDispatcher_DoesNotSkipEarlierInProgressSubtaskWithoutSession()
+    {
+        var (projectId, task) = await SeedTaskAsync("Automatic queue preserves a crashed predecessor");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner();
+        await new StartPipelineHandler(factory, spawner)
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        var first = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "first item"),
+                PipelineTestActor.AdminFor(projectId)), TestContext.Current.CancellationToken);
+        var second = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "second item"),
+                PipelineTestActor.AdminFor(projectId)), TestContext.Current.CancellationToken);
+        Assert.True(first.Success, first.Error);
+        Assert.True(second.Success, second.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var updated = await _db.Subtasks
+                .Where(subtask => subtask.Id == first.Value!.Id && subtask.Status == SubtaskStatus.Pending)
+                .ExecuteUpdateAsync(update => update.SetProperty(
+                    subtask => subtask.Status, SubtaskStatus.InProgress),
+                    TestContext.Current.CancellationToken);
+            Assert.Equal(1, updated);
+        }
+
+        await new PipelineActorQueueDispatcher(factory, spawner)
+            .DispatchNextAsync(task.Id, TestContext.Current.CancellationToken);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ChangeTracker.Clear();
+            Assert.Equal(SubtaskStatus.InProgress,
+                await _db.Subtasks.IgnoreQueryFilters().Where(subtask => subtask.Id == first.Value!.Id)
+                    .Select(subtask => subtask.Status).SingleAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(SubtaskStatus.Pending,
+                await _db.Subtasks.IgnoreQueryFilters().Where(subtask => subtask.Id == second.Value!.Id)
+                    .Select(subtask => subtask.Status).SingleAsync(TestContext.Current.CancellationToken));
+            Assert.Empty(await _db.PipelineSessions.IgnoreQueryFilters().Where(session =>
+                session.TaskId == task.Id && session.Role == PipelineRole.Actor)
+                .ToListAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
     public async Task ReopenedQueue_DefersEmptyQueuePlannerWakeUntilPriorPlannerCloses()
     {
         var (projectId, task) = await SeedTaskAsync("Reopened queue waits for Planner terminal");
