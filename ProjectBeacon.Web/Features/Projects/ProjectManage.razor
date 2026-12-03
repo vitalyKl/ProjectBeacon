@@ -79,8 +79,8 @@
                         @if (context.Id != _projectId)
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => OpenProject(context.Id))">@L["OpenProject"]</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => RemoveProject(context.Id, context.Name))">@L["Delete"]</MudButton>
                         }
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => RemoveProject(context.Id, context.Name))">@L["Delete"]</MudButton>
                     </MudTd>
                 </RowTemplate>
             </MudTable>
