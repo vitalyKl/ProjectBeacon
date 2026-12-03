@@ -161,8 +161,19 @@
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
             Customer information, owner invitations, and Alpha access.
         </MudText>
+        <nav class="beacon-section-nav" aria-label="Organization sections">
+            <a href="#organization-overview">Overview</a>
+            @if (_canReadUsers)
+            {
+                <a href="#organization-members">Members</a>
+                <a href="#organization-invitations">Invitations</a>
+                <a href="#organization-workstations">Workstations</a>
+            }
+            <a href="#organization-projects">Projects</a>
+            <a href="#organization-entitlements">Entitlements &amp; Billing</a>
+        </nav>
 
-        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
+        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4" id="organization-overview">
             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                 <MudText Typo="Typo.subtitle1">Lifecycle</MudText>
                 <MudChip T="string" Size="Size.Small"
@@ -241,7 +252,7 @@
         }
         else
         {
-        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
+        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4" id="organization-members">
             <MudText Typo="Typo.h6" Class="mb-2">Members</MudText>
             @if (_canManageOrganizations)
             {
@@ -307,7 +318,7 @@
             }
         </MudPaper>
 
-        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
+        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4" id="organization-invitations">
             <MudText Typo="Typo.h6" Class="mb-3">Owner invitations</MudText>
             @if (_canManageOrganizations)
             {
@@ -356,7 +367,7 @@
 
         }
 
-        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
+        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4" id="organization-projects">
             <div class="d-flex align-center justify-space-between mb-3">
                 <MudText Typo="Typo.h6">Projects</MudText>
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">
@@ -400,7 +411,7 @@
 
         @if (_canReadUsers)
         {
-            <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
+            <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4" id="organization-workstations">
                 <div class="d-flex align-center justify-space-between mb-3">
                     <MudText Typo="Typo.h6">Workstations</MudText>
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">
@@ -450,7 +461,7 @@
             </MudPaper>
         }
 
-        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
+        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4" id="organization-entitlements">
             @if (!_canReadEntitlements)
             {
                 <MudAlert Severity="Severity.Warning">You do not have permission to view entitlement history.</MudAlert>
