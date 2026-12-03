@@ -241,6 +241,20 @@ RepoPatch is restricted to the built-in documentation docs-writer profile and it
 
 Audit records contain only allowlisted transition metadata (state, target kind, policy code, and identifiers). The `content.restored` event records the source ContentVersion ID and the resulting revision, never the restored snapshot or Markdown. Audit records must not contain proposal payloads, rationale, Markdown, diffs, tokens, secrets, or raw repository content. A secret-pattern check rejects common credential formats before proposal persistence; it is defense in depth, not a substitute for keeping secrets out of prompts and repository content.
 
+## Project-configured external MCP approvals
+
+The `AllowProjectMcpServers` workstation setting is only a master switch. It is not consent for any individual project MCP configuration. Individual approval is created and revoked only by the local `beacon mcp` CLI and is stored in the user's local ProjectBeacon data directory; it is not writable through `SaveWorkstation`, project settings, or an API request.
+
+A local approval is scoped to the project, server name, and a SHA-256 descriptor fingerprint. The descriptor covers the transport, command, argument vector, endpoint, enabled state, environment/header names, and non-secret environment/header values. Values classified as credentials are excluded so credential rotation does not require re-consent. The client adds the resolved absolute executable path and, where present, the SHA-256 of the server script or executable and all recognized project dependency lock files. The per-session working directory is deliberately excluded from the descriptor; at launch it is resolved to a physical path and must remain inside the project, authorized task worktree, or ProjectBeacon-managed isolated snapshot.
+
+For `npx`, `uvx`, `uv tool run`, `pipx`, and the supported package-manager launchers, a persistent approval requires an explicit package version. Unpinned launcher invocations are refused. Project-supplied environment variables cannot override executable search or runtime code-loading variables such as `PATH`, `PATHEXT`, `COMSPEC`, `NODE_OPTIONS`, `LD_*`, `DYLD_*`, `PYTHONPATH`, `PYTHONSTARTUP`, `BASH_ENV`, `JAVA_TOOL_OPTIONS`, or .NET startup hooks.
+
+The workstation reports non-secret approval fingerprints in its authenticated heartbeat. The server uses this report only as an early preflight on the workstation pinned to the task, before persisting a subtask or queuing an Actor. The report is not an authorization grant. The daemon independently reads its own local approval store and recomputes the identity immediately before launching the server. Missing, stale, or changed approvals fail closed; an Actor is not started with a silently reduced external-tool set.
+
+The identity covers the configured entrypoint and known lock files, not every possible runtime dependency, dynamically loaded module, remote service implementation, or transitive executable. Version pins and lock-file hashes reduce this gap but do not prove the full runtime is immutable. This approval mechanism also does not add process-tree supervision or child-process lifecycle tracking; those remain separate controls.
+
+`beacon mcp approvals` lists local grants. `beacon mcp revoke --project-id <guid> --server <name>` removes one server's grant. A configuration or code fingerprint change requires a new local review and approval.
+
 ## Known limitations (open)
 
 - **Single-token revocation.** The current JWT contract uses account-wide
