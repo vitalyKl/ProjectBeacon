@@ -277,7 +277,7 @@ public sealed class PipelineActorQueueDispatcher
                 && (session.Status == SessionStatus.Ready
                     || session.Status == SessionStatus.Active
                     || session.Status == SessionStatus.WaitingForUser))
-            .OrderBy(session => session.CreatedAt).ThenBy(session => session.Id)
+            .OrderBy(session => session.Id)
             .FirstOrDefaultAsync(ct);
 
         if (queueHeadActor?.Status is SessionStatus.Active or SessionStatus.WaitingForUser)
