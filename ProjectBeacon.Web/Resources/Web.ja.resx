@@ -3803,4 +3803,10 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="OrganizationData" xml:space="preserve"><value>組織データ</value></data>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>組織のワークスペース、メンバー、請求書、請求履歴のスナップショットをダウンロードします。認証情報とプロバイダー識別子は含まれません。</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>組織データをダウンロード (ZIP)</value></data>
+  <data name="EarlierSubtaskPending" xml:space="preserve">
+    <value>先行するサブタスクがまだ完了していません。完了または復旧後にこのタスクを開始します。</value>
+  </data>
+  <data name="PlannerTurnStillOpen" xml:space="preserve">
+    <value>Planner はまだ作業中です。Planner のターンが終了すると Actor が開始します。</value>
+  </data>
 </root>

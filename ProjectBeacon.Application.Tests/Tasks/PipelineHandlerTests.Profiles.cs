@@ -25,6 +25,7 @@ public sealed partial class PipelineHandlerTests
                 TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var reported = await new ReportSubtaskResultHandler(factory)
             .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(
                 task.Id, created.Value!.Id, string.Empty, "Initial implementation completed"), PipelineTestActor.AdminFor(task.ProjectId)),

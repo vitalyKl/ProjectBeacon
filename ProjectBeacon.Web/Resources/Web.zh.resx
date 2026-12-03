@@ -3803,4 +3803,10 @@
 <data name="OrganizationData" xml:space="preserve"><value>组织数据</value></data>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>下载组织工作区、成员、发票和账单历史记录的快照。导出中不包含凭据和服务提供商标识。</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>下载组织数据包 (ZIP)</value></data>
+  <data name="EarlierSubtaskPending" xml:space="preserve">
+    <value>前面的子任务尚未完成。完成或恢复后才会启动此任务。</value>
+  </data>
+  <data name="PlannerTurnStillOpen" xml:space="preserve">
+    <value>Planner 仍在工作。Planner 回合结束后，Actor 才会启动。</value>
+  </data>
 </root>

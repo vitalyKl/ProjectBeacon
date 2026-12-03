@@ -62,7 +62,7 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
                     return Result.Failure<PipelineSessionDto>(permission);
 
                 // The coordinator supplies a tracked row for ordinary task writers. This
-                // handler uses the guarded SQL transition below, so keep its snapshot detached.
+                // handler uses guarded SQL transitions below, so keep its snapshot detached.
                 db.Entry(task).State = EntityState.Detached;
 
                 var expectedStage = task.PipelineStage;
@@ -75,6 +75,43 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
                         .FirstOrDefaultAsync(token)
                     : null;
                 var recoveryAfterLandingConflict = latestLandingStatus == LandingAttemptStatus.Conflicted;
+
+                if (expectedStage == TaskPipelineStage.Executing || recoveryAfterLandingConflict)
+                {
+                    // Serialize Review against Actor starts/launches for both ordinary review
+                    // and the approved-but-conflicted landing recovery path. The current Planner
+                    // may call StartReview from its own turn; no other open Planner may be bypassed.
+                    var locked = await PipelineSupport.LockPipelineStageAsync(
+                        db, task.Id, expectedStage!.Value, token);
+                    if (locked == 0)
+                        return Result.Failure<PipelineSessionDto>(
+                            "Pipeline state changed while starting Review; retry.", ErrorKind.Conflict);
+
+                    var plannerSessionId = command.Actor.IsApiToken
+                        && command.Actor.PipelineRole == PipelineRole.Planner
+                            ? command.Actor.PipelineSessionId
+                            : null;
+                    var anotherPlannerIsOpen = await db.PipelineSessions.AnyAsync(session =>
+                        session.TaskId == task.Id
+                        && session.Role == PipelineRole.Planner
+                        && (plannerSessionId == null || session.Id != plannerSessionId.Value)
+                        && (session.Status == SessionStatus.Ready
+                            || session.Status == SessionStatus.Active
+                            || session.Status == SessionStatus.WaitingForUser), token);
+                    if (anotherPlannerIsOpen)
+                        return Result.Failure<PipelineSessionDto>(
+                            "The Planner queue is still open. Wait for it to finish before starting Review.");
+
+                    if (await PipelineSupport.HasOpenActorSessionAsync(db, task.Id, null, token))
+                        return Result.Failure<PipelineSessionDto>(
+                            "An Actor session is still queued or running. Wait for it to finish before starting Review.");
+
+                    var refreshedTask = await db.Tasks.AsNoTracking()
+                        .FirstOrDefaultAsync(candidate => candidate.Id == task.Id, token);
+                    if (refreshedTask is null)
+                        return Result.Failure<PipelineSessionDto>("Task not found.");
+                    task = refreshedTask;
+                }
 
                 if (expectedStage == TaskPipelineStage.Approved && !recoveryAfterLandingConflict)
                 {
@@ -190,11 +227,16 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuthorizationService _authorization;
+    private readonly PipelineActorQueueDispatcher? _pipelineQueue;
 
-    public RecordReviewVerdictHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    public RecordReviewVerdictHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null,
+        PipelineActorQueueDispatcher? pipelineQueue = null)
     {
         _dbFactory = dbFactory;
         _authorization = authorization ?? new AuthorizationService();
+        _pipelineQueue = pipelineQueue;
     }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(RecordReviewVerdictCommand command, CancellationToken ct = default)
@@ -218,7 +260,8 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
                 return Result.Failure<PipelineStateDto>(preflightPermission);
         }
 
-        return await ReleaseScopeMutationCoordinator.ExecuteForTaskAsync(
+        Guid? completedReviewSessionId = null;
+        var result = await ReleaseScopeMutationCoordinator.ExecuteForTaskAsync(
             _dbFactory,
             command.Request.TaskId,
             null,
@@ -239,11 +282,16 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
                 // rows only, not replay a stale tracked TaskItem update.
                 db.Entry(task).State = EntityState.Detached;
 
-                var hasReviewSession = await db.PipelineSessions
-                    .AnyAsync(session => session.TaskId == task.Id && session.Role == PipelineRole.Review, token);
-                if (!hasReviewSession)
+                completedReviewSessionId = await db.PipelineSessions
+                    .Where(session => session.TaskId == task.Id && session.Role == PipelineRole.Review)
+                    .OrderByDescending(session => session.Id)
+                    .Select(session => (Guid?)session.Id)
+                    .FirstOrDefaultAsync(token);
+                if (completedReviewSessionId is null)
                     return Result.Failure<PipelineStateDto>("No review session found for this task.");
 
+                var openReviewSessions = await PipelineSupport.OpenSessionsAsync(
+                    db, task.Id, PipelineRole.Review, token);
                 var expectedStatus = task.Status;
                 Guid? subtaskId = null;
                 if (command.Request.Kind == ReviewVerdictKind.ReopenSubtask)
@@ -297,8 +345,7 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
                     return Result.Failure<PipelineStateDto>(exception.Message, ErrorKind.Conflict);
                 }
 
-                foreach (var session in await PipelineSupport.OpenSessionsAsync(
-                    db, task.Id, PipelineRole.Review, token))
+                foreach (var session in openReviewSessions)
                     session.Close();
 
                 var claimed = await db.Tasks
@@ -313,9 +360,22 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
                         "Review state changed while recording verdict; retry.", ErrorKind.Conflict);
 
                 await db.SaveChangesAsync(token);
+                if (command.Actor.IsHuman)
+                    await PipelineSupport.CancelPipelineCommandsAsync(
+                        db, task.ProjectId, openReviewSessions.Select(session => session.Id).ToArray(), token);
+
                 return Result.Ok(await PipelineSupport.StateAsync(db, task, token));
             },
             ct);
+
+        // A human verdict closes Review directly from the UI, so no native command
+        // completion will arrive to advance a reopened queue. Harness verdicts are
+        // dispatched by CompleteCommandHandler after the Review turn exits normally.
+        if (result.Success && command.Actor.IsHuman && _pipelineQueue is not null
+            && completedReviewSessionId is { } reviewSessionId)
+            await _pipelineQueue.DispatchNextAsync(command.Request.TaskId, reviewSessionId, ct);
+
+        return result;
     }
 }
 /// <summary>

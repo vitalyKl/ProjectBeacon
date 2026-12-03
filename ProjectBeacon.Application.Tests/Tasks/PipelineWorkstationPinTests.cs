@@ -66,6 +66,7 @@ public sealed partial class PipelineHandlerTests
     public async Task LaunchSession_InfersSingleLegacyWorkstationInsteadOfSelectingLatestHeartbeat()
     {
         var (projectId, task) = await SeedTaskAsync("Legacy task workspace");
+        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
         Guid historicalDeviceId;
         Guid plannerBackendId;
         using (TenantScope.EnterUnscoped())
@@ -129,6 +130,7 @@ public sealed partial class PipelineHandlerTests
     public async Task LaunchSession_IgnoresCommandRejectedBeforeWorkstationClaimWhenInferringLegacyPin()
     {
         var (projectId, task) = await SeedTaskAsync("Legacy task with pre-claim failure");
+        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
         Guid originalDeviceId;
         Guid plannerBackendId;
         using (TenantScope.EnterUnscoped())
@@ -192,6 +194,7 @@ public sealed partial class PipelineHandlerTests
     public async Task LaunchSession_RejectsLegacyTaskWithRunsOnMultipleWorkstations()
     {
         var (projectId, task) = await SeedTaskAsync("Ambiguous legacy task workspace");
+        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
         Guid firstDeviceId;
         Guid plannerBackendId;
         using (TenantScope.EnterUnscoped())

@@ -251,7 +251,14 @@ public class StartActorSessionHandler : ICommandHandler<StartActorSessionCommand
             if (entered == 0)
                 return Result.Failure<PipelineSessionDto>("Pipeline state changed while starting session; retry.");
 
+            // Planner and Actor turns are mutually exclusive. Include Ready sessions: a
+            // Planner that has not been picked up by the workstation still owns the turn.
+            if (await PipelineSupport.HasOpenPlannerSessionAsync(db, task.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "The Planner session is still open. Wait for it to finish before starting an Actor.");
+
             // The task-row update above serializes actor starts across callers.
+            // Prefer the concrete active-session blocker before the broader FIFO guard.
             // Only one Actor session may be queued or running for a task at a time.
             var anotherActorIsOpen = await db.PipelineSessions.AnyAsync(s =>
                 s.TaskId == task.Id
@@ -262,6 +269,12 @@ public class StartActorSessionHandler : ICommandHandler<StartActorSessionCommand
                     || s.Status == SessionStatus.WaitingForUser), ct);
             if (anotherActorIsOpen)
                 return Result.Failure<PipelineSessionDto>("Another Actor session is already queued or running for this task.");
+
+            // Manual starts must preserve the same FIFO order as automatic queue dispatch.
+            if (await PipelineSupport.HasEarlierUnfinishedSubtaskAsync(
+                db, task.Id, subtask.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "An earlier subtask is still unfinished. Complete or recover it before starting the next item.");
 
             subtask.Start();
             var started = await db.Subtasks
@@ -314,12 +327,17 @@ public class StartActorSessionHandler : ICommandHandler<StartActorSessionCommand
 public class ReportSubtaskResultHandler : ICommandHandler<ReportSubtaskResultCommand, Result<PipelineStateDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly PipelineActorQueueDispatcher? _pipelineQueue;
     private readonly IAuthorizationService _authorization;
 
-    public ReportSubtaskResultHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    public ReportSubtaskResultHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null,
+        PipelineActorQueueDispatcher? pipelineQueue = null)
     {
         _dbFactory = dbFactory;
         _authorization = authorization ?? new AuthorizationService();
+        _pipelineQueue = pipelineQueue;
     }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(ReportSubtaskResultCommand command, CancellationToken ct = default)
@@ -333,7 +351,7 @@ public class ReportSubtaskResultHandler : ICommandHandler<ReportSubtaskResultCom
 
         await using var db = _dbFactory.CreateDbContext();
         var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
+        var result = await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -390,9 +408,24 @@ public class ReportSubtaskResultHandler : ICommandHandler<ReportSubtaskResultCom
             db.TaskWorkspaceSections.Add(TaskWorkspaceReports.Create(
                 task.Id, task.ProjectId, subtask.Id, reportAttempt, summary, command.Request.Abstract, actorSession?.Id, subtask.ProfileKey));
             await db.SaveChangesAsync(ct);
+
+            // A human may submit a result while the native Actor command is still running.
+            // Close any remaining Actor attempts and cancel their workstation commands before
+            // the queue advances. Agent-originated reports are dispatched after their command
+            // completes, through CompleteCommandHandler.
+            if (command.Actor.IsHuman)
+                await PipelineSupport.StopActorSessionsAndCancelCommandsAsync(
+                    db, task.ProjectId, task.Id, subtask.Id, ct);
+
             await transaction.CommitAsync(ct);
             return Result.Ok(await PipelineSupport.StateAsync(db, task, ct));
         });
+
+        if (result.Success && command.Actor.IsHuman && _pipelineQueue is not null)
+            await _pipelineQueue.DispatchAfterSubtaskCompletionAsync(
+                command.Request.TaskId, command.Request.SubtaskId, ct);
+
+        return result;
     }
 }
 

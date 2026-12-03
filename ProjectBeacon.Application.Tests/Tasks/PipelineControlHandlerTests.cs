@@ -30,6 +30,7 @@ public sealed partial class PipelineHandlerTests
         var subtask = await new CreateSubtaskHandler(factory)
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "implement"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actor = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, subtask.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);
@@ -78,6 +79,70 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task CancelPlannerSession_DispatchesFirstQueuedActor()
+    {
+        var (projectId, task) = await SeedTaskAsync("Cancel Planner and continue queue");
+        var backendId = await SeedNativeRuntimeAsync(projectId);
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner(backendId);
+
+        var planner = await new StartPipelineHandler(factory, spawner)
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
+
+        var first = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "first queued item"), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        var second = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "second queued item"), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(first.Success, first.Error);
+        Assert.True(second.Success, second.Error);
+
+        // Make the FIFO order deterministic even when both subtasks are created within
+        // the same clock tick on a fast CI runner.
+        using (TenantScope.EnterUnscoped())
+        {
+            var firstOrdered = await _db.Subtasks.IgnoreQueryFilters()
+                .Where(subtask => subtask.Id == first.Value!.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(
+                    subtask => subtask.CreatedAt, DateTime.UtcNow.AddMinutes(-2)),
+                    TestContext.Current.CancellationToken);
+            var secondOrdered = await _db.Subtasks.IgnoreQueryFilters()
+                .Where(subtask => subtask.Id == second.Value!.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(
+                    subtask => subtask.CreatedAt, DateTime.UtcNow.AddMinutes(-1)),
+                    TestContext.Current.CancellationToken);
+            Assert.Equal(1, firstOrdered);
+            Assert.Equal(1, secondOrdered);
+        }
+
+        var queue = new PipelineActorQueueDispatcher(factory, spawner);
+        var cancelled = await new CancelPipelineSessionHandler(factory, pipelineQueue: queue)
+            .HandleAsync(new CancelPipelineSessionCommand(
+                new CancelPipelineSessionRequest(task.Id, planner.Value!.Id),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(cancelled.Success, cancelled.Error);
+        var state = cancelled.Value!;
+        var firstId = first.Value!.Id;
+        var secondId = second.Value!.Id;
+        var plannerId = planner.Value!.Id;
+        Assert.Equal(TaskPipelineStage.Executing, state.Stage);
+        Assert.Equal(SubtaskStatus.InProgress,
+            state.Subtasks.Single(subtask => subtask.Id == firstId).Status);
+        Assert.Equal(SubtaskStatus.Pending,
+            state.Subtasks.Single(subtask => subtask.Id == secondId).Status);
+        Assert.Equal(SessionStatus.Closed,
+            state.Sessions.Single(session => session.Id == plannerId).Status);
+        var actor = Assert.Single(state.Sessions, session => session.Role == PipelineRole.Actor);
+        Assert.Equal(firstId, actor.SubtaskId);
+        Assert.Equal(SessionStatus.Active, actor.Status);
+    }
+
+    [Fact]
     public async Task CancelSubtask_ReturnsActorWorkToPending_AndCancelsItsCommand()
     {
         var (projectId, task) = await SeedTaskAsync("Cancel subtask");
@@ -90,6 +155,7 @@ public sealed partial class PipelineHandlerTests
         var subtask = await new CreateSubtaskHandler(factory)
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "implement"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actor = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, subtask.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);

@@ -262,6 +262,7 @@ public sealed partial class PipelineHandlerTests
     public async Task LaunchSession_DoesNotRequirePriorGitSyncVerification()
     {
         var (projectId, task) = await SeedTaskAsync("GitSync race at launch", seedPipelinePrerequisites: false);
+        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
         var user = User.Create("launch-sync", $"launch-sync-{Guid.NewGuid():N}@beacon.local", "hash");
         var device = DaemonDevice.Create(
             "git-sync workstation",
@@ -704,6 +705,7 @@ public sealed partial class PipelineHandlerTests
     public async Task PipelinePreflightAndLaunch_UseTheSameNativeWorkstationWithoutGitSync()
     {
         var (projectId, task) = await SeedTaskAsync("Native runtime selection");
+        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
         var nativeDevice = await SeedGitSyncRuntimeAsync(projectId);
 
         // Make an external-agent workstation newer and give it a successful GitSync result.

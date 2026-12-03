@@ -17,6 +17,7 @@ public sealed partial class PipelineHandlerTests
     public async Task LaunchSession_NativeRuntime_QueuesScopedPipelineCommand_AndRejectsDuplicateLaunch()
     {
         var (projectId, task) = await SeedTaskAsync("Native pipeline task");
+        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
         var user = User.Create("native", $"native-{Guid.NewGuid():N}@beacon.local", "hash");
         var device = DaemonDevice.Create(
             "native workstation",
@@ -99,6 +100,7 @@ public sealed partial class PipelineHandlerTests
     public async Task LaunchSession_WithoutOnlineWorkstation_FailsAndLeavesSessionReady()
     {
         var (projectId, task) = await SeedTaskAsync("Pipeline without native runtime", seedPipelinePrerequisites: false);
+        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
         var session = PipelineSession.Create(
             task.Id,
             projectId,
@@ -135,6 +137,7 @@ public sealed partial class PipelineHandlerTests
     public async Task LaunchSession_LegacyWorkstationWithoutRuntimeField_UsesNativeDefault()
     {
         var (projectId, task) = await SeedTaskAsync("Legacy native workstation");
+        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
         var user = User.Create("legacy", $"legacy-{Guid.NewGuid():N}@beacon.local", "hash");
         var device = DaemonDevice.Create(
             "legacy workstation",

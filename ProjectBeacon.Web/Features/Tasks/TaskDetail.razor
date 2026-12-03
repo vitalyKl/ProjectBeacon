@@ -331,10 +331,30 @@ else
             <section class="beacon-task-workflow">
                 <header class="beacon-task-workflow-head">
                     <MudText Typo="Typo.h6">@L["Work"]</MudText>
-                    @if (_pipeline?.Sessions.Any(x => x.Status == SessionStatus.WaitingForUser) == true)
-                    {
-                        <StatusChip Color="Color.Warning" Label="@L["WaitingForUser"]" />
-                    }
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1" Class="beacon-task-work-actions">
+                        @if (_pipeline?.Sessions.Any(x => x.Status == SessionStatus.WaitingForUser) == true)
+                        {
+                            <StatusChip Color="Color.Warning" Label="@L["WaitingForUser"]" />
+                        }
+                        @if (_pipeline?.Stage is TaskPipelineStage.Planning or TaskPipelineStage.Executing)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined"
+                                       OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.CreateSubtask))"
+                                       Disabled="_busy">@L["CreateSubtask"]</MudButton>
+                        }
+                        @if (_pipeline?.Stage == TaskPipelineStage.Reviewing)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
+                                       OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ReviewReopen))"
+                                       Disabled="_busy">@L["ReopenSubtask"]</MudButton>
+                        }
+                        @if (_isAdmin && _pipeline?.Stage is TaskPipelineStage.ReopenedForRevision or TaskPipelineStage.Approved)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                                       OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ForceClose))"
+                                       Disabled="_busy">@L["ForceClose"]</MudButton>
+                        }
+                    </MudStack>
                 </header>
                 @if (_pipeline is { } activityPipeline && activityPipeline.Sessions.Any(s =>
                     (s.Role is PipelineRole.Planner or PipelineRole.Review)
@@ -373,50 +393,41 @@ else
             </section>
         </main>
         <aside class="beacon-task-aside">
-    
-                <section class="beacon-panel beacon-surface-section">
-                    <div class="beacon-ops-pad">
-                        @if (_pipeline?.Stage is TaskPipelineStage.Planning or TaskPipelineStage.Executing)
-                        {
-                            <MudButton Variant="Variant.Outlined" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.CreateSubtask))" Disabled="_busy">@L["CreateSubtask"]</MudButton>
-                        }
-                        @if (_pipeline?.Stage == TaskPipelineStage.Reviewing)
-                        {
-                            <MudButton Variant="Variant.Outlined" Color="Color.Warning" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ReviewReopen))" Disabled="_busy">@L["ReopenSubtask"]</MudButton>
-                        }
-                        @if (_isAdmin && _pipeline?.Stage is TaskPipelineStage.ReopenedForRevision or TaskPipelineStage.Approved)
-                        {
-                            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ForceClose))" Disabled="_busy">@L["ForceClose"]</MudButton>
-                        }
-                        <MudDivider Class="my-1" />
+            <section class="beacon-panel beacon-surface-section">
+                <header class="beacon-ops-head">
+                    <div class="beacon-ops-title">@L["TaskDetail"]</div>
+                </header>
+                <div class="beacon-ops-pad">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1">
                         <MudButton Variant="Variant.Text" OnClick="EditTask">@L["Edit"]</MudButton>
                         <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OnDeleteTask" Disabled="_busy">@L["DeleteTask"]</MudButton>
-                        <MudSelect T="TaskItemStatus"
-                            Value="_status"
-                            ValueChanged="OnStatusChanged"
-                            Label="@L["Status"]"
-                            Variant="Variant.Outlined"
-                            Margin="Margin.Dense"
-                            Dense="true"
-                            Disabled="_busy"
-                            Class="mt-3">
-                            @foreach (var status in StatusOptions)
-                            {
-                                <MudSelectItem Value="status">@ChromeLabels.Status(L, status)</MudSelectItem>
-                            }
-                        </MudSelect>
-                        @if (_task.Status == "Done" && _task.CompletedAt.HasValue)
+                    </MudStack>
+                    <MudSelect T="TaskItemStatus"
+                               Value="_status"
+                               ValueChanged="OnStatusChanged"
+                               Label="@L["Status"]"
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Dense="true"
+                               Disabled="_busy"
+                               Class="mt-2">
+                        @foreach (var status in StatusOptions)
                         {
-                            <MudText Typo="Typo.body2" Class="mt-2">@L["Done"] <LocalTime Value="_task.CompletedAt" Format="d" /></MudText>
+                            <MudSelectItem Value="status">@ChromeLabels.Status(L, status)</MudSelectItem>
                         }
-                    </div>
-                </section>
+                    </MudSelect>
+                    @if (_task.Status == "Done" && _task.CompletedAt.HasValue)
+                    {
+                        <MudText Typo="Typo.body2" Class="mt-2">@L["Done"] <LocalTime Value="_task.CompletedAt" Format="d" /></MudText>
+                    }
+                </div>
+            </section>
                 <section class="beacon-panel beacon-surface-section">
                     <header class="beacon-ops-head">
                         <div class="beacon-ops-title">@L["TaskSteps"]</div>
                     </header>
                     <div class="beacon-ops-pad">
-                        <MudStack Row="true" AlignItems="AlignItems.End" Spacing="2">
+                        <MudStack Row="true" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Spacing="2">
                             <MudTextField @bind-Value="_stepTitle" Label="@L["StepTitle"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="flex-grow-1" />
                             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OnAddStep" Disabled="_busy || string.IsNullOrWhiteSpace(_stepTitle)">@L["AddStep"]</MudButton>
                         </MudStack>
@@ -494,7 +505,7 @@ else
                            OnClick="ReloadWorkspace" Disabled="_busy">@L["Refresh"]</MudButton>
             </MudStack>
             <MudGrid Spacing="3">
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" lg="4">
                     <MudText Typo="Typo.subtitle2">@L["WorkspaceSections"] (@_workspaceSections.Count)</MudText>
                     @if (_workspaceSections.Count == 0)
                     {
@@ -513,7 +524,7 @@ else
                         </MudButton>
                     }
                 </MudItem>
-                <MudItem xs="12" md="8">
+                <MudItem xs="12" lg="8">
                     @if (_selectedWorkspace is not null)
                     {
                         <MudStack Spacing="1">
@@ -1438,7 +1449,9 @@ else
         if (phases.Success)
         {
             _phases = phases.Value!.ToList();
-            _openPhaseId ??= _phases.FirstOrDefault(p => p.Status == TaskPhaseStatus.Active)?.Id ?? _phases.FirstOrDefault()?.Id;
+            if (_openPhaseId is not { } selectedPhaseId || _phases.All(phase => phase.Id != selectedPhaseId))
+                _openPhaseId = _phases.FirstOrDefault(phase => phase.Status == TaskPhaseStatus.Active)?.Id
+                    ?? _phases.FirstOrDefault()?.Id;
         }
         else
             Notifications.Warning(Notifications.FormatFailure(

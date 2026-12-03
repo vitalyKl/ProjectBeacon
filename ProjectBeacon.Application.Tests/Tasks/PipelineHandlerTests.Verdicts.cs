@@ -25,6 +25,7 @@ public sealed partial class PipelineHandlerTests
         var subtask = await new CreateSubtaskHandler(factory)
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "implement the requested feature"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actor = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, subtask.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);
@@ -63,6 +64,7 @@ public sealed partial class PipelineHandlerTests
         var sub = await new CreateSubtaskHandler(factory)
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "work"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(sub.Success, sub.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
         await new ReportSubtaskResultHandler(factory)
             .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(task.Id, sub.Value!.Id, "diff://a", "ok"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         var review = await new StartReviewHandler(factory, spawner)
@@ -117,6 +119,7 @@ public sealed partial class PipelineHandlerTests
         var sub = await new CreateSubtaskHandler(factory)
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "work"), PipelineTestActor.AdminFor(task.ProjectId)));
         Assert.True(sub.Success, sub.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var reported = await new ReportSubtaskResultHandler(factory)
             .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(task.Id, sub.Value!.Id, "diff://a", "ok"), PipelineTestActor.AdminFor(task.ProjectId)));
         Assert.True(reported.Success, reported.Error);
@@ -147,6 +150,7 @@ public sealed partial class PipelineHandlerTests
             Assert.Contains("Fix the null check", subtask.Instructions);
             Assert.Single(reopened.Value.Verdicts);
 
+            await ClosePlannerTurnForTestAsync(done.Task.Id);
             var actor = await new StartActorSessionHandler(factory, spawner)
                 .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(done.Task.Id, done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(actor.Success, actor.Error);
@@ -182,6 +186,41 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task HumanReviewReopen_AdvancesToActorWithoutReviewCommandCompletion()
+    {
+        var done = await SeedDoneSubtaskAsync("Human review reopens work");
+        var factory = HandlerSqlite.Factory(_connection, Scope(done.ProjectId));
+        var spawner = new FakeSpawner();
+        var review = await new StartReviewHandler(factory, spawner)
+            .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(review.Success, review.Error);
+
+        var queue = new PipelineActorQueueDispatcher(factory, spawner);
+        var reopened = await new RecordReviewVerdictHandler(factory, pipelineQueue: queue)
+            .HandleAsync(new RecordReviewVerdictCommand(
+                new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask,
+                    "Address the review finding.", done.SubtaskId),
+                PipelineTestActor.HumanAdminFor(done.ProjectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(reopened.Success, reopened.Error);
+        var current = await new GetPipelineHandler(factory)
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(done.Task.Id),
+                PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
+        Assert.True(current.Success, current.Error);
+        Assert.Equal(TaskPipelineStage.Executing, current.Value!.Stage);
+        Assert.Equal(SubtaskStatus.InProgress,
+            current.Value.Subtasks.Single(subtask => subtask.Id == done.SubtaskId).Status);
+        Assert.Contains(current.Value.Sessions, session =>
+            session.Role == PipelineRole.Actor
+            && session.SubtaskId == done.SubtaskId
+            && session.Status is SessionStatus.Ready or SessionStatus.Active);
+        Assert.Contains(current.Value.Sessions, session =>
+            session.Id == review.Value!.Id && session.Status == SessionStatus.Closed);
+    }
+
+    [Fact]
     public async Task Verdict_ReopenSubtask_LimitExceeded_ForceFailsSubtask()
     {
         var done = await SeedDoneSubtaskAsync();
@@ -197,6 +236,7 @@ public sealed partial class PipelineHandlerTests
             Assert.True(first.Success, first.Error);
             Assert.Equal(1, first.Value!.Subtasks.Single(s => s.Id == done.SubtaskId).ReopenCount);
 
+            await ClosePlannerTurnForTestAsync(done.Task.Id);
             var actor = await new StartActorSessionHandler(factory, spawner)
                 .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(done.Task.Id, done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(actor.Success, actor.Error);

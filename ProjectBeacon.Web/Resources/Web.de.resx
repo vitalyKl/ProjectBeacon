@@ -3795,4 +3795,10 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="OrganizationData" xml:space="preserve"><value>Organisationsdaten</value></data>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>Laden Sie einen Snapshot des Arbeitsbereichs, der Mitglieder, Rechnungen und Abrechnungshistorie Ihrer Organisation herunter. Zugangsdaten und Anbieterkennungen werden ausgeschlossen.</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>Organisationsexport herunterladen (ZIP)</value></data>
+  <data name="EarlierSubtaskPending" xml:space="preserve">
+    <value>Eine vorherige Teilaufgabe ist noch nicht abgeschlossen. Diese Aufgabe startet, sobald sie abgeschlossen oder wiederhergestellt wurde.</value>
+  </data>
+  <data name="PlannerTurnStillOpen" xml:space="preserve">
+    <value>Der Planner arbeitet noch. Der Actor startet, sobald der Planner-Durchlauf beendet ist.</value>
+  </data>
 </root>

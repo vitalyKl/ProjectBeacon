@@ -13,11 +13,16 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuthorizationService _authorization;
+    private readonly PipelineActorQueueDispatcher? _pipelineQueue;
 
-    public CancelPipelineSessionHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    public CancelPipelineSessionHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null,
+        PipelineActorQueueDispatcher? pipelineQueue = null)
     {
         _dbFactory = dbFactory;
         _authorization = authorization ?? new AuthorizationService();
+        _pipelineQueue = pipelineQueue;
     }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(CancelPipelineSessionCommand command, CancellationToken ct = default)
@@ -59,6 +64,14 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
             // immediately before this request arrived.
             await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, [session.Id], ct);
             await transaction.CommitAsync(ct);
+        }
+
+        if (_pipelineQueue is not null && session.Role == PipelineRole.Planner)
+        {
+            // The dispatcher re-reads the task stage and all blockers itself. Invoke it
+            // for every terminal Planner cancellation; it safely no-ops outside an
+            // executing/reopened pipeline and avoids duplicating its state predicates here.
+            await _pipelineQueue.DispatchNextAsync(task.Id, session.Id, ct);
         }
 
         return Result.Ok(await ReloadStateAsync(db, task.Id, ct));

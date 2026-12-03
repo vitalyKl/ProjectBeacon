@@ -98,6 +98,55 @@ internal static class PipelineSupport
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.PipelineStage, TaskPipelineStage.Executing), ct);
 
     /// <summary>
+    /// Serializes Planner session creation/launch against Actor claims using the task row.
+    /// This keeps the mutual-exclusion checks valid across concurrent manual and automatic actions.
+    /// </summary>
+    public static Task<int> LockPlannerPipelineAsync(IBeaconDb db, Guid taskId, CancellationToken ct)
+        => db.Tasks
+            .Where(t => t.Id == taskId
+                && (t.PipelineStage == TaskPipelineStage.Planning
+                    || t.PipelineStage == TaskPipelineStage.Executing))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.PipelineStage, t => t.PipelineStage), ct);
+
+    public static Task<int> LockPipelineStageAsync(
+        IBeaconDb db, Guid taskId, TaskPipelineStage expectedStage, CancellationToken ct)
+        => db.Tasks
+            .Where(t => t.Id == taskId && t.PipelineStage == expectedStage)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.PipelineStage, t => t.PipelineStage), ct);
+
+    public static Task<bool> HasOpenPlannerSessionAsync(IBeaconDb db, Guid taskId, CancellationToken ct)
+        => db.PipelineSessions.AnyAsync(s => s.TaskId == taskId
+            && s.Role == PipelineRole.Planner
+            && (s.Status == SessionStatus.Ready
+                || s.Status == SessionStatus.Active
+                || s.Status == SessionStatus.WaitingForUser), ct);
+
+    public static Task<bool> HasOpenActorSessionAsync(IBeaconDb db, Guid taskId, Guid? exceptSessionId, CancellationToken ct)
+        => db.PipelineSessions.AnyAsync(s => s.TaskId == taskId
+            && s.Role == PipelineRole.Actor
+            && (exceptSessionId == null || s.Id != exceptSessionId.Value)
+            && (s.Status == SessionStatus.Ready
+                || s.Status == SessionStatus.Active
+                || s.Status == SessionStatus.WaitingForUser), ct);
+
+    public static async Task<bool> HasEarlierUnfinishedSubtaskAsync(
+        IBeaconDb db, Guid taskId, Guid subtaskId, CancellationToken ct)
+    {
+        // Let the database apply the same CreatedAt/Id ordering used by queue dispatch.
+        // Include the candidate even when it is Failed so retries retain their FIFO slot.
+        var firstQueuedId = await db.Subtasks
+            .Where(s => s.TaskId == taskId
+                && (s.Status == SubtaskStatus.Pending
+                    || s.Status == SubtaskStatus.InProgress
+                    || s.Status == SubtaskStatus.WaitingForUser
+                    || s.Id == subtaskId))
+            .OrderBy(s => s.CreatedAt).ThenBy(s => s.Id)
+            .Select(s => s.Id)
+            .FirstOrDefaultAsync(ct);
+        return firstQueuedId != subtaskId;
+    }
+
+    /// <summary>
     /// Rolls back a guarded stage claim made before an external side effect (spawn) failed:
     /// sets <paramref name="toStage"/> while the stage is still <paramref name="fromStage"/>.
     /// A concurrent transition that moved the stage first makes this a no-op.

@@ -2,7 +2,7 @@
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
-@if (Phases.Count > 0 || Pipeline is { Subtasks.Count: > 0 })
+@if (Phases.Count > 0 || Pipeline is { Subtasks.Count: > 0 } || Pipeline?.Stage is TaskPipelineStage.Planning or TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision)
 {
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-task-work-panel">
         @if (Phases.Count > 0)
@@ -29,6 +29,7 @@
                     @foreach (var sub in PhaseSubtasks(open.Id))
                     {
                         <TaskSubtaskCard TaskId="Pipeline!.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
+                                         PlannerTurnOpen="PlannerTurnOpen" HasEarlierUnfinished="@(HasEarlierUnfinished(sub))"
                                          OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult" OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
                     }
                 </div>
@@ -41,18 +42,30 @@
                 @foreach (var sub in pipeline.Subtasks.Where(s => s.TaskPhaseId is null))
                 {
                     <TaskSubtaskCard TaskId="pipeline.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
+                                         PlannerTurnOpen="PlannerTurnOpen" HasEarlierUnfinished="@(HasEarlierUnfinished(sub))"
                                          OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult" OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
                 }
             }
+
+            @if (Pipeline is { Subtasks.Count: 0 }
+                && Pipeline.Stage is TaskPipelineStage.Planning or TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision)
+            {
+                <EmptyState>@L["NoSubtasksYet"]</EmptyState>
+            }
         }
-        else if (Pipeline is { } pipeline)
+        else if (Pipeline is { Subtasks.Count: > 0 } pipeline)
         {
             @foreach (var sub in pipeline.Subtasks)
             {
                 <TaskSubtaskCard TaskId="pipeline.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
+                                 PlannerTurnOpen="PlannerTurnOpen" HasEarlierUnfinished="@(HasEarlierUnfinished(sub))"
                                  OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult"
                                  OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
             }
+        }
+        else
+        {
+            <EmptyState>@L["NoSubtasksYet"]</EmptyState>
         }
     </MudPaper>
 }
@@ -70,6 +83,30 @@
     [Parameter] public EventCallback<SubtaskDto> OnCancelSubtask { get; set; }
     [Parameter] public EventCallback<PipelineSessionDto> OnLaunchSession { get; set; }
     [Parameter] public EventCallback<PipelineSessionDto> OnRetrySession { get; set; }
+
+    private bool PlannerTurnOpen => Pipeline?.Sessions.Any(session =>
+        session.Role == PipelineRole.Planner
+        && session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser) == true;
+
+    // PipelineStateDto.Subtasks is already ordered by the database's CreatedAt/Id queue
+    // order. Use that canonical order instead of re-sorting Guid values in .NET.
+    private bool HasEarlierUnfinished(SubtaskDto candidate)
+    {
+        if (Pipeline is null)
+            return false;
+
+        foreach (var earlier in Pipeline.Subtasks)
+        {
+            if (earlier.Id == candidate.Id)
+                return false;
+
+            if (earlier.Status is SubtaskStatus.Pending
+                or SubtaskStatus.InProgress or SubtaskStatus.WaitingForUser)
+                return true;
+        }
+
+        return false;
+    }
 
     private IEnumerable<SubtaskDto> PhaseSubtasks(Guid phaseId) =>
         Pipeline?.Subtasks.Where(s => s.TaskPhaseId == phaseId) ?? [];

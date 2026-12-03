@@ -272,6 +272,7 @@ public sealed partial class PipelineHandlerTests
                 TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var reported = await new ReportSubtaskResultHandler(factory)
             .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(
                 task.Id, subtask.Value!.Id, "diff://landing-proof-test", "Implementation completed."), PipelineTestActor.AdminFor(task.ProjectId)),

@@ -1029,6 +1029,13 @@
 <data name="NoSubtasksYet" xml:space="preserve">
     <value>Подзадач пока нет.</value>
   </data>
+<data name="PlannerTurnStillOpen" xml:space="preserve">
+    <value>Планировщик ещё работает. Актор запускается после завершения хода Планировщика.</value>
+  </data>
+<data name="EarlierSubtaskPending" xml:space="preserve">
+    <value>Предыдущая подзадача ещё не завершена. Эта задача запустится после её завершения или восстановления.</value>
+  </data>
+
 <data name="Instructions" xml:space="preserve">
     <value>Инструкции</value>
   </data>
