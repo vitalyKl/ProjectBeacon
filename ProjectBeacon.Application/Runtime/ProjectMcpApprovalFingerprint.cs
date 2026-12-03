@@ -14,15 +14,18 @@ public static class ProjectMcpApprovalFingerprint
     private static readonly HashSet<string> ProtectedEnvironmentNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "PATH", "PATHEXT", "COMSPEC", "SYSTEMROOT", "WINDIR", "OS",
-        "NODE_OPTIONS", "NODE_PATH",
+        "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "TMPDIR",
+        "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+        "DOTNET_CLI_HOME", "SSH_AUTH_SOCK", "GIT_ASKPASS", "SSH_ASKPASS",
+        "NODE_OPTIONS", "NODE_PATH", "NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED",
         "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "LD_DEBUG", "LD_ORIGIN_PATH",
-        "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT",
+        "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT", "PYTHONUSERBASE", "PYTHONHTTPSVERIFY",
         "BASH_ENV", "ENV", "RUBYOPT", "RUBYLIB", "PERL5OPT", "PERL5LIB",
         "CLASSPATH", "JAVA_HOME", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS",
         "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_HOST_PATH", "DOTNET_MULTILEVEL_LOOKUP",
         "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS", "DOTNET_SHARED_STORE",
         "CORECLR_ENABLE_PROFILING", "CORECLR_PROFILER", "MONO_ENV_OPTIONS",
-        "GLIBC_TUNABLES", "GCONV_PATH", "IFS"
+        "GLIBC_TUNABLES", "GCONV_PATH", "IFS", "GIT_SSL_NO_VERIFY"
     };
 
     public static string ComputeDescriptorFingerprint(Guid projectId, McpServerConfiguration server)
@@ -280,6 +283,10 @@ public static class ProjectMcpApprovalFingerprint
             || normalized.Contains("PASSWORD", StringComparison.Ordinal)
             || normalized.Contains("PASSWD", StringComparison.Ordinal)
             || normalized.Contains("CREDENTIAL", StringComparison.Ordinal)
+            || normalized == "PAT"
+            || normalized.EndsWith("_PAT", StringComparison.Ordinal)
+            || normalized.Contains("_PAT_", StringComparison.Ordinal)
+            || normalized.Contains("ACCESS_KEY", StringComparison.Ordinal)
             || normalized.Contains("CONNECTION", StringComparison.Ordinal)
             || normalized.Contains("DATABASE", StringComparison.Ordinal)
             || normalized.Contains("DB_URL", StringComparison.Ordinal)
