@@ -70,9 +70,16 @@ else
     {
         <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_loadErrorMessage</MudAlert>
     }
+    <nav class="beacon-section-nav roadmap-section-nav" aria-label="@L["Roadmap"]">
+        @if (_releaseManagementEnabled)
+        {
+            <a href="#roadmap-releases">@L["ProjectReleases"]</a>
+        }
+        <a href="#roadmap-milestones">@L["Milestones"]</a>
+    </nav>
     @if (_releaseManagementEnabled)
     {
-        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4">
+        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4" id="roadmap-releases">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
                 <MudText Typo="Typo.h6">@L["ProjectReleases"]</MudText>
                 <MudText Typo="Typo.caption">@_releases.Count @L["Releases"]</MudText>
@@ -308,6 +315,8 @@ else
             </MudPaper>
         }
     }
+
+    <MudText Typo="Typo.h6" Class="mt-4 mb-3" id="roadmap-milestones">@L["Milestones"]</MudText>
 
     @if (_showCreateForm)
     {
