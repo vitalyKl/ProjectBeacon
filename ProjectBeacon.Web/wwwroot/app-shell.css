@@ -480,7 +480,8 @@
 
 .project-settings-nav ~ * [id^="project-settings-"],
 [id^="project-settings-"],
-[id^="organization-"] {
+[id^="organization-"],
+[id^="roadmap-"] {
     scroll-margin-top: calc(var(--mud-appbar-height, var(--layout-appbar-height)) + var(--space-4));
 }
 
@@ -948,6 +949,22 @@
 }
 
 @media (max-width: 480px) {
+    .control-layout .beacon-appbar.mud-appbar .mud-toolbar-appbar {
+        padding-inline: var(--space-2);
+        gap: var(--space-1);
+    }
+
+    .control-layout .beacon-app-mark {
+        width: 28px;
+        height: 28px;
+        flex: 0 0 28px;
+        margin-right: var(--space-1);
+    }
+
+    .control-layout .control-elevation-form {
+        gap: var(--space-1);
+    }
+
     .control-layout .beacon-page-title {
         font-size: 14px;
         white-space: nowrap;
