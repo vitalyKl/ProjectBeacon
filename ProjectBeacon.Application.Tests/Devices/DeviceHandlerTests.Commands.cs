@@ -652,11 +652,12 @@ public sealed partial class DeviceHandlerTests
             TestContext.Current.CancellationToken);
         var deviceId = device.Value!.Id;
         var instanceId = "mcp-instance-" + Guid.NewGuid().ToString("N");
-        string WorkstationJson(IReadOnlyList<ProjectMcpApprovalReport> reports) =>
+        string WorkstationJson(
+            IReadOnlyList<ProjectMcpApprovalReport> reports, bool allowProjectMcpServers = true) =>
             JsonSerializer.Serialize(new
             {
                 agentRuntime = "native",
-                allowProjectMcpServers = true,
+                allowProjectMcpServers,
                 projectMcpApprovals = reports
             }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
@@ -727,6 +728,19 @@ public sealed partial class DeviceHandlerTests
         Assert.Equal("legacy-argv-secret", approvedServers["local"].Arguments![2]);
         Assert.Equal("local-env-secret", approvedServers["local"].Environment!["GITHUB_TOKEN"]);
         Assert.Equal("Bearer remote-header-secret", approvedServers["remote"].Headers!["Authorization"]);
+
+        var disabledMasterHeartbeat = await heartbeat.HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                deviceId, "{}", WorkstationJson(approvals, allowProjectMcpServers: false), instanceId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(disabledMasterHeartbeat.Success, disabledMasterHeartbeat.Error);
+        var disabledMaster = await tokenHandler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.True(disabledMaster.Success, disabledMaster.Error);
+        Assert.Contains("local", disabledMaster.Value!.McpServersWithheldSecrets!);
+        Assert.Contains("remote", disabledMaster.Value.McpServersWithheldSecrets!);
+        Assert.Equal(string.Empty, disabledMaster.Value.McpServers!.Single(s => s.Name == "local").Environment!["GITHUB_TOKEN"]);
+        Assert.Equal(string.Empty, disabledMaster.Value.McpServers!.Single(s => s.Name == "remote").Headers!["Authorization"]);
     }
 
     [Fact]
@@ -959,11 +973,12 @@ public sealed partial class DeviceHandlerTests
             TestContext.Current.CancellationToken);
         var deviceId = device.Value!.Id;
         var instanceId = "actor-mcp-instance-" + Guid.NewGuid().ToString("N");
-        string WorkstationJson(IReadOnlyList<ProjectMcpApprovalReport> reports) =>
+        string WorkstationJson(
+            IReadOnlyList<ProjectMcpApprovalReport> reports, bool allowProjectMcpServers = true) =>
             JsonSerializer.Serialize(new
             {
                 agentRuntime = "native",
-                allowProjectMcpServers = true,
+                allowProjectMcpServers,
                 projectMcpApprovals = reports
             }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
@@ -1034,6 +1049,22 @@ public sealed partial class DeviceHandlerTests
         var approvedServer = Assert.Single(approved.Value!.McpServers!);
         Assert.Equal("actor-secret-token", approvedServer.Environment!["GITHUB_TOKEN"]);
         Assert.Null(approved.Value.McpServersWithheldSecrets);
+
+        var revokedHeartbeat = await heartbeat.HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                deviceId, "{}", WorkstationJson([], allowProjectMcpServers: false), instanceId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(revokedHeartbeat.Success, revokedHeartbeat.Error);
+        var rejectedRefresh = await tokenHandler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(rejectedRefresh.Success);
+        Assert.Equal(ErrorKind.Forbidden, rejectedRefresh.Kind);
+
+        await using var tokenDb = Factory().CreateDbContext();
+        var previousToken = await tokenDb.ApiTokens.IgnoreQueryFilters()
+            .SingleAsync(row => row.CommandId == commandId && row.ClientKind == ApiTokenClientKind.Harness,
+                TestContext.Current.CancellationToken);
+        Assert.NotNull(previousToken.RevokedAt);
     }
 
     [Fact]
