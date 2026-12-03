@@ -16,6 +16,7 @@
 - Replaced the limited mobile bottom-nav destinations with five primary links and a localized More menu for the remaining non-task areas; the menu now adapts its scroll height to the available viewport and long bottom-nav labels cannot widen their slots.
 - Added Backlog to the desktop sidebar and exposed Billing in the Command Palette only when the current actor can view billing; localized the Billing navigation/title label in all five supported UI locales.
 - Localized the Audit advanced-filter label and stacked workstation registration inputs/actions on narrow screens.
+- Wrapped action rows in Admin, Inbox, Project Settings and Roadmap for narrow viewports; Project Settings Save/Delete and Git Sync actions switch to a full-width vertical stack on phone widths.
 - Extended ShellChromeTests to assert the More control and Roadmap, Decisions, Reports and Connections destinations.
 - Separated the project list from the selected project's settings and added anchor navigation for settings sections.
 - Grouped Agent settings by user scope and project scope while leaving TaskKinds untouched.
@@ -36,4 +37,5 @@
 ### Validation and remaining work
 - CI passed at the pre-follow-up head `656b615d95c3da5984764d8978cb12835cd5171a` on Linux, Windows and macOS, including all Web tests and formatting checks.
 - Browser-level visual regression has not yet been run in this environment. Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths; review keyboard navigation, active-route states, long translations and horizontal overflow.
-- The viewport-aware mobile More menu and bottom-nav label sizing were covered by the successful CI run at `1216ddda49cc388bb44695ee4d1df64523230d45`; the additional navigation/localization/workstation refinements in this commit are submitted for the next CI run.
+- The viewport-aware mobile More menu, bottom-nav labels and localized desktop/mobile navigation were covered by the successful CI run at `1216ddda49cc388bb44695ee4d1df64523230d45`.
+- The current `803248c` head passed Linux and macOS. Its first Windows attempt had one unrelated `CookieLoginHttpTests` teardown `NullReferenceException` in `WebTestFactory.Dispose`; the test source is unchanged from `main`. A retry of the Windows job is in progress.

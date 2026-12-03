@@ -80,7 +80,7 @@ else
     @if (_releaseManagementEnabled)
     {
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4" id="roadmap-releases">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap">
                 <MudText Typo="Typo.h6">@L["ProjectReleases"]</MudText>
                 <MudText Typo="Typo.caption">@_releases.Count @L["Releases"]</MudText>
             </MudStack>
@@ -98,7 +98,7 @@ else
                               Variant="Variant.Outlined" Margin="Margin.Dense" />
                 <MudNumericField T="int" @bind-Value="_releaseOrder" Label="@L["Order"]"
                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
-                <MudStack Row="true" Spacing="2" Class="mt-2">
+                <MudStack Row="true" Spacing="2" Class="mt-2" Wrap="Wrap.Wrap">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_releaseBusy" OnClick="CreateRelease">@L["Create"]</MudButton>
                     <MudButton Variant="Variant.Text" Disabled="@_releaseBusy" OnClick="HideCreateReleaseForm">@L["Cancel"]</MudButton>
                 </MudStack>
@@ -116,7 +116,7 @@ else
                               Variant="Variant.Outlined" Margin="Margin.Dense" />
                 <MudNumericField T="int" @bind-Value="_releaseOrder" Label="@L["Order"]"
                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
-                <MudStack Row="true" Spacing="2" Class="mt-2">
+                <MudStack Row="true" Spacing="2" Class="mt-2" Wrap="Wrap.Wrap">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_releaseBusy" OnClick="SaveRelease">@L["Save"]</MudButton>
                     <MudButton Variant="Variant.Text" Disabled="@_releaseBusy" OnClick="CancelEditRelease">@L["Cancel"]</MudButton>
                 </MudStack>
@@ -136,8 +136,8 @@ else
                     {
                         <MudItem xs="12" md="6">
                             <MudPaper Elevation="0" Outlined="true" Class="pa-3 h-100">
-                                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
-                                    <MudText Typo="Typo.subtitle1">@release.Name</MudText>
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap">
+                                    <MudText Typo="Typo.subtitle1" Style="min-width:0; overflow-wrap:anywhere;">@release.Name</MudText>
                                     <MudChip T="string" Size="Size.Small"
                                              Color="@(release.Status == ReleaseStatus.Published ? Color.Success : Color.Default)">
                                         @L[$"ReleaseStatus{release.Status}"]
@@ -175,7 +175,7 @@ else
                                                               Variant="Variant.Outlined" Margin="Margin.Dense" />
                                                 <MarkdownEditor @bind-Value="_hotfixDescription"
                                                                 Label="@L["HotfixTaskDescription"]" Lines="3" />
-                                                <MudStack Row="true" Spacing="2">
+                                                <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                                                     <MudButton Variant="Variant.Filled" Color="Color.Primary"
                                                                Disabled="@_releaseBusy" OnClick="CreateHotfixTask">
                                                         @L["CreateHotfixTask"]
@@ -300,15 +300,15 @@ else
                     .Where(task => task.HotfixSourceReleaseId is not null || task.ForwardPortOfTaskId is not null)
                     .OrderByDescending(task => task.CreatedAt))
                 {
-                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="py-1">
-                        <MudText Typo="Typo.body2">@task.Title</MudText>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="py-1" Wrap="Wrap.Wrap">
+                        <MudText Typo="Typo.body2" Style="min-width:0; overflow-wrap:anywhere;">@task.Title</MudText>
                         @if (task.HotfixSourceReleaseId is { } sourceReleaseId)
                         {
-                            <MudText Typo="Typo.caption">@L["HotfixSourceRelease"]: @(_releases.FirstOrDefault(item => item.Id == sourceReleaseId)?.Name ?? task.HotfixDeployedSha ?? "—")</MudText>
+                            <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere;">@L["HotfixSourceRelease"]: @(_releases.FirstOrDefault(item => item.Id == sourceReleaseId)?.Name ?? task.HotfixDeployedSha ?? "—")</MudText>
                         }
                         else if (task.ForwardPortOfTaskId is { } sourceTaskId)
                         {
-                            <MudText Typo="Typo.caption">@L["ForwardPortOfHotfix"]: @(_tasks.FirstOrDefault(item => item.Id == sourceTaskId)?.Title ?? sourceTaskId.ToString("N"))</MudText>
+                            <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere;">@L["ForwardPortOfHotfix"]: @(_tasks.FirstOrDefault(item => item.Id == sourceTaskId)?.Title ?? sourceTaskId.ToString("N"))</MudText>
                         }
                     </MudStack>
                 }
@@ -325,7 +325,7 @@ else
             <MudTextField @bind-Value="_editName" Label="@L["MilestoneName"]" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2 mb-2" />
             <MarkdownEditor @bind-Value="_editDescription" Label="@L["Description"]" Lines="3" Class="mt-2 mb-2" />
             <MudTextField @bind-Value="_newOrder" Label="@L["Order"]" InputType="InputType.Number" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2 mb-2" />
-            <MudStack Row="true" Spacing="2" Class="mt-2">
+            <MudStack Row="true" Spacing="2" Class="mt-2" Wrap="Wrap.Wrap">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@CreateMilestone">@L["Create"]</MudButton>
                 <MudButton Variant="Variant.Text" OnClick="@HideCreateForm">@L["Cancel"]</MudButton>
             </MudStack>
@@ -339,7 +339,7 @@ else
             <MudTextField @bind-Value="_editName" Label="@L["MilestoneName"]" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2 mb-2" />
             <MarkdownEditor @bind-Value="_editDescription" Label="@L["Description"]" Lines="3" Class="mt-2 mb-2" />
             <MudTextField @bind-Value="_editOrder" Label="@L["Order"]" InputType="InputType.Number" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2 mb-2" />
-            <MudStack Row="true" Spacing="2" Class="mt-2">
+            <MudStack Row="true" Spacing="2" Class="mt-2" Wrap="Wrap.Wrap">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@SaveMilestone">@L["Save"]</MudButton>
                 <MudButton Variant="Variant.Text" OnClick="@CancelEdit">@L["Cancel"]</MudButton>
             </MudStack>
@@ -483,7 +483,7 @@ else
                         @foreach (var version in _milestoneHistory)
                         {
                             <MudPaper @key="version.Id" Elevation="0" Outlined="true" Class="pa-2 mb-2">
-                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
                                     <MudText Typo="Typo.subtitle2">rev. @version.Revision</MudText>
                                     <MudSpacer />
                                     <LocalTime Value="version.At" Format="g" />

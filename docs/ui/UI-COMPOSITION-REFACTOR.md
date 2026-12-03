@@ -22,6 +22,7 @@ The work is split into reviewable increments. Each increment should avoid unrela
 - [x] Add Backlog to desktop navigation and include role-conditional Billing in the Command Palette.
 - [x] Localize Billing shell labels and the Audit advanced-filter disclosure.
 - [x] Stack workstation registration controls on narrow screens.
+- [x] Wrap administrative, inbox, Project Settings and Roadmap action rows on narrow screens.
 - [x] Run the full CI matrix on the initial mobile-navigation and viewport-sizing implementation (Linux, Windows and macOS); all lanes passed at head `1216ddda49cc388bb44695ee4d1df64523230d45`.
 - [x] Add a shell render regression test for the mobile More menu and its Planning/Connections destinations.
 
@@ -49,7 +50,7 @@ The work is split into reviewable increments. Each increment should avoid unrela
 
 ### 6. Visual and responsive verification
 - [ ] Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths.
-- [ ] Check long labels, dense tables, empty/loading/error states, keyboard focus and horizontal overflow.
+- [ ] Check long labels, dense tables, empty/loading/error states, keyboard focus and horizontal overflow in a running browser.
 - [x] Update the Inbox render test to assert the local action area; the page title is now intentionally owned by MainLayout.
 
 ## Acceptance criteria

@@ -128,7 +128,7 @@
                         @foreach (var version in _projectDescriptionHistory)
                         {
                             <MudPaper @key="version.Id" Elevation="0" Outlined="true" Class="pa-2 mb-2">
-                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
                                     <MudText Typo="Typo.subtitle2">rev. @version.Revision</MudText>
                                     <MudSpacer />
                                     <LocalTime Value="version.At" Format="g" />
@@ -145,7 +145,7 @@
                     </MudExpansionPanel>
                 </MudExpansionPanels>
             }
-            <div class="beacon-field-row">
+            <div class="beacon-field-row project-settings-action-row">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveProject" Disabled="_busy">@L["Save"]</MudButton>
                 <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="@(() => RemoveProject(_projectId.Value, _projectName))" Disabled="_busy">@L["DeleteProject"]</MudButton>
             </div>
@@ -394,7 +394,7 @@
         }
         @if (_canManageRepositorySync)
         {
-            <div class="beacon-field-row">
+            <div class="beacon-field-row project-settings-action-row">
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => RunGitSync(GitSyncMode.Status))"
                            Disabled="@(_gitSyncBusy || _gitSyncCommandPending || !HasGitSyncWorkstation)">
                     @L["GitSyncCheck"]

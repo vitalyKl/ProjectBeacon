@@ -276,7 +276,7 @@ else
                     <MudText Typo="Typo.subtitle2">@draft.Title</MudText>
                     <MudText Typo="Typo.caption">@draft.SectionId · rev. @draft.Revision</MudText>
                     <MarkdownView Text="@draft.BodyMarkdown" MaxHeight="180" />
-                    <MudStack Row="true" Spacing="2">
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                         <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
                                    Disabled="_busy" OnClick="() => ReviewDraft(draft, true)">@L["Approve"]</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
@@ -294,7 +294,7 @@ else
                 <MudText Typo="Typo.caption">@L["Revision"]: @decision.Revision</MudText>
                 @if (_canGovernance)
                 {
-                    <MudStack Row="true" Spacing="2">
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                         <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" Disabled="_busy" OnClick="() => AcceptLegacyDecision(decision)">@L["Accept"]</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" Disabled="_busy" OnClick="() => DeprecateLegacyDecision(decision)">@L["Deprecate"]</MudButton>
                     </MudStack>
@@ -314,7 +314,7 @@ else
                 <MudText Typo="Typo.caption">@L["Revision"]: @constraint.Revision</MudText>
                 @if (_canGovernance)
                 {
-                    <MudStack Row="true" Spacing="2">
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                         <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" Disabled="_busy" OnClick="() => ActivateLegacyConstraint(constraint)">@L["Activate"]</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" Disabled="_busy" OnClick="() => RejectLegacyConstraint(constraint)">@L["Reject"]</MudButton>
                     </MudStack>

@@ -1004,4 +1004,13 @@
         width: 100%;
         align-self: stretch;
     }
+
+    .project-settings-action-row {
+        flex-wrap: wrap;
+    }
+
+    .project-settings-action-row .mud-button-root.mud-button {
+        flex: 1 1 100%;
+        width: 100%;
+    }
 }

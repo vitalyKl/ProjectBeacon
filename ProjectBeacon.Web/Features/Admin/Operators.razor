@@ -87,7 +87,7 @@
                             </MudSelect>
                         </MudTd>
                         <MudTd DataLabel="Actions">
-                            <MudStack Row="true" Spacing="1">
+                            <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
                                 <MudButton Size="Size.Small" Variant="Variant.Outlined"
                                            Disabled="@(context.IsDisabled || _busyUser is not null || IsUnchanged(context))"
                                            OnClick="@(() => SaveRole(context.UserId))">

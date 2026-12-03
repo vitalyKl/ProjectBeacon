@@ -174,7 +174,7 @@
         </nav>
 
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4" id="organization-overview">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
                 <MudText Typo="Typo.subtitle1">Lifecycle</MudText>
                 <MudChip T="string" Size="Size.Small"
                          Color="@(_detail.Organization.LifecycleStatus == OrganizationLifecycleStatus.Active ? Color.Success : _detail.Organization.LifecycleStatus == OrganizationLifecycleStatus.Suspended ? Color.Warning : Color.Error)">
@@ -197,7 +197,7 @@
             {
                 <MudTextField T="string" @bind-Value="_lifecycleReason" Label="Reason for lifecycle change"
                               Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
-                <MudStack Row="true" Spacing="2" Class="mt-2">
+                <MudStack Row="true" Spacing="2" Class="mt-2" Wrap="Wrap.Wrap">
                     @if (_detail.Organization.LifecycleStatus == OrganizationLifecycleStatus.Active)
                     {
                         <MudButton Color="Color.Warning" Variant="Variant.Outlined"
@@ -275,7 +275,7 @@
                         <MudTd DataLabel="Role">
                             @if (_canManageOrganizations && !context.IsPlatformAdmin)
                             {
-                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Wrap="Wrap.Wrap">
                                     <MudSelect T="MemberRole" Dense="true" Margin="Margin.Dense"
                                                Value="@SelectedRole(context)"
                                                ValueChanged="@(role => _memberRoleSelections[context.UserId] = role)">
@@ -296,7 +296,7 @@
                             }
                         </MudTd>
                         <MudTd DataLabel="Account">
-                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Wrap="Wrap.Wrap">
                                 @(context.IsDisabled ? "Disabled" : "Enabled")
                                 @if (_canManageOrganizations && !context.IsPlatformAdmin)
                                 {
