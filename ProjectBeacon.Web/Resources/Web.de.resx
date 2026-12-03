@@ -3444,6 +3444,9 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="NavGovern" xml:space="preserve">
     <value>Steuerung</value>
   </data>
+<data name="NavPlanning" xml:space="preserve">
+    <value>Planung</value>
+  </data>
   <data name="Reviews" xml:space="preserve">
     <value>Prüfungen</value>
   </data>
