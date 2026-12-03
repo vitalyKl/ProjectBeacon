@@ -116,7 +116,10 @@ public sealed class PipelineActorQueueDispatcher
 
             if (task.PipelineStage == TaskPipelineStage.Executing)
             {
-                await DispatchAfterActorTerminalAsync(taskId, null, ct);
+                // A Planner wake that finishes without creating work or starting Review
+                // requires human attention; do not recursively wake Planner until the cap.
+                await DispatchActorAsync(taskId, ct);
+                await AddPlannerNoOpAttentionIfNeededAsync(taskId, completedSessionId.Value, ct);
                 return;
             }
             return;
