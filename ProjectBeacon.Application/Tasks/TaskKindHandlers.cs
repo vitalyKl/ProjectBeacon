@@ -38,7 +38,8 @@ public record TaskPhaseDto(
     string Instruction,
     bool FanOut,
     Guid? ModelBackendId,
-    TaskPhaseStatus Status);
+    TaskPhaseStatus Status,
+    string? ModelName = null);
 /// <summary>
 /// One phase to save: title is required. Key, instruction, fan-out, and model are optional.
 /// </summary>
@@ -269,7 +270,20 @@ public sealed class ListTaskPhasesHandler : ICommandHandler<ListTaskPhasesComman
     {
         await using var db = _dbFactory.CreateDbContext();
         var phases = await db.TaskPhases.Where(p => p.TaskId == command.TaskId).OrderBy(p => p.SortOrder).ToListAsync(ct);
-        return Result.Ok<IList<TaskPhaseDto>>(phases.Select(TaskKindReader.ToDto).ToList());
+        var modelIds = phases.Where(phase => phase.ModelBackendId is not null)
+            .Select(phase => phase.ModelBackendId!.Value)
+            .Distinct()
+            .ToArray();
+        var modelNames = await db.LocalModelBackends.AsNoTracking()
+            .Where(backend => modelIds.Contains(backend.Id))
+            .ToDictionaryAsync(backend => backend.Id, backend => backend.Name, ct);
+        var result = phases.Select(phase => TaskKindReader.ToDto(phase) with
+        {
+            ModelName = phase.ModelBackendId is { } modelId && modelNames.TryGetValue(modelId, out var modelName)
+                ? modelName
+                : null
+        }).ToList();
+        return Result.Ok<IList<TaskPhaseDto>>(result);
     }
 }
 /// <summary>
