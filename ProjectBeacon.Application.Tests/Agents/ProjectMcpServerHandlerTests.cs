@@ -60,6 +60,34 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
         Assert.DoesNotContain("super-secret-value", JsonSerializer.Serialize(result.Value));
     }
 
+    [Theory]
+    [InlineData("PATH")]
+    [InlineData("PATHEXT")]
+    [InlineData("COMSPEC")]
+    [InlineData("NODE_OPTIONS")]
+    [InlineData("LD_PRELOAD")]
+    [InlineData("LD_LIBRARY_PATH")]
+    [InlineData("DYLD_INSERT_LIBRARIES")]
+    [InlineData("PYTHONPATH")]
+    [InlineData("PYTHONSTARTUP")]
+    [InlineData("JAVA_TOOL_OPTIONS")]
+    [InlineData("DOTNET_STARTUP_HOOKS")]
+    [InlineData("BASH_ENV")]
+    public async Task Save_RejectsProjectEnvironmentOverridesThatCanAlterCodeLoading(string name)
+    {
+        var (projectId, actor) = await SeedProject();
+        var save = new SaveProjectMcpServersHandler(_factory, _authorization, _secrets);
+        var server = new McpServerConfiguration(
+            "local", "stdio", "node", ["server.js"],
+            Environment: new Dictionary<string, string> { [name] = "attacker-controlled" });
+
+        var result = await save.HandleAsync(new SaveProjectMcpServersCommand(
+            projectId, [new ProjectMcpServerSaveItem(server, ReplaceSecrets: true)], actor));
+
+        Assert.False(result.Success, name);
+        Assert.Contains(name, result.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task Save_UpdatingCommandWithoutCredentials_PreservesStoredCredentials()
     {
