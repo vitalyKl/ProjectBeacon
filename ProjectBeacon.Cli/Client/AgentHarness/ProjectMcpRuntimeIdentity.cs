@@ -41,6 +41,9 @@ internal sealed record ProjectMcpRuntimeIdentity(
         var environmentError = ProjectMcpApprovalFingerprint.ValidateProjectEnvironment(server.Environment);
         if (environmentError is not null)
             throw new InvalidOperationException(environmentError);
+        var argumentError = ProjectMcpApprovalFingerprint.ValidateArguments(server.Arguments);
+        if (argumentError is not null)
+            throw new InvalidOperationException(argumentError);
 
         if (string.Equals(server.Transport, "streamable-http", StringComparison.OrdinalIgnoreCase))
             return Build(descriptor, null, null, null);
