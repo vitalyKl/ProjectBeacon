@@ -213,7 +213,7 @@ public sealed partial class PipelineHandlerTests
                 new LaunchSessionRequest(actorSession.Value!.Id), PipelineTestActor.AdminFor(projectId)),
                 TestContext.Current.CancellationToken);
         Assert.False(actorLaunch.Success);
-        Assert.Contains("not locally approved", actorLaunch.Error!, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("no longer reported as locally approved", actorLaunch.Error!, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
