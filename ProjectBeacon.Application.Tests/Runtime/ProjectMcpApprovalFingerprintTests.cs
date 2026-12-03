@@ -79,6 +79,54 @@ public sealed class ProjectMcpApprovalFingerprintTests
     }
 
     [Fact]
+    public void WithoutSecretValues_PreservesDescriptorAndWithholdsOnlyCredentialValues()
+    {
+        var original = new McpServerConfiguration(
+            "github", "stdio", "node",
+            ["server.js", "--token", "legacy-token"],
+            Environment: new Dictionary<string, string>
+            {
+                ["GITHUB_TOKEN"] = "environment-token",
+                ["MODE"] = "readonly"
+            },
+            Headers: new Dictionary<string, string>
+            {
+                ["Authorization"] = "Bearer header-token",
+                ["X-Region"] = "eu-west"
+            });
+
+        var safe = ProjectMcpApprovalFingerprint.WithoutSecretValues(original, out var withheld);
+
+        Assert.True(withheld);
+        Assert.Equal(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, original),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, safe));
+        Assert.Equal(new[] { "server.js", "--token", "<redacted>" }, safe.Arguments);
+        Assert.Equal(string.Empty, safe.Environment!["GITHUB_TOKEN"]);
+        Assert.Equal("readonly", safe.Environment["MODE"]);
+        Assert.Equal(string.Empty, safe.Headers!["Authorization"]);
+        Assert.Equal("eu-west", safe.Headers["X-Region"]);
+        var json = JsonSerializer.Serialize(safe);
+        Assert.DoesNotContain("legacy-token", json);
+        Assert.DoesNotContain("environment-token", json);
+        Assert.DoesNotContain("header-token", json);
+    }
+
+    [Fact]
+    public void WithoutSecretValues_DoesNotMarkServerWithoutCredentialsAsWithheld()
+    {
+        var original = new McpServerConfiguration(
+            "local", "stdio", "node", ["server.js"],
+            Environment: new Dictionary<string, string> { ["MODE"] = "readonly" },
+            Headers: new Dictionary<string, string> { ["X-Region"] = "eu-west" });
+
+        var safe = ProjectMcpApprovalFingerprint.WithoutSecretValues(original, out var withheld);
+
+        Assert.False(withheld);
+        Assert.Equal(original, safe);
+    }
+
+    [Fact]
     public void DescriptorFingerprint_ChangesWhenCommandArgumentsChange()
     {
         var first = new McpServerConfiguration("local", "stdio", "node", ["server.js"]);
