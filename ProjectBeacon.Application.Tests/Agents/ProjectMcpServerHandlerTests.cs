@@ -99,7 +99,10 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
             new[] { "--api-key=secret-value" },
             new[] { "--private-key", "private-key.pem" },
             new[] { "--password", "password-value" },
-            new[] { "--client-secret=secret-value" }
+            new[] { "--client-secret=secret-value" },
+            new[] { "--user=alice:password" },
+            new[] { "--basic-auth=alice:password" },
+            new[] { "--auth=Bearer secret-value" }
         };
 
         foreach (var arguments in credentialArguments)
