@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Application.Tasks;
 using ProjectBeacon.Domain.Enums;
 
