@@ -75,7 +75,7 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             .Add(component => component.Subtask, subtask)
             .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
             .Add(component => component.PlannerTurnOpen, false)
-            .Add(component => component.HasEarlierUnfinished, false)
+            .Add(component => component.HasEarlierUnfinished, true)
             .Add(component => component.Preflight, new PipelinePreflightDto(
                 HasNativeWorkstation: true,
                 HasOnlineNativeWorkstation: true,
