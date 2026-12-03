@@ -59,4 +59,13 @@ public sealed class NativeAgentToolPolicyTests
         Assert.Equal(expected, NativeAgentToolPolicy.IsSuccessfulTerminalTool(
             "Review", McpToolNames.TaskReviewVerdict, arguments));
     }
+    
+    [Fact]
+    public void RequiresOrderedBatchExecution_WhenBatchContainsMutation()
+    {
+        Assert.True(NativeAgentToolPolicy.RequiresOrderedBatchExecution(["write_file", "read_file"]));
+        Assert.True(NativeAgentToolPolicy.RequiresOrderedBatchExecution(["read_file", "git_commit"]));
+        Assert.False(NativeAgentToolPolicy.RequiresOrderedBatchExecution(["read_file", "search_code"]));
+    }
+
 }

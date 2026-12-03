@@ -92,6 +92,13 @@ internal static class NativeAgentToolPolicy
         || string.Equals(tool, "git_publish", StringComparison.Ordinal)
         || string.Equals(tool, "git_pr", StringComparison.Ordinal);
 
+    /// <summary>
+    /// A mutation in a model-emitted batch makes order observable (for example write_file then
+    /// read_file). Execute all non-interactive calls in that batch sequentially in model order.
+    /// </summary>
+    internal static bool RequiresOrderedBatchExecution(IEnumerable<string?> toolNames) =>
+        toolNames.Any(RequiresExclusiveWorktreeExecution);
+
     public static bool IsCacheableTool(string? name)
         => name is not null && CacheableReadOnlyTools.Contains(name);
 

@@ -162,6 +162,9 @@ public static partial class McpStdioServer
         if (active.Id == Guid.Empty)
             return "subtask not found";
 
+        if (PipelineToolPolicy.ActorReadOnlyAlwaysTools.Contains(tool, StringComparer.OrdinalIgnoreCase))
+            return null;
+
         return IsGrantedToSubtask(active.Tools, tool)
             ? null
             : $"tool '{tool}' is not allowed for this subtask";
