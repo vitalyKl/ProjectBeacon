@@ -102,6 +102,42 @@ public static class ProjectMcpApprovalFingerprint
         NormalizeArgumentsForFingerprint(arguments ?? []);
 
     /// <summary>
+    /// Removes endpoint user-info, query strings, and fragments before a legacy configuration
+    /// is sent to a device. These URL components are rejected by the runtime and may contain
+    /// credentials. For malformed legacy endpoints, omit the raw value entirely.
+    /// </summary>
+    public static McpServerConfiguration WithoutEndpointCredentials(
+        McpServerConfiguration server,
+        out bool endpointValueWithheld)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        endpointValueWithheld = false;
+        if (string.IsNullOrWhiteSpace(server.Endpoint))
+            return server;
+
+        if (!Uri.TryCreate(server.Endpoint, UriKind.Absolute, out var uri))
+        {
+            endpointValueWithheld = true;
+            return server with { Endpoint = null };
+        }
+
+        if (string.IsNullOrEmpty(uri.UserInfo)
+            && string.IsNullOrEmpty(uri.Query)
+            && string.IsNullOrEmpty(uri.Fragment))
+            return server;
+
+        var builder = new UriBuilder(uri)
+        {
+            UserName = string.Empty,
+            Password = string.Empty,
+            Query = string.Empty,
+            Fragment = string.Empty
+        };
+        endpointValueWithheld = true;
+        return server with { Endpoint = builder.Uri.AbsoluteUri };
+    }
+
+    /// <summary>
     /// Creates a configuration safe to send to a device before it has reported a local approval.
     /// Secret-looking environment/header values and credential-shaped legacy argv values are
     /// withheld, while the descriptor fingerprint remains unchanged.
@@ -111,7 +147,7 @@ public static class ProjectMcpApprovalFingerprint
         out bool secretValuesWithheld)
     {
         ArgumentNullException.ThrowIfNull(server);
-        secretValuesWithheld = false;
+        server = WithoutEndpointCredentials(server, out secretValuesWithheld);
 
         IReadOnlyDictionary<string, string>? environment = null;
         if (server.Environment is { Count: > 0 })
