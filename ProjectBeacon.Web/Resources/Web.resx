@@ -1929,7 +1929,7 @@ No Beacon-hosted coding agent.</value>
     <value>Discussion</value>
   </data>
 <data name="RuntimeDiagnostics" xml:space="preserve">
-    <value>Runtime</value>
+    <value>Model runtime</value>
   </data>
 <data name="Advanced" xml:space="preserve">
     <value>Advanced</value>
