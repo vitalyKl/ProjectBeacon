@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using Application.Common;
 using Domain.Common;
 using ProjectBeacon.Cli.Mcp;
+using ProjectBeacon.Cli.Client.AgentHarness;
 
 public sealed class McpStdioServerTests
 {

@@ -4,6 +4,7 @@ using Application.Common;
 using Application.Devices;
 using Application.Tasks;
 using Application.Persistence;
+using Domain.Common;
 using Domain.Entities.Devices;
 using Domain.Entities.Evals;
 using Domain.Entities.Identity;

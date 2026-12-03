@@ -358,7 +358,10 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
                 try { response = JsonNode.Parse(line) as JsonObject; }
                 catch (JsonException) { continue; }
 
-                if (response?["method"] is JsonValue)
+                if (response is null)
+                    continue;
+
+                if (response["method"] is JsonValue)
                 {
                     var serverResponse = CreateServerRequestResponse(response);
                     if (serverResponse is not null)
