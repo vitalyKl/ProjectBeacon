@@ -46,6 +46,11 @@
                                          OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult" OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
                 }
             }
+
+            @if (Pipeline is { Subtasks.Count: 0 })
+            {
+                <EmptyState>@L["NoSubtasksYet"]</EmptyState>
+            }
         }
         else if (Pipeline is { Subtasks.Count: > 0 } pipeline)
         {
