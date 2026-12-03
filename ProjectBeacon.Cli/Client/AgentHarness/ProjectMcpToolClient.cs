@@ -88,7 +88,7 @@ internal static class ProjectMcpToolClient
                         $"Descriptor SHA-256: {identity.DescriptorFingerprint}; runtime SHA-256: {identity.ApprovalFingerprint}. " +
                         $"After reviewing the server configuration in Project Settings, run locally: beacon mcp approve --project-id {authorization.ProjectId:D} " +
                         $"--server {server.Name} --descriptor-fingerprint {identity.DescriptorFingerprint} " +
-                        $"--fingerprint {identity.ApprovalFingerprint}";
+                        $"--fingerprint {identity.ApprovalFingerprint}. After approval, wait for the next workstation heartbeat and start a new chat session to receive the server credentials.";
                     log?.Invoke(message);
                     if (requiredForActor)
                     {
