@@ -270,12 +270,16 @@ internal sealed record ProjectMcpRuntimeIdentity(
             if (Directory.Exists(candidate))
             {
                 var target = new DirectoryInfo(candidate).ResolveLinkTarget(returnFinalTarget: true);
-                current = Path.GetFullPath(target?.FullName ?? candidate);
+                current = target is null
+                    ? Path.GetFullPath(candidate)
+                    : ResolvePhysicalPathComponents(Path.GetFullPath(target.FullName));
             }
             else if (File.Exists(candidate))
             {
                 var target = new FileInfo(candidate).ResolveLinkTarget(returnFinalTarget: true);
-                current = Path.GetFullPath(target?.FullName ?? candidate);
+                current = target is null
+                    ? Path.GetFullPath(candidate)
+                    : ResolvePhysicalPathComponents(Path.GetFullPath(target.FullName));
             }
             else
             {
