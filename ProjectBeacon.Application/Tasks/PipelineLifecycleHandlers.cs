@@ -288,14 +288,14 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                 if (actorSubtask is null)
                     return Result.Failure<PipelineSessionDto>("Actor subtask not found.");
 
+                if (await PipelineSupport.HasOpenActorSessionAsync(db, task.Id, session.Id, ct))
+                    return Result.Failure<PipelineSessionDto>(
+                        "Another Actor session is already queued or running for this task.");
+
                 if (await PipelineSupport.HasEarlierUnfinishedSubtaskAsync(
                     db, task.Id, actorSubtask.Id, ct))
                     return Result.Failure<PipelineSessionDto>(
                         "An earlier subtask is still unfinished. Complete or recover it before launching the next Actor.");
-
-                if (await PipelineSupport.HasOpenActorSessionAsync(db, task.Id, session.Id, ct))
-                    return Result.Failure<PipelineSessionDto>(
-                        "Another Actor session is already queued or running for this task.");
             }
             else if (session.Role == PipelineRole.Review && task.PipelineStage != TaskPipelineStage.Reviewing)
             {
