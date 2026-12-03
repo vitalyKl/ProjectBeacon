@@ -1,0 +1,161 @@
+namespace ProjectBeacon.Application.Tests.Runtime;
+
+using System.Text.Json;
+using ProjectBeacon.Application.Runtime;
+using Xunit;
+
+public sealed class ProjectMcpApprovalFingerprintTests
+{
+    private static readonly Guid ProjectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+
+    [Fact]
+    public void DescriptorFingerprint_ExcludesSecretValues_ButIncludesVariableNamesAndNonSecretValues()
+    {
+        var first = new McpServerConfiguration(
+            "github", "stdio", "npx", ["-y", "github-mcp@1.2.3"],
+            Environment: new Dictionary<string, string>
+            {
+                ["GITHUB_TOKEN"] = "token-one",
+                ["MODE"] = "readonly"
+            });
+        var rotated = first with
+        {
+            Environment = new Dictionary<string, string>
+            {
+                ["GITHUB_TOKEN"] = "token-two",
+                ["MODE"] = "readonly"
+            }
+        };
+        var changedMode = rotated with
+        {
+            Environment = new Dictionary<string, string>
+            {
+                ["GITHUB_TOKEN"] = "token-three",
+                ["MODE"] = "readwrite"
+            }
+        };
+
+        Assert.Equal(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, first),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, rotated));
+        Assert.NotEqual(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, rotated),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, changedMode));
+    }
+
+    [Fact]
+    public void DescriptorFingerprint_ExcludesSecretHeaderValues_ButIncludesNonSecretHeaderValues()
+    {
+        var first = new McpServerConfiguration(
+            "remote", "streamable-http", Endpoint: "https://mcp.example.test/mcp",
+            Headers: new Dictionary<string, string>
+            {
+                ["Authorization"] = "Bearer one",
+                ["X-Region"] = "eu-west"
+            });
+        var rotated = first with
+        {
+            Headers = new Dictionary<string, string>
+            {
+                ["Authorization"] = "Bearer two",
+                ["X-Region"] = "eu-west"
+            }
+        };
+        var changedRegion = rotated with
+        {
+            Headers = new Dictionary<string, string>
+            {
+                ["Authorization"] = "Bearer three",
+                ["X-Region"] = "us-east"
+            }
+        };
+
+        Assert.Equal(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, first),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, rotated));
+        Assert.NotEqual(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, rotated),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, changedRegion));
+    }
+
+    [Fact]
+    public void DescriptorFingerprint_ChangesWhenCommandArgumentsChange()
+    {
+        var first = new McpServerConfiguration("local", "stdio", "node", ["server.js"]);
+        var changed = first with { Arguments = ["other-server.js"] };
+
+        Assert.NotEqual(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, first),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, changed));
+    }
+
+    [Theory]
+    [InlineData("PATH")]
+    [InlineData("PATHEXT")]
+    [InlineData("COMSPEC")]
+    [InlineData("NODE_OPTIONS")]
+    [InlineData("PYTHONPATH")]
+    [InlineData("PYTHONSTARTUP")]
+    [InlineData("LD_PRELOAD")]
+    [InlineData("LD_LIBRARY_PATH")]
+    [InlineData("DYLD_INSERT_LIBRARIES")]
+    [InlineData("DOTNET_STARTUP_HOOKS")]
+    [InlineData("CORECLR_PROFILER")]
+    [InlineData("BASH_ENV")]
+    public void ProtectedEnvironmentNames_AreRejected(string name)
+    {
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateProjectEnvironment(
+            new Dictionary<string, string> { [name] = "attacker-controlled" }));
+    }
+
+    [Theory]
+    [InlineData("MODE")]
+    [InlineData("LOG_LEVEL")]
+    [InlineData("SERVICE_REGION")]
+    public void OrdinaryEnvironmentNames_AreAllowed(string name)
+    {
+        Assert.Null(ProjectMcpApprovalFingerprint.ValidateProjectEnvironment(
+            new Dictionary<string, string> { [name] = "safe-value" }));
+    }
+
+    [Theory]
+    [InlineData("DATABASE_URL")]
+    [InlineData("POSTGRES_DSN")]
+    [InlineData("APP_CONNECTION_STRING")]
+    [InlineData("GITHUB_APP_PRIVATE_KEY")]
+    [InlineData("SERVICE_COOKIE")]
+    public void DescriptorFingerprint_ExcludesAdditionalCredentialValuePatterns(string name)
+    {
+        var first = new McpServerConfiguration(
+            "local", "stdio", "node", ["server.js"],
+            Environment: new Dictionary<string, string> { [name] = "credential-one" });
+        var rotated = first with
+        {
+            Environment = new Dictionary<string, string> { [name] = "credential-two" }
+        };
+
+        Assert.Equal(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, first),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, rotated));
+    }
+
+    [Fact]
+    public void IsReportedApproved_RequiresProjectServerAndDescriptorMatch()
+    {
+        var projectId = Guid.NewGuid();
+        const string server = "github";
+        var descriptor = new string('a', 64);
+        var report = new ProjectMcpApprovalReport(
+            projectId, server, descriptor, new string('b', 64));
+        var json = JsonSerializer.Serialize(new
+        {
+            projectMcpApprovals = new[] { report }
+        }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        Assert.True(ProjectMcpApprovalFingerprint.IsReportedApproved(json, projectId, server, descriptor));
+        Assert.False(ProjectMcpApprovalFingerprint.IsReportedApproved(json, Guid.NewGuid(), server, descriptor));
+        Assert.False(ProjectMcpApprovalFingerprint.IsReportedApproved(json, projectId, "other", descriptor));
+        Assert.False(ProjectMcpApprovalFingerprint.IsReportedApproved(json, projectId, server, new string('c', 64)));
+        Assert.False(ProjectMcpApprovalFingerprint.IsReportedApproved("not-json", projectId, server, descriptor));
+    }
+}
