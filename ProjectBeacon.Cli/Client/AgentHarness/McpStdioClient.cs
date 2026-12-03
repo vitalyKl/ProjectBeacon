@@ -21,6 +21,7 @@ internal sealed class McpStdioClient : IMcpToolClient
     private readonly SemaphoreSlim _write = new(1, 1);
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonObject>> _pending = new();
     private readonly Task _readerTask;
+    private Exception? _readerFailure;
     private int _nextId;
     private volatile bool _disposed;
 
@@ -274,6 +275,7 @@ internal sealed class McpStdioClient : IMcpToolClient
         finally
         {
             var failure = terminalError ?? new IOException("The local MCP response stream stopped.");
+            _readerFailure = failure;
             foreach (var pending in _pending)
             {
                 if (_pending.TryRemove(pending.Key, out var completion))
@@ -308,6 +310,10 @@ internal sealed class McpStdioClient : IMcpToolClient
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_process.HasExited)
             throw new InvalidOperationException("The local MCP server exited before finishing the request.");
+        if (_readerTask.IsCompleted)
+            throw new InvalidOperationException(
+                "The local MCP response reader has stopped; restart the harness session.",
+                _readerFailure);
     }
 
     internal static ProcessStartInfo CreateStartInfo(string workingDirectory, AgentHarnessAuthorization authorization)

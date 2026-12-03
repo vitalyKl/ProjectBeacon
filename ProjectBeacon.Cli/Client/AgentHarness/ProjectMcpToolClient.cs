@@ -183,6 +183,7 @@ internal static class ProjectMcpToolClient
 internal sealed class ExternalMcpStdioClient : IMcpToolClient
 {
     private const int MaxResultCharacters = 16_000;
+    private static readonly TimeSpan ToolCallTimeout = TimeSpan.FromSeconds(60);
     private readonly Process _process;
     private readonly SemaphoreSlim _requestLock = new(1, 1);
     private int _nextId;
@@ -267,12 +268,22 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
 
     public async Task<McpToolResult> CallToolAsync(string name, JsonObject arguments, CancellationToken ct)
     {
-        var response = await RequestAsync("tools/call", new JsonObject
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(ToolCallTimeout);
+        try
         {
-            ["name"] = name,
-            ["arguments"] = arguments.DeepClone()
-        }, ct);
-        return McpResponse.ReadToolResult(response, MaxResultCharacters);
+            var response = await RequestAsync("tools/call", new JsonObject
+            {
+                ["name"] = name,
+                ["arguments"] = arguments.DeepClone()
+            }, timeout.Token);
+            return McpResponse.ReadToolResult(response, MaxResultCharacters);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return new McpToolResult(true,
+                $"The external MCP tool call timed out after {ToolCallTimeout.TotalSeconds:0} seconds.");
+        }
     }
 
     private async Task InitializeAsync(CancellationToken ct)
@@ -321,9 +332,7 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
                 JsonObject? response;
                 try { response = JsonNode.Parse(line) as JsonObject; }
                 catch (JsonException) { continue; }
-                if (response is null || response["id"] is null)
-                    continue;
-                if (response["id"]!.ToJsonString() != JsonValue.Create(id)!.ToJsonString())
+                if (!IsResponseForRequest(response, id))
                     continue;
                 if (response["error"] is JsonObject error)
                     throw new InvalidOperationException(error["message"]?.GetValue<string>() ?? "The MCP request failed.");
@@ -331,11 +340,40 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
                     ?? throw new InvalidDataException("The MCP server returned an invalid response.");
             }
         }
+        catch (OperationCanceledException)
+        {
+            // Let an MCP server stop work for a request whose caller timed out or was cancelled.
+            // Use a separate short deadline because the original request token is already cancelled.
+            try
+            {
+                using var notificationTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+                var notification = new JsonObject
+                {
+                    ["jsonrpc"] = "2.0",
+                    ["method"] = "notifications/cancelled",
+                    ["params"] = new JsonObject
+                    {
+                        ["requestId"] = id,
+                        ["reason"] = "The client cancelled or timed out the request."
+                    }
+                };
+                await _process.StandardInput.WriteLineAsync(
+                    notification.ToJsonString().AsMemory(), notificationTimeout.Token);
+                await _process.StandardInput.FlushAsync(notificationTimeout.Token);
+            }
+            catch { }
+            throw;
+        }
         finally
         {
             _requestLock.Release();
         }
     }
+
+    internal static bool IsResponseForRequest(JsonObject? response, int id) =>
+        response is not null
+        && response["method"] is null
+        && response["id"]?.ToJsonString() == JsonValue.Create(id)!.ToJsonString();
 
     private async Task WriteNotificationAsync(string method, JsonObject parameters, CancellationToken ct)
     {

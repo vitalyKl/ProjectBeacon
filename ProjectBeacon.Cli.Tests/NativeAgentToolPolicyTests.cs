@@ -59,7 +59,7 @@ public sealed class NativeAgentToolPolicyTests
         Assert.Equal(expected, NativeAgentToolPolicy.IsSuccessfulTerminalTool(
             "Review", McpToolNames.TaskReviewVerdict, arguments));
     }
-    
+
     [Fact]
     public void RequiresOrderedBatchExecution_WhenBatchContainsMutation()
     {

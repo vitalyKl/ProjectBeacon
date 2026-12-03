@@ -14,6 +14,19 @@ public sealed class McpStdioServerTests
 {
 
     [Fact]
+    public void ExternalMcpStdioClient_DoesNotTreatServerRequestsAsResponses()
+    {
+        var request = JsonNode.Parse(
+            """{"jsonrpc":"2.0","id":7,"method":"ping","params":{}}""")!.AsObject();
+        var response = JsonNode.Parse(
+            """{"jsonrpc":"2.0","id":7,"result":{}}""")!.AsObject();
+
+        Assert.False(ExternalMcpStdioClient.IsResponseForRequest(request, 7));
+        Assert.True(ExternalMcpStdioClient.IsResponseForRequest(response, 7));
+        Assert.False(ExternalMcpStdioClient.IsResponseForRequest(response, 8));
+    }
+
+    [Fact]
     public async Task RunAsync_ProcessesIndependentToolCallsConcurrently()
     {
         var env = McpEnvironment.Of(
