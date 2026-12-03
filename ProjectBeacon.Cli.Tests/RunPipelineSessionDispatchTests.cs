@@ -232,7 +232,7 @@ public sealed class RunPipelineSessionDispatchTests
     }
 
     [Fact]
-    public async Task RunPipelineSession_AppliesWorktreeWhenActorReportedDoneBeforeProgressFailure()
+    public async Task RunPipelineSession_ContinuesAndAppliesWorktreeWhenProgressFailsAfterActorReportedDone()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-done-after-error-" + Guid.NewGuid().ToString("N"));
         var projectRoot = Path.Combine(temp, "project");
@@ -312,7 +312,7 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.Equal("actor change\n", await File.ReadAllTextAsync(Path.Combine(projectRoot, "actor-output.txt")));
             using var result = JsonDocument.Parse(resultJson!);
             Assert.True(result.RootElement.GetProperty("serverReportedDone").GetBoolean());
-            Assert.True(result.RootElement.GetProperty("recoveredAfterTurnError").GetBoolean());
+            Assert.False(result.RootElement.TryGetProperty("recoveredAfterTurnError", out _));
             Assert.Equal($"diff/{subtaskId:N}", result.RootElement.GetProperty("diffRef").GetString());
             Assert.True(tokenHandler.WorkspaceDiffStored);
         }
