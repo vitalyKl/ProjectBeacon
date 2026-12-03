@@ -759,6 +759,10 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
                 if (await PipelineSupport.HasOpenActorSessionAsync(db, task.Id, null, ct))
                     return Result.Failure<PipelineSessionDto>(
                         "Cannot retry Planner while an Actor session is queued or running.");
+
+                if (await PipelineSupport.HasOpenPlannerSessionAsync(db, task.Id, ct))
+                    return Result.Failure<PipelineSessionDto>(
+                        "Cannot retry Planner while another Planner session is queued or running.");
             }
             else if (previous.Role == PipelineRole.Actor)
             {
