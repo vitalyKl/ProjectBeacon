@@ -17,23 +17,24 @@ The work is split into reviewable increments. Each increment should avoid unrela
 - [ ] Verify keyboard, narrow-screen and active-route behavior in a running browser.
 
 ### 2. Project settings information architecture
-- [ ] Separate project selection/listing from the selected project's configuration.
-- [ ] Introduce local navigation for General, Members, Labels, Git, Versioning, Proposal Policies and Runtime/Folder configuration.
-- [ ] Preserve current authorization and persistence behavior; do not rewrite business logic.
+- [x] Separate project selection/listing from the selected project's configuration using a collapsed project list.
+- [x] Introduce local navigation for General, Members, Labels, Git, Versioning, Proposal Policies and Runtime/Folder configuration.
+- [x] Preserve current authorization and persistence behavior; no business handlers or persistence code were changed.
 
 ### 3. Agent configuration information architecture
-- [ ] Separate user-scoped model/template/profile configuration from project-scoped configuration.
+- [x] Group user-scoped model/template/profile configuration separately from project-scoped configuration.
 - [ ] Clarify the relationship between runtime diagnostics and workstation management.
-- [ ] Keep TaskKinds behavior unchanged and outside this workstream.
+- [x] Keep TaskKinds behavior unchanged and outside this workstream.
 
 ### 4. Workstation and account settings
-- [ ] Improve the selected workstation summary and separate device registration from workstation configuration.
-- [ ] Re-group general preferences, AI defaults, account, security and organization export.
+- [ ] Improve the selected workstation summary and clarify the relationship with runtime diagnostics.
+- [x] Separate workstation registration from the device list.
+- [x] Move the default chat model out of Account and present the authenticator as Security rather than a Danger Zone action.
 
 ### 5. Long operational pages
-- [ ] Reduce initial filter density in Audit using basic and advanced filters.
-- [ ] Separate legacy review items from the primary Proposal Inbox workflow.
-- [ ] Reorganize Organization Details into an overview and focused sections.
+- [x] Reduce initial filter density in Audit using basic and advanced filters.
+- [x] Separate legacy review items from the primary Proposal Inbox workflow.
+- [x] Add in-page navigation to Organization Details sections.
 
 ### 6. Visual and responsive verification
 - [ ] Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths.
