@@ -79,6 +79,39 @@ public sealed class ProjectMcpApprovalFingerprintTests
     }
 
     [Fact]
+    public void WithoutEndpointCredentials_StripsUserInfoQueryAndFragmentWithoutChangingFingerprint()
+    {
+        var original = new McpServerConfiguration(
+            "remote", "streamable-http",
+            Endpoint: "https://user:password@mcp.example.test/server?token=secret#fragment-secret",
+            Headers: new Dictionary<string, string> { ["Authorization"] = "Bearer header-secret" });
+
+        var safe = ProjectMcpApprovalFingerprint.WithoutEndpointCredentials(original, out var withheld);
+
+        Assert.True(withheld);
+        Assert.Equal("https://mcp.example.test/server", safe.Endpoint);
+        Assert.Equal(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, original),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, safe));
+        Assert.DoesNotContain("password", JsonSerializer.Serialize(safe));
+        Assert.DoesNotContain("secret", JsonSerializer.Serialize(safe));
+        Assert.Contains("Bearer header-secret", JsonSerializer.Serialize(safe));
+    }
+
+    [Fact]
+    public void WithoutEndpointCredentials_OmitsMalformedLegacyEndpoint()
+    {
+        var original = new McpServerConfiguration(
+            "remote", "streamable-http", Endpoint: "not-an-absolute-url-with-secret");
+
+        var safe = ProjectMcpApprovalFingerprint.WithoutEndpointCredentials(original, out var withheld);
+
+        Assert.True(withheld);
+        Assert.Null(safe.Endpoint);
+        Assert.DoesNotContain("not-an-absolute-url-with-secret", JsonSerializer.Serialize(safe));
+    }
+
+    [Fact]
     public void WithoutSecretValues_PreservesDescriptorAndWithholdsOnlyCredentialValues()
     {
         var original = new McpServerConfiguration(
