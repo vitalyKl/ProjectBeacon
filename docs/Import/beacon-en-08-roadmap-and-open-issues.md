@@ -1,6 +1,6 @@
 # ProjectBeacon — roadmap and open issues
 
-State of `main` on 8 Nov 2026 (v0.7.5.2) from docs and commit history. Build, tests and CI were not run; CI status for the latest commits was not checked. Authoritative roadmaps: `ProjectBeacon-master-roadmap-v1.md`, `ProjectBeacon-Hardening-Roadmap-Updated-2026-10-10.md`, `ProjectBeacon-code-review-roadmap-v3.md`, `ProjectBeacon-ui-ux-review-roadmap-v1.1.md`, `saas-operator-foundation.md`.
+**Historical snapshot — 8 November 2026, v0.7.5.2.** This file records statuses from that date only. Its Open/Done lists are not the current backlog and must not be used to infer current implementation. Current code, tests and the dated product audit at `docs/product-functionality-audit-and-reorganization-plan-2026-12-04.md` take precedence. Build, tests and CI were not run for this historical snapshot. Authoritative roadmaps: `ProjectBeacon-master-roadmap-v1.md`, `ProjectBeacon-Hardening-Roadmap-Updated-2026-10-10.md`, `ProjectBeacon-code-review-roadmap-v3.md`, `ProjectBeacon-ui-ux-review-roadmap-v1.1.md`, `saas-operator-foundation.md`.
 
 ## Done (verified from docs/commits)
 
