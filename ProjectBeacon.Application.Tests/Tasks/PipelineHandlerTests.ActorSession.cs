@@ -30,6 +30,7 @@ public sealed partial class PipelineHandlerTests
                 .ExecuteUpdateAsync(s => s.SetProperty(t => t.PipelineStage, TaskPipelineStage.ReopenedForRevision), TestContext.Current.CancellationToken);
         }
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var resultHandler = new StartActorSessionHandler(factory, new SessionInsertFailingSpawner());
         await Assert.ThrowsAsync<DbUpdateException>(() => resultHandler.HandleAsync(
             new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)),
@@ -98,6 +99,7 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal(1, updated);
         }
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var result = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(result.Success);
@@ -123,11 +125,13 @@ public sealed partial class PipelineHandlerTests
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "work"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(sub.Success, sub.Error);
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var first = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(first.Success, first.Error);
 
         // A second start for the same subtask returns the open session instead of spawning.
+        await ClosePlannerTurnForTestAsync(task.Id);
         var again = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(again.Success, again.Error);
@@ -153,6 +157,7 @@ public sealed partial class PipelineHandlerTests
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "work"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(sub.Success, sub.Error);
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var first = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(first.Success, first.Error);
@@ -167,6 +172,7 @@ public sealed partial class PipelineHandlerTests
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, SessionStatus.WaitingForUser), TestContext.Current.CancellationToken);
         }
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var again = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
@@ -264,6 +270,7 @@ public sealed partial class PipelineHandlerTests
         Assert.True(next.Success, next.Error);
 
         var actorSpawner = new FakeSpawner(backendId);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actor = await new StartActorSessionHandler(factory, actorSpawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, created.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);
@@ -352,6 +359,7 @@ public sealed partial class PipelineHandlerTests
         }
 
         // The stuck subtask fails deterministically on start; no spawn, no session.
+        await ClosePlannerTurnForTestAsync(task.Id);
         var stuck = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(stuck.Success);
@@ -380,6 +388,7 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal(1, subtask.ReopenCount);
             Assert.Contains("retry after crash", subtask.Instructions);
 
+            await ClosePlannerTurnForTestAsync(task.Id);
             var actor = await new StartActorSessionHandler(factory, spawner)
                 .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(actor.Success, actor.Error);
@@ -426,6 +435,7 @@ public sealed partial class PipelineHandlerTests
         var sub = await new CreateSubtaskHandler(factory)
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "work"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(sub.Success, sub.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actor = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);
@@ -467,6 +477,7 @@ public sealed partial class PipelineHandlerTests
         var sub = await new CreateSubtaskHandler(factory)
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "work"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(sub.Success, sub.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actor = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);
@@ -532,6 +543,7 @@ public sealed partial class PipelineHandlerTests
         var taskWriteOnly = new ActorContext(
             ActorType.ApiToken, null, false, Guid.NewGuid(), null,
             projectId, null, ApiTokenCapability.TaskWrite);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var result = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(
                 new StartActorSessionRequest(task.Id, subtask.Value!.Id), taskWriteOnly),
@@ -558,6 +570,7 @@ public sealed partial class PipelineHandlerTests
                 new CreateSubtaskRequest(task.Id, "run actor"), PipelineTestActor.AdminFor(projectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var session = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(
                 new StartActorSessionRequest(task.Id, subtask.Value!.Id), PipelineTestActor.AdminFor(projectId)),
@@ -691,6 +704,7 @@ public sealed partial class PipelineHandlerTests
                 TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var directActorStart = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(
                 new StartActorSessionRequest(task.Id, subtask.Value!.Id), plannerActor),
@@ -708,6 +722,7 @@ public sealed partial class PipelineHandlerTests
             OrgId: null,
             Capabilities: ApiTokenCapability.None,
             PipelineTaskId: task.Id);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actorSession = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(
                 new StartActorSessionRequest(task.Id, subtask.Value.Id), worker),
