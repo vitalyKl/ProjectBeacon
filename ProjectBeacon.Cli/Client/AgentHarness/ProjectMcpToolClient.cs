@@ -365,8 +365,9 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
             : null;
         var commandHost = batchCommand is null
             ? null
-            : ProjectMcpRuntimeIdentity.ResolveExecutable(
-                Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", workingDirectory);
+            : expectedIdentity.LauncherHostPath
+                ?? throw new InvalidOperationException(
+                    "The approved Windows command processor path is missing from the MCP runtime identity.");
         var start = new ProcessStartInfo
         {
             FileName = batchCommand is null ? expectedIdentity.ExecutablePath! : commandHost!,
