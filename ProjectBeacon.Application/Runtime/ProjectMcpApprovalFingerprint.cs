@@ -53,7 +53,7 @@ public static class ProjectMcpApprovalFingerprint
             ServerName = server.Name.Trim().ToLowerInvariant(),
             Transport = server.Transport.Trim().ToLowerInvariant(),
             Command = server.Command?.Trim(),
-            Arguments = server.Arguments ?? [],
+            Arguments = NormalizeArgumentsForFingerprint(server.Arguments ?? []),
             Endpoint = NormalizeEndpoint(server.Endpoint),
             Environment = environment,
             Headers = headers,
@@ -62,6 +62,96 @@ public static class ProjectMcpApprovalFingerprint
 
         var json = JsonSerializer.SerializeToUtf8Bytes(descriptor);
         return Convert.ToHexString(SHA256.HashData(json)).ToLowerInvariant();
+    }
+
+    public static string? ValidateArguments(IReadOnlyList<string>? arguments)
+    {
+        if (arguments is null)
+            return null;
+
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            if (!TryReadCredentialOption(arguments[index], out var optionName, out var inlineValue))
+                continue;
+
+            var hasValue = inlineValue || index + 1 < arguments.Count;
+            if (hasValue)
+                return $"MCP argument '--{optionName}' appears to carry credential data. Store credentials in encrypted environment variables or HTTP headers instead; command-line arguments can be exposed in process listings and approval fingerprints.";
+        }
+
+        return null;
+    }
+
+    private static IReadOnlyList<string> NormalizeArgumentsForFingerprint(IReadOnlyList<string> arguments)
+    {
+        var normalized = new List<string>(arguments.Count);
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            if (!TryReadCredentialOption(arguments[index], out _, out _))
+            {
+                normalized.Add(arguments[index]);
+                continue;
+            }
+
+            var separator = arguments[index].IndexOf('=');
+            if (separator >= 0)
+            {
+                normalized.Add(arguments[index][..(separator + 1)] + "<redacted>");
+                continue;
+            }
+
+            normalized.Add(arguments[index]);
+            if (index + 1 < arguments.Count)
+            {
+                normalized.Add("<redacted>");
+                index++;
+            }
+        }
+
+        return normalized;
+    }
+
+    private static bool TryReadCredentialOption(
+        string? argument,
+        out string optionName,
+        out bool hasInlineValue)
+    {
+        optionName = string.Empty;
+        hasInlineValue = false;
+        if (string.IsNullOrWhiteSpace(argument) || !argument.StartsWith("--", StringComparison.Ordinal))
+            return false;
+
+        var text = argument[2..];
+        var separator = text.IndexOf('=');
+        if (separator >= 0)
+        {
+            hasInlineValue = separator < text.Length - 1;
+            text = text[..separator];
+        }
+
+        var normalized = text.Replace('-', '_').ToUpperInvariant();
+        var sensitive = normalized.Contains("TOKEN", StringComparison.Ordinal)
+            || normalized.Contains("SECRET", StringComparison.Ordinal)
+            || normalized.Contains("PASSWORD", StringComparison.Ordinal)
+            || normalized.Contains("PASSWD", StringComparison.Ordinal)
+            || normalized.Contains("API_KEY", StringComparison.Ordinal)
+            || normalized.Contains("APIKEY", StringComparison.Ordinal)
+            || normalized.Contains("PRIVATE_KEY", StringComparison.Ordinal)
+            || normalized.Contains("CREDENTIAL", StringComparison.Ordinal)
+            || normalized.Contains("BEARER", StringComparison.Ordinal)
+            || normalized.Contains("COOKIE", StringComparison.Ordinal)
+            || normalized.Contains("SESSION", StringComparison.Ordinal)
+            || normalized.Contains("AUTHORIZATION", StringComparison.Ordinal)
+            || normalized.Contains("CONNECTION_STRING", StringComparison.Ordinal)
+            || normalized.Contains("DATABASE_URL", StringComparison.Ordinal)
+            || normalized.Contains("DB_URL", StringComparison.Ordinal)
+            || normalized.Contains("DB_URI", StringComparison.Ordinal)
+            || normalized.Contains("DSN", StringComparison.Ordinal);
+        if (!sensitive)
+            return false;
+
+        optionName = text;
+        return true;
     }
 
     public static string? ValidateProjectEnvironment(IReadOnlyDictionary<string, string>? environment)
