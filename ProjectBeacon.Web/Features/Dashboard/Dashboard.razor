@@ -381,7 +381,7 @@ else
             return;
 
         var running = await TasksByStatus.HandleAsync(
-            new ListTasksByStatusCommand(new ListTasksByStatusRequest(_pulse.ProjectId, "InProgress")));
+            new ListTasksByStatusCommand(new ListTasksByStatusRequest(_pulse.ProjectId, "InProgress"), _actorContext));
         if (running.Success)
             _running = running.Value?.Take(6).ToList() ?? [];
         else
