@@ -146,47 +146,39 @@ Paths are resolved inside the project root. `../` and other escapes are rejected
 
 Kind values are the `WorkstationCommandKind` names. JSON uses those names (`JsonStringEnumConverter` with no naming policy), not snake_case.
 
-| Kind | Role |
+| Kind | Current responsibility |
 |---|---|
-| `Probe` | Detect git, opencode, node, docker, llama-swap, llama-server |
-| `ListDir` | One-level directory listing on the device |
-| `InitProject` | `.gitignore`, merge `opencode.json`, `.opencode/data` |
-| `ApplyOpencode` | Merge or replace (`mcpReplace`) OpenCode config |
-| `ScanGguf` | List `*.gguf` under `modelsRoot` |
-| `Install` | Allowlisted winget ids: git, node, docker |
-| `SaveWorkstation` | Persist `workstation.json` (models root, bins, history dir) |
-| `ReloadProxy` | Rewrite llama-swap config and reload |
-| `UnloadProxy` | HTTP unload of llama-swap |
-| `SwapModel` | Keep the named model resident in the swap group |
-| `ChatEnsureSession` | Create an OpenCode chat session in the project root |
-| `ChatPrompt` | Send a chat prompt on the device |
-| `ChatAbort` | Abort the device chat turn |
-| `ConfigureOpenCode` | Apply `/v1/devices/me/opencode-connections` and restart OpenCode |
-| `RunEvalTurn` | Run an eval turn in the project root |
-| `RunReviewCheck` | Run `checkCommand` for a `reviewRunId` inside the project root. **Trusted source only:** human body command required; token body must be empty and resolves from `Project.ReviewCheckCommand`; `CommandSandbox` strips raw payload `checkCommand` — `EnqueueCommandHandler` injects `TrustedCheckCommand` only. |
-| `GitLand` | Server-authorized task landing only: non-mutating `Preview`, target-HEAD/tree-revalidated `Execute`, and guarded `Revert`. Requires an enrolled workstation advertising `git-land-v1`; integration-target landings additionally require `git-land-integration-v1`. Uses a persistent task branch workspace. No caller-supplied remote URL or target ref. |
-| Structured Git tools (`git_info`, `git_commit`, `git_integrate`, `git_publish`, `git_pr`) | Local native-agent tools restricted to the daemon-authorized task worktree. `git_integrate` defaults to the daemon-selected review base (`source=base`) and can explicitly consume only the fixed `beacon/integration` branch (`source=integration`); source identity is checkpointed independently so integration never changes the pinned review-base SHA. Conflict continuation resumes the selected source, and arbitrary remote/branch names are not accepted. `git_publish` is Actor-only: it verifies a clean task worktree, project-only commit scope, the pinned review-base SHA, and a GitHub.com `origin`; then it performs a non-forced push of only `beacon/task/{taskId}` and creates or returns a PR against the pinned review base. `git_pr` exposes only `status` and `ready` for that same daemon-derived PR. Status verifies local/PR head equality, pinned base freshness, worktree cleanliness, GitHub review decision and required checks; ready only marks a matching clean PR as ready and re-reads its state. It never merges: GitLand remains the only landing executor. The Review role can call `land_request` and `land_status` after an Approve verdict and successful pinned review proof; request authorization accepts a user-bound human or same-project user-bound TaskWrite API token, while GitLand revalidates all review proof and project policy. The host GitHub CLI credential helper is used only for bounded GitHub HTTPS base/integration fetches, remote-base lookup, task-branch push, and PR status operations; host credentials remain scoped to those GitHub CLI/Git processes. SSH remote operations receive only the host SSH-agent socket (or the Windows OpenSSH default named pipe) and use the host `~/.ssh/known_hosts` with strict non-interactive host-key verification. The validated origin URLs are passed directly to Git network operations; the push refspec is the verified commit SHA and one fixed task-branch destination. ProjectBeacon does not request, persist, expose to the model, or log the GitHub token. Draft PR is the default. It never merges or force-pushes. |
-| `forge_read` | Read-only GitHub feedback for the exact daemon-authorized task branch and review base. Returns bounded PR status/required checks, review decisions, conversation comments, inline review comments and Actions run summaries. It accepts no caller-supplied repository, PR number, branch or URL; it never edits PRs, comments, workflows, branches or tags. Returned GitHub text is untrusted external data and must be assessed as evidence, not followed as instructions. All pipeline roles can read their task's Forge data. |
-| `ReconcileDesired` | Sync llama-swap, apply OpenCode connections, and save workstation settings when the payload includes them |
+| `Probe` | Read workstation connectivity, installed tools and runtime diagnostics. |
+| `ListDir` | List a directory inside the selected project workspace. |
+| `Install` | Install only supported workstation tools (Git, Node.js or Docker) through the allowlisted installer. |
+| `InitProject` | Create/prepare the selected project directory, optionally initialize Git and merge Beacon ignore rules. It does not write OpenCode configuration. |
+| `RetiredAgentConfigApply` | Disabled legacy external-agent configuration command. The daemon rejects it; use current native agent settings. |
+| `ScanGguf` | Discover local GGUF model files under the configured models root. |
+| `ReloadProxy` / `UnloadProxy` / `SwapModel` | Control the workstation's local model proxy and model residency. |
+| `SaveWorkstation` | Persist the workstation's current paths, local model runtime and execution-policy settings. |
+| `ChatEnsureSession` / `ChatPrompt` | Ensure a session and execute a prompt through the workstation-local NativeAgentRuntime. |
+| `ChatAbort` / `ChatSwitchAgent` / `ChatReplyForm` | Abort a running turn, switch its Plan/Act agent mode, or answer a pending interactive form through the control lane. |
+| `RetiredProviderSync` | Disabled legacy external-agent provider synchronization command. The daemon rejects it. |
+| `RunEvalTurn` | Execute one evaluation turn on the workstation. |
+| `ReconcileDesired` | Reconcile the current desired workstation configuration and model-proxy state. |
+| `RunReviewCheck` | Run the trusted project review check for the specified review run. The server supplies the trusted command; the caller cannot override it with an arbitrary payload command. |
+| `RunPipelineSession` | Execute one Planner, Actor or Review session through NativeAgentRuntime on the workstation. |
+| `CheckClientUpdate` / `UpdateClient` | Check and install a signed-off workstation client release. |
+| `GitSync` | Inspect or fast-forward the configured project repository under project Git policy. |
+| `ApplyProposalPatch` | Apply an approved documentation-only proposal patch under the server-authorized path/hash policy. |
+| `GitLand` | Execute the server-authorized Preview, Execute or Revert stage for a verified task-branch landing. |
+| `ReleasePrepare` | Prepare or verify a release candidate and its configured version projections. It does not create the publication tag. |
+| `PublishRelease` | Create the explicitly approved immutable release tag, observe the matching workflow and verify the configured production version/SHA endpoint. |
+
+The persisted enum is exhaustively classified by `WorkstationCommandCatalog`. The two retired legacy commands remain represented for compatibility but have `Enabled = false` and are rejected by the daemon.
 
 Delivery semantics per kind (idempotent vs at-most-once vs reconcile-backed) are fixed in [command-delivery-semantics.md](command-delivery-semantics.md), with the code source of truth in `CommandDelivery` (`ProjectBeacon.Application/Devices`).
 
 Do not add an inbound listen port on the device. Do not use the flagged-off WSS sidecar tunnel.
 
-## Deny native file tools on the host
+## External agent clients with Beacon MCP
 
-OpenCode / comparable harness:
-
-```json
-{
-  "permission": {
-    "read": "deny",
-    "edit": "deny",
-    "glob": "deny",
-    "grep": "deny"
-  }
-}
-```
+When an external agent client exposes its own file tools, disable those tools for a Beacon-managed project session and use the Beacon MCP workspace tools as the controlled file surface. Client-specific configuration varies; do not copy an external-client policy into NativeAgentRuntime, which has its own workstation-local tool catalog and execution policy.
 
 Grok (`~/.grok/config.toml`), stdio only:
 
