@@ -280,11 +280,11 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                     return Result.Failure<PipelineSessionDto>(
                         "The Planner session is still open. Wait for it to finish before launching an Actor.");
 
-                if (session.SubtaskId is not { } actorSubtaskId)
+                if (session.SubtaskId is not { } boundActorSubtaskId)
                     return Result.Failure<PipelineSessionDto>("Actor session is not bound to a subtask.");
 
                 var actorSubtask = await db.Subtasks.AsNoTracking()
-                    .FirstOrDefaultAsync(s => s.Id == actorSubtaskId && s.TaskId == task.Id, ct);
+                    .FirstOrDefaultAsync(s => s.Id == boundActorSubtaskId && s.TaskId == task.Id, ct);
                 if (actorSubtask is null)
                     return Result.Failure<PipelineSessionDto>("Actor subtask not found.");
 
