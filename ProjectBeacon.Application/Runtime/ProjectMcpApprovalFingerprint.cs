@@ -101,6 +101,67 @@ public static class ProjectMcpApprovalFingerprint
     public static IReadOnlyList<string> RedactArgumentsForDisplay(IReadOnlyList<string>? arguments) =>
         NormalizeArgumentsForFingerprint(arguments ?? []);
 
+    /// <summary>
+    /// Creates a configuration safe to send to a device before it has reported a local approval.
+    /// Secret-looking environment/header values and credential-shaped legacy argv values are
+    /// withheld, while the descriptor fingerprint remains unchanged.
+    /// </summary>
+    public static McpServerConfiguration WithoutSecretValues(
+        McpServerConfiguration server,
+        out bool secretValuesWithheld)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        secretValuesWithheld = false;
+
+        IReadOnlyDictionary<string, string>? environment = null;
+        if (server.Environment is { Count: > 0 })
+        {
+            var values = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var pair in server.Environment)
+            {
+                var value = pair.Value ?? string.Empty;
+                if (IsSecretEnvironmentName(pair.Key) && value.Length > 0)
+                {
+                    value = string.Empty;
+                    secretValuesWithheld = true;
+                }
+                values[pair.Key] = value;
+            }
+            environment = values;
+        }
+
+        IReadOnlyDictionary<string, string>? headers = null;
+        if (server.Headers is { Count: > 0 })
+        {
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in server.Headers)
+            {
+                var value = pair.Value ?? string.Empty;
+                if (IsSecretEnvironmentName(pair.Key) && value.Length > 0)
+                {
+                    value = string.Empty;
+                    secretValuesWithheld = true;
+                }
+                values[pair.Key] = value;
+            }
+            headers = values;
+        }
+
+        var arguments = server.Arguments is null
+            ? null
+            : RedactArgumentsForDisplay(server.Arguments);
+        if (server.Arguments is not null
+            && !server.Arguments.SequenceEqual(arguments!, StringComparer.Ordinal))
+            secretValuesWithheld = true;
+
+        return server with
+        {
+            Environment = environment,
+            Headers = headers,
+            Arguments = arguments
+        };
+    }
+
     private static IReadOnlyList<string> NormalizeArgumentsForFingerprint(IReadOnlyList<string> arguments)
     {
         var normalized = new List<string>(arguments.Count);
