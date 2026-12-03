@@ -66,6 +66,7 @@ internal sealed record ProjectMcpRuntimeIdentity(
             throw new InvalidOperationException("The MCP executable command is missing.");
 
         var requestedExecutableName = Path.GetFileName(server.Command.Trim().Trim('"'));
+        var requestedCommandName = Path.GetFileNameWithoutExtension(requestedExecutableName);
         var executable = ResolveExecutable(server.Command, workingDirectory);
         var executableName = Path.GetFileName(executable);
         var isInterpreter = IsInterpreterName(requestedExecutableName) || IsInterpreterName(executableName);
@@ -73,13 +74,13 @@ internal sealed record ProjectMcpRuntimeIdentity(
             throw new InvalidOperationException(
                 $"Launcher '{executableName}' requires a pinned package version (for example package@1.2.3) before this MCP server can receive a persistent local approval.");
 
-        if (string.Equals(requestedExecutableName, "corepack", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(requestedCommandName, "corepack", StringComparison.OrdinalIgnoreCase)
             && !HasPinnedCorepackPackageManager(workingDirectory))
             throw new InvalidOperationException(
                 "Corepack MCP launches require an exact packageManager version in the project's package.json (for example pnpm@9.0.0) before persistent approval.");
 
         var working = ResolvePhysicalDirectoryPath(workingDirectory);
-        if (string.Equals(requestedExecutableName, "deno", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(requestedCommandName, "deno", StringComparison.OrdinalIgnoreCase)
             && (server.Arguments ?? []).Any(argument =>
                 Uri.TryCreate(argument, UriKind.Absolute, out var remote)
                 && remote.Scheme is "http" or "https"))
