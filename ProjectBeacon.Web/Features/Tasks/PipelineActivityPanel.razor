@@ -51,7 +51,7 @@
             }
             @foreach (var part in Parts.OrderByDescending(item => item.SortOrder))
             {
-                <ChatPartView Part="part" ModelName="Session.ModelName" PipelineTaskId="TaskId" PipelineSessionId="Session.Id" />
+                <ChatPartView Part="part" PipelineTaskId="TaskId" PipelineSessionId="Session.Id" />
             }
         </ChildContent>
     </MudExpansionPanel>
