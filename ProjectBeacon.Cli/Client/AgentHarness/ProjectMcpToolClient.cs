@@ -83,9 +83,10 @@ internal static class ProjectMcpToolClient
                     identity.DescriptorFingerprint, identity.ApprovalFingerprint))
                 {
                     var message =
-                        $"MCP server '{server.Name}' has no matching local approval on this device. " +
+                        $"MCP server '{server.Name}' has no matching local approval on this device.\n" +
+                        DescribeMcpConfigurationForApproval(server, identity) + "\n" +
                         $"Descriptor SHA-256: {identity.DescriptorFingerprint}; runtime SHA-256: {identity.ApprovalFingerprint}. " +
-                        $"After reviewing the server, run locally: beacon mcp approve --project-id {authorization.ProjectId:D} " +
+                        $"After reviewing the server configuration in Project Settings, run locally: beacon mcp approve --project-id {authorization.ProjectId:D} " +
                         $"--server {server.Name} --descriptor-fingerprint {identity.DescriptorFingerprint} " +
                         $"--fingerprint {identity.ApprovalFingerprint}";
                     log?.Invoke(message);
@@ -223,6 +224,26 @@ internal static class ProjectMcpToolClient
             : StringComparison.Ordinal;
         return string.Equals(fullCandidate, fullRoot, comparison)
             || fullCandidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison);
+    }
+
+    private static string DescribeMcpConfigurationForApproval(
+        McpServerConfiguration server,
+        ProjectMcpRuntimeIdentity identity)
+    {
+        var lines = new List<string>
+        {
+            "Configuration review (secret values and raw arguments are intentionally omitted):",
+            $"  Transport: {server.Transport}",
+            $"  Resolved executable: {identity.ExecutablePath ?? "remote endpoint"}",
+            $"  Argument count: {server.Arguments?.Count ?? 0}",
+            $"  Environment variable names: {(server.Environment?.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray() is { Length: > 0 } environmentNames ? string.Join(", ", environmentNames) : "(none)")}",
+            $"  HTTP header names: {(server.Headers?.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray() is { Length: > 0 } headerNames ? string.Join(", ", headerNames) : "(none)")}"
+        };
+
+        if (Uri.TryCreate(server.Endpoint, UriKind.Absolute, out var endpoint))
+            lines.Add($"  Remote endpoint host: {endpoint.Scheme}://{endpoint.IdnHost}:{endpoint.Port}");
+
+        return string.Join(Environment.NewLine, lines);
     }
 
     private static string DescribeStartupFailure(Exception exception, McpServerConfiguration server)
