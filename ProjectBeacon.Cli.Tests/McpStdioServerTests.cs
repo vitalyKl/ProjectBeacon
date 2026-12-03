@@ -20,6 +20,7 @@ public sealed class McpStdioServerTests
     [InlineData("172.16.0.1", false)]
     [InlineData("192.168.1.1", false)]
     [InlineData("169.254.169.254", false)]
+    [InlineData("168.63.129.16", false)]
     [InlineData("100.64.0.1", false)]
     [InlineData("224.0.0.1", false)]
     [InlineData("1.1.1.1", true)]

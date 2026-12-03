@@ -1181,7 +1181,10 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
                 && !InNetwork(value, 0xC6336400, 24)
                 && !InNetwork(value, 0xCB007100, 24)
                 && !InNetwork(value, 0xE0000000, 4)
-                && !InNetwork(value, 0xF0000000, 4);
+                && !InNetwork(value, 0xF0000000, 4)
+                // Azure's platform virtual IP is globally addressed but is reachable as
+                // an infrastructure endpoint from Azure workloads.
+                && value != 0xA83F8110; // 168.63.129.16
         }
 
         if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
