@@ -1424,6 +1424,48 @@ public sealed class McpStdioServerTests
     }
 
     [Fact]
+    public void McpToolSchemas_DeclareStringArrayItemsAndSubtaskGrantArrays()
+    {
+        var tools = McpStdioServer.Tools();
+        JsonObject FindTool(string name) => tools.OfType<JsonObject>()
+            .Single(tool => string.Equals(tool["name"]?.GetValue<string>(), name, StringComparison.Ordinal));
+
+        var subtaskProperties = FindTool("task_create_subtask")["inputSchema"]!["properties"]!;
+        foreach (var name in new[] { "allowedMcpTools", "allowedPaths", "optionalMcpTools" })
+        {
+            Assert.Equal("array", subtaskProperties[name]!["type"]!.GetValue<string>());
+            Assert.Equal("string", subtaskProperties[name]!["items"]!["type"]!.GetValue<string>());
+        }
+
+        var modelFlags = FindTool("model_upsert")["inputSchema"]!["properties"]!["extraFlags"]!;
+        Assert.Equal("string", modelFlags["items"]!["type"]!.GetValue<string>());
+        var dependencies = FindTool("set_task_dependencies")["inputSchema"]!["properties"]!["dependentTaskIds"]!;
+        Assert.Equal("string", dependencies["items"]!["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void TaskCreateSubtask_ParsesStringArraysAndLegacyDelimitedValues()
+    {
+        var arrayArguments = JsonNode.Parse(
+            """{"allowedMcpTools":["workspace_read","task_pipeline_status"]}""")!.AsObject();
+        Assert.True(McpStdioServer.TryReadStringListArg(
+            arrayArguments, "allowedMcpTools", out var values, out var error), error);
+        Assert.Equal(new[] { "workspace_read", "task_pipeline_status" }, values);
+
+        var legacyArguments = JsonNode.Parse(
+            """{"allowedPaths":"src/,tests/"}""")!.AsObject();
+        Assert.True(McpStdioServer.TryReadStringListArg(
+            legacyArguments, "allowedPaths", out var legacyValues, out error), error);
+        Assert.Equal(new[] { "src/", "tests/" }, legacyValues);
+
+        var invalidArguments = JsonNode.Parse(
+            """{"allowedMcpTools":["workspace_read",42]}""")!.AsObject();
+        Assert.False(McpStdioServer.TryReadStringListArg(
+            invalidArguments, "allowedMcpTools", out _, out error));
+        Assert.Contains("only non-empty strings", error);
+    }
+
+    [Fact]
     public async Task ToolsList_IncludesFileAndPipelineTools()
     {
         var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-" + Guid.NewGuid().ToString("N"));

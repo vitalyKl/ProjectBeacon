@@ -104,4 +104,37 @@ public sealed partial class PipelineHandlerTests
         Assert.False(unknown.Success);
         Assert.Contains("Unknown subtask profile", unknown.Error);
     }
+
+    [Fact]
+    public async Task CreateSubtask_WithoutProfileRejectsUnknownExternalToolsAndUnsafePaths()
+    {
+        var (projectId, task) = await SeedTaskAsync("Validate profile-less subtask grants");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var started = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(started.Success, started.Error);
+
+        var handler = new CreateSubtaskHandler(factory);
+        var externalGrant = await handler.HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(
+            task.Id, "Attempt an external MCP grant",
+            AllowedMcpTools: ["mcp_github_pull_request"])), PipelineTestActor.AdminFor(task.ProjectId)),
+            TestContext.Current.CancellationToken);
+        Assert.False(externalGrant.Success);
+        Assert.Contains("profile-less", externalGrant.Error!, StringComparison.OrdinalIgnoreCase);
+
+        var unsafePath = await handler.HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(
+            task.Id, "Attempt a path traversal", AllowedPaths: ["../outside"]),
+            PipelineTestActor.AdminFor(task.ProjectId)),
+            TestContext.Current.CancellationToken);
+        Assert.False(unsafePath.Success);
+        Assert.Contains("safe repository-relative paths", unsafePath.Error!, StringComparison.OrdinalIgnoreCase);
+
+        var safeGrant = await handler.HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(
+            task.Id, "Use a known built-in read tool", AllowedMcpTools: [McpToolNames.WorkspaceRead],
+            AllowedPaths: ["src/"]), PipelineTestActor.AdminFor(task.ProjectId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(safeGrant.Success, safeGrant.Error);
+        Assert.Contains(McpToolNames.WorkspaceRead, safeGrant.Value!.AllowedMcpTools);
+    }
 }

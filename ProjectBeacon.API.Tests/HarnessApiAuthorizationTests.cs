@@ -1,6 +1,7 @@
 namespace ProjectBeacon.API.Tests;
 
 using System.Security.Claims;
+using Application.Authorization;
 using Domain.Common;
 using Domain.Enums;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -508,6 +509,29 @@ public sealed class HarnessApiAuthorizationTests
             null,
             HttpMethods.Get,
             $"/v1/projects/{Guid.NewGuid():D}/tasks"));
+    }
+
+    [Fact]
+    public void HarnessPipelineClaims_AreAttachedToTheIdentityBeforeActorContextIsCreated()
+    {
+        var tokenId = Guid.NewGuid();
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var subtaskId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var identity = new ClaimsIdentity(ActorContextFactory.ApiTokenAuthType);
+        identity.AddClaim(new Claim("token_id", tokenId.ToString("D")));
+        identity.AddClaim(new Claim("project_id", projectId.ToString("D")));
+        identity.AddClaim(new Claim("capabilities", ((long)ApiTokenCapability.SessionDrive).ToString()));
+
+        ApiTokenAuthMiddleware.ApplyHarnessPipelineClaims(
+            identity, PipelineRole.Actor, taskId, subtaskId, sessionId);
+
+        var actor = ActorContextFactory.FromPrincipal(new ClaimsPrincipal(identity));
+        Assert.Equal(PipelineRole.Actor, actor.PipelineRole);
+        Assert.Equal(taskId, actor.PipelineTaskId);
+        Assert.Equal(subtaskId, actor.PipelineSubtaskId);
+        Assert.Equal(sessionId, actor.PipelineSessionId);
     }
 
     private bool Allowed(

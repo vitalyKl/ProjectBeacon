@@ -17,7 +17,10 @@ internal static class McpSchema
         var required = new JsonArray();
         foreach (var field in fields)
         {
-            properties[field.Name] = new JsonObject { ["type"] = field.Type };
+            var propertySchema = new JsonObject { ["type"] = field.Type };
+            if (string.Equals(field.Type, "array", StringComparison.Ordinal))
+                propertySchema["items"] = new JsonObject { ["type"] = "string" };
+            properties[field.Name] = propertySchema;
             if (field.Required)
                 required.Add(field.Name);
         }

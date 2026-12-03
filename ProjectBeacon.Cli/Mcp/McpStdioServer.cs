@@ -156,10 +156,19 @@ public static partial class McpStdioServer
 
     private static async Task<JsonObject> CallToolAsync(JsonNode id, JsonNode? args, FileWorkspace workspace, CodeIndex index, BeaconApiClient? api, McpEnvironment env)
     {
-        var name = args?["name"]?.GetValue<string>();
-        JsonObject? arguments = args?["arguments"] as JsonObject;
-        if (arguments is null && args?["arguments"] is JsonValue raw && raw.GetValueKind() == JsonValueKind.String)
-            arguments = JsonNode.Parse(raw.GetValue<string>() ?? "{}") as JsonObject;
+        string? name;
+        JsonObject? arguments;
+        try
+        {
+            name = args?["name"]?.GetValue<string>();
+            arguments = args?["arguments"] as JsonObject;
+            if (arguments is null && args?["arguments"] is JsonValue raw && raw.GetValueKind() == JsonValueKind.String)
+                arguments = JsonNode.Parse(raw.GetValue<string>() ?? "{}") as JsonObject;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or JsonException)
+        {
+            return ToolError(id, ex.Message);
+        }
 
         if (string.IsNullOrEmpty(name))
             return ToolError(id, "malformed path");
@@ -228,13 +237,13 @@ public static partial class McpStdioServer
                 _ => ToolError(id, $"Unknown tool: {name}")
             };
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or JsonException)
         {
             return ToolError(id, ex.Message);
         }
     }
 
-    private static async Task<string?> RejectVersionSourceMutationAsync(
+    private static async Task<string?> RejectVersionSourceMutationAsync
         string tool, JsonObject? arguments, BeaconApiClient? api, McpEnvironment env)
     {
         var path = arguments?["path"]?.GetValue<string>();

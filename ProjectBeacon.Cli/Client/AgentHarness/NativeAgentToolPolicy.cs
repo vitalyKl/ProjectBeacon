@@ -50,8 +50,8 @@ internal static class NativeAgentToolPolicy
         try
         {
             using var document = JsonDocument.Parse(argumentsJson);
-            if (!document.RootElement.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String) return false;
-            var normalized = new string((kind.GetString() ?? string.Empty).Where(char.IsLetterOrDigit).ToArray());
+            if (!document.RootElement.TryGetProperty("verdict", out var verdict) || verdict.ValueKind != JsonValueKind.String) return false;
+            var normalized = new string((verdict.GetString() ?? string.Empty).Where(char.IsLetterOrDigit).ToArray());
             return string.Equals(normalized, "reopensubtask", StringComparison.OrdinalIgnoreCase);
         }
         catch (JsonException) { return false; }

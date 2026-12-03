@@ -54,8 +54,15 @@ public sealed class ApiTokenAuthMiddleware
 
                     var now = _timeProvider.GetUtcNow().UtcDateTime;
                     var valid = token is not null && !token.IsExpired && !token.IsRevoked;
+                    ClaimsIdentity? harnessIdentity = null;
                     if (valid && token!.ClientKind == ApiTokenClientKind.Harness)
-                        valid = await IsHarnessTokenActiveAsync(db, token, ctx, now, ctx.RequestAborted);
+                    {
+                        // Build the identity before validating the persisted command scope. Scope
+                        // claims are added to this identity and published only for a valid token.
+                        harnessIdentity = new ClaimsIdentity(ActorContextFactory.ApiTokenAuthType);
+                        valid = await IsHarnessTokenActiveAsync(
+                            db, token, ctx, harnessIdentity, now, ctx.RequestAborted);
+                    }
 
                     if (valid && token is not null)
                     {
@@ -66,7 +73,7 @@ public sealed class ApiTokenAuthMiddleware
                             await db.SaveChangesAsync(ctx.RequestAborted);
                         }
 
-                        var identity = new ClaimsIdentity(ActorContextFactory.ApiTokenAuthType);
+                        var identity = harnessIdentity ?? new ClaimsIdentity(ActorContextFactory.ApiTokenAuthType);
                         identity.AddClaim(new Claim("token_id", token.Id.ToString()));
                         identity.AddClaim(new Claim("project_id", token.ProjectId.ToString()));
                         identity.AddClaim(new Claim("capabilities", ((long)token.Capabilities).ToString()));
@@ -109,6 +116,7 @@ public sealed class ApiTokenAuthMiddleware
         BeaconDbContext db,
         ApiToken token,
         HttpContext context,
+        ClaimsIdentity identity,
         DateTime utcNow,
         CancellationToken ct)
     {
@@ -198,28 +206,36 @@ public sealed class ApiTokenAuthMiddleware
         if (!allowed)
             return false;
 
-        if (work.Kind == WorkstationCommandKind.RunPipelineSession && scope.Role is { } pipelineRole)
-        {
-            var identity = context.User.Identities.FirstOrDefault(item =>
-                item.AuthenticationType == ActorContextFactory.ApiTokenAuthType);
-            identity?.AddClaim(new Claim("pipeline_role", pipelineRole.ToString()));
-            if (scope.TaskId is { } pipelineTaskId)
-                identity?.AddClaim(new Claim("pipeline_task_id", pipelineTaskId.ToString("D")));
-            if (scope.SubtaskId is { } pipelineSubtaskId)
-                identity?.AddClaim(new Claim("pipeline_subtask_id", pipelineSubtaskId.ToString("D")));
-            if (scope.SessionId is { } pipelineSessionId)
-                identity?.AddClaim(new Claim("pipeline_session_id", pipelineSessionId.ToString("D")));
-        }
-
         // context_compile is a POST for transport reasons, but it is still a read operation.
         // Its taskId is part of the body, so pin it explicitly to the command's task rather
         // than relying on the client-provided tool arguments.
         if (work.Kind == WorkstationCommandKind.RunPipelineSession
             && scope.Role == PipelineRole.Planner
-            && IsContextCompileRequest(context.Request.Method, context.Request.Path.Value))
-            return await IsContextCompileBodyScopedAsync(context.Request, scope.TaskId, ct);
+            && IsContextCompileRequest(context.Request.Method, context.Request.Path.Value)
+            && !await IsContextCompileBodyScopedAsync(context.Request, scope.TaskId, ct))
+            return false;
+
+        if (work.Kind == WorkstationCommandKind.RunPipelineSession && scope.Role is { } pipelineRole)
+            ApplyHarnessPipelineClaims(identity, pipelineRole, scope.TaskId, scope.SubtaskId, scope.SessionId);
 
         return true;
+    }
+
+    internal static void ApplyHarnessPipelineClaims(
+        ClaimsIdentity identity,
+        PipelineRole pipelineRole,
+        Guid? taskId,
+        Guid? subtaskId,
+        Guid? sessionId)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        identity.AddClaim(new Claim("pipeline_role", pipelineRole.ToString()));
+        if (taskId is { } pipelineTaskId)
+            identity.AddClaim(new Claim("pipeline_task_id", pipelineTaskId.ToString("D")));
+        if (subtaskId is { } pipelineSubtaskId)
+            identity.AddClaim(new Claim("pipeline_subtask_id", pipelineSubtaskId.ToString("D")));
+        if (sessionId is { } pipelineSessionId)
+            identity.AddClaim(new Claim("pipeline_session_id", pipelineSessionId.ToString("D")));
     }
 
     private static async Task<HarnessCommandScope?> ResolveCommandScopeAsync(
