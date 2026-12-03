@@ -87,6 +87,19 @@ public sealed partial class PipelineHandlerTests : IDisposable
         }
     }
 
+    private async Task SetPipelineStageForLaunchAsync(Guid taskId, TaskPipelineStage stage)
+    {
+        using (TenantScope.EnterUnscoped())
+        {
+            var updated = await _db.Tasks.IgnoreQueryFilters()
+                .Where(task => task.Id == taskId)
+                .ExecuteUpdateAsync(
+                    update => update.SetProperty(task => task.PipelineStage, stage),
+                    TestContext.Current.CancellationToken);
+            Assert.Equal(1, updated);
+        }
+    }
+
     private async Task ClosePlannerTurnForTestAsync(Guid taskId)
     {
         using (TenantScope.EnterUnscoped())
