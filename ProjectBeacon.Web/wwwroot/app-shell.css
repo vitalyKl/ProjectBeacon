@@ -621,7 +621,7 @@
 
 .beacon-task-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 320px);
     gap: var(--space-5);
     align-items: start;
 }
@@ -635,6 +635,11 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+}
+
+.beacon-task-work-actions {
+    min-width: 0;
+    margin-left: auto;
 }
 
 .beacon-task-aside .grow {
@@ -652,14 +657,16 @@
     border-bottom: var(--border-hairline) solid var(--color-border);
 }
 
+@media (max-width: 1199.98px) {
+    .beacon-task-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 @media (max-width: 959.98px) {
     .beacon-task-hero {
         flex-direction: column;
         align-items: stretch;
-    }
-
-    .beacon-task-grid {
-        grid-template-columns: 1fr;
     }
 }
 
