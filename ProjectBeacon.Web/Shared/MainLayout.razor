@@ -94,6 +94,9 @@
                 <MudNavLink Href="/board" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.CheckCircle">
                     @L["Tasks"]
                 </MudNavLink>
+                <MudNavLink Href="/backlog" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.List">
+                    @L["Backlog"]
+                </MudNavLink>
                 @if (HasLivePipeline)
                 {
                     <MudNavLink Href="@_pipelineHref" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.AccountTree">
@@ -139,7 +142,7 @@
                 @if (_canViewBilling)
                 {
                     <MudNavLink Href="/billing" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Receipt">
-                        Billing
+                        @L["Billing"]
                     </MudNavLink>
                 }
                 <MudNavLink Href="/settings" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Settings">
@@ -203,7 +206,7 @@
             <MudMenuItem Href="/projects/new" Icon="@Icons.Material.Filled.CreateNewFolder">@L["CreateProject"]</MudMenuItem>
             @if (_canViewBilling)
             {
-                <MudMenuItem Href="/billing" Icon="@Icons.Material.Filled.Receipt">Billing</MudMenuItem>
+                <MudMenuItem Href="/billing" Icon="@Icons.Material.Filled.Receipt">@L["Billing"]</MudMenuItem>
             }
             <MudMenuItem Href="/settings" Icon="@Icons.Material.Filled.Settings">@L["Settings"]</MudMenuItem>
         </ChildContent>
@@ -275,6 +278,8 @@
 
             commands.Add(Cmd(L["ProposalInbox"], L["NavGovern"], "/inbox", Icons.Material.Filled.Inbox));
             commands.Add(Cmd(L["ProjectSettings"], L["NavGovern"], "/project/settings", Icons.Material.Filled.Folder));
+            if (_canViewBilling)
+                commands.Add(Cmd(L["Billing"], L["NavGovern"], "/billing", Icons.Material.Filled.Receipt));
             commands.Add(Cmd(L["Settings"], L["NavGovern"], "/settings", Icons.Material.Filled.Settings));
             return commands;
         }
@@ -571,7 +576,7 @@
             "decisions" => (L["Decisions"].Value, L["ShellHintDecisions"].Value),
             "chat" => (L["AgentChat"].Value, L["ShellHintChat"].Value),
             "reports" => (L["Reports"].Value, L["ShellHintReports"].Value),
-            "billing" => ("Billing", string.Empty),
+            "billing" => (L["Billing"].Value, string.Empty),
             "settings" => (L["Settings"].Value, L["ShellHintSettings"].Value),
             "task" => (L["TaskDetail"].Value, L["ShellHintTask"].Value),
             "projects" => (L["CreateProject"].Value, L["ShellHintNewProject"].Value),

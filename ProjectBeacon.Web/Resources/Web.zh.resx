@@ -477,6 +477,9 @@
 <data name="Backlog" xml:space="preserve">
     <value>待办列表</value>
   </data>
+<data name="Billing" xml:space="preserve">
+    <value>计费</value>
+  </data>
 <data name="GoToBoard" xml:space="preserve">
     <value>前往看板</value>
   </data>

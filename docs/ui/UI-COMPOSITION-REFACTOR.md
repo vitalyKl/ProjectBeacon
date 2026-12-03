@@ -19,7 +19,10 @@ The work is split into reviewable increments. Each increment should avoid unrela
 - [x] Give Control Plane a responsive drawer navigation grouped by responsibility.
 - [x] Ensure Control Plane pages render their own page heading.
 - [ ] Verify keyboard, narrow-screen and active-route behavior in a running browser.
-- [x] Run the full CI matrix (Linux, Windows and macOS) on the initial mobile-navigation implementation; the follow-up viewport-sizing adjustment is sent for a fresh CI run.
+- [x] Add Backlog to desktop navigation and include role-conditional Billing in the Command Palette.
+- [x] Localize Billing shell labels and the Audit advanced-filter disclosure.
+- [x] Stack workstation registration controls on narrow screens.
+- [x] Run the full CI matrix on the initial mobile-navigation and viewport-sizing implementation (Linux, Windows and macOS); all lanes passed at head `1216ddda49cc388bb44695ee4d1df64523230d45`.
 - [x] Add a shell render regression test for the mobile More menu and its Planning/Connections destinations.
 
 ### 2. Project settings information architecture

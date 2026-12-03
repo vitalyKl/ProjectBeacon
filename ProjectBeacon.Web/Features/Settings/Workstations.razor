@@ -44,7 +44,7 @@
                     <MudButton Variant="Variant.Text" Size="Size.Small" Href="/settings">@L["Settings"]</MudButton>
                 </MudAlert>
             }
-            <div class="beacon-form">
+            <div class="beacon-form workstation-device-form">
                 <div class="beacon-field-row">
                     <MudTextField @bind-Value="_deviceName" InputId="device-name" Label="@L["DeviceName"]" Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" />
                     @if (_totpEnabled)

@@ -970,3 +970,21 @@
     }
 }
 
+
+
+@media (max-width: 600px) {
+    .workstation-device-form .beacon-field-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .workstation-device-form .beacon-field-row > .mud-input-control {
+        width: 100%;
+        flex: 0 0 auto;
+    }
+
+    .workstation-device-form .beacon-field-row .mud-button-root {
+        width: 100%;
+        align-self: stretch;
+    }
+}

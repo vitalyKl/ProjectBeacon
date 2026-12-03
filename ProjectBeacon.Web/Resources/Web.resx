@@ -541,6 +541,9 @@
 <data name="Backlog" xml:space="preserve">
     <value>Backlog</value>
   </data>
+<data name="Billing" xml:space="preserve">
+    <value>Billing</value>
+  </data>
 <data name="GoToBoard" xml:space="preserve">
     <value>Go to Board</value>
   </data>

@@ -321,6 +321,9 @@
 <data name="Backlog" xml:space="preserve">
     <value>Бэклог</value>
   </data>
+<data name="Billing" xml:space="preserve">
+    <value>Биллинг</value>
+  </data>
 <data name="Login" xml:space="preserve">
     <value>Вход</value>
   </data>

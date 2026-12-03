@@ -477,6 +477,9 @@
 <data name="Backlog" xml:space="preserve">
     <value>バックログ</value>
   </data>
+<data name="Billing" xml:space="preserve">
+    <value>請求</value>
+  </data>
 <data name="GoToBoard" xml:space="preserve">
     <value>ボードへ</value>
   </data>
