@@ -631,7 +631,7 @@ public sealed partial class DeviceHandlerTests
             });
         var remoteServer = new McpServerConfiguration(
             "remote", "streamable-http",
-            Endpoint: "https://mcp.example.test/mcp",
+            Endpoint: "https://legacy-user:legacy-password@mcp.example.test/mcp?token=remote-url-secret#fragment-secret",
             Headers: new Dictionary<string, string>
             {
                 ["Authorization"] = "Bearer remote-header-secret",
@@ -703,12 +703,17 @@ public sealed partial class DeviceHandlerTests
         Assert.Equal(string.Empty, unapprovedServers["local"].Environment!["GITHUB_TOKEN"]);
         Assert.Equal("readonly", unapprovedServers["local"].Environment["MODE"]);
         Assert.Equal(new[] { "server.js", "--token", "<redacted>" }, unapprovedServers["local"].Arguments);
+        Assert.Equal("https://mcp.example.test/mcp", unapprovedServers["remote"].Endpoint);
         Assert.Equal(string.Empty, unapprovedServers["remote"].Headers!["Authorization"]);
         Assert.Equal("eu-west", unapprovedServers["remote"].Headers["X-Region"]);
         var unapprovedJson = JsonSerializer.Serialize(unapproved.Value);
         Assert.DoesNotContain("legacy-argv-secret", unapprovedJson);
         Assert.DoesNotContain("local-env-secret", unapprovedJson);
         Assert.DoesNotContain("remote-header-secret", unapprovedJson);
+        Assert.DoesNotContain("legacy-user", unapprovedJson);
+        Assert.DoesNotContain("legacy-password", unapprovedJson);
+        Assert.DoesNotContain("remote-url-secret", unapprovedJson);
+        Assert.DoesNotContain("fragment-secret", unapprovedJson);
 
         var approvals = servers.Select((server, index) => new ProjectMcpApprovalReport(
             project.Id,
@@ -723,11 +728,17 @@ public sealed partial class DeviceHandlerTests
         var approved = await tokenHandler.HandleAsync(
             new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
         Assert.True(approved.Success, approved.Error);
-        Assert.Null(approved.Value!.McpServersWithheldSecrets);
+        Assert.Contains("remote", approved.Value!.McpServersWithheldSecrets!);
+        Assert.DoesNotContain("local", approved.Value.McpServersWithheldSecrets);
         var approvedServers = approved.Value.McpServers!.ToDictionary(server => server.Name);
         Assert.Equal("legacy-argv-secret", approvedServers["local"].Arguments![2]);
         Assert.Equal("local-env-secret", approvedServers["local"].Environment!["GITHUB_TOKEN"]);
-        Assert.Equal("Bearer remote-header-secret", approvedServers["remote"].Headers!["Authorization"]);
+        Assert.Equal("https://mcp.example.test/mcp", approvedServers["remote"].Endpoint);
+        Assert.Equal(string.Empty, approvedServers["remote"].Headers!["Authorization"]);
+        var approvedJson = JsonSerializer.Serialize(approved.Value);
+        Assert.DoesNotContain("remote-header-secret", approvedJson);
+        Assert.DoesNotContain("legacy-password", approvedJson);
+        Assert.DoesNotContain("remote-url-secret", approvedJson);
 
         var disabledMasterHeartbeat = await heartbeat.HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
