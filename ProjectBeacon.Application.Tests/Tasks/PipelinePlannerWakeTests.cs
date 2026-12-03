@@ -134,6 +134,73 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task ReopenedQueue_DefersEmptyQueuePlannerWakeUntilPriorPlannerCloses()
+    {
+        var (projectId, task) = await SeedTaskAsync("Reopened queue waits for Planner terminal");
+        var backendId = await SeedNativeRuntimeAsync(projectId);
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner(backendId);
+
+        var planner = await new StartPipelineHandler(factory, spawner)
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
+
+        var subtask = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "finish the requested work"),
+                PipelineTestActor.AdminFor(projectId)), TestContext.Current.CancellationToken);
+        Assert.True(subtask.Success, subtask.Error);
+        var report = await new ReportSubtaskResultHandler(factory)
+            .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(
+                task.Id, subtask.Value!.Id, "diff://completed", "Work completed."),
+                PipelineTestActor.AdminFor(projectId)), TestContext.Current.CancellationToken);
+        Assert.True(report.Success, report.Error);
+
+        var review = PipelineSession.Create(
+            task.Id, projectId, PipelineRole.Review, "Completed review turn.", null, backendId, null);
+        review.Close();
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.PipelineSessions.Add(review);
+            await _db.Tasks.Where(row => row.Id == task.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(
+                    row => row.PipelineStage, TaskPipelineStage.ReopenedForRevision),
+                    TestContext.Current.CancellationToken);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var dispatcher = new PipelineActorQueueDispatcher(factory, spawner);
+        await dispatcher.DispatchNextAsync(task.Id, review.Id, TestContext.Current.CancellationToken);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            Assert.Equal(TaskPipelineStage.ReopenedForRevision,
+                await _db.Tasks.Where(row => row.Id == task.Id)
+                    .Select(row => row.PipelineStage).SingleAsync(TestContext.Current.CancellationToken));
+            Assert.Equal(1, await _db.PipelineSessions.CountAsync(
+                row => row.TaskId == task.Id && row.Role == PipelineRole.Planner,
+                TestContext.Current.CancellationToken));
+        }
+
+        await ClosePlannerTurnForTestAsync(task.Id);
+        await dispatcher.DispatchNextAsync(task.Id, planner.Value!.Id, TestContext.Current.CancellationToken);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ChangeTracker.Clear();
+            Assert.Equal(TaskPipelineStage.Executing,
+                await _db.Tasks.IgnoreQueryFilters().Where(row => row.Id == task.Id)
+                    .Select(row => row.PipelineStage).SingleAsync(TestContext.Current.CancellationToken));
+            var planners = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+                .Where(row => row.TaskId == task.Id && row.Role == PipelineRole.Planner)
+                .ToListAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(2, planners.Count);
+            Assert.Single(planners, row => row.Id != planner.Value.Id
+                && row.Status == SessionStatus.Active);
+        }
+    }
+
+    [Fact]
     public async Task ExplicitActorCheckpoint_WakesPlannerBeforeStartingPendingActor()
     {
         var (factory, spawner, task, actorSessionId, pendingSubtaskId) =
