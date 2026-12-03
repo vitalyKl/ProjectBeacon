@@ -25,7 +25,7 @@
             {
                 <div class="beacon-task-phase-content">
                     <MarkdownView Text="@open.Instruction" MaxHeight="220" />
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["PhaseModel"]: @ModelName(open.ModelBackendId)</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["PhaseModel"]: @ModelName(open)</MudText>
                     @foreach (var sub in PhaseSubtasks(open.Id))
                     {
                         <TaskSubtaskCard TaskId="Pipeline!.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
@@ -114,6 +114,8 @@
     private IReadOnlyList<PipelineSessionDto> SessionsFor(Guid subtaskId) =>
         Pipeline?.Sessions.Where(s => s.SubtaskId == subtaskId).ToList() ?? [];
 
-    private string ModelName(Guid? id) =>
-        id is null ? L["Unbound"].Value : L["PhaseModel"].Value;
+    private string ModelName(TaskPhaseDto phase) =>
+        !string.IsNullOrWhiteSpace(phase.ModelName)
+            ? phase.ModelName
+            : phase.ModelBackendId is null ? L["Unbound"].Value : L["PipelineModelMissing"].Value;
 }
