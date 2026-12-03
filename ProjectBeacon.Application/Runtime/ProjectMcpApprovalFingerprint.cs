@@ -13,10 +13,13 @@ public static class ProjectMcpApprovalFingerprint
 {
     private static readonly HashSet<string> ProtectedEnvironmentNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "PATH", "PATHEXT", "COMSPEC", "NODE_OPTIONS", "NODE_PATH",
+        "PATH", "PATHEXT", "COMSPEC", "SYSTEMROOT", "WINDIR", "OS",
+        "NODE_OPTIONS", "NODE_PATH",
         "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "LD_DEBUG", "LD_ORIGIN_PATH",
         "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT",
-        "BASH_ENV", "ENV", "RUBYOPT", "PERL5OPT", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS",
+        "BASH_ENV", "ENV", "RUBYOPT", "RUBYLIB", "PERL5OPT", "PERL5LIB",
+        "CLASSPATH", "JAVA_HOME", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS",
+        "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_HOST_PATH", "DOTNET_MULTILEVEL_LOOKUP",
         "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS", "DOTNET_SHARED_STORE",
         "CORECLR_ENABLE_PROFILING", "CORECLR_PROFILER", "MONO_ENV_OPTIONS",
         "GLIBC_TUNABLES", "GCONV_PATH", "IFS"
@@ -37,6 +40,7 @@ public static class ProjectMcpApprovalFingerprint
             .ToArray();
         var headers = (server.Headers ?? new Dictionary<string, string>())
             .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(pair => pair.Key, StringComparer.Ordinal)
             .Select(pair => new EnvironmentEntry(
                 pair.Key.ToUpperInvariant(),
                 IsSecretEnvironmentName(pair.Key) ? null : pair.Value))
