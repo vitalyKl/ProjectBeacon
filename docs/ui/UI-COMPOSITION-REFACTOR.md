@@ -11,6 +11,8 @@ The work is split into reviewable increments. Each increment should avoid unrela
 ### 1. Application shell and navigation
 - [x] Make the main navigation expose Roadmap, Decisions, Reports and provider Connections without requiring the command palette.
 - [x] Align the sidebar and command-palette groups; add a localized Planning group.
+- [x] Add a mobile More menu so all non-task destinations remain reachable when the sidebar and command palette are hidden; keep five primary bottom-nav items.
+- [x] Bound mobile More menu height and keep its active/focus states visible.
 - [x] Allow local section-navigation labels to wrap on narrow screens without horizontal overflow.
 - [x] Add the missing Billing page title to the main shell route map.
 - [x] Remove the duplicate in-content title on Proposal Inbox.
@@ -37,6 +39,8 @@ The work is split into reviewable increments. Each increment should avoid unrela
 - [x] Reduce initial filter density in Audit using basic and advanced filters.
 - [x] Separate legacy review items from the primary Proposal Inbox workflow.
 - [x] Add in-page navigation to Organization Details sections.
+- [x] Collapse the Decision creation form to prioritize the existing decision list.
+- [x] Add in-page navigation between Roadmap Releases and Milestones.
 
 ### 6. Visual and responsive verification
 - [ ] Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths.
