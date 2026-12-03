@@ -700,6 +700,13 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                 // the snapshot, and final command completion remains authoritative.
                 _state.Log($"pipeline activity report could not reach Beacon ({ex.GetType().Name}): {ex.Message}; continuing the agent turn");
             }
+            catch (OperationCanceledException ex) when (!tokenCt.IsCancellationRequested)
+            {
+                // HttpClient timeouts surface as OperationCanceledException even though the
+                // pipeline command itself is still active. Do not confuse that request timeout
+                // with cancellation of the agent turn (which cancels tokenCt).
+                _state.Log($"pipeline activity report timed out ({ex.GetType().Name}); continuing the agent turn");
+            }
             return madeProgress;
         }
 
