@@ -143,7 +143,7 @@ public sealed partial class PipelineHandlerTests
                 new StartActorSessionRequest(task.Id, second.Value!.Id), PipelineTestActor.AdminFor(projectId)),
                 TestContext.Current.CancellationToken);
         Assert.False(outOfOrder.Success);
-        Assert.Contains("earlier subtask is still pending", outOfOrder.Error, StringComparison.Ordinal);
+        Assert.Contains("earlier subtask is still unfinished", outOfOrder.Error, StringComparison.Ordinal);
         Assert.DoesNotContain(spawner.Calls, call => call.Role == PipelineRole.Actor);
 
         var firstActor = await new StartActorSessionHandler(factory, spawner)
@@ -970,6 +970,8 @@ public sealed partial class PipelineHandlerTests
                 TestContext.Current.CancellationToken);
         Assert.False(workerReviewLaunch.Success);
         Assert.Equal(ErrorKind.Forbidden, workerReviewLaunch.Kind);
+
+        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Reviewing);
 
         // Review is the one session the active Planner harness may auto-launch.
         // This fixture provisions a Planner backend but intentionally no Review backend.
