@@ -32,6 +32,13 @@ public sealed class PipelineActorQueueDispatcher
     public Task DispatchAfterSubtaskFailureAsync(Guid taskId, Guid subtaskId, CancellationToken ct = default) =>
         DispatchAfterActorTerminalAsync(taskId, subtaskId, ct);
 
+    /// <summary>
+    /// Advances the queue after a human manually reports a subtask result. Native Actor
+    /// reports are advanced by CompleteCommandHandler after the workstation command ends.
+    /// </summary>
+    public Task DispatchAfterSubtaskCompletionAsync(Guid taskId, Guid subtaskId, CancellationToken ct = default) =>
+        DispatchAfterActorTerminalAsync(taskId, subtaskId, ct);
+
     public async Task DispatchNextAsync(Guid taskId, Guid? completedSessionId, CancellationToken ct = default)
     {
         if (completedSessionId is null)
