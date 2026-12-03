@@ -100,6 +100,29 @@ public sealed class McpToolCatalogTests
     }
 
     [Fact]
+    public void KnowledgeDraftTools_ReflectTheirActualHarnessTokenRequirements()
+    {
+        Assert.Equal(
+            ProjectBeacon.Domain.Enums.ApiTokenCapability.SessionDrive,
+            McpToolCatalog.Get(McpToolNames.ContextCreateDraft).Capability);
+        Assert.Equal(
+            ProjectBeacon.Domain.Enums.ApiTokenCapability.SessionDrive,
+            McpToolCatalog.Get(McpToolNames.ConstraintPropose).Capability);
+
+        foreach (var name in new[]
+        {
+            McpToolNames.DecisionPropose,
+            McpToolNames.KnowledgePropose,
+            McpToolNames.KnowledgeWithdraw
+        })
+        {
+            Assert.Equal(
+                ProjectBeacon.Domain.Enums.ApiTokenCapability.ContextRead,
+                McpToolCatalog.Get(name).Capability);
+        }
+    }
+
+    [Fact]
     public void RegistryAliases_ResolveToTheirCanonicalDescriptor()
     {
         foreach (var descriptor in McpToolCatalog.All)

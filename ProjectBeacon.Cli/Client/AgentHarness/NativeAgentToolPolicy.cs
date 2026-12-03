@@ -72,9 +72,9 @@ internal static class NativeAgentToolPolicy
 
     private static readonly HashSet<string> CacheableReadOnlyTools = new(StringComparer.Ordinal)
     {
-        McpToolNames.ReadFile, "list_files", McpToolNames.GetProject, "list_projects", McpToolNames.GetTask, McpToolNames.ListTasks,
-        McpToolNames.GetMilestone, McpToolNames.ListMilestones, "get_label", McpToolNames.ListLabels, McpToolNames.ContextCompile,
-        "context_get", McpToolNames.SearchCode
+        McpToolNames.ReadFile, McpToolNames.GetProject, McpToolNames.GetTask, McpToolNames.ListTasks,
+        McpToolNames.GetMilestone, McpToolNames.ListMilestones, McpToolNames.ListLabels, McpToolNames.ContextCompile,
+        McpToolNames.SearchCode
     };
 
     internal static bool MayRequestUserInput(string? tool)

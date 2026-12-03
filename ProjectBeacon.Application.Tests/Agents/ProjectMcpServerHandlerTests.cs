@@ -86,20 +86,42 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Save_RejectsInsecureRemoteEndpointsAndDuplicateNames()
+    public async Task Save_RejectsInsecureRemoteEndpointsAndCredentialBearingUris()
     {
         var (projectId, actor) = await SeedProject();
         var save = new SaveProjectMcpServersHandler(_factory, _authorization, _secrets);
-        var insecure = new McpServerConfiguration("remote", "streamable-http", Endpoint: "http://example.com/mcp");
-        var insecureResult = await save.HandleAsync(new SaveProjectMcpServersCommand(
-            projectId, [new ProjectMcpServerSaveItem(insecure)], actor));
-        Assert.False(insecureResult.Success);
+        foreach (var endpoint in new[]
+        {
+            "http://example.com/mcp",
+            "https://user:password@example.com/mcp",
+            "https://example.com/mcp?token=secret",
+            "https://example.com/mcp#fragment"
+        })
+        {
+            var result = await save.HandleAsync(new SaveProjectMcpServersCommand(
+                projectId,
+                [new ProjectMcpServerSaveItem(new McpServerConfiguration(
+                    "remote", "streamable-http", Endpoint: endpoint))],
+                actor));
+            Assert.False(result.Success, endpoint);
+        }
 
         var first = new McpServerConfiguration("github", "stdio", "npx");
         var duplicate = first with { Name = "GITHUB" };
         var duplicateResult = await save.HandleAsync(new SaveProjectMcpServersCommand(
             projectId, [new ProjectMcpServerSaveItem(first), new ProjectMcpServerSaveItem(duplicate)], actor));
         Assert.False(duplicateResult.Success);
+    }
+
+    [Fact]
+    public void ListMapping_RemovesCredentialBearingPartsFromLegacyEndpointUris()
+    {
+        var server = new McpServerConfiguration(
+            "remote", "streamable-http", Endpoint: "https://user:secret@example.com/mcp?token=value#fragment");
+
+        var dto = ListProjectMcpServersHandler.Map(server);
+
+        Assert.Equal("https://example.com/mcp", dto.Endpoint);
     }
 
     [Fact]

@@ -2577,6 +2577,12 @@ No Beacon-hosted coding agent.</value>
   <data name="CommandPolicyAuto" xml:space="preserve">
     <value>Auto — run commands in an isolated worktree</value>
   </data>
+  <data name="AllowProjectMcpServers" xml:space="preserve">
+    <value>Allow project MCP servers on this workstation</value>
+  </data>
+  <data name="AllowProjectMcpServersHelp" xml:space="preserve">
+    <value>When enabled, project administrators can start configured external MCP servers on this device. Only enable this for projects and servers you trust. Off by default.</value>
+  </data>
   <data name="CommandPolicyHelp" xml:space="preserve">
     <value>Applies to native agents on this workstation. Project manifests and CI workflows only suggest commands; the first use asks you to approve them. Remembered approvals expire when the reviewed manifests or workflows change. Auto skips consent and is not a security sandbox.</value>
   </data>

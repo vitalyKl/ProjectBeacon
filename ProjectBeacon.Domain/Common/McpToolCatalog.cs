@@ -219,11 +219,11 @@ public static class McpToolCatalog
                 McpToolNames.UpsertContextNode, McpToolNames.DeleteContextNode, McpToolNames.CreateConstraint,
                 McpToolNames.ActivateConstraint, McpToolNames.RejectConstraint, McpToolNames.RecordDecision,
                 McpToolNames.AcceptDecision, McpToolNames.DeprecateDecision, McpToolNames.SupersedeDecision),
-            // Pipeline knowledge authors can only create reviewable drafts and Proposed records.
-            // The API role guard checks each dedicated proposal route against the subtask grant.
+            // These dedicated routes have distinct token requirements in the HTTP API.
+            ..Api(McpToolScope.Write, ApiTokenCapability.SessionDrive,
+                McpToolNames.ContextCreateDraft, McpToolNames.ConstraintPropose),
             ..Api(McpToolScope.Write, ApiTokenCapability.ContextRead,
-                McpToolNames.ContextCreateDraft, McpToolNames.ConstraintPropose, McpToolNames.DecisionPropose,
-                McpToolNames.KnowledgePropose, McpToolNames.KnowledgeWithdraw),
+                McpToolNames.DecisionPropose, McpToolNames.KnowledgePropose, McpToolNames.KnowledgeWithdraw),
             ..Api(McpToolScope.Read, ApiTokenCapability.ContextRead,
                 McpToolNames.KnowledgeProposals),
 

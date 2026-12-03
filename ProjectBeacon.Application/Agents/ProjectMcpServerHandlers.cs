@@ -75,6 +75,21 @@ public sealed class ListProjectMcpServersHandler(
         }
     }
 
+    internal static string? SafeEndpointForDisplay(string? endpoint)
+    {
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri))
+            return endpoint;
+
+        var builder = new UriBuilder(uri)
+        {
+            UserName = string.Empty,
+            Password = string.Empty,
+            Query = string.Empty,
+            Fragment = string.Empty
+        };
+        return builder.Uri.AbsoluteUri;
+    }
+
     internal static ProjectMcpServerDto Map(McpServerConfiguration server)
     {
         var environmentKeys = server.Environment?.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray() ?? [];
@@ -84,7 +99,7 @@ public sealed class ListProjectMcpServersHandler(
             server.Transport,
             server.Command,
             server.Arguments ?? [],
-            server.Endpoint,
+            SafeEndpointForDisplay(server.Endpoint),
             environmentKeys,
             headerNames,
             environmentKeys.Length > 0 || headerNames.Length > 0,
@@ -235,6 +250,13 @@ public sealed class SaveProjectMcpServersHandler(
                 || (endpoint.Scheme == "http" && !endpoint.IsLoopback))
             {
                 error = "Streamable HTTP MCP requires an absolute HTTPS endpoint. Plain HTTP is allowed only for loopback addresses.";
+                return false;
+            }
+            if (!string.IsNullOrEmpty(endpoint.UserInfo)
+                || !string.IsNullOrEmpty(endpoint.Query)
+                || !string.IsNullOrEmpty(endpoint.Fragment))
+            {
+                error = "MCP endpoint URLs cannot contain user-info, query strings, or fragments. Put authentication values in HTTP headers instead.";
                 return false;
             }
             if (!string.IsNullOrWhiteSpace(input.Command)

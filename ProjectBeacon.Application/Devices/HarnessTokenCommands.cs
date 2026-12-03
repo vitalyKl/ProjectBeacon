@@ -188,11 +188,12 @@ public sealed class IssueHarnessTokenHandler(
                 var json = secrets.Open(project.McpServersCipher);
                 var configured = JsonSerializer.Deserialize<List<McpServerConfiguration>>(
                     json, new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
+                var configuredServerNames = configured.Select(server => server.Name).ToArray();
                 mcpServers = configured
                     .Where(server => server.Enabled)
                     .Where(server => work.Kind == WorkstationCommandKind.ChatPrompt
-                        || allowedMcpTools?.Any(allowed => allowed.StartsWith(
-                            $"mcp_{server.Name.ToLowerInvariant()}_", StringComparison.OrdinalIgnoreCase)) == true)
+                        || McpServerGrantPolicy.IsGrantedToServer(
+                            server.Name, configuredServerNames, allowedMcpTools))
                     .ToArray();
             }
             catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
