@@ -100,6 +100,24 @@ public sealed partial class PipelineHandlerTests
         Assert.True(first.Success, first.Error);
         Assert.True(second.Success, second.Error);
 
+        // Make the FIFO order deterministic even when both subtasks are created within
+        // the same clock tick on a fast CI runner.
+        using (TenantScope.EnterUnscoped())
+        {
+            var firstOrdered = await _db.Subtasks.IgnoreQueryFilters()
+                .Where(subtask => subtask.Id == first.Value!.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(
+                    subtask => subtask.CreatedAt, DateTime.UtcNow.AddMinutes(-2)),
+                    TestContext.Current.CancellationToken);
+            var secondOrdered = await _db.Subtasks.IgnoreQueryFilters()
+                .Where(subtask => subtask.Id == second.Value!.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(
+                    subtask => subtask.CreatedAt, DateTime.UtcNow.AddMinutes(-1)),
+                    TestContext.Current.CancellationToken);
+            Assert.Equal(1, firstOrdered);
+            Assert.Equal(1, secondOrdered);
+        }
+
         var queue = new PipelineActorQueueDispatcher(factory, spawner);
         var cancelled = await new CancelPipelineSessionHandler(factory, pipelineQueue: queue)
             .HandleAsync(new CancelPipelineSessionCommand(
