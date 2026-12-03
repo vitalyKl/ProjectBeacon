@@ -29,7 +29,10 @@ internal sealed record ProjectMcpRuntimeIdentity(
     {
         "node", "node.exe", "nodejs", "python", "python.exe", "python3", "python3.exe",
         "pythonw.exe", "pypy", "ruby", "ruby.exe", "perl", "perl.exe", "php", "php.exe",
-        "dotnet", "java", "java.exe", "bun", "bun.exe", "deno", "deno.exe"
+        "dotnet", "java", "java.exe", "bun", "bun.exe", "deno", "deno.exe",
+        "sh", "bash", "bash.exe", "dash", "zsh", "fish", "ksh", "csh", "tcsh",
+        "powershell", "powershell.exe", "pwsh", "pwsh.exe", "cmd", "cmd.exe",
+        "wscript.exe", "cscript.exe", "osascript", "rscript", "rscript.exe", "r", "r.exe"
     };
 
     public static ProjectMcpRuntimeIdentity Create(
@@ -59,7 +62,18 @@ internal sealed record ProjectMcpRuntimeIdentity(
             throw new InvalidOperationException(
                 $"Launcher '{executableName}' requires a pinned package version (for example package@1.2.3) before this MCP server can receive a persistent local approval.");
 
+        if (string.Equals(requestedExecutableName, "corepack", StringComparison.OrdinalIgnoreCase)
+            && !HasPinnedCorepackPackageManager(workingDirectory))
+            throw new InvalidOperationException(
+                "Corepack MCP launches require an exact packageManager version in the project's package.json (for example pnpm@9.0.0) before persistent approval.");
+
         var working = ResolvePhysicalDirectoryPath(workingDirectory);
+        if (string.Equals(requestedExecutableName, "deno", StringComparison.OrdinalIgnoreCase)
+            && (server.Arguments ?? []).Any(argument =>
+                Uri.TryCreate(argument, UriKind.Absolute, out var remote)
+                && remote.Scheme is "http" or "https"))
+            throw new InvalidOperationException(
+                "Deno MCP servers must use a local, reviewed entrypoint. Remote script URLs cannot receive persistent approval.");
         if (!Directory.Exists(working))
             throw new InvalidOperationException("The MCP working directory does not exist.");
         var codeFiles = Array.Empty<string>();
@@ -203,6 +217,15 @@ internal sealed record ProjectMcpRuntimeIdentity(
             && string.Equals(arguments[1], "run", StringComparison.OrdinalIgnoreCase))
             return !UvPinnedPackage.IsMatch(string.Join(" ", arguments));
 
+        if (string.Equals(name, "corepack", StringComparison.OrdinalIgnoreCase)
+            && arguments.Count > 0)
+        {
+            var commandIndex = Array.FindIndex(arguments.ToArray(),
+                argument => argument is "pnpm" or "yarn" or "npm" or "bun");
+            if (commandIndex >= 0)
+                return IsUnpinnedLauncher(arguments[commandIndex], arguments.Skip(commandIndex + 1).ToArray());
+        }
+
         return false;
     }
 
@@ -243,6 +266,28 @@ internal sealed record ProjectMcpRuntimeIdentity(
         return files.OrderBy(file => file, StringComparer.Ordinal).ToArray();
     }
 
+    private static bool HasPinnedCorepackPackageManager(string workingDirectory)
+    {
+        var path = Path.Combine(workingDirectory, "package.json");
+        if (!File.Exists(path))
+            return false;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            if (!document.RootElement.TryGetProperty("packageManager", out var packageManager)
+                || packageManager.ValueKind != System.Text.Json.JsonValueKind.String
+                || packageManager.GetString() is not { } value)
+                return false;
+            return Regex.IsMatch(value,
+                @"^(?:npm|pnpm|yarn|bun)@v?\d+\.\d+\.\d+(?:\+\S+)?$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
     private static string[] FindProjectDependencyFiles(string workingDirectory)
     {
         var names = new[]
@@ -250,6 +295,7 @@ internal sealed record ProjectMcpRuntimeIdentity(
             // JavaScript / TypeScript manifests and lock files.
             "package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml",
             "pnpm-workspace.yaml", "yarn.lock", "bun.lock", "bun.lockb",
+            "deno.json", "deno.jsonc", "deno.lock",
             // Python manifests and lock files.
             "pyproject.toml", "requirements.txt", "requirements.lock", "Pipfile", "Pipfile.lock",
             "uv.lock", "poetry.lock", "setup.cfg",
