@@ -232,21 +232,24 @@
                 Cmd(L["Overview"], L["NavOperate"], "/dashboard", Icons.Material.Filled.Dashboard),
                 Cmd(L["Tasks"], L["NavOperate"], "/board", Icons.Material.Filled.CheckCircle),
                 Cmd(L["Backlog"], L["NavOperate"], "/backlog", Icons.Material.Filled.List),
-                Cmd(L["Roadmap"], L["NavPlanning"], "/roadmap", Icons.Material.Filled.EventNote),
+                Cmd(L["CreateProject"], L["NavOperate"], "/projects/new", Icons.Material.Filled.CreateNewFolder),
             };
             if (HasLivePipeline)
                 commands.Add(Cmd(L["Pipeline"], L["NavOperate"], _pipelineHref, Icons.Material.Filled.AccountTree));
+
             commands.Add(Cmd(L["Agents"], L["NavIntelligence"], "/settings/agents", Icons.Material.Filled.SmartToy));
             commands.Add(Cmd(L["Workstations"], L["NavIntelligence"], "/settings/workstations", Icons.Material.Filled.Computer));
             commands.Add(Cmd(L["Context"], L["NavIntelligence"], "/context", Icons.Material.Filled.MenuBook));
             commands.Add(Cmd(L["AgentChat"], L["NavIntelligence"], "/chat", Icons.Material.Filled.Chat));
-            commands.Add(Cmd(L["ProposalInbox"], L["NavGovern"], "/inbox", Icons.Material.Filled.Inbox));
+            commands.Add(Cmd(L["Connections"], L["NavIntelligence"], "/settings/connections", Icons.Material.Filled.Link));
+
+            commands.Add(Cmd(L["Roadmap"], L["NavPlanning"], "/roadmap", Icons.Material.Filled.EventNote));
             commands.Add(Cmd(L["Decisions"], L["NavPlanning"], "/decisions", Icons.Material.Filled.Gavel));
             commands.Add(Cmd(L["Reports"], L["NavPlanning"], "/reports", Icons.Material.Filled.Assessment));
+
+            commands.Add(Cmd(L["ProposalInbox"], L["NavGovern"], "/inbox", Icons.Material.Filled.Inbox));
             commands.Add(Cmd(L["ProjectSettings"], L["NavGovern"], "/project/settings", Icons.Material.Filled.Folder));
             commands.Add(Cmd(L["Settings"], L["NavGovern"], "/settings", Icons.Material.Filled.Settings));
-            commands.Add(Cmd(L["Connections"], L["NavIntelligence"], "/settings/connections", Icons.Material.Filled.Link));
-            commands.Add(Cmd(L["CreateProject"], L["NavOperate"], "/projects/new", Icons.Material.Filled.CreateNewFolder));
             return commands;
         }
     }
