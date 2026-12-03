@@ -123,12 +123,19 @@ internal static class PipelineSupport
                 || s.Status == SessionStatus.Active
                 || s.Status == SessionStatus.WaitingForUser), ct);
 
-    public static Task<bool> HasEarlierPendingSubtaskAsync(
-        IBeaconDb db, Guid taskId, DateTime createdAt, Guid subtaskId, CancellationToken ct)
-        => db.Subtasks.AnyAsync(s => s.TaskId == taskId
-            && s.Status == SubtaskStatus.Pending
-            && (s.CreatedAt < createdAt
-                || (s.CreatedAt == createdAt && s.Id.CompareTo(subtaskId) < 0)), ct);
+    public static async Task<bool> HasEarlierPendingSubtaskAsync(
+        IBeaconDb db, Guid taskId, Guid subtaskId, CancellationToken ct)
+    {
+        // Let the database apply the same CreatedAt/Id ordering used by queue dispatch.
+        // Include the candidate even when it is Failed so retries retain their FIFO slot.
+        var firstQueuedId = await db.Subtasks
+            .Where(s => s.TaskId == taskId
+                && (s.Status == SubtaskStatus.Pending || s.Id == subtaskId))
+            .OrderBy(s => s.CreatedAt).ThenBy(s => s.Id)
+            .Select(s => s.Id)
+            .FirstOrDefaultAsync(ct);
+        return firstQueuedId != subtaskId;
+    }
 
     /// <summary>
     /// Rolls back a guarded stage claim made before an external side effect (spawn) failed:
