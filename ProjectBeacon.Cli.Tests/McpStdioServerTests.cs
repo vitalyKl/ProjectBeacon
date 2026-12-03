@@ -13,6 +13,26 @@ using ProjectBeacon.Cli.Mcp;
 public sealed class McpStdioServerTests
 {
 
+    [Theory]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("10.0.0.1", false)]
+    [InlineData("172.16.0.1", false)]
+    [InlineData("192.168.1.1", false)]
+    [InlineData("169.254.169.254", false)]
+    [InlineData("100.64.0.1", false)]
+    [InlineData("224.0.0.1", false)]
+    [InlineData("1.1.1.1", true)]
+    [InlineData("8.8.8.8", true)]
+    [InlineData("::1", false)]
+    [InlineData("fc00::1", false)]
+    [InlineData("fe80::1", false)]
+    [InlineData("2001:db8::1", false)]
+    [InlineData("2606:4700:4700::1111", true)]
+    public void StreamableHttpMcpEndpoint_OnlyAcceptsPublicIpAddresses(string address, bool expected)
+    {
+        Assert.Equal(expected, McpStreamableHttpClient.IsPubliclyRoutable(IPAddress.Parse(address)));
+    }
+
     [Fact]
     public void ExternalMcpStdioClient_DoesNotTreatServerRequestsAsResponses()
     {

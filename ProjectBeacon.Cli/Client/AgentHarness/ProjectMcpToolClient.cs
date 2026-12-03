@@ -3,6 +3,7 @@ namespace ProjectBeacon.Cli.Client.AgentHarness;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -528,7 +529,13 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
     {
         _endpoint = new Uri(config.Endpoint!, UriKind.Absolute);
         _headers = config.Headers ?? new Dictionary<string, string>();
-        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+        var handler = new SocketsHttpHandler
+        {
+            UseProxy = false,
+            AllowAutoRedirect = false,
+            ConnectCallback = ConnectToEndpointAsync
+        };
+        _http = new HttpClient(handler, disposeHandler: true) { Timeout = TimeSpan.FromSeconds(45) };
     }
 
     public JsonArray OpenAiTools { get; private set; } = [];
@@ -653,6 +660,106 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
             throw new InvalidOperationException(rpcError["message"]?.GetValue<string>() ?? "The remote MCP request failed.");
         return parsed["result"] as JsonObject
             ?? throw new InvalidDataException("The remote MCP server returned an invalid response.");
+    }
+
+    private async ValueTask<Stream> ConnectToEndpointAsync(
+        SocketsHttpConnectionContext context,
+        CancellationToken ct)
+    {
+        var host = context.DnsEndPoint.Host;
+        IPAddress[] addresses;
+        if (IPAddress.TryParse(host, out var literal))
+            addresses = [literal];
+        else
+            addresses = await Dns.GetHostAddressesAsync(host, ct);
+
+        if (addresses.Length == 0)
+            throw new HttpRequestException("The remote MCP endpoint did not resolve to an IP address.");
+
+        // Preserve the explicitly allowed local HTTP development endpoint. Every other
+        // connection must resolve exclusively to public addresses; this is checked at connect
+        // time rather than configuration time to prevent DNS rebinding/redirect-based SSRF.
+        var allowLoopback = _endpoint.Scheme == "http" && _endpoint.IsLoopback;
+        if (addresses.Any(address => allowLoopback
+                ? !IPAddress.IsLoopback(address)
+                : !IsPubliclyRoutable(address)))
+        {
+            throw new HttpRequestException(
+                "The remote MCP endpoint resolved to a private, loopback, link-local, or reserved IP address.");
+        }
+
+        Exception? lastError = null;
+        foreach (var address in addresses)
+        {
+            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp)
+            {
+                NoDelay = true
+            };
+            try
+            {
+                await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), ct);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (Exception exception) when (exception is SocketException or OperationCanceledException)
+            {
+                socket.Dispose();
+                if (exception is OperationCanceledException)
+                    throw;
+                lastError = exception;
+            }
+        }
+
+        throw new HttpRequestException("Could not connect to the configured remote MCP endpoint.", lastError);
+    }
+
+    internal static bool IsPubliclyRoutable(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+            return IsPubliclyRoutable(address.MapToIPv4());
+
+        var bytes = address.GetAddressBytes();
+        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var value = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
+            return !InNetwork(value, 0x00000000, 8)
+                && !InNetwork(value, 0x0A000000, 8)
+                && !InNetwork(value, 0x64400000, 10)
+                && !InNetwork(value, 0x7F000000, 8)
+                && !InNetwork(value, 0xA9FE0000, 16)
+                && !InNetwork(value, 0xAC100000, 12)
+                && !InNetwork(value, 0xC0000000, 24)
+                && !InNetwork(value, 0xC0000200, 24)
+                && !InNetwork(value, 0xC0586300, 24)
+                && !InNetwork(value, 0xC0A80000, 16)
+                && !InNetwork(value, 0xC6120000, 15)
+                && !InNetwork(value, 0xC6336400, 24)
+                && !InNetwork(value, 0xCB007100, 24)
+                && !InNetwork(value, 0xE0000000, 4)
+                && !InNetwork(value, 0xF0000000, 4);
+        }
+
+        if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+            return false;
+
+        // Only global-unicast 2000::/3 addresses are accepted. Exclude documentation,
+        // Teredo, and 6to4 transition ranges, which can embed non-public IPv4 destinations.
+        var globalUnicast = (bytes[0] & 0xE0) == 0x20;
+        var documentation = bytes[0] == 0x20 && bytes[1] == 0x01
+            && bytes[2] == 0x0D && bytes[3] == 0xB8;
+        var teredo = bytes[0] == 0x20 && bytes[1] == 0x01
+            && bytes[2] == 0x00 && bytes[3] == 0x00;
+        var sixToFour = bytes[0] == 0x20 && bytes[1] == 0x02;
+        var orchidV1 = bytes[0] == 0x20 && bytes[1] == 0x01
+            && bytes[2] == 0x00 && (bytes[3] & 0xF0) == 0x10;
+        var orchidV2 = bytes[0] == 0x20 && bytes[1] == 0x01
+            && bytes[2] == 0x00 && (bytes[3] & 0xF0) == 0x20;
+        return globalUnicast && !documentation && !teredo && !sixToFour && !orchidV1 && !orchidV2;
+    }
+
+    private static bool InNetwork(uint address, uint network, int prefixLength)
+    {
+        var mask = uint.MaxValue << (32 - prefixLength);
+        return (address & mask) == network;
     }
 
     private async Task<HttpResponseMessage> SendAsync(JsonObject body, CancellationToken ct, bool includeProtocolHeader)
