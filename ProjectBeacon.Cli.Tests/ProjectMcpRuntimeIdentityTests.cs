@@ -93,6 +93,37 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
     }
 
     [Fact]
+    public void RuntimeIdentity_RejectsScriptReachedThroughSymlinkedParentOutsideTheWorktree()
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
+        var outside = Path.Combine(Directory.GetParent(_root)!.FullName, "beacon-mcp-outside-" + Guid.NewGuid().ToString("N"));
+        var linkedDirectory = Path.Combine(_root, "linked");
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(interpreter, "interpreter");
+        File.WriteAllText(Path.Combine(outside, "server.js"), "console.log('outside')");
+        try
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(linkedDirectory, outside);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                return;
+            }
+
+            var config = new McpServerConfiguration("test", "stdio", interpreter, ["linked/server.js"]);
+            Assert.Throws<InvalidOperationException>(() =>
+                ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root));
+        }
+        finally
+        {
+            try { Directory.Delete(_root, recursive: true); } catch { }
+            try { Directory.Delete(outside, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
     public void RuntimeIdentity_RejectsUnpinnedPackageLaunchers()
     {
         Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npx.cmd", ["-y", "@vendor/server"]));
