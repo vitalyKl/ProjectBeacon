@@ -62,8 +62,42 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
                     return Result.Failure<PipelineSessionDto>(permission);
 
                 // The coordinator supplies a tracked row for ordinary task writers. This
-                // handler uses the guarded SQL transition below, so keep its snapshot detached.
+                // handler uses guarded SQL transitions below, so keep its snapshot detached.
                 db.Entry(task).State = EntityState.Detached;
+
+                if (task.PipelineStage == TaskPipelineStage.Executing)
+                {
+                    // Review cannot begin while an Actor is still queued or running. A Planner
+                    // may start Review from its own turn, but a human cannot bypass an open Planner.
+                    var locked = await PipelineSupport.LockPlannerPipelineAsync(db, task.Id, token);
+                    if (locked == 0)
+                        return Result.Failure<PipelineSessionDto>(
+                            "Pipeline state changed while starting Review; retry.", ErrorKind.Conflict);
+
+                    var plannerSessionId = command.Actor.IsApiToken
+                        && command.Actor.PipelineRole == PipelineRole.Planner
+                            ? command.Actor.PipelineSessionId
+                            : null;
+                    var anotherPlannerIsOpen = await db.PipelineSessions.AnyAsync(session =>
+                        session.TaskId == task.Id
+                        && session.Role == PipelineRole.Planner
+                        && (plannerSessionId == null || session.Id != plannerSessionId.Value)
+                        && (session.Status == SessionStatus.Ready
+                            || session.Status == SessionStatus.Active
+                            || session.Status == SessionStatus.WaitingForUser), token);
+                    if (anotherPlannerIsOpen)
+                        return Result.Failure<PipelineSessionDto>(
+                            "The Planner queue is still open. Wait for it to finish before starting Review.");
+
+                    if (await PipelineSupport.HasOpenActorSessionAsync(db, task.Id, null, token))
+                        return Result.Failure<PipelineSessionDto>(
+                            "An Actor session is still queued or running. Wait for it to finish before starting Review.");
+
+                    task = await db.Tasks.AsNoTracking()
+                        .FirstOrDefaultAsync(candidate => candidate.Id == task.Id, token);
+                    if (task is null)
+                        return Result.Failure<PipelineSessionDto>("Task not found.");
+                }
 
                 var expectedStage = task.PipelineStage;
                 var latestLandingStatus = expectedStage == TaskPipelineStage.Approved
