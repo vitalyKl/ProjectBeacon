@@ -200,6 +200,11 @@ internal sealed record ProjectMcpRuntimeIdentity(
             || string.Equals(name, "bunx", StringComparison.OrdinalIgnoreCase))
             return !NpmPinnedPackage.IsMatch(string.Join(" ", arguments));
 
+        if (string.Equals(name, "bun", StringComparison.OrdinalIgnoreCase)
+            && arguments.Count > 0
+            && string.Equals(arguments[0], "x", StringComparison.OrdinalIgnoreCase))
+            return !NpmPinnedPackage.IsMatch(string.Join(" ", arguments.Skip(1)));
+
         if (string.Equals(name, "npm", StringComparison.OrdinalIgnoreCase)
             && arguments.Count > 0
             && string.Equals(arguments[0], "exec", StringComparison.OrdinalIgnoreCase))
