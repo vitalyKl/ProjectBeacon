@@ -134,6 +134,60 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task ExplicitActorCheckpoint_WakesPlannerAfterAnOpenPlannerTurnCloses()
+    {
+        var (factory, spawner, task, actorSessionId, pendingSubtaskId) =
+            await CreateCompletedActorAsync("Checkpoint survives an open Planner", wakePlannerAfter: true,
+                createPendingSecondSubtask: true);
+
+        SpawnedSession spawned;
+        await using (var db = factory.CreateDbContext())
+            spawned = await spawner.SpawnAsync(
+                db, task.ProjectId, PipelineRole.Planner, task.Id, TestContext.Current.CancellationToken);
+
+        var openPlanner = PipelineSession.Create(
+            task.Id, task.ProjectId, PipelineRole.Planner, "An older Planner turn is still open.",
+            null, spawned.ModelBackendId, spawned.LaunchSpec);
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.PipelineSessions.Add(openPlanner);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var dispatcher = new PipelineActorQueueDispatcher(factory, spawner);
+        await dispatcher.DispatchNextAsync(task.Id, actorSessionId, TestContext.Current.CancellationToken);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var checkpoint = await _db.Subtasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(subtask => subtask.TaskId == task.Id
+                    && subtask.WakePlannerAfter, TestContext.Current.CancellationToken);
+            Assert.Equal(SubtaskStatus.Done, checkpoint.Status);
+            Assert.Equal(SubtaskStatus.Pending,
+                await _db.Subtasks.IgnoreQueryFilters().Where(subtask => subtask.Id == pendingSubtaskId)
+                    .Select(subtask => subtask.Status).SingleAsync(TestContext.Current.CancellationToken));
+        }
+
+        await ClosePlannerTurnForTestAsync(task.Id);
+        await dispatcher.DispatchNextAsync(task.Id, openPlanner.Id, TestContext.Current.CancellationToken);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ChangeTracker.Clear();
+            Assert.False(await _db.Subtasks.IgnoreQueryFilters().AnyAsync(subtask =>
+                subtask.TaskId == task.Id && subtask.WakePlannerAfter, TestContext.Current.CancellationToken));
+            Assert.Equal(SubtaskStatus.Pending,
+                await _db.Subtasks.IgnoreQueryFilters().Where(subtask => subtask.Id == pendingSubtaskId)
+                    .Select(subtask => subtask.Status).SingleAsync(TestContext.Current.CancellationToken));
+            var planners = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+                .Where(session => session.TaskId == task.Id && session.Role == PipelineRole.Planner)
+                .ToListAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(3, planners.Count);
+            Assert.Single(planners, session => session.Status == SessionStatus.Active);
+        }
+    }
+
+    [Fact]
     public async Task ReopenedQueue_DefersEmptyQueuePlannerWakeUntilPriorPlannerCloses()
     {
         var (projectId, task) = await SeedTaskAsync("Reopened queue waits for Planner terminal");
