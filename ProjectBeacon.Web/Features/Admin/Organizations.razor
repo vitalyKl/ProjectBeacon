@@ -29,7 +29,7 @@
 {
     @if (OrganizationId is null)
     {
-        <PageHeader Title="Organizations" />
+        <PageHeader Title="Organizations" ShowTitle="true" />
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
             Customer organizations, owner invitations, and Alpha access.
         </MudText>
@@ -157,7 +157,7 @@
     else
     {
         <MudButton Variant="Variant.Text" Href="/admin/organizations" StartIcon="@Icons.Material.Filled.ArrowBack">Organizations</MudButton>
-        <PageHeader Title="@_detail.Organization.Name" />
+        <PageHeader Title="@_detail.Organization.Name" ShowTitle="true" />
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
             Customer information, owner invitations, and Alpha access.
         </MudText>
