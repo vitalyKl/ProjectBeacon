@@ -375,7 +375,7 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
                 if (!IsResponseForRequest(response, id))
                     continue;
                 if (response["error"] is JsonObject error)
-                    throw new InvalidOperationException(error["message"]?.GetValue<string>() ?? "The MCP request failed.");
+                    throw new InvalidOperationException(McpJsonRpcErrorDiagnostics.Describe(error));
                 return response["result"] as JsonObject
                     ?? throw new InvalidDataException("The MCP server returned an invalid response.");
             }
@@ -1272,7 +1272,7 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
     }
 
     private sealed class RemoteMcpRpcException(JsonObject error)
-        : InvalidOperationException(error["message"]?.GetValue<string>() ?? "The remote MCP request failed.")
+        : InvalidOperationException(McpJsonRpcErrorDiagnostics.Describe(error))
     {
         public int Code { get; } = error["code"]?.GetValue<int>() ?? -32603;
         public JsonObject Error { get; } = (JsonObject)error.DeepClone();
