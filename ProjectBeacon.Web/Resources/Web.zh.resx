@@ -573,6 +573,9 @@
 <data name="Menu" xml:space="preserve">
     <value>菜单</value>
   </data>
+<data name="More" xml:space="preserve">
+    <value>更多</value>
+  </data>
 <data name="CreateMilestone" xml:space="preserve">
     <value>创建里程碑</value>
   </data>
