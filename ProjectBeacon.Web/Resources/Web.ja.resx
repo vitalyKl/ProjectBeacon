@@ -3818,4 +3818,22 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PlannerTurnStillOpen" xml:space="preserve">
     <value>Planner はまだ作業中です。Planner のターンが終了すると Actor が開始します。</value>
   </data>
+  <data name="TaskAgentResults" xml:space="preserve">
+    <value>エージェントの結果</value>
+  </data>
+  <data name="TaskAgentResultsSharedHelp" xml:space="preserve">
+    <value>最終レポートはタスク共有ワークスペースに保存されます。このタスクの他のエージェントは WorkspaceIndex と WorkspaceRead で参照できます。</value>
+  </data>
+  <data name="TaskAgentResultsEmpty" xml:space="preserve">
+    <value>エージェントのレポートやレビュー結果はまだ公開されていません。</value>
+  </data>
+  <data name="OpenAgentReport" xml:space="preserve">
+    <value>レポート全文を開く</value>
+  </data>
+  <data name="TaskReviewFindings" xml:space="preserve">
+    <value>レビュー結果</value>
+  </data>
+  <data name="TaskAgentRequests" xml:space="preserve">
+    <value>エージェントからのリクエスト</value>
+  </data>
 </root>
