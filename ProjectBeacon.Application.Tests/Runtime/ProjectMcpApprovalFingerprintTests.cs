@@ -93,9 +93,11 @@ public sealed class ProjectMcpApprovalFingerprintTests
         Assert.Equal(
             ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, original),
             ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, safe));
-        Assert.DoesNotContain("password", JsonSerializer.Serialize(safe));
-        Assert.DoesNotContain("secret", JsonSerializer.Serialize(safe));
-        Assert.Contains("Bearer header-secret", JsonSerializer.Serialize(safe));
+        var serialized = JsonSerializer.Serialize(safe);
+        Assert.DoesNotContain("user:password", serialized);
+        Assert.DoesNotContain("?token=secret", serialized);
+        Assert.DoesNotContain("#fragment-secret", serialized);
+        Assert.Contains("Bearer header-secret", serialized);
     }
 
     [Fact]
