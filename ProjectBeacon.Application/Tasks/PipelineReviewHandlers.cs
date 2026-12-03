@@ -65,11 +65,24 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
                 // handler uses guarded SQL transitions below, so keep its snapshot detached.
                 db.Entry(task).State = EntityState.Detached;
 
-                if (task.PipelineStage == TaskPipelineStage.Executing)
+                var expectedStage = task.PipelineStage;
+                var latestLandingStatus = expectedStage == TaskPipelineStage.Approved
+                    ? await db.LandingAttempts
+                        .Where(attempt => attempt.ProjectId == task.ProjectId && attempt.TaskId == task.Id)
+                        .OrderByDescending(attempt => attempt.CreatedAt)
+                        .ThenByDescending(attempt => attempt.Id)
+                        .Select(attempt => (LandingAttemptStatus?)attempt.Status)
+                        .FirstOrDefaultAsync(token)
+                    : null;
+                var recoveryAfterLandingConflict = latestLandingStatus == LandingAttemptStatus.Conflicted;
+
+                if (expectedStage == TaskPipelineStage.Executing || recoveryAfterLandingConflict)
                 {
-                    // Review cannot begin while an Actor is still queued or running. A Planner
-                    // may start Review from its own turn, but a human cannot bypass an open Planner.
-                    var locked = await PipelineSupport.LockPlannerPipelineAsync(db, task.Id, token);
+                    // Serialize Review against Actor starts/launches for both ordinary review
+                    // and the approved-but-conflicted landing recovery path. The current Planner
+                    // may call StartReview from its own turn; no other open Planner may be bypassed.
+                    var locked = await PipelineSupport.LockPipelineStageAsync(
+                        db, task.Id, expectedStage!.Value, token);
                     if (locked == 0)
                         return Result.Failure<PipelineSessionDto>(
                             "Pipeline state changed while starting Review; retry.", ErrorKind.Conflict);
@@ -98,17 +111,6 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
                     if (task is null)
                         return Result.Failure<PipelineSessionDto>("Task not found.");
                 }
-
-                var expectedStage = task.PipelineStage;
-                var latestLandingStatus = expectedStage == TaskPipelineStage.Approved
-                    ? await db.LandingAttempts
-                        .Where(attempt => attempt.ProjectId == task.ProjectId && attempt.TaskId == task.Id)
-                        .OrderByDescending(attempt => attempt.CreatedAt)
-                        .ThenByDescending(attempt => attempt.Id)
-                        .Select(attempt => (LandingAttemptStatus?)attempt.Status)
-                        .FirstOrDefaultAsync(token)
-                    : null;
-                var recoveryAfterLandingConflict = latestLandingStatus == LandingAttemptStatus.Conflicted;
 
                 if (expectedStage == TaskPipelineStage.Approved && !recoveryAfterLandingConflict)
                 {
