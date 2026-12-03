@@ -3788,10 +3788,10 @@
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>Скачайте снимок рабочего пространства организации, участников, счетов и истории биллинга. Пароли, секреты и идентификаторы платёжных провайдеров не включаются.</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>Скачать архив организации (ZIP)</value></data>
   <data name="TaskAgentResults" xml:space="preserve">
-    <value>Результаты агентов</value>
+    <value>Итоги и находки агентов</value>
   </data>
   <data name="TaskAgentResultsSharedHelp" xml:space="preserve">
-    <value>Итоговые отчёты сохраняются в общей рабочей области задачи. Другие агенты этой задачи могут читать их через WorkspaceIndex и WorkspaceRead.</value>
+    <value>Здесь собраны итоговые отчёты и находки Planner, Actor и Review. Они хранятся в общей рабочей области задачи и доступны другим агентам этой задачи через WorkspaceIndex и WorkspaceRead.</value>
   </data>
   <data name="TaskAgentResultsEmpty" xml:space="preserve">
     <value>Агенты ещё не опубликовали отчёты или результаты ревью.</value>
