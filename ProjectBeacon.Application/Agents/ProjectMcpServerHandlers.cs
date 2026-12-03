@@ -98,7 +98,7 @@ public sealed class ListProjectMcpServersHandler(
             server.Name,
             server.Transport,
             server.Command,
-            server.Arguments ?? [],
+            ProjectMcpApprovalFingerprint.RedactArgumentsForDisplay(server.Arguments),
             SafeEndpointForDisplay(server.Endpoint),
             environmentKeys,
             headerNames,
