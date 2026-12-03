@@ -69,6 +69,7 @@ public sealed partial class PipelineHandlerTests
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var result = await new StartActorSessionHandler(factory, new FailingSpawner())
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, next.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(result.Success);
