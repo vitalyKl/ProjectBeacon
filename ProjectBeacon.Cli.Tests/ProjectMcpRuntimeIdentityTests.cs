@@ -37,6 +37,30 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
         Assert.NotEqual(first.CodeSha256, second.CodeSha256);
     }
 
+    [Theory]
+    [InlineData("python3.12")]
+    [InlineData("pypy3.10")]
+    [InlineData("ruby3.3")]
+    [InlineData("node20")]
+    [InlineData("java17")]
+    public void RuntimeIdentity_HashesScriptsForVersionedInterpreterNames(string interpreterName)
+    {
+        var executableName = OperatingSystem.IsWindows() ? interpreterName + ".exe" : interpreterName;
+        var interpreter = Path.Combine(_root, executableName);
+        var script = Path.Combine(_root, "server.js");
+        File.WriteAllText(interpreter, "versioned interpreter placeholder");
+        File.WriteAllText(script, "console.log('first');");
+        var config = new McpServerConfiguration("test", "stdio", interpreter, ["server.js"]);
+
+        var first = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
+        File.WriteAllText(script, "console.log('changed');");
+        var second = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
+
+        Assert.Equal("server.js", first.CodeFilePath);
+        Assert.NotNull(first.CodeSha256);
+        Assert.NotEqual(first.CodeSha256, second.CodeSha256);
+    }
+
     [Fact]
     public void RuntimeIdentity_IsStableAcrossDifferentSessionWorktreePaths()
     {
