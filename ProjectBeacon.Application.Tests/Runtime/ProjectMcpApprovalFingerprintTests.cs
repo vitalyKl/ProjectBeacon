@@ -245,6 +245,8 @@ public sealed class ProjectMcpApprovalFingerprintTests
     [InlineData("POSTGRES_DSN")]
     [InlineData("APP_CONNECTION_STRING")]
     [InlineData("GITHUB_APP_PRIVATE_KEY")]
+    [InlineData("GITHUB_WEBHOOK_SIGNATURE")]
+    [InlineData("CLIENT_PASSPHRASE")]
     [InlineData("SERVICE_COOKIE")]
     public void DescriptorFingerprint_ExcludesAdditionalCredentialValuePatterns(string name)
     {
@@ -278,6 +280,10 @@ public sealed class ProjectMcpApprovalFingerprintTests
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(first.Arguments));
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--api-key=inline-secret"]));
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--private-key", "key.pem"]));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--access-key=access-secret"]));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--signing-key", "signing-key.pem"]));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--signature=signature-secret"]));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--passphrase", "private-passphrase"]));
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--auth=inline-secret"]));
         Assert.Null(ProjectMcpApprovalFingerprint.ValidateArguments(["--mode", "read-only"]));
 
@@ -312,6 +318,7 @@ public sealed class ProjectMcpApprovalFingerprintTests
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(authorization.Arguments));
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--header=Cookie: session-value"]));
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--headers", "X-API-Key: secret"]));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--headers", "X-Hub-Signature: signature-secret"]));
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments([
             "--headers",
             """{"Content-Type":"application/json","Authorization":"Bearer secret"}"""
