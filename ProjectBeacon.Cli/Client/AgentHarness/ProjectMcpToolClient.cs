@@ -99,6 +99,21 @@ internal static class ProjectMcpToolClient
                     continue;
                 }
 
+                if (authorization.McpServersWithheldSecrets?.Contains(
+                    server.Name, StringComparer.OrdinalIgnoreCase) == true)
+                {
+                    var message =
+                        $"MCP server '{server.Name}' has a local approval, but Beacon has not yet received the matching approval heartbeat. Its credential values were withheld from this harness token. Wait for the next workstation heartbeat, then retry.";
+                    log?.Invoke(message);
+                    if (requiredForActor)
+                    {
+                        await DisposeAllAsync(clients);
+                        await beacon.DisposeAsync();
+                        throw new InvalidOperationException(message);
+                    }
+                    continue;
+                }
+
                 IMcpToolClient? client = null;
                 try
                 {
