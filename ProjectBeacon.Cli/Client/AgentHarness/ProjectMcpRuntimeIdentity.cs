@@ -25,6 +25,10 @@ internal sealed record ProjectMcpRuntimeIdentity(
         @"(?:^|[\s])(?:--spec\s+)?(?:[A-Za-z0-9_.-]+)==v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?(?:$|[\s])",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex VersionedInterpreterName = new(
+        @"^(?:node|nodejs|python|pypy|ruby|perl|php|java|bun|deno|rscript|bash|dash|zsh|fish|ksh|csh|tcsh|powershell|pwsh)\\d+(?:\\.\\d+)*(?:t)?(?:\\.exe)?$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static readonly HashSet<string> InterpreterNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "node", "node.exe", "nodejs", "python", "python.exe", "python3", "python3.exe",
@@ -190,8 +194,11 @@ internal sealed record ProjectMcpRuntimeIdentity(
         throw new FileNotFoundException($"MCP executable '{Path.GetFileName(trimmed)}' was not found on the workstation PATH.");
     }
 
-    internal static bool IsInterpreterName(string executableName) =>
-        InterpreterNames.Contains(Path.GetFileName(executableName));
+    internal static bool IsInterpreterName(string executableName)
+    {
+        var fileName = Path.GetFileName(executableName);
+        return InterpreterNames.Contains(fileName) || VersionedInterpreterName.IsMatch(fileName);
+    }
 
     internal static bool IsUnpinnedLauncher(string executableName, IReadOnlyList<string> arguments)
     {
