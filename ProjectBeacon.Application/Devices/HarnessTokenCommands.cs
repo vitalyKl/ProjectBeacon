@@ -253,7 +253,7 @@ public sealed class IssueHarnessTokenHandler(
                 var withheldServers = new List<string>();
                 foreach (var server in selectedServers)
                 {
-                    var safeEndpointServer = ProjectMcpApprovalFingerprint.WithoutEndpointCredentials(
+                    _ = ProjectMcpApprovalFingerprint.WithoutEndpointCredentials(
                         server, out var endpointValueWithheld);
                     if (endpointValueWithheld)
                     {
