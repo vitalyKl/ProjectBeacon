@@ -213,6 +213,21 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
     }
 
     [Fact]
+    public void RuntimeIdentity_RejectsCredentialValuesInCommandArguments()
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
+        File.WriteAllText(interpreter, "interpreter");
+        var config = new McpServerConfiguration(
+            "test", "stdio", interpreter, ["--token", "sensitive-value"]);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root));
+
+        Assert.Contains("Store credentials in encrypted environment variables or HTTP headers", exception.Message);
+        Assert.DoesNotContain("sensitive-value", exception.Message);
+    }
+
+    [Fact]
     public void RuntimeIdentity_RejectsProjectOverridesOfLoaderEnvironment()
     {
         var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
