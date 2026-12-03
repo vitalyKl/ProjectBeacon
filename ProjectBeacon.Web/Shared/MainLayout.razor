@@ -175,13 +175,39 @@
 <nav class="beacon-mobile-nav" aria-label="@L["Menu"]">
     <a href="/dashboard" class="@MobileActive("dashboard")"><MudIcon Icon="@Icons.Material.Filled.Dashboard" Size="Size.Small" /><span>@L["Overview"]</span></a>
     <a href="/board" class="@MobileActive("board")"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /><span>@L["Tasks"]</span></a>
-    @if (HasLivePipeline)
-    {
-        <a href="@_pipelineHref" class="@MobileActive("pipeline")"><MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" /><span>@L["Pipeline"]</span></a>
-    }
     <a href="/inbox" class="@MobileActive("inbox")"><MudIcon Icon="@Icons.Material.Filled.Inbox" Size="Size.Small" /><span>@L["ProposalInbox"]</span>@if (_inboxAttentionCount > 0) { <span class="beacon-mobile-badge">@_inboxAttentionCount</span> }</a>
     <a href="/chat" class="@MobileActive("chat")"><MudIcon Icon="@Icons.Material.Filled.Chat" Size="Size.Small" /><span>@L["Chat"]</span></a>
-    <a href="/settings" class="@MobileActive("settings")"><MudIcon Icon="@Icons.Material.Filled.Settings" Size="Size.Small" /><span>@L["Settings"]</span></a>
+    <MudMenu Dense="true" AnchorOrigin="Origin.TopCenter" TransformOrigin="Origin.BottomCenter" Class="beacon-mobile-more">
+        <ActivatorContent>
+            <button type="button" class="beacon-mobile-more-trigger @MobileMoreActive()" aria-label="@L["More"]" @onclick="context.ToggleAsync">
+                <MudIcon Icon="@Icons.Material.Filled.MoreHoriz" Size="Size.Small" />
+                <span>@L["More"]</span>
+            </button>
+        </ActivatorContent>
+        <ChildContent>
+            @if (HasLivePipeline)
+            {
+                <MudMenuItem Href="@_pipelineHref" Icon="@Icons.Material.Filled.AccountTree">@L["Pipeline"]</MudMenuItem>
+            }
+            <MudMenuItem Href="/backlog" Icon="@Icons.Material.Filled.List">@L["Backlog"]</MudMenuItem>
+            <MudMenuItem Href="/settings/agents" Icon="@Icons.Material.Filled.SmartToy">@L["Agents"]</MudMenuItem>
+            <MudMenuItem Href="/settings/workstations" Icon="@Icons.Material.Filled.Computer">@L["Workstations"]</MudMenuItem>
+            <MudMenuItem Href="/settings/connections" Icon="@Icons.Material.Filled.Link">@L["Connections"]</MudMenuItem>
+            <MudMenuItem Href="/context" Icon="@Icons.Material.Filled.MenuBook">@L["Context"]</MudMenuItem>
+            <MudDivider />
+            <MudMenuItem Href="/roadmap" Icon="@Icons.Material.Filled.EventNote">@L["Roadmap"]</MudMenuItem>
+            <MudMenuItem Href="/decisions" Icon="@Icons.Material.Filled.Gavel">@L["Decisions"]</MudMenuItem>
+            <MudMenuItem Href="/reports" Icon="@Icons.Material.Filled.Assessment">@L["Reports"]</MudMenuItem>
+            <MudDivider />
+            <MudMenuItem Href="/project/settings" Icon="@Icons.Material.Filled.Folder">@L["Projects"]</MudMenuItem>
+            <MudMenuItem Href="/projects/new" Icon="@Icons.Material.Filled.CreateNewFolder">@L["CreateProject"]</MudMenuItem>
+            @if (_canViewBilling)
+            {
+                <MudMenuItem Href="/billing" Icon="@Icons.Material.Filled.Receipt">Billing</MudMenuItem>
+            }
+            <MudMenuItem Href="/settings" Icon="@Icons.Material.Filled.Settings">@L["Settings"]</MudMenuItem>
+        </ChildContent>
+    </MudMenu>
 </nav>
 <ChatDock />
 <CommandPalette Open="_commandOpen" Commands="Commands" OnClose="CloseCommand" />
@@ -593,6 +619,17 @@
             _ => false
         };
         return on ? "is-active" : "";
+    }
+
+    private string MobileMoreActive()
+    {
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+        var segment = path.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
+        var isMore = segment is "backlog" or "roadmap" or "context" or "decisions" or "reports"
+            or "project" or "projects" or "billing"
+            || path.StartsWith("settings/", StringComparison.OrdinalIgnoreCase)
+            || segment == "settings";
+        return isMore ? "is-active" : string.Empty;
     }
 
     private static string Initials(string name)
