@@ -59,14 +59,35 @@ public sealed class PipelineActorQueueDispatcher
             // A previous Planner can finish after Review has reopened a subtask. In that
             // case the Review completion may have deferred Actor dispatch while this Planner
             // was still open; its terminal event is the retry signal for the same queue.
-            if (task.PipelineStage is not (TaskPipelineStage.Planning
-                or TaskPipelineStage.Executing
-                or TaskPipelineStage.ReopenedForRevision))
+            if (task.PipelineStage == TaskPipelineStage.ReopenedForRevision)
+            {
+                var pendingAfterReopen = await db.Subtasks.AnyAsync(
+                    subtask => subtask.TaskId == taskId && subtask.Status == SubtaskStatus.Pending, ct);
+                if (pendingAfterReopen)
+                {
+                    await DispatchActorAsync(taskId, ct);
+                    return;
+                }
+
+                var unfinishedAfterReopen = await db.Subtasks.AnyAsync(subtask =>
+                    subtask.TaskId == taskId
+                    && (subtask.Status == SubtaskStatus.InProgress
+                        || subtask.Status == SubtaskStatus.WaitingForUser), ct);
+                if (unfinishedAfterReopen)
+                    return;
+
+                await using var reopenDb = _dbFactory.CreateDbContext();
+                var entered = await PipelineSupport.EnterExecutingClaimAsync(reopenDb, taskId, ct);
+                if (entered == 1)
+                    await WakePlannerAsync(taskId, "queue-empty", null, ct);
+                return;
+            }
+
+            if (task.PipelineStage is not (TaskPipelineStage.Planning or TaskPipelineStage.Executing))
                 return;
 
             await DispatchActorAsync(taskId, ct);
-            if (task.PipelineStage is TaskPipelineStage.Planning or TaskPipelineStage.Executing)
-                await AddPlannerNoOpAttentionIfNeededAsync(taskId, completedSessionId.Value, ct);
+            await AddPlannerNoOpAttentionIfNeededAsync(taskId, completedSessionId.Value, ct);
             return;
         }
 
