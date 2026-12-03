@@ -148,6 +148,26 @@ public sealed class ProjectMcpApprovalFingerprintTests
     }
 
     [Fact]
+    public void DescriptorFingerprint_RedactsCredentialArgumentValues()
+    {
+        var first = new McpServerConfiguration(
+            "local", "stdio", "node",
+            ["--token", "first-token-value", "--mode", "read-only"]);
+        var rotated = first with
+        {
+            Arguments = ["--token", "second-token-value", "--mode", "read-only"]
+        };
+
+        Assert.Equal(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, first),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, rotated));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(first.Arguments));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--api-key=inline-secret"]));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--private-key", "key.pem"]));
+        Assert.Null(ProjectMcpApprovalFingerprint.ValidateArguments(["--mode", "read-only"]));
+    }
+
+    [Fact]
     public void IsReportedApproved_RequiresProjectServerAndDescriptorMatch()
     {
         var projectId = Guid.NewGuid();
