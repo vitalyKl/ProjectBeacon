@@ -215,6 +215,12 @@ public sealed class SaveProjectMcpServersHandler(
         var environment = NormalizeEnvironment(input.Environment, out error);
         if (error is not null)
             return false;
+        var protectedEnvironmentError = ProjectMcpApprovalFingerprint.ValidateProjectEnvironment(environment);
+        if (protectedEnvironmentError is not null)
+        {
+            error = protectedEnvironmentError;
+            return false;
+        }
         var headers = NormalizeHeaders(input.Headers, out error);
         if (error is not null)
             return false;
