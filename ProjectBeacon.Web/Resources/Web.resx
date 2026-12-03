@@ -1121,7 +1121,7 @@
     <value>The Planner is still working. Actor work starts after the Planner turn ends.</value>
   </data>
 <data name="EarlierSubtaskPending" xml:space="preserve">
-    <value>An earlier subtask is still pending. This item will start in queue order.</value>
+    <value>An earlier subtask is still unfinished. This item will start after it is completed or recovered.</value>
   </data>
 
 <data name="Instructions" xml:space="preserve">
