@@ -227,11 +227,16 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuthorizationService _authorization;
+    private readonly PipelineActorQueueDispatcher? _pipelineQueue;
 
-    public RecordReviewVerdictHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    public RecordReviewVerdictHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null,
+        PipelineActorQueueDispatcher? pipelineQueue = null)
     {
         _dbFactory = dbFactory;
         _authorization = authorization ?? new AuthorizationService();
+        _pipelineQueue = pipelineQueue;
     }
 
     public async Task<Result<PipelineStateDto>> HandleAsync(RecordReviewVerdictCommand command, CancellationToken ct = default)
@@ -255,7 +260,8 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
                 return Result.Failure<PipelineStateDto>(preflightPermission);
         }
 
-        return await ReleaseScopeMutationCoordinator.ExecuteForTaskAsync(
+        Guid? completedReviewSessionId = null;
+        var result = await ReleaseScopeMutationCoordinator.ExecuteForTaskAsync(
             _dbFactory,
             command.Request.TaskId,
             null,
@@ -276,11 +282,16 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
                 // rows only, not replay a stale tracked TaskItem update.
                 db.Entry(task).State = EntityState.Detached;
 
-                var hasReviewSession = await db.PipelineSessions
-                    .AnyAsync(session => session.TaskId == task.Id && session.Role == PipelineRole.Review, token);
-                if (!hasReviewSession)
+                completedReviewSessionId = await db.PipelineSessions
+                    .Where(session => session.TaskId == task.Id && session.Role == PipelineRole.Review)
+                    .OrderByDescending(session => session.Id)
+                    .Select(session => (Guid?)session.Id)
+                    .FirstOrDefaultAsync(token);
+                if (completedReviewSessionId is null)
                     return Result.Failure<PipelineStateDto>("No review session found for this task.");
 
+                var openReviewSessions = await PipelineSupport.OpenSessionsAsync(
+                    db, task.Id, PipelineRole.Review, token);
                 var expectedStatus = task.Status;
                 Guid? subtaskId = null;
                 if (command.Request.Kind == ReviewVerdictKind.ReopenSubtask)
@@ -334,8 +345,7 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
                     return Result.Failure<PipelineStateDto>(exception.Message, ErrorKind.Conflict);
                 }
 
-                foreach (var session in await PipelineSupport.OpenSessionsAsync(
-                    db, task.Id, PipelineRole.Review, token))
+                foreach (var session in openReviewSessions)
                     session.Close();
 
                 var claimed = await db.Tasks
@@ -350,9 +360,22 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
                         "Review state changed while recording verdict; retry.", ErrorKind.Conflict);
 
                 await db.SaveChangesAsync(token);
+                if (command.Actor.IsHuman)
+                    await PipelineSupport.CancelPipelineCommandsAsync(
+                        db, task.ProjectId, openReviewSessions.Select(session => session.Id).ToArray(), token);
+
                 return Result.Ok(await PipelineSupport.StateAsync(db, task, token));
             },
             ct);
+
+        // A human verdict closes Review directly from the UI, so no native command
+        // completion will arrive to advance a reopened queue. Harness verdicts are
+        // dispatched by CompleteCommandHandler after the Review turn exits normally.
+        if (result.Success && command.Actor.IsHuman && _pipelineQueue is not null
+            && completedReviewSessionId is { } reviewSessionId)
+            await _pipelineQueue.DispatchNextAsync(command.Request.TaskId, reviewSessionId, ct);
+
+        return result;
     }
 }
 /// <summary>
