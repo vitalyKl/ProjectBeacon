@@ -126,6 +126,23 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
         Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("corepack", ["yarn", "dlx", "server@1.2.3"]));
     }
 
+    [Theory]
+    [InlineData("https://mcp.example.test/server?token=legacy-secret")]
+    [InlineData("https://user:password@mcp.example.test/server")]
+    [InlineData("https://mcp.example.test/server#legacy-fragment")]
+    public void RuntimeIdentity_RejectsLegacyRemoteHttpEndpointCredentials(string endpoint)
+    {
+        var config = new McpServerConfiguration(
+            "remote", "streamable-http", Endpoint: endpoint);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root));
+
+        Assert.Contains("without user-info, query strings, or fragments", exception.Message);
+        Assert.DoesNotContain("legacy-secret", exception.Message);
+        Assert.DoesNotContain("password", exception.Message);
+    }
+
     [Fact]
     public void RuntimeIdentity_RejectsRemoteDenoScriptUrls()
     {
