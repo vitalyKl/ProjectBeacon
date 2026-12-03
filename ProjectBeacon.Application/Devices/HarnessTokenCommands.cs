@@ -119,10 +119,10 @@ public sealed class IssueHarnessTokenHandler(
 
             var session = await db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Id == scope.SessionId && s.ProjectId == projectId, ct);
-            var taskExists = await db.Tasks.IgnoreQueryFilters()
-                .AnyAsync(t => t.Id == scope.TaskId && t.ProjectId == projectId, ct);
+            var task = await db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == scope.TaskId && t.ProjectId == projectId, ct);
             if (session is null
-                || !taskExists
+                || task is null
                 || session.Status != SessionStatus.Active
                 || session.TaskId != scope.TaskId
                 || session.Role != scope.Role
@@ -142,6 +142,12 @@ public sealed class IssueHarnessTokenHandler(
                     return Result.Failure<HarnessTokenDto>("The Actor subtask is not active for this pipeline session.", ErrorKind.Forbidden);
 
                 allowedMcpTools = subtask.AllowedMcpTools.ToArray();
+                if (allowedMcpTools.Any(tool => tool.StartsWith("mcp_", StringComparison.OrdinalIgnoreCase))
+                    && task.PipelineDeviceId != deviceId)
+                    return Result.Failure<HarnessTokenDto>(
+                        "The Actor task is pinned to a different workstation. External MCP credentials are not issued to a device that no longer owns the task workspace.",
+                        ErrorKind.Forbidden);
+
                 profileKey = subtask.ProfileKey;
 
                 var profile = BuiltInAgentProfiles.Resolve(subtask.ProfileKey, subtask.ProfileSnapshotJson);
