@@ -127,7 +127,7 @@ public sealed class ClientStoreTests : IDisposable
     }
 
     [Fact]
-    public void WorkstationSetup_SaveWorkstation_PersistsLocalProjectMcpConsent()
+    public void WorkstationSetup_SaveWorkstation_PersistsProjectMcpMasterSwitch()
     {
         var file = Path.Combine(_dir, "workstation-mcp-consent.json");
         var defaults = WorkstationSettings.Load(file);

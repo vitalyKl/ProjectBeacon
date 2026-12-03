@@ -4,6 +4,9 @@ using System.Security.Cryptography;
 using System.Text;
 using Application.Common;
 using Application.Authorization;
+using Application.Agents;
+using Application.Runtime;
+using Application.Security;
 using Domain.Common;
 using Domain.Entities.Agents;
 using Domain.Entities.Tasks;
@@ -18,11 +21,16 @@ public class CreateSubtaskHandler : ICommandHandler<CreateSubtaskCommand, Result
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuthorizationService _authorization;
+    private readonly ISecretProtector? _secrets;
 
-    public CreateSubtaskHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    public CreateSubtaskHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null,
+        ISecretProtector? secrets = null)
     {
         _dbFactory = dbFactory;
         _authorization = authorization ?? new AuthorizationService();
+        _secrets = secrets;
     }
 
     public async Task<Result<SubtaskDto>> HandleAsync(CreateSubtaskCommand command, CancellationToken ct = default)
@@ -51,6 +59,7 @@ public class CreateSubtaskHandler : ICommandHandler<CreateSubtaskCommand, Result
         var optionalTools = command.Request.OptionalMcpTools ?? [];
         var profileKey = command.Request.Profile?.Trim();
         BuiltInAgentProfile? resolvedProfile = null;
+        var externalOptionalTools = new List<string>();
         if (allowedPaths?.Any(path => !BuiltInAgentProfiles.IsSafeRelativePath(path)) == true)
             return Result.Failure<SubtaskDto>(
                 "allowedPaths must contain safe repository-relative paths without absolute roots or traversal segments.");
@@ -73,12 +82,25 @@ public class CreateSubtaskHandler : ICommandHandler<CreateSubtaskCommand, Result
             var optionalGrants = new HashSet<string>(StringComparer.Ordinal);
             foreach (var optionalTool in optionalTools)
             {
+                if (optionalTool.StartsWith("mcp_", StringComparison.OrdinalIgnoreCase))
+                {
+                    externalOptionalTools.Add(optionalTool);
+                    continue;
+                }
+
                 if (!McpToolCatalog.TryResolve(optionalTool, out var optionalDescriptor)
                     || !profile.OptionalTools.Contains(optionalDescriptor!.Name, StringComparer.Ordinal))
                     return Result.Failure<SubtaskDto>(
                         $"Tool '{optionalTool}' is not an optional grant for profile '{profile.Key}'.");
                 optionalGrants.Add(optionalDescriptor!.Name);
             }
+
+            var externalGrants = await ValidateExternalMcpGrantsAsync(
+                db, task, externalOptionalTools, ct);
+            if (!externalGrants.Success)
+                return Result.Failure<SubtaskDto>(externalGrants.Error ?? "External MCP approval preflight failed.", ErrorKind.Conflict);
+            foreach (var externalGrant in externalGrants.Grants)
+                optionalGrants.Add(externalGrant);
             if (allowedTools is { Count: > 0 })
             {
                 var requested = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -119,7 +141,7 @@ public class CreateSubtaskHandler : ICommandHandler<CreateSubtaskCommand, Result
         else
         {
             if (optionalTools.Count > 0)
-                return Result.Failure<SubtaskDto>("optionalMcpTools requires a built-in profile.");
+                return Result.Failure<SubtaskDto>("optionalMcpTools requires a built-in profile; external MCP servers can only be granted as explicit optional tools on a constrained Actor profile.");
 
             // External MCP servers carry project-administered commands and credentials.
             // Do not make them available to profile-less subtasks created by a Planner.
@@ -164,6 +186,84 @@ public class CreateSubtaskHandler : ICommandHandler<CreateSubtaskCommand, Result
 
         await db.SaveChangesAsync(ct);
         return Result.Ok(PipelineMappers.ToDto(subtask));
+    }
+
+    private async Task<(bool Success, IReadOnlyList<string> Grants, string? Error)> ValidateExternalMcpGrantsAsync(
+        IBeaconDb db,
+        TaskItem task,
+        IReadOnlyList<string> requestedGrants,
+        CancellationToken ct)
+    {
+        if (requestedGrants.Count == 0)
+            return (true, [], null);
+        if (_secrets is null)
+            return (false, [], "External MCP grants require the local approval service. The server could not verify the device's reported consent.");
+
+        var project = await db.Projects.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(row => row.Id == task.ProjectId, ct);
+        if (project is null)
+            return (false, [], "Project not found while verifying external MCP grants.");
+
+        var loaded = ListProjectMcpServersHandler.ReadStored(project.McpServersCipher, _secrets);
+        if (!loaded.Success)
+            return (false, [], loaded.Error);
+
+        var servers = loaded.Value ?? [];
+        var names = servers.Select(server => server.Name).ToArray();
+        var selected = new List<(McpServerConfiguration Server, string Grant)>();
+        foreach (var grant in requestedGrants.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var server = servers.FirstOrDefault(candidate => candidate.Enabled
+                && McpServerGrantPolicy.IsGrantedToServer(candidate.Name, names, [grant]));
+            if (server is null)
+                return (false, [], $"External MCP grant '{grant}' does not match an enabled server in this project. Configure the server first; grants cannot name arbitrary executables or remote endpoints.");
+            selected.Add((server, grant));
+        }
+
+        if (task.PipelineDeviceId is not { } pinnedDeviceId)
+            return (false, [], "The task has no pinned workstation. Start the pipeline again after attaching a native workstation.");
+
+        var device = await db.DaemonDevices.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(candidate => candidate.Id == pinnedDeviceId, ct);
+        if (device is null || device.IsRevoked || !device.IsOnline(DateTime.UtcNow))
+            return (false, [], "The workstation pinned to this task is offline or revoked. Local MCP approvals cannot be checked.");
+
+        if (!TryReadMasterMcpSwitch(device.WorkstationJson))
+            return (false, [], "The workstation-wide AllowProjectMcpServers master switch is off. Enable it for the pinned workstation before creating an Actor subtask that uses project MCP.");
+
+        foreach (var entry in selected)
+        {
+            var descriptor = ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(task.ProjectId, entry.Server);
+            if (!ProjectMcpApprovalFingerprint.IsReportedApproved(
+                device.WorkstationJson, task.ProjectId, entry.Server.Name, descriptor))
+            {
+                return (false, [], $"MCP server '{entry.Server.Name}' is not locally approved on the workstation pinned to this task. Open an interactive chat for this project on that workstation once; the daemon will display the exact local 'beacon mcp approve' command. Review the configuration, approve it locally, wait for the next heartbeat, then create the subtask again. Descriptor SHA-256: {descriptor}");
+            }
+        }
+
+        return (true, selected.Select(entry => entry.Grant).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), null);
+    }
+
+    private static bool TryReadMasterMcpSwitch(string? workstationJson)
+    {
+        if (string.IsNullOrWhiteSpace(workstationJson))
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(workstationJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (string.Equals(property.Name, "allowProjectMcpServers", StringComparison.OrdinalIgnoreCase))
+                    return property.Value.ValueKind == JsonValueKind.True;
+            }
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        return false;
     }
 }
 /// <summary>

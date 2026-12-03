@@ -3,6 +3,7 @@ namespace ProjectBeacon.Cli.Client;
 using System.Net.Http.Json;
 using Domain.Common;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 internal sealed class DaemonHeartbeatLoop : IDaemonLoop
 {
@@ -64,10 +65,28 @@ internal sealed class DaemonHeartbeatLoop : IDaemonLoop
                     _gate.ReportUnavailable(settingsError);
                 }
                 var host = HostLoadSampler.Sample();
+                string? workstationJson = null;
+                if (settings is not null)
+                {
+                    var workstation = JsonSerializer.SerializeToNode(settings, DaemonJson.Camel) as JsonObject
+                        ?? new JsonObject();
+                    try
+                    {
+                        workstation["projectMcpApprovals"] =
+                            JsonSerializer.SerializeToNode(ProjectMcpApprovalStore.GetReports(), DaemonJson.Camel);
+                    }
+                    catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+                    {
+                        workstation["projectMcpApprovals"] = new JsonArray();
+                        _state.Log($"local MCP approvals could not be reported; execution remains fail-closed: {exception.GetType().Name}");
+                    }
+                    workstationJson = workstation.ToJsonString(DaemonJson.Camel);
+                }
+
                 var heartbeat = await _http.PostAsJsonAsync(ApiRoutes.DeviceHeartbeat, new WorkstationHeartbeatRequest(
                     WorkstationProbe.ProbeJson(
                         _llama.StatusWire(), HostLoadSampler.ToWire(host), _gate.RuntimeStatusWire()),
-                    settings is null ? null : JsonSerializer.Serialize(settings, DaemonJson.Camel),
+                    workstationJson,
                     DaemonInstance.Id), ct);
                 var code = (int)heartbeat.StatusCode;
                 _state.Publish(s => s with

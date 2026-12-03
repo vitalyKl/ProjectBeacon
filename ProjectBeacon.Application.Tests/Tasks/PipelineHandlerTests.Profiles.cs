@@ -1,6 +1,9 @@
 namespace ProjectBeacon.Application.Tests;
 
+using System.Text.Json;
 using Application.Tasks;
+using Application.Runtime;
+using Application.Security;
 using Domain.Common;
 using Domain.Enums;
 using Infrastructure.Data;
@@ -104,6 +107,114 @@ public sealed partial class PipelineHandlerTests
             TestContext.Current.CancellationToken);
         Assert.False(unknown.Success);
         Assert.Contains("Unknown subtask profile", unknown.Error);
+    }
+
+    [Fact]
+    public async Task CreateSubtask_ExternalMcpRequiresApprovalOnPinnedWorkstation_AndRechecksDescriptor()
+    {
+        var (projectId, task) = await SeedTaskAsync("Require local MCP approval before Actor creation");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var started = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(started.Success, started.Error);
+        var plannerLaunch = await new LaunchSessionHandler(factory)
+            .HandleAsync(new LaunchSessionCommand(
+                new LaunchSessionRequest(started.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(plannerLaunch.Success, plannerLaunch.Error);
+
+        var secrets = TestProtectors.Dev();
+        var server = new McpServerConfiguration("github", "stdio", "node", ["server.js"]);
+        var descriptor = ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(projectId, server);
+        var workstationJson = JsonSerializer.Serialize(new
+        {
+            agentRuntime = "native",
+            allowProjectMcpServers = true,
+            projectMcpApprovals = Array.Empty<ProjectMcpApprovalReport>()
+        }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var storedProject = await _db.Projects.IgnoreQueryFilters()
+                .SingleAsync(project => project.Id == projectId, TestContext.Current.CancellationToken);
+            storedProject.SetMcpServersCipher(secrets.Seal(JsonSerializer.Serialize(
+                new[] { server }, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+
+            var currentTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == task.Id, TestContext.Current.CancellationToken);
+            Assert.NotNull(currentTask.PipelineDeviceId);
+            var device = await _db.DaemonDevices.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == currentTask.PipelineDeviceId, TestContext.Current.CancellationToken);
+            device.Heartbeat(workstationJson: workstationJson);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var handler = new CreateSubtaskHandler(factory, secrets: secrets);
+        var request = new CreateSubtaskRequest(
+            task.Id,
+            "Use the approved GitHub MCP server",
+            AllowedPaths: ["src/"],
+            Profile: "implementer",
+            OptionalMcpTools: ["mcp_github_*"]);
+        var denied = await handler.HandleAsync(
+            new CreateSubtaskCommand(request, PipelineTestActor.AdminFor(projectId)),
+            TestContext.Current.CancellationToken);
+        Assert.False(denied.Success);
+        Assert.Contains("not locally approved", denied.Error!, StringComparison.OrdinalIgnoreCase);
+
+        workstationJson = JsonSerializer.Serialize(new
+        {
+            agentRuntime = "native",
+            allowProjectMcpServers = true,
+            projectMcpApprovals = new[]
+            {
+                new ProjectMcpApprovalReport(projectId, "github", descriptor, new string('b', 64))
+            }
+        }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        using (TenantScope.EnterUnscoped())
+        {
+            var currentTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == task.Id, TestContext.Current.CancellationToken);
+            var device = await _db.DaemonDevices.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == currentTask.PipelineDeviceId, TestContext.Current.CancellationToken);
+            device.Heartbeat(workstationJson: workstationJson);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var accepted = await handler.HandleAsync(
+            new CreateSubtaskCommand(request, PipelineTestActor.AdminFor(projectId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(accepted.Success, accepted.Error);
+        Assert.Contains("mcp_github_*", accepted.Value!.AllowedMcpTools);
+
+        var changedServer = server with { Arguments = ["different-server.js"] };
+        using (TenantScope.EnterUnscoped())
+        {
+            var storedProject = await _db.Projects.IgnoreQueryFilters()
+                .SingleAsync(project => project.Id == projectId, TestContext.Current.CancellationToken);
+            storedProject.SetMcpServersCipher(secrets.Seal(JsonSerializer.Serialize(
+                new[] { changedServer }, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var staleApproval = await handler.HandleAsync(
+            new CreateSubtaskCommand(request, PipelineTestActor.AdminFor(projectId)),
+            TestContext.Current.CancellationToken);
+        Assert.False(staleApproval.Success);
+        Assert.Contains("not locally approved", staleApproval.Error!, StringComparison.OrdinalIgnoreCase);
+
+        var actorSession = await new StartActorSessionHandler(factory, new FakeSpawner())
+            .HandleAsync(new StartActorSessionCommand(
+                new StartActorSessionRequest(task.Id, accepted.Value.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(actorSession.Success, actorSession.Error);
+        var actorLaunch = await new LaunchSessionHandler(factory, secrets: secrets)
+            .HandleAsync(new LaunchSessionCommand(
+                new LaunchSessionRequest(actorSession.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.False(actorLaunch.Success);
+        Assert.Contains("no longer reported as locally approved", actorLaunch.Error!, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

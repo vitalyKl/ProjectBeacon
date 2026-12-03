@@ -215,6 +215,12 @@ public sealed class SaveProjectMcpServersHandler(
         var environment = NormalizeEnvironment(input.Environment, out error);
         if (error is not null)
             return false;
+        var protectedEnvironmentError = ProjectMcpApprovalFingerprint.ValidateProjectEnvironment(environment);
+        if (protectedEnvironmentError is not null)
+        {
+            error = protectedEnvironmentError;
+            return false;
+        }
         var headers = NormalizeHeaders(input.Headers, out error);
         if (error is not null)
             return false;
@@ -231,6 +237,12 @@ public sealed class SaveProjectMcpServersHandler(
             if (args.Count > MaxArguments || args.Any(arg => arg is null || arg.Length > 2000 || arg.Any(char.IsControl)))
             {
                 error = $"Local MCP server '{name}' has invalid arguments (max {MaxArguments} arguments, 2,000 characters each).";
+                return false;
+            }
+            var argumentError = ProjectMcpApprovalFingerprint.ValidateArguments(args);
+            if (argumentError is not null)
+            {
+                error = argumentError;
                 return false;
             }
             if (headers is { Count: > 0 } || !string.IsNullOrWhiteSpace(input.Endpoint))
