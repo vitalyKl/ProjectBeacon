@@ -255,42 +255,54 @@ public sealed class PipelineActorQueueDispatcher
         if (await PipelineSupport.HasOpenPlannerSessionAsync(db, taskId, ct))
             return;
 
-        var openActors = await db.PipelineSessions.AsNoTracking()
-            .Where(s => s.TaskId == taskId && s.Role == PipelineRole.Actor
-                && (s.Status == SessionStatus.Ready || s.Status == SessionStatus.Active
-                    || s.Status == SessionStatus.WaitingForUser))
-            .OrderBy(s => s.Id)
-            .ToListAsync(ct);
-
-        if (openActors.Any(s => s.Status is SessionStatus.Active or SessionStatus.WaitingForUser))
+        // Resolve the queue head before looking for reusable sessions. A Ready
+        // Actor for a later subtask must never jump ahead of an earlier Pending item.
+        // InProgress/WaitingForUser without an open session is a crashed predecessor:
+        // stop and require recovery instead of silently dispatching the next item.
+        var queueHead = await db.Subtasks.AsNoTracking()
+            .Where(subtask => subtask.TaskId == taskId
+                && (subtask.Status == SubtaskStatus.Pending
+                    || subtask.Status == SubtaskStatus.InProgress
+                    || subtask.Status == SubtaskStatus.WaitingForUser))
+            .OrderBy(subtask => subtask.CreatedAt).ThenBy(subtask => subtask.Id)
+            .Select(subtask => new { subtask.Id, subtask.Status })
+            .FirstOrDefaultAsync(ct);
+        if (queueHead is null)
             return;
 
-        var ready = openActors.FirstOrDefault(s => s.Status == SessionStatus.Ready);
+        var queueHeadActor = await db.PipelineSessions.AsNoTracking()
+            .Where(session => session.TaskId == taskId
+                && session.Role == PipelineRole.Actor
+                && session.SubtaskId == queueHead.Id
+                && (session.Status == SessionStatus.Ready
+                    || session.Status == SessionStatus.Active
+                    || session.Status == SessionStatus.WaitingForUser))
+            .OrderBy(session => session.CreatedAt).ThenBy(session => session.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (queueHeadActor?.Status is SessionStatus.Active or SessionStatus.WaitingForUser)
+            return;
+
         Guid sessionId;
-        if (ready is not null)
+        if (queueHeadActor is { Status: SessionStatus.Ready })
         {
-            sessionId = ready.Id;
+            sessionId = queueHeadActor.Id;
         }
         else
         {
-            var nextSubtaskId = await db.Subtasks
-                .Where(s => s.TaskId == taskId && s.Status == SubtaskStatus.Pending)
-                .OrderBy(s => s.CreatedAt).ThenBy(s => s.Id)
-                .Select(s => (Guid?)s.Id)
-                .FirstOrDefaultAsync(ct);
-            if (nextSubtaskId is null)
+            // A claimed predecessor without an open session cannot be safely skipped.
+            if (queueHead.Status != SubtaskStatus.Pending)
                 return;
 
-            // Do not skip an earlier subtask left InProgress/WaitingForUser without
-            // an open session (for example after a crash between claim and session insert).
-            if (await PipelineSupport.HasEarlierUnfinishedSubtaskAsync(
-                db, taskId, nextSubtaskId.Value, ct))
+            // A different open Actor indicates stale/legacy queue state. Do not start
+            // a new item beside it; leave the queue blocked for explicit recovery.
+            if (await PipelineSupport.HasOpenActorSessionAsync(db, taskId, null, ct))
                 return;
 
             var dispatcherActor = DispatcherActor(task.ProjectId, task.Id);
             var started = await new StartActorSessionHandler(_dbFactory, _spawner)
                 .HandleAsync(new StartActorSessionCommand(
-                    new StartActorSessionRequest(taskId, nextSubtaskId.Value), dispatcherActor), ct);
+                    new StartActorSessionRequest(taskId, queueHead.Id), dispatcherActor), ct);
             if (!started.Success || started.Value is null)
                 return;
             sessionId = started.Value.Id;
