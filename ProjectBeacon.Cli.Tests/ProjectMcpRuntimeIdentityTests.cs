@@ -64,10 +64,11 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
         File.WriteAllText(script, "print('hello')");
         File.WriteAllText(lockFile, "version = 1");
         var config = new McpServerConfiguration("test", "stdio", interpreter, ["server.py"]);
+        var projectId = Guid.NewGuid();
 
-        var first = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
+        var first = ProjectMcpRuntimeIdentity.Create(projectId, config, _root);
         File.WriteAllText(lockFile, "version = 2");
-        var second = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
+        var second = ProjectMcpRuntimeIdentity.Create(projectId, config, _root);
 
         Assert.NotEqual(first.ApprovalFingerprint, second.ApprovalFingerprint);
     }
