@@ -918,13 +918,34 @@ public sealed partial class PipelineHandlerTests
                 TestContext.Current.CancellationToken);
         Assert.True(subtask.Success, subtask.Error);
 
-        await ClosePlannerTurnForTestAsync(task.Id);
         var directActorStart = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(
                 new StartActorSessionRequest(task.Id, subtask.Value!.Id), plannerActor),
                 TestContext.Current.CancellationToken);
         Assert.False(directActorStart.Success);
         Assert.Equal(ErrorKind.Forbidden, directActorStart.Kind);
+
+        // The active Planner harness may auto-launch only its own Review session.
+        // This fixture deliberately provides no Review model backend.
+        var reviewSession = PipelineSession.Create(
+            task.Id, projectId, PipelineRole.Review, "review", null, null, null);
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.PipelineSessions.Add(reviewSession);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Reviewing);
+        var plannerReviewLaunch = await new LaunchSessionHandler(factory)
+            .HandleAsync(new LaunchSessionCommand(
+                new LaunchSessionRequest(reviewSession.Id), plannerActor),
+                TestContext.Current.CancellationToken);
+        Assert.False(plannerReviewLaunch.Success);
+        Assert.Contains("No model backend is configured", plannerReviewLaunch.Error);
+
+        // The Planner turn must close before the Worker can start the queued Actor.
+        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Executing);
+        await ClosePlannerTurnForTestAsync(task.Id);
 
         var worker = new ActorContext(
             ActorType.Worker,
@@ -936,20 +957,11 @@ public sealed partial class PipelineHandlerTests
             OrgId: null,
             Capabilities: ApiTokenCapability.None,
             PipelineTaskId: task.Id);
-        await ClosePlannerTurnForTestAsync(task.Id);
         var actorSession = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(
                 new StartActorSessionRequest(task.Id, subtask.Value.Id), worker),
                 TestContext.Current.CancellationToken);
         Assert.True(actorSession.Success, actorSession.Error);
-
-        var reviewSession = PipelineSession.Create(
-            task.Id, projectId, PipelineRole.Review, "review", null, null, null);
-        using (TenantScope.EnterUnscoped())
-        {
-            _db.PipelineSessions.Add(reviewSession);
-            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
 
         var plannerActorLaunch = await new LaunchSessionHandler(factory)
             .HandleAsync(new LaunchSessionCommand(
@@ -970,17 +982,6 @@ public sealed partial class PipelineHandlerTests
                 TestContext.Current.CancellationToken);
         Assert.False(workerReviewLaunch.Success);
         Assert.Equal(ErrorKind.Forbidden, workerReviewLaunch.Kind);
-
-        await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Reviewing);
-
-        // Review is the one session the active Planner harness may auto-launch.
-        // This fixture provisions a Planner backend but intentionally no Review backend.
-        var plannerReviewLaunch = await new LaunchSessionHandler(factory)
-            .HandleAsync(new LaunchSessionCommand(
-                new LaunchSessionRequest(reviewSession.Id), plannerActor),
-                TestContext.Current.CancellationToken);
-        Assert.False(plannerReviewLaunch.Success);
-        Assert.Contains("No model backend is configured", plannerReviewLaunch.Error);
     }
 
 }
