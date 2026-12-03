@@ -38,6 +38,27 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
     }
 
     [Fact]
+    public void RuntimeIdentity_FingerprintsMainScriptWhenLoaderScriptIsAlsoPassedInArguments()
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
+        var loader = Path.Combine(_root, "hook.js");
+        var server = Path.Combine(_root, "server.js");
+        File.WriteAllText(interpreter, "interpreter placeholder");
+        File.WriteAllText(loader, "module.exports = {};");
+        File.WriteAllText(server, "console.log('first');");
+        var config = new McpServerConfiguration(
+            "test", "stdio", interpreter, ["--require=hook.js", "server.js"]);
+        var projectId = Guid.NewGuid();
+
+        var first = ProjectMcpRuntimeIdentity.Create(projectId, config, _root);
+        File.WriteAllText(server, "console.log('changed main entrypoint');");
+        var second = ProjectMcpRuntimeIdentity.Create(projectId, config, _root);
+
+        Assert.NotNull(first.CodeSha256);
+        Assert.NotEqual(first.CodeSha256, second.CodeSha256);
+    }
+
+    [Fact]
     public void RuntimeIdentity_DoesNotPinInterpreterBinaryContents()
     {
         var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "python.exe" : "python");
