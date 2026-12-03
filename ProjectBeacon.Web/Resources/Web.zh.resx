@@ -3819,10 +3819,10 @@
     <value>Planner 仍在工作。Planner 回合结束后，Actor 才会启动。</value>
   </data>
   <data name="TaskAgentResults" xml:space="preserve">
-    <value>代理结果</value>
+    <value>代理结果与发现</value>
   </data>
   <data name="TaskAgentResultsSharedHelp" xml:space="preserve">
-    <value>最终报告保存在任务共享工作区中。此任务中的其他代理可通过 WorkspaceIndex 和 WorkspaceRead 读取。</value>
+    <value>此处汇总 Planner、Actor 和 Review 发布的最终报告与发现。内容保存在任务共享工作区中，同一任务的其他代理可通过 WorkspaceIndex 和 WorkspaceRead 读取。</value>
   </data>
   <data name="TaskAgentResultsEmpty" xml:space="preserve">
     <value>尚未发布代理报告或审查结果。</value>
