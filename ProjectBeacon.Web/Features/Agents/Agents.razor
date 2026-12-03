@@ -54,12 +54,6 @@ else
             <MudText Typo="Typo.body2">@L["RoleBindingActor"]: @BackendName(_actor)</MudText>
             <MudText Typo="Typo.body2">@L["RoleBindingReview"]: @BackendName(_review)</MudText>
         }
-        <MudText Typo="Typo.caption" Class="mud-text-secondary mt-4 mb-2">@L["ScopeContextual"] · @L["ScopeWorkstationHint"]</MudText>
-        <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mt-2">
-            <StatusChip Color="@ChipPalette.ForRuntime(RuntimeState)" Label="@RuntimeLabel" />
-            <MudText Typo="Typo.caption">@L["RuntimeDevice"]: @(SelectedRuntime?.DeviceName ?? L["None"].Value)</MudText>
-            <MudText Typo="Typo.caption">@L["CurrentModel"]: @(_status?.LoadedModel ?? L["None"].Value)</MudText>
-        </MudStack>
     </MudPaper>
     </MudTabPanel>
     <MudTabPanel Text="@L["AgentTemplates"]">
@@ -167,10 +161,11 @@ else
     <MudTabPanel Text="@L["RuntimeDiagnostics"]">
 
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4">
-        <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">@L["ScopeContextual"] · @L["ScopeWorkstationHint"]</MudText>
-        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
+        <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ScopeWorkstationHint"]</MudText>
+        <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
             <MudText Typo="Typo.subtitle1">@L["RuntimeDiagnostics"]</MudText>
-            <MudStack Row="true" Spacing="2">
+            <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                <MudButton Variant="Variant.Text" Size="Size.Small" Href="/settings/workstations">@L["Workstations"]</MudButton>
                 <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="RefreshStatus" Disabled="_busy || !CanRefresh">@(RuntimeState == "Offline" ? L["Connect"].Value : L["Refresh"].Value)</MudButton>
                 @if (CanReload)
                 {
