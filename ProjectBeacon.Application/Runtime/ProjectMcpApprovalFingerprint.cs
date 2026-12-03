@@ -13,10 +13,13 @@ public static class ProjectMcpApprovalFingerprint
 {
     private static readonly HashSet<string> ProtectedEnvironmentNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        "PATH", "PATHEXT", "COMSPEC", "NODE_OPTIONS", "LD_PRELOAD", "PYTHONPATH", "PYTHONSTARTUP",
+        "PATH", "PATHEXT", "COMSPEC", "NODE_OPTIONS", "NODE_PATH",
+        "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "LD_DEBUG", "LD_ORIGIN_PATH",
+        "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONINSPECT",
         "BASH_ENV", "ENV", "RUBYOPT", "PERL5OPT", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS",
-        "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS", "DOTNET_SHARED_STORE", "CORECLR_ENABLE_PROFILING",
-        "CORECLR_PROFILER", "MONO_ENV_OPTIONS"
+        "DOTNET_STARTUP_HOOKS", "DOTNET_ADDITIONAL_DEPS", "DOTNET_SHARED_STORE",
+        "CORECLR_ENABLE_PROFILING", "CORECLR_PROFILER", "MONO_ENV_OPTIONS",
+        "GLIBC_TUNABLES", "GCONV_PATH", "IFS"
     };
 
     public static string ComputeDescriptorFingerprint(Guid projectId, McpServerConfiguration server)
@@ -27,13 +30,16 @@ public static class ProjectMcpApprovalFingerprint
 
         var environment = (server.Environment ?? new Dictionary<string, string>())
             .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(pair => pair.Key, StringComparer.Ordinal)
             .Select(pair => new EnvironmentEntry(
                 pair.Key.ToUpperInvariant(),
                 IsSecretEnvironmentName(pair.Key) ? null : pair.Value))
             .ToArray();
-        var headerNames = (server.Headers ?? new Dictionary<string, string>())
-            .Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-            .Select(name => name.ToLowerInvariant())
+        var headers = (server.Headers ?? new Dictionary<string, string>())
+            .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(pair => new EnvironmentEntry(
+                pair.Key.ToUpperInvariant(),
+                IsSecretEnvironmentName(pair.Key) ? null : pair.Value))
             .ToArray();
 
         var descriptor = new
@@ -46,7 +52,7 @@ public static class ProjectMcpApprovalFingerprint
             Arguments = server.Arguments ?? [],
             Endpoint = NormalizeEndpoint(server.Endpoint),
             Environment = environment,
-            HeaderNames = headerNames,
+            Headers = headers,
             Enabled = server.Enabled
         };
 
@@ -75,7 +81,8 @@ public static class ProjectMcpApprovalFingerprint
         var normalized = name.Trim();
         return ProtectedEnvironmentNames.Contains(normalized)
             || normalized.StartsWith("DYLD_", StringComparison.OrdinalIgnoreCase)
-            || normalized.StartsWith("CORECLR_", StringComparison.OrdinalIgnoreCase);
+            || normalized.StartsWith("CORECLR_", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("LD_", StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool IsSecretEnvironmentName(string? name)
@@ -86,11 +93,17 @@ public static class ProjectMcpApprovalFingerprint
         var normalized = name.Replace("-", "_", StringComparison.Ordinal).ToUpperInvariant();
         return normalized.Contains("TOKEN", StringComparison.Ordinal)
             || normalized.Contains("SECRET", StringComparison.Ordinal)
+            || normalized.Contains("COOKIE", StringComparison.Ordinal)
+            || normalized.Contains("SESSION", StringComparison.Ordinal)
+            || normalized.Contains("BEARER", StringComparison.Ordinal)
+            || normalized.Contains("JWT", StringComparison.Ordinal)
             || normalized.Contains("PASSWORD", StringComparison.Ordinal)
             || normalized.Contains("PASSWD", StringComparison.Ordinal)
             || normalized.Contains("CREDENTIAL", StringComparison.Ordinal)
+            || normalized.Contains("CONNECTION", StringComparison.Ordinal)
+            || normalized.Contains("DSN", StringComparison.Ordinal)
             || normalized.Contains("AUTH", StringComparison.Ordinal)
-            || normalized.Contains("PRIVATE_KEY", StringComparison.Ordinal)
+            || normalized.Contains("PRIVATE", StringComparison.Ordinal)
             || normalized.EndsWith("_KEY", StringComparison.Ordinal)
             || normalized.EndsWith("APIKEY", StringComparison.Ordinal);
     }
@@ -111,8 +124,74 @@ public static class ProjectMcpApprovalFingerprint
         return builder.Uri.AbsoluteUri;
     }
 
+    public static bool IsReportedApproved(
+        string? workstationJson, Guid projectId, string serverName, string descriptorFingerprint)
+    {
+        if (string.IsNullOrWhiteSpace(workstationJson))
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(workstationJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !TryGetProperty(document.RootElement, "projectMcpApprovals", out var approvals)
+                || approvals.ValueKind != JsonValueKind.Array)
+                return false;
+
+            return approvals.EnumerateArray().Any(item =>
+                TryGetProperty(item, "projectId", out var project)
+                && project.ValueKind == JsonValueKind.String
+                && Guid.TryParse(project.GetString(), out var parsedProject)
+                && parsedProject == projectId
+                && TryGetProperty(item, "serverName", out var name)
+                && name.ValueKind == JsonValueKind.String
+                && string.Equals(name.GetString(), serverName, StringComparison.OrdinalIgnoreCase)
+                && TryGetProperty(item, "descriptorFingerprint", out var descriptor)
+                && descriptor.ValueKind == JsonValueKind.String
+                && FixedTimeHexEquals(descriptor.GetString(), descriptorFingerprint)
+                && TryGetProperty(item, "approvalFingerprint", out var approval)
+                && approval.ValueKind == JsonValueKind.String
+                && approval.GetString() is { Length: 64 } approvalHash
+                && approvalHash.All(Uri.IsHexDigit));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = property.Value;
+                    return true;
+                }
+            }
+        }
+        value = default;
+        return false;
+    }
+
+    private static bool FixedTimeHexEquals(string? left, string right)
+    {
+        try
+        {
+            return left is { Length: 64 }
+                && CryptographicOperations.FixedTimeEquals(Convert.FromHexString(left), Convert.FromHexString(right));
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
     private sealed record EnvironmentEntry(string Name, string? Value);
 }
 
 /// <summary>Non-secret workstation attestation that a project/server descriptor was locally approved.</summary>
-public sealed record ProjectMcpApprovalReport(Guid ProjectId, string ServerName, string DescriptorFingerprint);
+public sealed record ProjectMcpApprovalReport(
+    Guid ProjectId, string ServerName, string DescriptorFingerprint, string ApprovalFingerprint);
