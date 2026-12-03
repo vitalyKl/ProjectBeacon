@@ -59,19 +59,27 @@ internal sealed record ProjectMcpRuntimeIdentity(
         var working = ResolvePhysicalDirectoryPath(workingDirectory);
         if (!Directory.Exists(working))
             throw new InvalidOperationException("The MCP working directory does not exist.");
-        var codeFile = isInterpreter ? FindCodeFile(requestedExecutableName, server.Arguments ?? [], working)
-            ?? FindCodeFile(executableName, server.Arguments ?? [], working) : null;
-        if (codeFile is not null)
+        var codeFiles = isInterpreter
+            ? FindCodeFiles(requestedExecutableName, server.Arguments ?? [], working)
+                .Concat(FindCodeFiles(executableName, server.Arguments ?? [], working))
+                .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+                .Select(ResolvePhysicalFilePath)
+                .OrderBy(file => file, StringComparer.Ordinal)
+                .ToArray()
+            : [];
+        foreach (var codeFile in codeFiles)
         {
-            codeFile = ResolvePhysicalFilePath(codeFile);
             if (!IsWithinDirectory(codeFile, working))
-                throw new InvalidOperationException("The MCP script entrypoint must remain inside the authorized project root or task worktree.");
+                throw new InvalidOperationException("MCP script and loader entrypoints must remain inside the authorized project root or task worktree.");
         }
-        var codeHash = codeFile is null ? null : HashFile(codeFile);
+        var codeFile = codeFiles.FirstOrDefault();
+        var codeHash = codeFiles.Length == 0
+            ? null
+            : HashFileSet(codeFiles);
 
         // A non-interpreter executable is itself the code being approved. For language
-        // interpreters, pin the resolved path and the actual script when one is present.
-        if (codeFile is null && !isInterpreter)
+        // interpreters, pin every file argument that resolves to executable code.
+        if (codeFiles.Length == 0 && !isInterpreter)
             codeHash = HashFile(executable);
 
         var lockFiles = FindLockFiles(working);
@@ -178,34 +186,38 @@ internal sealed record ProjectMcpRuntimeIdentity(
         return false;
     }
 
-    internal static string? FindCodeFile(string executableName, IReadOnlyList<string> arguments, string workingDirectory)
+    internal static IReadOnlyList<string> FindCodeFiles(
+        string executableName, IReadOnlyList<string> arguments, string workingDirectory)
     {
-        if (!InterpreterNames.Contains(executableName))
-            return null;
+        if (!IsInterpreterName(executableName))
+            return [];
 
-        var skipNext = false;
+        var files = new HashSet<string>(
+            OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (var argument in arguments)
         {
-            if (skipNext)
+            if (string.IsNullOrWhiteSpace(argument))
+                continue;
+
+            // Support loader flags in both "--loader path.js" and "--loader=path.js" forms.
+            var value = argument;
+            if (value.StartsWith("--", StringComparison.Ordinal)
+                && value.IndexOf('=') is var separator and > 2)
+                value = value[(separator + 1)..];
+            if (value.StartsWith('-', StringComparison.Ordinal))
+                continue;
+
+            // Java and other runtimes may pass several executable files in a classpath.
+            foreach (var item in value.Split(
+                [Path.PathSeparator], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                skipNext = false;
-                continue;
+                var candidate = ResolvePhysicalFilePath(Path.GetFullPath(item, workingDirectory));
+                if (File.Exists(candidate))
+                    files.Add(candidate);
             }
-
-            if (argument is "-c" or "-e" or "-m" or "-p" or "-Command" or "--eval")
-            {
-                skipNext = argument != "-m";
-                continue;
-            }
-
-            if (argument.StartsWith('-', StringComparison.Ordinal))
-                continue;
-
-            var candidate = ResolvePhysicalFilePath(Path.GetFullPath(argument, workingDirectory));
-            if (File.Exists(candidate))
-                return candidate;
         }
-        return null;
+
+        return files.OrderBy(file => file, StringComparer.Ordinal).ToArray();
     }
 
     private static string[] FindLockFiles(string workingDirectory)
@@ -306,6 +318,14 @@ internal sealed record ProjectMcpRuntimeIdentity(
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    private static string HashFileSet(IEnumerable<string> paths)
+    {
+        var entries = paths.OrderBy(path => path, StringComparer.Ordinal)
+            .Select(path => Path.GetFullPath(path) + "\0" + HashFile(path));
+        var material = string.Join("\n", entries);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(material))).ToLowerInvariant();
     }
 
     private static ProjectMcpRuntimeIdentity Build(
