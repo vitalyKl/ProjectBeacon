@@ -89,6 +89,33 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_RejectsCredentialValuesInCommandArguments()
+    {
+        var (projectId, actor) = await SeedProject();
+        var save = new SaveProjectMcpServersHandler(_factory, _authorization, _secrets);
+        var credentialArguments = new[]
+        {
+            new[] { "--token", "secret-value" },
+            new[] { "--api-key=secret-value" },
+            new[] { "--private-key", "private-key.pem" },
+            new[] { "--password", "password-value" },
+            new[] { "--client-secret=secret-value" }
+        };
+
+        foreach (var arguments in credentialArguments)
+        {
+            var result = await save.HandleAsync(new SaveProjectMcpServersCommand(
+                projectId,
+                [new ProjectMcpServerSaveItem(new McpServerConfiguration(
+                    "local", "stdio", "node", arguments), ReplaceSecrets: true)],
+                actor));
+
+            Assert.False(result.Success, string.Join(" ", arguments));
+            Assert.Contains("Store credentials in encrypted environment variables or HTTP headers", result.Error);
+        }
+    }
+
+    [Fact]
     public async Task Save_UpdatingCommandWithoutCredentials_PreservesStoredCredentials()
     {
         var (projectId, actor) = await SeedProject();
