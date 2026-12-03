@@ -240,19 +240,50 @@ internal sealed record ProjectMcpRuntimeIdentity(
     internal static string ResolvePhysicalDirectoryPath(string path)
     {
         var full = Path.GetFullPath(path);
-        if (!Directory.Exists(full))
-            return full;
-        var target = new DirectoryInfo(full).ResolveLinkTarget(returnFinalTarget: true);
-        return Path.GetFullPath(target?.FullName ?? full);
+        return ResolvePhysicalPathComponents(full);
     }
 
     private static string ResolvePhysicalFilePath(string path)
     {
         var full = Path.GetFullPath(path);
-        if (!File.Exists(full))
-            return full;
-        var target = new FileInfo(full).ResolveLinkTarget(returnFinalTarget: true);
-        return Path.GetFullPath(target?.FullName ?? full);
+        return ResolvePhysicalPathComponents(full);
+    }
+
+    // Resolve every existing path component, not only the final file/directory. A path such
+    // as <worktree>/linked-parent/server.js must resolve outside the worktree when the parent
+    // directory is a symlink; otherwise lexical prefix checks can be bypassed.
+    private static string ResolvePhysicalPathComponents(string fullPath)
+    {
+        var root = Path.GetPathRoot(fullPath);
+        if (string.IsNullOrEmpty(root))
+            return fullPath;
+
+        var current = root;
+        var remainder = fullPath[root.Length..];
+        var components = remainder.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (var component in components)
+        {
+            var candidate = Path.Combine(current, component);
+            if (Directory.Exists(candidate))
+            {
+                var target = new DirectoryInfo(candidate).ResolveLinkTarget(returnFinalTarget: true);
+                current = Path.GetFullPath(target?.FullName ?? candidate);
+            }
+            else if (File.Exists(candidate))
+            {
+                var target = new FileInfo(candidate).ResolveLinkTarget(returnFinalTarget: true);
+                current = Path.GetFullPath(target?.FullName ?? candidate);
+            }
+            else
+            {
+                current = candidate;
+            }
+        }
+
+        return Path.GetFullPath(current);
     }
 
     private static bool IsWithinDirectory(string candidate, string root)
