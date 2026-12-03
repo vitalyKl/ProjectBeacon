@@ -1859,7 +1859,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
     <value>Diskussion</value>
   </data>
 <data name="RuntimeDiagnostics" xml:space="preserve">
-    <value>Laufzeit</value>
+    <value>Modelllaufzeit</value>
   </data>
 <data name="Advanced" xml:space="preserve">
     <value>Erweitert</value>
