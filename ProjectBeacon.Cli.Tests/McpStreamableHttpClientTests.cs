@@ -155,8 +155,8 @@ public sealed class McpStreamableHttpClientTests
     [InlineData(HttpStatusCode.BadRequest, """{"error":{"code":-32020,"message":"Header mismatch"}}""", false)]
     [InlineData(HttpStatusCode.BadRequest, """{"error":{"code":-32021,"message":"Missing capability"}}""", false)]
     [InlineData(HttpStatusCode.NotFound, """{"error":{"code":-32601,"message":"Method not found"}}""", false)]
-    [InlineData(HttpStatusCode.BadRequest, """{"error":{"code":-32022,"data":{"supported":["2025-11-25"]}}}""", true)]
-    [InlineData(HttpStatusCode.BadRequest, """{"error":{"code":-32022,"data":{"supported":["2025-03-26"]}}}""", true)]
+    [InlineData(HttpStatusCode.BadRequest, """{"error":{"code":-32022,"data":{"supported":["2025-11-25"]}}}""", false)]
+    [InlineData(HttpStatusCode.BadRequest, """{"error":{"code":-32022,"data":{"supported":["2025-03-26"]}}}""", false)]
     [InlineData(HttpStatusCode.BadRequest, """{"error":{"code":-32022,"data":{"supported":["2026-07-28"]}}}""", false)]
     public void HttpErrorFallbackOnlyOccursForLegacyOrSupportedVersions(
         HttpStatusCode status,
@@ -171,7 +171,7 @@ public sealed class McpStreamableHttpClientTests
     [InlineData(-32021, false)]
     [InlineData(-32601, false)]
     [InlineData(-32002, true)]
-    [InlineData(-32022, true)]
+    [InlineData(-32022, false)]
     public void RpcFallbackDoesNotMisclassifyRecognizedModernErrors(int code, bool expected)
     {
         var error = new JsonObject

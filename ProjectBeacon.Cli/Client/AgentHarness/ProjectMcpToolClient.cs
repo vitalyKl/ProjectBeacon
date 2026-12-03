@@ -1024,28 +1024,12 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
         if (!TryReadModernErrorCode(responseBody, out var errorCode, out var error))
             return true;
 
-        if (errorCode == -32022)
-            return SupportsLegacyVersion(error);
-
-        return errorCode is not (-32020 or -32021 or -32601);
+        return errorCode is not (-32020 or -32021 or -32022 or -32601);
     }
 
-    private static bool ShouldFallbackToLegacy(int errorCode, JsonObject error)
+    internal static bool ShouldFallbackToLegacy(int errorCode, JsonObject error)
     {
-        if (errorCode == -32022)
-            return SupportsLegacyVersion(error);
-
-        return errorCode is not (-32020 or -32021 or -32601);
-    }
-
-    private static bool SupportsLegacyVersion(JsonObject? error)
-    {
-        if (error?["data"]?["supported"] is not JsonArray supported)
-            return false;
-        return SupportedLegacyProtocolVersions.Any(version =>
-            supported.Any(item => item is JsonValue value
-                && value.TryGetValue<string>(out var supportedVersion)
-                && string.Equals(supportedVersion, version, StringComparison.Ordinal)));
+        return errorCode is not (-32020 or -32021 or -32022 or -32601);
     }
 
     private static bool TryReadModernErrorCode(string? body, out int code, out JsonObject? error)
@@ -1253,8 +1237,7 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
         {
             if (!string.Equals(body["method"]?.GetValue<string>(), "initialize", StringComparison.Ordinal))
             {
-                if (!string.Equals(_legacyProtocolVersion, "2025-03-26", StringComparison.Ordinal))
-                    request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", _legacyProtocolVersion);
+                request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", _legacyProtocolVersion);
                 if (!string.IsNullOrWhiteSpace(_sessionId))
                     request.Headers.TryAddWithoutValidation("MCP-Session-Id", _sessionId);
             }
@@ -1316,8 +1299,7 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
                 using var request = new HttpRequestMessage(HttpMethod.Delete, _endpoint);
-                if (!string.Equals(_legacyProtocolVersion, "2025-03-26", StringComparison.Ordinal))
-                    request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", _legacyProtocolVersion);
+                request.Headers.TryAddWithoutValidation("MCP-Protocol-Version", _legacyProtocolVersion);
                 request.Headers.TryAddWithoutValidation("MCP-Session-Id", _sessionId);
                 foreach (var header in _headers)
                 {
