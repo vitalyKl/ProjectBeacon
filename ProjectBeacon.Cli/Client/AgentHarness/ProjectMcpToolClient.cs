@@ -526,8 +526,8 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
     private const string ClientCapabilitiesMetadataKey = "io.modelcontextprotocol/clientCapabilities";
     private const int MaxResultCharacters = 16_000;
     private readonly HttpClient _http;
-    private IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> _toolHeaderParameters =
-        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+    private IReadOnlyDictionary<string, IReadOnlyDictionary<string, HeaderParameter>> _toolHeaderParameters =
+        new Dictionary<string, IReadOnlyDictionary<string, HeaderParameter>>(StringComparer.Ordinal);
     private Action<string>? _log;
     private readonly Uri _endpoint;
     private readonly IReadOnlyDictionary<string, string> _headers;
@@ -762,10 +762,10 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
     internal static JsonArray ConvertToolsForStreamableHttp(
         JsonArray tools,
         Action<string>? log,
-        out IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> headerParametersByTool)
+        out IReadOnlyDictionary<string, IReadOnlyDictionary<string, HeaderParameter>> headerParametersByTool)
     {
         var filtered = new JsonArray();
-        var headerMappings = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+        var headerMappings = new Dictionary<string, IReadOnlyDictionary<string, HeaderParameter>>(StringComparer.Ordinal);
 
         foreach (var rawTool in tools)
         {
@@ -774,38 +774,50 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
                 continue;
 
             var clone = (JsonObject)tool.DeepClone();
-            var mappings = new Dictionary<string, string>(StringComparer.Ordinal);
+            var mappings = new Dictionary<string, HeaderParameter>(StringComparer.Ordinal);
             var headerNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var valid = true;
+            string? invalidReason = null;
 
-            if (clone["inputSchema"] is JsonObject schema
-                && schema["properties"] is JsonObject properties)
+            if (clone["inputSchema"] is JsonObject schema)
             {
-                foreach (var property in properties.ToArray())
+                foreach (var schemaEntry in schema)
                 {
-                    if (property.Value is not JsonObject propertySchema
-                        || !propertySchema.ContainsKey("x-mcp-header"))
-                        continue;
-
-                    var headerNode = propertySchema["x-mcp-header"];
-                    if (headerNode is not JsonValue headerValue
-                        || !headerValue.TryGetValue<string>(out var headerName)
-                        || !IsValidHeaderToken(headerName)
-                        || !headerNames.Add(headerName))
+                    if (schemaEntry.Key == "properties" && schemaEntry.Value is JsonObject properties)
                     {
-                        log?.Invoke(
-                            $"Streamable HTTP MCP tool '{name}' was excluded because its x-mcp-header annotation is invalid or duplicated.");
-                        valid = false;
-                        break;
+                        foreach (var property in properties)
+                        {
+                            if (property.Value is JsonObject propertySchema)
+                            {
+                                if (!CollectHeaderAnnotations(
+                                    propertySchema,
+                                    [property.Key],
+                                    mappings,
+                                    headerNames,
+                                    out invalidReason))
+                                    break;
+                            }
+                            else if (ContainsHeaderAnnotation(property.Value))
+                            {
+                                invalidReason = "an annotation is not attached to a property schema";
+                                break;
+                            }
+                        }
+                    }
+                    else if (schemaEntry.Key == "x-mcp-header" || ContainsHeaderAnnotation(schemaEntry.Value))
+                    {
+                        invalidReason = "an annotation is outside a statically reachable properties path";
                     }
 
-                    mappings[property.Key] = headerName;
-                    propertySchema.Remove("x-mcp-header");
+                    if (invalidReason is not null)
+                        break;
                 }
             }
 
-            if (!valid)
+            if (invalidReason is not null)
+            {
+                log?.Invoke($"Streamable HTTP MCP tool '{name}' was excluded because {invalidReason}.");
                 continue;
+            }
 
             if (mappings.Count > 0)
                 headerMappings[name] = mappings;
@@ -814,6 +826,87 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
 
         headerParametersByTool = headerMappings;
         return McpResponse.ToOpenAiTools(filtered);
+    }
+
+    private static bool CollectHeaderAnnotations(
+        JsonObject propertySchema,
+        string[] propertyPath,
+        IDictionary<string, HeaderParameter> mappings,
+        ISet<string> headerNames,
+        out string? invalidReason)
+    {
+        invalidReason = null;
+        if (propertySchema.ContainsKey("x-mcp-header"))
+        {
+            var parameterType = propertySchema["type"] is JsonValue typeNode
+                && typeNode.TryGetValue<string>(out var parsedType)
+                    ? parsedType
+                    : null;
+            if (parameterType is not ("string" or "integer" or "boolean"))
+            {
+                invalidReason = $"x-mcp-header at '{string.Join(".", propertyPath)}' is only valid for string, integer, or boolean parameters";
+                return false;
+            }
+
+            var headerNode = propertySchema["x-mcp-header"];
+            if (headerNode is not JsonValue headerValue
+                || !headerValue.TryGetValue<string>(out var headerName)
+                || !IsValidHeaderToken(headerName))
+            {
+                invalidReason = $"x-mcp-header at '{string.Join(".", propertyPath)}' has an invalid HTTP field name";
+                return false;
+            }
+
+            if (!headerNames.Add(headerName))
+            {
+                invalidReason = $"x-mcp-header name '{headerName}' is duplicated (names are case-insensitive)";
+                return false;
+            }
+
+            mappings[string.Join(".", propertyPath)] = new HeaderParameter(propertyPath, headerName, parameterType);
+            propertySchema.Remove("x-mcp-header");
+        }
+
+        foreach (var entry in propertySchema)
+        {
+            if (entry.Key == "properties" && entry.Value is JsonObject nestedProperties)
+            {
+                foreach (var nested in nestedProperties)
+                {
+                    if (nested.Value is JsonObject nestedSchema)
+                    {
+                        if (!CollectHeaderAnnotations(
+                            nestedSchema,
+                            [.. propertyPath, nested.Key],
+                            mappings,
+                            headerNames,
+                            out invalidReason))
+                            return false;
+                    }
+                    else if (ContainsHeaderAnnotation(nested.Value))
+                    {
+                        invalidReason = "an annotation is not attached to a nested property schema";
+                        return false;
+                    }
+                }
+            }
+            else if (ContainsHeaderAnnotation(entry.Value))
+            {
+                invalidReason = $"an annotation under '{string.Join(".", propertyPath)}.{entry.Key}' is not reachable through properties keys only";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ContainsHeaderAnnotation(JsonNode? node)
+    {
+        if (node is JsonObject obj)
+            return obj.ContainsKey("x-mcp-header") || obj.Any(entry => ContainsHeaderAnnotation(entry.Value));
+        if (node is JsonArray array)
+            return array.Any(ContainsHeaderAnnotation);
+        return false;
     }
 
     private static bool IsValidHeaderToken(string? value)
@@ -826,27 +919,61 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
     internal static IReadOnlyDictionary<string, string> BuildToolParameterHeaders(
         string toolName,
         JsonObject arguments,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> headerParametersByTool)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, HeaderParameter>> headerParametersByTool)
     {
         if (!headerParametersByTool.TryGetValue(toolName, out var mappings))
             return new Dictionary<string, string>();
 
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (parameterName, headerName) in mappings)
+        foreach (var mapping in mappings.Values)
         {
-            if (!arguments.TryGetPropertyValue(parameterName, out var value) || value is null)
+            JsonNode? value = arguments;
+            foreach (var segment in mapping.PropertyPath)
+            {
+                value = value is JsonObject current && current.TryGetPropertyValue(segment, out var child)
+                    ? child
+                    : null;
+                if (value is null)
+                    break;
+            }
+
+            if (value is null)
                 continue;
-            if (value is not JsonValue)
+
+            string rawValue;
+            if (mapping.ParameterType == "string"
+                && value is JsonValue stringNode
+                && stringNode.TryGetValue<string>(out var textValue))
+            {
+                rawValue = textValue;
+            }
+            else if (mapping.ParameterType == "boolean"
+                && value is JsonValue boolNode
+                && boolNode.TryGetValue<bool>(out var boolValue))
+            {
+                rawValue = boolValue ? "true" : "false";
+            }
+            else if (mapping.ParameterType == "integer"
+                && value is JsonValue integerNode
+                && integerNode.TryGetValue<long>(out var integerValue)
+                && integerValue >= -9_007_199_254_740_991L
+                && integerValue <= 9_007_199_254_740_991L)
+            {
+                rawValue = integerValue.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+            else
+            {
                 throw new InvalidOperationException(
-                    $"MCP parameter '{parameterName}' annotated for an HTTP header must be a scalar value.");
-            var rawValue = value.TryGetValue<string>(out var textValue)
-                ? textValue
-                : value.ToJsonString();
-            headers[$"Mcp-Param-{headerName}"] = EncodeStandardHeaderValue(rawValue);
+                    $"MCP parameter '{string.Join(".", mapping.PropertyPath)}' annotated for an HTTP header must contain a valid {mapping.ParameterType} value.");
+            }
+
+            headers[$"Mcp-Param-{mapping.HeaderName}"] = EncodeStandardHeaderValue(rawValue);
         }
 
         return headers;
     }
+
+    internal sealed record HeaderParameter(string[] PropertyPath, string HeaderName, string ParameterType);
 
     internal static JsonObject CreateRequestBody(int id, string method, JsonObject parameters, bool legacy)
     {

@@ -56,6 +56,7 @@ public sealed class McpStreamableHttpClientTests
                   "type":"object",
                   "properties":{
                     "region":{"type":"string","x-mcp-header":"Region"},
+                    "options":{"type":"object","properties":{"country":{"type":"string","x-mcp-header":"Country"}}},
                     "query":{"type":"string"}
                   },
                   "required":["region","query"]
@@ -71,9 +72,10 @@ public sealed class McpStreamableHttpClientTests
         Assert.Null(converted[0]!["function"]!["parameters"]!["properties"]!["region"]!["x-mcp-header"]);
         var headers = McpStreamableHttpClient.BuildToolParameterHeaders(
             "execute_sql",
-            JsonNode.Parse("""{"region":"us-west1","query":"select 1"}""")!.AsObject(),
+            JsonNode.Parse("""{"region":"us-west1","options":{"country":"NL"},"query":"select 1"}""")!.AsObject(),
             mappings);
         Assert.Equal("us-west1", headers["Mcp-Param-Region"]);
+        Assert.Equal("NL", headers["Mcp-Param-Country"]);
     }
 
     [Fact]
@@ -103,6 +105,22 @@ public sealed class McpStreamableHttpClientTests
                 }
               },
               {
+                "name":"number",
+                "inputSchema":{
+                  "type":"object",
+                  "properties":{"quantity":{"type":"number","x-mcp-header":"Quantity"}}
+                }
+              },
+              {
+                "name":"nested-in-array",
+                "inputSchema":{
+                  "type":"object",
+                  "properties":{
+                    "filters":{"type":"array","items":{"type":"object","properties":{"region":{"type":"string","x-mcp-header":"Region"}}}}
+                  }
+                }
+              },
+              {
                 "name":"safe",
                 "inputSchema":{"type":"object","properties":{"query":{"type":"string"}}}
               }
@@ -115,7 +133,7 @@ public sealed class McpStreamableHttpClientTests
         Assert.Single(converted);
         Assert.Equal("safe", converted[0]!["function"]!["name"]!.GetValue<string>());
         Assert.Empty(mappings);
-        Assert.Equal(2, warnings.Count);
+        Assert.Equal(4, warnings.Count);
     }
 
     [Theory]
