@@ -46,6 +46,7 @@ public sealed partial class PipelineHandlerTests
         Assert.False(reviewWithPending.Success);
         Assert.Contains("done or failed", reviewWithPending.Error);
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actor = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);
@@ -100,6 +101,7 @@ public sealed partial class PipelineHandlerTests
         await new ReportSubtaskResultHandler(factory)
             .HandleAsync(new ReportSubtaskResultCommand(new ReportSubtaskResultRequest(task.Id, sub.Value!.Id, "diff://a", "ok"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actorAgain = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(actorAgain.Success);
@@ -119,6 +121,7 @@ public sealed partial class PipelineHandlerTests
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var foreignSub = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, foreignSubtask.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(foreignSub.Success);
