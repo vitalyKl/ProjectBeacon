@@ -281,10 +281,10 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                     ProjectGitSyncPreflight.WorkstationBlockedMessage(workstation.BlockedReason),
                     ErrorKind.Conflict);
             var selectedDevice = workstation.Device;
-            if (session.Role == PipelineRole.Actor && session.SubtaskId is { } actorSubtaskId)
+            if (session.Role == PipelineRole.Actor && session.SubtaskId is { } mcpSubtaskId)
             {
                 var actorGrants = await db.Subtasks.AsNoTracking()
-                    .Where(subtask => subtask.Id == actorSubtaskId && subtask.TaskId == task.Id)
+                    .Where(subtask => subtask.Id == mcpSubtaskId && subtask.TaskId == task.Id)
                     .Select(subtask => subtask.AllowedMcpTools)
                     .FirstOrDefaultAsync(ct) ?? [];
                 var externalGrants = actorGrants
