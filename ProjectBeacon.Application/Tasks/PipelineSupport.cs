@@ -123,14 +123,17 @@ internal static class PipelineSupport
                 || s.Status == SessionStatus.Active
                 || s.Status == SessionStatus.WaitingForUser), ct);
 
-    public static async Task<bool> HasEarlierPendingSubtaskAsync(
+    public static async Task<bool> HasEarlierUnfinishedSubtaskAsync(
         IBeaconDb db, Guid taskId, Guid subtaskId, CancellationToken ct)
     {
         // Let the database apply the same CreatedAt/Id ordering used by queue dispatch.
         // Include the candidate even when it is Failed so retries retain their FIFO slot.
         var firstQueuedId = await db.Subtasks
             .Where(s => s.TaskId == taskId
-                && (s.Status == SubtaskStatus.Pending || s.Id == subtaskId))
+                && (s.Status == SubtaskStatus.Pending
+                    || s.Status == SubtaskStatus.InProgress
+                    || s.Status == SubtaskStatus.WaitingForUser
+                    || s.Id == subtaskId))
             .OrderBy(s => s.CreatedAt).ThenBy(s => s.Id)
             .Select(s => s.Id)
             .FirstOrDefaultAsync(ct);
