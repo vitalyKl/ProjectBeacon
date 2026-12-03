@@ -31,7 +31,7 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
         File.WriteAllText(script, "console.log('changed');");
         var second = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
 
-        Assert.Equal(Path.GetFullPath(interpreter), first.ExecutablePath);
+        Assert.Equal(ProjectMcpRuntimeIdentity.ResolveExecutable(interpreter, _root), first.ExecutablePath);
         Assert.Equal("server.js", first.CodeFilePath);
         Assert.NotNull(first.CodeSha256);
         Assert.NotEqual(first.CodeSha256, second.CodeSha256);
