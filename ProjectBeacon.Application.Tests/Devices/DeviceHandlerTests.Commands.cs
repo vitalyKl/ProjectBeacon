@@ -729,7 +729,7 @@ public sealed partial class DeviceHandlerTests
             new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
         Assert.True(approved.Success, approved.Error);
         Assert.Contains("remote", approved.Value!.McpServersWithheldSecrets!);
-        Assert.DoesNotContain("local", approved.Value.McpServersWithheldSecrets);
+        Assert.DoesNotContain("local", approved.Value.McpServersWithheldSecrets!);
         var approvedServers = approved.Value.McpServers!.ToDictionary(server => server.Name);
         Assert.Equal("legacy-argv-secret", approvedServers["local"].Arguments![2]);
         Assert.Equal("local-env-secret", approvedServers["local"].Environment!["GITHUB_TOKEN"]);
