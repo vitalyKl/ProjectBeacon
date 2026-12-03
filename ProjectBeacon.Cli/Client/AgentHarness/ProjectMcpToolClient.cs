@@ -538,9 +538,30 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
     private bool _legacyProtocol;
     private bool _disposed;
 
+    internal static Uri ParseSafeEndpoint(string? endpoint)
+    {
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("https" or "http")
+            || (uri.Scheme == "http" && !uri.IsLoopback))
+        {
+            throw new InvalidOperationException(
+                "Streamable HTTP MCP requires an absolute HTTPS endpoint. Plain HTTP is allowed only for loopback addresses.");
+        }
+
+        if (!string.IsNullOrEmpty(uri.UserInfo)
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment))
+        {
+            throw new InvalidOperationException(
+                "MCP endpoint URLs cannot contain user-info, query strings, or fragments. Put authentication values in HTTP headers instead.");
+        }
+
+        return uri;
+    }
+
     private McpStreamableHttpClient(McpServerConfiguration config)
     {
-        _endpoint = new Uri(config.Endpoint!, UriKind.Absolute);
+        _endpoint = ParseSafeEndpoint(config.Endpoint);
         _headers = config.Headers ?? new Dictionary<string, string>();
         var handler = new SocketsHttpHandler
         {

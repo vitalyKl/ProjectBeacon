@@ -6,6 +6,25 @@ using ProjectBeacon.Cli.Client.AgentHarness;
 
 public sealed class McpStreamableHttpClientTests
 {
+    [Theory]
+    [InlineData("https://user:password@example.com/mcp")]
+    [InlineData("https://example.com/mcp?token=secret")]
+    [InlineData("https://example.com/mcp#fragment")]
+    [InlineData("http://example.com/mcp")]
+    [InlineData("file:///tmp/mcp")]
+    public void ParseSafeEndpoint_RejectsUnsafeOrUnsupportedUris(string endpoint)
+    {
+        Assert.Throws<InvalidOperationException>(
+            () => McpStreamableHttpClient.ParseSafeEndpoint(endpoint));
+    }
+
+    [Fact]
+    public void ParseSafeEndpoint_AllowsHttpsAndLoopbackDevelopmentHttp()
+    {
+        Assert.Equal("https", McpStreamableHttpClient.ParseSafeEndpoint("https://example.com/mcp").Scheme);
+        Assert.True(McpStreamableHttpClient.ParseSafeEndpoint("http://127.0.0.1:8080/mcp").IsLoopback);
+    }
+
     [Fact]
     public void ModernRequestsCarryPerRequestProtocolIdentityAndCapabilities()
     {
