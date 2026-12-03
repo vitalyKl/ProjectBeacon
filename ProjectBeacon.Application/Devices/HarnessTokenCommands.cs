@@ -262,8 +262,8 @@ public sealed class IssueHarnessTokenHandler(
                                 $"Actor MCP server '{server.Name}' has a legacy endpoint containing user-info, a query string, a fragment, or an invalid URL. Remove those URL components in project settings before retrying; URL credentials are not issued to Actor sessions.",
                                 ErrorKind.Forbidden);
 
-                        var safeServer = ProjectMcpApprovalFingerprint.WithoutSecretValues(server, out _);
-                        issuedServers.Add(safeServer);
+                        var safeEndpointServer = ProjectMcpApprovalFingerprint.WithoutSecretValues(server, out _);
+                        issuedServers.Add(safeEndpointServer);
                         withheldServers.Add(server.Name);
                         continue;
                     }
