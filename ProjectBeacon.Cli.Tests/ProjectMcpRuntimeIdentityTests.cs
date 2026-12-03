@@ -177,6 +177,27 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
     }
 
     [Fact]
+    public void RuntimeIdentity_ChangesWhenNestedScriptManifestChanges()
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
+        var nestedRoot = Path.Combine(_root, "tools", "mcp");
+        Directory.CreateDirectory(nestedRoot);
+        var script = Path.Combine(nestedRoot, "server.js");
+        var manifest = Path.Combine(nestedRoot, "package.json");
+        File.WriteAllText(interpreter, "node interpreter");
+        File.WriteAllText(script, "console.log('server')");
+        File.WriteAllText(manifest, """{"name":"mcp-server","dependencies":{"one":"1.0.0"}}""");
+        var config = new McpServerConfiguration("test", "stdio", interpreter, ["tools/mcp/server.js"]);
+        var projectId = Guid.NewGuid();
+
+        var first = ProjectMcpRuntimeIdentity.Create(projectId, config, _root);
+        File.WriteAllText(manifest, """{"name":"mcp-server","dependencies":{"two":"2.0.0"}}""");
+        var second = ProjectMcpRuntimeIdentity.Create(projectId, config, _root);
+
+        Assert.NotEqual(first.ApprovalFingerprint, second.ApprovalFingerprint);
+    }
+
+    [Fact]
     public void RuntimeIdentity_DoesNotPinInterpreterBinaryContents()
     {
         var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "python.exe" : "python");
