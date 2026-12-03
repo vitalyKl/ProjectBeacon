@@ -3810,4 +3810,22 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PlannerTurnStillOpen" xml:space="preserve">
     <value>Der Planner arbeitet noch. Der Actor startet, sobald der Planner-Durchlauf beendet ist.</value>
   </data>
+  <data name="TaskAgentResults" xml:space="preserve">
+    <value>Agentenergebnisse</value>
+  </data>
+  <data name="TaskAgentResultsSharedHelp" xml:space="preserve">
+    <value>Abschlussberichte werden im gemeinsamen Aufgaben-Arbeitsbereich gespeichert. Andere Agenten dieser Aufgabe können sie über WorkspaceIndex und WorkspaceRead lesen.</value>
+  </data>
+  <data name="TaskAgentResultsEmpty" xml:space="preserve">
+    <value>Es wurden noch keine Agentenberichte oder Prüfergebnisse veröffentlicht.</value>
+  </data>
+  <data name="OpenAgentReport" xml:space="preserve">
+    <value>Vollständigen Bericht öffnen</value>
+  </data>
+  <data name="TaskReviewFindings" xml:space="preserve">
+    <value>Prüfergebnisse</value>
+  </data>
+  <data name="TaskAgentRequests" xml:space="preserve">
+    <value>Agentenanfragen</value>
+  </data>
 </root>
