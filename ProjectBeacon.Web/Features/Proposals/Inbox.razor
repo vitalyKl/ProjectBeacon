@@ -30,7 +30,7 @@
 @inject IBeaconDbFactory DbFactory
 
 <PageTitle>@L["ProposalInbox"]</PageTitle>
-<PageHeader Title="@L["ProposalInbox"]" ShowTitle="true">
+<PageHeader Title="@L["ProposalInbox"]">
     <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" OnClick="Reload" Disabled="_busy">
         @L["Refresh"]
     </MudButton>
@@ -261,8 +261,9 @@ else
             }
         }
 
-        <MudText Typo="Typo.h6" Class="mt-2">@L["LegacyReviewItems"]</MudText>
-        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
+        <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-4">
+            <MudExpansionPanel Text="@($"{L["LegacyReviewItems"]} ({_contextDrafts.Count + _proposedDecisions.Count + _proposedConstraints.Count})")">
+                <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
             <MudText Typo="Typo.subtitle2">@L["NeedsReviewContext"] (@_contextDrafts.Count)</MudText>
             @if (_contextDrafts.Count == 0)
             {
@@ -275,7 +276,7 @@ else
                     <MudText Typo="Typo.subtitle2">@draft.Title</MudText>
                     <MudText Typo="Typo.caption">@draft.SectionId · rev. @draft.Revision</MudText>
                     <MarkdownView Text="@draft.BodyMarkdown" MaxHeight="180" />
-                    <MudStack Row="true" Spacing="2">
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                         <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
                                    Disabled="_busy" OnClick="() => ReviewDraft(draft, true)">@L["Approve"]</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
@@ -293,7 +294,7 @@ else
                 <MudText Typo="Typo.caption">@L["Revision"]: @decision.Revision</MudText>
                 @if (_canGovernance)
                 {
-                    <MudStack Row="true" Spacing="2">
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                         <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" Disabled="_busy" OnClick="() => AcceptLegacyDecision(decision)">@L["Accept"]</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" Disabled="_busy" OnClick="() => DeprecateLegacyDecision(decision)">@L["Deprecate"]</MudButton>
                     </MudStack>
@@ -313,7 +314,7 @@ else
                 <MudText Typo="Typo.caption">@L["Revision"]: @constraint.Revision</MudText>
                 @if (_canGovernance)
                 {
-                    <MudStack Row="true" Spacing="2">
+                    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
                         <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" Disabled="_busy" OnClick="() => ActivateLegacyConstraint(constraint)">@L["Activate"]</MudButton>
                         <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" Disabled="_busy" OnClick="() => RejectLegacyConstraint(constraint)">@L["Reject"]</MudButton>
                     </MudStack>
@@ -323,7 +324,9 @@ else
                     <MudText Typo="Typo.caption" Color="Color.Secondary">@L["GovernanceOwnerAdminOnly"]</MudText>
                 }
             }
-        </MudPaper>
+                </MudPaper>
+            </MudExpansionPanel>
+        </MudExpansionPanels>
     </MudStack>
 }
 

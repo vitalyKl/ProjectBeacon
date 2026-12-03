@@ -426,11 +426,107 @@
     color: var(--color-text-muted);
 }
 
+.beacon-section-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-4);
+    padding: var(--space-2);
+    border: var(--border-hairline) solid var(--color-border);
+    border-radius: var(--radius-small);
+    background: var(--color-surface-2);
+}
+
+.beacon-section-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: var(--space-1) var(--space-3);
+    border: var(--border-hairline) solid transparent;
+    border-radius: var(--radius-pill);
+    color: var(--color-text-secondary);
+    font-size: var(--type-secondary);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.beacon-section-nav a:hover {
+    border-color: var(--color-border);
+    background: var(--color-bg-surface-hover);
+    color: var(--color-text-primary);
+}
+
+.beacon-section-nav a:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+    .beacon-section-nav {
+        gap: var(--space-1);
+        padding: var(--space-1);
+    }
+
+    .beacon-section-nav a {
+        max-width: 100%;
+        min-height: 36px;
+        padding: var(--space-2);
+        white-space: normal;
+        overflow-wrap: anywhere;
+        justify-content: center;
+        text-align: center;
+    }
+}
+
+.project-settings-nav ~ * [id^="project-settings-"],
+[id^="project-settings-"],
+[id^="organization-"],
+[id^="roadmap-"] {
+    scroll-margin-top: calc(var(--mud-appbar-height, var(--layout-appbar-height)) + var(--space-4));
+}
+
+.control-elevation-form {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.control-elevation-input {
+    width: 84px;
+    min-width: 84px;
+    padding: 6px 8px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-control);
+    background: var(--color-surface-1);
+    color: var(--color-text-primary);
+    font: inherit;
+}
+
+.control-elevation-submit,
+.control-signout {
+    white-space: nowrap;
+}
+
 .beacon-mobile-nav {
     display: none;
 }
 
 @media (max-width: 959.98px) {
+    .control-layout .beacon-heading .beacon-page-subtitle {
+        display: none;
+    }
+
+    .control-elevation-input {
+        width: 68px;
+        min-width: 68px;
+    }
+
+    .control-elevation-submit,
+    .control-signout {
+        padding-inline: var(--space-2);
+        font-size: var(--type-caption);
+    }
+
     .beacon-command-trigger,
     .beacon-page-subtitle,
     .beacon-eyebrow {
@@ -467,12 +563,74 @@
         text-decoration: none;
     }
 
+    .beacon-mobile-nav > a {
+        min-width: 0;
+    }
+
+    .beacon-mobile-nav > a > span:not(.beacon-mobile-badge) {
+        max-width: 100%;
+        overflow: hidden;
+        text-align: center;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
     .beacon-mobile-nav a.is-active {
         color: var(--color-accent);
     }
 
     .beacon-mobile-nav a {
         position: relative;
+    }
+
+    .beacon-mobile-more {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .beacon-mobile-more-trigger {
+        width: 100%;
+        min-width: 0;
+        min-height: 44px;
+        padding: 0 var(--space-1);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-1);
+        border: 0;
+        border-radius: var(--radius-small);
+        background: transparent;
+        color: var(--color-text-muted);
+        font: inherit;
+        font-size: var(--type-caption);
+        line-height: 1.1;
+        cursor: pointer;
+    }
+
+    .beacon-mobile-more-trigger.is-active {
+        color: var(--color-accent);
+    }
+
+    .beacon-mobile-more-trigger:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: -2px;
+    }
+
+    .beacon-mobile-more-popover {
+        max-height: calc(100vh - var(--beacon-mobile-nav-height) - env(safe-area-inset-bottom, 0px) - var(--space-4)) !important;
+        max-height: calc(100dvh - var(--beacon-mobile-nav-height) - env(safe-area-inset-bottom, 0px) - var(--space-4)) !important;
+    }
+
+    .beacon-mobile-more-list {
+        max-height: calc(100vh - var(--beacon-mobile-nav-height) - env(safe-area-inset-bottom, 0px) - var(--space-4)) !important;
+        max-height: calc(100dvh - var(--beacon-mobile-nav-height) - env(safe-area-inset-bottom, 0px) - var(--space-4)) !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain;
     }
 
     .beacon-mobile-badge {
@@ -794,5 +952,112 @@
     .mud-overlay,
     .mud-snackbar-provider {
         display: none !important;
+    }
+}
+
+@media (max-width: 480px) {
+
+    /* Keep the customer shell's fixed app bar usable on narrow phones. */
+    .mud-layout:not(.control-layout) .beacon-appbar.mud-appbar .mud-toolbar-appbar {
+        padding-inline: var(--space-2);
+        gap: var(--space-1);
+    }
+
+    .mud-layout:not(.control-layout) .beacon-appbar .mud-spacer {
+        display: none;
+    }
+
+    .mud-layout:not(.control-layout) .beacon-app-mark {
+        width: 28px;
+        height: 28px;
+        flex: 0 0 28px;
+        margin-right: var(--space-1);
+    }
+
+    .mud-layout:not(.control-layout) .beacon-heading {
+        flex: 1 1 0;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .mud-layout:not(.control-layout) .beacon-page-title {
+        max-width: 100%;
+        overflow: hidden;
+        font-size: 15px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .mud-layout:not(.control-layout) .beacon-tool,
+    .mud-layout:not(.control-layout) .beacon-avatar {
+        width: 32px;
+        min-width: 32px;
+        height: 32px;
+        flex: 0 0 32px;
+        margin-left: var(--space-1);
+    }
+    .control-layout .beacon-appbar.mud-appbar .mud-toolbar-appbar {
+        padding-inline: var(--space-2);
+        gap: var(--space-1);
+    }
+
+    .control-layout .beacon-app-mark {
+        width: 28px;
+        height: 28px;
+        flex: 0 0 28px;
+        margin-right: var(--space-1);
+    }
+
+    .control-layout .control-elevation-form {
+        gap: var(--space-1);
+    }
+
+    .control-layout .beacon-page-title {
+        font-size: 14px;
+        white-space: nowrap;
+    }
+
+    .control-brand-title {
+        display: none;
+    }
+
+    .control-elevation-input {
+        width: 56px;
+        min-width: 56px;
+        padding-inline: 4px;
+    }
+
+    .control-elevation-submit,
+    .control-signout {
+        padding-inline: 4px;
+        font-size: 10px;
+    }
+}
+
+
+
+@media (max-width: 600px) {
+    .workstation-device-form .beacon-field-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .workstation-device-form .beacon-field-row > .mud-input-control {
+        width: 100%;
+        flex: 0 0 auto;
+    }
+
+    .workstation-device-form .beacon-field-row .mud-button-root {
+        width: 100%;
+        align-self: stretch;
+    }
+
+    .project-settings-action-row {
+        flex-wrap: wrap;
+    }
+
+    .project-settings-action-row .mud-button-root.mud-button {
+        flex: 1 1 100%;
+        width: 100%;
     }
 }

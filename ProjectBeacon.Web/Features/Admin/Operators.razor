@@ -16,7 +16,7 @@
 
 @if (!_blocked)
 {
-    <PageHeader Title="Operator accounts" />
+    <PageHeader Title="Operator accounts" ShowTitle="true" />
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
         Assign least-privilege Control Plane roles to existing ProjectBeacon accounts. Role changes invalidate the target account's existing sessions.
     </MudText>
@@ -87,7 +87,7 @@
                             </MudSelect>
                         </MudTd>
                         <MudTd DataLabel="Actions">
-                            <MudStack Row="true" Spacing="1">
+                            <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
                                 <MudButton Size="Size.Small" Variant="Variant.Outlined"
                                            Disabled="@(context.IsDisabled || _busyUser is not null || IsUnchanged(context))"
                                            OnClick="@(() => SaveRole(context.UserId))">

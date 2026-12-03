@@ -477,6 +477,9 @@
 <data name="Backlog" xml:space="preserve">
     <value>バックログ</value>
   </data>
+<data name="Billing" xml:space="preserve">
+    <value>請求</value>
+  </data>
 <data name="GoToBoard" xml:space="preserve">
     <value>ボードへ</value>
   </data>
@@ -572,6 +575,9 @@
   </data>
 <data name="Menu" xml:space="preserve">
     <value>メニュー</value>
+  </data>
+<data name="More" xml:space="preserve">
+    <value>その他</value>
   </data>
 <data name="CreateMilestone" xml:space="preserve">
     <value>マイルストーンを作成</value>
@@ -1859,7 +1865,7 @@ Beacon がホストするコーディングエージェントは置かない。<
     <value>議論</value>
   </data>
 <data name="RuntimeDiagnostics" xml:space="preserve">
-    <value>実行環境</value>
+    <value>モデルランタイム</value>
   </data>
 <data name="Advanced" xml:space="preserve">
     <value>詳細</value>
@@ -3451,6 +3457,9 @@ Beacon がホストするコーディングエージェントは置かない。<
   </data>
   <data name="NavGovern" xml:space="preserve">
     <value>ガバナンス</value>
+  </data>
+<data name="NavPlanning" xml:space="preserve">
+    <value>計画</value>
   </data>
   <data name="Reviews" xml:space="preserve">
     <value>レビュー</value>

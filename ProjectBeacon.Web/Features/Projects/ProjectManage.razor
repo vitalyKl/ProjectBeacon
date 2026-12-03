@@ -42,56 +42,69 @@
 @inject NavigationManager Navigation
 
 <PageTitle>@L["ProjectSettings"]</PageTitle>
-<PageHeader Title="@L["ProjectSettings"]" />
+<PageHeader Title="@L["ProjectSettings"]">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/projects/new">@L["CreateProject"]</MudButton>
+</PageHeader>
 
-<MudText Typo="Typo.h6" Class="mb-1">@L["Projects"]</MudText>
-<MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@L["ProjectManageLead"]</MudText>
-<MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mb-4" Href="/projects/new">@L["CreateProject"]</MudButton>
+<MudExpansionPanels Elevation="0" Class="project-list-expansion mb-4">
+    <MudExpansionPanel Text="@($"{L["Projects"]} ({_projects.Count})")" Expanded="@(_projectId is null)">
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@L["ProjectManageLead"]</MudText>
+        @if (_projects.Count > 0)
+        {
+            <MudTable Items="_projects" Dense="true" Hover="true">
+                <HeaderContent>
+                    <MudTh>@L["ProjectName"]</MudTh>
+                    <MudTh>@L["Description"]</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="@L["ProjectName"]">
+                        @context.Name
+                        @if (context.Id == _projectId)
+                        {
+                            <span class="beacon-state is-info ml-2">@L["CurrentProject"]</span>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="@L["Description"]">
+                        @if (string.IsNullOrWhiteSpace(context.Description))
+                        {
+                            <MudText Typo="Typo.caption">—</MudText>
+                        }
+                        else
+                        {
+                            <MarkdownView Text="@context.Description" MaxHeight="96" />
+                        }
+                    </MudTd>
+                    <MudTd>
+                        @if (context.Id != _projectId)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => OpenProject(context.Id))">@L["OpenProject"]</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => RemoveProject(context.Id, context.Name))">@L["Delete"]</MudButton>
+                        }
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["NoProjectsYet"]</MudText>
+        }
+    </MudExpansionPanel>
+</MudExpansionPanels>
 
-@if (_projects.Count > 0)
+@if (_projectId is not null)
 {
-    <MudTable Items="_projects" Dense="true" Hover="true" Class="mb-4">
-        <HeaderContent>
-            <MudTh>@L["ProjectName"]</MudTh>
-            <MudTh>@L["Description"]</MudTh>
-            <MudTh></MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd DataLabel="@L["ProjectName"]">
-                @context.Name
-                @if (context.Id == _projectId)
-                {
-                    <span class="beacon-state is-info ml-2">@L["CurrentProject"]</span>
-                }
-            </MudTd>
-            <MudTd DataLabel="@L["Description"]">
-                @if (string.IsNullOrWhiteSpace(context.Description))
-                {
-                    <MudText Typo="Typo.caption">—</MudText>
-                }
-                else
-                {
-                    <MarkdownView Text="@context.Description" MaxHeight="96" />
-                }
-            </MudTd>
-            <MudTd>
-                @if (context.Id != _projectId)
-                {
-                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => OpenProject(context.Id))">@L["OpenProject"]</MudButton>
-                }
-                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => RemoveProject(context.Id, context.Name))">@L["Delete"]</MudButton>
-            </MudTd>
-        </RowTemplate>
-    </MudTable>
-}
-
-@if (_projectId is null)
-{
-    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">@L["NoProjectsYet"]</MudText>
-}
-else
-{
-    <MudText Typo="Typo.h6" Class="mb-3">@L["ThisProject"]</MudText>
+    <nav class="beacon-section-nav project-settings-nav" aria-label="@L["ProjectSettings"]">
+        <a href="#project-settings-general">@L["ThisProject"]</a>
+        <a href="#project-settings-git-policy">@L["ProjectGitPolicyTitle"]</a>
+        <a href="#project-settings-version-policy">@L["ProjectVersionPolicyTitle"]</a>
+        <a href="#project-settings-proposal-policies">@L["ProposalPoliciesTitle"]</a>
+        <a href="#project-settings-folder">@L["ProjectFolder"]</a>
+        <a href="#project-settings-git-sync">@L["GitSyncTitle"]</a>
+        <a href="#project-settings-members">@L["Members"]</a>
+        <a href="#project-settings-labels">@L["Labels"]</a>
+    </nav>
+    <MudText Typo="Typo.h6" Class="mb-3" id="project-settings-general">@L["ThisProject"]</MudText>
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
         <div class="beacon-form">
             <MudTextField @bind-Value="_projectName" InputId="project-name" Label="@L["ProjectName"]" Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" />
@@ -115,7 +128,7 @@ else
                         @foreach (var version in _projectDescriptionHistory)
                         {
                             <MudPaper @key="version.Id" Elevation="0" Outlined="true" Class="pa-2 mb-2">
-                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
                                     <MudText Typo="Typo.subtitle2">rev. @version.Revision</MudText>
                                     <MudSpacer />
                                     <LocalTime Value="version.At" Format="g" />
@@ -132,14 +145,14 @@ else
                     </MudExpansionPanel>
                 </MudExpansionPanels>
             }
-            <div class="beacon-field-row">
+            <div class="beacon-field-row project-settings-action-row">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveProject" Disabled="_busy">@L["Save"]</MudButton>
                 <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="@(() => RemoveProject(_projectId.Value, _projectName))" Disabled="_busy">@L["DeleteProject"]</MudButton>
             </div>
         </div>
     </MudPaper>
 
-    <MudText Typo="Typo.subtitle1" Class="mb-1">@L["ProjectGitPolicyTitle"]</MudText>
+    <MudText Typo="Typo.subtitle1" Class="mb-1" id="project-settings-git-policy">@L["ProjectGitPolicyTitle"]</MudText>
     <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ProjectGitPolicyHelp"]</MudText>
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
         @if (_gitPolicy is null)
@@ -197,7 +210,7 @@ else
         }
     </MudPaper>
 
-    <MudText Typo="Typo.subtitle1" Class="mb-1">@L["ProjectVersionPolicyTitle"]</MudText>
+    <MudText Typo="Typo.subtitle1" Class="mb-1" id="project-settings-version-policy">@L["ProjectVersionPolicyTitle"]</MudText>
     <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ProjectVersionPolicyHelp"]</MudText>
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
         @if (_versionPolicy is null)
@@ -279,7 +292,7 @@ else
         }
     </MudPaper>
 
-    <MudText Typo="Typo.subtitle1" Class="mb-1">@L["ProposalPoliciesTitle"]</MudText>
+    <MudText Typo="Typo.subtitle1" Class="mb-1" id="project-settings-proposal-policies">@L["ProposalPoliciesTitle"]</MudText>
     <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ProposalPoliciesHelp"]</MudText>
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
         @if (_proposalPolicies.Count == 0)
@@ -338,7 +351,7 @@ else
         }
     </MudPaper>
 
-    <MudText Typo="Typo.subtitle1" Class="mb-1">@L["ProjectFolder"]</MudText>
+    <MudText Typo="Typo.subtitle1" Class="mb-1" id="project-settings-folder">@L["ProjectFolder"]</MudText>
     <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ScopeProjectHint"]</MudText>
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
         <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">@L["BrowseOnDeviceHint"]</MudText>
@@ -372,7 +385,7 @@ else
     </MudPaper>
 
 
-    <MudText Typo="Typo.subtitle1" Class="mb-1">@L["GitSyncTitle"]</MudText>
+    <MudText Typo="Typo.subtitle1" Class="mb-1" id="project-settings-git-sync">@L["GitSyncTitle"]</MudText>
     <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["GitSyncHelp"]</MudText>
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
         @if (_gitSyncRestoreErrorMessage is not null)
@@ -381,7 +394,7 @@ else
         }
         @if (_canManageRepositorySync)
         {
-            <div class="beacon-field-row">
+            <div class="beacon-field-row project-settings-action-row">
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => RunGitSync(GitSyncMode.Status))"
                            Disabled="@(_gitSyncBusy || _gitSyncCommandPending || !HasGitSyncWorkstation)">
                     @L["GitSyncCheck"]
@@ -443,8 +456,8 @@ else
         }
     </MudPaper>
 
-    <ProjectMembersPanel ProjectId="_projectId" UserId="_userId" Actor="_actor" @bind-Busy="_busy" />
-    <ProjectLabelsPanel ProjectId="_projectId" @bind-Busy="_busy" />
+    <div id="project-settings-members"><ProjectMembersPanel ProjectId="_projectId" UserId="_userId" Actor="_actor" @bind-Busy="_busy" /></div>
+    <div id="project-settings-labels"><ProjectLabelsPanel ProjectId="_projectId" @bind-Busy="_busy" /></div>
 }
 
 @code {

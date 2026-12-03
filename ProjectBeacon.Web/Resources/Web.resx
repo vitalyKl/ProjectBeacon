@@ -541,6 +541,9 @@
 <data name="Backlog" xml:space="preserve">
     <value>Backlog</value>
   </data>
+<data name="Billing" xml:space="preserve">
+    <value>Billing</value>
+  </data>
 <data name="GoToBoard" xml:space="preserve">
     <value>Go to Board</value>
   </data>
@@ -636,6 +639,9 @@
   </data>
 <data name="Menu" xml:space="preserve">
     <value>Menu</value>
+  </data>
+<data name="More" xml:space="preserve">
+    <value>More</value>
   </data>
 <data name="CreateMilestone" xml:space="preserve">
     <value>Create Milestone</value>
@@ -1936,7 +1942,7 @@ No Beacon-hosted coding agent.</value>
     <value>Discussion</value>
   </data>
 <data name="RuntimeDiagnostics" xml:space="preserve">
-    <value>Runtime</value>
+    <value>Model runtime</value>
   </data>
 <data name="Advanced" xml:space="preserve">
     <value>Advanced</value>
@@ -2081,6 +2087,9 @@ No Beacon-hosted coding agent.</value>
   </data>
 <data name="NavGovern" xml:space="preserve">
     <value>Govern</value>
+  </data>
+<data name="NavPlanning" xml:space="preserve">
+    <value>Planning</value>
   </data>
 <data name="Reviews" xml:space="preserve">
     <value>Reviews</value>

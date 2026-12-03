@@ -46,7 +46,7 @@
             OnClick="@(() => _drawerOpen = !_drawerOpen)" />
         <img class="beacon-app-mark" src="brand/beacon-mark.svg" alt="" aria-hidden="true" />
         <div class="beacon-heading">
-            <div class="beacon-page-title">@_pageTitle</div>
+            <div class="beacon-page-title" title="@_pageTitle">@_pageTitle</div>
             <div class="beacon-page-subtitle">
                 @if (!string.IsNullOrEmpty(_parentHref))
                 {
@@ -94,6 +94,9 @@
                 <MudNavLink Href="/board" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.CheckCircle">
                     @L["Tasks"]
                 </MudNavLink>
+                <MudNavLink Href="/backlog" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.List">
+                    @L["Backlog"]
+                </MudNavLink>
                 @if (HasLivePipeline)
                 {
                     <MudNavLink Href="@_pipelineHref" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.AccountTree">
@@ -113,20 +116,33 @@
                 <MudNavLink Href="/chat" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Chat">
                     @L["AgentChat"]
                 </MudNavLink>
+                <MudNavLink Href="/settings/connections" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Link">
+                    @L["Connections"]
+                </MudNavLink>
+                <div class="beacon-nav-label">@L["NavPlanning"]</div>
+                <MudNavLink Href="/decisions" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Gavel">
+                    @L["Decisions"]
+                </MudNavLink>
+                <MudNavLink Href="/roadmap" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.EventNote">
+                    @L["Roadmap"]
+                </MudNavLink>
+                <MudNavLink Href="/reports" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Assessment">
+                    @L["Reports"]
+                </MudNavLink>
+                <div class="beacon-nav-label">@L["NavGovern"]</div>
                 <MudNavLink Href="/inbox" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inbox">
                     <MudBadge Content="@_inboxAttentionCount" Visible="@(_inboxAttentionCount > 0)"
                               Color="Color.Warning" Overlap="true" Bordered="true">
                         @L["ProposalInbox"]
                     </MudBadge>
                 </MudNavLink>
-                <div class="beacon-nav-label">@L["NavGovern"]</div>
                 <MudNavLink Href="/project/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
                     @L["Projects"]
                 </MudNavLink>
                 @if (_canViewBilling)
                 {
                     <MudNavLink Href="/billing" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Receipt">
-                        Billing
+                        @L["Billing"]
                     </MudNavLink>
                 }
                 <MudNavLink Href="/settings" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Settings">
@@ -162,13 +178,39 @@
 <nav class="beacon-mobile-nav" aria-label="@L["Menu"]">
     <a href="/dashboard" class="@MobileActive("dashboard")"><MudIcon Icon="@Icons.Material.Filled.Dashboard" Size="Size.Small" /><span>@L["Overview"]</span></a>
     <a href="/board" class="@MobileActive("board")"><MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" /><span>@L["Tasks"]</span></a>
-    @if (HasLivePipeline)
-    {
-        <a href="@_pipelineHref" class="@MobileActive("pipeline")"><MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" /><span>@L["Pipeline"]</span></a>
-    }
     <a href="/inbox" class="@MobileActive("inbox")"><MudIcon Icon="@Icons.Material.Filled.Inbox" Size="Size.Small" /><span>@L["ProposalInbox"]</span>@if (_inboxAttentionCount > 0) { <span class="beacon-mobile-badge">@_inboxAttentionCount</span> }</a>
     <a href="/chat" class="@MobileActive("chat")"><MudIcon Icon="@Icons.Material.Filled.Chat" Size="Size.Small" /><span>@L["Chat"]</span></a>
-    <a href="/settings" class="@MobileActive("settings")"><MudIcon Icon="@Icons.Material.Filled.Settings" Size="Size.Small" /><span>@L["Settings"]</span></a>
+    <MudMenu Dense="true" MaxHeight="480" PopoverClass="beacon-mobile-more-popover" ListClass="beacon-mobile-more-list" AnchorOrigin="Origin.TopCenter" TransformOrigin="Origin.BottomCenter" Class="beacon-mobile-more">
+        <ActivatorContent>
+            <button type="button" class="beacon-mobile-more-trigger @MobileMoreActive()" aria-label="@L["More"]" @onclick="context.ToggleAsync">
+                <MudIcon Icon="@Icons.Material.Filled.MoreHoriz" Size="Size.Small" />
+                <span>@L["More"]</span>
+            </button>
+        </ActivatorContent>
+        <ChildContent>
+            @if (HasLivePipeline)
+            {
+                <MudMenuItem Href="@_pipelineHref" Icon="@Icons.Material.Filled.AccountTree">@L["Pipeline"]</MudMenuItem>
+            }
+            <MudMenuItem Href="/backlog" Icon="@Icons.Material.Filled.List">@L["Backlog"]</MudMenuItem>
+            <MudMenuItem Href="/settings/agents" Icon="@Icons.Material.Filled.SmartToy">@L["Agents"]</MudMenuItem>
+            <MudMenuItem Href="/settings/workstations" Icon="@Icons.Material.Filled.Computer">@L["Workstations"]</MudMenuItem>
+            <MudMenuItem Href="/settings/connections" Icon="@Icons.Material.Filled.Link">@L["Connections"]</MudMenuItem>
+            <MudMenuItem Href="/context" Icon="@Icons.Material.Filled.MenuBook">@L["Context"]</MudMenuItem>
+            <MudDivider />
+            <MudMenuItem Href="/roadmap" Icon="@Icons.Material.Filled.EventNote">@L["Roadmap"]</MudMenuItem>
+            <MudMenuItem Href="/decisions" Icon="@Icons.Material.Filled.Gavel">@L["Decisions"]</MudMenuItem>
+            <MudMenuItem Href="/reports" Icon="@Icons.Material.Filled.Assessment">@L["Reports"]</MudMenuItem>
+            <MudDivider />
+            <MudMenuItem Href="/project/settings" Icon="@Icons.Material.Filled.Folder">@L["Projects"]</MudMenuItem>
+            <MudMenuItem Href="/projects/new" Icon="@Icons.Material.Filled.CreateNewFolder">@L["CreateProject"]</MudMenuItem>
+            @if (_canViewBilling)
+            {
+                <MudMenuItem Href="/billing" Icon="@Icons.Material.Filled.Receipt">@L["Billing"]</MudMenuItem>
+            }
+            <MudMenuItem Href="/settings" Icon="@Icons.Material.Filled.Settings">@L["Settings"]</MudMenuItem>
+        </ChildContent>
+    </MudMenu>
 </nav>
 <ChatDock />
 <CommandPalette Open="_commandOpen" Commands="Commands" OnClose="CloseCommand" />
@@ -219,21 +261,26 @@
                 Cmd(L["Overview"], L["NavOperate"], "/dashboard", Icons.Material.Filled.Dashboard),
                 Cmd(L["Tasks"], L["NavOperate"], "/board", Icons.Material.Filled.CheckCircle),
                 Cmd(L["Backlog"], L["NavOperate"], "/backlog", Icons.Material.Filled.List),
-                Cmd(L["Roadmap"], L["NavOperate"], "/roadmap", Icons.Material.Filled.EventNote),
+                Cmd(L["CreateProject"], L["NavOperate"], "/projects/new", Icons.Material.Filled.CreateNewFolder),
             };
             if (HasLivePipeline)
                 commands.Add(Cmd(L["Pipeline"], L["NavOperate"], _pipelineHref, Icons.Material.Filled.AccountTree));
+
             commands.Add(Cmd(L["Agents"], L["NavIntelligence"], "/settings/agents", Icons.Material.Filled.SmartToy));
             commands.Add(Cmd(L["Workstations"], L["NavIntelligence"], "/settings/workstations", Icons.Material.Filled.Computer));
             commands.Add(Cmd(L["Context"], L["NavIntelligence"], "/context", Icons.Material.Filled.MenuBook));
             commands.Add(Cmd(L["AgentChat"], L["NavIntelligence"], "/chat", Icons.Material.Filled.Chat));
+            commands.Add(Cmd(L["Connections"], L["NavIntelligence"], "/settings/connections", Icons.Material.Filled.Link));
+
+            commands.Add(Cmd(L["Roadmap"], L["NavPlanning"], "/roadmap", Icons.Material.Filled.EventNote));
+            commands.Add(Cmd(L["Decisions"], L["NavPlanning"], "/decisions", Icons.Material.Filled.Gavel));
+            commands.Add(Cmd(L["Reports"], L["NavPlanning"], "/reports", Icons.Material.Filled.Assessment));
+
             commands.Add(Cmd(L["ProposalInbox"], L["NavGovern"], "/inbox", Icons.Material.Filled.Inbox));
-            commands.Add(Cmd(L["Decisions"], L["NavGovern"], "/decisions", Icons.Material.Filled.Gavel));
-            commands.Add(Cmd(L["Reports"], L["NavGovern"], "/reports", Icons.Material.Filled.Assessment));
             commands.Add(Cmd(L["ProjectSettings"], L["NavGovern"], "/project/settings", Icons.Material.Filled.Folder));
+            if (_canViewBilling)
+                commands.Add(Cmd(L["Billing"], L["NavGovern"], "/billing", Icons.Material.Filled.Receipt));
             commands.Add(Cmd(L["Settings"], L["NavGovern"], "/settings", Icons.Material.Filled.Settings));
-            commands.Add(Cmd(L["Connections"], L["NavGovern"], "/settings/connections", Icons.Material.Filled.Link));
-            commands.Add(Cmd(L["CreateProject"], L["NavOperate"], "/projects/new", Icons.Material.Filled.CreateNewFolder));
             return commands;
         }
     }
@@ -529,6 +576,7 @@
             "decisions" => (L["Decisions"].Value, L["ShellHintDecisions"].Value),
             "chat" => (L["AgentChat"].Value, L["ShellHintChat"].Value),
             "reports" => (L["Reports"].Value, L["ShellHintReports"].Value),
+            "billing" => (L["Billing"].Value, string.Empty),
             "settings" => (L["Settings"].Value, L["ShellHintSettings"].Value),
             "task" => (L["TaskDetail"].Value, L["ShellHintTask"].Value),
             "projects" => (L["CreateProject"].Value, L["ShellHintNewProject"].Value),
@@ -576,6 +624,17 @@
             _ => false
         };
         return on ? "is-active" : "";
+    }
+
+    private string MobileMoreActive()
+    {
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
+        var segment = path.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
+        var isMore = segment is "backlog" or "roadmap" or "context" or "decisions" or "reports"
+            or "project" or "projects" or "billing"
+            || path.StartsWith("settings/", StringComparison.OrdinalIgnoreCase)
+            || segment == "settings";
+        return isMore ? "is-active" : string.Empty;
     }
 
     private static string Initials(string name)

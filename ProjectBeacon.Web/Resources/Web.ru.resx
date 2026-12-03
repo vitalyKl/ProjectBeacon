@@ -48,6 +48,9 @@
 <data name="Menu" xml:space="preserve">
     <value>Меню</value>
   </data>
+<data name="More" xml:space="preserve">
+    <value>Ещё</value>
+  </data>
 <data name="Edit" xml:space="preserve">
     <value>Изменить</value>
   </data>
@@ -317,6 +320,9 @@
   </data>
 <data name="Backlog" xml:space="preserve">
     <value>Бэклог</value>
+  </data>
+<data name="Billing" xml:space="preserve">
+    <value>Биллинг</value>
   </data>
 <data name="Login" xml:space="preserve">
     <value>Вход</value>
@@ -1941,7 +1947,7 @@
     <value>Обсуждение</value>
   </data>
 <data name="RuntimeDiagnostics" xml:space="preserve">
-    <value>Среда</value>
+    <value>Среда модели</value>
   </data>
 <data name="Advanced" xml:space="preserve">
     <value>Дополнительно</value>
@@ -3426,6 +3432,9 @@
   </data>
   <data name="NavGovern" xml:space="preserve">
     <value>Управление</value>
+  </data>
+<data name="NavPlanning" xml:space="preserve">
+    <value>Планирование</value>
   </data>
   <data name="Reviews" xml:space="preserve">
     <value>Проверки</value>

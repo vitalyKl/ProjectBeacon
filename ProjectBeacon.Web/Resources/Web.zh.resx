@@ -477,6 +477,9 @@
 <data name="Backlog" xml:space="preserve">
     <value>待办列表</value>
   </data>
+<data name="Billing" xml:space="preserve">
+    <value>计费</value>
+  </data>
 <data name="GoToBoard" xml:space="preserve">
     <value>前往看板</value>
   </data>
@@ -572,6 +575,9 @@
   </data>
 <data name="Menu" xml:space="preserve">
     <value>菜单</value>
+  </data>
+<data name="More" xml:space="preserve">
+    <value>更多</value>
   </data>
 <data name="CreateMilestone" xml:space="preserve">
     <value>创建里程碑</value>
@@ -1859,7 +1865,7 @@
     <value>讨论</value>
   </data>
 <data name="RuntimeDiagnostics" xml:space="preserve">
-    <value>运行时</value>
+    <value>模型运行时</value>
   </data>
 <data name="Advanced" xml:space="preserve">
     <value>高级</value>
@@ -3451,6 +3457,9 @@
   </data>
   <data name="NavGovern" xml:space="preserve">
     <value>治理</value>
+  </data>
+<data name="NavPlanning" xml:space="preserve">
+    <value>规划</value>
   </data>
   <data name="Reviews" xml:space="preserve">
     <value>审查</value>
