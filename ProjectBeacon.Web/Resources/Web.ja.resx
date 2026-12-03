@@ -3452,6 +3452,9 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="NavGovern" xml:space="preserve">
     <value>ガバナンス</value>
   </data>
+<data name="NavPlanning" xml:space="preserve">
+    <value>計画</value>
+  </data>
   <data name="Reviews" xml:space="preserve">
     <value>レビュー</value>
   </data>
