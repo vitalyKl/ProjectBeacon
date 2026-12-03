@@ -462,7 +462,8 @@
 }
 
 .project-settings-nav ~ * [id^="project-settings-"],
-[id^="project-settings-"] {
+[id^="project-settings-"],
+[id^="organization-"] {
     scroll-margin-top: calc(var(--mud-appbar-height, var(--layout-appbar-height)) + var(--space-4));
 }
 
