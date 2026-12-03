@@ -59,6 +59,30 @@ public sealed class PipelineActorQueueDispatcher
             // A previous Planner can finish after Review has reopened a subtask. In that
             // case the Review completion may have deferred Actor dispatch while this Planner
             // was still open; its terminal event is the retry signal for the same queue.
+            if (task.PipelineStage is TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision)
+            {
+                var deferredCheckpointId = await db.Subtasks
+                    .Where(subtask => subtask.TaskId == taskId
+                        && subtask.WakePlannerAfter
+                        && (subtask.Status == SubtaskStatus.Done || subtask.Status == SubtaskStatus.Failed))
+                    .OrderBy(subtask => subtask.CreatedAt).ThenBy(subtask => subtask.Id)
+                    .Select(subtask => (Guid?)subtask.Id)
+                    .FirstOrDefaultAsync(ct);
+                if (deferredCheckpointId is { } checkpointId)
+                {
+                    if (task.PipelineStage == TaskPipelineStage.ReopenedForRevision)
+                    {
+                        await using var checkpointDb = _dbFactory.CreateDbContext();
+                        var entered = await PipelineSupport.EnterExecutingClaimAsync(checkpointDb, taskId, ct);
+                        if (entered == 0)
+                            return;
+                    }
+
+                    await WakePlannerAsync(taskId, "checkpoint", checkpointId, ct);
+                    return;
+                }
+            }
+
             if (task.PipelineStage == TaskPipelineStage.ReopenedForRevision)
             {
                 var pendingAfterReopen = await db.Subtasks.AnyAsync(
@@ -83,11 +107,18 @@ public sealed class PipelineActorQueueDispatcher
                 return;
             }
 
-            if (task.PipelineStage is not (TaskPipelineStage.Planning or TaskPipelineStage.Executing))
+            if (task.PipelineStage == TaskPipelineStage.Planning)
+            {
+                await DispatchActorAsync(taskId, ct);
+                await AddPlannerNoOpAttentionIfNeededAsync(taskId, completedSessionId.Value, ct);
                 return;
+            }
 
-            await DispatchActorAsync(taskId, ct);
-            await AddPlannerNoOpAttentionIfNeededAsync(taskId, completedSessionId.Value, ct);
+            if (task.PipelineStage == TaskPipelineStage.Executing)
+            {
+                await DispatchAfterActorTerminalAsync(taskId, null, ct);
+                return;
+            }
             return;
         }
 
@@ -156,10 +187,17 @@ public sealed class PipelineActorQueueDispatcher
         // the Planner session (or recorded a terminal human-attention condition). If another
         // Planner wins the race, the one-shot signal remains available for the next turn.
         var checkpointSubtaskId = completedSubtaskId is { } candidateId
-            && await db.Subtasks.AnyAsync(
-                s => s.Id == candidateId && s.TaskId == taskId && s.WakePlannerAfter, ct)
+            && await db.Subtasks.AnyAsync(s => s.Id == candidateId && s.TaskId == taskId
+                && s.WakePlannerAfter
+                && (s.Status == SubtaskStatus.Done || s.Status == SubtaskStatus.Failed), ct)
                     ? candidateId
-                    : (Guid?)null;
+                    : await db.Subtasks
+                        .Where(s => s.TaskId == taskId
+                            && s.WakePlannerAfter
+                            && (s.Status == SubtaskStatus.Done || s.Status == SubtaskStatus.Failed))
+                        .OrderBy(s => s.CreatedAt).ThenBy(s => s.Id)
+                        .Select(s => (Guid?)s.Id)
+                        .FirstOrDefaultAsync(ct);
         if (checkpointSubtaskId is not null)
         {
             await WakePlannerAsync(taskId, "checkpoint", checkpointSubtaskId, ct);
