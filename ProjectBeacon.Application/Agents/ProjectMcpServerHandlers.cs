@@ -239,6 +239,12 @@ public sealed class SaveProjectMcpServersHandler(
                 error = $"Local MCP server '{name}' has invalid arguments (max {MaxArguments} arguments, 2,000 characters each).";
                 return false;
             }
+            var argumentError = ProjectMcpApprovalFingerprint.ValidateArguments(args);
+            if (argumentError is not null)
+            {
+                error = argumentError;
+                return false;
+            }
             if (headers is { Count: > 0 } || !string.IsNullOrWhiteSpace(input.Endpoint))
             {
                 error = "A stdio MCP server uses a command, arguments and environment variables; HTTP fields are not allowed.";
