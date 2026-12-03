@@ -1793,7 +1793,7 @@
     <value>允许此工作站运行项目 MCP 服务器</value>
   </data>
   <data name="AllowProjectMcpServersHelp" xml:space="preserve">
-    <value>启用后，项目管理员可以在此设备上启动已配置的外部 MCP 服务器。仅对您信任的项目和服务器启用。默认关闭。</value>
+    <value>此选项仅是总开关。每个项目 MCP 服务器仍须在此设备上通过 beacon mcp approve 命令单独进行本地授权。默认关闭。</value>
   </data>
   <data name="CommandPolicyHelp" xml:space="preserve">
     <value>适用于此工作站上的原生代理。项目清单和 CI 工作流只提供命令建议；首次使用时会请求批准。已保存的批准会在审核过的清单或工作流发生变化时失效。自动模式会跳过确认，但它并不是安全沙箱。</value>
