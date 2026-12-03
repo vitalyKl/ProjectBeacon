@@ -126,6 +126,10 @@ public sealed class ProjectMcpApprovalFingerprintTests
     [InlineData("CLASSPATH")]
     [InlineData("JAVA_HOME")]
     [InlineData("BASH_ENV")]
+    [InlineData("PSModulePath")]
+    [InlineData("PSExecutionPolicyPreference")]
+    [InlineData("COR_ENABLE_PROFILING")]
+    [InlineData("COR_PROFILER")]
     public void ProtectedEnvironmentNames_AreRejected(string name)
     {
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateProjectEnvironment(
