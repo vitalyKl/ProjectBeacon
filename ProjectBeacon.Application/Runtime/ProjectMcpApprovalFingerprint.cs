@@ -71,12 +71,18 @@ public static class ProjectMcpApprovalFingerprint
 
         for (var index = 0; index < arguments.Count; index++)
         {
-            if (!TryReadCredentialOption(arguments[index], out var optionName, out var inlineValue))
+            if (TryReadCredentialOption(arguments[index], out var optionName, out var inlineValue))
+            {
+                if (inlineValue || index + 1 < arguments.Count)
+                    return $"MCP argument '--{optionName}' appears to carry credential data. Store credentials in encrypted environment variables or HTTP headers instead; command-line arguments can be exposed in process listings and approval fingerprints.";
                 continue;
+            }
 
-            var hasValue = inlineValue || index + 1 < arguments.Count;
-            if (hasValue)
-                return $"MCP argument '--{optionName}' appears to carry credential data. Store credentials in encrypted environment variables or HTTP headers instead; command-line arguments can be exposed in process listings and approval fingerprints.";
+            if (TryReadCredentialHeader(arguments, index, out var headerName))
+                return $"MCP argument '{headerName}' appears to carry credential data in an HTTP header. Store credentials in encrypted environment variables or configured HTTP headers instead of command-line arguments.";
+
+            if (IsCredentialUserOption(arguments[index]) && index + 1 < arguments.Count)
+                return "MCP user/password command-line options are not allowed. Store credentials in encrypted environment variables or HTTP headers instead.";
         }
 
         return null;
@@ -87,29 +93,109 @@ public static class ProjectMcpApprovalFingerprint
         var normalized = new List<string>(arguments.Count);
         for (var index = 0; index < arguments.Count; index++)
         {
-            if (!TryReadCredentialOption(arguments[index], out _, out _))
+            if (TryReadCredentialOption(arguments[index], out _, out _))
             {
+                var separator = arguments[index].IndexOf('=');
+                if (separator >= 0)
+                {
+                    normalized.Add(arguments[index][..(separator + 1)] + "<redacted>");
+                    continue;
+                }
+
                 normalized.Add(arguments[index]);
+                if (index + 1 < arguments.Count)
+                {
+                    normalized.Add("<redacted>");
+                    index++;
+                }
                 continue;
             }
 
-            var separator = arguments[index].IndexOf('=');
-            if (separator >= 0)
+            if (TryReadCredentialHeader(arguments, index, out _))
             {
-                normalized.Add(arguments[index][..(separator + 1)] + "<redacted>");
+                var headerOption = arguments[index];
+                var separator = headerOption.IndexOf('=');
+                if (separator >= 0)
+                {
+                    normalized.Add(headerOption[..(separator + 1)] + "<redacted>");
+                    continue;
+                }
+
+                normalized.Add(headerOption);
+                if (index + 1 < arguments.Count)
+                {
+                    normalized.Add("<redacted>");
+                    index++;
+                }
+                continue;
+            }
+
+            if (IsCredentialUserOption(arguments[index]))
+            {
+                normalized.Add(arguments[index]);
+                if (index + 1 < arguments.Count)
+                {
+                    normalized.Add("<redacted>");
+                    index++;
+                }
                 continue;
             }
 
             normalized.Add(arguments[index]);
-            if (index + 1 < arguments.Count)
-            {
-                normalized.Add("<redacted>");
-                index++;
-            }
         }
 
         return normalized;
     }
+
+    private static bool TryReadCredentialHeader(
+        IReadOnlyList<string> arguments, int index, out string headerName)
+    {
+        headerName = string.Empty;
+        if (index < 0 || index >= arguments.Count)
+            return false;
+
+        var argument = arguments[index];
+        string? value = null;
+        if (string.Equals(argument, "-H", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(argument, "--header", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(argument, "--headers", StringComparison.OrdinalIgnoreCase))
+        {
+            if (index + 1 < arguments.Count)
+                value = arguments[index + 1];
+        }
+        else if (argument.StartsWith("--header=", StringComparison.OrdinalIgnoreCase)
+            || argument.StartsWith("--headers=", StringComparison.OrdinalIgnoreCase)
+            || argument.StartsWith("-H=", StringComparison.OrdinalIgnoreCase))
+        {
+            var separator = argument.IndexOf('=');
+            value = separator >= 0 ? argument[(separator + 1)..] : null;
+        }
+
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+
+        var colon = value.IndexOf(':');
+        if (colon <= 0)
+            return false;
+
+        var candidate = value[..colon].Trim();
+        if (!IsSecretEnvironmentName(candidate)
+            && !candidate.Contains("AUTH", StringComparison.OrdinalIgnoreCase)
+            && !candidate.Contains("COOKIE", StringComparison.OrdinalIgnoreCase)
+            && !candidate.Contains("TOKEN", StringComparison.OrdinalIgnoreCase)
+            && !candidate.Contains("SECRET", StringComparison.OrdinalIgnoreCase)
+            && !candidate.Contains("KEY", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        headerName = candidate;
+        return true;
+    }
+
+    private static bool IsCredentialUserOption(string? argument) =>
+        string.Equals(argument, "-u", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(argument, "--user", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(argument, "--username", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(argument, "--basic-auth", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryReadCredentialOption(
         string? argument,
