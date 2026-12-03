@@ -938,6 +938,105 @@ public sealed partial class DeviceHandlerTests
     }
 
     [Fact]
+    public async Task HarnessToken_ForActorRechecksLocalMcpApprovalBeforeReleasingSecrets()
+    {
+        var (owner, _, project) = await SeedOwnerAndMemberAsync();
+        var secrets = TestProtectors.Dev();
+        var server = new McpServerConfiguration(
+            "github", "stdio", "node", ["server.js"],
+            Environment: new Dictionary<string, string> { ["GITHUB_TOKEN"] = "actor-secret-token" });
+        await using (var db = Factory().CreateDbContext())
+        {
+            var storedProject = await db.Projects.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == project.Id, TestContext.Current.CancellationToken);
+            storedProject.SetMcpServersCipher(secrets.Seal(JsonSerializer.Serialize(
+                new[] { server }, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var device = await new CreateDeviceHandler(Factory()).HandleAsync(
+            new CreateDeviceCommand(new CreateDeviceRequest("native-actor-mcp", "actor-mcp-" + Guid.NewGuid().ToString("N"), owner.Id)),
+            TestContext.Current.CancellationToken);
+        var deviceId = device.Value!.Id;
+        var instanceId = "actor-mcp-instance-" + Guid.NewGuid().ToString("N");
+        string WorkstationJson(IReadOnlyList<ProjectMcpApprovalReport> reports) =>
+            JsonSerializer.Serialize(new
+            {
+                agentRuntime = "native",
+                allowProjectMcpServers = true,
+                projectMcpApprovals = reports
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        var heartbeat = new HeartbeatDeviceHandler(Factory());
+        var firstHeartbeat = await heartbeat.HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", WorkstationJson([]), instanceId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(firstHeartbeat.Success, firstHeartbeat.Error);
+
+        var task = TaskItem.Create("Actor MCP token task", project.Id);
+        var subtask = Subtask.Create(
+            "Use the granted GitHub MCP tools",
+            task.Id,
+            project.Id,
+            ["mcp_github_search"],
+            ["src"]);
+        subtask.Start();
+        var session = PipelineSession.Create(
+            task.Id, project.Id, PipelineRole.Actor, "Use only the assigned GitHub MCP tools.", subtask.Id);
+        session.Launch();
+        var payload = JsonSerializer.Serialize(new
+        {
+            projectId = project.Id,
+            taskId = task.Id,
+            subtaskId = subtask.Id,
+            sessionId = session.Id,
+            role = "Actor",
+            prompt = session.PromptContext,
+            model = "beacon-local/test-model"
+        });
+
+        Guid commandId;
+        await using (var db = Factory().CreateDbContext())
+        {
+            db.Tasks.Add(task);
+            db.Subtasks.Add(subtask);
+            db.PipelineSessions.Add(session);
+            var work = Domain.Entities.Devices.WorkstationCommand.Create(
+                deviceId, WorkstationCommandKind.RunPipelineSession, payload, project.Id, owner.Id);
+            work.Claim(TimeSpan.FromMinutes(10), instanceId);
+            db.WorkstationCommands.Add(work);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            commandId = work.Id;
+        }
+
+        var actor = new Application.Authorization.ActorContext(
+            ActorType.Device, owner.Id, false, null, deviceId, null, null, ApiTokenCapability.None);
+        var tokenHandler = new IssueHarnessTokenHandler(Factory(), secrets);
+        var unapproved = await tokenHandler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(unapproved.Success);
+        Assert.Equal(ErrorKind.Forbidden, unapproved.Kind);
+        Assert.Null(unapproved.Value);
+
+        var report = new ProjectMcpApprovalReport(
+            project.Id,
+            server.Name,
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(project.Id, server),
+            new string('a', 64));
+        var approvedHeartbeat = await heartbeat.HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", WorkstationJson([report]), instanceId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(approvedHeartbeat.Success, approvedHeartbeat.Error);
+
+        var approved = await tokenHandler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.True(approved.Success, approved.Error);
+        var approvedServer = Assert.Single(approved.Value!.McpServers!);
+        Assert.Equal("actor-secret-token", approvedServer.Environment!["GITHUB_TOKEN"]);
+        Assert.Null(approved.Value.McpServersWithheldSecrets);
+    }
+
+    [Fact]
     public async Task HarnessToken_RejectsPipelinePayloadThatDoesNotMatchPersistedSession()
     {
         var (owner, _, project) = await SeedOwnerAndMemberAsync();
