@@ -154,6 +154,7 @@ public sealed partial class PipelineHandlerTests
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "failed work"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(sub1.Success, sub1.Error);
         Assert.True(sub2.Success, sub2.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
 
         var reported = await new ReportSubtaskResultHandler(factory)
             .HandleAsync(new ReportSubtaskResultCommand(
