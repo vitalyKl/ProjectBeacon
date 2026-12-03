@@ -10,6 +10,7 @@ The work is split into reviewable increments. Each increment should avoid unrela
 
 ### 1. Application shell and navigation
 - [x] Make the main navigation expose Roadmap, Decisions, Reports and provider Connections without requiring the command palette.
+- [x] Align the sidebar and command-palette groups; add a localized Planning group.
 - [x] Add the missing Billing page title to the main shell route map.
 - [x] Remove the duplicate in-content title on Proposal Inbox.
 - [x] Give Control Plane a responsive drawer navigation grouped by responsibility.
@@ -23,11 +24,11 @@ The work is split into reviewable increments. Each increment should avoid unrela
 
 ### 3. Agent configuration information architecture
 - [x] Group user-scoped model/template/profile configuration separately from project-scoped configuration.
-- [ ] Clarify the relationship between runtime diagnostics and workstation management.
+- [x] Clarify the split: Agents owns model/runtime status and model lifecycle actions; Workstations owns daemon-host configuration, probe, updates and command history. Add a direct Workstations link from Model Runtime.
 - [x] Keep TaskKinds behavior unchanged and outside this workstream.
 
 ### 4. Workstation and account settings
-- [ ] Improve the selected workstation summary and clarify the relationship with runtime diagnostics.
+- [x] Improve the selected workstation summary with online/offline state and last heartbeat; keep host controls and diagnostics in Workstations.
 - [x] Separate workstation registration from the device list.
 - [x] Move the default chat model out of Account and present the authenticator as Security rather than a Danger Zone action.
 
@@ -39,7 +40,7 @@ The work is split into reviewable increments. Each increment should avoid unrela
 ### 6. Visual and responsive verification
 - [ ] Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths.
 - [ ] Check long labels, dense tables, empty/loading/error states, keyboard focus and horizontal overflow.
-- [ ] Add/adjust regression coverage for every structural change where practical.
+- [x] Update the Inbox render test to assert the local action area; the page title is now intentionally owned by MainLayout.
 
 ## Acceptance criteria
 
