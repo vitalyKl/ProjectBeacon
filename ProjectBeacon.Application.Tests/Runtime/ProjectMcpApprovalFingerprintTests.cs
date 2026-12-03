@@ -196,6 +196,10 @@ public sealed class ProjectMcpApprovalFingerprintTests
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(authorization.Arguments));
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--header=Cookie: session-value"]));
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--headers", "X-API-Key: secret"]));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments([
+            "--headers",
+            """{"Content-Type":"application/json","Authorization":"Bearer secret"}"""
+        ]));
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["-u", "user:password"]));
         Assert.Null(ProjectMcpApprovalFingerprint.ValidateArguments(["-H", "Content-Type: application/json"]));
         Assert.Equal(
