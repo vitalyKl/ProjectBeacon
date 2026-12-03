@@ -669,26 +669,43 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                 forms = formItems
             }, DaemonJson.Camel);
 
-            using var response = await _http.PostAsJsonAsync(
-                ApiRoutes.CommandProgress(command.Id),
-                new CommandProgressRequest(command.Generation, snapshot),
-                tokenCt);
-            if (!response.IsSuccessStatusCode)
+            try
             {
-                _state.Log($"pipeline activity report returned HTTP {(int)response.StatusCode}");
-                // A terminal snapshot is best-effort: the API may already have closed
-                // the pipeline session (for example, after an Actor reports its result or
-                // an operator cancels it). Never replace the actual agent outcome with a
-                // secondary failure to publish that final snapshot.
-                if (!terminal && (response.StatusCode is System.Net.HttpStatusCode.Conflict
-                    or System.Net.HttpStatusCode.NotFound
-                    or System.Net.HttpStatusCode.Unauthorized
-                    or System.Net.HttpStatusCode.Forbidden))
+                using var response = await _http.PostAsJsonAsync(
+                    ApiRoutes.CommandProgress(command.Id),
+                    new CommandProgressRequest(command.Generation, snapshot),
+                    tokenCt);
+                if (!response.IsSuccessStatusCode)
                 {
-                    timeoutReason = $"The server no longer accepts progress for this pipeline command (HTTP {(int)response.StatusCode}); its session was cancelled or is no longer authorized.";
-                    turnCts.Cancel();
-                    tokenCt.ThrowIfCancellationRequested();
+                    _state.Log($"pipeline activity report returned HTTP {(int)response.StatusCode}");
+                    // A terminal snapshot is best-effort: the API may already have closed
+                    // the pipeline session (for example, after an Actor reports its result or
+                    // an operator cancels it). Never replace the actual agent outcome with a
+                    // secondary failure to publish that final snapshot.
+                    if (!terminal && (response.StatusCode is System.Net.HttpStatusCode.Conflict
+                        or System.Net.HttpStatusCode.NotFound
+                        or System.Net.HttpStatusCode.Unauthorized
+                        or System.Net.HttpStatusCode.Forbidden))
+                    {
+                        timeoutReason = $"The server no longer accepts progress for this pipeline command (HTTP {(int)response.StatusCode}); its session was cancelled or is no longer authorized.";
+                        turnCts.Cancel();
+                        tokenCt.ThrowIfCancellationRequested();
+                    }
                 }
+            }
+            catch (HttpRequestException ex) when (!tokenCt.IsCancellationRequested)
+            {
+                // Activity snapshots are telemetry, not the result channel. A brief control-plane
+                // network interruption must not abort the local agent turn; the next poll retries
+                // the snapshot, and final command completion remains authoritative.
+                _state.Log($"pipeline activity report could not reach Beacon ({ex.GetType().Name}): {ex.Message}; continuing the agent turn");
+            }
+            catch (OperationCanceledException ex) when (!tokenCt.IsCancellationRequested)
+            {
+                // HttpClient timeouts surface as OperationCanceledException even though the
+                // pipeline command itself is still active. Do not confuse that request timeout
+                // with cancellation of the agent turn (which cancels tokenCt).
+                _state.Log($"pipeline activity report timed out ({ex.GetType().Name}); continuing the agent turn");
             }
             return madeProgress;
         }

@@ -14,10 +14,14 @@ using ProjectBeacon.Cli.Client.AgentHarness;
 public sealed class RunPipelineSessionDispatchTests
 {
     [Theory]
-    [InlineData("Planner")]
-    [InlineData("Actor")]
-    [InlineData("Review")]
-    public async Task RunPipelineSession_ExecutesNativeTurn_WithScopedHarnessAuthorization(string role)
+    [InlineData("Planner", false)]
+    [InlineData("Actor", false)]
+    [InlineData("Review", false)]
+    [InlineData("Planner", true)]
+    [InlineData("Actor", true)]
+    [InlineData("Review", true)]
+    public async Task RunPipelineSession_ExecutesNativeTurn_WithScopedHarnessAuthorization(
+        string role, bool timeoutFirstProgress)
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-dispatch-" + Guid.NewGuid().ToString("N"));
         var projectRoot = Path.Combine(temp, "project");
@@ -36,7 +40,8 @@ public sealed class RunPipelineSessionDispatchTests
             const int generation = 3;
             AgentHarnessAuthorization? capturedAuthorization = null;
             string? requestedModel = null;
-            var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation);
+            var tokenHandler = new HarnessTokenHandler(
+                projectId, commandId, generation, failFirstProgress: true, timeoutFirstProgress: timeoutFirstProgress);
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
             await using var llama = new ClientLlamaSwap
             {
@@ -102,6 +107,8 @@ public sealed class RunPipelineSessionDispatchTests
             }, TestContext.Current.CancellationToken);
 
             Assert.True(ok, error);
+            Assert.Equal(1, tokenHandler.FailedProgressRequests);
+            Assert.True(tokenHandler.ProgressRequests >= 1);
             using var result = JsonDocument.Parse(resultJson!);
             Assert.Equal(sessionId, result.RootElement.GetProperty("pipelineSessionId").GetGuid());
             var externalSessionId = result.RootElement.GetProperty("externalSessionId").GetString();
@@ -230,7 +237,7 @@ public sealed class RunPipelineSessionDispatchTests
     }
 
     [Fact]
-    public async Task RunPipelineSession_AppliesWorktreeWhenActorReportedDoneBeforeProgressFailure()
+    public async Task RunPipelineSession_ContinuesAndAppliesWorktreeWhenProgressFailsAfterActorReportedDone()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-done-after-error-" + Guid.NewGuid().ToString("N"));
         var projectRoot = Path.Combine(temp, "project");
@@ -290,7 +297,7 @@ public sealed class RunPipelineSessionDispatchTests
                 sessionId = pipelineSessionId,
                 subtaskId,
                 role = "Actor",
-                title = "Actor Done recovery test",
+                title = "Actor progress transport resilience test",
                 prompt = "Make the assigned change and report it.",
                 model = "beacon-local/test-model",
                 reportsDiff = true
@@ -307,10 +314,11 @@ public sealed class RunPipelineSessionDispatchTests
 
             Assert.True(ok, error);
             Assert.True(tokenHandler.SubtaskReported);
+            Assert.True(tokenHandler.ProgressFailureObserved);
             Assert.Equal("actor change\n", await File.ReadAllTextAsync(Path.Combine(projectRoot, "actor-output.txt")));
             using var result = JsonDocument.Parse(resultJson!);
             Assert.True(result.RootElement.GetProperty("serverReportedDone").GetBoolean());
-            Assert.True(result.RootElement.GetProperty("recoveredAfterTurnError").GetBoolean());
+            Assert.False(result.RootElement.TryGetProperty("recoveredAfterTurnError", out _));
             Assert.Equal($"diff/{subtaskId:N}", result.RootElement.GetProperty("diffRef").GetString());
             Assert.True(tokenHandler.WorkspaceDiffStored);
         }
@@ -393,7 +401,9 @@ public sealed class RunPipelineSessionDispatchTests
     {
         private int _reported;
         private int _failNextProgress;
+        private int _progressFailureObserved;
         public bool SubtaskReported => Volatile.Read(ref _reported) == 1;
+        public bool ProgressFailureObserved => Volatile.Read(ref _progressFailureObserved) == 1;
         public bool WorkspaceDiffStored { get; private set; }
 
         public void MarkSubtaskReported()
@@ -439,7 +449,10 @@ public sealed class RunPipelineSessionDispatchTests
             if (request.Method == HttpMethod.Post && path is not null && path.EndsWith("/progress", StringComparison.OrdinalIgnoreCase))
             {
                 if (SubtaskReported && Interlocked.Exchange(ref _failNextProgress, 0) == 1)
+                {
+                    Interlocked.Exchange(ref _progressFailureObserved, 1);
                     throw new HttpRequestException("simulated progress transport failure after Actor Done");
+                }
                 return new HttpResponseMessage(HttpStatusCode.OK);
             }
 
@@ -509,12 +522,21 @@ public sealed class RunPipelineSessionDispatchTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private sealed class HarnessTokenHandler(Guid projectId, Guid commandId, int generation) : HttpMessageHandler
+    private sealed class HarnessTokenHandler(
+        Guid projectId,
+        Guid commandId,
+        int generation,
+        bool failFirstProgress = false,
+        bool timeoutFirstProgress = false) : HttpMessageHandler
     {
         public int? RequestedGeneration { get; private set; }
 
         private int _progressRequests;
+        private int _failedProgressRequests;
+        private int _failFirstProgress = failFirstProgress ? 1 : 0;
+        private readonly bool _timeoutFirstProgress = timeoutFirstProgress;
         public int ProgressRequests => Volatile.Read(ref _progressRequests);
+        public int FailedProgressRequests => Volatile.Read(ref _failedProgressRequests);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -535,6 +557,14 @@ public sealed class RunPipelineSessionDispatchTests
                 using var progress = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
                 if (progress.RootElement.GetProperty("generation").GetInt32() != generation)
                     return new HttpResponseMessage(HttpStatusCode.Conflict);
+
+                if (Interlocked.Exchange(ref _failFirstProgress, 0) == 1)
+                {
+                    Interlocked.Increment(ref _failedProgressRequests);
+                    if (_timeoutFirstProgress)
+                        throw new TaskCanceledException("simulated transient progress request timeout");
+                    throw new HttpRequestException("simulated transient progress transport failure");
+                }
 
                 Interlocked.Increment(ref _progressRequests);
                 return new HttpResponseMessage(HttpStatusCode.OK);
