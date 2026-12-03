@@ -492,6 +492,29 @@
     display: none;
 }
 
+@media (max-width: 480px) {
+    .control-layout .beacon-page-title {
+        font-size: 14px;
+        white-space: nowrap;
+    }
+
+    .control-brand-title {
+        display: none;
+    }
+
+    .control-elevation-input {
+        width: 56px;
+        min-width: 56px;
+        padding-inline: 4px;
+    }
+
+    .control-elevation-submit,
+    .control-signout {
+        padding-inline: 4px;
+        font-size: 10px;
+    }
+}
+
 @media (max-width: 959.98px) {
     .control-layout .beacon-heading .beacon-page-subtitle {
         display: none;
