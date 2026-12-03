@@ -13,6 +13,105 @@ using Microsoft.EntityFrameworkCore;
 public sealed partial class PipelineHandlerTests
 {
     [Fact]
+    public async Task StartActorSession_BlocksWhilePlannerTurnIsOpen()
+    {
+        var (projectId, task) = await SeedTaskAsync("Actor waits for Planner");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner();
+        await new StartPipelineHandler(factory, spawner)
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        var subtask = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "first work item"), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(subtask.Success, subtask.Error);
+
+        var result = await new StartActorSessionHandler(factory, spawner)
+            .HandleAsync(new StartActorSessionCommand(
+                new StartActorSessionRequest(task.Id, subtask.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("Planner session is still open", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain(spawner.Calls, call => call.Role == PipelineRole.Actor);
+        using (TenantScope.EnterUnscoped())
+        {
+            Assert.Equal(SubtaskStatus.Pending,
+                await _db.Subtasks.Where(row => row.Id == subtask.Value.Id)
+                    .Select(row => row.Status).SingleAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
+    public async Task StartActorSession_UsesFifoOrderForManualStarts()
+    {
+        var (projectId, task) = await SeedTaskAsync("Actor queue FIFO");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner();
+        await new StartPipelineHandler(factory, spawner)
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        var first = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "first item"), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        var second = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "second item"), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(first.Success, first.Error);
+        Assert.True(second.Success, second.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
+
+        var outOfOrder = await new StartActorSessionHandler(factory, spawner)
+            .HandleAsync(new StartActorSessionCommand(
+                new StartActorSessionRequest(task.Id, second.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.False(outOfOrder.Success);
+        Assert.Contains("earlier subtask is still pending", outOfOrder.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain(spawner.Calls, call => call.Role == PipelineRole.Actor);
+
+        var firstActor = await new StartActorSessionHandler(factory, spawner)
+            .HandleAsync(new StartActorSessionCommand(
+                new StartActorSessionRequest(task.Id, first.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(firstActor.Success, firstActor.Error);
+        Assert.Equal(first.Value.Id, firstActor.Value!.SubtaskId);
+        Assert.Single(spawner.Calls, call => call.Role == PipelineRole.Actor);
+    }
+
+    [Fact]
+    public async Task RetryPlanner_BlocksWhileAnActorIsQueued()
+    {
+        var (projectId, task) = await SeedTaskAsync("Planner cannot overtake Actor");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner();
+        var planner = await new StartPipelineHandler(factory, spawner)
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
+
+        var subtask = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "actor work"), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(subtask.Success, subtask.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
+
+        var actor = await new StartActorSessionHandler(factory, spawner)
+            .HandleAsync(new StartActorSessionCommand(
+                new StartActorSessionRequest(task.Id, subtask.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(actor.Success, actor.Error);
+
+        var retry = await new RetryPipelineSessionHandler(factory, spawner)
+            .HandleAsync(new RetryPipelineSessionCommand(
+                new RetryPipelineSessionRequest(planner.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(retry.Success);
+        Assert.Contains("Actor session is queued or running", retry.Error, StringComparison.Ordinal);
+        Assert.Single(spawner.Calls, call => call.Role == PipelineRole.Planner);
+    }
+
+    [Fact]
     public async Task StartActorSession_SessionInsertFailure_RollsBackSubtaskAndStageClaims()
     {
         var (projectId, task) = await SeedTaskAsync("T");
