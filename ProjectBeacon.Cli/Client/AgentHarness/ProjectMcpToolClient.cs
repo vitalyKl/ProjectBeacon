@@ -911,7 +911,7 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
 
     private static bool IsValidHeaderToken(string? value)
     {
-        const string separators = "!#$%&'*+-.^_" + (char)96 + "|~";
+        const string separators = "!#$%&'*+-.^_`|~";
         return !string.IsNullOrEmpty(value)
             && value.All(character => char.IsAsciiLetterOrDigit(character) || separators.IndexOf(character) >= 0);
     }
