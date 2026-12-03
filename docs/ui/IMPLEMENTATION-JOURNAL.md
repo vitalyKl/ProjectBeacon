@@ -11,19 +11,21 @@
 - Replaced the Control Plane's crowded horizontal link strip with a grouped responsive drawer.
 - Made Control Plane page titles visible.
 - Added responsive sizing for the Control Plane elevation and sign-out controls.
+- Added a localized Planning navigation group and aligned Command Palette grouping with the sidebar.
 - Separated the project list from the selected project's settings and added anchor navigation for settings sections.
 - Grouped Agent settings by user scope and project scope while leaving TaskKinds untouched.
+- Removed the repeated runtime summary from Agent Overview; the dedicated Model Runtime area owns model state and model lifecycle actions, with a direct link to Workstations.
+- Added a selected-workstation health summary (online/offline and last heartbeat). Workstations remains the owner of host settings, probe, daemon updates and command history.
+- Updated the Inbox bUnit assertion to reflect that MainLayout owns the visible page title; the isolated Inbox component renders local actions only.
 - Separated the Workstations device-registration form from the device list.
 - Split the default chat-model preference from password/account settings and moved authenticator setup out of Danger Zone.
 - Collapsed advanced Audit filters and legacy Proposal Inbox review items.
 - Added section navigation to Organization Details.
 
 ### Next
-- Validate the shell at desktop, tablet and mobile breakpoints in a running browser.
-- Validate all changed screens at desktop, tablet and mobile breakpoints in a running browser.
-- Clarify the relationship between Agent runtime diagnostics and Workstations.
-- Finish the selected-workstation summary and any remaining navigation/accessibility refinements.
+- Validate the shell and all changed screens at desktop, tablet and mobile breakpoints in a running browser.
+- Review keyboard navigation, active-route states, long translations and horizontal overflow.
 
 ### Blockers
 - Browser-level visual regression has not yet been run in this environment.
-- CI is running for the current PR head; its final result has not yet been confirmed.
+- CI previously failed only because InboxRenderTests still asserted the in-page title after title ownership moved to MainLayout. The assertion has been corrected; CI for the updated PR head is pending/running.
