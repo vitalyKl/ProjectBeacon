@@ -2,7 +2,7 @@
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
-@if (Phases.Count > 0 || Pipeline is { Subtasks.Count: > 0 })
+@if (Phases.Count > 0 || Pipeline is { Subtasks.Count: > 0 } || Pipeline?.Stage is TaskPipelineStage.Planning or TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision)
 {
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-task-work-panel">
         @if (Phases.Count > 0)
@@ -29,6 +29,7 @@
                     @foreach (var sub in PhaseSubtasks(open.Id))
                     {
                         <TaskSubtaskCard TaskId="Pipeline!.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
+                                         PlannerTurnOpen="PlannerTurnOpen" IsNextInQueue="@(NextPendingSubtaskId == sub.Id)"
                                          OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult" OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
                     }
                 </div>
@@ -45,14 +46,19 @@
                 }
             }
         }
-        else if (Pipeline is { } pipeline)
+        else if (Pipeline is { Subtasks.Count: > 0 } pipeline)
         {
             @foreach (var sub in pipeline.Subtasks)
             {
                 <TaskSubtaskCard TaskId="pipeline.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
+                                 PlannerTurnOpen="PlannerTurnOpen" IsNextInQueue="@(NextPendingSubtaskId == sub.Id)"
                                  OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult"
                                  OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
             }
+        }
+        else
+        {
+            <EmptyState>@L["NoSubtasksYet"]</EmptyState>
         }
     </MudPaper>
 }
@@ -70,6 +76,17 @@
     [Parameter] public EventCallback<SubtaskDto> OnCancelSubtask { get; set; }
     [Parameter] public EventCallback<PipelineSessionDto> OnLaunchSession { get; set; }
     [Parameter] public EventCallback<PipelineSessionDto> OnRetrySession { get; set; }
+
+    private bool PlannerTurnOpen => Pipeline?.Sessions.Any(session =>
+        session.Role == PipelineRole.Planner
+        && session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser) == true;
+
+    private Guid? NextPendingSubtaskId => Pipeline?.Subtasks
+        .Where(subtask => subtask.Status == SubtaskStatus.Pending)
+        .OrderBy(subtask => subtask.CreatedAt)
+        .ThenBy(subtask => subtask.Id)
+        .Select(subtask => (Guid?)subtask.Id)
+        .FirstOrDefault();
 
     private IEnumerable<SubtaskDto> PhaseSubtasks(Guid phaseId) =>
         Pipeline?.Subtasks.Where(s => s.TaskPhaseId == phaseId) ?? [];
