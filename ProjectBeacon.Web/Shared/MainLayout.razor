@@ -116,13 +116,7 @@
                 <MudNavLink Href="/settings/connections" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Link">
                     @L["Connections"]
                 </MudNavLink>
-                <div class="beacon-nav-label">@L["NavGovern"]</div>
-                <MudNavLink Href="/inbox" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inbox">
-                    <MudBadge Content="@_inboxAttentionCount" Visible="@(_inboxAttentionCount > 0)"
-                              Color="Color.Warning" Overlap="true" Bordered="true">
-                        @L["ProposalInbox"]
-                    </MudBadge>
-                </MudNavLink>
+                <div class="beacon-nav-label">@L["NavPlanning"]</div>
                 <MudNavLink Href="/decisions" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Gavel">
                     @L["Decisions"]
                 </MudNavLink>
@@ -131,6 +125,13 @@
                 </MudNavLink>
                 <MudNavLink Href="/reports" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Assessment">
                     @L["Reports"]
+                </MudNavLink>
+                <div class="beacon-nav-label">@L["NavGovern"]</div>
+                <MudNavLink Href="/inbox" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inbox">
+                    <MudBadge Content="@_inboxAttentionCount" Visible="@(_inboxAttentionCount > 0)"
+                              Color="Color.Warning" Overlap="true" Bordered="true">
+                        @L["ProposalInbox"]
+                    </MudBadge>
                 </MudNavLink>
                 <MudNavLink Href="/project/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
                     @L["Projects"]
@@ -231,7 +232,7 @@
                 Cmd(L["Overview"], L["NavOperate"], "/dashboard", Icons.Material.Filled.Dashboard),
                 Cmd(L["Tasks"], L["NavOperate"], "/board", Icons.Material.Filled.CheckCircle),
                 Cmd(L["Backlog"], L["NavOperate"], "/backlog", Icons.Material.Filled.List),
-                Cmd(L["Roadmap"], L["NavOperate"], "/roadmap", Icons.Material.Filled.EventNote),
+                Cmd(L["Roadmap"], L["NavPlanning"], "/roadmap", Icons.Material.Filled.EventNote),
             };
             if (HasLivePipeline)
                 commands.Add(Cmd(L["Pipeline"], L["NavOperate"], _pipelineHref, Icons.Material.Filled.AccountTree));
@@ -240,11 +241,11 @@
             commands.Add(Cmd(L["Context"], L["NavIntelligence"], "/context", Icons.Material.Filled.MenuBook));
             commands.Add(Cmd(L["AgentChat"], L["NavIntelligence"], "/chat", Icons.Material.Filled.Chat));
             commands.Add(Cmd(L["ProposalInbox"], L["NavGovern"], "/inbox", Icons.Material.Filled.Inbox));
-            commands.Add(Cmd(L["Decisions"], L["NavGovern"], "/decisions", Icons.Material.Filled.Gavel));
-            commands.Add(Cmd(L["Reports"], L["NavGovern"], "/reports", Icons.Material.Filled.Assessment));
+            commands.Add(Cmd(L["Decisions"], L["NavPlanning"], "/decisions", Icons.Material.Filled.Gavel));
+            commands.Add(Cmd(L["Reports"], L["NavPlanning"], "/reports", Icons.Material.Filled.Assessment));
             commands.Add(Cmd(L["ProjectSettings"], L["NavGovern"], "/project/settings", Icons.Material.Filled.Folder));
             commands.Add(Cmd(L["Settings"], L["NavGovern"], "/settings", Icons.Material.Filled.Settings));
-            commands.Add(Cmd(L["Connections"], L["NavGovern"], "/settings/connections", Icons.Material.Filled.Link));
+            commands.Add(Cmd(L["Connections"], L["NavIntelligence"], "/settings/connections", Icons.Material.Filled.Link));
             commands.Add(Cmd(L["CreateProject"], L["NavOperate"], "/projects/new", Icons.Material.Filled.CreateNewFolder));
             return commands;
         }
