@@ -968,8 +968,9 @@ public sealed partial class DeviceHandlerTests
         var (owner, _, project) = await SeedOwnerAndMemberAsync();
         var secrets = TestProtectors.Dev();
         var server = new McpServerConfiguration(
-            "github", "stdio", "node", ["server.js"],
-            Environment: new Dictionary<string, string> { ["GITHUB_TOKEN"] = "actor-secret-token" });
+            "github", "streamable-http",
+            Endpoint: "https://mcp.example.test/mcp",
+            Headers: new Dictionary<string, string> { ["Authorization"] = "Bearer actor-secret-token" });
         await using (var db = Factory().CreateDbContext())
         {
             var storedProject = await db.Projects.IgnoreQueryFilters()
@@ -1058,7 +1059,7 @@ public sealed partial class DeviceHandlerTests
             new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
         Assert.True(approved.Success, approved.Error);
         var approvedServer = Assert.Single(approved.Value!.McpServers!);
-        Assert.Equal("actor-secret-token", approvedServer.Environment!["GITHUB_TOKEN"]);
+        Assert.Equal("Bearer actor-secret-token", approvedServer.Headers!["Authorization"]);
         Assert.Null(approved.Value.McpServersWithheldSecrets);
 
         var revokedHeartbeat = await heartbeat.HandleAsync(
