@@ -32,6 +32,15 @@ public sealed class ShellChromeTests : BUnitRenderBase
         var version = markup.IndexOf("beacon-version", StringComparison.Ordinal);
         Assert.True(fleet >= 0 && prefs > fleet && version > prefs);
         Assert.DoesNotContain("Appearance", markup);
+
+        // Narrow screens hide the sidebar and command trigger; the mobile More menu
+        // must keep every secondary planning/integration destination reachable.
+        Assert.Contains("beacon-mobile-more-trigger", markup);
+        Assert.Contains("href=\"/roadmap\"", markup);
+        Assert.Contains("href=\"/decisions\"", markup);
+        Assert.Contains("href=\"/reports\"", markup);
+        Assert.Contains("href=\"/settings/connections\"", markup);
+
         Assert.Contains("Language", markup);
         Assert.Contains("Beacon v", markup);
     }
