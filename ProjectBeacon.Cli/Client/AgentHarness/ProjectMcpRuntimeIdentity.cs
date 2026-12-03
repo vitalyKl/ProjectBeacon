@@ -114,7 +114,7 @@ internal sealed record ProjectMcpRuntimeIdentity(
         if (codeFiles.Length == 0 && !isInterpreter)
             codeHash = HashFile(executable);
 
-        var dependencyFiles = FindProjectDependencyFiles(working);
+        var dependencyFiles = FindProjectDependencyFiles(working, codeFiles);
         for (var index = 0; index < dependencyFiles.Length; index++)
         {
             dependencyFiles[index] = ResolvePhysicalFilePath(dependencyFiles[index]);
@@ -305,7 +305,9 @@ internal sealed record ProjectMcpRuntimeIdentity(
         }
     }
 
-    private static string[] FindProjectDependencyFiles(string workingDirectory)
+    private static string[] FindProjectDependencyFiles(
+        string workingDirectory,
+        IReadOnlyList<string> codeFiles)
     {
         var names = new[]
         {
@@ -322,9 +324,36 @@ internal sealed record ProjectMcpRuntimeIdentity(
             "go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "Gemfile", "Gemfile.lock",
             "pom.xml", "build.gradle", "build.gradle.kts", "gradle.lockfile", "gradle.properties"
         };
-        return names.Select(name => Path.Combine(workingDirectory, name))
+
+        var directoryComparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var directories = new HashSet<string>(directoryComparer) { workingDirectory };
+        foreach (var codeFile in codeFiles)
+        {
+            var directory = Path.GetDirectoryName(codeFile);
+            while (!string.IsNullOrWhiteSpace(directory))
+            {
+                var physicalDirectory = ResolvePhysicalDirectoryPath(directory);
+                if (!IsWithinDirectory(physicalDirectory, workingDirectory))
+                    break;
+
+                directories.Add(physicalDirectory);
+                if (string.Equals(
+                    Path.TrimEndingDirectorySeparator(physicalDirectory),
+                    Path.TrimEndingDirectorySeparator(workingDirectory),
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    break;
+
+                directory = Directory.GetParent(directory)?.FullName;
+            }
+        }
+
+        return directories
+            .SelectMany(directory => names.Select(name => Path.Combine(directory, name)))
             .Where(File.Exists)
             .Select(Path.GetFullPath)
+            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
             .OrderBy(path => path, StringComparer.Ordinal)
             .ToArray();
     }
