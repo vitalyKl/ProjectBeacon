@@ -19,7 +19,7 @@
             OnClick="@(() => _drawerOpen = !_drawerOpen)" />
         <img class="beacon-app-mark" src="brand/beacon-mark.svg" alt="" aria-hidden="true" />
         <div class="beacon-heading">
-            <div class="beacon-page-title">ProjectBeacon Control</div>
+            <div class="beacon-page-title"><span class="control-brand-title">ProjectBeacon</span> <span>Control</span></div>
             <div class="beacon-page-subtitle">Platform operator console</div>
         </div>
         <MudSpacer />
@@ -31,7 +31,7 @@
                     title="Unlock privileged actions for 10 minutes">Unlock 10 min</button>
         </form>
         <form method="post" action="/control/logout">
-            <button type="submit" class="mud-button-root mud-button mud-button-outlined mud-button-outlined-inherit control-signout">
+            <button type="submit" aria-label="Sign out" title="Sign out" class="mud-button-root mud-button mud-button-outlined mud-button-outlined-inherit control-signout">
                 Sign out
             </button>
         </form>
