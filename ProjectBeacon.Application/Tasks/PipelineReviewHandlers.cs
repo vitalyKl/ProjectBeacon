@@ -106,10 +106,11 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
                         return Result.Failure<PipelineSessionDto>(
                             "An Actor session is still queued or running. Wait for it to finish before starting Review.");
 
-                    task = await db.Tasks.AsNoTracking()
+                    var refreshedTask = await db.Tasks.AsNoTracking()
                         .FirstOrDefaultAsync(candidate => candidate.Id == task.Id, token);
-                    if (task is null)
+                    if (refreshedTask is null)
                         return Result.Failure<PipelineSessionDto>("Task not found.");
+                    task = refreshedTask;
                 }
 
                 if (expectedStage == TaskPipelineStage.Approved && !recoveryAfterLandingConflict)
