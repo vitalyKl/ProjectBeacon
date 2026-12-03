@@ -251,6 +251,18 @@ public class StartActorSessionHandler : ICommandHandler<StartActorSessionCommand
             if (entered == 0)
                 return Result.Failure<PipelineSessionDto>("Pipeline state changed while starting session; retry.");
 
+            // Planner and Actor turns are mutually exclusive. Include Ready sessions: a
+            // Planner that has not been picked up by the workstation still owns the turn.
+            if (await PipelineSupport.HasOpenPlannerSessionAsync(db, task.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "The Planner session is still open. Wait for it to finish before starting an Actor.");
+
+            // Manual starts must preserve the same FIFO order as automatic queue dispatch.
+            if (await PipelineSupport.HasEarlierPendingSubtaskAsync(
+                db, task.Id, subtask.CreatedAt, subtask.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "An earlier subtask is still pending. Start the next subtask in queue order.");
+
             // The task-row update above serializes actor starts across callers.
             // Only one Actor session may be queued or running for a task at a time.
             var anotherActorIsOpen = await db.PipelineSessions.AnyAsync(s =>
