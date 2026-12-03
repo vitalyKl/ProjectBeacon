@@ -41,4 +41,4 @@
 - The viewport-aware mobile More menu, bottom-nav labels and localized desktop/mobile navigation were covered by the successful CI run at `1216ddda49cc388bb44695ee4d1df64523230d45`.
 - The `803248c` head passed Linux and macOS immediately; its first Windows attempt had one unrelated `CookieLoginHttpTests` teardown `NullReferenceException` in `WebTestFactory.Dispose`. The test source is unchanged from `main`; the Windows retry passed all tests and formatting.
 - The `d9bd683` head passed the full CI matrix (Linux, Windows and macOS), including all Web tests and formatting.
-- Commit `aa8a8ed` adds a compact MainLayout app bar at phone widths. A fresh full CI run is required for this final follow-up.
+- Final code head `01f48c534a350a5dfe2daf17c0cd7003c32d701e` passed the full GitHub Actions CI matrix on Linux, Windows and macOS: build, EF model-drift check, all seven test modules including Web, TRX guards and formatting.

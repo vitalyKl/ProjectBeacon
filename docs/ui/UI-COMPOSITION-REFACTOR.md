@@ -22,9 +22,10 @@ The work is split into reviewable increments. Each increment should avoid unrela
 - [x] Add Backlog to desktop navigation and include role-conditional Billing in the Command Palette.
 - [x] Localize Billing shell labels and the Audit advanced-filter disclosure.
 - [x] Stack workstation registration controls on narrow screens.
-- [x] Compact the customer app bar at phone widths and ellipsize long page titles without increasing the fixed header height; fresh CI is required for the final commit.
+- [x] Compact the customer app bar at phone widths and ellipsize long page titles without increasing the fixed header height.
 - [x] Wrap administrative, inbox, Project Settings and Roadmap action rows on narrow screens.
 - [x] Run the full CI matrix on the initial mobile-navigation and viewport-sizing implementation (Linux, Windows and macOS); all lanes passed at head `1216ddda49cc388bb44695ee4d1df64523230d45`.
+- [x] Run the full CI matrix on the final UI code head `01f48c534a350a5dfe2daf17c0cd7003c32d701e`; Linux, Windows and macOS passed, including all Web tests and formatting.
 - [x] Add a shell render regression test for the mobile More menu and its Planning/Connections destinations.
 
 ### 2. Project settings information architecture
