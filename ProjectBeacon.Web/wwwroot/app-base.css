@@ -392,3 +392,27 @@ body:has(.mud-layout:not(.control-layout)) {
         overflow: visible !important;
     }
 }
+
+/* Task title, warnings, history and agent approvals share one bounded scroll region. */
+.beacon-task-prelude {
+    flex: 0 1 auto;
+    max-height: 36%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.beacon-task-prelude > .beacon-task-hero {
+    max-height: none;
+    overflow: visible;
+}
+
+.beacon-task-page > .beacon-task-grid {
+    flex: 1 1 0;
+}
+
+@media (max-width: 767.98px) {
+    .beacon-task-prelude {
+        max-height: 34%;
+    }
+}
