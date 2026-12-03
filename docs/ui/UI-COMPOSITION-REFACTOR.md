@@ -11,6 +11,7 @@ The work is split into reviewable increments. Each increment should avoid unrela
 ### 1. Application shell and navigation
 - [x] Make the main navigation expose Roadmap, Decisions, Reports and provider Connections without requiring the command palette.
 - [x] Align the sidebar and command-palette groups; add a localized Planning group.
+- [x] Allow local section-navigation labels to wrap on narrow screens without horizontal overflow.
 - [x] Add the missing Billing page title to the main shell route map.
 - [x] Remove the duplicate in-content title on Proposal Inbox.
 - [x] Give Control Plane a responsive drawer navigation grouped by responsibility.
