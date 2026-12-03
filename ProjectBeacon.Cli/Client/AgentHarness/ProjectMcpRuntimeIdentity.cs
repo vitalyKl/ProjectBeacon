@@ -59,14 +59,16 @@ internal sealed record ProjectMcpRuntimeIdentity(
         var working = ResolvePhysicalDirectoryPath(workingDirectory);
         if (!Directory.Exists(working))
             throw new InvalidOperationException("The MCP working directory does not exist.");
-        var codeFiles = isInterpreter
-            ? FindCodeFiles(requestedExecutableName, server.Arguments ?? [], working)
+        var codeFiles = Array.Empty<string>();
+        if (isInterpreter)
+        {
+            codeFiles = FindCodeFiles(requestedExecutableName, server.Arguments ?? [], working)
                 .Concat(FindCodeFiles(executableName, server.Arguments ?? [], working))
                 .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
                 .Select(ResolvePhysicalFilePath)
                 .OrderBy(file => file, StringComparer.Ordinal)
-                .ToArray()
-            : [];
+                .ToArray();
+        }
         foreach (var codeFile in codeFiles)
         {
             if (!IsWithinDirectory(codeFile, working))
@@ -201,15 +203,18 @@ internal sealed record ProjectMcpRuntimeIdentity(
 
             // Support loader flags in both "--loader path.js" and "--loader=path.js" forms.
             var value = argument;
-            if (value.StartsWith("--", StringComparison.Ordinal)
-                && value.IndexOf('=') is var separator and > 2)
-                value = value[(separator + 1)..];
+            if (value.StartsWith("--", StringComparison.Ordinal))
+            {
+                var separator = value.IndexOf('=');
+                if (separator > 2)
+                    value = value[(separator + 1)..];
+            }
             if (value.StartsWith('-', StringComparison.Ordinal))
                 continue;
 
             // Java and other runtimes may pass several executable files in a classpath.
             foreach (var item in value.Split(
-                [Path.PathSeparator], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 var candidate = ResolvePhysicalFilePath(Path.GetFullPath(item, workingDirectory));
                 if (File.Exists(candidate))
