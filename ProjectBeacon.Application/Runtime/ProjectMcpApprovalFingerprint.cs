@@ -84,7 +84,8 @@ public static class ProjectMcpApprovalFingerprint
             if (TryReadCredentialHeader(arguments, index, out var headerName))
                 return $"MCP argument '{headerName}' appears to carry credential data in an HTTP header. Store credentials in encrypted environment variables or configured HTTP headers instead of command-line arguments.";
 
-            if (IsCredentialUserOption(arguments[index]) && index + 1 < arguments.Count)
+            if (TryReadCredentialUserOption(arguments[index], out _, out var userInlineValue)
+                && (userInlineValue || index + 1 < arguments.Count))
                 return "MCP user/password command-line options are not allowed. Store credentials in encrypted environment variables or HTTP headers instead.";
         }
 
@@ -133,8 +134,15 @@ public static class ProjectMcpApprovalFingerprint
                 continue;
             }
 
-            if (IsCredentialUserOption(arguments[index]))
+            if (TryReadCredentialUserOption(arguments[index], out _, out _))
             {
+                var separator = arguments[index].IndexOf('=');
+                if (separator >= 0)
+                {
+                    normalized.Add(arguments[index][..(separator + 1)] + "<redacted>");
+                    continue;
+                }
+
                 normalized.Add(arguments[index]);
                 if (index + 1 < arguments.Count)
                 {
@@ -221,11 +229,26 @@ public static class ProjectMcpApprovalFingerprint
         return true;
     }
 
-    private static bool IsCredentialUserOption(string? argument) =>
-        string.Equals(argument, "-u", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(argument, "--user", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(argument, "--username", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(argument, "--basic-auth", StringComparison.OrdinalIgnoreCase);
+    private static bool TryReadCredentialUserOption(
+        string? argument, out string optionName, out bool hasInlineValue)
+    {
+        optionName = string.Empty;
+        hasInlineValue = false;
+        if (string.IsNullOrWhiteSpace(argument))
+            return false;
+
+        var separator = argument.IndexOf('=');
+        var candidate = separator >= 0 ? argument[..separator] : argument;
+        if (!string.Equals(candidate, "-u", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(candidate, "--user", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(candidate, "--username", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(candidate, "--basic-auth", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        optionName = candidate;
+        hasInlineValue = separator >= 0 && separator < argument.Length - 1;
+        return true;
+    }
 
     private static bool TryReadCredentialOption(
         string? argument,
@@ -252,6 +275,7 @@ public static class ProjectMcpApprovalFingerprint
             || normalized.Contains("PASSWD", StringComparison.Ordinal)
             || normalized.Contains("API_KEY", StringComparison.Ordinal)
             || normalized.Contains("APIKEY", StringComparison.Ordinal)
+            || normalized.Contains("AUTH", StringComparison.Ordinal)
             || normalized.Contains("PRIVATE_KEY", StringComparison.Ordinal)
             || normalized.Contains("CREDENTIAL", StringComparison.Ordinal)
             || normalized.Contains("BEARER", StringComparison.Ordinal)
