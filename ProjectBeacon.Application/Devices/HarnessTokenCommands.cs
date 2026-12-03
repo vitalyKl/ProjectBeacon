@@ -80,6 +80,19 @@ public sealed class IssueHarnessTokenHandler(
         if (!string.Equals(work.ClaimInstanceId, device.ActiveInstanceId, StringComparison.Ordinal))
             return Result.Failure<HarnessTokenDto>("The command belongs to a different workstation process instance.", ErrorKind.Forbidden);
 
+        // A refresh attempt must invalidate any prior harness credential before validating
+        // mutable project/session permissions. Otherwise a rejected refresh (for example after
+        // a local MCP approval is revoked) could leave the previous token live until lease expiry.
+        var previous = await db.ApiTokens.IgnoreQueryFilters()
+            .Where(t => t.ClientKind == ApiTokenClientKind.Harness
+                && t.CommandId == work.Id
+                && t.RevokedAt == null)
+            .ToListAsync(ct);
+        foreach (var token in previous)
+            token.Revoke();
+        if (previous.Count > 0)
+            await db.SaveChangesAsync(ct);
+
         IReadOnlyList<string>? allowedMcpTools = null;
         IReadOnlyList<string>? allowedPaths = null;
         string? profileKey = null;
@@ -271,15 +284,6 @@ public sealed class IssueHarnessTokenHandler(
             }
         }
 
-
-        // A renewed claim must never inherit a credential from an earlier attempt.
-        var previous = await db.ApiTokens.IgnoreQueryFilters()
-            .Where(t => t.ClientKind == ApiTokenClientKind.Harness
-                && t.CommandId == work.Id
-                && t.RevokedAt == null)
-            .ToListAsync(ct);
-        foreach (var token in previous)
-            token.Revoke();
 
         var rawToken = "bcn_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
         var tokenHash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
