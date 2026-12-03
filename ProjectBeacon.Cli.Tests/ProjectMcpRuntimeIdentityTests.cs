@@ -1,0 +1,119 @@
+namespace ProjectBeacon.Cli.Tests;
+
+using ProjectBeacon.Application.Runtime;
+using ProjectBeacon.Cli.Client.AgentHarness;
+using Xunit;
+
+public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "beacon-mcp-identity-" + Guid.NewGuid().ToString("N"));
+
+    public ProjectMcpRuntimeIdentityTests()
+    {
+        Directory.CreateDirectory(_root);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); } catch { }
+    }
+
+    [Fact]
+    public void RuntimeIdentity_UsesAbsoluteInterpreterPath_AndHashesTheScriptContents()
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
+        var script = Path.Combine(_root, "server.js");
+        File.WriteAllText(interpreter, "interpreter placeholder");
+        File.WriteAllText(script, "console.log('first');");
+        var config = new McpServerConfiguration("test", "stdio", interpreter, ["server.js"]);
+
+        var first = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
+        File.WriteAllText(script, "console.log('changed');");
+        var second = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
+
+        Assert.Equal(Path.GetFullPath(interpreter), first.ExecutablePath);
+        Assert.Equal(Path.GetFullPath(script), first.CodeFilePath);
+        Assert.NotNull(first.CodeSha256);
+        Assert.NotEqual(first.CodeSha256, second.CodeSha256);
+    }
+
+    [Fact]
+    public void RuntimeIdentity_DoesNotPinInterpreterBinaryContents()
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "python.exe" : "python");
+        var script = Path.Combine(_root, "server.py");
+        File.WriteAllText(interpreter, "first interpreter bytes");
+        File.WriteAllText(script, "print('hello')");
+        var config = new McpServerConfiguration("test", "stdio", interpreter, ["server.py"]);
+
+        var first = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
+        File.WriteAllText(interpreter, "updated interpreter bytes");
+        var second = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
+
+        Assert.Equal(first.CodeSha256, second.CodeSha256);
+        Assert.Equal(first.ExecutablePath, second.ExecutablePath);
+    }
+
+    [Fact]
+    public void RuntimeIdentity_ChangesWhenDependencyLockfileChanges()
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "python.exe" : "python");
+        var script = Path.Combine(_root, "server.py");
+        var lockFile = Path.Combine(_root, "uv.lock");
+        File.WriteAllText(interpreter, "python interpreter");
+        File.WriteAllText(script, "print('hello')");
+        File.WriteAllText(lockFile, "version = 1");
+        var config = new McpServerConfiguration("test", "stdio", interpreter, ["server.py"]);
+
+        var first = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
+        File.WriteAllText(lockFile, "version = 2");
+        var second = ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root);
+
+        Assert.NotEqual(first.ApprovalFingerprint, second.ApprovalFingerprint);
+    }
+
+    [Fact]
+    public void RuntimeIdentity_RejectsScriptEntrypointsOutsideTheWorktree()
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
+        var script = Path.Combine(Directory.GetParent(_root)!.FullName, "outside-mcp-server.js");
+        File.WriteAllText(interpreter, "interpreter");
+        File.WriteAllText(script, "console.log('outside')");
+        try
+        {
+            var config = new McpServerConfiguration("test", "stdio", interpreter, ["../outside-mcp-server.js"]);
+            Assert.Throws<InvalidOperationException>(() =>
+                ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root));
+        }
+        finally
+        {
+            try { File.Delete(script); } catch { }
+        }
+    }
+
+    [Fact]
+    public void RuntimeIdentity_RejectsUnpinnedPackageLaunchers()
+    {
+        Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npx.cmd", ["-y", "@vendor/server"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npx.cmd", ["-y", "@vendor/server@1.2.3"]));
+        Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("uvx", ["server"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("uvx", ["--from", "server==1.2.3", "server"]));
+        Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("pipx", ["run", "server"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("pipx", ["run", "--spec", "server==1.2.3", "server"]));
+        Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("uv", ["tool", "run", "server"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("uv", ["tool", "run", "server==1.2.3"]));
+    }
+
+    [Fact]
+    public void RuntimeIdentity_RejectsProjectOverridesOfLoaderEnvironment()
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
+        File.WriteAllText(interpreter, "interpreter");
+        var config = new McpServerConfiguration(
+            "test", "stdio", interpreter, [],
+            Environment: new Dictionary<string, string> { ["NODE_OPTIONS"] = "--require ./hook.js" });
+
+        Assert.Throws<InvalidOperationException>(() =>
+            ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root));
+    }
+}
