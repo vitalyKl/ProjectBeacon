@@ -104,6 +104,16 @@
                 <MudSelectItem Value="@((Guid?)device.Id)">@device.Name</MudSelectItem>
             }
         </MudSelect>
+        @if (_devices.FirstOrDefault(device => device.Id == _wsDeviceId) is { } selectedDevice)
+        {
+            <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2" Class="mb-3">
+                <StatusChip Color="@ChipPalette.ForRuntime(selectedDevice.Online ? "Online" : "Offline")"
+                            Label="@(selectedDevice.Online ? L["DeviceOnline"].Value : L["DeviceOffline"].Value)" />
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    @L["LastSeen"] <LocalTime Value="selectedDevice.LastHeartbeatAt" />
+                </MudText>
+            </MudStack>
+        }
         <CommandLifecycle State="@_lifecycleState" Label="@_lifecycle" Detail="@_lifecycleDetail" />
         <MudTabs Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
             <MudTabPanel Text="@L["Workstation"]">
