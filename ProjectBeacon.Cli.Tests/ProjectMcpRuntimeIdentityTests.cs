@@ -86,6 +86,25 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
     }
 
     [Fact]
+    public void RuntimeIdentity_ChangesWhenProjectManifestChangesWithoutALockFile()
+    {
+        var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
+        var script = Path.Combine(_root, "server.js");
+        var manifest = Path.Combine(_root, "package.json");
+        File.WriteAllText(interpreter, "node interpreter");
+        File.WriteAllText(script, "console.log('server')");
+        File.WriteAllText(manifest, """{"scripts":{"mcp":"node server.js"}}""");
+        var config = new McpServerConfiguration("test", "stdio", interpreter, ["server.js"]);
+        var projectId = Guid.NewGuid();
+
+        var first = ProjectMcpRuntimeIdentity.Create(projectId, config, _root);
+        File.WriteAllText(manifest, """{"scripts":{"mcp":"node other.js"}}""");
+        var second = ProjectMcpRuntimeIdentity.Create(projectId, config, _root);
+
+        Assert.NotEqual(first.ApprovalFingerprint, second.ApprovalFingerprint);
+    }
+
+    [Fact]
     public void RuntimeIdentity_DoesNotPinInterpreterBinaryContents()
     {
         var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "python.exe" : "python");
@@ -176,6 +195,15 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
     {
         Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npx.cmd", ["-y", "@vendor/server"]));
         Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npx.cmd", ["-y", "@vendor/server@1.2.3"]));
+        Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npm", ["exec", "--", "server"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npm", ["exec", "--package", "server@1.2.3", "--", "server"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npm", ["run", "start"]));
+        Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("pnpm", ["dlx", "server"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("pnpm", ["dlx", "server@1.2.3"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("pnpm", ["exec", "server"]));
+        Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("yarn", ["dlx", "server"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("yarn", ["dlx", "server@1.2.3"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("yarn", ["start"]));
         Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("uvx", ["server"]));
         Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("uvx", ["--from", "server==1.2.3", "server"]));
         Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("pipx", ["run", "server"]));
