@@ -80,9 +80,11 @@ public sealed partial class PipelineHandlerTests
         Assert.True(afterSecond.Success, afterSecond.Error);
         Assert.Equal(TaskPipelineStage.Executing, afterSecond.Value!.Stage);
 
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actor1 = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub1.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(actor1.Success, actor1.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
         var actor2 = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub2.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(actor2.Success);
