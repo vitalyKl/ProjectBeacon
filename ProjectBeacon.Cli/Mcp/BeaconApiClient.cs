@@ -81,12 +81,14 @@ internal sealed class BeaconApiClient
         }
         finally
         {
-            if (pending.IsValueCreated
-                && pending.Value.IsCompleted
-                && _pipelineScopeReads.TryGetValue(taskId, out var current)
-                && ReferenceEquals(current, pending))
+            if (pending.IsValueCreated && pending.Value.IsCompleted)
             {
-                _pipelineScopeReads.TryRemove(taskId, out _);
+                // Remove only this exact completed request. A newer overlapping request may
+                // already have replaced the entry between completion and this cleanup.
+                var completedEntry = new KeyValuePair<Guid, Lazy<Task<(bool Ok, int Status, string Body)>>>(
+                    taskId, pending);
+                ((ICollection<KeyValuePair<Guid, Lazy<Task<(bool Ok, int Status, string Body)>>>>)_pipelineScopeReads)
+                    .Remove(completedEntry);
             }
         }
     }
