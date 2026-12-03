@@ -1,6 +1,5 @@
 namespace ProjectBeacon.Cli.Client.AgentHarness;
 
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -87,10 +86,11 @@ internal sealed record ProjectMcpRuntimeIdentity(
             && lockFiles.Length == 0)
             throw new InvalidOperationException("Interpreter module launches require a project lock file before persistent approval.");
 
-        var launcherHost = OperatingSystem.IsWindows()
-            && Path.GetExtension(executable).Equals(".cmd", StringComparison.OrdinalIgnoreCase)
-                || OperatingSystem.IsWindows()
-                    && Path.GetExtension(executable).Equals(".bat", StringComparison.OrdinalIgnoreCase)
+        var executableExtension = Path.GetExtension(executable);
+        var usesWindowsCommandProcessor = OperatingSystem.IsWindows()
+            && (executableExtension.Equals(".cmd", StringComparison.OrdinalIgnoreCase)
+                || executableExtension.Equals(".bat", StringComparison.OrdinalIgnoreCase));
+        var launcherHost = usesWindowsCommandProcessor
             ? ResolveExecutable(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", working)
             : null;
         var lockHashes = lockFiles.Select(path => path + "\0" + HashFile(path)).ToArray();
