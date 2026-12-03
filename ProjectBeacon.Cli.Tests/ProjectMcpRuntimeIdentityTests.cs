@@ -86,6 +86,61 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
     }
 
     [Fact]
+    public void RuntimeIdentity_HashesShellScriptEntrypoints()
+    {
+        var shell = Path.Combine(_root, OperatingSystem.IsWindows() ? "bash.exe" : "bash");
+        var script = Path.Combine(_root, "server.sh");
+        File.WriteAllText(shell, "shell interpreter");
+        File.WriteAllText(script, "echo first");
+        var config = new McpServerConfiguration("test", "stdio", shell, ["server.sh"]);
+        var projectId = Guid.NewGuid();
+
+        Assert.True(ProjectMcpRuntimeIdentity.IsInterpreterName(Path.GetFileName(shell)));
+        var first = ProjectMcpRuntimeIdentity.Create(projectId, config, _root);
+        File.WriteAllText(script, "echo second");
+        var second = ProjectMcpRuntimeIdentity.Create(projectId, config, _root);
+
+        Assert.NotNull(first.CodeSha256);
+        Assert.NotEqual(first.CodeSha256, second.CodeSha256);
+    }
+
+    [Fact]
+    public void RuntimeIdentity_RequiresPinnedCorepackPackageManagerAndNestedDownloadPackage()
+    {
+        var corepack = Path.Combine(_root, OperatingSystem.IsWindows() ? "corepack.exe" : "corepack");
+        File.WriteAllText(corepack, "corepack executable");
+        var config = new McpServerConfiguration("test", "stdio", corepack, ["pnpm", "exec", "server"]);
+        var projectId = Guid.NewGuid();
+
+        File.WriteAllText(Path.Combine(_root, "package.json"), """{"name":"test"}""");
+        Assert.Throws<InvalidOperationException>(() =>
+            ProjectMcpRuntimeIdentity.Create(projectId, config, _root));
+
+        File.WriteAllText(Path.Combine(_root, "package.json"),
+            """{"name":"test","packageManager":"pnpm@9.0.0"}""");
+        ProjectMcpRuntimeIdentity.Create(projectId, config, _root);
+
+        Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("corepack", ["pnpm", "dlx", "server"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("corepack", ["pnpm", "dlx", "server@1.2.3"]));
+        Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("corepack", ["yarn", "dlx", "server"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("corepack", ["yarn", "dlx", "server@1.2.3"]));
+    }
+
+    [Fact]
+    public void RuntimeIdentity_RejectsRemoteDenoScriptUrls()
+    {
+        var deno = Path.Combine(_root, OperatingSystem.IsWindows() ? "deno.exe" : "deno");
+        File.WriteAllText(deno, "deno runtime");
+        var config = new McpServerConfiguration(
+            "test", "stdio", deno, ["run", "https://example.test/mcp-server.ts"]);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            ProjectMcpRuntimeIdentity.Create(Guid.NewGuid(), config, _root));
+
+        Assert.Contains("local, reviewed entrypoint", exception.Message);
+    }
+
+    [Fact]
     public void RuntimeIdentity_ChangesWhenProjectManifestChangesWithoutALockFile()
     {
         var interpreter = Path.Combine(_root, OperatingSystem.IsWindows() ? "node.exe" : "node");
