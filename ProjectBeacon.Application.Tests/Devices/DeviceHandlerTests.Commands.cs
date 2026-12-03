@@ -1001,6 +1001,7 @@ public sealed partial class DeviceHandlerTests
         Assert.True(firstHeartbeat.Success, firstHeartbeat.Error);
 
         var task = TaskItem.Create("Actor MCP token task", project.Id);
+        task.PinPipelineDevice(deviceId);
         var subtask = Subtask.Create(
             "Use the granted GitHub MCP tools",
             task.Id,
@@ -1102,6 +1103,32 @@ public sealed partial class DeviceHandlerTests
         Assert.Equal(ErrorKind.Forbidden, rejectedLegacyUrl.Kind);
         Assert.DoesNotContain("legacy-url-secret", rejectedLegacyUrl.Error ?? string.Empty);
         Assert.DoesNotContain("legacy-password", rejectedLegacyUrl.Error ?? string.Empty);
+
+        var otherDeviceId = Guid.NewGuid();
+        await using (var db = Factory().CreateDbContext())
+        {
+            var storedProject = await db.Projects.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == project.Id, TestContext.Current.CancellationToken);
+            storedProject.SetMcpServersCipher(secrets.Seal(JsonSerializer.Serialize(
+                new[] { server }, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            await db.Tasks.IgnoreQueryFilters()
+                .Where(row => row.Id == task.Id)
+                .ExecuteUpdateAsync(update => update.SetProperty(
+                    row => row.PipelineDeviceId, (Guid?)otherDeviceId), TestContext.Current.CancellationToken);
+        }
+
+        var repinnedHeartbeat = await heartbeat.HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                deviceId, "{}", WorkstationJson([report]), instanceId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(repinnedHeartbeat.Success, repinnedHeartbeat.Error);
+        var rejectedWrongDevice = await tokenHandler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(rejectedWrongDevice.Success);
+        Assert.Equal(ErrorKind.Forbidden, rejectedWrongDevice.Kind);
+        Assert.Contains("pinned to a different workstation", rejectedWrongDevice.Error ?? string.Empty);
+        Assert.DoesNotContain("actor-secret-token", rejectedWrongDevice.Error ?? string.Empty);
     }
 
     [Fact]
