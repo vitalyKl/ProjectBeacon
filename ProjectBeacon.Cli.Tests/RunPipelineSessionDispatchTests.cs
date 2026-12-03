@@ -41,7 +41,7 @@ public sealed class RunPipelineSessionDispatchTests
             AgentHarnessAuthorization? capturedAuthorization = null;
             string? requestedModel = null;
             var tokenHandler = new HarnessTokenHandler(
-                projectId, commandId, generation, failFirstProgress: true, timeoutFirstProgress);
+                projectId, commandId, generation, failFirstProgress: true, timeoutFirstProgress: timeoutFirstProgress);
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
             await using var llama = new ClientLlamaSwap
             {
