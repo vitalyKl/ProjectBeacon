@@ -29,7 +29,7 @@
                     @foreach (var sub in PhaseSubtasks(open.Id))
                     {
                         <TaskSubtaskCard TaskId="Pipeline!.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
-                                         PlannerTurnOpen="PlannerTurnOpen" IsNextInQueue="@(NextUnfinishedSubtaskId == sub.Id)"
+                                         PlannerTurnOpen="PlannerTurnOpen" HasEarlierUnfinished="@(HasEarlierUnfinished(sub))"
                                          OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult" OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
                     }
                 </div>
@@ -42,7 +42,7 @@
                 @foreach (var sub in pipeline.Subtasks.Where(s => s.TaskPhaseId is null))
                 {
                     <TaskSubtaskCard TaskId="pipeline.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
-                                         PlannerTurnOpen="PlannerTurnOpen" IsNextInQueue="@(NextUnfinishedSubtaskId == sub.Id)"
+                                         PlannerTurnOpen="PlannerTurnOpen" HasEarlierUnfinished="@(HasEarlierUnfinished(sub))"
                                          OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult" OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
                 }
             }
@@ -52,7 +52,7 @@
             @foreach (var sub in pipeline.Subtasks)
             {
                 <TaskSubtaskCard TaskId="pipeline.TaskId" Subtask="sub" Sessions="SessionsFor(sub.Id)" Busy="Busy" Preflight="Preflight" PipelineStage="Pipeline?.Stage"
-                                 PlannerTurnOpen="PlannerTurnOpen" IsNextInQueue="@(NextUnfinishedSubtaskId == sub.Id)"
+                                 PlannerTurnOpen="PlannerTurnOpen" HasEarlierUnfinished="@(HasEarlierUnfinished(sub))"
                                  OnStartActorSession="OnStartActorSession" OnReportResult="OnReportResult"
                                  OnFailSubtask="OnFailSubtask" OnCancelSubtask="OnCancelSubtask" OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
             }
@@ -82,13 +82,25 @@
         session.Role == PipelineRole.Planner
         && session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser) == true;
 
-    private Guid? NextUnfinishedSubtaskId => Pipeline?.Subtasks
-        .Where(subtask => subtask.Status is SubtaskStatus.Pending
-            or SubtaskStatus.InProgress or SubtaskStatus.WaitingForUser)
-        .OrderBy(subtask => subtask.CreatedAt)
-        .ThenBy(subtask => subtask.Id)
-        .Select(subtask => (Guid?)subtask.Id)
-        .FirstOrDefault();
+    // PipelineStateDto.Subtasks is already ordered by the database's CreatedAt/Id queue
+    // order. Use that canonical order instead of re-sorting Guid values in .NET.
+    private bool HasEarlierUnfinished(SubtaskDto candidate)
+    {
+        if (Pipeline is null)
+            return false;
+
+        foreach (var earlier in Pipeline.Subtasks)
+        {
+            if (earlier.Id == candidate.Id)
+                return false;
+
+            if (earlier.Status is SubtaskStatus.Pending
+                or SubtaskStatus.InProgress or SubtaskStatus.WaitingForUser)
+                return true;
+        }
+
+        return false;
+    }
 
     private IEnumerable<SubtaskDto> PhaseSubtasks(Guid phaseId) =>
         Pipeline?.Subtasks.Where(s => s.TaskPhaseId == phaseId) ?? [];
