@@ -49,7 +49,18 @@ internal sealed record ProjectMcpRuntimeIdentity(
             throw new InvalidOperationException(argumentError);
 
         if (string.Equals(server.Transport, "streamable-http", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Uri.TryCreate(server.Endpoint, UriKind.Absolute, out var endpoint)
+                || endpoint.Scheme is not ("https" or "http")
+                || (endpoint.Scheme == "http" && !endpoint.IsLoopback)
+                || !string.IsNullOrEmpty(endpoint.UserInfo)
+                || !string.IsNullOrEmpty(endpoint.Query)
+                || !string.IsNullOrEmpty(endpoint.Fragment))
+                throw new InvalidOperationException(
+                    "Remote MCP endpoints must use HTTPS (or loopback HTTP) without user-info, query strings, or fragments. Put credentials in approved HTTP headers.");
+
             return Build(descriptor, null, null, null);
+        }
 
         if (string.IsNullOrWhiteSpace(server.Command))
             throw new InvalidOperationException("The MCP executable command is missing.");
