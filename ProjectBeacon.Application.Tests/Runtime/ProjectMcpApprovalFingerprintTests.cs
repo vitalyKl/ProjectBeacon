@@ -101,6 +101,14 @@ public sealed class ProjectMcpApprovalFingerprintTests
     [InlineData("DYLD_INSERT_LIBRARIES")]
     [InlineData("DOTNET_STARTUP_HOOKS")]
     [InlineData("CORECLR_PROFILER")]
+    [InlineData("SYSTEMROOT")]
+    [InlineData("WINDIR")]
+    [InlineData("DOTNET_ROOT")]
+    [InlineData("DOTNET_HOST_PATH")]
+    [InlineData("RUBYLIB")]
+    [InlineData("PERL5LIB")]
+    [InlineData("CLASSPATH")]
+    [InlineData("JAVA_HOME")]
     [InlineData("BASH_ENV")]
     public void ProtectedEnvironmentNames_AreRejected(string name)
     {
