@@ -505,7 +505,7 @@ else
     <MudTabPanel Text="@L["TaskAgentResults"]">
         @{
             var agentReports = _workspaceSections
-                .Where(section => string.Equals(section.Kind, "Report", StringComparison.Ordinal))
+                .Where(section => section.AuthorRole is "Planner" or "Actor" or "Review")
                 .OrderByDescending(section => section.UpdatedAt)
                 .ToList();
             var latestReviewSession = _pipeline?.Sessions
@@ -526,6 +526,7 @@ else
                 <MudPaper @key="report.Id" Elevation="0" Outlined="true" Class="pa-3 beacon-agent-result">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1">
                         <MudText Typo="Typo.subtitle2">@(reportSubtask?.ProfileName ?? report.AuthorProfileKey ?? report.Title)</MudText>
+                        <StatusChip Color="Color.Default" Label="@report.Kind" />
                         @if (!string.IsNullOrWhiteSpace(reportSession?.ModelName))
                         {
                             <StatusChip Color="Color.Info" Label="@($"{L["ExecutionProfileModel"]}: {reportSession.ModelName}")" />
