@@ -56,10 +56,17 @@ public sealed class PipelineActorQueueDispatcher
         // Subtask creation moves the task to Executing before any Actor can be queued.
         if (completed.Role == PipelineRole.Planner)
         {
-            if (task.PipelineStage is not (TaskPipelineStage.Planning or TaskPipelineStage.Executing))
+            // A previous Planner can finish after Review has reopened a subtask. In that
+            // case the Review completion may have deferred Actor dispatch while this Planner
+            // was still open; its terminal event is the retry signal for the same queue.
+            if (task.PipelineStage is not (TaskPipelineStage.Planning
+                or TaskPipelineStage.Executing
+                or TaskPipelineStage.ReopenedForRevision))
                 return;
+
             await DispatchActorAsync(taskId, ct);
-            await AddPlannerNoOpAttentionIfNeededAsync(taskId, completedSessionId.Value, ct);
+            if (task.PipelineStage is TaskPipelineStage.Planning or TaskPipelineStage.Executing)
+                await AddPlannerNoOpAttentionIfNeededAsync(taskId, completedSessionId.Value, ct);
             return;
         }
 
