@@ -180,7 +180,25 @@ public sealed class ProjectMcpApprovalFingerprintTests
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(first.Arguments));
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--api-key=inline-secret"]));
         Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--private-key", "key.pem"]));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--auth=inline-secret"]));
         Assert.Null(ProjectMcpApprovalFingerprint.ValidateArguments(["--mode", "read-only"]));
+
+        var firstUser = first with { Arguments = ["--user=first-user:secret", "--mode", "read-only"] };
+        var rotatedUser = firstUser with
+        {
+            Arguments = ["--user=second-user:secret", "--mode", "read-only"]
+        };
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(firstUser.Arguments));
+        Assert.Equal(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, firstUser),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, rotatedUser));
+
+        var firstBasicAuth = first with { Arguments = ["--basic-auth=first-secret"] };
+        var rotatedBasicAuth = firstBasicAuth with { Arguments = ["--basic-auth=second-secret"] };
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(firstBasicAuth.Arguments));
+        Assert.Equal(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, firstBasicAuth),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, rotatedBasicAuth));
     }
 
     [Fact]
