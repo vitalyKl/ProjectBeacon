@@ -168,6 +168,26 @@ public sealed class ProjectMcpApprovalFingerprintTests
     }
 
     [Fact]
+    public void CredentialHeaderArguments_AreRejectedAndRedactedFromFingerprint()
+    {
+        var authorization = new McpServerConfiguration(
+            "local", "stdio", "node", ["-H", "Authorization: Bearer first-value"]);
+        var rotated = authorization with
+        {
+            Arguments = ["-H", "Authorization: Bearer second-value"]
+        };
+
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(authorization.Arguments));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--header=Cookie: session-value"]));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["--headers", "X-API-Key: secret"]));
+        Assert.NotNull(ProjectMcpApprovalFingerprint.ValidateArguments(["-u", "user:password"]));
+        Assert.Null(ProjectMcpApprovalFingerprint.ValidateArguments(["-H", "Content-Type: application/json"]));
+        Assert.Equal(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, authorization),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, rotated));
+    }
+
+    [Fact]
     public void IsReportedApproved_RequiresProjectServerAndDescriptorMatch()
     {
         var projectId = Guid.NewGuid();
