@@ -274,6 +274,12 @@ public sealed class PipelineActorQueueDispatcher
             if (nextSubtaskId is null)
                 return;
 
+            // Do not skip an earlier subtask left InProgress/WaitingForUser without
+            // an open session (for example after a crash between claim and session insert).
+            if (await PipelineSupport.HasEarlierUnfinishedSubtaskAsync(
+                db, taskId, nextSubtaskId.Value, ct))
+                return;
+
             var dispatcherActor = DispatcherActor(task.ProjectId, task.Id);
             var started = await new StartActorSessionHandler(_dbFactory, _spawner)
                 .HandleAsync(new StartActorSessionCommand(
