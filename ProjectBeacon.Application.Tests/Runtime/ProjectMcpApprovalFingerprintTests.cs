@@ -118,15 +118,17 @@ public sealed class ProjectMcpApprovalFingerprintTests
     {
         var original = new McpServerConfiguration(
             "github", "stdio", "node",
-            ["server.js", "--token", "legacy-token"],
+            ["server.js", "--token", "legacy-token", "--signature", "legacy-signature", "--passphrase", "legacy-passphrase"],
             Environment: new Dictionary<string, string>
             {
                 ["GITHUB_TOKEN"] = "environment-token",
+                ["GITHUB_WEBHOOK_SIGNATURE"] = "webhook-signature",
                 ["MODE"] = "readonly"
             },
             Headers: new Dictionary<string, string>
             {
                 ["Authorization"] = "Bearer header-token",
+                ["X-Hub-Signature"] = "header-signature",
                 ["X-Region"] = "eu-west"
             });
 
@@ -136,15 +138,23 @@ public sealed class ProjectMcpApprovalFingerprintTests
         Assert.Equal(
             ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, original),
             ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, safe));
-        Assert.Equal(new[] { "server.js", "--token", "<redacted>" }, safe.Arguments);
+        Assert.Equal(
+            new[] { "server.js", "--token", "<redacted>", "--signature", "<redacted>", "--passphrase", "<redacted>" },
+            safe.Arguments);
         Assert.Equal(string.Empty, safe.Environment!["GITHUB_TOKEN"]);
+        Assert.Equal(string.Empty, safe.Environment["GITHUB_WEBHOOK_SIGNATURE"]);
         Assert.Equal("readonly", safe.Environment["MODE"]);
         Assert.Equal(string.Empty, safe.Headers!["Authorization"]);
+        Assert.Equal(string.Empty, safe.Headers["X-Hub-Signature"]);
         Assert.Equal("eu-west", safe.Headers["X-Region"]);
         var json = JsonSerializer.Serialize(safe);
         Assert.DoesNotContain("legacy-token", json);
         Assert.DoesNotContain("environment-token", json);
         Assert.DoesNotContain("header-token", json);
+        Assert.DoesNotContain("legacy-signature", json);
+        Assert.DoesNotContain("legacy-passphrase", json);
+        Assert.DoesNotContain("webhook-signature", json);
+        Assert.DoesNotContain("header-signature", json);
     }
 
     [Fact]
