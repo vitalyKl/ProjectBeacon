@@ -267,6 +267,8 @@ public sealed class ProjectMcpRuntimeIdentityTests : IDisposable
     {
         Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npx.cmd", ["-y", "@vendor/server"]));
         Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npx.cmd", ["-y", "@vendor/server@1.2.3"]));
+        Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("bun", ["x", "server"]));
+        Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("bun", ["x", "server@1.2.3"]));
         Assert.True(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npm", ["exec", "--", "server"]));
         Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npm", ["exec", "--package", "server@1.2.3", "--", "server"]));
         Assert.False(ProjectMcpRuntimeIdentity.IsUnpinnedLauncher("npm", ["run", "start"]));
