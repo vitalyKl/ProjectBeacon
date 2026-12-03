@@ -119,7 +119,7 @@ public sealed partial class PipelineHandlerTests
             state.Subtasks.Single(subtask => subtask.Id == secondId).Status);
         Assert.Equal(SessionStatus.Closed,
             state.Sessions.Single(session => session.Id == plannerId).Status);
-        var actor = Assert.Single(state.Sessions.Where(session => session.Role == PipelineRole.Actor));
+        var actor = Assert.Single(state.Sessions, session => session.Role == PipelineRole.Actor);
         Assert.Equal(firstId, actor.SubtaskId);
         Assert.Equal(SessionStatus.Active, actor.Status);
     }
