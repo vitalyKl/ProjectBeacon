@@ -362,11 +362,13 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 ### Phase 0 — Baseline and contract cleanup
 
 - [x] Сверить main и зафиксировать этот audit plan.
-- [ ] Сверить реальные customer/control routes, permissions и role conditions с navigation.
-- [ ] Обновить список current features в authoritative feature index.
-- [ ] Исправить фактически устаревшие runtime statements в mcp-host.md и SECURITY.md.
-- [ ] Обновить README navigation groups.
-- [ ] Явно отметить в UI roadmap выполненные изменения 3 декабря и незакрытую browser verification.
+- [ ] Завершить сверку всех customer/control routes, permissions и role conditions с navigation; визуальная структура сверена, полный permission matrix ещё не закрыт.
+- [x] Обновить authoritative feature index (features.md) по фактическим функциям продукта.
+- [x] Исправить устаревшие runtime и workstation-command statements в mcp-host.md и SECURITY.md.
+- [x] Обновить README navigation groups и назначение Command Palette / ChatDock.
+- [x] Добавить reconciliation note в UI roadmap и обновить authoritative UI Migration Specification.
+- [x] Пометить November Import roadmap как historical snapshot.
+- [x] Исправить описание хранимых provider secrets в .env.example и deploy/README.md.
 - [ ] Зафиксировать screenshots baseline desktop/tablet/mobile до дальнейших визуальных изменений.
 
 Критерий выхода: документы описывают фактическое поведение main и не противоречат друг другу по runtime, navigation, SaaS boundaries и pipeline.
