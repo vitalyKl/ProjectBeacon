@@ -26,6 +26,17 @@ public sealed class McpStreamableHttpClientTests
         Assert.Equal("weather_lookup", request["params"]!["name"]!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData("2025-03-26", false)]
+    [InlineData("2025-06-18", true)]
+    [InlineData("2025-11-25", true)]
+    public void LegacyProtocolVersionHeader_IsOnlyUsedByRevisionsThatDefineIt(
+        string version,
+        bool expected)
+    {
+        Assert.Equal(expected, McpStreamableHttpClient.UsesLegacyProtocolVersionHeader(version));
+    }
+
     [Fact]
     public void LegacyRequestsKeepTheInitializeHandshakeShape()
     {
