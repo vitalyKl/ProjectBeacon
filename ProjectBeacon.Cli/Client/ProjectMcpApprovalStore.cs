@@ -47,9 +47,7 @@ internal static class ProjectMcpApprovalStore
     {
         if (projectId == Guid.Empty)
             throw new ArgumentException("Project id is required.", nameof(projectId));
-        ArgumentException.ThrowIfNullOrWhiteSpace(serverName);
-        if (serverName.Length > 24)
-            throw new ArgumentException("Server name is too long.", nameof(serverName));
+        ValidateServerName(serverName, nameof(serverName));
         ValidateFingerprint(descriptorFingerprint, nameof(descriptorFingerprint));
         ValidateFingerprint(approvalFingerprint, nameof(approvalFingerprint));
 
@@ -66,7 +64,7 @@ internal static class ProjectMcpApprovalStore
     {
         if (projectId == Guid.Empty)
             throw new ArgumentException("Project id is required.", nameof(projectId));
-        ArgumentException.ThrowIfNullOrWhiteSpace(serverName);
+        ValidateServerName(serverName, nameof(serverName));
         if (approvalFingerprint is not null)
             ValidateFingerprint(approvalFingerprint, nameof(approvalFingerprint));
 
@@ -164,6 +162,18 @@ internal static class ProjectMcpApprovalStore
         return directory;
     }
 
+    internal static void ValidateServerName(string serverName, string parameter)
+    {
+        if (string.IsNullOrWhiteSpace(serverName)
+            || serverName.Length is < 1 or > 24
+            || !char.IsAsciiLetterOrDigit(serverName[0])
+            || serverName.Any(character =>
+                !(char.IsAsciiLetterOrDigit(character) || character is '_' or '-')))
+            throw new ArgumentException(
+                "Server name must start with an ASCII letter or digit and contain only letters, digits, '_' or '-' (max 24 characters).",
+                parameter);
+    }
+
     private static void ValidateFingerprint(string fingerprint, string parameter)
     {
         if (fingerprint is not { Length: 64 } || !fingerprint.All(Uri.IsHexDigit))
@@ -216,6 +226,7 @@ internal static class ProjectMcpApprovalCommand
     {
         var projectId = RequiredGuid(args, "--project-id");
         var server = Required(args, "--server");
+        ProjectMcpApprovalStore.ValidateServerName(server, "--server");
         var descriptor = Required(args, "--descriptor-fingerprint");
         var fingerprint = Required(args, "--fingerprint");
 
@@ -226,6 +237,8 @@ internal static class ProjectMcpApprovalCommand
         Console.WriteLine($"MCP server: {server}");
         Console.WriteLine($"Configuration fingerprint: {descriptor}");
         Console.WriteLine($"Local runtime fingerprint: {fingerprint}");
+        Console.WriteLine("Review the project's MCP server settings (executable, arguments or endpoint, and environment/header names) before approving.");
+        Console.WriteLine("This consent is local to this user account and workstation, and only matches the exact fingerprints shown above.");
         Console.Write("Approve this exact MCP server configuration on this device? Type APPROVE: ");
         var confirmation = Console.ReadLine();
         if (!string.Equals(confirmation, "APPROVE", StringComparison.Ordinal))
