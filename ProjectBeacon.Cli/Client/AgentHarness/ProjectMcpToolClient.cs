@@ -567,7 +567,7 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
             {
                 listed = await client.RequestAsync("tools/list", new JsonObject(), ct);
             }
-            catch (RemoteMcpHttpException exception) when (ShouldFallbackToLegacy(exception.StatusCode, exception.ResponseBody))
+            catch (RemoteMcpHttpException exception) when (ShouldFallbackToLegacy(exception.ResponseStatusCode, exception.ResponseBody))
             {
                 client.SelectLegacyVersion(exception.ResponseBody);
                 await client.InitializeLegacyAsync(ct);
@@ -642,7 +642,7 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
             retryExpiredSession
             && _legacyProtocol
             && _sessionId is not null
-            && exception.StatusCode == HttpStatusCode.NotFound
+            && exception.ResponseStatusCode == HttpStatusCode.NotFound
             && method != "initialize")
         {
             // Legacy Streamable HTTP servers terminate sessions. A 404 for a session-bound
@@ -654,22 +654,25 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
         }
     }
 
-    private void SelectLegacyVersion(string? errorBody)
+    private bool SelectLegacyVersion(string? errorBody)
     {
-        if (TryReadModernErrorCode(errorBody, out _, out var error) && error is not null)
-            SelectLegacyVersion(error);
+        return TryReadModernErrorCode(errorBody, out _, out var error)
+            && error is not null
+            && SelectLegacyVersion(error);
     }
 
-    private void SelectLegacyVersion(JsonObject error)
+    private bool SelectLegacyVersion(JsonObject error)
     {
         if (error["data"]?["supported"] is not JsonArray supported)
-            return;
+            return false;
         var preferred = SupportedLegacyProtocolVersions.FirstOrDefault(version =>
             supported.Any(item => item is JsonValue value
                 && value.TryGetValue<string>(out var candidate)
                 && string.Equals(candidate, version, StringComparison.Ordinal)));
-        if (preferred is not null)
-            _legacyProtocolVersion = preferred;
+        if (preferred is null || string.Equals(preferred, _legacyProtocolVersion, StringComparison.Ordinal))
+            return false;
+        _legacyProtocolVersion = preferred;
+        return true;
     }
 
     private async Task InitializeLegacyAsync(CancellationToken ct)
@@ -696,12 +699,26 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
     private async Task InitializeLegacyLockedAsync(CancellationToken ct)
     {
         _legacyProtocol = true;
-        var initialized = await RequestLockedAsync("initialize", new JsonObject
+        JsonObject? initialized;
+        try
         {
-            ["protocolVersion"] = _legacyProtocolVersion,
-            ["capabilities"] = new JsonObject(),
-            ["clientInfo"] = new JsonObject { ["name"] = "projectbeacon-native", ["version"] = "1" }
-        }, ct, retryExpiredSession: false);
+            initialized = await RequestLockedAsync("initialize", CreateLegacyInitializeParameters(), ct,
+                retryExpiredSession: false);
+        }
+        catch (RemoteMcpRpcException exception) when (
+            exception.Code == -32022 && SelectLegacyVersion(exception.Error))
+        {
+            initialized = await RequestLockedAsync("initialize", CreateLegacyInitializeParameters(), ct,
+                retryExpiredSession: false);
+        }
+        catch (RemoteMcpHttpException exception) when (
+            exception.ResponseStatusCode == HttpStatusCode.BadRequest
+            && SelectLegacyVersion(exception.ResponseBody))
+        {
+            initialized = await RequestLockedAsync("initialize", CreateLegacyInitializeParameters(), ct,
+                retryExpiredSession: false);
+        }
+
         var negotiatedVersion = initialized?["protocolVersion"]?.GetValue<string>();
         if (string.IsNullOrWhiteSpace(negotiatedVersion)
             || !SupportedLegacyProtocolVersions.Contains(negotiatedVersion, StringComparer.Ordinal))
@@ -717,6 +734,13 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
             throw new InvalidDataException("The remote MCP server did not return a tools list.");
         SetTools(tools, _log);
     }
+
+    private JsonObject CreateLegacyInitializeParameters() => new()
+    {
+        ["protocolVersion"] = _legacyProtocolVersion,
+        ["capabilities"] = new JsonObject(),
+        ["clientInfo"] = new JsonObject { ["name"] = "projectbeacon-native", ["version"] = "1" }
+    };
 
     private async Task NotifyLegacyInitializedLockedAsync(CancellationToken ct)
     {
@@ -1076,7 +1100,7 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
     private sealed class RemoteMcpHttpException(HttpStatusCode statusCode, string responseBody)
         : HttpRequestException($"Remote MCP request failed with HTTP {(int)statusCode}.", null, statusCode)
     {
-        public HttpStatusCode StatusCode { get; } = statusCode;
+        public HttpStatusCode ResponseStatusCode { get; } = statusCode;
         public string ResponseBody { get; } = responseBody;
     }
 
