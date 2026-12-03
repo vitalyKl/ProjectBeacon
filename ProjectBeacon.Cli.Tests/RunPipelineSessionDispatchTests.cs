@@ -14,10 +14,14 @@ using ProjectBeacon.Cli.Client.AgentHarness;
 public sealed class RunPipelineSessionDispatchTests
 {
     [Theory]
-    [InlineData("Planner")]
-    [InlineData("Actor")]
-    [InlineData("Review")]
-    public async Task RunPipelineSession_ExecutesNativeTurn_WithScopedHarnessAuthorization(string role)
+    [InlineData("Planner", false)]
+    [InlineData("Actor", false)]
+    [InlineData("Review", false)]
+    [InlineData("Planner", true)]
+    [InlineData("Actor", true)]
+    [InlineData("Review", true)]
+    public async Task RunPipelineSession_ExecutesNativeTurn_WithScopedHarnessAuthorization(
+        string role, bool timeoutFirstProgress)
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-dispatch-" + Guid.NewGuid().ToString("N"));
         var projectRoot = Path.Combine(temp, "project");
@@ -36,7 +40,8 @@ public sealed class RunPipelineSessionDispatchTests
             const int generation = 3;
             AgentHarnessAuthorization? capturedAuthorization = null;
             string? requestedModel = null;
-            var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation, failFirstProgress: true);
+            var tokenHandler = new HarnessTokenHandler(
+                projectId, commandId, generation, failFirstProgress: true, timeoutFirstProgress);
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
             await using var llama = new ClientLlamaSwap
             {
@@ -518,13 +523,18 @@ public sealed class RunPipelineSessionDispatchTests
     }
 
     private sealed class HarnessTokenHandler(
-        Guid projectId, Guid commandId, int generation, bool failFirstProgress = false) : HttpMessageHandler
+        Guid projectId,
+        Guid commandId,
+        int generation,
+        bool failFirstProgress = false,
+        bool timeoutFirstProgress = false) : HttpMessageHandler
     {
         public int? RequestedGeneration { get; private set; }
 
         private int _progressRequests;
         private int _failedProgressRequests;
         private int _failFirstProgress = failFirstProgress ? 1 : 0;
+        private readonly bool _timeoutFirstProgress = timeoutFirstProgress;
         public int ProgressRequests => Volatile.Read(ref _progressRequests);
         public int FailedProgressRequests => Volatile.Read(ref _failedProgressRequests);
 
@@ -551,6 +561,8 @@ public sealed class RunPipelineSessionDispatchTests
                 if (Interlocked.Exchange(ref _failFirstProgress, 0) == 1)
                 {
                     Interlocked.Increment(ref _failedProgressRequests);
+                    if (_timeoutFirstProgress)
+                        throw new TaskCanceledException("simulated transient progress request timeout");
                     throw new HttpRequestException("simulated transient progress transport failure");
                 }
 
