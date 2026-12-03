@@ -79,6 +79,44 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task StartActorSession_DoesNotSkipEarlierInProgressSubtaskWithoutSession()
+    {
+        var (projectId, task) = await SeedTaskAsync("Actor queue keeps a crashed predecessor");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner();
+        await new StartPipelineHandler(factory, spawner)
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        var first = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "first item"), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        var second = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "second item"), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(first.Success, first.Error);
+        Assert.True(second.Success, second.Error);
+        await ClosePlannerTurnForTestAsync(task.Id);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var updated = await _db.Subtasks
+                .Where(row => row.Id == first.Value!.Id && row.Status == SubtaskStatus.Pending)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, SubtaskStatus.InProgress),
+                    TestContext.Current.CancellationToken);
+            Assert.Equal(1, updated);
+        }
+
+        var skipped = await new StartActorSessionHandler(factory, spawner)
+            .HandleAsync(new StartActorSessionCommand(
+                new StartActorSessionRequest(task.Id, second.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(skipped.Success);
+        Assert.Contains("earlier subtask is still unfinished", skipped.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(spawner.Calls, call => call.Role == PipelineRole.Actor);
+    }
+
+    [Fact]
     public async Task RetryPlanner_BlocksWhileAnActorIsQueued()
     {
         var (projectId, task) = await SeedTaskAsync("Planner cannot overtake Actor");
