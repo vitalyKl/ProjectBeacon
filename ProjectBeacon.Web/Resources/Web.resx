@@ -3831,4 +3831,22 @@ No Beacon-hosted coding agent.</value>
 <data name="OrganizationData" xml:space="preserve"><value>Organization data</value></data>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>Download a snapshot of your organization workspace, members, invoices and billing history. Credentials and provider identifiers are excluded.</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>Download organization export (ZIP)</value></data>
+  <data name="TaskAgentResults" xml:space="preserve">
+    <value>Agent results</value>
+  </data>
+  <data name="TaskAgentResultsSharedHelp" xml:space="preserve">
+    <value>Final reports are stored in the shared task workspace. Other agents in this task can read them through WorkspaceIndex and WorkspaceRead.</value>
+  </data>
+  <data name="TaskAgentResultsEmpty" xml:space="preserve">
+    <value>No agent reports or review findings have been published yet.</value>
+  </data>
+  <data name="OpenAgentReport" xml:space="preserve">
+    <value>Open full report</value>
+  </data>
+  <data name="TaskReviewFindings" xml:space="preserve">
+    <value>Review findings</value>
+  </data>
+  <data name="TaskAgentRequests" xml:space="preserve">
+    <value>Agent requests</value>
+  </data>
 </root>
