@@ -308,10 +308,11 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
     private async Task<JsonObject> RequestAsync(string method, JsonObject parameters, CancellationToken ct)
     {
         await _requestLock.WaitAsync(ct);
+        var id = 0;
         try
         {
             ThrowIfUnavailable();
-            var id = Interlocked.Increment(ref _nextId);
+            id = Interlocked.Increment(ref _nextId);
             var request = new JsonObject
             {
                 ["jsonrpc"] = "2.0",
@@ -332,6 +333,18 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
                 JsonObject? response;
                 try { response = JsonNode.Parse(line) as JsonObject; }
                 catch (JsonException) { continue; }
+
+                if (response?["method"] is JsonValue)
+                {
+                    var serverResponse = CreateServerRequestResponse(response);
+                    if (serverResponse is not null)
+                    {
+                        await _process.StandardInput.WriteLineAsync(serverResponse.ToJsonString().AsMemory(), ct);
+                        await _process.StandardInput.FlushAsync(ct);
+                    }
+                    continue;
+                }
+
                 if (!IsResponseForRequest(response, id))
                     continue;
                 if (response["error"] is JsonObject error)
@@ -374,6 +387,28 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
         response is not null
         && response["method"] is null
         && response["id"]?.ToJsonString() == JsonValue.Create(id)!.ToJsonString();
+
+    internal static JsonObject? CreateServerRequestResponse(JsonObject message)
+    {
+        if (message["method"]?.GetValue<string>() is not { Length: > 0 } method
+            || message["id"] is not { } id)
+            return null;
+
+        var response = new JsonObject
+        {
+            ["jsonrpc"] = "2.0",
+            ["id"] = id.DeepClone()
+        };
+        if (string.Equals(method, "ping", StringComparison.Ordinal))
+            response["result"] = new JsonObject();
+        else
+            response["error"] = new JsonObject
+            {
+                ["code"] = -32601,
+                ["message"] = $"Method not found: {method}"
+            };
+        return response;
+    }
 
     private async Task WriteNotificationAsync(string method, JsonObject parameters, CancellationToken ct)
     {

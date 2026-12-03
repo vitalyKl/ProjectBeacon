@@ -24,6 +24,20 @@ public sealed class McpStdioServerTests
         Assert.False(ExternalMcpStdioClient.IsResponseForRequest(request, 7));
         Assert.True(ExternalMcpStdioClient.IsResponseForRequest(response, 7));
         Assert.False(ExternalMcpStdioClient.IsResponseForRequest(response, 8));
+
+        var pingReply = ExternalMcpStdioClient.CreateServerRequestResponse(request);
+        Assert.Equal(7, pingReply!["id"]!.GetValue<int>());
+        Assert.NotNull(pingReply["result"]);
+
+        var unsupported = JsonNode.Parse(
+            """{"jsonrpc":"2.0","id":"server-9","method":"sampling/createMessage"}""")!.AsObject();
+        var unsupportedReply = ExternalMcpStdioClient.CreateServerRequestResponse(unsupported);
+        Assert.Equal("server-9", unsupportedReply!["id"]!.GetValue<string>());
+        Assert.Equal(-32601, unsupportedReply["error"]!["code"]!.GetValue<int>());
+
+        var notification = JsonNode.Parse(
+            """{"jsonrpc":"2.0","method":"notifications/cancelled","params":{}}""")!.AsObject();
+        Assert.Null(ExternalMcpStdioClient.CreateServerRequestResponse(notification));
     }
 
     [Fact]
