@@ -1076,6 +1076,31 @@ public sealed partial class DeviceHandlerTests
             .SingleAsync(row => row.CommandId == commandId && row.ClientKind == ApiTokenClientKind.Harness,
                 TestContext.Current.CancellationToken);
         Assert.NotNull(previousToken.RevokedAt);
+
+        var unsafeLegacyServer = server with
+        {
+            Endpoint = "https://legacy-user:legacy-password@mcp.example.test/mcp?token=legacy-url-secret"
+        };
+        await using (var db = Factory().CreateDbContext())
+        {
+            var storedProject = await db.Projects.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == project.Id, TestContext.Current.CancellationToken);
+            storedProject.SetMcpServersCipher(secrets.Seal(JsonSerializer.Serialize(
+                new[] { unsafeLegacyServer }, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var reenabledHeartbeat = await heartbeat.HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                deviceId, "{}", WorkstationJson([report]), instanceId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(reenabledHeartbeat.Success, reenabledHeartbeat.Error);
+        var rejectedLegacyUrl = await tokenHandler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(rejectedLegacyUrl.Success);
+        Assert.Equal(ErrorKind.Forbidden, rejectedLegacyUrl.Kind);
+        Assert.DoesNotContain("legacy-url-secret", rejectedLegacyUrl.Error ?? string.Empty);
+        Assert.DoesNotContain("legacy-password", rejectedLegacyUrl.Error ?? string.Empty);
     }
 
     [Fact]
