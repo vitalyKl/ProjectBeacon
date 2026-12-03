@@ -158,6 +158,9 @@ public static class ProjectMcpApprovalFingerprint
             return false;
 
         var argument = arguments[index];
+        if (string.IsNullOrWhiteSpace(argument))
+            return false;
+
         string? value = null;
         if (string.Equals(argument, "-H", StringComparison.OrdinalIgnoreCase)
             || string.Equals(argument, "--header", StringComparison.OrdinalIgnoreCase)
@@ -176,6 +179,30 @@ public static class ProjectMcpApprovalFingerprint
 
         if (string.IsNullOrWhiteSpace(value))
             return false;
+
+        var trimmed = value.TrimStart();
+        if (trimmed.StartsWith("{", StringComparison.Ordinal))
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(trimmed);
+                if (document.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var property in document.RootElement.EnumerateObject())
+                    {
+                        if (IsSecretEnvironmentName(property.Name))
+                        {
+                            headerName = property.Name;
+                            return true;
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // A non-JSON header string is checked below; malformed JSON is not treated as consent.
+            }
+        }
 
         var colon = value.IndexOf(':');
         if (colon <= 0)
