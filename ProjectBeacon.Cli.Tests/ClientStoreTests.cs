@@ -106,6 +106,7 @@ public sealed class ClientStoreTests : IDisposable
         var (settings, error) = WorkstationSettings.TryRead(Path.Combine(_dir, "missing.json"));
         Assert.Null(error);
         Assert.Equal(WorkstationSettings.DefaultModelsRoot, settings.ModelsRoot);
+        Assert.False(settings.AllowProjectMcpServers);
     }
 
     [Fact]
@@ -123,6 +124,22 @@ public sealed class ClientStoreTests : IDisposable
         disabled.CommandPolicy = "off";
         disabled.Save(file);
         Assert.Equal("off", WorkstationSettings.Load(file).CommandPolicy);
+    }
+
+    [Fact]
+    public void WorkstationSetup_SaveWorkstation_PersistsLocalProjectMcpConsent()
+    {
+        var file = Path.Combine(_dir, "workstation-mcp-consent.json");
+        var defaults = WorkstationSettings.Load(file);
+        Assert.False(defaults.AllowProjectMcpServers);
+
+        WorkstationSetup.SaveWorkstation(
+            """{"allowProjectMcpServers":true}""", file);
+        Assert.True(WorkstationSettings.Load(file).AllowProjectMcpServers);
+
+        WorkstationSetup.SaveWorkstation(
+            """{"allowProjectMcpServers":false}""", file);
+        Assert.False(WorkstationSettings.Load(file).AllowProjectMcpServers);
     }
 
     [Fact]

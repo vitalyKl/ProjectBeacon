@@ -107,6 +107,9 @@
                 <MudSelectItem T="string" Value="@("auto")">@L["CommandPolicyAuto"]</MudSelectItem>
             </MudSelect>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["CommandPolicyHelp"]</MudText>
+            <MudCheckBox T="bool" @bind-Value="_allowProjectMcpServers"
+                         Label="@L["AllowProjectMcpServers"]" Dense="true" Class="mt-3" Disabled="_busy" />
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["AllowProjectMcpServersHelp"]</MudText>
             <MudNumericField T="int" @bind-Value="_pipelineTurnTimeoutMinutes"
                              Label="@L["PipelineTurnTimeout"]" Min="15" Max="60" Step="5"
                              Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
@@ -232,6 +235,7 @@
     private string _agentDataDir = string.Empty;
     private string _projectsRoot = string.Empty;
     private string _commandPolicy = "ask";
+    private bool _allowProjectMcpServers;
     private int _pipelineTurnTimeoutMinutes = 60;
     private int _pipelineIdleTimeoutMinutes = 15;
     private int _contextResponseReserveTokens;
@@ -410,6 +414,8 @@
                 && commandPolicy.ValueKind == JsonValueKind.String
                     ? commandPolicy.GetString()?.Trim().ToLowerInvariant() is "off" or "auto" or "ask" ? commandPolicy.GetString()!.Trim().ToLowerInvariant() : "ask"
                     : "ask";
+            _allowProjectMcpServers = root.TryGetProperty("allowProjectMcpServers", out var allowProjectMcpServers)
+                && allowProjectMcpServers.ValueKind == JsonValueKind.True;
             _llamaSwapBin = Str(root, "llamaSwapBin");
             _llamaCppBin = Str(root, "llamaCppBin");
             _pipelineTurnTimeoutMinutes = root.TryGetProperty("pipelineTurnTimeoutMinutes", out var pipelineMax)
@@ -536,6 +542,7 @@
                 agentDataDir = _agentDataDir,
                 projectsRoot = _projectsRoot,
                 commandPolicy = _commandPolicy,
+                allowProjectMcpServers = _allowProjectMcpServers,
                 pipelineTurnTimeoutMinutes = _pipelineTurnTimeoutMinutes,
                 pipelineIdleTimeoutMinutes = _pipelineIdleTimeoutMinutes,
                 contextResponseReserveTokens = _contextResponseReserveTokens,

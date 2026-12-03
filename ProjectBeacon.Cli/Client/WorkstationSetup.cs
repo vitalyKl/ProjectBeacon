@@ -53,6 +53,9 @@ public static class WorkstationSetup
             settings.UseOwnSwapper = own.GetBoolean();
         if (root.TryGetProperty("commandPolicy", out var commandPolicy) && commandPolicy.ValueKind == JsonValueKind.String)
             settings.CommandPolicy = AgentHarness.CommandExecutionPolicy.NormalizeMode(commandPolicy.GetString());
+        if (root.TryGetProperty("allowProjectMcpServers", out var allowProjectMcp)
+            && allowProjectMcp.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            settings.AllowProjectMcpServers = allowProjectMcp.GetBoolean();
         if (root.TryGetProperty("concurrentPortBase", out var cport) && cport.TryGetInt32(out var cp) && cp > 0)
             settings.ConcurrentPortBase = cp;
         if (root.TryGetProperty("pipelineTurnTimeoutMinutes", out var pipelineMax) && pipelineMax.TryGetInt32(out var maxMinutes))

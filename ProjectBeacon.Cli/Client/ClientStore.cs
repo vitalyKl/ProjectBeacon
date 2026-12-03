@@ -120,6 +120,11 @@ public sealed class WorkstationSettings
     public bool UseOwnSwapper { get; set; }
     /// <summary>Workstation-wide native command policy: off, ask, or auto. Defaults to ask.</summary>
     public string CommandPolicy { get; set; } = "ask";
+    /// <summary>
+    /// Explicit local consent to execute project-configured external MCP servers on this device.
+    /// Defaults to false, including for existing workstations that have no saved value.
+    /// </summary>
+    public bool AllowProjectMcpServers { get; set; }
     public int ConcurrentPortBase { get; set; } = 9000;
     /// <summary>Absolute cap for one native pipeline agent turn. The server lease is 75 minutes.</summary>
     public int PipelineTurnTimeoutMinutes { get; set; } = 60;

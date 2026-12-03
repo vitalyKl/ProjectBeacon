@@ -5,9 +5,9 @@ using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client.ModelSwapping;
 
 /// <summary>
-/// Coordinates a complete batch of model-emitted tool calls. It preserves the runtime's concurrency
-/// contract: ordinary tools run in parallel, user-input tools run only after siblings finish, while
-/// transcript and tool-part writes remain in model index order.
+/// Coordinates a complete batch of model-emitted tool calls. Read-only batches retain parallel
+/// execution; batches containing worktree mutations run non-interactive calls in model order.
+/// User-input tools run only after sibling work finishes, and transcript writes remain ordered.
 /// </summary>
 internal sealed class NativeAgentToolCoordinator(
     NativeAgentSessionStore sessionStore,
@@ -99,29 +99,33 @@ internal sealed class NativeAgentToolCoordinator(
 
         // Approval forms may pause the task lease. They are deliberately run after all parallel
         // siblings complete, so a paused session never leaves concurrent work using its worktree.
-        var exclusiveCalls = step.ToolCalls
-            .Where(call => NativeAgentToolPolicy.RequiresExclusiveWorktreeExecution(call.Name))
+        var nonApprovalCalls = step.ToolCalls
+            .Where(call => !NativeAgentToolPolicy.MayRequestUserInput(call.Name))
             .OrderBy(call => call.Index)
             .ToArray();
-        var parallelCalls = step.ToolCalls
-            .Where(call => !NativeAgentToolPolicy.MayRequestUserInput(call.Name)
-                && !NativeAgentToolPolicy.RequiresExclusiveWorktreeExecution(call.Name))
-            .Select(call => _toolExecutor.ExecuteAsync(executionContext, call, ct))
-            .ToArray();
         var approvalCalls = step.ToolCalls
-            .Where(call => NativeAgentToolPolicy.MayRequestUserInput(call.Name)
-                && !NativeAgentToolPolicy.RequiresExclusiveWorktreeExecution(call.Name))
+            .Where(call => NativeAgentToolPolicy.MayRequestUserInput(call.Name))
             .OrderBy(call => call.Index)
             .ToArray();
 
         var executedTools = new List<NativeExecutedToolCall>();
-        executedTools.AddRange(await Task.WhenAll(parallelCalls));
-        foreach (var call in approvalCalls)
-            executedTools.Add(await _toolExecutor.ExecuteAsync(executionContext, call, ct));
+        if (NativeAgentToolPolicy.RequiresOrderedBatchExecution(nonApprovalCalls.Select(call => call.Name)))
+        {
+            // If one call mutates files or repository state, preserve model order for every
+            // non-interactive sibling so reads observe preceding writes from the same batch.
+            foreach (var call in nonApprovalCalls)
+                executedTools.Add(await _toolExecutor.ExecuteAsync(executionContext, call, ct));
+        }
+        else
+        {
+            var parallelCalls = nonApprovalCalls
+                .Select(call => _toolExecutor.ExecuteAsync(executionContext, call, ct))
+                .ToArray();
+            executedTools.AddRange(await Task.WhenAll(parallelCalls));
+        }
 
-        // File writes and patches mutate the task worktree; repo_sync updates the real
-        // checkout; task Git mutations update the task branch or remote. None may overlap.
-        foreach (var call in exclusiveCalls)
+        // Approval forms are intentionally delayed until all non-interactive sibling work completes.
+        foreach (var call in approvalCalls)
             executedTools.Add(await _toolExecutor.ExecuteAsync(executionContext, call, ct));
 
         // Any non-cacheable operation may have changed project state, even when it reports an error

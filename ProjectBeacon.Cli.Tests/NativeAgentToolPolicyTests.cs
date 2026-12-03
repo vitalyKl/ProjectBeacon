@@ -49,4 +49,23 @@ public sealed class NativeAgentToolPolicyTests
         Assert.False(NativeAgentToolPolicy.RequiresExclusiveWorktreeExecution("git_info"));
         Assert.False(NativeAgentToolPolicy.RequiresExclusiveWorktreeExecution("list_tasks"));
     }
+
+    [Theory]
+    [InlineData("{\"verdict\":\"reopen_subtask\"}", true)]
+    [InlineData("{\"verdict\":\"approve\"}", false)]
+    [InlineData("{\"kind\":\"reopen_subtask\"}", false)]
+    public void ReviewerReopenVerdict_IsRecognizedAsSuccessfulTerminalTool(string arguments, bool expected)
+    {
+        Assert.Equal(expected, NativeAgentToolPolicy.IsSuccessfulTerminalTool(
+            "Review", McpToolNames.TaskReviewVerdict, arguments));
+    }
+
+    [Fact]
+    public void RequiresOrderedBatchExecution_WhenBatchContainsMutation()
+    {
+        Assert.True(NativeAgentToolPolicy.RequiresOrderedBatchExecution(["write_file", "read_file"]));
+        Assert.True(NativeAgentToolPolicy.RequiresOrderedBatchExecution(["read_file", "git_commit"]));
+        Assert.False(NativeAgentToolPolicy.RequiresOrderedBatchExecution(["read_file", "search_code"]));
+    }
+
 }

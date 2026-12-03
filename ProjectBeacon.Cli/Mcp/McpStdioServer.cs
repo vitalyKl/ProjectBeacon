@@ -39,11 +39,14 @@ public static partial class McpStdioServer
         const int maxConcurrentRequests = 32;
         using var requestSlots = new SemaphoreSlim(maxConcurrentRequests, maxConcurrentRequests);
         using var outputGate = new SemaphoreSlim(1, 1);
+        using var reader = new StreamReader(
+            input, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), detectEncodingFromByteOrderMarks: false,
+            bufferSize: 1024, leaveOpen: true);
         var pending = new List<Task>();
 
         while (true)
         {
-            var message = await ReadMessageAsync(input);
+            var message = await ReadMessageAsync(reader, output, outputGate);
             if (message is null)
                 break;
 
@@ -156,10 +159,19 @@ public static partial class McpStdioServer
 
     private static async Task<JsonObject> CallToolAsync(JsonNode id, JsonNode? args, FileWorkspace workspace, CodeIndex index, BeaconApiClient? api, McpEnvironment env)
     {
-        var name = args?["name"]?.GetValue<string>();
-        JsonObject? arguments = args?["arguments"] as JsonObject;
-        if (arguments is null && args?["arguments"] is JsonValue raw && raw.GetValueKind() == JsonValueKind.String)
-            arguments = JsonNode.Parse(raw.GetValue<string>() ?? "{}") as JsonObject;
+        string? name;
+        JsonObject? arguments;
+        try
+        {
+            name = args?["name"]?.GetValue<string>();
+            arguments = args?["arguments"] as JsonObject;
+            if (arguments is null && args?["arguments"] is JsonValue raw && raw.GetValueKind() == JsonValueKind.String)
+                arguments = JsonNode.Parse(raw.GetValue<string>() ?? "{}") as JsonObject;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or JsonException)
+        {
+            return ToolError(id, ex.Message);
+        }
 
         if (string.IsNullOrEmpty(name))
             return ToolError(id, "malformed path");
@@ -228,7 +240,7 @@ public static partial class McpStdioServer
                 _ => ToolError(id, $"Unknown tool: {name}")
             };
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or JsonException)
         {
             return ToolError(id, ex.Message);
         }
@@ -351,7 +363,7 @@ public static partial class McpStdioServer
         if (api is null || !TryParseScope(env, out _, out var taskId, out _) || taskId is null)
             return null;
 
-        var (ok, _, body) = await api.SendAsync(HttpMethod.Get, $"v1/tasks/{taskId.Value:D}/pipeline", null, CancellationToken.None);
+        var (ok, _, body) = await api.GetPipelineForAuthorizationAsync(taskId.Value);
         if (!ok)
             return "pipeline scope could not be loaded.";
 
@@ -439,34 +451,60 @@ public static partial class McpStdioServer
         ["error"] = new JsonObject { ["code"] = code, ["message"] = message }
     };
 
-    private static async Task<JsonNode?> ReadMessageAsync(Stream stream)
+    private static async Task<JsonNode?> ReadMessageAsync(
+        StreamReader reader, Stream output, SemaphoreSlim outputGate)
     {
         while (true)
         {
-            var line = await ReadUtf8LineAsync(stream);
+            var line = await reader.ReadLineAsync();
             if (line is null)
                 return null;
             if (line.Length == 0)
                 continue;
-            return JsonNode.Parse(line);
+
+            JsonNode? message;
+            try
+            {
+                message = JsonNode.Parse(line);
+            }
+            catch (JsonException)
+            {
+                await WriteReadErrorAsync(output, outputGate, -32700, "Parse error");
+                continue;
+            }
+
+            if (message is not JsonObject)
+            {
+                await WriteReadErrorAsync(output, outputGate, -32600, "Invalid Request");
+                continue;
+            }
+
+            return message;
         }
     }
 
-    private static async Task<string?> ReadUtf8LineAsync(Stream stream)
+    private static async Task WriteReadErrorAsync(
+        Stream output, SemaphoreSlim outputGate, int code, string message)
     {
-        var bytes = new List<byte>(256);
-        while (true)
+        var error = new JsonObject
         {
-            var b = stream.ReadByte();
-            if (b < 0)
-                return bytes.Count == 0 ? null : Encoding.UTF8.GetString(bytes.ToArray());
-            if (b == '\n')
-                break;
-            if (b != '\r')
-                bytes.Add((byte)b);
+            ["jsonrpc"] = "2.0",
+            ["id"] = null,
+            ["error"] = new JsonObject
+            {
+                ["code"] = code,
+                ["message"] = message
+            }
+        };
+        await outputGate.WaitAsync();
+        try
+        {
+            await WriteMessageAsync(output, error);
         }
-
-        return Encoding.UTF8.GetString(bytes.ToArray());
+        finally
+        {
+            outputGate.Release();
+        }
     }
 
     private static async Task WriteMessageAsync(Stream stream, JsonNode message)

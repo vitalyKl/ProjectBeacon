@@ -51,6 +51,10 @@ public class CreateSubtaskHandler : ICommandHandler<CreateSubtaskCommand, Result
         var optionalTools = command.Request.OptionalMcpTools ?? [];
         var profileKey = command.Request.Profile?.Trim();
         BuiltInAgentProfile? resolvedProfile = null;
+        if (allowedPaths?.Any(path => !BuiltInAgentProfiles.IsSafeRelativePath(path)) == true)
+            return Result.Failure<SubtaskDto>(
+                "allowedPaths must contain safe repository-relative paths without absolute roots or traversal segments.");
+
         if (!string.IsNullOrWhiteSpace(profileKey))
         {
             var profile = BuiltInAgentProfiles.Get(profileKey);
@@ -93,10 +97,6 @@ public class CreateSubtaskHandler : ICommandHandler<CreateSubtaskCommand, Result
             else
                 allowedTools = defaults.Concat(optionalGrants).Distinct(StringComparer.Ordinal).ToArray();
 
-            if (allowedPaths?.Any(path => !BuiltInAgentProfiles.IsSafeRelativePath(path)) == true)
-                return Result.Failure<SubtaskDto>(
-                    "allowedPaths must contain safe repository-relative paths without absolute roots or traversal segments.");
-
             switch (profile.PathPolicy)
             {
                 case AgentProfilePathPolicy.FromPlanner:
@@ -116,9 +116,26 @@ public class CreateSubtaskHandler : ICommandHandler<CreateSubtaskCommand, Result
                     break;
             }
         }
-        else if (optionalTools.Count > 0)
+        else
         {
-            return Result.Failure<SubtaskDto>("optionalMcpTools requires a built-in profile.");
+            if (optionalTools.Count > 0)
+                return Result.Failure<SubtaskDto>("optionalMcpTools requires a built-in profile.");
+
+            // External MCP servers carry project-administered commands and credentials.
+            // Do not make them available to profile-less subtasks created by a Planner.
+            if (allowedTools is { Count: > 0 })
+            {
+                var normalizedTools = new List<string>(allowedTools.Count);
+                foreach (var toolName in allowedTools)
+                {
+                    if (!McpToolCatalog.TryResolve(toolName, out var descriptor))
+                        return Result.Failure<SubtaskDto>(
+                            $"Tool '{toolName}' is unknown or external and cannot be granted to a profile-less subtask. Use a built-in profile to constrain this grant.");
+                    normalizedTools.Add(descriptor!.Name);
+                }
+
+                allowedTools = normalizedTools.Distinct(StringComparer.Ordinal).ToArray();
+            }
         }
 
         var subtask = Subtask.Create(

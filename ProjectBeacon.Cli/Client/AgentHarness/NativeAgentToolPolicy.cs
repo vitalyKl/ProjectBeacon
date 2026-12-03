@@ -50,8 +50,8 @@ internal static class NativeAgentToolPolicy
         try
         {
             using var document = JsonDocument.Parse(argumentsJson);
-            if (!document.RootElement.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String) return false;
-            var normalized = new string((kind.GetString() ?? string.Empty).Where(char.IsLetterOrDigit).ToArray());
+            if (!document.RootElement.TryGetProperty("verdict", out var verdict) || verdict.ValueKind != JsonValueKind.String) return false;
+            var normalized = new string((verdict.GetString() ?? string.Empty).Where(char.IsLetterOrDigit).ToArray());
             return string.Equals(normalized, "reopensubtask", StringComparison.OrdinalIgnoreCase);
         }
         catch (JsonException) { return false; }
@@ -72,9 +72,9 @@ internal static class NativeAgentToolPolicy
 
     private static readonly HashSet<string> CacheableReadOnlyTools = new(StringComparer.Ordinal)
     {
-        McpToolNames.ReadFile, "list_files", McpToolNames.GetProject, "list_projects", McpToolNames.GetTask, McpToolNames.ListTasks,
-        McpToolNames.GetMilestone, McpToolNames.ListMilestones, "get_label", McpToolNames.ListLabels, McpToolNames.ContextCompile,
-        "context_get", McpToolNames.SearchCode
+        McpToolNames.ReadFile, McpToolNames.GetProject, McpToolNames.GetTask, McpToolNames.ListTasks,
+        McpToolNames.GetMilestone, McpToolNames.ListMilestones, McpToolNames.ListLabels, McpToolNames.ContextCompile,
+        McpToolNames.SearchCode
     };
 
     internal static bool MayRequestUserInput(string? tool)
@@ -91,6 +91,13 @@ internal static class NativeAgentToolPolicy
         || string.Equals(tool, "git_integrate", StringComparison.Ordinal)
         || string.Equals(tool, "git_publish", StringComparison.Ordinal)
         || string.Equals(tool, "git_pr", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A mutation in a model-emitted batch makes order observable (for example write_file then
+    /// read_file). Execute all non-interactive calls in that batch sequentially in model order.
+    /// </summary>
+    internal static bool RequiresOrderedBatchExecution(IEnumerable<string?> toolNames) =>
+        toolNames.Any(RequiresExclusiveWorktreeExecution);
 
     public static bool IsCacheableTool(string? name)
         => name is not null && CacheableReadOnlyTools.Contains(name);

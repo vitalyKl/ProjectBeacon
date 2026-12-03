@@ -9,9 +9,58 @@ using System.Text.Json.Nodes;
 using Application.Common;
 using Domain.Common;
 using ProjectBeacon.Cli.Mcp;
+using ProjectBeacon.Cli.Client.AgentHarness;
 
 public sealed class McpStdioServerTests
 {
+
+    [Theory]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("10.0.0.1", false)]
+    [InlineData("172.16.0.1", false)]
+    [InlineData("192.168.1.1", false)]
+    [InlineData("169.254.169.254", false)]
+    [InlineData("168.63.129.16", false)]
+    [InlineData("100.64.0.1", false)]
+    [InlineData("224.0.0.1", false)]
+    [InlineData("1.1.1.1", true)]
+    [InlineData("8.8.8.8", true)]
+    [InlineData("::1", false)]
+    [InlineData("fc00::1", false)]
+    [InlineData("fe80::1", false)]
+    [InlineData("2001:db8::1", false)]
+    [InlineData("2606:4700:4700::1111", true)]
+    public void StreamableHttpMcpEndpoint_OnlyAcceptsPublicIpAddresses(string address, bool expected)
+    {
+        Assert.Equal(expected, McpStreamableHttpClient.IsPubliclyRoutable(IPAddress.Parse(address)));
+    }
+
+    [Fact]
+    public void ExternalMcpStdioClient_DoesNotTreatServerRequestsAsResponses()
+    {
+        var request = JsonNode.Parse(
+            """{"jsonrpc":"2.0","id":7,"method":"ping","params":{}}""")!.AsObject();
+        var response = JsonNode.Parse(
+            """{"jsonrpc":"2.0","id":7,"result":{}}""")!.AsObject();
+
+        Assert.False(ExternalMcpStdioClient.IsResponseForRequest(request, 7));
+        Assert.True(ExternalMcpStdioClient.IsResponseForRequest(response, 7));
+        Assert.False(ExternalMcpStdioClient.IsResponseForRequest(response, 8));
+
+        var pingReply = ExternalMcpStdioClient.CreateServerRequestResponse(request);
+        Assert.Equal(7, pingReply!["id"]!.GetValue<int>());
+        Assert.NotNull(pingReply["result"]);
+
+        var unsupported = JsonNode.Parse(
+            """{"jsonrpc":"2.0","id":"server-9","method":"sampling/createMessage"}""")!.AsObject();
+        var unsupportedReply = ExternalMcpStdioClient.CreateServerRequestResponse(unsupported);
+        Assert.Equal("server-9", unsupportedReply!["id"]!.GetValue<string>());
+        Assert.Equal(-32601, unsupportedReply["error"]!["code"]!.GetValue<int>());
+
+        var notification = JsonNode.Parse(
+            """{"jsonrpc":"2.0","method":"notifications/cancelled","params":{}}""")!.AsObject();
+        Assert.Null(ExternalMcpStdioClient.CreateServerRequestResponse(notification));
+    }
 
     [Fact]
     public async Task RunAsync_ProcessesIndependentToolCallsConcurrently()
@@ -84,6 +133,79 @@ public sealed class McpStdioServerTests
             Assert.Contains("read_file", toolsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("write_file", toolsJson, StringComparison.Ordinal);
             Assert.DoesNotContain("task_pipeline_status", toolsJson, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task ActorCanCallAlwaysAvailableTaskPipelineStatusWithoutExplicitGrant()
+    {
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var subtaskId = Guid.NewGuid();
+        var requestPaths = new ConcurrentQueue<string>();
+        var pipelineJson = JsonSerializer.Serialize(new
+        {
+            subtasks = new[]
+            {
+                new
+                {
+                    id = subtaskId.ToString("D"),
+                    status = "InProgress",
+                    allowedMcpTools = Array.Empty<string>(),
+                    allowedPaths = Array.Empty<string>()
+                }
+            }
+        });
+        var env = McpEnvironment.Of(
+            ("BEACON_API_URL", "https://beacon.test/"),
+            ("BEACON_API_TOKEN", "test-token"),
+            ("BEACON_PROJECT_ID", projectId.ToString("D")),
+            ("BEACON_TASK_ID", taskId.ToString("D")),
+            ("BEACON_SUBTASK_ID", subtaskId.ToString("D")),
+            ("BEACON_PIPELINE_ROLE", "Actor"));
+        using var http = new HttpClient(new StubApiHandler(request =>
+        {
+            requestPaths.Enqueue(request.RequestUri!.PathAndQuery);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(pipelineJson, Encoding.UTF8, "application/json")
+            };
+        }))
+        {
+            BaseAddress = new Uri("https://beacon.test/")
+        };
+        var api = new BeaconApiClient(http, env);
+        var root = Path.Combine(Path.GetTempPath(), "beacon-mcp-actor-status-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var request = new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = 1,
+                ["method"] = "tools/call",
+                ["params"] = new JsonObject
+                {
+                    ["name"] = "task_pipeline_status",
+                    ["arguments"] = new JsonObject()
+                }
+            };
+            using var input = new MemoryStream();
+            WriteFrame(input, request.ToJsonString());
+            input.Position = 0;
+            using var output = new MemoryStream();
+
+            await McpStdioServer.RunAsync(root, input, output, api, env);
+
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+            Assert.Single(frames);
+            Assert.Null(frames[0]["result"]?["isError"]);
+            Assert.Contains(requestPaths, path => path == $"/v1/tasks/{taskId:D}/pipeline");
         }
         finally
         {
@@ -1421,6 +1543,48 @@ public sealed class McpStdioServerTests
         {
             Directory.Delete(root, true);
         }
+    }
+
+    [Fact]
+    public void McpToolSchemas_DeclareStringArrayItemsAndSubtaskGrantArrays()
+    {
+        var tools = McpStdioServer.Tools();
+        JsonObject FindTool(string name) => tools.OfType<JsonObject>()
+            .Single(tool => string.Equals(tool["name"]?.GetValue<string>(), name, StringComparison.Ordinal));
+
+        var subtaskProperties = FindTool("task_create_subtask")["inputSchema"]!["properties"]!;
+        foreach (var name in new[] { "allowedMcpTools", "allowedPaths", "optionalMcpTools" })
+        {
+            Assert.Equal("array", subtaskProperties[name]!["type"]!.GetValue<string>());
+            Assert.Equal("string", subtaskProperties[name]!["items"]!["type"]!.GetValue<string>());
+        }
+
+        var modelFlags = FindTool("model_upsert")["inputSchema"]!["properties"]!["extraFlags"]!;
+        Assert.Equal("string", modelFlags["items"]!["type"]!.GetValue<string>());
+        var dependencies = FindTool("set_task_dependencies")["inputSchema"]!["properties"]!["dependentTaskIds"]!;
+        Assert.Equal("string", dependencies["items"]!["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void TaskCreateSubtask_ParsesStringArraysAndLegacyDelimitedValues()
+    {
+        var arrayArguments = JsonNode.Parse(
+            """{"allowedMcpTools":["workspace_read","task_pipeline_status"]}""")!.AsObject();
+        Assert.True(McpStdioServer.TryReadStringListArg(
+            arrayArguments, "allowedMcpTools", out var values, out var error), error);
+        Assert.Equal(new[] { "workspace_read", "task_pipeline_status" }, values);
+
+        var legacyArguments = JsonNode.Parse(
+            """{"allowedPaths":"src/,tests/"}""")!.AsObject();
+        Assert.True(McpStdioServer.TryReadStringListArg(
+            legacyArguments, "allowedPaths", out var legacyValues, out error), error);
+        Assert.Equal(new[] { "src/", "tests/" }, legacyValues);
+
+        var invalidArguments = JsonNode.Parse(
+            """{"allowedMcpTools":["workspace_read",42]}""")!.AsObject();
+        Assert.False(McpStdioServer.TryReadStringListArg(
+            invalidArguments, "allowedMcpTools", out _, out error));
+        Assert.Contains("only non-empty strings", error);
     }
 
     [Fact]

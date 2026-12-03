@@ -4,6 +4,7 @@ using Application.Common;
 using Application.Devices;
 using Application.Tasks;
 using Application.Persistence;
+using Domain.Common;
 using Domain.Entities.Devices;
 using Domain.Entities.Evals;
 using Domain.Entities.Identity;
@@ -160,7 +161,8 @@ public sealed partial class PipelineHandlerTests
         Assert.True(actor.Success, actor.Error);
         var actorPrompt = actor.Value!.PromptContext;
         Assert.Contains("Do the thing", actorPrompt);
-        Assert.Contains("beacon_search_code", actorPrompt);
+        Assert.Contains(McpToolNames.SearchCode, actorPrompt);
+        Assert.DoesNotContain("beacon_search_code", actorPrompt);
         Assert.Contains("src/", actorPrompt);
         Assert.Contains("Secret task title", actorPrompt);
         Assert.Contains("Secret task description", actorPrompt);

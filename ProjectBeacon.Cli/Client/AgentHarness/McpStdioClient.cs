@@ -21,6 +21,7 @@ internal sealed class McpStdioClient : IMcpToolClient
     private readonly SemaphoreSlim _write = new(1, 1);
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonObject>> _pending = new();
     private readonly Task _readerTask;
+    private Exception? _readerFailure;
     private int _nextId;
     private volatile bool _disposed;
 
@@ -254,8 +255,8 @@ internal sealed class McpStdioClient : IMcpToolClient
 
                 if (response["error"] is { } error)
                 {
-                    var code = error["code"]?.ToJsonString() ?? "unknown";
-                    completion.TrySetException(new InvalidDataException($"The local MCP request failed (code {code})."));
+                    completion.TrySetException(
+                        new InvalidDataException(McpJsonRpcErrorDiagnostics.Describe(error)));
                     continue;
                 }
 
@@ -274,6 +275,7 @@ internal sealed class McpStdioClient : IMcpToolClient
         finally
         {
             var failure = terminalError ?? new IOException("The local MCP response stream stopped.");
+            _readerFailure = failure;
             foreach (var pending in _pending)
             {
                 if (_pending.TryRemove(pending.Key, out var completion))
@@ -308,6 +310,10 @@ internal sealed class McpStdioClient : IMcpToolClient
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_process.HasExited)
             throw new InvalidOperationException("The local MCP server exited before finishing the request.");
+        if (_readerTask.IsCompleted)
+            throw new InvalidOperationException(
+                "The local MCP response reader has stopped; restart the harness session.",
+                _readerFailure);
     }
 
     internal static ProcessStartInfo CreateStartInfo(string workingDirectory, AgentHarnessAuthorization authorization)
@@ -377,3 +383,52 @@ internal interface IMcpToolClient : IAsyncDisposable
 }
 
 internal sealed record McpToolResult(bool IsError, string Text);
+
+
+/// <summary>
+/// Converts JSON-RPC error codes into safe diagnostics for the model. The remote message is
+/// deliberately ignored because it may contain environment values, credentials, or request data.
+/// </summary>
+internal static class McpJsonRpcErrorDiagnostics
+{
+    internal static string Describe(JsonNode? error)
+    {
+        var code = error?["code"] is JsonValue codeValue && codeValue.TryGetValue<int>(out var parsed)
+            ? parsed
+            : (int?)null;
+
+        var (summary, action) = code switch
+        {
+            -32700 => (
+                "The MCP server could not parse the JSON-RPC message.",
+                "Check the request framing and retry."),
+            -32600 => (
+                "The MCP server rejected the JSON-RPC request envelope.",
+                "Check the request method and JSON-RPC structure."),
+            -32601 => (
+                "The MCP method or tool is not supported by this server.",
+                "Refresh the tool list and use an advertised method or tool."),
+            -32602 => (
+                "The MCP server rejected the tool arguments.",
+                "Check required fields and argument types against the advertised schema."),
+            -32603 => (
+                "The MCP server encountered an internal error.",
+                "Retry once; if it persists, inspect the local MCP server logs."),
+            -32020 => (
+                "MCP HTTP request metadata did not match the request body.",
+                "Refresh the tool list and retry the request."),
+            -32021 => (
+                "The MCP request is missing a required client capability.",
+                "Use a client that supports the server's required capability."),
+            -32022 => (
+                "The MCP protocol version is not supported by the server.",
+                "Update the Beacon client or configure a compatible MCP server."),
+            _ => (
+                "The MCP server returned an unclassified JSON-RPC error.",
+                "Inspect the local MCP server logs and check the tool configuration.")
+        };
+
+        var codeText = code?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unknown";
+        return $"{summary} (JSON-RPC code {codeText}). {action} Raw server details were withheld to protect secrets.";
+    }
+}

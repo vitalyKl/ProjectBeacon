@@ -1789,6 +1789,12 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="CommandPolicyAuto" xml:space="preserve">
     <value>Automatisch — Befehle in einer isolierten Arbeitskopie ausführen</value>
   </data>
+  <data name="AllowProjectMcpServers" xml:space="preserve">
+    <value>Projekt-MCP-Server auf dieser Workstation erlauben</value>
+  </data>
+  <data name="AllowProjectMcpServersHelp" xml:space="preserve">
+    <value>Wenn aktiviert, können Projektadministratoren konfigurierte externe MCP-Server auf diesem Gerät starten. Nur für Projekte und Server aktivieren, denen Sie vertrauen. Standardmäßig deaktiviert.</value>
+  </data>
   <data name="CommandPolicyHelp" xml:space="preserve">
     <value>Gilt für native Agenten auf dieser Workstation. Projektmanifeste und CI-Workflows schlagen Befehle nur vor; bei der ersten Verwendung werden Sie um Genehmigung gebeten. Gespeicherte Genehmigungen verfallen, wenn sich die geprüften Manifeste oder Workflows ändern. Der automatische Modus überspringt die Zustimmung und ist keine Sicherheits-Sandbox.</value>
   </data>

@@ -14,8 +14,8 @@ public static partial class McpStdioServer
             Props(("role", "string", true), ("modelBackendId", "string", true))),
         Tool(McpToolNames.ModelStatus, "Show local model backends, role bindings and llama-swap proxy status. Requires Beacon API credentials and BEACON_PROJECT_ID.",
             Props()),
-        Tool(McpToolNames.TaskCreateSubtask, "Create a subtask on the session task. Requires Beacon API credentials, BEACON_PROJECT_ID and BEACON_TASK_ID.",
-            Props(("instructions", "string", true), ("profile", "string", false), ("allowedMcpTools", "string", false), ("allowedPaths", "string", false), ("wakePlannerAfter", "boolean", false), ("optionalMcpTools", "string", false))),
+        Tool(McpToolNames.TaskCreateSubtask, "Create a subtask on the session task. allowedMcpTools and optionalMcpTools are arrays of built-in tool names; allowedPaths is an array of safe repository-relative paths.",
+            Props(("instructions", "string", true), ("profile", "string", false), ("allowedMcpTools", "array", false), ("allowedPaths", "array", false), ("wakePlannerAfter", "boolean", false), ("optionalMcpTools", "array", false))),
         Tool(McpToolNames.SubtaskReportResult, "Report the result of an in-progress subtask. In Actor sessions, subtaskId defaults to the assigned subtask; a supplied ID must match. Requires Beacon API credentials, BEACON_PROJECT_ID and BEACON_TASK_ID.",
             Props(("subtaskId", "string", false), ("diffRef", "string", false), ("summary", "string", true), ("abstract", "string", false))),
         Tool(McpToolNames.TaskReviewVerdict, "Record a review verdict (approve, reopen_subtask) on the session task. Requires Beacon API credentials, BEACON_PROJECT_ID and BEACON_TASK_ID.",
@@ -157,6 +157,49 @@ public static partial class McpStdioServer
         return await ApiTextAsync(id, await McpApiTools.ModelStatusAsync(api!));
     }
 
+    internal static bool TryReadStringListArg(
+        JsonObject? args,
+        string key,
+        out IReadOnlyList<string> values,
+        out string? error)
+    {
+        values = [];
+        error = null;
+        var node = args?[key];
+        if (node is null)
+            return true;
+
+        if (node is JsonArray array)
+        {
+            var parsed = new List<string>(array.Count);
+            foreach (var item in array)
+            {
+                if (item is not JsonValue valueNode
+                    || !valueNode.TryGetValue<string>(out var value)
+                    || string.IsNullOrWhiteSpace(value))
+                {
+                    error = $"'{key}' must contain only non-empty strings.";
+                    return false;
+                }
+
+                parsed.Add(value.Trim());
+            }
+
+            values = parsed;
+            return true;
+        }
+
+        // Keep accepting the previous comma-separated string format while older clients roll forward.
+        if (node is JsonValue legacyValue && legacyValue.TryGetValue<string>(out var legacyText))
+        {
+            values = SplitPrefixes(legacyText);
+            return true;
+        }
+
+        error = $"'{key}' must be an array of strings.";
+        return false;
+    }
+
     private static async Task<JsonObject> TaskCreateSubtaskAsync(JsonNode id, JsonObject? args, BeaconApiClient? api, McpEnvironment env)
     {
         if (RequireApi(id, api, env) is { } apiError)
@@ -164,15 +207,20 @@ public static partial class McpStdioServer
         var instructions = OptArg(args, "instructions");
         if (string.IsNullOrWhiteSpace(instructions))
             return ToolError(id, "missing 'instructions'");
+        if (!TryReadStringListArg(args, "allowedMcpTools", out var allowedTools, out var toolsError))
+            return ToolError(id, toolsError!);
+        if (!TryReadStringListArg(args, "allowedPaths", out var allowedPaths, out var pathsError))
+            return ToolError(id, pathsError!);
+        if (!TryReadStringListArg(args, "optionalMcpTools", out var optionalTools, out var optionalToolsError))
+            return ToolError(id, optionalToolsError!);
         if (!TrySessionTask(env, out var taskId, out var error))
             return ToolError(id, error);
         var wakePlannerAfter = args?["wakePlannerAfter"] is JsonValue wakeValue
             && wakeValue.TryGetValue<bool>(out var wake)
             && wake;
         return await ApiTextAsync(id, await McpApiTools.CreateSubtaskAsync(
-            taskId, instructions, SplitPrefixes(OptArg(args, "allowedMcpTools")),
-            SplitPrefixes(OptArg(args, "allowedPaths")), api!, OptArg(args, "profile"), wakePlannerAfter,
-            SplitPrefixes(OptArg(args, "optionalMcpTools"))));
+            taskId, instructions, allowedTools, allowedPaths, api!, OptArg(args, "profile"), wakePlannerAfter,
+            optionalTools));
     }
 
     private static async Task<JsonObject> SubtaskReportResultAsync(JsonNode id, JsonObject? args, BeaconApiClient? api, McpEnvironment env)
