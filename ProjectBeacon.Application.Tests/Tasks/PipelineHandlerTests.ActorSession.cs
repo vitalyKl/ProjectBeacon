@@ -5,6 +5,8 @@ using Application.Persistence;
 using Application.Authorization;
 using Application.Tasks;
 using Domain.Entities.Tasks;
+using Domain.Entities.Identity;
+using Domain.Entities.Projects;
 using Domain.Common;
 using Domain.Enums;
 using Infrastructure.Data;
