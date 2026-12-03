@@ -198,6 +198,12 @@ public sealed class IssueHarnessTokenHandler(
             .ToArray();
         var mayUseExternalMcp = work.Kind == WorkstationCommandKind.ChatPrompt
             || (work.Kind == WorkstationCommandKind.RunPipelineSession && externalGrants.Length > 0);
+        if (work.Kind == WorkstationCommandKind.RunPipelineSession
+            && externalGrants.Length > 0
+            && string.IsNullOrWhiteSpace(project.McpServersCipher))
+            return Result.Failure<HarnessTokenDto>(
+                "The Actor has external MCP grants but the project MCP configuration is missing.",
+                ErrorKind.Forbidden);
         if (mayUseExternalMcp && !string.IsNullOrWhiteSpace(project.McpServersCipher))
         {
             try
