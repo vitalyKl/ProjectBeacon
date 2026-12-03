@@ -587,6 +587,22 @@
     margin-bottom: var(--space-2);
 }
 
+@media (max-width: 767.98px) {
+    .beacon-task-work-actions {
+        width: 100%;
+        margin-left: 0;
+        justify-content: flex-start;
+    }
+
+    .beacon-task-subtask-head {
+        flex-wrap: wrap;
+    }
+
+    .beacon-task-subtask-head .mud-chip {
+        max-width: 100%;
+    }
+}
+
 .beacon-chat-fab {
     position: static;
 }
