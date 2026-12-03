@@ -98,6 +98,39 @@ internal static class PipelineSupport
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.PipelineStage, TaskPipelineStage.Executing), ct);
 
     /// <summary>
+    /// Serializes Planner session creation/launch against Actor claims using the task row.
+    /// This keeps the mutual-exclusion checks valid across concurrent manual and automatic actions.
+    /// </summary>
+    public static Task<int> LockPlannerPipelineAsync(IBeaconDb db, Guid taskId, CancellationToken ct)
+        => db.Tasks
+            .Where(t => t.Id == taskId
+                && (t.PipelineStage == TaskPipelineStage.Planning
+                    || t.PipelineStage == TaskPipelineStage.Executing))
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.PipelineStage, t => t.PipelineStage), ct);
+
+    public static Task<bool> HasOpenPlannerSessionAsync(IBeaconDb db, Guid taskId, CancellationToken ct)
+        => db.PipelineSessions.AnyAsync(s => s.TaskId == taskId
+            && s.Role == PipelineRole.Planner
+            && (s.Status == SessionStatus.Ready
+                || s.Status == SessionStatus.Active
+                || s.Status == SessionStatus.WaitingForUser), ct);
+
+    public static Task<bool> HasOpenActorSessionAsync(IBeaconDb db, Guid taskId, Guid? exceptSessionId, CancellationToken ct)
+        => db.PipelineSessions.AnyAsync(s => s.TaskId == taskId
+            && s.Role == PipelineRole.Actor
+            && (exceptSessionId == null || s.Id != exceptSessionId.Value)
+            && (s.Status == SessionStatus.Ready
+                || s.Status == SessionStatus.Active
+                || s.Status == SessionStatus.WaitingForUser), ct);
+
+    public static Task<bool> HasEarlierPendingSubtaskAsync(
+        IBeaconDb db, Guid taskId, DateTime createdAt, Guid subtaskId, CancellationToken ct)
+        => db.Subtasks.AnyAsync(s => s.TaskId == taskId
+            && s.Status == SubtaskStatus.Pending
+            && (s.CreatedAt < createdAt
+                || (s.CreatedAt == createdAt && s.Id.CompareTo(subtaskId) < 0)), ct);
+
+    /// <summary>
     /// Rolls back a guarded stage claim made before an external side effect (spawn) failed:
     /// sets <paramref name="toStage"/> while the stage is still <paramref name="fromStage"/>.
     /// A concurrent transition that moved the stage first makes this a no-op.
