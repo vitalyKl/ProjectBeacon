@@ -123,7 +123,18 @@ public sealed class ProjectMcpApprovalFingerprintTests
         var safe = ProjectMcpApprovalFingerprint.WithoutSecretValues(original, out var withheld);
 
         Assert.False(withheld);
-        Assert.Equal(original, safe);
+        Assert.Equal(
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, original),
+            ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(ProjectId, safe));
+        Assert.Equal(original.Name, safe.Name);
+        Assert.Equal(original.Command, safe.Command);
+        Assert.Equal(original.Arguments, safe.Arguments);
+        Assert.Equal(
+            original.Environment!.OrderBy(pair => pair.Key, StringComparer.Ordinal),
+            safe.Environment!.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+        Assert.Equal(
+            original.Headers!.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase),
+            safe.Headers!.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase));
     }
 
     [Fact]
