@@ -292,7 +292,7 @@ public sealed class RunPipelineSessionDispatchTests
                 sessionId = pipelineSessionId,
                 subtaskId,
                 role = "Actor",
-                title = "Actor Done recovery test",
+                title = "Actor progress transport resilience test",
                 prompt = "Make the assigned change and report it.",
                 model = "beacon-local/test-model",
                 reportsDiff = true
@@ -309,6 +309,7 @@ public sealed class RunPipelineSessionDispatchTests
 
             Assert.True(ok, error);
             Assert.True(tokenHandler.SubtaskReported);
+            Assert.True(tokenHandler.ProgressFailureObserved);
             Assert.Equal("actor change\n", await File.ReadAllTextAsync(Path.Combine(projectRoot, "actor-output.txt")));
             using var result = JsonDocument.Parse(resultJson!);
             Assert.True(result.RootElement.GetProperty("serverReportedDone").GetBoolean());
@@ -395,7 +396,9 @@ public sealed class RunPipelineSessionDispatchTests
     {
         private int _reported;
         private int _failNextProgress;
+        private int _progressFailureObserved;
         public bool SubtaskReported => Volatile.Read(ref _reported) == 1;
+        public bool ProgressFailureObserved => Volatile.Read(ref _progressFailureObserved) == 1;
         public bool WorkspaceDiffStored { get; private set; }
 
         public void MarkSubtaskReported()
@@ -441,7 +444,10 @@ public sealed class RunPipelineSessionDispatchTests
             if (request.Method == HttpMethod.Post && path is not null && path.EndsWith("/progress", StringComparison.OrdinalIgnoreCase))
             {
                 if (SubtaskReported && Interlocked.Exchange(ref _failNextProgress, 0) == 1)
+                {
+                    Interlocked.Exchange(ref _progressFailureObserved, 1);
                     throw new HttpRequestException("simulated progress transport failure after Actor Done");
+                }
                 return new HttpResponseMessage(HttpStatusCode.OK);
             }
 
