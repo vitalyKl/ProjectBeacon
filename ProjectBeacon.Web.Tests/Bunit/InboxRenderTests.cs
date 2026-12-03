@@ -45,7 +45,9 @@ public sealed class InboxRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
 
         Assert.Contains("No proposals match these filters.", cut.Markup);
-        Assert.Contains("Proposal inbox", cut.Markup);
+        // MainLayout owns the visible page title; Inbox renders only its local actions.
+        Assert.Contains("beacon-page-header is-actions", cut.Markup);
+        Assert.Contains("Refresh", cut.Markup);
         Assert.DoesNotContain("beacon-error-state", cut.Markup);
     }
 
