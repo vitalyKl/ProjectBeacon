@@ -24,7 +24,18 @@ public sealed record IssueHarnessTokenCommand(Guid CommandId, int Generation, Ac
     : ICommand<Result<HarnessTokenDto>>;
 
 /// <summary>Ephemeral credential returned only to the authenticated workstation.</summary>
-public sealed record HarnessTokenDto(string Token, Guid ProjectId, Guid CommandId, int Generation, DateTime ExpiresAt, IReadOnlyList<string>? AllowedMcpTools = null, IReadOnlyList<McpServerConfiguration>? McpServers = null, IReadOnlyList<string>? AllowedPaths = null, string? ProfileKey = null, string ApplyPolicy = "Review");
+public sealed record HarnessTokenDto(
+    string Token,
+    Guid ProjectId,
+    Guid CommandId,
+    int Generation,
+    DateTime ExpiresAt,
+    IReadOnlyList<string>? AllowedMcpTools = null,
+    IReadOnlyList<McpServerConfiguration>? McpServers = null,
+    IReadOnlyList<string>? AllowedPaths = null,
+    string? ProfileKey = null,
+    string ApplyPolicy = "Review",
+    IReadOnlyList<string>? McpServersWithheldSecrets = null);
 
 public sealed class IssueHarnessTokenHandler(
     IBeaconDbFactory dbFactory,
@@ -171,16 +182,22 @@ public sealed class IssueHarnessTokenHandler(
                 return Result.Failure<HarnessTokenDto>("The eval run is missing, out of scope, or its pinned runtime does not match the command.", ErrorKind.Forbidden);
         }
 
-        // External MCP credentials are decrypted only for this short-lived, device-authenticated
-        // response. They are never returned by the human project-settings API or written to logs.
+        // Project MCP secrets are released to a device only after its authenticated heartbeat
+        // reports the matching local approval and the workstation master switch is enabled.
+        // Chat can receive a secretless descriptor first so the daemon can compute the exact
+        // fingerprint and print the local approval command without receiving credentials.
         IReadOnlyList<McpServerConfiguration> mcpServers = [];
+        IReadOnlyList<string>? mcpServersWithheldSecrets = null;
         var project = await db.Projects.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(row => row.Id == projectId, ct);
         if (project is null)
             return Result.Failure<HarnessTokenDto>("The harness project no longer exists.", ErrorKind.Forbidden);
+        var externalGrants = (allowedMcpTools ?? [])
+            .Where(tool => tool.StartsWith("mcp_", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         var mayUseExternalMcp = work.Kind == WorkstationCommandKind.ChatPrompt
-            || (work.Kind == WorkstationCommandKind.RunPipelineSession
-                && allowedMcpTools?.Any(tool => tool.StartsWith("mcp_", StringComparison.OrdinalIgnoreCase)) == true);
+            || (work.Kind == WorkstationCommandKind.RunPipelineSession && externalGrants.Length > 0);
         if (mayUseExternalMcp && !string.IsNullOrWhiteSpace(project.McpServersCipher))
         {
             try
@@ -189,12 +206,58 @@ public sealed class IssueHarnessTokenHandler(
                 var configured = JsonSerializer.Deserialize<List<McpServerConfiguration>>(
                     json, new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
                 var configuredServerNames = configured.Select(server => server.Name).ToArray();
-                mcpServers = configured
-                    .Where(server => server.Enabled)
-                    .Where(server => work.Kind == WorkstationCommandKind.ChatPrompt
-                        || McpServerGrantPolicy.IsGrantedToServer(
-                            server.Name, configuredServerNames, allowedMcpTools))
-                    .ToArray();
+                var enabledServers = configured.Where(server => server.Enabled).ToArray();
+                var masterSwitchEnabled = TryReadMasterMcpSwitch(device.WorkstationJson);
+                var selectedServers = work.Kind == WorkstationCommandKind.ChatPrompt
+                    ? enabledServers
+                    : enabledServers.Where(server => McpServerGrantPolicy.IsGrantedToServer(
+                        server.Name, configuredServerNames, externalGrants)).ToArray();
+
+                if (work.Kind == WorkstationCommandKind.RunPipelineSession && externalGrants.Length > 0)
+                {
+                    if (!masterSwitchEnabled)
+                        return Result.Failure<HarnessTokenDto>(
+                            "The workstation-wide AllowProjectMcpServers switch is off. External MCP credentials were not issued.",
+                            ErrorKind.Forbidden);
+
+                    foreach (var grant in externalGrants)
+                    {
+                        if (!selectedServers.Any(server => McpServerGrantPolicy.IsGrantedToServer(
+                            server.Name, configuredServerNames, [grant])))
+                            return Result.Failure<HarnessTokenDto>(
+                                $"Actor MCP grant '{grant}' no longer matches an enabled project server. Recreate the subtask before retrying.",
+                                ErrorKind.Forbidden);
+                    }
+                }
+
+                var issuedServers = new List<McpServerConfiguration>(selectedServers.Length);
+                var withheldServers = new List<string>();
+                foreach (var server in selectedServers)
+                {
+                    var descriptor = ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(projectId, server);
+                    var approved = masterSwitchEnabled
+                        && ProjectMcpApprovalFingerprint.IsReportedApproved(
+                            device.WorkstationJson, projectId, server.Name, descriptor);
+
+                    if (work.Kind == WorkstationCommandKind.RunPipelineSession && !approved)
+                        return Result.Failure<HarnessTokenDto>(
+                            $"MCP server '{server.Name}' is no longer reported as locally approved by this workstation. Approve it locally and retry the Actor.",
+                            ErrorKind.Forbidden);
+
+                    if (approved)
+                    {
+                        issuedServers.Add(server);
+                        continue;
+                    }
+
+                    var safeServer = ProjectMcpApprovalFingerprint.WithoutSecretValues(server, out var withheld);
+                    issuedServers.Add(safeServer);
+                    if (withheld)
+                        withheldServers.Add(server.Name);
+                }
+
+                mcpServers = issuedServers;
+                mcpServersWithheldSecrets = withheldServers.Count > 0 ? withheldServers : null;
             }
             catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
             {
@@ -231,7 +294,32 @@ public sealed class IssueHarnessTokenHandler(
         db.ApiTokens.Add(tokenRow);
         await db.SaveChangesAsync(ct);
 
-        return Result.Ok(new HarnessTokenDto(rawToken, projectId, work.Id, command.Generation, leaseExpiresAt, allowedMcpTools, mcpServers, allowedPaths, profileKey, applyPolicy));
+        return Result.Ok(new HarnessTokenDto(
+            rawToken, projectId, work.Id, command.Generation, leaseExpiresAt,
+            allowedMcpTools, mcpServers, allowedPaths, profileKey, applyPolicy, mcpServersWithheldSecrets));
+    }
+
+
+    private static bool TryReadMasterMcpSwitch(string? workstationJson)
+    {
+        if (string.IsNullOrWhiteSpace(workstationJson))
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(workstationJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (string.Equals(property.Name, "allowProjectMcpServers", StringComparison.OrdinalIgnoreCase))
+                    return property.Value.ValueKind == JsonValueKind.True;
+            }
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        return false;
     }
 
 }
