@@ -68,20 +68,10 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
 
         if (_pipelineQueue is not null && session.Role == PipelineRole.Planner)
         {
-            // Re-read only the stage before dispatch. Loading the full pipeline snapshot
-            // first is unnecessary and can leave tracked session state in this context
-            // while the dispatcher opens its own unit of work.
-            var currentStage = await db.Tasks.AsNoTracking()
-                .Where(candidate => candidate.Id == task.Id)
-                .Select(candidate => candidate.PipelineStage)
-                .FirstOrDefaultAsync(ct);
-            if (currentStage is TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision)
-            {
-                // A manually closed Planner turn is a terminal queue event too. Once its
-                // command is cancelled and the transaction is committed, let the first
-                // queued Actor start instead of waiting for an unrelated future event.
-                await _pipelineQueue.DispatchNextAsync(task.Id, session.Id, ct);
-            }
+            // The dispatcher re-reads the task stage and all blockers itself. Invoke it
+            // for every terminal Planner cancellation; it safely no-ops outside an
+            // executing/reopened pipeline and avoids duplicating its state predicates here.
+            await _pipelineQueue.DispatchNextAsync(task.Id, session.Id, ct);
         }
 
         return Result.Ok(await ReloadStateAsync(db, task.Id, ct));
