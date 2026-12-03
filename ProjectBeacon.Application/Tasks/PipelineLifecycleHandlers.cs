@@ -289,7 +289,7 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                     return Result.Failure<PipelineSessionDto>("Actor subtask not found.");
 
                 if (await PipelineSupport.HasEarlierPendingSubtaskAsync(
-                    db, task.Id, actorSubtask.CreatedAt, actorSubtask.Id, ct))
+                    db, task.Id, actorSubtask.Id, ct))
                     return Result.Failure<PipelineSessionDto>(
                         "An earlier subtask is still pending. Launch Actor sessions in queue order.");
 
@@ -787,7 +787,7 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
                 if (previous.Role == PipelineRole.Actor)
                 {
                     if (await PipelineSupport.HasEarlierPendingSubtaskAsync(
-                        db, task.Id, originalSubtask.CreatedAt, originalSubtask.Id, ct))
+                        db, task.Id, originalSubtask.Id, ct))
                         return Result.Failure<PipelineSessionDto>(
                             "An earlier subtask is still pending. Retry Actor sessions in queue order.");
                     originalSubtask.PrepareRetry();
