@@ -104,9 +104,21 @@ public sealed class PipelineActorQueueDispatcher
                 return;
             }
 
-            // A reopen can exceed MaxReopenCycles and leave no Pending subtask. Move back
-            // into Executing so the Planner can inspect the final reports and decide whether
-            // to finish or create a new piece of work.
+            // A reopen can exceed MaxReopenCycles and leave no Pending subtask. If the
+            // original Planner turn is still open (for example it initiated Review itself),
+            // leave the task ReopenedForRevision. Its terminal event will retry this branch
+            // and then wake a fresh Planner without losing the handoff.
+            var openPlannerAfterReview = await db.PipelineSessions.AnyAsync(s =>
+                s.TaskId == taskId
+                && s.Role == PipelineRole.Planner
+                && (s.Status == SessionStatus.Ready
+                    || s.Status == SessionStatus.Active
+                    || s.Status == SessionStatus.WaitingForUser), ct);
+            if (openPlannerAfterReview)
+                return;
+
+            // Move back into Executing so the Planner can inspect the final reports and decide
+            // whether to finish or create a new piece of work.
             await using var reopenDb = _dbFactory.CreateDbContext();
             var entered = await PipelineSupport.EnterExecutingClaimAsync(reopenDb, taskId, ct);
             if (entered == 1)
