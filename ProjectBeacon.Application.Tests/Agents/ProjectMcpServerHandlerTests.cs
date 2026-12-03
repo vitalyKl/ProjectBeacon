@@ -60,6 +60,32 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
         Assert.DoesNotContain("super-secret-value", JsonSerializer.Serialize(result.Value));
     }
 
+    [Fact]
+    public async Task List_RedactsCredentialArgumentsFromLegacyStoredConfigurations()
+    {
+        var (projectId, actor) = await SeedProject();
+        var legacyServer = new McpServerConfiguration(
+            "legacy", "stdio", "node",
+            ["server.js", "--token", "legacy-token-value", "-H", "Authorization: Bearer legacy-header-secret"]);
+        var json = JsonSerializer.Serialize(new[] { legacyServer }, ListProjectMcpServersHandler.JsonOptions);
+        var project = await _db.Projects.IgnoreQueryFilters()
+            .SingleAsync(row => row.Id == projectId);
+        project.SetMcpServersCipher(_secrets.Seal(json));
+        await _db.SaveChangesAsync();
+
+        var list = new ListProjectMcpServersHandler(_factory, _authorization, _secrets);
+        var result = await list.HandleAsync(new ListProjectMcpServersCommand(projectId, actor));
+
+        Assert.True(result.Success, result.Error);
+        var view = Assert.Single(result.Value!);
+        Assert.Equal(
+            new[] { "server.js", "--token", "<redacted>", "-H", "<redacted>" },
+            view.Arguments);
+        var serialized = JsonSerializer.Serialize(result.Value);
+        Assert.DoesNotContain("legacy-token-value", serialized);
+        Assert.DoesNotContain("legacy-header-secret", serialized);
+    }
+
     [Theory]
     [InlineData("PATH")]
     [InlineData("PATHEXT")]
