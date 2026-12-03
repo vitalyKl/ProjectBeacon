@@ -242,7 +242,8 @@ public static class ProjectMcpApprovalFingerprint
         if (!string.Equals(candidate, "-u", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(candidate, "--user", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(candidate, "--username", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(candidate, "--basic-auth", StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(candidate, "--basic-auth", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(candidate, "--auth", StringComparison.OrdinalIgnoreCase))
             return false;
 
         optionName = candidate;
