@@ -363,7 +363,7 @@ public static partial class McpStdioServer
         if (api is null || !TryParseScope(env, out _, out var taskId, out _) || taskId is null)
             return null;
 
-        var (ok, _, body) = await api.SendAsync(HttpMethod.Get, $"v1/tasks/{taskId.Value:D}/pipeline", null, CancellationToken.None);
+        var (ok, _, body) = await api.GetPipelineForAuthorizationAsync(taskId.Value);
         if (!ok)
             return "pipeline scope could not be loaded.";
 

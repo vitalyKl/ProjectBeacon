@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Cli.Mcp;
 
+using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -9,6 +10,7 @@ internal sealed class BeaconApiClient
 {
     private readonly HttpClient _http;
     private readonly McpEnvironment _env;
+    private readonly ConcurrentDictionary<Guid, Lazy<Task<(bool Ok, int Status, string Body)>>> _pipelineScopeReads = new();
 
     public BeaconApiClient(HttpClient http, McpEnvironment? env = null)
     {
@@ -53,6 +55,40 @@ internal sealed class BeaconApiClient
         using var response = await _http.SendAsync(request, ct);
         var raw = await response.Content.ReadAsStringAsync(ct);
         return (response.IsSuccessStatusCode, (int)response.StatusCode, raw);
+    }
+
+    /// <summary>
+    /// Coalesces only overlapping authorization reads for the same task. Completed reads are
+    /// evicted immediately so the next tool call always re-checks current subtask status/grants.
+    /// </summary>
+    internal async Task<(bool Ok, int Status, string Body)> GetPipelineForAuthorizationAsync(Guid taskId)
+    {
+        if (taskId == Guid.Empty)
+            throw new ArgumentException("Task id must be a non-empty GUID.", nameof(taskId));
+
+        var pending = _pipelineScopeReads.GetOrAdd(taskId, id =>
+            new Lazy<Task<(bool Ok, int Status, string Body)>>(
+                () => SendAsync(
+                    HttpMethod.Get,
+                    $"v1/tasks/{id:D}/pipeline",
+                    null,
+                    CancellationToken.None),
+                LazyThreadSafetyMode.ExecutionAndPublication));
+
+        try
+        {
+            return await pending.Value.ConfigureAwait(false);
+        }
+        finally
+        {
+            if (pending.IsValueCreated
+                && pending.Value.IsCompleted
+                && _pipelineScopeReads.TryGetValue(taskId, out var current)
+                && ReferenceEquals(current, pending))
+            {
+                _pipelineScopeReads.TryRemove(taskId, out _);
+            }
+        }
     }
 
     public async Task<(bool Ok, int Status, string Body)> SendFileAsync(
