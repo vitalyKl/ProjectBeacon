@@ -36,6 +36,8 @@
 else
 {
     <MudTabs Rounded="true" ApplyEffectsToContainer="false" Class="mt-2">
+    <MudTabPanel Text="@L["ScopeUserLevel"]">
+        <MudTabs Rounded="true" ApplyEffectsToContainer="false">
     <MudTabPanel Text="@L["Overview"]">
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
         <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">@L["ScopeUserLevel"] · @L["ScopeAccountHint"]</MudText>
@@ -132,10 +134,14 @@ else
     <MudTabPanel Text="@L["ExecutionProfiles"]">
         <AgentProfiles UserId="@_userId" />
     </MudTabPanel>
+        </MudTabs>
+    </MudTabPanel>
     <MudTabPanel Text="@L["TaskKinds"]">
 
     <TaskKindEditor UserId="_userId" Backends="_backends" />
     </MudTabPanel>
+    <MudTabPanel Text="@L["ScopeContextual"]">
+        <MudTabs Rounded="true" ApplyEffectsToContainer="false">
     <MudTabPanel Text="@L["ApplyOnDevice"]">
 
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
@@ -155,6 +161,8 @@ else
     </MudTabPanel>
     <MudTabPanel Text="@L["McpServers"]">
         <ProjectMcpServers ProjectId="@(_project?.Id ?? Guid.Empty)" />
+    </MudTabPanel>
+        </MudTabs>
     </MudTabPanel>
     <MudTabPanel Text="@L["RuntimeDiagnostics"]">
 
