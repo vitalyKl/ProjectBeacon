@@ -244,27 +244,63 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
             if (releaseBlock is not null)
                 return Result.Failure<PipelineSessionDto>(releaseBlock, ErrorKind.Conflict);
 
-            if (session.Role == PipelineRole.Actor)
+            if (session.Role == PipelineRole.Planner)
             {
-                // Serialize Actor launches on the task row. Existing Ready sessions may
-                // coexist briefly for recovery, but only one Actor can be running.
+                if (task.PipelineStage is not (TaskPipelineStage.Planning or TaskPipelineStage.Executing))
+                    return Result.Failure<PipelineSessionDto>(
+                        $"Cannot launch Planner while the pipeline is in stage {task.PipelineStage ?? TaskPipelineStage.None}.");
+
+                // Serialize Planner launches against Actor starts on the task row.
+                var locked = await PipelineSupport.LockPlannerPipelineAsync(db, task.Id, ct);
+                if (locked == 0)
+                    return Result.Failure<PipelineSessionDto>("Pipeline state changed while launching Planner; retry.");
+
+                var anotherPlannerIsOpen = await db.PipelineSessions.AnyAsync(s =>
+                    s.TaskId == task.Id
+                    && s.Role == PipelineRole.Planner
+                    && s.Id != session.Id
+                    && (s.Status == SessionStatus.Ready
+                        || s.Status == SessionStatus.Active
+                        || s.Status == SessionStatus.WaitingForUser), ct);
+                if (anotherPlannerIsOpen)
+                    return Result.Failure<PipelineSessionDto>("Another Planner session is already queued or running for this task.");
+
+                if (await PipelineSupport.HasOpenActorSessionAsync(db, task.Id, null, ct))
+                    return Result.Failure<PipelineSessionDto>(
+                        "An Actor session is still open. Wait for it to finish before launching Planner.");
+            }
+            else if (session.Role == PipelineRole.Actor)
+            {
+                // Serialize Actor launches against Planner starts on the task row.
                 var entered = await PipelineSupport.EnterExecutingClaimAsync(db, task.Id, ct);
                 if (entered == 0)
                     return Result.Failure<PipelineSessionDto>("Pipeline state changed while launching; retry.");
 
-                var anotherActorIsRunning = await db.PipelineSessions.AnyAsync(s =>
-                    s.TaskId == task.Id
-                    && s.Role == PipelineRole.Actor
-                    && s.Id != session.Id
-                    && (s.Status == SessionStatus.Active || s.Status == SessionStatus.WaitingForUser), ct);
-                if (anotherActorIsRunning)
-                    return Result.Failure<PipelineSessionDto>("Another Actor session is already running for this task.");
+                if (await PipelineSupport.HasOpenPlannerSessionAsync(db, task.Id, ct))
+                    return Result.Failure<PipelineSessionDto>(
+                        "The Planner session is still open. Wait for it to finish before launching an Actor.");
+
+                if (session.SubtaskId is not { } actorSubtaskId)
+                    return Result.Failure<PipelineSessionDto>("Actor session is not bound to a subtask.");
+
+                var actorSubtask = await db.Subtasks.AsNoTracking()
+                    .FirstOrDefaultAsync(s => s.Id == actorSubtaskId && s.TaskId == task.Id, ct);
+                if (actorSubtask is null)
+                    return Result.Failure<PipelineSessionDto>("Actor subtask not found.");
+
+                if (await PipelineSupport.HasEarlierPendingSubtaskAsync(
+                    db, task.Id, actorSubtask.CreatedAt, actorSubtask.Id, ct))
+                    return Result.Failure<PipelineSessionDto>(
+                        "An earlier subtask is still pending. Launch Actor sessions in queue order.");
+
+                if (await PipelineSupport.HasOpenActorSessionAsync(db, task.Id, session.Id, ct))
+                    return Result.Failure<PipelineSessionDto>(
+                        "Another Actor session is already queued or running for this task.");
             }
-            else if (task.PipelineStage == TaskPipelineStage.ReopenedForRevision)
+            else if (session.Role == PipelineRole.Review && task.PipelineStage != TaskPipelineStage.Reviewing)
             {
-                var entered = await PipelineSupport.EnterExecutingClaimAsync(db, task.Id, ct);
-                if (entered == 0)
-                    return Result.Failure<PipelineSessionDto>("Pipeline state changed while launching; retry.");
+                return Result.Failure<PipelineSessionDto>(
+                    $"Cannot launch Review while the pipeline is in stage {task.PipelineStage ?? TaskPipelineStage.None}.");
             }
 
             var workstation = await ProjectGitSyncPreflight.ResolveTaskWorkstationAsync(
@@ -713,21 +749,30 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
             if (!expectedStage)
                 return Result.Failure<PipelineSessionDto>($"Cannot retry {previous.Role} session while the pipeline is in stage {task.PipelineStage}.");
 
-            if (previous.Role == PipelineRole.Actor)
+            if (previous.Role == PipelineRole.Planner)
             {
-                // Manual retries must obey the same single-Actor slot as automatic dispatch.
+                // Planner retries share the task-row claim with Actor starts/launches.
+                var locked = await PipelineSupport.LockPlannerPipelineAsync(db, task.Id, ct);
+                if (locked == 0)
+                    return Result.Failure<PipelineSessionDto>("Pipeline state changed while retrying Planner; retry.");
+
+                if (await PipelineSupport.HasOpenActorSessionAsync(db, task.Id, null, ct))
+                    return Result.Failure<PipelineSessionDto>(
+                        "Cannot retry Planner while an Actor session is queued or running.");
+            }
+            else if (previous.Role == PipelineRole.Actor)
+            {
+                // Manual retries must obey the same single-Actor slot and Planner exclusion
+                // as automatic dispatch.
                 var entered = await PipelineSupport.EnterExecutingClaimAsync(db, task.Id, ct);
                 if (entered == 0)
                     return Result.Failure<PipelineSessionDto>("Pipeline state changed while retrying Actor; retry.");
 
-                var anotherActorIsOpen = await db.PipelineSessions.AnyAsync(s =>
-                    s.TaskId == task.Id
-                    && s.Role == PipelineRole.Actor
-                    && s.Id != previous.Id
-                    && (s.Status == SessionStatus.Ready
-                        || s.Status == SessionStatus.Active
-                        || s.Status == SessionStatus.WaitingForUser), ct);
-                if (anotherActorIsOpen)
+                if (await PipelineSupport.HasOpenPlannerSessionAsync(db, task.Id, ct))
+                    return Result.Failure<PipelineSessionDto>(
+                        "Cannot retry Actor while the Planner session is still open.");
+
+                if (await PipelineSupport.HasOpenActorSessionAsync(db, task.Id, previous.Id, ct))
                     return Result.Failure<PipelineSessionDto>("Cannot retry this Actor while another Actor session is queued or running.");
             }
 
@@ -740,7 +785,13 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
                 if (originalSubtask.Status == SubtaskStatus.Done)
                     return Result.Failure<PipelineSessionDto>("A completed subtask cannot be retried.");
                 if (previous.Role == PipelineRole.Actor)
+                {
+                    if (await PipelineSupport.HasEarlierPendingSubtaskAsync(
+                        db, task.Id, originalSubtask.CreatedAt, originalSubtask.Id, ct))
+                        return Result.Failure<PipelineSessionDto>(
+                            "An earlier subtask is still pending. Retry Actor sessions in queue order.");
                     originalSubtask.PrepareRetry();
+                }
             }
 
             var hasOpenAttempt = await db.PipelineSessions.AnyAsync(s =>
