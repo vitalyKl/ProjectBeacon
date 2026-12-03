@@ -85,17 +85,17 @@ internal sealed record ProjectMcpRuntimeIdentity(
         if (codeFiles.Length == 0 && !isInterpreter)
             codeHash = HashFile(executable);
 
-        var lockFiles = FindLockFiles(working);
-        for (var index = 0; index < lockFiles.Length; index++)
+        var dependencyFiles = FindProjectDependencyFiles(working);
+        for (var index = 0; index < dependencyFiles.Length; index++)
         {
-            lockFiles[index] = ResolvePhysicalFilePath(lockFiles[index]);
-            if (!IsWithinDirectory(lockFiles[index], working))
-                throw new InvalidOperationException("MCP dependency lock files must remain inside the authorized project root or task worktree.");
+            dependencyFiles[index] = ResolvePhysicalFilePath(dependencyFiles[index]);
+            if (!IsWithinDirectory(dependencyFiles[index], working))
+                throw new InvalidOperationException("MCP dependency manifests and lock files must remain inside the authorized project root or task worktree.");
         }
         if (isInterpreter
             && (server.Arguments ?? []).Any(argument => argument == "-m")
-            && lockFiles.Length == 0)
-            throw new InvalidOperationException("Interpreter module launches require a project lock file before persistent approval.");
+            && dependencyFiles.Length == 0)
+            throw new InvalidOperationException("Interpreter module launches require a project dependency manifest or lock file before persistent approval.");
 
         var executableExtension = Path.GetExtension(executable);
         var usesWindowsCommandProcessor = OperatingSystem.IsWindows()
@@ -104,7 +104,7 @@ internal sealed record ProjectMcpRuntimeIdentity(
         var launcherHost = usesWindowsCommandProcessor
             ? ResolveExecutable(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", working)
             : null;
-        var lockHashes = lockFiles
+        var dependencyHashes = dependencyFiles
             .Select(path => NormalizeRelativePath(working, path) + "\0" + HashFile(path))
             .ToArray();
         var identityText = string.Join("\n",
@@ -112,7 +112,7 @@ internal sealed record ProjectMcpRuntimeIdentity(
             Path.GetFullPath(executable),
             codeFileRelativePath ?? string.Empty,
             codeHash ?? string.Empty,
-            string.Join("\n", lockHashes),
+            string.Join("\n", dependencyHashes),
             launcherHost ?? string.Empty);
         var runtimeFingerprint = Convert.ToHexString(
             SHA256.HashData(Encoding.UTF8.GetBytes(identityText))).ToLowerInvariant();
@@ -168,18 +168,30 @@ internal sealed record ProjectMcpRuntimeIdentity(
     {
         var name = Path.GetFileNameWithoutExtension(executableName);
         if (string.Equals(name, "npx", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, "npm", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, "pnpm", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, "yarn", StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, "bunx", StringComparison.OrdinalIgnoreCase))
-        {
             return !NpmPinnedPackage.IsMatch(string.Join(" ", arguments));
-        }
+
+        if (string.Equals(name, "npm", StringComparison.OrdinalIgnoreCase)
+            && arguments.Count > 0
+            && string.Equals(arguments[0], "exec", StringComparison.OrdinalIgnoreCase))
+            return !NpmPinnedPackage.IsMatch(string.Join(" ", arguments));
+
+        if (string.Equals(name, "pnpm", StringComparison.OrdinalIgnoreCase)
+            && arguments.Count > 0
+            && string.Equals(arguments[0], "dlx", StringComparison.OrdinalIgnoreCase))
+            return !NpmPinnedPackage.IsMatch(string.Join(" ", arguments));
+
+        if (string.Equals(name, "yarn", StringComparison.OrdinalIgnoreCase)
+            && arguments.Count > 0
+            && string.Equals(arguments[0], "dlx", StringComparison.OrdinalIgnoreCase))
+            return !NpmPinnedPackage.IsMatch(string.Join(" ", arguments));
 
         if (string.Equals(name, "uvx", StringComparison.OrdinalIgnoreCase))
             return !UvPinnedPackage.IsMatch(string.Join(" ", arguments));
 
-        if (string.Equals(name, "pipx", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(name, "pipx", StringComparison.OrdinalIgnoreCase)
+            && arguments.Count > 0
+            && string.Equals(arguments[0], "run", StringComparison.OrdinalIgnoreCase))
             return !PipxPinnedPackage.IsMatch(string.Join(" ", arguments));
 
         if (string.Equals(name, "uv", StringComparison.OrdinalIgnoreCase)
@@ -228,13 +240,21 @@ internal sealed record ProjectMcpRuntimeIdentity(
         return files.OrderBy(file => file, StringComparer.Ordinal).ToArray();
     }
 
-    private static string[] FindLockFiles(string workingDirectory)
+    private static string[] FindProjectDependencyFiles(string workingDirectory)
     {
         var names = new[]
         {
-            "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock",
-            "uv.lock", "poetry.lock", "Pipfile.lock", "Cargo.lock", "Gemfile.lock",
-            "packages.lock.json", "go.sum"
+            // JavaScript / TypeScript manifests and lock files.
+            "package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml",
+            "pnpm-workspace.yaml", "yarn.lock", "bun.lock", "bun.lockb",
+            // Python manifests and lock files.
+            "pyproject.toml", "requirements.txt", "requirements.lock", "Pipfile", "Pipfile.lock",
+            "uv.lock", "poetry.lock", "setup.cfg",
+            // .NET manifests and lock files.
+            "packages.lock.json", "Directory.Build.props", "Directory.Packages.props",
+            // Go, Rust, Ruby, and JVM manifests and lock files.
+            "go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "Gemfile", "Gemfile.lock",
+            "pom.xml", "build.gradle", "build.gradle.kts", "gradle.lockfile", "gradle.properties"
         };
         return names.Select(name => Path.Combine(workingDirectory, name))
             .Where(File.Exists)
