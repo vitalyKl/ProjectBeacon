@@ -588,15 +588,35 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
             {
                 listed = await client.RequestAsync("tools/list", new JsonObject(), ct);
             }
-            catch (RemoteMcpHttpException exception) when (ShouldFallbackToLegacy(exception.ResponseStatusCode, exception.ResponseBody))
+            catch (RemoteMcpHttpException exception) when (
+                IsUnsupportedProtocolVersion(exception.ResponseBody))
             {
-                client.SelectLegacyVersion(exception.ResponseBody);
+                if (!client.SelectLegacyVersion(exception.ResponseBody))
+                {
+                    throw new InvalidOperationException(
+                        "The remote MCP server does not advertise a protocol version supported by this client.");
+                }
+                await client.InitializeLegacyAsync(ct);
+                return client;
+            }
+            catch (RemoteMcpRpcException exception) when (exception.Code == -32022)
+            {
+                if (!client.SelectLegacyVersion(exception.Error))
+                {
+                    throw new InvalidOperationException(
+                        "The remote MCP server does not advertise a protocol version supported by this client.");
+                }
+                await client.InitializeLegacyAsync(ct);
+                return client;
+            }
+            catch (RemoteMcpHttpException exception) when (
+                ShouldFallbackToLegacy(exception.ResponseStatusCode, exception.ResponseBody))
+            {
                 await client.InitializeLegacyAsync(ct);
                 return client;
             }
             catch (RemoteMcpRpcException exception) when (ShouldFallbackToLegacy(exception.Code, exception.Error))
             {
-                client.SelectLegacyVersion(exception.Error);
                 await client.InitializeLegacyAsync(ct);
                 return client;
             }
@@ -675,22 +695,34 @@ internal sealed class McpStreamableHttpClient : IMcpToolClient
         }
     }
 
+    private static bool IsUnsupportedProtocolVersion(string? errorBody) =>
+        TryReadModernErrorCode(errorBody, out var code, out _)
+        && code == -32022;
+
+    internal static string? SelectSupportedLegacyVersion(JsonObject error)
+    {
+        if (error["data"]?["supported"] is not JsonArray supported)
+            return null;
+
+        return SupportedLegacyProtocolVersions.FirstOrDefault(version =>
+            supported.Any(item => item is JsonValue value
+                && value.TryGetValue<string>(out var candidate)
+                && string.Equals(candidate, version, StringComparison.Ordinal)));
+    }
+
     private bool SelectLegacyVersion(string? errorBody)
     {
-        return TryReadModernErrorCode(errorBody, out _, out var error)
-            && error is not null
-            && SelectLegacyVersion(error);
+        if (!TryReadModernErrorCode(errorBody, out var code, out var error)
+            || code != -32022
+            || error is null)
+            return false;
+        return SelectLegacyVersion(error);
     }
 
     private bool SelectLegacyVersion(JsonObject error)
     {
-        if (error["data"]?["supported"] is not JsonArray supported)
-            return false;
-        var preferred = SupportedLegacyProtocolVersions.FirstOrDefault(version =>
-            supported.Any(item => item is JsonValue value
-                && value.TryGetValue<string>(out var candidate)
-                && string.Equals(candidate, version, StringComparison.Ordinal)));
-        if (preferred is null || string.Equals(preferred, _legacyProtocolVersion, StringComparison.Ordinal))
+        var preferred = SelectSupportedLegacyVersion(error);
+        if (preferred is null)
             return false;
         _legacyProtocolVersion = preferred;
         return true;

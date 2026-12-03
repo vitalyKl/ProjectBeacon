@@ -196,6 +196,30 @@ public sealed class McpStreamableHttpClientTests
         Assert.Equal(expected, McpStreamableHttpClient.ShouldFallbackToLegacy(status, body));
     }
 
+    [Fact]
+    public void UnsupportedProtocolVersion_SelectsTheNewestMutuallySupportedLegacyVersion()
+    {
+        var error = JsonNode.Parse(
+            """
+            {"code":-32022,"data":{"supported":["2025-03-26","2025-11-25","2024-11-05"]}}
+            """)!.AsObject();
+
+        Assert.Equal(
+            "2025-11-25",
+            McpStreamableHttpClient.SelectSupportedLegacyVersion(error));
+    }
+
+    [Fact]
+    public void UnsupportedProtocolVersion_DoesNotSelectUnknownOrModernVersions()
+    {
+        var error = JsonNode.Parse(
+            """
+            {"code":-32022,"data":{"supported":["2026-07-28","2024-11-05","1900-01-01"]}}
+            """)!.AsObject();
+
+        Assert.Null(McpStreamableHttpClient.SelectSupportedLegacyVersion(error));
+    }
+
     [Theory]
     [InlineData(-32020, false)]
     [InlineData(-32021, false)]
