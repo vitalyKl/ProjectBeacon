@@ -121,8 +121,8 @@ public sealed class WorkstationSettings
     /// <summary>Workstation-wide native command policy: off, ask, or auto. Defaults to ask.</summary>
     public string CommandPolicy { get; set; } = "ask";
     /// <summary>
-    /// Explicit local consent to execute project-configured external MCP servers on this device.
-    /// Defaults to false, including for existing workstations that have no saved value.
+    /// Workstation-wide master switch for project-configured external MCP servers. This is not an individual server approval;
+    /// per-project/per-server approvals are stored separately in ProjectMcpApprovalStore. Defaults to false.
     /// </summary>
     public bool AllowProjectMcpServers { get; set; }
     public int ConcurrentPortBase { get; set; } = 9000;

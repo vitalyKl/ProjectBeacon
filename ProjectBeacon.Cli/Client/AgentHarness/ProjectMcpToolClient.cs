@@ -33,29 +33,94 @@ internal static class ProjectMcpToolClient
 
         var interactive = string.IsNullOrWhiteSpace(authorization.PipelineRole);
         var actorPipeline = string.Equals(authorization.PipelineRole, "Actor", StringComparison.OrdinalIgnoreCase);
+        var configuredServers = (authorization.McpServers ?? []).Where(server => server.Enabled).ToArray();
+        var configuredServerNames = configuredServers.Select(server => server.Name).ToArray();
+        var requiredServers = actorPipeline
+            ? configuredServers.Where(server => McpServerGrantPolicy.IsGrantedToServer(
+                server.Name, configuredServerNames, authorization.AllowedMcpTools)).ToArray()
+            : [];
 
-        var configuredServerNames = (authorization.McpServers ?? [])
-            .Select(server => server.Name)
-            .ToArray();
+        if (actorPipeline && requiredServers.Length > 0 && !authorization.AllowProjectMcpServers)
+        {
+            await beacon.DisposeAsync();
+            throw new InvalidOperationException(
+                "This Actor requires project MCP servers, but the workstation-wide AllowProjectMcpServers switch is off. Enable the master switch on this workstation, then retry the subtask.");
+        }
+
         if (authorization.AllowProjectMcpServers && (interactive || actorPipeline))
         {
-            foreach (var server in authorization.McpServers ?? [])
+            foreach (var server in configuredServers)
             {
                 ct.ThrowIfCancellationRequested();
-                if (!server.Enabled)
+                var requiredForActor = actorPipeline && requiredServers.Contains(server);
+                if (actorPipeline && !requiredForActor)
                     continue;
 
-                if (actorPipeline
-                    && !McpServerGrantPolicy.IsGrantedToServer(
-                        server.Name, configuredServerNames, authorization.AllowedMcpTools))
+                ProjectMcpRuntimeIdentity identity;
+                var workingDirectory = authorization.WorkingDirectory;
+                try
+                {
+                    if (string.Equals(server.Transport, "stdio", StringComparison.OrdinalIgnoreCase))
+                        workingDirectory = ValidateWorkingDirectory(authorization);
+                    identity = ProjectMcpRuntimeIdentity.Create(
+                        authorization.ProjectId, server, workingDirectory);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    var message = $"MCP server '{server.Name}' was denied before launch: {ex.Message}";
+                    log?.Invoke(message);
+                    if (requiredForActor)
+                    {
+                        await DisposeAllAsync(clients);
+                        await beacon.DisposeAsync();
+                        throw new InvalidOperationException(message);
+                    }
                     continue;
+                }
+
+                if (!ProjectMcpApprovalStore.IsApproved(
+                    authorization.ProjectId, server.Name,
+                    identity.DescriptorFingerprint, identity.ApprovalFingerprint))
+                {
+                    var message =
+                        $"MCP server '{server.Name}' has no matching local approval on this device.\n" +
+                        DescribeMcpConfigurationForApproval(server, identity) + "\n" +
+                        $"Descriptor SHA-256: {identity.DescriptorFingerprint}; runtime SHA-256: {identity.ApprovalFingerprint}. " +
+                        $"After reviewing the server configuration in Project Settings, run locally: beacon mcp approve --project-id {authorization.ProjectId:D} " +
+                        $"--server {server.Name} --descriptor-fingerprint {identity.DescriptorFingerprint} " +
+                        $"--fingerprint {identity.ApprovalFingerprint}. After approval, wait for the next workstation heartbeat and start a new chat session to receive the server credentials.";
+                    log?.Invoke(message);
+                    if (requiredForActor)
+                    {
+                        await DisposeAllAsync(clients);
+                        await beacon.DisposeAsync();
+                        throw new InvalidOperationException(message);
+                    }
+                    continue;
+                }
+
+                if (authorization.McpServersWithheldSecrets?.Contains(
+                    server.Name, StringComparer.OrdinalIgnoreCase) == true)
+                {
+                    var message =
+                        $"MCP server '{server.Name}' has a local approval, but Beacon has not yet received the matching approval heartbeat or the legacy endpoint URL contains user-info, a query string, or a fragment. Credential values were withheld from this harness token. Wait for the next workstation heartbeat, then start a new chat session. For a legacy HTTP endpoint, remove user-info, query strings, and fragments in Project Settings and save the server.";
+                    log?.Invoke(message);
+                    if (requiredForActor)
+                    {
+                        await DisposeAllAsync(clients);
+                        await beacon.DisposeAsync();
+                        throw new InvalidOperationException(message);
+                    }
+                    continue;
+                }
 
                 IMcpToolClient? client = null;
                 try
                 {
                     client = server.Transport switch
                     {
-                        "stdio" => await ExternalMcpStdioClient.StartAsync(server, authorization.WorkingDirectory, ct),
+                        "stdio" => await ExternalMcpStdioClient.StartAsync(
+                            server, authorization.ProjectId, workingDirectory, identity, ct),
                         "streamable-http" => await McpStreamableHttpClient.StartAsync(server, ct, log),
                         _ => throw new InvalidOperationException("Unsupported MCP transport.")
                     };
@@ -97,6 +162,9 @@ internal static class ProjectMcpToolClient
                     {
                         await client.DisposeAsync();
                         client = null;
+                        if (requiredForActor)
+                            throw new InvalidOperationException(
+                                $"The locally approved MCP server '{server.Name}' exposed no tools granted to this Actor.");
                         continue;
                     }
 
@@ -116,20 +184,81 @@ internal static class ProjectMcpToolClient
                 {
                     if (client is not null)
                         await client.DisposeAsync();
-                    // Do not include exception messages: child processes and HTTP libraries may
-                    // echo command arguments or credential-bearing request details.
-                    log?.Invoke($"MCP server '{server.Name}' could not be started: {DescribeStartupFailure(ex, server)}");
+                    // Do not include exception messages from subprocesses or HTTP libraries in general logs.
+                    var failure = DescribeStartupFailure(ex, server);
+                    log?.Invoke($"MCP server '{server.Name}' could not be started: {failure}");
+                    if (requiredForActor)
+                    {
+                        await DisposeAllAsync(clients);
+                        await beacon.DisposeAsync();
+                        throw new InvalidOperationException(
+                            $"Required Actor MCP server '{server.Name}' failed to start ({failure}). The subtask was not allowed to continue without its granted tools.");
+                    }
                 }
             }
         }
-
-        else if ((interactive || actorPipeline)
-            && authorization.McpServers?.Any(server => server.Enabled) == true)
+        else if ((interactive || actorPipeline) && configuredServers.Length > 0)
         {
-            log?.Invoke("External project MCP servers were not started because this workstation has not granted local consent.");
+            log?.Invoke("External project MCP servers were not started because the workstation-wide master switch is off.");
         }
 
         return new CompositeMcpToolClient(beacon, clients, aliases, tools);
+    }
+
+    private static string ValidateWorkingDirectory(AgentHarnessAuthorization authorization)
+    {
+        var workingDirectory = ProjectMcpRuntimeIdentity.ResolvePhysicalDirectoryPath(authorization.WorkingDirectory);
+        var managedSnapshotRoot = Path.Combine(Path.GetTempPath(), "ProjectBeacon", "agent-worktrees");
+        var roots = new[]
+        {
+            authorization.ProjectRoot,
+            authorization.GitWorkspace?.RepositoryRoot,
+            authorization.GitWorkspace?.WorktreeRoot,
+            authorization.IsolatedWorkspace ? managedSnapshotRoot : null
+        }.OfType<string>()
+            .Select(ProjectMcpRuntimeIdentity.ResolvePhysicalDirectoryPath)
+            .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)
+            .ToArray();
+
+        if (!Directory.Exists(workingDirectory) || roots.Length == 0
+            || !roots.Any(root => IsWithinDirectory(workingDirectory, root)))
+        {
+            throw new InvalidOperationException(
+                "The MCP working directory is not inside the authorized project root or task worktree.");
+        }
+
+        return workingDirectory;
+    }
+
+    private static bool IsWithinDirectory(string candidate, string root)
+    {
+        var fullCandidate = Path.TrimEndingDirectorySeparator(ProjectMcpRuntimeIdentity.ResolvePhysicalDirectoryPath(candidate));
+        var fullRoot = Path.TrimEndingDirectorySeparator(ProjectMcpRuntimeIdentity.ResolvePhysicalDirectoryPath(root));
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(fullCandidate, fullRoot, comparison)
+            || fullCandidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison);
+    }
+
+    private static string DescribeMcpConfigurationForApproval(
+        McpServerConfiguration server,
+        ProjectMcpRuntimeIdentity identity)
+    {
+        var lines = new List<string>
+        {
+            "Configuration review (secret values and raw arguments are intentionally omitted):",
+            $"  Transport: {server.Transport}",
+            $"  Resolved executable: {identity.ExecutablePath ?? "remote endpoint"}",
+            $"  Argument count: {server.Arguments?.Count ?? 0}",
+            $"  Environment variable names: {(server.Environment?.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray() is { Length: > 0 } environmentNames ? string.Join(", ", environmentNames) : "(none)")}",
+            $"  HTTP header names: {(server.Headers?.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray() is { Length: > 0 } headerNames ? string.Join(", ", headerNames) : "(none)")}"
+        };
+
+        if (Uri.TryCreate(server.Endpoint, UriKind.Absolute, out var endpoint))
+            lines.Add($"  Remote endpoint host: {endpoint.Scheme}://{endpoint.IdnHost}:{endpoint.Port}");
+
+        return string.Join(Environment.NewLine, lines);
     }
 
     private static string DescribeStartupFailure(Exception exception, McpServerConfiguration server)
@@ -218,20 +347,45 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
     public JsonArray OpenAiTools { get; private set; } = [];
 
     public static async Task<ExternalMcpStdioClient> StartAsync(
-        McpServerConfiguration config, string workingDirectory, CancellationToken ct)
+        McpServerConfiguration config,
+        Guid projectId,
+        string workingDirectory,
+        ProjectMcpRuntimeIdentity expectedIdentity,
+        CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(config.Command))
             throw new InvalidOperationException("The MCP executable is missing.");
 
+        var environmentError = ProjectMcpApprovalFingerprint.ValidateProjectEnvironment(config.Environment);
+        if (environmentError is not null)
+            throw new InvalidOperationException(environmentError);
+
+        // Recompute immediately before process creation. This catches changes to the entrypoint,
+        // executable or lock file between the consent check and the actual launch.
+        var currentIdentity = ProjectMcpRuntimeIdentity.Create(projectId, config, workingDirectory);
+        if (!string.Equals(currentIdentity.ApprovalFingerprint, expectedIdentity.ApprovalFingerprint,
+                StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                "The MCP executable, script, package pin or lock file changed after local approval. Approve the new fingerprint before retrying.");
+        // Re-check the local grant at the last possible point before Process.Start so
+        // a concurrent local revoke is observed, not just the earlier client preflight.
+        if (!ProjectMcpApprovalStore.IsApproved(
+            projectId, config.Name, currentIdentity.DescriptorFingerprint, currentIdentity.ApprovalFingerprint))
+            throw new InvalidOperationException(
+                "The local MCP approval was revoked or changed before process start. Approve the current configuration again before retrying.");
+
         var arguments = config.Arguments ?? [];
         var batchCommand = OperatingSystem.IsWindows()
-            ? ResolveWindowsBatchCommand(config.Command.Trim())
+            ? ResolveWindowsBatchCommand(expectedIdentity.ExecutablePath!)
             : null;
+        var commandHost = batchCommand is null
+            ? null
+            : expectedIdentity.LauncherHostPath
+                ?? throw new InvalidOperationException(
+                    "The approved Windows command processor path is missing from the MCP runtime identity.");
         var start = new ProcessStartInfo
         {
-            FileName = batchCommand is null
-                ? config.Command
-                : Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
+            FileName = batchCommand is null ? expectedIdentity.ExecutablePath! : commandHost!,
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
             RedirectStandardInput = true,

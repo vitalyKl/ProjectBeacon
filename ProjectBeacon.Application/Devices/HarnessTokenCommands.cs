@@ -24,7 +24,18 @@ public sealed record IssueHarnessTokenCommand(Guid CommandId, int Generation, Ac
     : ICommand<Result<HarnessTokenDto>>;
 
 /// <summary>Ephemeral credential returned only to the authenticated workstation.</summary>
-public sealed record HarnessTokenDto(string Token, Guid ProjectId, Guid CommandId, int Generation, DateTime ExpiresAt, IReadOnlyList<string>? AllowedMcpTools = null, IReadOnlyList<McpServerConfiguration>? McpServers = null, IReadOnlyList<string>? AllowedPaths = null, string? ProfileKey = null, string ApplyPolicy = "Review");
+public sealed record HarnessTokenDto(
+    string Token,
+    Guid ProjectId,
+    Guid CommandId,
+    int Generation,
+    DateTime ExpiresAt,
+    IReadOnlyList<string>? AllowedMcpTools = null,
+    IReadOnlyList<McpServerConfiguration>? McpServers = null,
+    IReadOnlyList<string>? AllowedPaths = null,
+    string? ProfileKey = null,
+    string ApplyPolicy = "Review",
+    IReadOnlyList<string>? McpServersWithheldSecrets = null);
 
 public sealed class IssueHarnessTokenHandler(
     IBeaconDbFactory dbFactory,
@@ -69,6 +80,19 @@ public sealed class IssueHarnessTokenHandler(
         if (!string.Equals(work.ClaimInstanceId, device.ActiveInstanceId, StringComparison.Ordinal))
             return Result.Failure<HarnessTokenDto>("The command belongs to a different workstation process instance.", ErrorKind.Forbidden);
 
+        // A refresh attempt must invalidate any prior harness credential before validating
+        // mutable project/session permissions. Otherwise a rejected refresh (for example after
+        // a local MCP approval is revoked) could leave the previous token live until lease expiry.
+        var previous = await db.ApiTokens.IgnoreQueryFilters()
+            .Where(t => t.ClientKind == ApiTokenClientKind.Harness
+                && t.CommandId == work.Id
+                && t.RevokedAt == null)
+            .ToListAsync(ct);
+        foreach (var token in previous)
+            token.Revoke();
+        if (previous.Count > 0)
+            await db.SaveChangesAsync(ct);
+
         IReadOnlyList<string>? allowedMcpTools = null;
         IReadOnlyList<string>? allowedPaths = null;
         string? profileKey = null;
@@ -95,10 +119,10 @@ public sealed class IssueHarnessTokenHandler(
 
             var session = await db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Id == scope.SessionId && s.ProjectId == projectId, ct);
-            var taskExists = await db.Tasks.IgnoreQueryFilters()
-                .AnyAsync(t => t.Id == scope.TaskId && t.ProjectId == projectId, ct);
+            var task = await db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == scope.TaskId && t.ProjectId == projectId, ct);
             if (session is null
-                || !taskExists
+                || task is null
                 || session.Status != SessionStatus.Active
                 || session.TaskId != scope.TaskId
                 || session.Role != scope.Role
@@ -118,6 +142,12 @@ public sealed class IssueHarnessTokenHandler(
                     return Result.Failure<HarnessTokenDto>("The Actor subtask is not active for this pipeline session.", ErrorKind.Forbidden);
 
                 allowedMcpTools = subtask.AllowedMcpTools.ToArray();
+                if (allowedMcpTools.Any(tool => tool.StartsWith("mcp_", StringComparison.OrdinalIgnoreCase))
+                    && task.PipelineDeviceId != deviceId)
+                    return Result.Failure<HarnessTokenDto>(
+                        "The Actor task is pinned to a different workstation. External MCP credentials are not issued to a device that no longer owns the task workspace.",
+                        ErrorKind.Forbidden);
+
                 profileKey = subtask.ProfileKey;
 
                 var profile = BuiltInAgentProfiles.Resolve(subtask.ProfileKey, subtask.ProfileSnapshotJson);
@@ -171,16 +201,28 @@ public sealed class IssueHarnessTokenHandler(
                 return Result.Failure<HarnessTokenDto>("The eval run is missing, out of scope, or its pinned runtime does not match the command.", ErrorKind.Forbidden);
         }
 
-        // External MCP credentials are decrypted only for this short-lived, device-authenticated
-        // response. They are never returned by the human project-settings API or written to logs.
+        // Project MCP secrets are released to a device only after its authenticated heartbeat
+        // reports the matching local approval and the workstation master switch is enabled.
+        // Chat can receive a secretless descriptor first so the daemon can compute the exact
+        // fingerprint and print the local approval command without receiving credentials.
         IReadOnlyList<McpServerConfiguration> mcpServers = [];
+        IReadOnlyList<string>? mcpServersWithheldSecrets = null;
         var project = await db.Projects.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(row => row.Id == projectId, ct);
         if (project is null)
             return Result.Failure<HarnessTokenDto>("The harness project no longer exists.", ErrorKind.Forbidden);
+        var externalGrants = (allowedMcpTools ?? [])
+            .Where(tool => tool.StartsWith("mcp_", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         var mayUseExternalMcp = work.Kind == WorkstationCommandKind.ChatPrompt
-            || (work.Kind == WorkstationCommandKind.RunPipelineSession
-                && allowedMcpTools?.Any(tool => tool.StartsWith("mcp_", StringComparison.OrdinalIgnoreCase)) == true);
+            || (work.Kind == WorkstationCommandKind.RunPipelineSession && externalGrants.Length > 0);
+        if (work.Kind == WorkstationCommandKind.RunPipelineSession
+            && externalGrants.Length > 0
+            && string.IsNullOrWhiteSpace(project.McpServersCipher))
+            return Result.Failure<HarnessTokenDto>(
+                "The Actor has external MCP grants but the project MCP configuration is missing.",
+                ErrorKind.Forbidden);
         if (mayUseExternalMcp && !string.IsNullOrWhiteSpace(project.McpServersCipher))
         {
             try
@@ -189,12 +231,73 @@ public sealed class IssueHarnessTokenHandler(
                 var configured = JsonSerializer.Deserialize<List<McpServerConfiguration>>(
                     json, new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? [];
                 var configuredServerNames = configured.Select(server => server.Name).ToArray();
-                mcpServers = configured
-                    .Where(server => server.Enabled)
-                    .Where(server => work.Kind == WorkstationCommandKind.ChatPrompt
-                        || McpServerGrantPolicy.IsGrantedToServer(
-                            server.Name, configuredServerNames, allowedMcpTools))
-                    .ToArray();
+                var enabledServers = configured.Where(server => server.Enabled).ToArray();
+                var masterSwitchEnabled = TryReadMasterMcpSwitch(device.WorkstationJson);
+                var selectedServers = work.Kind == WorkstationCommandKind.ChatPrompt
+                    ? enabledServers
+                    : enabledServers.Where(server => McpServerGrantPolicy.IsGrantedToServer(
+                        server.Name, configuredServerNames, externalGrants)).ToArray();
+
+                if (work.Kind == WorkstationCommandKind.RunPipelineSession && externalGrants.Length > 0)
+                {
+                    if (!masterSwitchEnabled)
+                        return Result.Failure<HarnessTokenDto>(
+                            "The workstation-wide AllowProjectMcpServers switch is off. External MCP credentials were not issued.",
+                            ErrorKind.Forbidden);
+
+                    foreach (var grant in externalGrants)
+                    {
+                        if (!selectedServers.Any(server => McpServerGrantPolicy.IsGrantedToServer(
+                            server.Name, configuredServerNames, [grant])))
+                            return Result.Failure<HarnessTokenDto>(
+                                $"Actor MCP grant '{grant}' no longer matches an enabled project server. Recreate the subtask before retrying.",
+                                ErrorKind.Forbidden);
+                    }
+                }
+
+                var issuedServers = new List<McpServerConfiguration>(selectedServers.Length);
+                var withheldServers = new List<string>();
+                foreach (var server in selectedServers)
+                {
+                    _ = ProjectMcpApprovalFingerprint.WithoutEndpointCredentials(
+                        server, out var endpointValueWithheld);
+                    if (endpointValueWithheld)
+                    {
+                        if (work.Kind == WorkstationCommandKind.RunPipelineSession)
+                            return Result.Failure<HarnessTokenDto>(
+                                $"Actor MCP server '{server.Name}' has a legacy endpoint containing user-info, a query string, a fragment, or an invalid URL. Remove those URL components in project settings before retrying; URL credentials are not issued to Actor sessions.",
+                                ErrorKind.Forbidden);
+
+                        var safeEndpointServer = ProjectMcpApprovalFingerprint.WithoutSecretValues(server, out _);
+                        issuedServers.Add(safeEndpointServer);
+                        withheldServers.Add(server.Name);
+                        continue;
+                    }
+
+                    var descriptor = ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(projectId, server);
+                    var approved = masterSwitchEnabled
+                        && ProjectMcpApprovalFingerprint.IsReportedApproved(
+                            device.WorkstationJson, projectId, server.Name, descriptor);
+
+                    if (work.Kind == WorkstationCommandKind.RunPipelineSession && !approved)
+                        return Result.Failure<HarnessTokenDto>(
+                            $"MCP server '{server.Name}' is no longer reported as locally approved by this workstation. Approve it locally and retry the Actor.",
+                            ErrorKind.Forbidden);
+
+                    if (approved)
+                    {
+                        issuedServers.Add(server);
+                        continue;
+                    }
+
+                    var safeServer = ProjectMcpApprovalFingerprint.WithoutSecretValues(server, out var withheld);
+                    issuedServers.Add(safeServer);
+                    if (withheld)
+                        withheldServers.Add(server.Name);
+                }
+
+                mcpServers = issuedServers;
+                mcpServersWithheldSecrets = withheldServers.Count > 0 ? withheldServers : null;
             }
             catch (Exception ex) when (ex is CryptographicException or JsonException or FormatException)
             {
@@ -202,15 +305,6 @@ public sealed class IssueHarnessTokenHandler(
             }
         }
 
-
-        // A renewed claim must never inherit a credential from an earlier attempt.
-        var previous = await db.ApiTokens.IgnoreQueryFilters()
-            .Where(t => t.ClientKind == ApiTokenClientKind.Harness
-                && t.CommandId == work.Id
-                && t.RevokedAt == null)
-            .ToListAsync(ct);
-        foreach (var token in previous)
-            token.Revoke();
 
         var rawToken = "bcn_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
         var tokenHash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
@@ -231,7 +325,32 @@ public sealed class IssueHarnessTokenHandler(
         db.ApiTokens.Add(tokenRow);
         await db.SaveChangesAsync(ct);
 
-        return Result.Ok(new HarnessTokenDto(rawToken, projectId, work.Id, command.Generation, leaseExpiresAt, allowedMcpTools, mcpServers, allowedPaths, profileKey, applyPolicy));
+        return Result.Ok(new HarnessTokenDto(
+            rawToken, projectId, work.Id, command.Generation, leaseExpiresAt,
+            allowedMcpTools, mcpServers, allowedPaths, profileKey, applyPolicy, mcpServersWithheldSecrets));
+    }
+
+
+    private static bool TryReadMasterMcpSwitch(string? workstationJson)
+    {
+        if (string.IsNullOrWhiteSpace(workstationJson))
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(workstationJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (string.Equals(property.Name, "allowProjectMcpServers", StringComparison.OrdinalIgnoreCase))
+                    return property.Value.ValueKind == JsonValueKind.True;
+            }
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        return false;
     }
 
 }

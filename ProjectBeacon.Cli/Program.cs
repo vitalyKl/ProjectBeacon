@@ -23,6 +23,10 @@ try
         return Hold(1, original);
     }
 
+    if (args.Length > 1 && args[1] is "approve" or "revoke" or "approvals" or "list"
+        or "-h" or "--help")
+        return ProjectMcpApprovalCommand.Run(args[1..]);
+
     var root = Environment.GetEnvironmentVariable("BEACON_PROJECT_ROOT");
     for (var i = 1; i < args.Length - 1; i++)
     {
@@ -42,6 +46,7 @@ catch (Exception ex)
 static void PrintUsage()
 {
     Console.Error.WriteLine("beacon mcp [--root <path>]");
+    Console.Error.WriteLine("beacon mcp approvals | approve | revoke");
     Console.Error.WriteLine("beacon client [--url <api>] [--token <bcd_>] [--headless]");
     Console.Error.WriteLine("beacon client enroll --url <api> --login <user> --password <pass> [--name <device>]");
 }

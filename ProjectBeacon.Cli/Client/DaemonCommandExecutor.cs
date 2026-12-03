@@ -192,7 +192,8 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                             subtaskId,
                             null,
                             token.AllowedMcpTools, token.McpServers,
-                            AllowProjectMcpServers: _loadSettings().AllowProjectMcpServers);
+                            AllowProjectMcpServers: _loadSettings().AllowProjectMcpServers,
+                            McpServersWithheldSecrets: token.McpServersWithheldSecrets);
                     }
 
                     return await _chat.PromptAsync(resolved.Value!, payload, harnessAuthorization, ct);
@@ -530,7 +531,8 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                     branchWorkspace.BaseBranch,
                     branchWorkspace.BaseSha)
                 : null,
-            AllowProjectMcpServers: workstationSettings.AllowProjectMcpServers);
+            AllowProjectMcpServers: workstationSettings.AllowProjectMcpServers,
+            McpServersWithheldSecrets: token.McpServersWithheldSecrets);
         var externalSessionId = await runtime.CreateSessionAsync(title ?? "ProjectBeacon pipeline", ct);
         await runtime.SwitchAgentAsync(externalSessionId, agentMode, ct);
         var pipelineMaxMinutes = Math.Clamp(workstationSettings.PipelineTurnTimeoutMinutes, 15, 60);

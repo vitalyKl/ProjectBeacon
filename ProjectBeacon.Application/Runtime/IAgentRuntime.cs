@@ -40,7 +40,8 @@ public sealed record AgentHarnessAuthorization(
     AgentGitWorkspaceAuthorization? GitWorkspace = null,
     Action<string>? RepositoryBaseSynced = null,
     bool AllowAgentGitPublish = false,
-    bool AllowProjectMcpServers = false);
+    bool AllowProjectMcpServers = false,
+    IReadOnlyList<string>? McpServersWithheldSecrets = null);
 
 /// <summary>Daemon-derived identity for the task branch workspace. Never supplied by an agent.</summary>
 public sealed record AgentGitWorkspaceAuthorization(

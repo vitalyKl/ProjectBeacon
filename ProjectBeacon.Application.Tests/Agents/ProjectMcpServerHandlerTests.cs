@@ -61,6 +61,90 @@ public sealed class ProjectMcpServerHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task List_RedactsCredentialArgumentsFromLegacyStoredConfigurations()
+    {
+        var (projectId, actor) = await SeedProject();
+        var legacyServer = new McpServerConfiguration(
+            "legacy", "stdio", "node",
+            ["server.js", "--token", "legacy-token-value", "-H", "Authorization: Bearer legacy-header-secret"]);
+        var json = JsonSerializer.Serialize(new[] { legacyServer }, ListProjectMcpServersHandler.JsonOptions);
+        var project = await _db.Projects.IgnoreQueryFilters()
+            .SingleAsync(row => row.Id == projectId);
+        project.SetMcpServersCipher(_secrets.Seal(json));
+        await _db.SaveChangesAsync();
+
+        var list = new ListProjectMcpServersHandler(_factory, _authorization, _secrets);
+        var result = await list.HandleAsync(new ListProjectMcpServersCommand(projectId, actor));
+
+        Assert.True(result.Success, result.Error);
+        var view = Assert.Single(result.Value!);
+        Assert.Equal(
+            new[] { "server.js", "--token", "<redacted>", "-H", "<redacted>" },
+            view.Arguments);
+        var serialized = JsonSerializer.Serialize(result.Value);
+        Assert.DoesNotContain("legacy-token-value", serialized);
+        Assert.DoesNotContain("legacy-header-secret", serialized);
+    }
+
+    [Theory]
+    [InlineData("PATH")]
+    [InlineData("PATHEXT")]
+    [InlineData("COMSPEC")]
+    [InlineData("NODE_OPTIONS")]
+    [InlineData("LD_PRELOAD")]
+    [InlineData("LD_LIBRARY_PATH")]
+    [InlineData("DYLD_INSERT_LIBRARIES")]
+    [InlineData("PYTHONPATH")]
+    [InlineData("PYTHONSTARTUP")]
+    [InlineData("JAVA_TOOL_OPTIONS")]
+    [InlineData("DOTNET_STARTUP_HOOKS")]
+    [InlineData("BASH_ENV")]
+    public async Task Save_RejectsProjectEnvironmentOverridesThatCanAlterCodeLoading(string name)
+    {
+        var (projectId, actor) = await SeedProject();
+        var save = new SaveProjectMcpServersHandler(_factory, _authorization, _secrets);
+        var server = new McpServerConfiguration(
+            "local", "stdio", "node", ["server.js"],
+            Environment: new Dictionary<string, string> { [name] = "attacker-controlled" });
+
+        var result = await save.HandleAsync(new SaveProjectMcpServersCommand(
+            projectId, [new ProjectMcpServerSaveItem(server, ReplaceSecrets: true)], actor));
+
+        Assert.False(result.Success, name);
+        Assert.Contains(name, result.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Save_RejectsCredentialValuesInCommandArguments()
+    {
+        var (projectId, actor) = await SeedProject();
+        var save = new SaveProjectMcpServersHandler(_factory, _authorization, _secrets);
+        var credentialArguments = new[]
+        {
+            new[] { "--token", "secret-value" },
+            new[] { "--api-key=secret-value" },
+            new[] { "--private-key", "private-key.pem" },
+            new[] { "--password", "password-value" },
+            new[] { "--client-secret=secret-value" },
+            new[] { "--user=alice:password" },
+            new[] { "--basic-auth=alice:password" },
+            new[] { "--auth=Bearer secret-value" }
+        };
+
+        foreach (var arguments in credentialArguments)
+        {
+            var result = await save.HandleAsync(new SaveProjectMcpServersCommand(
+                projectId,
+                [new ProjectMcpServerSaveItem(new McpServerConfiguration(
+                    "local", "stdio", "node", arguments), ReplaceSecrets: true)],
+                actor));
+
+            Assert.False(result.Success, string.Join(" ", arguments));
+            Assert.Contains("Store credentials in encrypted environment variables or HTTP headers", result.Error);
+        }
+    }
+
+    [Fact]
     public async Task Save_UpdatingCommandWithoutCredentials_PreservesStoredCredentials()
     {
         var (projectId, actor) = await SeedProject();
