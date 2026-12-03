@@ -82,7 +82,7 @@ public sealed class PipelineActorQueueDispatcher
             await using var reopenDb = _dbFactory.CreateDbContext();
             var entered = await PipelineSupport.EnterExecutingClaimAsync(reopenDb, taskId, ct);
             if (entered == 1)
-                await WakePlannerAsync(taskId, "queue-empty", ct);
+                await WakePlannerAsync(taskId, "queue-empty", null, ct);
             return;
         }
 
@@ -112,17 +112,17 @@ public sealed class PipelineActorQueueDispatcher
         if (openPlanner)
             return;
 
-        // Consume a checkpoint exactly once. The same path handles successful and failed
-        // Actor subtasks, so a failed explorer still returns control to the Planner.
-        var checkpoint = completedSubtaskId is { } checkpointSubtaskId
-            && await db.Subtasks
-                .Where(s => s.Id == checkpointSubtaskId && s.TaskId == taskId && s.WakePlannerAfter)
-                .ExecuteUpdateAsync(update => update
-                    .SetProperty(s => s.WakePlannerAfter, false)
-                    .SetProperty(s => s.UpdatedAt, DateTime.UtcNow), ct) == 1;
-        if (checkpoint)
+        // Do not consume a checkpoint until the wake transaction has actually created
+        // the Planner session (or recorded a terminal human-attention condition). If another
+        // Planner wins the race, the one-shot signal remains available for the next turn.
+        var checkpointSubtaskId = completedSubtaskId is { } candidateId
+            && await db.Subtasks.AnyAsync(
+                s => s.Id == candidateId && s.TaskId == taskId && s.WakePlannerAfter, ct)
+                    ? candidateId
+                    : (Guid?)null;
+        if (checkpointSubtaskId is not null)
         {
-            await WakePlannerAsync(taskId, "checkpoint", ct);
+            await WakePlannerAsync(taskId, "checkpoint", checkpointSubtaskId, ct);
             return;
         }
 
@@ -140,7 +140,7 @@ public sealed class PipelineActorQueueDispatcher
         if (unfinished)
             return;
 
-        await WakePlannerAsync(taskId, "queue-empty", ct);
+        await WakePlannerAsync(taskId, "queue-empty", null, ct);
     }
 
     private async Task DispatchActorAsync(Guid taskId, CancellationToken ct)
@@ -148,6 +148,11 @@ public sealed class PipelineActorQueueDispatcher
         await using var db = _dbFactory.CreateDbContext();
         var task = await db.Tasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == taskId, ct);
         if (task is null || task.PipelineStage is not (TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision))
+            return;
+
+        // Never start an Actor while any Planner turn is open, including a Ready
+        // session that is still waiting for the workstation command queue.
+        if (await PipelineSupport.HasOpenPlannerSessionAsync(db, taskId, ct))
             return;
 
         var openActors = await db.PipelineSessions.AsNoTracking()
@@ -192,7 +197,8 @@ public sealed class PipelineActorQueueDispatcher
                 new LaunchSessionRequest(sessionId), dispatcherActorForTask), ct);
     }
 
-    private async Task WakePlannerAsync(Guid taskId, string trigger, CancellationToken ct)
+    private async Task WakePlannerAsync(
+        Guid taskId, string trigger, Guid? checkpointSubtaskId, CancellationToken ct)
     {
         Guid? plannerSessionId = null;
         await using (var db = _dbFactory.CreateDbContext())
@@ -229,6 +235,11 @@ public sealed class PipelineActorQueueDispatcher
                 if (unfinished || (!checkpointWake && pending))
                     return null;
 
+                if (checkpointWake && (checkpointSubtaskId is not { } checkpointId
+                    || !await db.Subtasks.AnyAsync(s => s.Id == checkpointId
+                        && s.TaskId == taskId && s.WakePlannerAfter, ct)))
+                    return null;
+
                 var plannerSessions = await db.PipelineSessions
                     .CountAsync(s => s.TaskId == taskId && s.Role == PipelineRole.Planner, ct);
                 var wakeCount = Math.Max(0, plannerSessions - 1);
@@ -238,6 +249,8 @@ public sealed class PipelineActorQueueDispatcher
                     await RecordPlannerAttentionAsync(
                         db, task,
                         $"Planner wake-up limit ({wakeLimit}) reached. The pipeline remains in Executing and requires a human decision.", ct);
+                    if (checkpointWake && checkpointSubtaskId is { } limitedCheckpointId)
+                        await ConsumePlannerCheckpointAsync(db, taskId, limitedCheckpointId, ct);
                     await db.SaveChangesAsync(ct);
                     await transaction.CommitAsync(ct);
                     return null;
@@ -289,6 +302,8 @@ public sealed class PipelineActorQueueDispatcher
                 {
                     await RecordPlannerAttentionAsync(db, task,
                         $"Planner could not be started automatically: {ex.Message}. Use Retry planner or Start review manually.", ct);
+                    if (checkpointWake && checkpointSubtaskId is { } failedCheckpointId)
+                        await ConsumePlannerCheckpointAsync(db, taskId, failedCheckpointId, ct);
                     await db.SaveChangesAsync(ct);
                     await transaction.CommitAsync(ct);
                     return null;
@@ -298,6 +313,8 @@ public sealed class PipelineActorQueueDispatcher
                 {
                     await RecordPlannerAttentionAsync(db, task,
                         "Planner model is not configured. The pipeline remains in Executing and requires a human decision.", ct);
+                    if (checkpointWake && checkpointSubtaskId is { } noModelCheckpointId)
+                        await ConsumePlannerCheckpointAsync(db, taskId, noModelCheckpointId, ct);
                     await db.SaveChangesAsync(ct);
                     await transaction.CommitAsync(ct);
                     return null;
@@ -311,6 +328,8 @@ public sealed class PipelineActorQueueDispatcher
                     prompt, null, spawned.ModelBackendId, spawned.LaunchSpec);
                 db.PipelineSessions.Add(session);
                 await db.SaveChangesAsync(ct);
+                if (checkpointWake && checkpointSubtaskId is { } createdCheckpointId)
+                    await ConsumePlannerCheckpointAsync(db, taskId, createdCheckpointId, ct);
                 await transaction.CommitAsync(ct);
                 return (Guid?)session.Id;
             });
@@ -345,6 +364,9 @@ public sealed class PipelineActorQueueDispatcher
         if (session is null)
             return;
 
+        if (await PipelineSupport.HasOpenPlannerSessionAsync(db, taskId, ct))
+            return;
+
         var openActors = await db.PipelineSessions.AnyAsync(s => s.TaskId == taskId
             && s.Role == PipelineRole.Actor
             && (s.Status == SessionStatus.Ready || s.Status == SessionStatus.Active
@@ -359,6 +381,14 @@ public sealed class PipelineActorQueueDispatcher
             await RecordAttentionAsync(taskId,
                 "Planner finished without creating more subtasks or starting Review. Human input is required; use Retry planner or Start review.", ct);
     }
+
+    private static Task<int> ConsumePlannerCheckpointAsync(
+        IBeaconDb db, Guid taskId, Guid subtaskId, CancellationToken ct)
+        => db.Subtasks
+            .Where(s => s.Id == subtaskId && s.TaskId == taskId && s.WakePlannerAfter)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(s => s.WakePlannerAfter, false)
+                .SetProperty(s => s.UpdatedAt, DateTime.UtcNow), ct);
 
     private async Task RecordAttentionAsync(Guid taskId, string content, CancellationToken ct)
     {
