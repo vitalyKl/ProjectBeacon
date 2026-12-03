@@ -63,7 +63,7 @@
     <MudAlert Severity="Severity.Warning" Class="mb-3">@string.Format(L["DeviceTokenOnce"].Value, Navigation.BaseUri.TrimEnd('/'), _deviceToken)</MudAlert>
 }
 
-<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3" Wrap="Wrap.Wrap">
     <MudText Typo="Typo.h6">@L["Devices"]</MudText>
     <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="ReloadDevices" Disabled="_busy">@L["Refresh"]</MudButton>
 </MudStack>
@@ -169,7 +169,7 @@
         <MudText Typo="Typo.body2">@L["ProbeNode"]: @(_probeNode ?? "-")</MudText>
         <MudText Typo="Typo.body2">@L["ProbeDocker"]: @(_probeDocker ?? "-")</MudText>
         <MudText Typo="Typo.body2">@L["ProbeLlamaSwap"]: @(_probeLlamaSwap ?? "-")</MudText>
-        <MudStack Row="true" Spacing="2" Class="mt-2">
+        <MudStack Row="true" Spacing="2" Class="mt-2" Wrap="Wrap.Wrap">
             @if (string.IsNullOrWhiteSpace(_probeGit))
             {
                 <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="InstallGit">@string.Format(L["InstallPackage"].Value, "git")</MudButton>
@@ -186,7 +186,7 @@
             </MudTabPanel>
             <MudTabPanel Text="@L["DaemonUpdates"]">
         <MudText Typo="Typo.body2">@L["DaemonUpdateDescription"]</MudText>
-        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mt-3">
+        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mt-3" Wrap="Wrap.Wrap">
             <MudText Typo="Typo.body2">@L["DaemonInstalledVersion"]: @_clientCurrentVersion</MudText>
             <MudText Typo="Typo.body2">@L["DaemonLatestVersion"]: @_clientLatestVersion</MudText>
             @if (_clientUpdateAvailable == true)
@@ -198,7 +198,7 @@
                 <StatusChip Color="Color.Success" Label="@L["DaemonUpToDate"]" />
             }
         </MudStack>
-        <MudStack Row="true" Spacing="2" Class="mt-3">
+        <MudStack Row="true" Spacing="2" Class="mt-3" Wrap="Wrap.Wrap">
             <MudButton Variant="Variant.Outlined" OnClick="CheckClientUpdate" Disabled="_busy || !WorkstationOnline">
                 @L["CheckDaemonUpdates"]
             </MudButton>
