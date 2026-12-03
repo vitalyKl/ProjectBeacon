@@ -118,16 +118,8 @@ else if (_error)
             return;
         }
 
-        if (!current.Success)
-        {
-            _error = true;
-            _errorMessage = Notifications.FormatFailure(current, L["Projects"].Value, L["Load"].Value);
-        }
-        else
-        {
-            _project = current.Value;
-            await LoadTasks();
-        }
+        _project = current.Value;
+        await LoadTasks();
         _loading = false;
     }
 
@@ -138,7 +130,7 @@ else if (_error)
             return;
         }
 
-        var listed = await ListTasks.HandleAsync(new ListProjectTasksCommand(new ListProjectTasksRequest(_project.Id)));
+        var listed = await ListTasks.HandleAsync(new ListProjectTasksCommand(new ListProjectTasksRequest(_project.Id), _actorContext));
         if (!listed.Success)
         {
             _error = true;
