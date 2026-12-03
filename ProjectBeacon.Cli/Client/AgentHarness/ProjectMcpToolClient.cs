@@ -352,6 +352,12 @@ internal sealed class ExternalMcpStdioClient : IMcpToolClient
                 StringComparison.Ordinal))
             throw new InvalidOperationException(
                 "The MCP executable, script, package pin or lock file changed after local approval. Approve the new fingerprint before retrying.");
+        // Re-check the local grant at the last possible point before Process.Start so
+        // a concurrent local revoke is observed, not just the earlier client preflight.
+        if (!ProjectMcpApprovalStore.IsApproved(
+            projectId, config.Name, currentIdentity.DescriptorFingerprint, currentIdentity.ApprovalFingerprint))
+            throw new InvalidOperationException(
+                "The local MCP approval was revoked or changed before process start. Approve the current configuration again before retrying.");
 
         var arguments = config.Arguments ?? [];
         var batchCommand = OperatingSystem.IsWindows()
