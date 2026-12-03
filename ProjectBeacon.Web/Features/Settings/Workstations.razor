@@ -34,23 +34,40 @@
     </div>
 }
 
-<MudText Typo="Typo.h6" Class="mb-3">@L["Devices"]</MudText>
-<MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-    <div class="beacon-form">
-        <div class="beacon-field-row mb-3">
-            <MudTextField @bind-Value="_deviceName" InputId="device-name" Label="@L["DeviceName"]" Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" />
-            @if (_totpEnabled)
+<MudExpansionPanels Elevation="0" Class="mb-3">
+    <MudExpansionPanel Text="@L["AddDevice"]">
+        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
+            @if (!_totpEnabled)
             {
-                <MudTextField @bind-Value="_deviceTotp" InputId="device-totp" Label="@L["AuthenticatorCode"]" Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" />
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                    @L["AuthenticatorOff"]
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Href="/settings">@L["Settings"]</MudButton>
+                </MudAlert>
             }
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddDevice" Disabled="_busy || !_totpEnabled">@L["AddDevice"]</MudButton>
-            <MudButton Variant="Variant.Outlined" OnClick="ReloadDevices" Disabled="_busy">@L["Refresh"]</MudButton>
-        </div>
-    </div>
-    @if (!string.IsNullOrEmpty(_deviceToken))
-    {
-        <MudAlert Severity="Severity.Warning" Class="mb-3">@string.Format(L["DeviceTokenOnce"].Value, Navigation.BaseUri.TrimEnd('/'), _deviceToken)</MudAlert>
-    }
+            <div class="beacon-form">
+                <div class="beacon-field-row">
+                    <MudTextField @bind-Value="_deviceName" InputId="device-name" Label="@L["DeviceName"]" Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" />
+                    @if (_totpEnabled)
+                    {
+                        <MudTextField @bind-Value="_deviceTotp" InputId="device-totp" Label="@L["AuthenticatorCode"]" Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" />
+                    }
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddDevice" Disabled="_busy || !_totpEnabled">@L["AddDevice"]</MudButton>
+                </div>
+            </div>
+        </MudPaper>
+    </MudExpansionPanel>
+</MudExpansionPanels>
+
+@if (!string.IsNullOrEmpty(_deviceToken))
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">@string.Format(L["DeviceTokenOnce"].Value, Navigation.BaseUri.TrimEnd('/'), _deviceToken)</MudAlert>
+}
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
+    <MudText Typo="Typo.h6">@L["Devices"]</MudText>
+    <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="ReloadDevices" Disabled="_busy">@L["Refresh"]</MudButton>
+</MudStack>
+<MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
     @if (_devices.Count == 0)
     {
         <MudAlert Severity="Severity.Info">@L["NoDevicesYet"]</MudAlert>
