@@ -426,7 +426,7 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 
 - `ListProjectTasksHandler` is authorization-aware and requires a human actor with `Task/Read`. In the audited `main` snapshot, `Backlog.razor` and `Roadmap.razor` omitted `ActorContext`; their calls therefore failed closed, while Board, ContextCostReport and the API route passed it. The PR supplies the already-authenticated actor to both call sites and adds Backlog/Roadmap member render coverage.
 - `Task/Delete` is project-manager-only in `AuthorizationService` and `DeleteTaskHandler`, but Backlog and Task Detail displayed Delete to all project viewers. The PR gates both controls against the same `Task/Delete` policy and keeps a second guard in the Backlog/Task Detail event handlers. Project Member Edit and normal task workflow actions remain available.
-- This is a UI/call-site correction only: no backend permission policy was relaxed or changed. The PR is separate from the audit/documentation branch and must pass exact-head CI before merge.
+- This was a UI/call-site correction only: no backend permission policy was relaxed or changed. PR #284 is merged to main after exact-head CI passed.
 
 **Проверенные route/UI implications:**
 
