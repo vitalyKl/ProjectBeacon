@@ -252,7 +252,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Project delete/list | Project Settings | KEEP + PER-ROW AUTH | List Delete must check `Project + Administer` for each target project, not reuse the currently open project's permission |
 | Project general settings | Project Settings | KEEP | Оставить |
 | Project Git / Version / Proposal policies | Project Settings | GROUP | Развести в отдельные вкладки: Git & releases и Governance (PR #275); не добавлять routes без необходимости |
-| Project members and invites | ProjectMembersPanel; `GET/POST/DELETE /v1/projects/{projectId}/members`; project invites | PARTIAL / AUTHZ VERIFY | Roster read currently bypasses the ProjectMember/Read Owner/Admin policy; invite/revoke controls render for members but their handlers reject them; remove action absent despite DELETE API |
+| Project members and invites | ProjectMembersPanel; `GET/POST/DELETE /v1/projects/{projectId}/members`; project invites | PARTIAL — role-change workflow gap | Roster read, invitations and removals are now actor-authorized and manager-gated (PR #289). No explicit member-role update handler/API/UI action was found; decide whether changing Member/Admin roles is required and define a guarded update workflow. |
 | Project member role changes | No dedicated update endpoint/handler or UI action found | GAP | Отдельный безопасный role-change workflow; не использовать remove+re-add как скрытую замену; сохранить last-Owner guard |
 | Project labels | ProjectLabelsPanel | KEEP | Оставить на проектном уровне |
 | Organization profile / discovery | `/v1/orgs`, `GET/PUT /v1/orgs/{orgId}` | API EXISTS / customer UI GAP | Есть list/get/update handlers с organization-scope checks; отдельной customer Web page нет |
@@ -371,7 +371,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Operator Support / Billing / Auditor | Наборы прав раздельны: Support — org/users/entitlement/operations/container logs/audit; Billing — org/entitlement/billing; Auditor — read-only + audit export; SystemAdministrator — full current set | Control Plane навигация может группироваться по функциональным областям, но actions должны проверять конкретный permission |
 | Privileged operator action | Для изменений operator roles, entitlements, invoice state, email settings и других указанных операций требуется TOTP elevation; operator-role management доступен SystemAdministrator | Elevation не заменяет базовую permission; кнопка и backend должны учитывать оба условия |
 
-**Security finding — project Owner invitation role mismatch (needs dedicated fix and regression tests):**
+**Historical P1 finding — project Owner invitation role mismatch (closed by PR #289):**
 
 - `AddProjectMemberHandler` calls `CanAddMemberAsync`; the policy and tests explicitly allow Project Owner/System Admin to grant Owner but reject a Project Admin granting Owner.
 - `CreateProjectInviteHandler` currently checks only `ResourceType.Project + Administer`, then stores the caller-supplied `request.Role`.
@@ -380,7 +380,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 This creates a potential privilege escalation: a Project Admin may issue an Owner invite and have the invitee become Project Owner after acceptance, bypassing the stricter direct-add policy. The code path is present; exploitability in deployed use and intended product policy still require a dedicated security review. Treat as P1 / authorization-contract mismatch, not as a cosmetic UI issue. Remediation should enforce the same role policy at invite creation and acceptance (including already-pending Owner invites), hide/disable Owner selection for non-Owners, and add tests for Admin vs Owner vs SystemAdmin across direct add, invite create and invite accept.
 
-**P1 access-contract mismatch — project member roster visibility has three conflicting definitions:**
+**Historical P1 access-contract mismatch — project member roster visibility (closed by PR #289):**
 
 - `AuthorizationService.IsProjectManagerOnly` treats every `ProjectMember` action, including `Read`, as Owner/Admin-only, but `GetProjectMembersHandler` accepts only a project id, has no `ActorContext` parameter and performs no authorization check; it returns member Login, Email and Role.
 - API `GET /v1/projects/{projectId}/members` is only `RequireHuman` and calls this handler without an actor. Tenant middleware + EF/RLS correctly confine the result to the caller's own project; this is **not** a cross-tenant access path.
@@ -389,7 +389,7 @@ This creates a potential privilege escalation: a Project Admin may issue an Owne
 
 This is not yet a confirmed security vulnerability: the repository's current-behavior matrix says roster read is allowed to any in-scope actor. It is a high-priority policy/privacy decision because the response includes member email addresses and the target policy is stricter. Decide explicitly whether every project member may view the roster. Then align the target matrix, central authorization policy, Application handler, HTTP route, Blazor panel and tests. In either case, hide invite/revoke actions from actors without Project Administer. Include direct-handler, HTTP route and Blazor component tests.
 
-**P1 authorization-contract mismatch — Owner invitation grants are not checked against the Owner-transfer rule:**
+**Historical P1 authorization-contract mismatch — Owner invitation grants (closed by PR #289):**
 
 - The target authorization matrix says only an Owner may grant/transfer Owner; Admin may invite/add only Member/Admin.
 - `AddProjectMemberHandler` calls `CanAddMemberAsync`; tests confirm a Project Admin cannot directly grant Project Owner.
@@ -409,13 +409,13 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - PR #294 adds actor-aware Application checks to all four mutation handlers, passes the actor through the API AddPath endpoint, and hides create/edit/delete controls unless Project Settings has confirmed Project Administer.
 - Regression tests cover Member denial, Owner success, AddPath checks, UI read/write visibility and the existing release-scope deletion conflict. Exact-head CI passed on Linux/Windows/macOS and the PR was merged.
 
-**P1 authorization defect — bespoke project access helpers treated any OrgMember as a project member (fix in PR #297):**
+**Historical P1 authorization defect — bespoke project access helpers treated any OrgMember as a project member (closed by PR #297):**
 
 - `GetTaskVersionImpactHandler.CanAccessProjectAsync` was shared by Version Impact read and write handlers. After checking direct ProjectMember membership, it allowed any OrgMember regardless of role.
 - `GetProjectVersionPolicyHandler` and `ReleaseAuthorization.CanReadProjectAsync` repeated the same pattern. An ordinary Organization Member without a ProjectMember record could therefore read Version Policy and Release list/detail data for projects in that organization, as well as read and modify task Version Impact.
 - This contradicted the target rule: Organization Owner/Admin inherits project access; Organization Member does not automatically gain access to every project in the organization.
 - PR #297 removes these bespoke checks and uses the shared `AuthorizationService`: Version Impact read/write use `Task/Read` and `Task/Update`; Version Policy read uses `Project/Read` for humans and `Task/Read` for project-bound API tokens; Release list/detail read uses `Task/Read`. Project Members and scoped TaskRead tokens retain intended read access; Org Owner/Admin inherit access; Org Members without project membership are denied.
-- Regression tests cover Org Member denial on all three resource families and inherited Org Owner/Admin access without direct ProjectMember membership. Exact-head Linux/Windows/macOS CI and merge remain pending.
+- Regression tests cover Org Member denial on all three resource families and inherited Org Owner/Admin access without direct ProjectMember membership. PR #297 passed exact-head Linux/Windows/macOS CI and is merged into `main`.
 
 **Closed by PR #281 and PR #289 — Project Settings and member management:**
 
@@ -511,8 +511,8 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 Current implementation has two different authorization/discovery paths:
 
 - `CurrentProjectLookup.ForUserAsync` correctly resolves a requested project either through direct `ProjectMember` or inherited `OrgMember` Owner/Admin membership for that project's Org. It also permits organization-only scope before a managed project is selected.
-- `ListMyProjectsHandler`, used by `ProjectManage.ReloadProjects`, returns project ids from direct `ProjectMembers` only (or all projects for System Admin). It does not include projects where the actor is only an Org Owner/Admin. Thus a user can have valid inherited access to a project but not see it in the project list/switcher.
-- `/projects/new` currently collects an organization name and always calls `CreateOrgHandler` before `CreateProjectHandler`. The latter already supports creating a project in an existing Org after checking `ResourceType.Org + Administer`, but the Web wizard has no existing-Org selector.
+- Merged PR #285 aligned `ListMyProjectsHandler` with `CurrentProjectLookup` and `ListProjectsHandler`: it includes direct ProjectMember projects plus projects in organizations where the actor is Owner/Admin, while excluding projects in unrelated organizations and keeping ordinary Org Members limited to direct membership.
+- `/projects/new` currently supports creating a new Org or creating inside the active Org after checking `ResourceType.Org + Administer`. It does not enumerate other organizations where the same actor may also be Owner/Admin; a multi-Org selector remains a bounded UX gap.
 - `CreateOrgHandler` creates the new Org and initial Owner membership for the authenticated caller. Invite-only registration is a separate account-signup control and should not be described as disabling this authenticated Org-creation flow.
 
 This is a user-facing hierarchy gap, not a reason to weaken membership checks. The target UX should distinguish **Create a new organization** from **Create a project in an existing organization**, list inherited managed projects only after exact Org Owner/Admin checks, and keep ordinary Org Members limited to projects where they have explicit membership. Tests must cover multiple organizations, mixed direct/inherited roles, inactive lifecycle and project switching.
