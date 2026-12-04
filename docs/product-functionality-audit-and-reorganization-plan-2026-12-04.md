@@ -483,7 +483,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 5. **Readiness checklist. Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
 6. **Delivery overview. Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
 7. **Ясность task communication. Различить комментарии, review notes, workspace artifacts и proposals.
-8. **Project member role management. UI удаления участника и защита self-removal/last-Owner уже реализованы в PR #281/#289. Отдельная role-change операция/endpoint не обнаружена; сначала определить, нужен ли самостоятельный сценарий смены роли и какие ограничения Owner transfer должны к нему применяться.
+8. **Project member role management.** UI удаления участника и защита self-removal/last-Owner уже реализованы в PR #281/#289. Отдельная role-change операция/endpoint не обнаружена; сначала определить, нужен ли самостоятельный сценарий смены роли и какие ограничения Owner transfer должны к нему применяться.
 
 **Закрытые P1, не возвращать в открытый backlog:**
 
@@ -701,3 +701,12 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - Фактическая parity ролей и настроек между Agents и Workstations — Phase 1.
 
 До выполнения этих проверок новые UI не должны предполагать наличие неподтверждённых backend операций.
+
+
+## 2026-12-04 — Model backend and workstation proxy permissions
+
+- [x] Reconcile Model Backends current-behavior inventory: personal backend/template configuration is user-owned; project role binding is Project/Administer; proxy status is read-only and project-scoped.
+- [x] Align proxy reload/unload with the target matrix: Human Project/Org Owner/Admin only at both Application handler and Agents UI.
+- [x] Ensure a request project id cannot differ from the resolved tenant project.
+- [x] Add regression coverage for Member denial, Owner success, wrong-scope denial and unavailable supervisor behavior.
+- [ ] Decide whether personal model backend/template configuration should remain account-owned or move to the target matrix's Project/Org Owner/Admin boundary; no behavior change made pending product-contract confirmation.

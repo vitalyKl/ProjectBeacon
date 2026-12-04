@@ -198,6 +198,28 @@ Current verified follow-ups are narrower:
 - Project member role changes have no explicit handler/API/UI workflow in the current audited surface. Confirm whether role changes are a required end-user operation before adding a new contract.
 
 
+## 2026-12-04 — workstation model proxy administration authorization
+
+### Confirmed finding
+- `/v1/models/proxy/reload` and `/v1/models/proxy/unload` were Human-only routes but their Application handlers had no project-role check.
+- `DeviceLlamaSwapProxy` resolves the current project's runtime/member workstation and sends the reload/unload command to that device. A normal project Member could therefore control the shared project's model proxy, including a device selected from another member's online workstation.
+- The target authorization matrix explicitly reserves reload/unload/proxy administration for Project/Org Owner/Admin. Model role binding already enforced that boundary; proxy control did not.
+
+### Applied follow-up — PR branch
+- Branch: `fix/model-proxy-admin-authorization-2026-12-04`.
+- Reload and unload commands now carry the authenticated ActorContext and optional requested project id.
+- Both Application handlers require a resolved project tenant, reject mismatched requested project ids, and enforce `Project/Administer` before calling the proxy.
+- API endpoints forward the actor and `X-Project-Id`; Forbidden maps to HTTP 403 while unavailable proxy remains HTTP 503.
+- Agents UI hides reload/unload controls from Members and displays the Owner/Admin permission hint; status/host diagnostics remain visible.
+- Tests cover Member denial, Owner success, scope mismatch fail-closed behavior and unavailable proxy degradation.
+
+### Preserved behavior and open product contract
+- Personal backend/template CRUD remains user-owned on `main`; the target matrix's broader Project/Org Owner/Admin control over model-backend configuration should be confirmed before changing this established account-level workflow.
+- Project role binding/unbinding remains Project/Administer.
+- Read-only proxy status remains project-scoped Human access.
+- No changes to device heartbeat, runtime selection, queued device command execution, task pipeline, SaaS billing or Control Plane.
+
+
 ## 2026-12-04 — customer Organization Management UI
 
 ### Applied work — PR #301
