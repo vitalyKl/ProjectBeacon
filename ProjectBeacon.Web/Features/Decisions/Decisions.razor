@@ -19,6 +19,8 @@
 @inject SupersedeDecisionHandler SupersedeDecision
 @inject ListContentVersionsHandler ContentVersions
 @inject RestoreContentVersionHandler RestoreContentVersion
+@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
+@inject IBeaconDbFactory DbFactory
 
 <PageTitle>@L["Decisions"]</PageTitle>
 <PageHeader Title="@L["Decisions"]" />
@@ -33,7 +35,7 @@ else if (_project is null)
 }
 else
 {
-    <MudExpansionPanels Elevation="0" Class="mb-4">
+    <MudExpansionPanels Elevation="0" Class="mb-4" data-testid="decision-create-proposal">
         <MudExpansionPanel Text="@L["Create"]">
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
                 <MudTextField @bind-Value="_title" Label="@L["Title"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -136,9 +138,12 @@ else
                                     <MudText Typo="Typo.subtitle2">rev. @version.Revision</MudText>
                                     <MudText Typo="Typo.caption"><LocalTime Value="version.At" Format="g" /></MudText>
                                     <MudSpacer />
-                                    <MudButton Size="Size.Small" Variant="Variant.Text"
-                                               Disabled="_busy || version.Revision == _selected.Revision"
-                                               OnClick="() => RestoreSelectedVersion(version)">@L["RestoreRevision"]</MudButton>
+                                    @if (_canGovernance)
+                                    {
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" data-testid="decision-governance-restore"
+                                                   Disabled="_busy || version.Revision == _selected.Revision"
+                                                   OnClick="() => RestoreSelectedVersion(version)">@L["RestoreRevision"]</MudButton>
+                                    }
                                 </MudStack>
                                 <MudText Typo="Typo.caption">@version.ChangedByType · @version.ChangedById</MudText>
                                 <MarkdownView Text="@DecisionSnapshotMarkdown(version.ContentJson)" MaxHeight="140" />
@@ -146,24 +151,33 @@ else
                         }
                     </MudExpansionPanel>
                 </MudExpansionPanels>
-                <MudStack Row="true" Spacing="1" Class="mt-3" Wrap="Wrap.Wrap">
-                    @if (_selected.Status == DecisionStatus.Proposed)
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => Accept(_selected)">@L["Accept"]</MudButton>
-                    }
-                    @if (_selected.Status is DecisionStatus.Proposed or DecisionStatus.Accepted)
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning" OnClick="() => Deprecate(_selected)">@L["Deprecate"]</MudButton>
-                    }
-                    @if (_selected.Status == DecisionStatus.Accepted)
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => StartSupersede(_selected)">@L["Supersede"]</MudButton>
-                    }
-                </MudStack>
+                @if (_canGovernance)
+                {
+                    <MudStack Row="true" Spacing="1" Class="mt-3" Wrap="Wrap.Wrap" data-testid="decision-governance-actions">
+                        @if (_selected.Status == DecisionStatus.Proposed)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => Accept(_selected)">@L["Accept"]</MudButton>
+                        }
+                        @if (_selected.Status is DecisionStatus.Proposed or DecisionStatus.Accepted)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning" OnClick="() => Deprecate(_selected)">@L["Deprecate"]</MudButton>
+                        }
+                        @if (_selected.Status == DecisionStatus.Accepted)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => StartSupersede(_selected)">@L["Supersede"]</MudButton>
+                        }
+                    </MudStack>
+                }
+                else if (_selected.Status is DecisionStatus.Proposed or DecisionStatus.Accepted)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-3" data-testid="decision-governance-readonly-hint">
+                        @L["GovernanceOwnerAdminOnly"]
+                    </MudText>
+                }
                 }
             </DialogContent>
         </MudDialog>
-        @if (_superseding is not null)
+        @if (_canGovernance && _superseding is not null)
         {
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4">
                 <MudText Typo="Typo.subtitle2">@L["Supersede"]: @_superseding.Title</MudText>
@@ -200,6 +214,7 @@ else
     private string? _decisionsLoadErrorMessage;
     private bool _busy;
     private bool _detailOpen;
+    private bool _canGovernance;
     private readonly DialogOptions _dialogOptions = new() { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
 
     protected override async Task OnInitializedAsync()
@@ -214,8 +229,22 @@ else
         }
 
         _project = current.Value;
+        await ReloadGovernancePermission();
         await Reload();
         _loading = false;
+    }
+
+    private async Task ReloadGovernancePermission()
+    {
+        _canGovernance = false;
+        if (_project is null)
+            return;
+
+        await using var db = DbFactory.CreateDbContext();
+        var permission = await Authorization.CanAsync(
+            db, _actor, ResourceType.Project, AuthAction.Administer,
+            projectId: _project.Id, ct: CancellationToken.None);
+        _canGovernance = permission.Success;
     }
 
     private async Task Reload()
@@ -255,6 +284,7 @@ else
 
     private async Task Accept(DecisionDto decision)
     {
+        if (!_canGovernance) return;
         var result = await AcceptDecision.HandleAsync(decision.Id, _actor);
         if (!result.Success)
         {
@@ -267,6 +297,7 @@ else
 
     private async Task Deprecate(DecisionDto decision)
     {
+        if (!_canGovernance) return;
         var result = await DeprecateDecision.HandleAsync(decision.Id, _actor);
         if (!result.Success)
         {
@@ -309,7 +340,7 @@ else
 
     private async Task RestoreSelectedVersion(ContentVersionDto version)
     {
-        if (_project is null || _selected is null)
+        if (!_canGovernance || _project is null || _selected is null)
             return;
 
         var decisionId = _selected.Id;
@@ -358,6 +389,7 @@ else
 
     private void StartSupersede(DecisionDto decision)
     {
+        if (!_canGovernance) return;
         _superseding = decision;
         _replacementId = _decisions.FirstOrDefault(d => d.Id != decision.Id)?.Id;
     }
@@ -370,7 +402,7 @@ else
 
     private async Task ConfirmSupersede()
     {
-        if (_superseding is null || _replacementId is null)
+        if (!_canGovernance || _superseding is null || _replacementId is null)
             return;
         var result = await SupersedeDecision.HandleAsync(_superseding.Id, _replacementId.Value, _actor);
         if (!result.Success)
