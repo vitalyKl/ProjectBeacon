@@ -21,6 +21,7 @@
 @inject IBeaconDbFactory DbFactory
 @inject IOrganizationDataExportService ExportService
 @inject IDialogService Dialogs
+@inject NavigationManager Navigation
 
 <PageTitle>@L["Organization"]</PageTitle>
 <PageHeader Title="@L["Organization"]">
@@ -69,6 +70,16 @@ else
             {
                 <MudText Typo="Typo.caption" Color="Color.Secondary">@L["OrganizationManagementRestricted"]</MudText>
             }
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween"
+                      Wrap="Wrap.Wrap" Class="mt-3">
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    @L["OrganizationLeaveOwnerWarning"]
+                </MudText>
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" Disabled="_saving"
+                           data-testid="organization-leave" OnClick="LeaveOrganizationAsync">
+                    @L["LeaveOrganization"]
+                </MudButton>
+            </MudStack>
         </div>
     </MudPaper>
 
@@ -318,6 +329,39 @@ else
         finally
         {
             _loading = false;
+        }
+    }
+
+    private async Task LeaveOrganizationAsync()
+    {
+        if (_org is null || !_actor.IsHuman || _actor.UserId is not { } userId || _saving)
+            return;
+
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Confirm"].Value,
+            string.Format(L["ConfirmLeaveOrganization"].Value, _org.Name),
+            yesText: L["LeaveOrganization"].Value,
+            cancelText: L["Cancel"].Value);
+        if (confirmed != true)
+            return;
+
+        _saving = true;
+        try
+        {
+            var result = await RemoveMember.HandleAsync(new RemoveOrgMemberCommand(
+                new RemoveOrgMemberRequest(_org.Id, userId), _actor));
+            if (!result.Success)
+            {
+                Notifications.Failure(result, L["Organization"].Value, L["LeaveOrganization"].Value);
+                return;
+            }
+
+            Notifications.Add(L["OrganizationLeft"].Value, Severity.Success);
+            Navigation.NavigateTo("/dashboard", forceLoad: true);
+        }
+        finally
+        {
+            _saving = false;
         }
     }
 
