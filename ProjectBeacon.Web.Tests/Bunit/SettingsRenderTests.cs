@@ -100,7 +100,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
         Assert.Contains("data-testid=\"project-settings-tabs\"", cut.Markup);
         Assert.Contains("project-settings-general-tab", cut.Markup);
         Assert.Contains("project-settings-delivery-tab", cut.Markup);
-        Assert.Contains("Git & releases", cut.Markup);
+        Assert.Contains("Git &amp; releases", cut.Markup);
         Assert.Contains("project-settings-governance-tab", cut.Markup);
         Assert.Contains("project-settings-runtime-tab", cut.Markup);
         Assert.Contains("project-settings-members-tab", cut.Markup);
