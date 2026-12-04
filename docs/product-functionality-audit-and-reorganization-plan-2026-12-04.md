@@ -376,14 +376,14 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Operator Support / Billing / Auditor | Наборы прав раздельны: Support — org/users/entitlement/operations/container logs/audit; Billing — org/entitlement/billing; Auditor — read-only + audit export; SystemAdministrator — full current set | Control Plane навигация может группироваться по функциональным областям, но actions должны проверять конкретный permission |
 | Privileged operator action | Для изменений operator roles, entitlements, invoice state, email settings и других указанных операций требуется TOTP elevation; operator-role management доступен SystemAdministrator | Elevation не заменяет базовую permission; кнопка и backend должны учитывать оба условия |
 
-**Historical P1 finding — project Owner invitation role mismatch (closed by PR #289):**
+**Historical P1 finding (pre-PR #289) — project Owner invitation role mismatch, closed by PR #289:**
 
 - `AddProjectMemberHandler` calls `CanAddMemberAsync`; the policy and tests explicitly allow Project Owner/System Admin to grant Owner but reject a Project Admin granting Owner.
 - `CreateProjectInviteHandler` currently checks only `ResourceType.Project + Administer`, then stores the caller-supplied `request.Role`.
 - `AcceptInviteHandler` materializes `ProjectMember` from the saved invite role without re-running the Owner-grant rule.
 - The customer `ProjectMembersPanel` exposes Owner in the role selector to any actor who reaches the invite action.
 
-This creates a potential privilege escalation: a Project Admin may issue an Owner invite and have the invitee become Project Owner after acceptance, bypassing the stricter direct-add policy. The code path is present; exploitability in deployed use and intended product policy still require a dedicated security review. Treat as P1 / authorization-contract mismatch, not as a cosmetic UI issue. Remediation should enforce the same role policy at invite creation and acceptance (including already-pending Owner invites), hide/disable Owner selection for non-Owners, and add tests for Admin vs Owner vs SystemAdmin across direct add, invite create and invite accept.
+At the pre-PR #289 snapshot this was an authorization-contract mismatch: a Project Admin could issue an Owner invite through the generic Project/Administer check, and acceptance did not revalidate the inviter's Owner-grant authority. This was not evidence of cross-tenant data access. **PR #289 closed the finding** by enforcing Owner grants at invite creation and redemption, rechecking pending invites after inviter demotion, hiding Owner selection from Admins, and adding direct-add/invite-create/invite-accept regression tests. Do not treat this as an open P1 or repeat the remediation.
 
 **Historical P1 access-contract mismatch — project member roster visibility (closed by PR #289):**
 
