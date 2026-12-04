@@ -490,13 +490,13 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 5. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
 6. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
 7. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
-8. **Project member role management — IN PROGRESS, PR #306.** Добавляются изменение Member/Admin ролей через отдельный endpoint и UI; переходы to/from Owner зарезервированы за Project/Org Owner или system admin, а последний Owner не может быть понижен. Проверить exact-head CI и Owner/Admin/Member сценарии перед merge.
 
 **Закрытые P1, не возвращать в открытый backlog:**
 
 - **Project hierarchy UX — PR #285 и #286:** project switcher показывает проекты, доступные через inherited Org Owner/Admin scope; wizard позволяет создать проект в текущей организации. Создание новой Org остаётся отдельным сценарием.
 - **Project/Org Owner invite policy и roster access — PR #289:** Owner grants проверяются при выдаче и redemption; roster и member Login/Email доступны только Project/Org Owner/Admin.
 - **Label taxonomy authorization — PR #294:** Application checks защищают Create/Update/Delete/AddPath; Members сохраняют read/match, write-контролы скрыты.
+- **Project member role management — merged PR #306:** отдельный `PUT /v1/projects/{projectId}/members/{userId}/role` и role selector в Members panel; Member/Admin transitions требуют Project/Administer, переходы to/from Owner — Project/Org Owner или system admin. Последнего активного Owner нельзя понизить; тесты покрывают Application authorization, Owner/Admin UI affordances и audit role values.
 
 ### P2 — расширение после консолидации
 
