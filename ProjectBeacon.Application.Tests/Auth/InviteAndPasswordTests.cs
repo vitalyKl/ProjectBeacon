@@ -452,7 +452,7 @@ public sealed class InviteAndPasswordTests : IDisposable
         Assert.True(projectInvite.Success, projectInvite.Error);
 
         var accepted = await new AcceptInviteHandler(
-            Factory(), entitlements: new MemberLimitEvaluator(2)).HandleAsync(
+            Factory(), entitlements: new MemberLimitEvaluator(2), authorization: _auth).HandleAsync(
                 new AcceptInviteRequest(projectInvite.Value!.Token, Human(invitedUser.Id, false)),
                 TestContext.Current.CancellationToken);
 
