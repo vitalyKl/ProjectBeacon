@@ -115,3 +115,20 @@
 - PR #283 head `1f3386b780a8a1f8de9400a5780379504a5ab270`, run `47280979643`: Linux and macOS successful; Windows retry job `144876781708` still running after an initial SQLite teardown failure in an unrelated CookieLogin HTTP test.
 - PR #284 head `3d78ca711924372487b204a5c3017f305184aefd`, run `47285011400`: Linux, Windows and macOS jobs still running; no failure reported at the check.
 - CI statuses above are a point-in-time snapshot, not completion claims. No local .NET build or browser screenshot is claimed.
+
+
+## 2026-12-04 — inherited project discovery follow-up
+
+### Confirmed finding
+- `CurrentProjectLookup.ForUserAsync` already grants the appropriate current-project scope to an Org Owner/Admin for projects in that Org, and `ListProjectsHandler` already lists direct project memberships plus projects inherited through Org Owner/Admin membership.
+- `ListMyProjectsHandler`, used by `ProjectSwitcher`, Dashboard and project settings, previously considered only direct `ProjectMember` rows for ordinary users. Org Owner/Admin could therefore have valid project access yet not see the managed project in the switcher/read model.
+- Organization Member must not inherit every organization project; direct project membership remains required for that role.
+
+### Applied follow-up — PR #285
+- PR: https://github.com/vitalyKl/ProjectBeacon/pull/285
+- Branch: `fix/project-switcher-inherited-org-admin-visibility-2026-12-04`
+- Exact audited head at this journal update: `345e67c3a65b089d7c74609d0937021566176857`.
+- Updated `ListMyProjectsHandler` to return projects from direct project membership OR an exact Org Owner/Admin membership matching each project's `OrgId`, using the same inheritance predicate as `ListProjectsHandler`.
+- Added tests for both Org Owner and Org Admin, unrelated-Org exclusion, and ordinary Org Member exclusion.
+- No permission policy, tenant/RLS rule, write access, API contract, schema, Control Plane, runtime or SaaS behavior changed.
+- PR remains open; CI was still running at this journal update.
