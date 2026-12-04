@@ -225,17 +225,20 @@ public class AcceptInviteHandler
     private readonly TimeProvider _timeProvider;
     private readonly IAuditWriter? _auditWriter;
     private readonly IEntitlementEvaluator? _entitlements;
+    private readonly IAuthorizationService _authorization;
 
     public AcceptInviteHandler(
         IBeaconDbFactory dbFactory,
         TimeProvider? timeProvider = null,
         IAuditWriter? auditWriter = null,
-        IEntitlementEvaluator? entitlements = null)
+        IEntitlementEvaluator? entitlements = null,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _auditWriter = auditWriter;
         _entitlements = entitlements;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result> HandleAsync(AcceptInviteRequest request, CancellationToken ct = default)
@@ -349,6 +352,39 @@ public class AcceptInviteHandler
             .FirstOrDefaultAsync(p => p.Id == projectInvite.ProjectId, ct);
         if (project is null)
             return Result.Failure("Project not found.");
+
+        if (projectInvite.Role == MemberRole.Owner)
+        {
+            var inviterId = projectInvite.InvitedByUserId;
+            var inviter = inviterId is { } id
+                ? await projectWriteDb.Users.IgnoreQueryFilters()
+                    .Where(candidate => candidate.Id == id)
+                    .Select(candidate => new { candidate.Id, candidate.IsAdmin, candidate.DisabledAt })
+                    .FirstOrDefaultAsync(ct)
+                : null;
+            if (inviter is null || inviter.DisabledAt is not null)
+                return Result.Failure(
+                    "Invite is no longer valid.",
+                    ErrorCodes.InviteInvalidOrExpired,
+                    ErrorKind.Validation);
+
+            var inviterActor = new ActorContext(
+                ActorType.Human,
+                inviter.Id,
+                inviter.IsAdmin,
+                null,
+                null,
+                null,
+                project.OrgId,
+                ApiTokenCapability.None);
+            var grant = await _authorization.CanAddMemberAsync(
+                projectWriteDb, inviterActor, project.Id, MemberRole.Owner, ct);
+            if (!grant.Success)
+                return Result.Failure(
+                    "Invite is no longer valid.",
+                    ErrorCodes.InviteInvalidOrExpired,
+                    ErrorKind.Validation);
+        }
 
         var projectOrgLifecycle = await projectWriteDb.Orgs.IgnoreQueryFilters()
             .Where(org => org.Id == project.OrgId)
