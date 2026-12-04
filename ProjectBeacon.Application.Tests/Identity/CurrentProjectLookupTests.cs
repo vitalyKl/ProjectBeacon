@@ -1,0 +1,86 @@
+namespace ProjectBeacon.Application.Tests;
+
+using Application.Authorization;
+using Application.Identity;
+using Domain.Entities.Identity;
+using Domain.Entities.Projects;
+using Domain.Enums;
+using Infrastructure.Data;
+using Microsoft.Data.Sqlite;
+
+public sealed class CurrentProjectLookupTests : IDisposable
+{
+    private readonly SqliteConnection _connection;
+    private readonly BeaconDbContext _db;
+    private readonly IDisposable _unscoped;
+
+    public CurrentProjectLookupTests()
+    {
+        (_connection, _db, _unscoped) = HandlerSqlite.Open();
+    }
+
+    public void Dispose()
+    {
+        _unscoped.Dispose();
+        _db.Dispose();
+        _connection.Dispose();
+    }
+
+    [Fact]
+    public async Task OrganizationMemberWithoutProjectGetsOrganizationOnlyScope()
+    {
+        var org = Org.Create("Org member without projects");
+        var user = User.Create("org-member-only", "org-member-only@example.test", "hash");
+        _db.Orgs.Add(org);
+        _db.Users.Add(user);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var (projectId, orgId) = await CurrentProjectLookup.ForUserAsync(
+            _db, user.Id, isAdmin: false, ct: TestContext.Current.CancellationToken);
+
+        Assert.Null(projectId);
+        Assert.Equal(org.Id, orgId);
+    }
+
+    [Fact]
+    public async Task OrganizationMemberPreferredOrganizationCannotResolveAnotherOrganization()
+    {
+        var memberOrg = Org.Create("Member organization");
+        var otherOrg = Org.Create("Other organization");
+        var user = User.Create("org-member-scoped", "org-member-scoped@example.test", "hash");
+        _db.Orgs.AddRange(memberOrg, otherOrg);
+        _db.Users.Add(user);
+        _db.OrgMembers.Add(OrgMember.Create(memberOrg.Id, user.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var (projectId, orgId) = await CurrentProjectLookup.ForUserAsync(
+            _db, user.Id, isAdmin: false, ct: TestContext.Current.CancellationToken,
+            preferredOrgId: otherOrg.Id);
+
+        Assert.Null(projectId);
+        Assert.Null(orgId);
+    }
+
+    [Fact]
+    public async Task OrganizationOnlyScopeDoesNotGrantProjectReadToOrganizationMember()
+    {
+        var org = Org.Create("Organization-only access");
+        var project = Project.Create("Private project", null, org.Id);
+        var user = User.Create("org-member-project-denied", "org-member-project-denied@example.test", "hash");
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.Users.Add(user);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.Human, user.Id, false, null, null, null, org.Id, ApiTokenCapability.None);
+        var permission = await new AuthorizationService().CanAsync(
+            _db, actor, ResourceType.Project, AuthAction.Read,
+            projectId: project.Id, orgId: org.Id, ct: TestContext.Current.CancellationToken);
+
+        Assert.False(permission.Success);
+        Assert.Equal(ErrorKind.Forbidden, permission.Kind);
+    }
+}
