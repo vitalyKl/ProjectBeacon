@@ -43,6 +43,11 @@ public sealed class SettingsRenderTests : BUnitRenderBase
         DbContext.ProjectMembers.Remove(ownerMembership);
         DbContext.ProjectMembers.Add(ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(
             project.Id, user.Id, ProjectBeacon.Domain.Enums.MemberRole.Member));
+        var otherProject = ProjectBeacon.Domain.Entities.Projects.Project.Create(
+            "Other member project", null, project.OrgId);
+        DbContext.Projects.Add(otherProject);
+        DbContext.ProjectMembers.Add(ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(
+            otherProject.Id, user.Id, ProjectBeacon.Domain.Enums.MemberRole.Member));
 
         var device = DbContext.Set<ProjectBeacon.Domain.Entities.Devices.DaemonDevice>().Single();
         device.Heartbeat(probeJson: """{"capabilities":["git-sync-v1"]}""");
@@ -67,6 +72,11 @@ public sealed class SettingsRenderTests : BUnitRenderBase
 
         Assert.DoesNotContain("Check status", cut.Markup);
         Assert.DoesNotContain("Synchronize", cut.Markup);
+        Assert.DoesNotContain("project-settings-save-project", cut.Markup);
+        Assert.DoesNotContain("project-settings-delete-project", cut.Markup);
+        Assert.DoesNotContain("project-list-delete", cut.Markup);
+        Assert.DoesNotContain("project-members-invite-controls", cut.Markup);
+        Assert.DoesNotContain("project-members-pending-invites", cut.Markup);
         Assert.Contains("Only a project Owner or Admin can synchronize this repository.", cut.Markup);
     }
 
@@ -75,6 +85,11 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     {
         var user = DbContext.Users.Single();
         var project = DbContext.Projects.Single();
+        var otherProject = ProjectBeacon.Domain.Entities.Projects.Project.Create(
+            "Other owner project", null, project.OrgId);
+        DbContext.Projects.Add(otherProject);
+        DbContext.ProjectMembers.Add(ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(
+            otherProject.Id, user.Id, ProjectBeacon.Domain.Enums.MemberRole.Owner));
         var device = DbContext.Set<ProjectBeacon.Domain.Entities.Devices.DaemonDevice>().Single();
         device.Heartbeat(probeJson: """{"capabilities":["git-sync-v1"]}""");
         DbContext.ProjectRuntimes.Add(ProjectBeacon.Domain.Entities.Devices.ProjectRuntime.Create(
@@ -98,6 +113,10 @@ public sealed class SettingsRenderTests : BUnitRenderBase
 
         Assert.Contains("Check status", cut.Markup);
         Assert.Contains("Synchronize", cut.Markup);
+        Assert.Contains("project-settings-save-project", cut.Markup);
+        Assert.Contains("project-settings-delete-project", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='project-list-delete']"));
+        Assert.Contains("project-members-invite-controls", cut.Markup);
     }
 
     [Fact]
