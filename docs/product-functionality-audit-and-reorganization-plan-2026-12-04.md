@@ -400,12 +400,12 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 
 A Project Admin can therefore issue an Owner invite that becomes an Owner membership when accepted; an Org Admin can similarly issue an Org Owner invite under current code. This is a confirmed deviation from the documented target authorization contract, but the intended customer promotion UX should be explicitly ratified before changing behavior. If the target rule stands, enforce it at invitation creation and acceptance (including already-pending invites), and add tests for Project and Org scopes. Do not rely on hiding the Owner option in the UI as the authorization boundary.
 
-**P1 implementation gap — label administration is not enforced at the Application boundary:**
+**P1 implementation gap — label taxonomy write authorization (fix in progress, PR #287):**
 
-- `ProjectLabelsPanel` renders Create/Edit/Delete controls to every user who can open the project settings page.
-- `CreateLabelHandler`, `UpdateLabelHandler`, `DeleteLabelHandler` and `AddLabelPathHandler` accept no actor and do not call `AuthorizationService`; a normal project member can mutate taxonomy inside their own project scope.
-- The current-behavior authorization matrix records this as a no-role-gate path; the target matrix says PA/OA manage label taxonomy. This is a target-contract gap, not cross-tenant access.
-- If the target rule stands, add actor-aware authorization in every write handler and hide controls in the component. Keep read/match paths available to members if that remains the target.
+- Baseline `main` allowed Label Create/Update/Delete and AddPath through Application handlers without checking an actor. A normal project member could therefore mutate taxonomy inside their own project scope. This was not cross-tenant access.
+- The target authorization matrix and the existing `AuthorizationService.IsProjectManagerOnly` already classify Label Create/Update/Delete as Project Administer; Project Members retain Label Read.
+- PR #287 adds ActorContext to label write requests, checks `ResourceType.Label` + the corresponding action in every write handler (including the API AddPath route), and hides mutation controls for non-admin users while preserving label reads.
+- Regression tests cover member denial, owner success, AddPath authorization, UI control visibility and the existing release-scope delete conflict. Read/match routes and TaskRead-token read semantics remain unchanged.
 
 **UI affordance mismatch — Project Settings and member management:**
 
@@ -435,7 +435,7 @@ A Project Admin can therefore issue an Owner invite that becomes an Owner member
 - ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
 - Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
 
-**Незакрытые проверки:** завершить route-by-route inventory customer pages и handler permissions. По roster выбрать один вариант (PA/OA-only или всем project members) и привести current matrix, target matrix, `AuthorizationService` и endpoint/handler/UI к одному правилу. Для Owner invitations в project и organization scopes привести код к target rule (Owner grant только Owner) и перепроверять право при создании и принятии. Для label taxonomy подтвердить, остаётся ли PA/OA-only управление из target matrix; если да, добавить actor checks в Application handlers. Закрыть governance affordance gaps на Decisions/Context: показывать lifecycle/restore actions только при Project Administer, сохранив member proposal creation.
+**Незакрытые проверки:** завершить route-by-route inventory customer pages и handler permissions. По roster выбрать один вариант (PA/OA-only или всем project members) и привести current matrix, target matrix, `AuthorizationService` и endpoint/handler/UI к одному правилу. Для Owner invitations в project и organization scopes привести код к target rule (Owner grant только Owner) и перепроверять право при создании и принятии. Проверить и влить PR #287 после точного зелёного CI по label taxonomy actor checks. Закрыть governance affordance gaps на Decisions/Context: показывать lifecycle/restore actions только при Project Administer, сохранив member proposal creation.
 
 ### 6.5 Project Knowledge и legacy review
 
