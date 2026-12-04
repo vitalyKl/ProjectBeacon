@@ -43,6 +43,7 @@
 - Project Settings exposes Save Project/Delete Project for all project viewers even though the corresponding update/delete Application handlers require Project Administer. ProjectMembersPanel similarly exposes Invite/Revoke for ordinary members although the handlers reject them. These are UX affordance mismatches; hide controls for unauthorized roles.
 - ProjectLabelsPanel exposes Create/Edit/Delete to all project viewers. Application Label write handlers (`CreateLabelHandler`, `UpdateLabelHandler`, `DeleteLabelHandler`, `AddLabelPathHandler`) have no actor parameter or AuthorizationService checks. Current-behavior matrix notes the no-role-gate state, while target matrix reserves taxonomy management for PA/OA. Recorded as an implementation gap against the target policy; confirm before adding enforcement.
 - Project folder binding is not in the same category: `AttachRuntimeHandler` uses device-owner-aware checks and target policy permits a member to attach their own workstation in allowed cases. Avoid applying one blanket Admin-only flag to all Project Settings controls.
+- Decisions/Context have the same kind of governance affordance mismatch: Members may create Decision/Constraint proposals and continue normal Context editing, but Accept/Deprecate/Supersede, Activate/Reject and Decision/Constraint restore handlers require Project Administer. The pages previously rendered those lifecycle controls without a governance flag. Separate UI fix is PR #282; member proposal creation and ContextSection member workflows remain visible.
 - Dashboard, Reports, workstation diagnostics and Control Plane Operations have different responsibilities and should not become one monitoring page.
 
 ### Applied UI work — PR #275
@@ -63,18 +64,23 @@
 - Agents and Workstations already have scope-oriented tab groups. Remaining issue there is component size and overlapping read models, not a clear need to merge the screens.
 - Shared application shell currently does not enforce the fixed page viewport / nested-scroll contract requested in the prior UI review: `.beacon-main` defines padding without a fixed content height/overflow owner. This is now recorded as a cross-cutting UI invariant and must be audited across pages before global CSS changes.
 
+### Applied permission-affordance work
+
+- PR #281: https://github.com/vitalyKl/ProjectBeacon/pull/281 — hides Project Save/Delete and Members Invite/Revoke/pending-invite controls for actors without Project Administer; Owner role option uses the existing Owner-grant check. Project folder device-owner flow remains available. No backend permission changes.
+- PR #282: https://github.com/vitalyKl/ProjectBeacon/pull/282 — gates Decisions Accept/Deprecate/Supersede/Decision restore and Context Constraint Activate/Reject/Constraint restore behind Project Administer. Member proposal creation, ContextSection editing/history, compile/export and read-only governance history remain available. No backend permission changes.
+
 ### Validation status
 
-- Repository tree, current routes/components, selected domain/application contracts, command catalog and relevant documentation were inspected at the base commit.
-- Documentation changes were written to the audit branch and re-read after editing.
-- PR #275 bUnit assertions were updated and structurally verified from the branch. No local build or browser screenshot is claimed. Its first corrected-XML CI run passed Build/API/Application/CLI so far but Linux Web tests exposed one failing assertion: test expected raw `&` in Razor HTML; updated assertion now expects `&amp;` in commit `522d60039cb07e5c8ca1d3b9162cace55ab9e515`. New run #2137 (`47269554896`) is pending.
-- PR #275 exact-head CI run #2137 (`47269554896`) completed successfully on Linux, Windows and macOS: build, API/Application/CLI/Web test groups, formatting and EF model guard all passed. Browser verification has not been performed.
-- Browser verification at the agreed desktop/tablet/mobile widths remains open in the 3 December UI implementation journal. No screenshots baseline has yet been recorded.
+- PR #275 exact-head CI run #2137 (`47269554896`) completed successfully on Linux, Windows and macOS: Build, API/Application/CLI/Web test groups, formatting and EF model guard all passed.
+- PR #281 exact-head CI run #2139 (`47277627785`) is still in progress at the last check; all three platforms have reached API tests with no reported failure.
+- PR #282 exact-head CI run #2140 (`47278291244`) is still in progress at the last check; platform jobs are in initialization/Build.
+- PR #274 exact-head CI must be rechecked after the latest documentation/journal update. A previous head was still executing API tests.
+- No local .NET build or browser screenshot is claimed. Desktop/tablet/mobile visual verification and fixed-viewport/inner-scroll checks remain open; no screenshots baseline has yet been recorded.
 
 ### Next work
 
-1. PR #275 has green CI; perform desktop/mobile browser verification before merge. No API/domain/DB behavior changed in this UI slice.
-2. Finish the remaining route-by-route permission verification and check visible controls against backend permissions.
-3. Implement Chat consolidation only after parity tests and a shared session/controller design; keep Dock context and waiting-task attention.
-4. Keep missing Organization Management, full-text search, notifications and Delivery overview as explicit feature gaps; do not simulate missing backend capabilities in UI.
-5. Run CI and browser validation on each implementation PR.
+1. Finish exact-head CI for PR #274, #281 and #282; do not merge on a partial or older run.
+2. Perform desktop/tablet/mobile browser verification for Project Settings, Decisions and Context, including keyboard, dialog, scroll ownership and screen-keyboard behavior.
+3. Resolve target-vs-current authorization decisions before backend changes: Owner invitation policy (Project and Org), roster/email visibility, and label taxonomy write policy. Keep each backend security fix separate with direct-handler/API regression tests.
+4. Complete route-by-route control visibility audit, then continue Chat consolidation only after parity tests and shared session/controller design; retain Dock context and waiting-task attention.
+5. Keep missing Organization Management UI/member API, full-text search, notifications and Delivery overview as explicit gaps; do not simulate missing backend capabilities in UI.
