@@ -173,9 +173,9 @@ public record AttachRuntimeRequest(Guid ProjectId, Guid DeviceId, Guid UserId, s
 /// </summary>
 public record AttachRuntimeCommand(AttachRuntimeRequest Request) : ICommand<Result<RuntimeDiagnostics>>;
 /// <summary>
-/// Fields for list runtimes.
+/// Project whose runtime summaries are requested and the authenticated caller.
 /// </summary>
-public record ListRuntimesRequest(Guid ProjectId, Guid UserId);
+public record ListRuntimesRequest(Guid ProjectId, ActorContext Actor);
 /// <summary>
 /// Command for list runtimes.
 /// </summary>
@@ -189,9 +189,9 @@ public record DetachRuntimeRequest(Guid ProjectId, Guid RuntimeId, Guid UserId, 
 /// </summary>
 public record DetachRuntimeCommand(DetachRuntimeRequest Request) : ICommand<Result>;
 /// <summary>
-/// Runtime id and requesting user for runtime diagnostics.
+/// Project, runtime and authenticated caller for runtime diagnostics.
 /// </summary>
-public record GetRuntimeDiagnosticsRequest(Guid RuntimeId, Guid UserId);
+public record GetRuntimeDiagnosticsRequest(Guid ProjectId, Guid RuntimeId, ActorContext Actor);
 /// <summary>
 /// Command for get runtime diagnostics.
 /// </summary>
