@@ -368,18 +368,24 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 This creates a potential privilege escalation: a Project Admin may issue an Owner invite and have the invitee become Project Owner after acceptance, bypassing the stricter direct-add policy. The code path is present; exploitability in deployed use and intended product policy still require a dedicated security review. Treat as P1 / authorization-contract mismatch, not as a cosmetic UI issue. Remediation should enforce the same role policy at invite creation and acceptance (including already-pending Owner invites), hide/disable Owner selection for non-Owners, and add tests for Admin vs Owner vs SystemAdmin across direct add, invite create and invite accept.
 
-**P1 security finding — project member roster read bypasses the role policy:**
+**P1 access-contract mismatch — project member roster visibility has three conflicting definitions:**
 
-- `AuthorizationService.IsProjectManagerOnly` treats every `ProjectMember` action, including `Read`, as Owner/Admin-only.
-- `GetProjectMembersHandler` accepts only a project id, has no `ActorContext` parameter and performs no authorization check; it returns member Login, Email and Role.
-- API `GET /v1/projects/{projectId}/members` is only `RequireHuman` and calls this handler without an actor. It relies on `TenantIsolationMiddleware` + EF/RLS project scope. Those boundaries correctly reject foreign projects, but deliberately allow any direct Project Member to enter their own project scope.
-- The customer `ProjectMembersPanel` calls the same handler directly from the Blazor circuit. `ProjectManage` renders the panel without an Owner/Admin condition, including for a Project Member. The panel also renders invite/revoke controls although their handlers reject non-admins.
+- `AuthorizationService.IsProjectManagerOnly` treats every `ProjectMember` action, including `Read`, as Owner/Admin-only, but `GetProjectMembersHandler` accepts only a project id, has no `ActorContext` parameter and performs no authorization check; it returns member Login, Email and Role.
+- API `GET /v1/projects/{projectId}/members` is only `RequireHuman` and calls this handler without an actor. Tenant middleware + EF/RLS correctly confine the result to the caller's own project; this is **not** a cross-tenant access path.
+- The current-behavior authorization matrix explicitly documents Project membership Read as `A (RLS)`, while the authorization target matrix says only PA/OA may list. The code therefore follows one documented current behavior but conflicts with the target contract and the central `AuthorizationService` policy.
+- The customer `ProjectMembersPanel` calls the same handler directly from the Blazor circuit and renders for regular Project Members. It also renders invite/revoke controls although those handlers reject non-admins.
 
-As implemented, a regular project member can receive the roster (including member email addresses) despite the central authorization policy classifying ProjectMember/Read as manager-only. This is a role-policy bypass unless product intent is explicitly to allow all project members to see the roster. Resolve the product decision, then make handler/API/UI/tests agree: either require Owner/Admin for roster read, or deliberately change the policy and add tests confirming member visibility; always hide invite/revoke controls unless the actor has Project Administer. Include direct-handler, HTTP route and Blazor component tests.
+This is not yet a confirmed security vulnerability: the repository's current-behavior matrix says roster read is allowed to any in-scope actor. It is a high-priority policy/privacy decision because the response includes member email addresses and the target policy is stricter. Decide explicitly whether every project member may view the roster. Then align the target matrix, central authorization policy, Application handler, HTTP route, Blazor panel and tests. In either case, hide invite/revoke actions from actors without Project Administer. Include direct-handler, HTTP route and Blazor component tests.
 
-**VERIFY — Organization Owner invitation policy:**
+**P1 authorization-contract mismatch — Owner invitation grants are not checked against the Owner-transfer rule:**
 
-`CreateOrgInviteHandler` accepts the requested `MemberRole` (including `Owner`) after the generic `ResourceType.Org + Administer` check; no owner-specific customer authorization method was found. `AcceptInviteHandler` validates token, email, lifecycle and capacity when redeeming an organization invite, but does not revalidate whether the inviter still has authority to grant `Owner`. By contrast, the operator Control Plane `InviteOwnerAsync` path requires recent TOTP elevation. This may be an intentional difference, but product/security policy must explicitly decide whether an Organization Admin may invite or promote another Owner and whether that authority must still exist at redemption. Add tests for Owner/Admin/Member and for an inviter demoted after issuance before designing the customer Organization UI.
+- The target authorization matrix says only an Owner may grant/transfer Owner; Admin may invite/add only Member/Admin.
+- `AddProjectMemberHandler` calls `CanAddMemberAsync`; tests confirm a Project Admin cannot directly grant Project Owner.
+- `CreateProjectInviteHandler` checks only generic `Project + Administer`, then stores caller-supplied `request.Role`. `AcceptInviteHandler` later materializes the saved role without rechecking the inviter's Owner-grant authority.
+- The corresponding organization flow has the same mismatch against the target matrix: `CreateOrgInviteHandler` checks generic `Org + Administer` (which includes Org Admin), stores the requested role, and acceptance adds that role. The target matrix says only Org Owner controls ownership.
+- No positive/negative Owner-invite regression tests were found for Admin vs Owner vs SystemAdmin.
+
+A Project Admin can therefore issue an Owner invite that becomes an Owner membership when accepted; an Org Admin can similarly issue an Org Owner invite under current code. This is a confirmed deviation from the documented target authorization contract, but the intended customer promotion UX should be explicitly ratified before changing behavior. If the target rule stands, enforce it at invitation creation and acceptance (including already-pending invites), and add tests for Project and Org scopes. Do not rely on hiding the Owner option in the UI as the authorization boundary.
 
 **Проверенные route/UI implications:**
 
@@ -390,7 +396,7 @@ As implemented, a regular project member can receive the roster (including membe
 - ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
 - Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
 
-**Незакрытые проверки:** полная route-by-route проверка customer pages и отдельных handler permissions; актуальная таблица project role x ResourceType/AuthAction; соответствие каждого видимого control backend permission. Явно решить, кому разрешено читать project roster и видеть member emails; согласовать `ProjectMember/Read` с handler/API/UI. Также определить Owner-invite policy для project и organization invitations: project invite path расходится с direct-add Owner guard; org invite path не имеет отдельного owner-only customer check, в отличие от операторского TOTP-elevated Owner invite.
+**Незакрытые проверки:** полная route-by-route проверка customer pages и отдельных handler permissions; актуальная таблица project role x ResourceType/AuthAction; соответствие каждого видимого control backend permission. По roster выбрать один вариант (PA/OA-only или всем project members) и привести current matrix, target matrix, `AuthorizationService` и endpoint/handler/UI к одному правилу. Для Owner invitations в project и organization scopes привести код к target rule: Owner grant доступен только Owner; перепроверять право не только при создании, но и при принятии ранее выданного invite.
 
 ### 6.5 Project Knowledge и legacy review
 
@@ -419,9 +425,9 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 4. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
 5. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
 6. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
-7. **Project membership role consistency.** Устранить несовпадение policy между direct member add и project invite; Owner invite должен подчиняться единому Owner-grant contract.
+7. **Project/Org Owner invite policy consistency.** Устранить несовпадение с target rule: Owner/Admin сейчас могут создавать Owner invites через generic Administer; Owner promotion должна проверяться на create и accept.
 8. **Project member administration parity.** Добавить UI удаления участника и продумать отдельную role-change операцию/endpoint; API delete сейчас не отражён в панели, а update role не найден.
-9. **Project roster access contract.** Устранить несовпадение между Owner/Admin-only `ProjectMember/Read` и фактическим handler/UI, доступными Project Member; emails должны быть раскрыты только по явно принятой политике.
+9. **Project roster access contract.** Устранить противоречие между current matrix (RLS-scoped read), central policy (Owner/Admin-only) и target matrix (PA/OA may list); явно решить, кому доступны roster и email.
 
 ### P2 — расширение после консолидации
 
