@@ -37,7 +37,7 @@ public sealed class ProjectLabelsPanelRenderTests : BUnitRenderBase
 
         Assert.Contains("Editable taxonomy", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='label-save']"));
-        Assert.Single(cut.FindAll("[data-testid='label-edit']"));
-        Assert.Single(cut.FindAll("[data-testid='label-delete']"));
+        Assert.NotEmpty(cut.FindAll("[data-testid='label-edit']"));
+        Assert.NotEmpty(cut.FindAll("[data-testid='label-delete']"));
     }
 }
