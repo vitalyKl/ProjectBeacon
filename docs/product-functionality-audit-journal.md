@@ -70,20 +70,21 @@
 
 - PR #281: https://github.com/vitalyKl/ProjectBeacon/pull/281 — hides Project Save/Delete and Members Invite/Revoke/pending-invite controls for actors without Project Administer; Owner role option uses the existing Owner-grant check. Project folder device-owner flow remains available. No backend permission changes.
 - PR #282: https://github.com/vitalyKl/ProjectBeacon/pull/282 — gates Decisions Accept/Deprecate/Supersede/Decision restore and Context Constraint Activate/Reject/Constraint restore behind Project Administer. Member proposal creation, ContextSection editing/history, compile/export and read-only governance history remain available. No backend permission changes.
+- PR #283: https://github.com/vitalyKl/ProjectBeacon/pull/283 — gates Roadmap milestone create/edit/close/reopen/delete behind Project Administer; keeps milestone list/detail/history readable and milestone history restore available to Members per `RestoreContentVersionHandler`. Release controls remain separate; no backend permission changes.
 
 ### Validation status
 
 - PR #275 exact-head CI run #2137 (`47269554896`) completed successfully on Linux, Windows and macOS: Build, API/Application/CLI/Web test groups, formatting and EF model guard all passed.
-- PR #281 exact-head CI run #2139 (`47277627785`) is still in progress at the last check; all three platforms have reached API tests with no reported failure.
-- PR #282 exact-head CI run #2140 (`47278291244`) is still in progress at the last check; platform jobs are in initialization/Build.
-- PR #274 exact-head CI must be rechecked after the latest documentation/journal update. A previous head was still executing API tests.
+- PR #281 exact-head run `47278762446`: Windows and macOS succeeded. Linux Web test failed in unrelated `CookieLoginHttpTests` teardown (`SqliteConnection.Dispose` NullReferenceException). The failed Linux job was re-run; its new attempt is running. Recheck before merge.
+- PR #282 earlier run `47279003612`: Build and API passed on all platforms; two added Decisions bUnit tests failed because they searched for localized literal `Open`. Added stable `data-testid="decision-open"`; new exact-head run `47280569484` is queued.
+- PR #283 exact-head run `47279907315` currently marks Build failed on Linux/macOS/Windows while proceeding through test steps. Build logs are not yet available; root cause remains under investigation.
+- PR #274 exact-head run `47280280869` is in progress; restore/build/EF guard succeeded on Linux and macOS, while Windows was still building at the last poll.
 - No local .NET build or browser screenshot is claimed. Desktop/tablet/mobile visual verification and fixed-viewport/inner-scroll checks remain open; no screenshots baseline has yet been recorded.
-- Project hierarchy findings above were added to the audit plan as Phase 5 work: inherited Org Owner/Admin projects must appear in project discovery, and the New Project wizard needs separate new-Org vs existing-Org flows. No backend/list changes were made.
 
 ### Next work
 
-1. Finish exact-head CI for PR #274, #281 and #282; do not merge on a partial or older run.
-2. Perform desktop/tablet/mobile browser verification for Project Settings, Decisions and Context, including keyboard, dialog, scroll ownership and screen-keyboard behavior.
+1. Finish exact-head CI for PR #274, #281, #282 and #283; do not merge on a partial or older run.
+2. Perform desktop/tablet/mobile browser verification for Project Settings, Decisions, Context and Roadmap, including keyboard, dialog, scroll ownership and screen-keyboard behavior.
 3. Resolve target-vs-current authorization decisions before backend changes: Owner invitation policy (Project and Org), roster/email visibility, and label taxonomy write policy. Keep each backend security fix separate with direct-handler/API regression tests.
 4. Complete route-by-route control visibility audit, then continue Chat consolidation only after parity tests and shared session/controller design; retain Dock context and waiting-task attention.
-5. Keep missing Organization Management UI/member API, full-text search, notifications and Delivery overview as explicit gaps; do not simulate missing backend capabilities in UI.
+5. Keep missing Organization UI/member API, existing-Org project creation, inherited-project discovery, full-text search, notifications and Delivery overview as explicit gaps; do not simulate missing backend capabilities in UI.
