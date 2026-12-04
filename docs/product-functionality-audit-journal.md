@@ -34,19 +34,35 @@
 - MainLayout's current Command Palette filters known navigation commands; it is not full-text search across project data.
 - Dashboard, Reports, workstation diagnostics and Control Plane Operations have different responsibilities and should not become one monitoring page.
 
+### Applied UI work — PR #275
+
+- Separate branch: `ui/project-settings-grouped-tabs-2026-12-04`; PR: https://github.com/vitalyKl/ProjectBeacon/pull/275.
+- Replaced the Project Settings anchor strip/long page navigation with five tabs: This project, Git & releases, Governance, Project folder and Members.
+- Reused the existing Members and Labels child components, existing handlers and all authorization gates. `KeepPanelsAlive` retains component state/initialization while switching tabs.
+- Added narrow-screen horizontal tab-strip behavior and localized the delivery tab name in EN/DE/JA/RU/ZH.
+- Extended bUnit assertions for all five sections while preserving the Owner/Member Git Sync permission checks.
+- No API, domain, database, authorization, pipeline, runtime or SaaS behavior changed.
+
+### Chat parity review
+
+- Recorded a detailed `/chat` vs ChatDock parity matrix in the audit plan.
+- Confirmed unique Dock value: floating contextual entry, route/task context injected into the prompt, and waiting-pipeline task links.
+- Confirmed full Chat value: full history, rename/archive, retry and the primary session-management experience.
+- Confirmed duplicated internals: model registry/preferred model load, session/parts load, send/abort, model/runtime status and independent polling loops. Next Chat phase should consolidate state/controller before reducing Dock UI; unique context and pipeline attention must remain.
+- Agents and Workstations already have scope-oriented tab groups. Remaining issue there is component size and overlapping read models, not a clear need to merge the screens.
+
 ### Validation status
 
 - Repository tree, current routes/components, selected domain/application contracts, command catalog and relevant documentation were inspected at the base commit.
-- The documentation files were written to the audit branch and sequentially re-read during editing.
-- CI, build, unit tests, PostgreSQL tests, browser tests and visual regression have **not** been run for this documentation-only branch.
-- Browser verification at the agreed desktop/tablet/mobile widths remains open in the 3 December UI implementation journal.
-- No screenshots baseline has yet been recorded.
+- Documentation changes were written to the audit branch and re-read after editing.
+- PR #275 bUnit assertions were updated and structurally verified from the branch. No local build or browser screenshot is claimed.
+- CI run #2134 (`47266991191`) is still in progress at the last check; the Build step is currently marked failed on Linux, Windows and macOS while the workflow continues through test steps. The failure reason has not yet been retrieved from job logs; PR #275 is not ready to merge.
+- Browser verification at the agreed desktop/tablet/mobile widths remains open in the 3 December UI implementation journal. No screenshots baseline has yet been recorded.
 
 ### Next work
 
-1. Complete route/permission inventory for customer roles, project roles, organization roles and operator roles.
-2. Decide and record the exact primary-navigation map before touching Razor layouts.
-3. Start Phase 1 with non-breaking Project Settings decomposition and Agents/Workstations scope separation. Keep current routes as compatibility entry points.
-4. Implement ChatDock simplification only after a parity matrix proves that all full-chat features remain available in /chat.
-5. Keep missing Organization Management, search, notifications and Delivery overview as explicit feature gaps; do not simulate missing backend capabilities in UI.
-6. Run CI and browser validation on each implementation PR.
+1. Resolve the common Build failure on PR #275 and wait for complete CI results; do not merge until the checks are green.
+2. Complete route/permission inventory for customer roles, project roles, organization roles and operator roles.
+3. Implement Chat consolidation only after parity tests and a shared session/controller design; keep Dock context and waiting-task attention.
+4. Keep missing Organization Management, full-text search, notifications and Delivery overview as explicit feature gaps; do not simulate missing backend capabilities in UI.
+5. Run CI and browser validation on each implementation PR.
