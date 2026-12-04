@@ -3822,4 +3822,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PlannerTurnStillOpen" xml:space="preserve">
     <value>Der Planner arbeitet noch. Der Actor startet, sobald der Planner-Durchlauf beendet ist.</value>
   </data>
+  <data name="ContextCompiledBrief" xml:space="preserve">
+    <value>Kompiliertes Briefing</value>
+  </data>
 </root>
