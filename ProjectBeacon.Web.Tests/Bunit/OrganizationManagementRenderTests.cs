@@ -2,6 +2,7 @@ using Bunit;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Common;
 using ProjectBeacon.Application.Organizations;
+using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Domain.Entities.Identity;
 using ProjectBeacon.Domain.Enums;
 
