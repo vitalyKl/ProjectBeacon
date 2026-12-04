@@ -121,6 +121,36 @@ public sealed class AuthorizationService : IAuthorizationService
         return Result.Ok();
     }
 
+    public async Task<Result> CanAddOrgMemberAsync(
+        IBeaconDb db,
+        ActorContext actor,
+        Guid orgId,
+        MemberRole targetRole,
+        CancellationToken ct = default)
+    {
+        if (!Enum.IsDefined(targetRole) || !actor.IsHuman)
+            return Result.Forbidden();
+
+        var manage = await CanAsync(
+            db, actor, ResourceType.Org, AuthAction.Administer,
+            orgId: orgId, ct: ct);
+        if (!manage.Success)
+            return manage;
+
+        if (targetRole == MemberRole.Owner && !actor.IsAdmin)
+        {
+            var isOrgOwner = actor.UserId is { } userId
+                && await db.OrgMembers.IgnoreQueryFilters()
+                    .AnyAsync(member => member.OrgId == orgId
+                        && member.UserId == userId
+                        && member.Role == MemberRole.Owner, ct);
+            if (!isOrgOwner)
+                return Result.Failure("Only an Owner or system admin can grant Owner role.");
+        }
+
+        return Result.Ok();
+    }
+
     public async Task<Result> CanRemoveMemberAsync(
         IBeaconDb db,
         ActorContext actor,
