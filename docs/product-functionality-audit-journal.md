@@ -88,3 +88,30 @@
 3. Resolve target-vs-current authorization decisions before backend changes: Owner invitation policy (Project and Org), roster/email visibility, and label taxonomy write policy. Keep each backend security fix separate with direct-handler/API regression tests.
 4. Complete route-by-route control visibility audit, then continue Chat consolidation only after parity tests and shared session/controller design; retain Dock context and waiting-task attention.
 5. Keep missing Organization UI/member API, existing-Org project creation, inherited-project discovery, full-text search, notifications and Delivery overview as explicit gaps; do not simulate missing backend capabilities in UI.
+
+
+## 2026-12-04 — task route contract follow-up
+
+### Newly confirmed findings
+- `ListProjectTasksHandler` performs `AuthorizationService.CanAsync(Task, Read)` and fails closed when `ActorContext.UserId` is missing.
+- `Backlog.razor` and `Roadmap.razor` invoked that handler without forwarding the authenticated actor. The same query's Board, ContextCostReport and API call sites already passed an actor. This made task rows / milestone progress disappear behind a Forbidden result on those two screens.
+- `DeleteTaskHandler` checks `Task/Delete`, which is Project Administer-only. Backlog and Task Detail nevertheless rendered Delete to all project viewers. This was an authorization affordance mismatch, not a bypass of the handler's backend gate.
+- Project Member task Read/Create/Update remain allowed; this follow-up deliberately does not blanket-hide task editing, status/workflow controls or member proposal features.
+
+### Applied follow-up — PR #284
+- PR: https://github.com/vitalyKl/ProjectBeacon/pull/284
+- Branch: `fix/task-list-actor-context-and-delete-affordances-2026-12-04`
+- Exact audited head at this journal update: `3d78ca711924372487b204a5c3017f305184aefd`.
+- Forwarded `ActorContext` from Backlog and Roadmap to `ListProjectTasksHandler`.
+- Gated Backlog and Task Detail Delete controls using `AuthorizationService.CanAsync(Task, Delete)`; retained a UI event guard as well.
+- Added BUnit regression coverage for Backlog task visibility, Project Member vs Owner Delete visibility, Roadmap task/milestone visibility, and Task Detail member Edit / Delete visibility.
+- No backend authorization policy, domain contract, API, database schema, runtime or SaaS changes.
+- PR remains open; it is not treated as merged product functionality.
+
+### Exact-head CI snapshot
+- PR #281 head `dc11728c4259bd2f4e3d3396a04d58beda720538`, run `47278762446`: Linux, Windows and macOS completed successfully.
+- PR #274 head `d336dcc3883c44e30f1a361e25f60009320df82b`, run `47281403427`: Linux and Windows successful; macOS job `144876771381` still running at the check.
+- PR #282 head `2127b2c0baa1e8cbc45f1b3dcb0107530008684a`, run `47284186602`: all three platform jobs still running after adding the missing MudDialogProvider to both Decisions history tests.
+- PR #283 head `1f3386b780a8a1f8de9400a5780379504a5ab270`, run `47280979643`: Linux and macOS successful; Windows retry job `144876781708` still running after an initial SQLite teardown failure in an unrelated CookieLogin HTTP test.
+- PR #284 head `3d78ca711924372487b204a5c3017f305184aefd`, run `47285011400`: Linux, Windows and macOS jobs still running; no failure reported at the check.
+- CI statuses above are a point-in-time snapshot, not completion claims. No local .NET build or browser screenshot is claimed.
