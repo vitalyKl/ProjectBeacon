@@ -5,6 +5,7 @@ using Application.Audit;
 using Application.Common;
 using Domain.Entities.Projects;
 using Application.Persistence;
+using Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using System.Data;
