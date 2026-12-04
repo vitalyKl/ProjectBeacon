@@ -3819,7 +3819,7 @@ Beacon がホストするコーディングエージェントは置かない。<
     <value>Planner はまだ作業中です。Planner のターンが終了すると Actor が開始します。</value>
   </data>
   <data name="ProposalFiltersApplyToRevisionBoundOnly" xml:space="preserve">
-    <value>これらのフィルターはリビジョンに紐づく提案にのみ適用されます。下の既存レビュー項目は別に表示されます。</value>
+    <value>ステータスはサーバー側で絞り込まれます。対象・タスク・作成者のフィルターは読み込み済みの提案ページに適用されます。「提案をさらに読み込む」で古い提案も検索できます。下の既存レビュー項目は別に表示されます。</value>
   </data>
   <data name="LoadMoreProposals" xml:space="preserve">
     <value>提案をさらに読み込む</value>
