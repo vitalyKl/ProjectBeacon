@@ -469,17 +469,19 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### P1 — пользовательские пробелы
 
-1. **Organization Management для клиента.** Customer UI профиля Org и управления её участниками отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Authenticated user уже может создать новую Org в `/projects/new`; invite-only относится к account registration, не к этому handler. Следующий шаг — добавить customer Org UI поверх подтверждённых операций, а member list/change/remove API планировать отдельно.
-2. **Project hierarchy UX.** Разделить создание новой Org и создание Project внутри существующей Org; UI wizard сейчас всегда создаёт новую Org. `ListMyProjectsHandler` на `main` строит список только по прямому `ProjectMember`, несмотря на inherited Org Owner/Admin access в `CurrentProjectLookup`/`ListProjectsHandler`; отдельный fix PR #285 выравнивает ProjectSwitcher read model и добавляет Owner/Admin/Member tests. Не добавлять фиктивное прямое членство только ради навигации.
+1. **Organization Management для клиента.** Customer UI профиля Org и управления её участниками отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Следующий шаг — добавить customer Org UI поверх подтверждённых операций; member list/change/remove API планировать отдельно.
 2. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
 3. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 4. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
 5. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
 6. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
-7. **Project/Org Owner invite policy consistency.** Устранить несовпадение с target rule: Owner/Admin сейчас могут создавать Owner invites через generic Administer; Owner promotion должна проверяться на create и accept.
-8. **Project member administration parity.** PR #289 добавил UI удаления участника с запретом self-removal и last-Owner protection. Отдельная role-change операция/endpoint по-прежнему не найдена; решить, нужна ли она как отдельный продуктовый сценарий.
-9. **Project roster access contract.** Закрыто PR #289: roster и member Login/Email доступны Project/Org Owner/Admin, обычным Members не показываются.
-10. **Label taxonomy authorization.** Реализация PR #294: Application actor checks для Create/Update/Delete/AddPath и скрытие write-контролов от Members; осталось завершить CI и merge.
+7. **Project member role management.** UI удаления участника и защита self-removal/last-Owner уже реализованы в PR #281/#289. Отдельная role-change операция/endpoint не обнаружена; сначала определить, нужен ли самостоятельный сценарий смены роли и какие ограничения Owner transfer должны к нему применяться.
+
+**Закрытые P1, не возвращать в открытый backlog:**
+
+- **Project hierarchy UX — PR #285 и #286:** project switcher показывает проекты, доступные через inherited Org Owner/Admin scope; wizard позволяет создать проект в текущей организации. Создание новой Org остаётся отдельным сценарием.
+- **Project/Org Owner invite policy и roster access — PR #289:** Owner grants проверяются при выдаче и redemption; roster и member Login/Email доступны только Project/Org Owner/Admin.
+- **Label taxonomy authorization — PR #294:** Application checks защищают Create/Update/Delete/AddPath; Members сохраняют read/match, write-контролы скрыты.
 
 ### P2 — расширение после консолидации
 
