@@ -13,6 +13,8 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
     public NewProjectRenderTests()
     {
         Bunit.Services.AddScoped<IAuthorizationService, AuthorizationService>();
+        Bunit.Services.AddSingleton<ITenantContext>(services =>
+            services.GetRequiredService<TenantContext>());
         Bunit.Services.AddTransient<CreateProjectHandler>(services => new CreateProjectHandler(
             services.GetRequiredService<IBeaconDbFactory>(),
             services.GetRequiredService<IAuthorizationService>(),
