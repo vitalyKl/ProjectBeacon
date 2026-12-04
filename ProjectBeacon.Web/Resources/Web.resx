@@ -3070,7 +3070,7 @@ No Beacon-hosted coding agent.</value>
     <value>Git landing policy</value>
   </data>
   <data name="ProjectDeliverySettingsTab" xml:space="preserve">
-    <value>Git & releases</value>
+    <value>Git &amp; releases</value>
   </data>
   <data name="ProjectGitPolicyHelp" xml:space="preserve">
     <value>Controls when approved task branches can be previewed, merged, or reverted. Changes are versioned and pinned to each landing attempt.</value>
