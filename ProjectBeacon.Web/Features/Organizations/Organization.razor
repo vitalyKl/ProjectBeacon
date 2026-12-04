@@ -138,7 +138,7 @@ else
             </MudItem>
 
             <MudItem xs="12">
-                <MudPaper Elevation="0" Outlined="true" Class="beacon-panel" data-testid="organization-invites-panel">
+                <MudPaper Elevation="0" Outlined="true" Class="beacon-panel" data-testid="organization-invites-panel" data-can-grant-owner="@_canGrantOwner">
                     <MudText Typo="Typo.subtitle1" Class="mb-3">@L["OrganizationInvitations"]</MudText>
                     <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Class="mb-3">
                         <MudTextField T="string" @bind-Value="_inviteEmail" Label="@L["Email"]"
