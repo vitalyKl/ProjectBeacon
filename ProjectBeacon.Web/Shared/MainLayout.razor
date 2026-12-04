@@ -635,7 +635,7 @@
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
         var segment = path.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
         var isMore = segment is "backlog" or "roadmap" or "context" or "decisions" or "reports"
-            or "project" or "projects" or "billing"
+            or "project" or "projects" or "organization" or "billing"
             || path.StartsWith("settings/", StringComparison.OrdinalIgnoreCase)
             || segment == "settings";
         return isMore ? "is-active" : string.Empty;
