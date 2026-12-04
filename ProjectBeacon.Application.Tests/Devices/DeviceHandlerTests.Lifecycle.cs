@@ -110,7 +110,7 @@ public sealed partial class DeviceHandlerTests
         Assert.Equal(@"A:\work\other", again.Value.LocalRoot);
 
         var listed = await new ListRuntimesHandler(Factory()).HandleAsync(
-            new ListRuntimesCommand(new ListRuntimesRequest(project.Id, user.Id)), TestContext.Current.CancellationToken);
+            new ListRuntimesCommand(new ListRuntimesRequest(project.Id, RuntimeActor(user.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.Single(listed.Value!);
 
         var detached = await new DetachRuntimeHandler(Factory()).HandleAsync(
