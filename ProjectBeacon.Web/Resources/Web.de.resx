@@ -3813,7 +3813,19 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <value>Trace-ID</value>
 
 </data>
-  <data name="Organization" xml:space="preserve">
+  <data name="LeaveOrganization" xml:space="preserve">
+    <value>Organisation verlassen</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>Organisation „{0}“ verlassen? Sie verlieren den geerbten Organisationszugriff. Direkte Projektmitgliedschaften bleiben bestehen.</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>Sie haben die Organisation verlassen.</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>Eine Organisation benötigt mindestens einen aktiven Eigentümer. Der letzte aktive Eigentümer kann sie nicht verlassen.</value>
+  </data>
+<data name="Organization" xml:space="preserve">
     <value>Organisation</value>
   </data>
   <data name="OrganizationManagementLead" xml:space="preserve">
