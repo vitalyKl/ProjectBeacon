@@ -51,9 +51,10 @@ public class CreateOrgInviteHandler
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         await using var db = _dbFactory.CreateDbContext();
-        var check = await _auth.CanAsync(db, request.Actor, ResourceType.Org, AuthAction.Administer, orgId: request.OrgId, ct: ct);
+        var check = await _auth.CanAddOrgMemberAsync(
+            db, request.Actor, request.OrgId, request.Role, ct);
         if (!check.Success)
-            return Result.Forbidden<InviteCreatedDto>();
+            return Result.Failure<InviteCreatedDto>(check);
 
         var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.Id == request.OrgId, ct);
         if (org is null)
@@ -292,6 +293,37 @@ public class AcceptInviteHandler
                 .FirstOrDefaultAsync(ct);
             if (orgLifecycleStatus != OrganizationLifecycleStatus.Active)
                 return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
+            if (invite.Role == MemberRole.Owner)
+            {
+                var inviterId = invite.InvitedByUserId;
+                var inviter = await writeDb.Users.IgnoreQueryFilters()
+                    .Where(candidate => candidate.Id == inviterId)
+                    .Select(candidate => new { candidate.Id, candidate.IsAdmin, candidate.DisabledAt })
+                    .FirstOrDefaultAsync(ct);
+                if (inviter is null || inviter.DisabledAt is not null)
+                    return Result.Failure(
+                        "Invite is no longer valid.",
+                        ErrorCodes.InviteInvalidOrExpired,
+                        ErrorKind.Validation);
+
+                var inviterActor = new ActorContext(
+                    ActorType.Human,
+                    inviter.Id,
+                    inviter.IsAdmin,
+                    null,
+                    null,
+                    null,
+                    invite.OrgId,
+                    ApiTokenCapability.None);
+                var grant = await _authorization.CanAddOrgMemberAsync(
+                    writeDb, inviterActor, invite.OrgId, MemberRole.Owner, ct);
+                if (!grant.Success)
+                    return Result.Failure(
+                        "Invite is no longer valid.",
+                        ErrorCodes.InviteInvalidOrExpired,
+                        ErrorKind.Validation);
+            }
 
             var alreadyOrgMember = await writeDb.OrgMembers.IgnoreQueryFilters()
                 .AnyAsync(m => m.OrgId == invite.OrgId && m.UserId == user.Id, ct);
