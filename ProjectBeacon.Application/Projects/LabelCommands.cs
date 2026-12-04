@@ -67,7 +67,7 @@ public class AddLabelPathHandler
     {
         await using var db = _dbFactory.CreateDbContext();
         var permission = await _authorization.CanAsync(
-            db, request.Actor, ResourceType.Label, AuthAction.Create,
+            db, request.Actor, ResourceType.Label, AuthAction.Update,
             projectId: request.ProjectId, ct: ct);
         if (!permission.Success)
             return Result.Failure<LabelDto>(permission);
