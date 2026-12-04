@@ -121,15 +121,13 @@ public sealed class RestoreContentVersionHandler
                 return Result.Failure<RestoreContentVersionDto>(taskBlock, ErrorKind.Conflict);
         }
 
-        // Restoring Decision/Constraint history can reinstate accepted governance state;
-        // restoring a Milestone changes a manager-owned roadmap object. All require Owner/Admin.
-        if (source.TargetKind is ContentTargetKind.Decision
-            or ContentTargetKind.Constraint
-            or ContentTargetKind.Milestone)
+        // Restoring Decision/Constraint history can reinstate accepted governance state.
+        // It therefore uses the same Owner/Admin boundary as approving governance proposals.
+        if (source.TargetKind is ContentTargetKind.Decision or ContentTargetKind.Constraint)
         {
             if (_authorization is null)
                 return Result.Forbidden<RestoreContentVersionDto>(
-                    "Decision, Constraint, and Milestone history can only be restored by a project or organization Owner/Admin.");
+                    "Decision and Constraint history can only be restored by a project or organization Owner/Admin.");
 
             var governance = await _authorization.CanAsync(
                 db,
@@ -140,7 +138,7 @@ public sealed class RestoreContentVersionHandler
                 ct: ct);
             if (!governance.Success)
                 return Result.Forbidden<RestoreContentVersionDto>(
-                    "Decision, Constraint, and Milestone history can only be restored by a project or organization Owner/Admin.");
+                    "Decision and Constraint history can only be restored by a project or organization Owner/Admin.");
         }
 
         if (source.TargetKind == ContentTargetKind.TaskDescription

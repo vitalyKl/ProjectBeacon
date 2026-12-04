@@ -180,7 +180,7 @@
 - Branch: `fix/context-and-milestone-proposal-authorization-2026-12-04`.
 - Direct ContextSection deletion now requires `Project/Administer`.
 - Proposal submit remains available to project members; approval and rejection require `Project/Administer` for all Milestone lifecycle operations, Decision/Constraint governance, and ContextSection Delete.
-- Milestone history restoration now requires `Project/Administer`.
+- Milestone history restoration deliberately remains available to project Members, as specified by merged PR #283; lifecycle create/update/close/reopen/delete remain Project/Administer-only.
 - Regression tests cover member denial and Owner approval, and verify rejected actions do not alter content.
 - No change to proposal submission rights, task/pipeline/runtime flows, SaaS billing or Control Plane behavior.
 

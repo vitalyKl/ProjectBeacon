@@ -1055,18 +1055,6 @@ public sealed class ContentVersionRestoreTests : IDisposable
         Assert.Equal(original.Id, listedDeletion.SourceVersionId);
         Assert.Contains("Release milestone", listedDeletion.Title);
 
-        var memberActor = await CreateProjectMemberActorAsync();
-        var memberRestore = await CreateRestoreHandler().HandleAsync(new RestoreContentVersionCommand(
-            _projectId,
-            original.Id,
-            ExpectedRevision: baseRevision + 1,
-            Actor: memberActor,
-            ExpectedTargetKind: ContentTargetKind.Milestone,
-            ExpectedTargetId: milestone.Id),
-            TestContext.Current.CancellationToken);
-        Assert.False(memberRestore.Success);
-        Assert.Equal(ErrorKind.Forbidden, memberRestore.Kind);
-
         var restored = await CreateRestoreHandler()
             .HandleAsync(new RestoreContentVersionCommand(
                 _projectId,
