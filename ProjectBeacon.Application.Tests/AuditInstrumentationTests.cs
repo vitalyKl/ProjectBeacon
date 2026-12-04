@@ -305,7 +305,7 @@ public sealed class AuditInstrumentationTests : IDisposable
         var priorTenant = new TenantContext();
         priorTenant.Assign(_project.Id, _org.Id, unscoped: false);
 
-        var createdOrg = await new CreateOrgHandler(_factory, priorTenant, _auditWriter)
+        var createdOrg = await HandlerSqlite.CreateOrgHandler(_factory, priorTenant, _auditWriter)
             .HandleAsync(new CreateOrgCommand(new CreateOrgRequest("Created by audit test", null), AdminActor()),
                 TestContext.Current.CancellationToken);
         Assert.True(createdOrg.Success, createdOrg.Error);
