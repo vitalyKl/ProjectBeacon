@@ -477,7 +477,7 @@
     </MudPaper>
 
     <div id="project-settings-members"><ProjectMembersPanel ProjectId="_projectId" UserId="_userId" Actor="_actor" CanManage="_canManageProject" CanGrantOwner="_canGrantProjectOwner" @bind-Busy="_busy" /></div>
-    <div id="project-settings-labels"><ProjectLabelsPanel ProjectId="_projectId" @bind-Busy="_busy" /></div>
+    <div id="project-settings-labels"><ProjectLabelsPanel ProjectId="_projectId" Actor="_actor" CanManage="_canManageProject" @bind-Busy="_busy" /></div>
 }
 
 @code {
