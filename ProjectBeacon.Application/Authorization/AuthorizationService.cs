@@ -595,16 +595,23 @@ public sealed class AuthorizationService : IAuthorizationService
             .Where(m => m.ProjectId == projectId && m.UserId == userId)
             .Select(m => (MemberRole?)m.Role)
             .FirstOrDefaultAsync(ct);
-        if (projectRole is not null)
-            return projectRole;
 
         var orgId = await GetProjectOrgIdAsync(db, projectId, ct);
-        if (orgId is null)
-            return null;
-        return await db.OrgMembers.IgnoreQueryFilters()
-            .Where(m => m.OrgId == orgId.Value && m.UserId == userId)
-            .Select(m => (MemberRole?)m.Role)
-            .FirstOrDefaultAsync(ct);
+        var orgRole = orgId is null
+            ? null
+            : await db.OrgMembers.IgnoreQueryFilters()
+                .Where(m => m.OrgId == orgId.Value && m.UserId == userId)
+                .Select(m => (MemberRole?)m.Role)
+                .FirstOrDefaultAsync(ct);
+
+        // The most privileged applicable role wins within the same owning organization.
+        // An explicit lower project role must not mask an Org Owner's inherited ownership.
+        if (projectRole == MemberRole.Owner || orgRole == MemberRole.Owner)
+            return MemberRole.Owner;
+        if (projectRole == MemberRole.Admin || orgRole == MemberRole.Admin)
+            return MemberRole.Admin;
+
+        return projectRole ?? orgRole;
     }
 
     private static async Task<MemberRole?> GetMemberRoleAsync(
