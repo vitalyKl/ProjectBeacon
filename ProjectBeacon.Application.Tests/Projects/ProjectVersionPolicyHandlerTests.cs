@@ -18,6 +18,7 @@ public sealed class ProjectVersionPolicyHandlerTests : IDisposable
     private readonly BeaconDbContext _db;
     private readonly IDisposable _unscoped;
     private readonly Guid _projectId;
+    private readonly Guid _orgId;
     private readonly Guid _ownerId;
     private readonly Guid _memberId;
 
@@ -32,6 +33,7 @@ public sealed class ProjectVersionPolicyHandlerTests : IDisposable
         var project = Project.Create("Versioned Project", "Description", org.Id);
         _db.Projects.Add(project);
         _db.SaveChanges();
+        _orgId = org.Id;
         _projectId = project.Id;
 
         var owner = User.Create("version-owner", "version-owner@beacon.local", "hash");
@@ -60,10 +62,51 @@ public sealed class ProjectVersionPolicyHandlerTests : IDisposable
     private ActorContext MemberActor() =>
         new(ActorType.Human, _memberId, false, null, null, _projectId, null, ApiTokenCapability.None);
 
+    private ActorContext OrganizationActor(Guid userId) =>
+        new(ActorType.Human, userId, false, null, null, null, _orgId, ApiTokenCapability.None);
+
     private static ProjectVersionPolicy FourPartPolicy(bool releaseManagementEnabled = false) =>
         new("NumericComponents", 4, null, "v{version}", false,
             [new ProjectVersionSourcePolicy("Directory.Build.props", "Xml", "//Version")],
             releaseManagementEnabled);
+
+    [Fact]
+    public async Task OrganizationMemberCannotReadProjectVersionPolicyWithoutProjectMembership()
+    {
+        var orgMember = User.Create("version-org-member", "version-org-member@beacon.local", "hash");
+        _db.Users.Add(orgMember);
+        _db.OrgMembers.Add(OrgMember.Create(_orgId, orgMember.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var getter = new GetProjectVersionPolicyHandler(
+            HandlerSqlite.Factory(_connection), new AuthorizationService());
+        var result = await getter.HandleAsync(
+            _projectId, OrganizationActor(orgMember.Id), TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+    }
+
+    [Theory]
+    [InlineData(MemberRole.Owner)]
+    [InlineData(MemberRole.Admin)]
+    public async Task OrganizationOwnerAndAdminCanReadProjectVersionPolicyWithoutProjectMembership(MemberRole role)
+    {
+        var orgManager = User.Create(
+            $"version-org-{role.ToString().ToLowerInvariant()}",
+            $"version-org-{role.ToString().ToLowerInvariant()}@beacon.local",
+            "hash");
+        _db.Users.Add(orgManager);
+        _db.OrgMembers.Add(OrgMember.Create(_orgId, orgManager.Id, role));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var getter = new GetProjectVersionPolicyHandler(
+            HandlerSqlite.Factory(_connection), new AuthorizationService());
+        var result = await getter.HandleAsync(
+            _projectId, OrganizationActor(orgManager.Id), TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+    }
 
     [Fact]
     public async Task OwnerCanConfigureFourPartPolicyAndInitializeOfficialVersionOnce()

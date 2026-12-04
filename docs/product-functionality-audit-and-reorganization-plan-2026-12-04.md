@@ -403,12 +403,19 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - Project roster reads are manager-only. The API handler and Blazor panel receive the authenticated actor; regular Project Members cannot read other members' Login/Email or see invite/revoke/remove controls.
 - Application and bUnit regression coverage includes Project/Org Admin-vs-Owner grants, demotion before redemption, registration redemption, inherited role precedence and roster visibility.
 
-**P1 implementation gap — label taxonomy write authorization (implementation in PR #294):**
+**Closed by merged PR #294 — Label taxonomy write authorization:**
 
 - Baseline Application handlers accepted no ActorContext for CreateLabel, UpdateLabel, DeleteLabel and AddLabelPath. A regular Project Member could mutate taxonomy within their own project scope; this was not cross-tenant access.
-- Existing `AuthorizationService.IsProjectManagerOnly` and the target matrix already reserve Label Create/Update/Delete for Project Administer. Members retain read/match access.
 - PR #294 adds actor-aware Application checks to all four mutation handlers, passes the actor through the API AddPath endpoint, and hides create/edit/delete controls unless Project Settings has confirmed Project Administer.
-- Regression tests cover Member denial, Owner success, AddPath checks, UI read/write visibility and the existing release-scope deletion conflict. Exact-head Linux/Windows/macOS CI and merge remain pending.
+- Regression tests cover Member denial, Owner success, AddPath checks, UI read/write visibility and the existing release-scope deletion conflict. Exact-head CI passed on Linux/Windows/macOS and the PR was merged.
+
+**P1 authorization defect — bespoke project access helpers treated any OrgMember as a project member (fix in PR #297):**
+
+- `GetTaskVersionImpactHandler.CanAccessProjectAsync` was shared by Version Impact read and write handlers. After checking direct ProjectMember membership, it allowed any OrgMember regardless of role.
+- `GetProjectVersionPolicyHandler` and `ReleaseAuthorization.CanReadProjectAsync` repeated the same pattern. An ordinary Organization Member without a ProjectMember record could therefore read Version Policy and Release list/detail data for projects in that organization, as well as read and modify task Version Impact.
+- This contradicted the target rule: Organization Owner/Admin inherits project access; Organization Member does not automatically gain access to every project in the organization.
+- PR #297 removes these bespoke checks and uses the shared `AuthorizationService`: Version Impact read/write use `Task/Read` and `Task/Update`; Version Policy read uses `Project/Read` for humans and `Task/Read` for project-bound API tokens; Release list/detail read uses `Task/Read`. Project Members and scoped TaskRead tokens retain intended read access; Org Owner/Admin inherit access; Org Members without project membership are denied.
+- Regression tests cover Org Member denial on all three resource families and inherited Org Owner/Admin access without direct ProjectMember membership. Exact-head Linux/Windows/macOS CI and merge remain pending.
 
 **Closed by PR #281 and PR #289 — Project Settings and member management:**
 
@@ -437,7 +444,7 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
 - Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
 
-**Незакрытые проверки:** продолжить route-by-route inventory customer pages, API endpoints и Application handlers; отдельно проверить прямые вызовы handlers вне UI/API. Для label taxonomy завершить PR #294: подтвердить exact-head CI на Linux/Windows/macOS и merge. Провести browser verification Project Settings, members, labels, Decisions, Context и Roadmap на desktop/mobile, включая клавиатуру, scroll ownership и dialogs. Не считать наличие документационного контракта доказательством browser-level проверки.
+**Незакрытые проверки:** продолжить route-by-route inventory customer pages, API endpoints и Application handlers; отдельно проверить прямые вызовы handlers вне UI/API. Для Task Version Impact завершить PR #297: подтвердить exact-head CI на Linux/Windows/macOS и merge. Провести browser verification Project Settings, members, labels, Decisions, Context и Roadmap на desktop/mobile, включая клавиатуру, scroll ownership и dialogs. Не считать наличие документационного контракта доказательством browser-level проверки.
 
 ### 6.5 Project Knowledge и legacy review
 
@@ -462,17 +469,19 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### P1 — пользовательские пробелы
 
-1. **Organization Management для клиента.** Customer UI профиля Org и управления её участниками отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Authenticated user уже может создать новую Org в `/projects/new`; invite-only относится к account registration, не к этому handler. Следующий шаг — добавить customer Org UI поверх подтверждённых операций, а member list/change/remove API планировать отдельно.
-2. **Project hierarchy UX.** Разделить создание новой Org и создание Project внутри существующей Org; UI wizard сейчас всегда создаёт новую Org. `ListMyProjectsHandler` на `main` строит список только по прямому `ProjectMember`, несмотря на inherited Org Owner/Admin access в `CurrentProjectLookup`/`ListProjectsHandler`; отдельный fix PR #285 выравнивает ProjectSwitcher read model и добавляет Owner/Admin/Member tests. Не добавлять фиктивное прямое членство только ради навигации.
+1. **Organization Management для клиента.** Customer UI профиля Org и управления её участниками отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Следующий шаг — добавить customer Org UI поверх подтверждённых операций; member list/change/remove API планировать отдельно.
 2. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
 3. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 4. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
 5. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
 6. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
-7. **Project/Org Owner invite policy consistency.** Устранить несовпадение с target rule: Owner/Admin сейчас могут создавать Owner invites через generic Administer; Owner promotion должна проверяться на create и accept.
-8. **Project member administration parity.** PR #289 добавил UI удаления участника с запретом self-removal и last-Owner protection. Отдельная role-change операция/endpoint по-прежнему не найдена; решить, нужна ли она как отдельный продуктовый сценарий.
-9. **Project roster access contract.** Закрыто PR #289: roster и member Login/Email доступны Project/Org Owner/Admin, обычным Members не показываются.
-10. **Label taxonomy authorization.** Реализация PR #294: Application actor checks для Create/Update/Delete/AddPath и скрытие write-контролов от Members; осталось завершить CI и merge.
+7. **Project member role management.** UI удаления участника и защита self-removal/last-Owner уже реализованы в PR #281/#289. Отдельная role-change операция/endpoint не обнаружена; сначала определить, нужен ли самостоятельный сценарий смены роли и какие ограничения Owner transfer должны к нему применяться.
+
+**Закрытые P1, не возвращать в открытый backlog:**
+
+- **Project hierarchy UX — PR #285 и #286:** project switcher показывает проекты, доступные через inherited Org Owner/Admin scope; wizard позволяет создать проект в текущей организации. Создание новой Org остаётся отдельным сценарием.
+- **Project/Org Owner invite policy и roster access — PR #289:** Owner grants проверяются при выдаче и redemption; roster и member Login/Email доступны только Project/Org Owner/Admin.
+- **Label taxonomy authorization — PR #294:** Application checks защищают Create/Update/Delete/AddPath; Members сохраняют read/match, write-контролы скрыты.
 
 ### P2 — расширение после консолидации
 
