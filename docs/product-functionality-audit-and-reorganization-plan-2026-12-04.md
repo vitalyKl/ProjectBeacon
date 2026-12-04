@@ -403,12 +403,18 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - Project roster reads are manager-only. The API handler and Blazor panel receive the authenticated actor; regular Project Members cannot read other members' Login/Email or see invite/revoke/remove controls.
 - Application and bUnit regression coverage includes Project/Org Admin-vs-Owner grants, demotion before redemption, registration redemption, inherited role precedence and roster visibility.
 
-**P1 implementation gap — label taxonomy write authorization (implementation in PR #294):**
+**Closed by merged PR #294 — Label taxonomy write authorization:**
 
 - Baseline Application handlers accepted no ActorContext for CreateLabel, UpdateLabel, DeleteLabel and AddLabelPath. A regular Project Member could mutate taxonomy within their own project scope; this was not cross-tenant access.
-- Existing `AuthorizationService.IsProjectManagerOnly` and the target matrix already reserve Label Create/Update/Delete for Project Administer. Members retain read/match access.
 - PR #294 adds actor-aware Application checks to all four mutation handlers, passes the actor through the API AddPath endpoint, and hides create/edit/delete controls unless Project Settings has confirmed Project Administer.
-- Regression tests cover Member denial, Owner success, AddPath checks, UI read/write visibility and the existing release-scope deletion conflict. Exact-head Linux/Windows/macOS CI and merge remain pending.
+- Regression tests cover Member denial, Owner success, AddPath checks, UI read/write visibility and the existing release-scope deletion conflict. Exact-head CI passed on Linux/Windows/macOS and the PR was merged.
+
+**P1 authorization defect — Task Version Impact accepted organization membership as project access (fix in PR #297):**
+
+- `GetTaskVersionImpactHandler.CanAccessProjectAsync` was a bespoke authorization helper shared by read and write handlers. After checking direct ProjectMember membership, it allowed any OrgMember regardless of role.
+- An ordinary Organization Member without a ProjectMember record could therefore read and modify task Version Impact in projects belonging to that organization, contrary to the target rule that only Organization Owner/Admin inherits project administration/access.
+- PR #297 replaces this helper with `AuthorizationService`: reads use `Task/Read`; declarations/updates use `Task/Update`. This retains project-bound TaskRead/TaskWrite token behavior and inherited Org Owner/Admin access while denying Org Members without project membership.
+- Regression tests cover Org Member denial for both operations and Org Owner/Admin access without direct ProjectMember membership. Exact-head Linux/Windows/macOS CI and merge remain pending.
 
 **Closed by PR #281 and PR #289 — Project Settings and member management:**
 
@@ -437,7 +443,7 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
 - Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
 
-**Незакрытые проверки:** продолжить route-by-route inventory customer pages, API endpoints и Application handlers; отдельно проверить прямые вызовы handlers вне UI/API. Для label taxonomy завершить PR #294: подтвердить exact-head CI на Linux/Windows/macOS и merge. Провести browser verification Project Settings, members, labels, Decisions, Context и Roadmap на desktop/mobile, включая клавиатуру, scroll ownership и dialogs. Не считать наличие документационного контракта доказательством browser-level проверки.
+**Незакрытые проверки:** продолжить route-by-route inventory customer pages, API endpoints и Application handlers; отдельно проверить прямые вызовы handlers вне UI/API. Для Task Version Impact завершить PR #297: подтвердить exact-head CI на Linux/Windows/macOS и merge. Провести browser verification Project Settings, members, labels, Decisions, Context и Roadmap на desktop/mobile, включая клавиатуру, scroll ownership и dialogs. Не считать наличие документационного контракта доказательством browser-level проверки.
 
 ### 6.5 Project Knowledge и legacy review
 
