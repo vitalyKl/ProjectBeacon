@@ -379,7 +379,7 @@ As implemented, a regular project member can receive the roster (including membe
 
 **VERIFY — Organization Owner invitation policy:**
 
-`CreateOrgInviteHandler` accepts the requested `MemberRole` after the generic `ResourceType.Org + Administer` check; no owner-specific customer authorization method was found. By contrast, the operator Control Plane `InviteOwnerAsync` path requires recent TOTP elevation. This may be an intentional difference, but product/security policy must explicitly decide whether an Organization Admin may invite or promote another Owner. Add tests for Owner/Admin/Member before designing the customer Organization UI.
+`CreateOrgInviteHandler` accepts the requested `MemberRole` (including `Owner`) after the generic `ResourceType.Org + Administer` check; no owner-specific customer authorization method was found. `AcceptInviteHandler` validates token, email, lifecycle and capacity when redeeming an organization invite, but does not revalidate whether the inviter still has authority to grant `Owner`. By contrast, the operator Control Plane `InviteOwnerAsync` path requires recent TOTP elevation. This may be an intentional difference, but product/security policy must explicitly decide whether an Organization Admin may invite or promote another Owner and whether that authority must still exist at redemption. Add tests for Owner/Admin/Member and for an inviter demoted after issuance before designing the customer Organization UI.
 
 **Проверенные route/UI implications:**
 
