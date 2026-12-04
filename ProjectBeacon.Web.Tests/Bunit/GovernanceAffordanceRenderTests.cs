@@ -59,7 +59,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Decisions.Decisions>();
 
         Assert.Contains("decision-create-proposal", cut.Markup);
-        cut.FindAll("button").First(button => button.TextContent.Trim() == "Open").Click();
+        cut.Find("[data-testid='decision-open']").Click();
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)).Click();
 
@@ -83,7 +83,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Decisions.Decisions>();
 
-        cut.FindAll("button").First(button => button.TextContent.Trim() == "Open").Click();
+        cut.Find("[data-testid='decision-open']").Click();
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)).Click();
 
