@@ -172,7 +172,7 @@ Control Plane сюда не включается. Он остаётся отде
 | Global command palette | CommandPalette | RENAME / CLARIFY | Называть Navigate/Commands или явно обозначить навигационное назначение. Не обещать поиск содержимого |
 | Global data search | отсутствует как полноценный сценарий | GAP | Добавить поиск по задачам, проектам, Context, Decisions, Releases и Reports |
 
-Task UI прошёл отдельную компоновочную работу. PR #273 переносит отдельную область Agent Requests, вкладку Agent Results & Findings и fixed-viewport/inner-scroll layout. Перед merge сохранять поверх текущего main все permission gates из PR #302/#305 и actor-aware WorkspaceIndex/WorkspaceRead; старые изменения Backlog/Dashboard/Roadmap не повторять, поскольку их actor call sites уже исправлены. Browser verification fixed viewport и task scroll ownership остаётся обязательной.
+Task UI прошёл отдельную компоновочную работу. PR #273 merged; Agent Requests, Agent Results & Findings, actor-aware WorkspaceIndex/WorkspaceRead и fixed-viewport/inner-scroll layout уже находятся в main. Сохраняются permission gates из #302/#305; browser verification fixed viewport и task scroll ownership остаётся обязательной.
 
 Проверка фактических вызовов Application handlers выявила route-level регрессию: `ListProjectTasksHandler` требует `ActorContext` и проверяет `Task/Read`, но исходные вызовы в `Backlog.razor` и `Roadmap.razor` передавали только request и тем самым использовали пустой actor. В результате оба экрана могли получать Forbidden вместо списка задач, хотя `Board`, `ContextCostReport` и HTTP endpoint передают actor явно. Исправление call sites и member regression tests вынесены в отдельный PR #284.
 
@@ -260,7 +260,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Multi-user task collaboration / shared workstations | Project invites, ProjectMembersPanel, ProjectRuntime and Task Pipeline | PARTLY IMPLEMENTED — policy clarified | A project invite creates `ProjectMember`; it does not require `OrgMember` or workstation ownership. Multiple user-owned devices may be attached to one project. Any authorized project member may work on tasks and start a task pipeline on a project-attached runtime. Each task remains pinned to one workstation after first execution; when several runtimes are available, the first-run UI must let the user choose instead of silently selecting the most recently active device. |
 | Project labels | ProjectLabelsPanel | KEEP | Оставить на проектном уровне |
 | Organization profile / discovery | `/organization`; `/v1/orgs`, `GET/PUT /v1/orgs/{orgId}` | IMPLEMENTED — PR #301 merged | Customer page is tenant-bound, permission-aware and uses the existing actor-scoped Org handlers; Org Member with no direct ProjectMember still lacks organization-only tenant scope. |
-| Organization members | `/organization`; Org member list/role/remove API | IMPLEMENTED — PR #301 merged | Owner/Admin manage roster and invitations; Org Member read is available only when an authorized active-org tenant scope exists. Owner/last-active-Owner and operator-account guards remain server-enforced. |
+| Organization members | `/organization`; Org member list/role/remove API | IMPLEMENTED — PR #301 merged | Owner/Admin manage roster and invitations. An Org Member without a direct ProjectMember receives no broad tenant context; an optional own-membership/display card must use a narrow exact-membership read. Owner/last-active-Owner and operator-account guards remain server-enforced. |
 | Organization invitations | `/organization`; `POST/GET/DELETE /v1/orgs/{orgId}/invites` | IMPLEMENTED — PR #301 merged | Owner/Admin issue/revoke invitations in the customer UI; server-side Owner-grant and redemption checks remain authoritative. |
 | Organization creation | `/projects/new` → `CreateOrgHandler` or existing-active-Org path → `CreateProjectHandler` | PARTIAL / deployment and selector constraints | New-Org creation is available only when `InviteOnly` is disabled; InviteOnly deployments reserve provisioning for the platform operator. An Org Owner/Admin can create a project inside the active Org. A selector for another Org the same actor administers is not present. |
 | Theme / language / timezone | shell/settings | GROUP | Preferences |
@@ -474,7 +474,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### 6.7 Roadmap, Dashboard, Reports и Operations
 
-**Roadmap milestone permissions:** create, update, close, reopen and delete handlers authorize milestone operations through `ResourceType.Milestone + AuthAction`; the current project policy classifies these mutations as Project Administer. Before the UI fix, Roadmap showed New Milestone, Edit, Close, Reopen and Delete to ordinary Members. PR #283 gates these actions behind the existing Project Administer result. Milestone list, detail, task progress and content history stay readable to Members; history restore remains member-allowed by `RestoreContentVersionHandler` for Milestone targets. Release-management controls remain separately feature-gated and permission-checked.
+**Roadmap milestone permissions:** create, update, close, reopen and delete handlers authorize milestone operations through `ResourceType.Milestone + AuthAction`; the current project policy classifies these mutations as Project Administer. Before the UI fix, Roadmap showed New Milestone, Edit, Close, Reopen and Delete to ordinary Members. Merged PR #295 gates these actions behind the existing Project Administer result. Milestone list, detail, task progress and content history stay readable to Members; history restore remains member-allowed under the current `RestoreContentVersionHandler`. Release-management controls remain separately feature-gated and permission-checked.
 
 - Dashboard — текущее operational state и actionable attention.
 - Reports — сохранённые/сгенерированные аналитические материалы.
@@ -540,7 +540,7 @@ Current implementation has two different authorization/discovery paths:
 
 This is a user-facing hierarchy gap, not a reason to weaken membership checks. The target UX should distinguish **Create a new organization** from **Create a project in an existing organization**, list inherited managed projects only after exact Org Owner/Admin checks, and keep ordinary Org Members limited to projects where they have explicit membership. Tests must cover multiple organizations, mixed direct/inherited roles, inactive lifecycle and project switching.
 
-PR #285 proposes the read-model correction: the `ListMyProjectsHandler` query now mirrors the existing `ListProjectsHandler` predicate (direct project membership OR exact Org Owner/Admin membership for that project's Org). Regression tests cover Org Owner, Org Admin, exclusion of unrelated organization projects, and an ordinary Org Member without project membership. The PR is separate from the audit branch and remains subject to exact-head CI before merge.
+PR #285 merged the read-model correction: `ListMyProjectsHandler` mirrors the existing `ListProjectsHandler` predicate (direct project membership OR exact Org Owner/Admin membership for that project's Org). Regression tests cover Org Owner, Org Admin, exclusion of unrelated organization projects, and an ordinary Org Member without project membership. Exact-head CI passed before merge.
 
 ### 6.8 Account Settings
 
@@ -622,7 +622,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - [x] Определить customer vs operator scope: customer Owner/Admin управляет своей Org; provisioning в invite-only SaaS, global account control и Control Plane остаются operator-only.
 - [x] Реализовать Organization UI поверх существующих подтверждённых контрактов (merged PR #301; exact-head Linux/Windows/macOS CI passed). Browser verification вынесена в Phase 7.
 - [x] Сохранить organization-only tenant scope для Org Owner/Admin пользователей, у которых ещё нет проектов (`CurrentProjectLookup.ForUserAsync`).
-- [ ] Resolve the Org Member/no-project scope mismatch: current tenant resolution intentionally denies organization-only scope to an ordinary Org Member without direct ProjectMember, while the target matrix allows Org metadata read. Any change must explicitly prove project-scoped rows remain inaccessible at EF/RLS/API/MCP boundaries; otherwise narrow the target UI/access contract.
+- [x] Org Member/no-project tenant boundary: do not create a broad Org-only context. The current Project EF filter would expose all projects in an Org when only FilterOrgId is set. If an Org Member later needs a display name/own-membership view, implement a narrow exact-membership endpoint; do not expose project metadata or project-scoped rows.
 
 Критерий выхода: клиентский администратор управляет организацией и её проектной иерархией без обращения к оператору для обычных операций, но не получает platform-operator capabilities.
 
