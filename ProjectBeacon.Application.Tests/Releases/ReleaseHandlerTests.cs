@@ -150,6 +150,39 @@ public sealed class ReleaseHandlerTests : IDisposable
         Assert.Equal(ErrorKind.Forbidden, detail.Kind);
     }
 
+    [Theory]
+    [InlineData(MemberRole.Owner)]
+    [InlineData(MemberRole.Admin)]
+    public async Task OrganizationOwnerAndAdminCanReadReleasesWithoutProjectMembership(MemberRole role)
+    {
+        var created = await CreateHandler().HandleAsync(new CreateReleaseCommand(
+            _projectId,
+            new CreateReleaseRequest("Inherited organization release read", null, "0.7.5.9", "main", 1),
+            OwnerActor()), TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        var orgManager = User.Create(
+            $"release-org-{role.ToString().ToLowerInvariant()}",
+            $"release-org-{role.ToString().ToLowerInvariant()}@beacon.local",
+            "hash");
+        _db.Users.Add(orgManager);
+        _db.OrgMembers.Add(OrgMember.Create(_orgId, orgManager.Id, role));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = OrganizationActor(orgManager.Id);
+        var list = await new ListProjectReleasesHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new ListProjectReleasesCommand(
+                new ListProjectReleasesRequest(_projectId), actor), TestContext.Current.CancellationToken);
+        Assert.True(list.Success, list.Error);
+        Assert.Single(list.Value!);
+
+        var detail = await new GetReleaseHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new GetReleaseCommand(
+                new GetReleaseRequest(created.Value!.Id, _projectId), actor), TestContext.Current.CancellationToken);
+        Assert.True(detail.Success, detail.Error);
+        Assert.Equal(created.Value.Id, detail.Value!.Id);
+    }
+
     [Fact]
     public async Task ReleaseCreationRequiresFeatureFlagAndOwnerAdmin()
     {
