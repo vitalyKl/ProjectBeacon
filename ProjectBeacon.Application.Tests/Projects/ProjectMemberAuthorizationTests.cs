@@ -72,6 +72,28 @@ public sealed class ProjectMemberAuthorizationTests : IDisposable
         Assert.Contains(allowed.Value, item => item.Email == other.Email);
     }
 
+    [Theory]
+    [InlineData(MemberRole.Member)]
+    [InlineData(MemberRole.Admin)]
+    public async Task OrganizationOwnerCanGrantProjectOwnerDespiteLowerDirectProjectRole(MemberRole directRole)
+    {
+        var org = Org.Create("Inherited ownership organization");
+        var project = Project.Create("Managed project", null, org.Id);
+        var orgOwner = User.Create("org-owner", "org-owner@example.test", "hash");
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.Users.Add(orgOwner);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, orgOwner.Id, MemberRole.Owner));
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, orgOwner.Id, directRole));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var grant = await new AuthorizationService().CanAddMemberAsync(
+            _db, Human(orgOwner.Id), project.Id, MemberRole.Owner,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(grant.Success, grant.Error);
+    }
+
     private static ActorContext Human(Guid userId) =>
         new(ActorType.Human, userId, false, null, null, null, null, ApiTokenCapability.None);
 }
