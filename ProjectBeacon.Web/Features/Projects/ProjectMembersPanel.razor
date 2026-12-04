@@ -10,6 +10,7 @@
 @inject CreateProjectInviteHandler CreateInvite
 @inject ListProjectInvitesHandler ListInvites
 @inject RevokeProjectInviteHandler RevokeInvite
+@inject RemoveProjectMemberHandler RemoveMemberHandler
 @inject IDialogService Dialogs
 
 @if (_canManageMembers)
@@ -49,11 +50,22 @@
                     <MudTh>@L["Username"]</MudTh>
                     <MudTh>@L["Email"]</MudTh>
                     <MudTh>@L["Role"]</MudTh>
+                    <MudTh></MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd DataLabel="@L["Username"]">@context.Login</MudTd>
                     <MudTd DataLabel="@L["Email"]">@context.Email</MudTd>
                     <MudTd DataLabel="@L["Role"]">@ChromeLabels.Role(L, context.Role)</MudTd>
+                    <MudTd>
+                        @if (context.UserId != UserId && (context.Role != MemberRole.Owner || _canGrantOwner))
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                       data-testid="project-member-remove"
+                                       OnClick="() => RemoveMember(context)">
+                                @L["RemoveMember"]
+                            </MudButton>
+                        }
+                    </MudTd>
                 </RowTemplate>
             </MudTable>
         }
@@ -188,6 +200,36 @@ else if (_permissionChecked)
             _inviteUrl = created.Value!.Url;
             _inviteEmail = string.Empty;
             Notifications.Add(L["InviteSent"].Value, Severity.Success);
+            await Reload();
+        }
+        finally
+        {
+            await BusyChanged.InvokeAsync(false);
+        }
+    }
+
+    private async Task RemoveMember(ProjectMemberDto member)
+    {
+        if (!_canManageMembers || ProjectId is not { } projectId || member.UserId == UserId || Busy)
+            return;
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Confirm"].Value, L["ConfirmRemoveProjectMember"].Value,
+            yesText: L["RemoveMember"].Value, cancelText: L["Cancel"].Value);
+        if (confirmed != true)
+            return;
+
+        await BusyChanged.InvokeAsync(true);
+        try
+        {
+            var result = await RemoveMemberHandler.HandleAsync(new RemoveProjectMemberCommand(
+                new RemoveProjectMemberRequest(projectId, member.UserId), Actor));
+            if (!result.Success)
+            {
+                Notifications.Failure(result, L["Projects"].Value, L["RemoveMember"].Value);
+                return;
+            }
+
+            Notifications.Add(L["ProjectMemberRemoved"].Value, Severity.Success);
             await Reload();
         }
         finally
