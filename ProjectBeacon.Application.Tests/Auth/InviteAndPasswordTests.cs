@@ -100,6 +100,46 @@ public sealed class InviteAndPasswordTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateProjectOwnerInvite_RequiresProjectOwnerOrSystemAdmin()
+    {
+        var projectAdmin = User.Create("project-admin", "project-admin@example.test", "hash");
+        var projectOwner = User.Create("project-owner", "project-owner@example.test", "hash");
+        var invitedUser = User.Create("invited-owner", "invited-owner@example.test", "hash");
+        var org = Org.Create("Project owner invite organization");
+        var project = Project.Create("Project", null, org.Id);
+        _db.Users.AddRange(projectAdmin, projectOwner, invitedUser);
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.ProjectMembers.AddRange(
+            ProjectMember.Create(project.Id, projectAdmin.Id, MemberRole.Admin),
+            ProjectMember.Create(project.Id, projectOwner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CreateProjectInviteHandler(Factory(), _mail, _auth, _open);
+        var denied = await handler.HandleAsync(
+            new CreateProjectInviteRequest(
+                project.Id, invitedUser.Email, MemberRole.Owner, Human(projectAdmin.Id, false)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(denied.Success);
+        Assert.Equal("Only an Owner or system admin can grant Owner role.", denied.Error);
+        Assert.Empty(await _db.ProjectInvites.IgnoreQueryFilters()
+            .Where(item => item.ProjectId == project.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+
+        var allowed = await handler.HandleAsync(
+            new CreateProjectInviteRequest(
+                project.Id, invitedUser.Email, MemberRole.Owner, Human(projectOwner.Id, false)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(allowed.Success, allowed.Error);
+        Assert.Equal(MemberRole.Owner, allowed.Value!.Role);
+        Assert.Single(await _db.ProjectInvites.IgnoreQueryFilters()
+            .Where(item => item.ProjectId == project.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Register_InviteAcceptance_EnforcesReservedMemberCapacity()
     {
         var owner = User.Create("capacity-owner", "capacity-owner@example.test", "hash");
