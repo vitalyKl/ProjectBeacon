@@ -85,7 +85,7 @@
 
 1. Finish exact-head CI for PR #274, #281, #282 and #283; do not merge on a partial or older run.
 2. Perform desktop/tablet/mobile browser verification for Project Settings, Decisions, Context and Roadmap, including keyboard, dialog, scroll ownership and screen-keyboard behavior.
-3. Project/Organization Owner invite and roster authorization was merged in PR #289. Label taxonomy write authorization is being completed in PR #290; do not mark as complete until exact-head CI and merge succeed.
+3. Project/Organization Owner invite and roster authorization was merged in PR #289. Label taxonomy write authorization is being completed in PR #294; do not mark as complete until exact-head CI and merge succeed.
 4. Complete route-by-route control visibility audit, then continue Chat consolidation only after parity tests and shared session/controller design; retain Dock context and waiting-task attention.
 5. Keep missing Organization UI/member API, existing-Org project creation, inherited-project discovery, full-text search, notifications and Delivery overview as explicit gaps; do not simulate missing backend capabilities in UI.
 
@@ -159,7 +159,7 @@
 
 ## 2026-12-04 — label taxonomy write authorization (rebased)
 
-- PR: https://github.com/vitalyKl/ProjectBeacon/pull/290
+- PR: https://github.com/vitalyKl/ProjectBeacon/pull/294
 - Branch is based on current `main` after PR #289, to retain the merged member roster and Owner-invite authorization.
 - Application write requests carry the authenticated ActorContext. CreateLabel uses `Label/Create`; UpdateLabel and AddLabelPath use `Label/Update`; DeleteLabel uses `Label/Delete`. All are enforced by the existing Project Administer policy.
 - API AddPath forwards `HttpContext.GetActor()` and returns the handler's Forbidden response rather than forcing NotFound.
