@@ -171,7 +171,7 @@ public sealed class ProjectLifecycleTests : IDisposable
         await _db.SaveChangesAsync();
         var actor = new ActorContext(ActorType.Human, user.Id, false, null, null, null, null, ApiTokenCapability.None);
         var tenant = new TenantContext();
-        var org = await new CreateOrgHandler(HandlerSqlite.Factory(_connection), tenant).HandleAsync(
+        var org = await HandlerSqlite.CreateOrgHandler(HandlerSqlite.Factory(_connection), tenant).HandleAsync(
             new CreateOrgCommand(new CreateOrgRequest("Acme", null), actor));
         var project = await new CreateProjectHandler(
             HandlerSqlite.Factory(_connection),
