@@ -96,6 +96,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         Assert.Contains("Members", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='organization-member-role-editable']"));
         Assert.Single(cut.FindAll("[data-testid='organization-member-role-readonly']"));
+        Assert.Contains("Admin", cut.Find("[data-testid='organization-member-role-readonly']").TextContent);
         Assert.Single(cut.FindAll("[data-testid='organization-leave']"));
         Assert.Single(cut.FindAll("[data-testid='organization-save']"));
         Assert.Single(cut.FindAll("[data-testid='organization-invite-create']"));
