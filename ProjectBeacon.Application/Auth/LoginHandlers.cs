@@ -153,6 +153,7 @@ public class RegisterHandler
     private readonly TimeProvider _timeProvider;
     private readonly IAuditWriter? _auditWriter;
     private readonly IEntitlementEvaluator? _entitlements;
+    private readonly IAuthorizationService _authorization;
 
     public RegisterHandler(
         IBeaconDbFactory dbFactory,
@@ -160,7 +161,8 @@ public class RegisterHandler
         IConfiguration? configuration = null,
         TimeProvider? timeProvider = null,
         IAuditWriter? auditWriter = null,
-        IEntitlementEvaluator? entitlements = null)
+        IEntitlementEvaluator? entitlements = null,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _passwords = passwords;
@@ -168,6 +170,7 @@ public class RegisterHandler
         _timeProvider = timeProvider ?? TimeProvider.System;
         _auditWriter = auditWriter;
         _entitlements = entitlements;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<RegisterResponse>> HandleAsync(RegisterCommand command, CancellationToken ct = default)
@@ -261,7 +264,30 @@ public class RegisterHandler
 
             var invite = await writeDb.OrgInvites.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(item => item.Id == orgInvite.Id, ct);
-            if (invite is null || !invite.TryAccept(now))
+            if (invite is null || invite.Status != Domain.Enums.InviteStatus.Pending || invite.ExpiredAt < now)
+                return Result.Failure<RegisterResponse>("Invite is no longer valid.");
+
+            if (invite.Role == MemberRole.Owner)
+            {
+                var inviter = await writeDb.Users.IgnoreQueryFilters()
+                    .Where(candidate => candidate.Id == invite.InvitedByUserId)
+                    .Select(candidate => new { candidate.Id, candidate.IsAdmin, candidate.DisabledAt })
+                    .FirstOrDefaultAsync(ct);
+                if (inviter is null || inviter.DisabledAt is not null)
+                    return Result.Failure<RegisterResponse>(
+                        "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
+                var inviterActor = new ActorContext(
+                    ActorType.Human, inviter.Id, inviter.IsAdmin, null, null, null,
+                    invite.OrgId, ApiTokenCapability.None);
+                var grant = await _authorization.CanAddOrgMemberAsync(
+                    writeDb, inviterActor, invite.OrgId, MemberRole.Owner, ct);
+                if (!grant.Success)
+                    return Result.Failure<RegisterResponse>(
+                        "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+            }
+
+            if (!invite.TryAccept(now))
                 return Result.Failure<RegisterResponse>("Invite is no longer valid.");
 
             var alreadyMember = await writeDb.OrgMembers.IgnoreQueryFilters()
@@ -337,12 +363,35 @@ public class RegisterHandler
 
             var invite = await writeDb.ProjectInvites.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(item => item.Id == projectInvite.Id, ct);
-            if (invite is null || !invite.TryAccept(now))
+            if (invite is null || invite.Status != Domain.Enums.InviteStatus.Pending || invite.ExpiredAt < now)
                 return Result.Failure<RegisterResponse>("Invite is no longer valid.");
             var project = await writeDb.Projects.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(item => item.Id == projectInvite.ProjectId, ct);
             if (project is null || project.OrgId != projectOrgId.Value)
                 return Result.Failure<RegisterResponse>("Project not found.");
+
+            if (invite.Role == MemberRole.Owner)
+            {
+                var inviter = await writeDb.Users.IgnoreQueryFilters()
+                    .Where(candidate => candidate.Id == invite.InvitedByUserId)
+                    .Select(candidate => new { candidate.Id, candidate.IsAdmin, candidate.DisabledAt })
+                    .FirstOrDefaultAsync(ct);
+                if (inviter is null || inviter.DisabledAt is not null)
+                    return Result.Failure<RegisterResponse>(
+                        "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
+                var inviterActor = new ActorContext(
+                    ActorType.Human, inviter.Id, inviter.IsAdmin, null, null,
+                    project.Id, project.OrgId, ApiTokenCapability.None);
+                var grant = await _authorization.CanAddMemberAsync(
+                    writeDb, inviterActor, project.Id, MemberRole.Owner, ct);
+                if (!grant.Success)
+                    return Result.Failure<RegisterResponse>(
+                        "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+            }
+
+            if (!invite.TryAccept(now))
+                return Result.Failure<RegisterResponse>("Invite is no longer valid.");
 
             var alreadyOrganizationMember = await writeDb.OrgMembers.IgnoreQueryFilters()
                 .AnyAsync(member => member.OrgId == project.OrgId && member.UserId == user.Id, ct);
