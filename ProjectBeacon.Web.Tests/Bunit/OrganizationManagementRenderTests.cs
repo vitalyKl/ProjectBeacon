@@ -1,5 +1,6 @@
 using Bunit;
 using ProjectBeacon.Application.Authorization;
+using ProjectBeacon.Application.Common;
 using ProjectBeacon.Application.Organizations;
 using ProjectBeacon.Domain.Entities.Identity;
 using ProjectBeacon.Domain.Enums;
@@ -25,9 +26,9 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
 
         Assert.Contains("Organization profile", cut.Markup);
-        Assert.Contains("Organization members", cut.Markup);
+        Assert.Contains("Members", cut.Markup);
         Assert.Contains("tester", cut.Markup);
-        Assert.Contains("Organization invitations", cut.Markup);
+        Assert.Contains("Invitations", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='organization-save']"));
         Assert.Single(cut.FindAll("[data-testid='organization-invite-create']"));
         Assert.Single(cut.FindAll("[data-testid='organization-export']"));
@@ -61,7 +62,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
 
-        Assert.Contains("Organization members", cut.Markup);
+        Assert.Contains("Members", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='organization-save']"));
         Assert.Single(cut.FindAll("[data-testid='organization-invite-create']"));
         Assert.DoesNotContain("Owner", cut.Find("[data-testid='organization-invites-panel']").TextContent);
