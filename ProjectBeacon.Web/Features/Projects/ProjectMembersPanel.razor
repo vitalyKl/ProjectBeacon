@@ -1,6 +1,7 @@
 @using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Application.Identity
 @using ProjectBeacon.Application.Projects
+@using ProjectBeacon.Application.Persistence
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject GetProjectMembersHandler ListMembers
@@ -22,9 +23,9 @@
                     <MudSelectItem Value="@MemberRole.Member">@L["RoleMember"]</MudSelectItem>
                     <MudSelectItem Value="@MemberRole.Admin">@L["RoleAdmin"]</MudSelectItem>
                     @if (_canGrantOwner)
-                {
-                    <MudSelectItem Value="@MemberRole.Owner">@L["RoleOwner"]</MudSelectItem>
-                }
+                    {
+                        <MudSelectItem Value="@MemberRole.Owner">@L["RoleOwner"]</MudSelectItem>
+                    }
                 </MudSelect>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SendInvite" Disabled="Busy">@L["InviteMember"]</MudButton>
             </MudStack>
