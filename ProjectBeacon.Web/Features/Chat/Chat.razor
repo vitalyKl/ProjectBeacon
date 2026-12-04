@@ -1,4 +1,5 @@
 @page "/chat"
+@using Microsoft.AspNetCore.Components
 @layout MainLayout
 @attribute [Authorize]
 @implements IDisposable
@@ -166,6 +167,10 @@ else
 }
 
 @code {
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "sessionId")]
+    public Guid? RequestedSessionId { get; set; }
+
     private Guid _userId;
     private string? _block;
     private ProjectDto? _project;
@@ -221,7 +226,12 @@ else
             Notifications.Warning(Notifications.FormatFailure(registry, L["Agents"].Value, L["Load"].Value));
         await LoadProxyStatus();
         await ReloadSessions();
-        if (_sessions.Count > 0)
+        var requested = RequestedSessionId is { } requestedSessionId
+            ? _sessions.FirstOrDefault(session => session.Id == requestedSessionId)
+            : null;
+        if (requested is not null)
+            await Select(requested);
+        else if (_sessions.Count > 0)
             await Select(_sessions[0]);
         _ = PollAsync();
     }
