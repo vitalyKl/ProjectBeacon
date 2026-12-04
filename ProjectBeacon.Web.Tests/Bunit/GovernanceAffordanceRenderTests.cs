@@ -44,7 +44,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void Decisions_ProjectMemberCanProposeButCannotSeeGovernanceActionsOrRestore()
+    public async Task Decisions_ProjectMemberCanProposeButCannotSeeGovernanceActionsOrRestore()
     {
         var (userId, projectId) = AuthenticateAs(MemberRole.Member);
         var decision = Decision.Create(
@@ -60,7 +60,10 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Decisions.Decisions>();
 
         Assert.Contains("decision-create-proposal", cut.Markup);
-        cut.Find("[data-testid='decision-open']").Click();
+        await cut.Find("[data-testid='decision-open']").ClickAsync();
+        cut.WaitForAssertion(() =>
+            Assert.True(cut.FindAll(".mud-expand-panel-header").Any(header =>
+                header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase))));
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)).Click();
 
@@ -70,7 +73,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void Decisions_ProjectOwnerCanSeeGovernanceActionsAndRestore()
+    public async Task Decisions_ProjectOwnerCanSeeGovernanceActionsAndRestore()
     {
         var (userId, projectId) = AuthenticateAs(MemberRole.Owner);
         var decision = Decision.Create(
@@ -85,7 +88,10 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         _ = Bunit.RenderComponent<MudBlazor.MudDialogProvider>();
         var cut = Bunit.RenderComponent<Features.Decisions.Decisions>();
 
-        cut.Find("[data-testid='decision-open']").Click();
+        await cut.Find("[data-testid='decision-open']").ClickAsync();
+        cut.WaitForAssertion(() =>
+            Assert.True(cut.FindAll(".mud-expand-panel-header").Any(header =>
+                header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase))));
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)).Click();
 
