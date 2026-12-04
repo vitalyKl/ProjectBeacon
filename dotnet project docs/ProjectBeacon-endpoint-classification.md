@@ -208,7 +208,7 @@ Status: `ENFORCED` — gate present and covered by `CapabilityWallHttpTests` / r
 | GET | `/v1/orgs` | Human only | — | RequireHuman + UserId and membership query | memberships | ENFORCED; caller's own Orgs only |
 | GET | `/v1/orgs/{orgId}/members` | Human only | — | RequireHuman + `OrgMember/Read` | org | ENFORCED; Owner/Admin only |
 | PUT | `/v1/orgs/{orgId}/members/{userId}/role` | Human only | — | RequireHuman + `OrgMember/Update`; Owner transfer requires Org Owner | org | ENFORCED; row lock protects last active Owner |
-| DELETE | `/v1/orgs/{orgId}/members/{userId}` | Human only | — | RequireHuman + `OrgMember/Delete`; self-leave also supported | org | ENFORCED; last active Owner cannot leave/be removed |
+| DELETE | `/v1/orgs/{orgId}/members/{userId}` | Human only | — | RequireHuman + `OrgMember/Delete`; self-leave also supported | org | ENFORCED; last active Owner cannot leave/be removed; separate ProjectMember rows are not cascaded |
 | POST | `/v1/orgs/{orgId}/invites` | Human only | — | RequireHuman + `CanAddOrgMemberAsync` | org | ENFORCED; Owner-only Owner grant |
 | GET | `/v1/orgs/{orgId}/invites` | Human only | — | RequireHuman + `Org/Administer` | org | ENFORCED; Owner/Admin |
 | DELETE | `/v1/orgs/{orgId}/invites/{inviteId}` | Human only | — | RequireHuman + `Org/Administer` | org | ENFORCED; Owner/Admin |
