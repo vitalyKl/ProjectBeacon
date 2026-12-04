@@ -112,8 +112,8 @@ else
                             <RowTemplate>
                                 <MudTd DataLabel="@L["Username"]">@context.Login</MudTd>
                                 <MudTd DataLabel="@L["Email"]">@context.Email</MudTd>
-                                <MudTd DataLabel="@L["Role"]">
-                                    @if (context.Role == MemberRole.Owner && !_canGrantOwner)
+                                <MudTd DataLabel="@L["Role"]" data-testid="@(context.UserId != _actor.UserId && (context.Role != MemberRole.Owner || _canGrantOwner) ? "organization-member-role-editable" : "organization-member-role-readonly")">
+                                    @if (context.UserId == _actor.UserId || context.Role == MemberRole.Owner && !_canGrantOwner)
                                     {
                                         @L["RoleOwner"]
                                     }
