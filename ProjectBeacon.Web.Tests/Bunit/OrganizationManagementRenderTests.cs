@@ -2,6 +2,7 @@ using Bunit;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Common;
 using ProjectBeacon.Application.Organizations;
+using ProjectBeacon.Application.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Domain.Entities.Identity;
 using ProjectBeacon.Domain.Enums;
@@ -13,6 +14,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
     public OrganizationManagementRenderTests()
     {
         Bunit.Services.AddSingleton<IAuthorizationService, AuthorizationService>();
+        Bunit.Services.AddSingleton<ITenantContext>(services => services.GetRequiredService<TenantContext>());
         Bunit.Services.AddScoped<IOrganizationDataExportService, AvailableOrganizationDataExportService>();
     }
 
