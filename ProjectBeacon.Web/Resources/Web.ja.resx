@@ -3833,4 +3833,13 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ContextCompiledBrief" xml:space="preserve">
     <value>コンパイル済みブリーフ</value>
   </data>
+<data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>環境設定</value>
+  </data>
+<data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>アカウントとセキュリティ</value>
+  </data>
+<data name="SettingsAiChatTab" xml:space="preserve">
+    <value>AI・チャット</value>
+  </data>
 </root>
