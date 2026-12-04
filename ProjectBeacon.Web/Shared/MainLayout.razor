@@ -139,6 +139,9 @@
                 <MudNavLink Href="/project/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
                     @L["Projects"]
                 </MudNavLink>
+                <MudNavLink Href="/organization" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Business">
+                    @L["Organization"]
+                </MudNavLink>
                 @if (_canViewBilling)
                 {
                     <MudNavLink Href="/billing" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Receipt">
@@ -203,6 +206,7 @@
             <MudMenuItem Href="/reports" Icon="@Icons.Material.Filled.Assessment">@L["Reports"]</MudMenuItem>
             <MudDivider />
             <MudMenuItem Href="/project/settings" Icon="@Icons.Material.Filled.Folder">@L["Projects"]</MudMenuItem>
+            <MudMenuItem Href="/organization" Icon="@Icons.Material.Filled.Business">@L["Organization"]</MudMenuItem>
             <MudMenuItem Href="/projects/new" Icon="@Icons.Material.Filled.CreateNewFolder">@L["CreateProject"]</MudMenuItem>
             @if (_canViewBilling)
             {
