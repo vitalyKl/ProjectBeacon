@@ -287,7 +287,8 @@
     .beacon-metric-strip { grid-template-columns: 1fr 1fr; }
     .beacon-run-row { grid-template-columns: auto 1fr; }
     .beacon-relation { grid-template-columns: 1fr 1fr; }
-    .beacon-split-3 { grid-template-columns: 1fr; }
+    .beacon-split-3,
+    .beacon-context-split { grid-template-columns: 1fr; }
 }
 
 .beacon-phase-strip {
