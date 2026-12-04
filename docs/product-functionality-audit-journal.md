@@ -176,18 +176,21 @@
 ### Applied work — PR #301
 - PR: https://github.com/vitalyKl/ProjectBeacon/pull/301
 - Branch: `feat/customer-organization-management-ui-2026-12-04`.
-- Added authenticated `/organization` page using the active organization from the authenticated `ActorContext.OrgId`.
-- Organization members may read the organization profile; only Org Owner/Admin can edit it or enumerate member login/email, manage roles, remove members, issue/revoke invitations, and export organization data.
-- Owner-only grant/removal controls use the existing `CanAddOrgMemberAsync(MemberRole.Owner)` decision; server-side handlers remain the final enforcement point.
-- Reused the APIs and Application contracts merged by PR #299 and the existing ZIP export service. No new API, Application, Domain, database or authorization contract.
-- Added the destination to desktop navigation, mobile More and Command Palette; updated the shell page title.
-- Added EN/DE/JA/RU/ZH resources and bUnit coverage for Owner/Admin/Member visibility.
+- Added authenticated `/organization` page over the organization member/invitation API and existing ZIP export service merged in PR #299.
+- Org members may read their organization profile; only Org Owner/Admin can edit it, enumerate member Login/Email, manage roles, remove other members, issue/revoke invitations or export the organization.
+- Owner grants/transfers/removal use `CanAddOrgMemberAsync(MemberRole.Owner)`; Admin can manage Member/Admin but cannot grant, demote or remove Owner. The backend preserves row locking and last-active-Owner protection.
+- Added self-service `Leave organization` for Owner/Admin/Member. The Application handler decides whether self-leave is allowed; the last active Owner is rejected, and leaving an Org does not delete direct ProjectMember memberships.
+- Organization navigation is permission-aware: desktop drawer, mobile More and Command Palette only expose the destination to an actor who can read the active Org. Shell state resets the visibility flag on unauthenticated transitions.
+- The Organization page resolves the active Org from the authenticated ActorContext or already-bound tenant context; no client-supplied org id selects another tenant.
+- Added EN/DE/JA/RU/ZH resources and BUnit coverage for Owner/Admin/Member page affordances, self-leave visibility, project-only member denial, and shell navigation.
 - New Org provisioning is intentionally not exposed in customer UI. Invite-only SaaS provisioning remains operator-managed; the page does not introduce global account or Control Plane actions.
-- CI run `47356724143` was queued on PR #301 head `f7b16f77df98d0022edf3c50de66337c16dc4d99` when this journal entry was prepared. Exact-head Linux/Windows/macOS completion is required before merge. No local .NET build or browser screenshot is claimed.
+- CI has been re-triggered after the latest navigation, tenant-context and self-leave changes. No local .NET build or browser screenshot is claimed.
 
 ### Phase 5 status
 - Customer Org member list/change/remove API: merged PR #299.
 - Project discovery and create-in-existing-Org UX: merged PRs #285/#286.
 - Label taxonomy authorization: merged PR #294.
-- Customer Organization UI: PR #301, CI pending.
-- Still required after CI: browser verification on desktop/mobile, including active-Org context with and without a current project, Owner/Admin/Member affordances, invitation workflow, export download and route/title/Command Palette navigation.
+- Project/runtime inherited organization access: merged PR #298.
+- Project Settings tabs: merged PR #300.
+- Customer Organization UI: PR #301, latest exact-head CI pending.
+- Still required after CI: browser verification on desktop/mobile, including active-Org context with and without a current project, Owner/Admin/Member affordances, invitation workflow, self-leave/last-Owner rejection, export download and route/title/Command Palette navigation.
