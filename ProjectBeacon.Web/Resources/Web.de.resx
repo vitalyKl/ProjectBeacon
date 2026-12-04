@@ -1603,6 +1603,15 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="CreateProjectStepFolder" xml:space="preserve">
     <value>Ordner auf diesem Rechner wählen</value>
   </data>
+<data name="CreateProjectInCurrentOrganization" xml:space="preserve">
+    <value>Dieses Projekt in der aktuellen Organisation erstellen ({0})</value>
+  </data>
+<data name="CreateProjectInCurrentOrganizationHint" xml:space="preserve">
+    <value>Das Projekt wird dieser Organisation hinzugefügt. Die Berechtigung wird beim Erstellen erneut geprüft.</value>
+  </data>
+<data name="CurrentOrganizationUnavailable" xml:space="preserve">
+    <value>Die aktuelle Organisation ist für die Projekterstellung nicht mehr verfügbar.</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>Leer lassen, um den Projektnamen wiederzuverwenden.</value>
   </data>
