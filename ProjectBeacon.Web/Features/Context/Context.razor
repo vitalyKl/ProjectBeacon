@@ -26,13 +26,7 @@
 @inject RejectConstraintHandler RejectConstraintHandler
 
 <PageTitle>@L["Context"]</PageTitle>
-<PageHeader Title="@L["Context"]">
-    @if (_project is not null)
-    {
-        <MudButton Variant="Variant.Outlined" OnClick="Compile">@L["CompileBrief"]</MudButton>
-        <MudButton Variant="Variant.Outlined" OnClick="Export">@L["ExportAgentsMd"]</MudButton>
-    }
-</PageHeader>
+<PageHeader Title="@L["Context"]" />
 
 @if (_projectLoadErrorMessage is not null)
 {
@@ -165,7 +159,11 @@ else
         <MudTabPanel Text="@L["ContextCompiledBrief"]">
             <div data-testid="context-tab-compiled">
                 <div>
-                    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
+                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Compile">@L["CompileBrief"]</MudButton>
+    <MudButton Variant="Variant.Outlined" OnClick="Export">@L["ExportAgentsMd"]</MudButton>
+</MudStack>
+<MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
                         <MudText Typo="Typo.caption">@L["ServerCompileNoTree"]</MudText>
                         <div class="beacon-budget mt-2">
                             <div class="beacon-budget-label">
@@ -205,7 +203,7 @@ else
         </MudTabPanel>
         <MudTabPanel Text="@L["Constraints"]">
             <div data-testid="context-tab-constraints">
-                <MudText Typo="Typo.h6" Class="mt-6 mb-3">@L["Constraints"]</MudText>
+                <MudText Typo="Typo.h6" Class="mb-3">@L["Constraints"]</MudText>
                 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
                     <MarkdownEditor @bind-Value="_constraintBody" Label="@L["ConstraintBody"]" Lines="3" />
                     <MudSelect T="ConstraintKind" @bind-Value="_constraintKind" Label="@L["Kind"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
