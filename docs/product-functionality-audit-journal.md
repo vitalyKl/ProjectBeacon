@@ -75,10 +75,10 @@
 ### Validation status
 
 - PR #275 exact-head CI run #2137 (`47269554896`) completed successfully on Linux, Windows and macOS: Build, API/Application/CLI/Web test groups, formatting and EF model guard all passed.
-- PR #281 exact-head run `47278762446`: Windows and macOS succeeded. Linux Web test failed in unrelated `CookieLoginHttpTests` teardown (`SqliteConnection.Dispose` NullReferenceException). The failed Linux job was re-run; its new attempt is running. Recheck before merge.
-- PR #282 earlier run `47279003612`: Build and API passed on all platforms; two added Decisions bUnit tests failed because they searched for localized literal `Open`. Added stable `data-testid="decision-open"`; new exact-head run `47280569484` is queued.
-- PR #283 exact-head run `47279907315` currently marks Build failed on Linux/macOS/Windows while proceeding through test steps. Build logs are not yet available; root cause remains under investigation.
-- PR #274 exact-head run `47280280869` is in progress; restore/build/EF guard succeeded on Linux and macOS, while Windows was still building at the last poll.
+- PR #281 exact-head run `47278762446`: Windows and macOS succeeded. Initial Linux Web failure was in unrelated `CookieLoginHttpTests` teardown (`SqliteConnection.Dispose` NullReferenceException); failed Linux job was re-run. At the latest check, Linux had passed API and Application and was running CLI; no new failure reported.
+- PR #282 exact-head run `47280569484` now builds successfully on all three platforms and all three are running API tests. Previous run exposed two Decisions bUnit selector failures; the tests now use a stable `data-testid="decision-open"`.
+- PR #283 initial CI failed Build because the new test omitted `ProjectBeacon.Application.Persistence` where `ContentWriter` is declared. Added that import. New exact-head run `47280979643`: Build passed on Linux and macOS; Windows was still building; API tests were underway on Linux/macOS.
+- PR #274 exact-head run `47280847552`: Build and EF model guard succeeded on Linux and macOS; Windows was still building; API tests underway on Linux/macOS.
 - No local .NET build or browser screenshot is claimed. Desktop/tablet/mobile visual verification and fixed-viewport/inner-scroll checks remain open; no screenshots baseline has yet been recorded.
 
 ### Next work
