@@ -1,5 +1,7 @@
 using System.Globalization;
 using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Infrastructure.Data;
 
@@ -16,10 +18,18 @@ public sealed class ShellChromeTests : BUnitRenderBase
         Bunit.Services.AddSingleton<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
     }
 
+    private IRenderedComponent<CascadingAuthenticationState> RenderAuthenticatedLayout() =>
+        Bunit.RenderComponent<CascadingAuthenticationState>(parameters =>
+            parameters.Add(component => component.ChildContent, (RenderFragment)(builder =>
+            {
+                builder.OpenComponent<Shared.MainLayout>(0);
+                builder.CloseComponent();
+            })));
+
     [Fact]
     public void MainLayout_HidesOrganizationNavigationFromProjectOnlyMembers()
     {
-        var cut = Bunit.RenderComponent<Shared.MainLayout>();
+        var cut = RenderAuthenticatedLayout();
 
         Assert.DoesNotContain("href=\"/organization\"", cut.Markup);
     }
@@ -33,7 +43,7 @@ public sealed class ShellChromeTests : BUnitRenderBase
             org.Id, user.Id, ProjectBeacon.Domain.Enums.MemberRole.Member));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Shared.MainLayout>();
+        var cut = RenderAuthenticatedLayout();
 
         Assert.Contains("href=\"/organization\"", cut.Markup);
     }
@@ -41,7 +51,7 @@ public sealed class ShellChromeTests : BUnitRenderBase
     [Fact]
     public void MainLayout_RendersThemeAndFooterHierarchy()
     {
-        var cut = Bunit.RenderComponent<Shared.MainLayout>();
+        var cut = RenderAuthenticatedLayout();
         var markup = cut.Markup;
 
         Assert.Contains("beacon-theme-dark", markup);
