@@ -5,6 +5,7 @@
 @using System.Text.Json
 @using Microsoft.AspNetCore.Components.Authorization
 @using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Auth
 @using ProjectBeacon.Application.Common
 @using ProjectBeacon.Application.Devices
 @using ProjectBeacon.Application.Identity
@@ -17,6 +18,8 @@
 @inject GetOrgHandler GetOrg
 @inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
 @inject IBeaconDbFactory DbFactory
+@inject IConfiguration Configuration
+@inject IHostEnvironment Environment
 @inject AuthenticationStateProvider Auth
 @inject NavigationManager Navigation
 @inject ListDevicesHandler ListDevices
@@ -29,22 +32,38 @@
 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-form">
     <MudText Typo="Typo.subtitle2">1. @L["CreateProjectStepNames"]</MudText>
     <MudTextField @bind-Value="_projectName" Label="@L["ProjectName"]" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
-    @if (_canCreateInCurrentOrg)
+    @if (_allowSelfServiceOrgCreation)
     {
-        <MudCheckBox T="bool" @bind-Value="_createInCurrentOrg"
-                     Label="@string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName)"
-                     data-testid="create-project-in-current-org" Class="mt-2" />
-        @if (_createInCurrentOrg)
+        @if (_canCreateInCurrentOrg)
+        {
+            <MudCheckBox T="bool" @bind-Value="_createInCurrentOrg"
+                         Label="@string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName)"
+                         data-testid="create-project-in-current-org" Class="mt-2" />
+        }
+        @if (!_createInCurrentOrg)
+        {
+            <MudTextField @bind-Value="_orgName" Label="@L["OrgName"]" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Class="mt-2" HelperText="@L["OrgNameHint"]" />
+        }
+        else
         {
             <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1">
                 @L["CreateProjectInCurrentOrganizationHint"]
             </MudText>
         }
     }
-    @if (!_createInCurrentOrg)
+    else if (_canCreateInCurrentOrg)
     {
-        <MudTextField @bind-Value="_orgName" Label="@L["OrgName"]" Variant="Variant.Outlined"
-                      Margin="Margin.Dense" Class="mt-2" HelperText="@L["OrgNameHint"]" />
+        <MudAlert Severity="Severity.Info" Class="mt-2" data-testid="operator-provisioned-organization">
+            @string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName)
+            @L["CreateProjectInCurrentOrganizationHint"]
+        </MudAlert>
+    }
+    else
+    {
+        <MudAlert Severity="Severity.Info" Class="mt-2" data-testid="operator-provisioned-organization">
+            @L["ProjectCreationRequiresOrgAdmin"]
+        </MudAlert>
     }
     <MarkdownEditor @bind-Value="_description" Label="@L["Description"]" Lines="5" Class="mt-2" />
 
@@ -101,6 +120,7 @@
     private string _currentOrgName = string.Empty;
     private bool _canCreateInCurrentOrg;
     private bool _createInCurrentOrg;
+    private bool _allowSelfServiceOrgCreation;
     private ActorContext _actorContext = ActorContext.Anonymous;
     private string? _description;
     private string? _error;
@@ -117,6 +137,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _allowSelfServiceOrgCreation = !LocalAuthOptions.InviteOnly(Configuration, Environment.EnvironmentName);
         var user = (await Auth.GetAuthenticationStateAsync()).User;
         _actorContext = ActorContextFactory.FromPrincipal(user);
         if (Guid.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id))
@@ -124,6 +145,9 @@
         if (_userId == Guid.Empty) return;
 
         await LoadCurrentOrganizationOptionAsync();
+        if (!_allowSelfServiceOrgCreation)
+            _createInCurrentOrg = _canCreateInCurrentOrg;
+
         var listed = await ListDevices.HandleAsync(new ListDevicesCommand(new ListDevicesRequest(_userId)));
         if (!listed.Success)
             _error = Notifications.FormatFailure(listed, L["Workstations"].Value, L["Load"].Value);
@@ -225,6 +249,12 @@
         try
         {
             var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+            if (!_allowSelfServiceOrgCreation && !_createInCurrentOrg)
+            {
+                _error = L["ProjectCreationRequiresOrgAdmin"].Value;
+                return;
+            }
+
             Guid targetOrgId;
             if (_createInCurrentOrg)
             {
