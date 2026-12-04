@@ -1603,6 +1603,15 @@
 <data name="CreateProjectStepFolder" xml:space="preserve">
     <value>选择那台机器上的文件夹</value>
   </data>
+<data name="CreateProjectInCurrentOrganization" xml:space="preserve">
+    <value>在当前组织中创建此项目（{0}）</value>
+  </data>
+<data name="CreateProjectInCurrentOrganizationHint" xml:space="preserve">
+    <value>项目将添加到此组织。创建时会再次验证权限。</value>
+  </data>
+<data name="CurrentOrganizationUnavailable" xml:space="preserve">
+    <value>当前组织已无法用于创建项目。</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>留空则沿用项目名称。</value>
   </data>
