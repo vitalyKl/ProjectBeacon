@@ -3832,7 +3832,7 @@ No Beacon-hosted coding agent.</value>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>Download a snapshot of your organization workspace, members, invoices and billing history. Credentials and provider identifiers are excluded.</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>Download organization export (ZIP)</value></data>
   <data name="ProposalFiltersApplyToRevisionBoundOnly" xml:space="preserve">
-    <value>These filters apply only to revision-bound proposals. Existing review items below are shown separately.</value>
+    <value>Status is filtered on the server. Target, task and author filters apply to loaded proposal pages; use Load more to include older proposals. Existing review items below are separate.</value>
   </data>
   <data name="LoadMoreProposals" xml:space="preserve">
     <value>Load more proposals</value>
