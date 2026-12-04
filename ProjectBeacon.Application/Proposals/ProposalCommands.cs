@@ -63,7 +63,8 @@ public sealed record ListProposalsQuery(
     Guid ProjectId,
     ProposalStatus? Status = null,
     Guid? TaskId = null,
-    int Limit = 100);
+    int Limit = 100,
+    int Offset = 0);
 
 public sealed record ProposalDto(
     Guid Id,
@@ -1347,6 +1348,8 @@ public sealed class ListProposalsHandler
                 && (query.Status == null || proposal.Status == query.Status)
                 && (query.TaskId == null || proposal.TaskId == query.TaskId))
             .OrderByDescending(proposal => proposal.CreatedAt)
+            .ThenByDescending(proposal => proposal.Id)
+            .Skip(Math.Max(query.Offset, 0))
             .Take(Math.Clamp(query.Limit, 1, 100))
             .Select(proposal => new ProposalDto(
                 proposal.Id, proposal.ProjectId, proposal.TaskId, proposal.SubtaskId, proposal.SessionId,
