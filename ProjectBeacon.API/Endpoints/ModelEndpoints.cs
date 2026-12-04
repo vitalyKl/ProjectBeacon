@@ -4,15 +4,17 @@ using ProjectBeacon.API;
 
 using Application.Agents;
 using Domain.Enums;
+using Application.Common;
 using Microsoft.AspNetCore.Mvc;
 using ProjectBeacon.API.Auth;
 
-/// <summary>User-owned model registry and llama-swap proxy commands.</summary>
+/// <summary>User-owned model registry, project-scoped proxy status, and Owner/Admin proxy commands.</summary>
 public static class ModelEndpoints
 {
     /// <summary>
-    /// The personal model registry and global proxy administration are Human-only.
-    /// Project agent capabilities never grant model configuration or proxy control.
+    /// The personal model registry and project proxy status are Human-only.
+    /// Reload and unload additionally require Project/Administer; project agent capabilities
+    /// never grant model configuration or proxy control.
     /// </summary>
     public static IEndpointRouteBuilder MapModelEndpoints(this IEndpointRouteBuilder app)
     {
@@ -107,20 +109,26 @@ public static class ModelEndpoints
         return Results.Ok(result.Value);
     }
 
-    private static async Task<IResult> ReloadProxy(ReloadProxyHandler handler, CancellationToken ct)
+    private static async Task<IResult> ReloadProxy(HttpContext ctx, ReloadProxyHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new ReloadProxyCommand(), ct);
+        var result = await handler.HandleAsync(
+            new ReloadProxyCommand(ctx.GetActor(), RequestedProjectId(ctx)), ct);
         return result.Success
             ? Results.Ok(result.Value)
-            : result.FromResult(503);
+            : result.Kind == ErrorKind.Forbidden
+                ? result.FromResult(403)
+                : result.FromResult(503);
     }
 
-    private static async Task<IResult> UnloadProxy(UnloadProxyHandler handler, CancellationToken ct)
+    private static async Task<IResult> UnloadProxy(HttpContext ctx, UnloadProxyHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new UnloadProxyCommand(), ct);
+        var result = await handler.HandleAsync(
+            new UnloadProxyCommand(ctx.GetActor(), RequestedProjectId(ctx)), ct);
         return result.Success
             ? Results.Ok(result.Value)
-            : result.FromResult(503);
+            : result.Kind == ErrorKind.Forbidden
+                ? result.FromResult(403)
+                : result.FromResult(503);
     }
 
 }
