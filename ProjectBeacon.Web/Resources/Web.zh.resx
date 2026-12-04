@@ -3821,7 +3821,19 @@
   <value>跟踪 ID</value>
 
 </data>
-  <data name="Organization" xml:space="preserve">
+  <data name="LeaveOrganization" xml:space="preserve">
+    <value>退出组织</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>确定退出组织“{0}”吗？您将失去继承的组织访问权限，但直接项目成员资格会保留。</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>您已退出该组织。</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>组织必须至少保留一名有效所有者。最后一名有效所有者不能退出。</value>
+  </data>
+<data name="Organization" xml:space="preserve">
     <value>组织</value>
   </data>
   <data name="OrganizationManagementLead" xml:space="preserve">
