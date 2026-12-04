@@ -171,6 +171,10 @@ Control Plane сюда не включается. Он остаётся отде
 
 Task UI недавно проходил отдельную компоновочную работу. Текущая реорганизация не должна повторно переписывать Task Detail до отдельного осмысленного review. Нужно проверить фактическую компоновку и не отменять уже выполненную работу.
 
+Проверка фактических вызовов Application handlers выявила route-level регрессию: `ListProjectTasksHandler` требует `ActorContext` и проверяет `Task/Read`, но исходные вызовы в `Backlog.razor` и `Roadmap.razor` передавали только request и тем самым использовали пустой actor. В результате оба экрана могли получать Forbidden вместо списка задач, хотя `Board`, `ContextCostReport` и HTTP endpoint передают actor явно. Исправление call sites и member regression tests вынесены в отдельный PR #284.
+
+Отдельно `DeleteTaskHandler` требует `Task/Delete`, который `AuthorizationService` относит к Project Administer. При этом Backlog и Task Detail показывали destructive Delete всем участникам. PR #284 скрывает эти affordances при отказе того же permission check и оставляет участникам разрешённые Task Read/Create/Update действия.
+
 ### 5.2 Project Knowledge
 
 | Функция | Текущее место | Решение | Целевое действие |
@@ -415,6 +419,12 @@ A Project Admin can therefore issue an Owner invite that becomes an Owner member
 - `AcceptDecisionHandler`, `DeprecateDecisionHandler` and `SupersedeDecisionHandler` require `Project + Administer`, but `Decisions.razor` renders Accept/Deprecate/Supersede controls based only on decision status. The restore button for Decision history is also rendered without a governance check, while `RestoreContentVersionHandler` requires Administer for Decision/Constraint targets.
 - `ActivateConstraintHandler` and `RejectConstraintHandler` require `Project + Administer`, but `Context.razor` renders Activate/Reject for every Proposed constraint and renders Constraint history Restore without a governance check.
 - `Inbox.razor` already uses `_canGovernance` to gate comparable legacy/proposal review actions. Reuse that permission pattern on Decisions and Context; don't hide member proposal creation, Context edits, compile/export, or ContextSection history actions that are valid for Members.
+
+**Task route contract / affordance regression — separate fix PR #284:**
+
+- `ListProjectTasksHandler` is authorization-aware and requires a human actor with `Task/Read`. In the audited `main` snapshot, `Backlog.razor` and `Roadmap.razor` omitted `ActorContext`; their calls therefore failed closed, while Board, ContextCostReport and the API route passed it. The PR supplies the already-authenticated actor to both call sites and adds Backlog/Roadmap member render coverage.
+- `Task/Delete` is project-manager-only in `AuthorizationService` and `DeleteTaskHandler`, but Backlog and Task Detail displayed Delete to all project viewers. The PR gates both controls against the same `Task/Delete` policy and keeps a second guard in the Backlog/Task Detail event handlers. Project Member Edit and normal task workflow actions remain available.
+- This is a UI/call-site correction only: no backend permission policy was relaxed or changed. The PR is separate from the audit/documentation branch and must pass exact-head CI before merge.
 
 **Проверенные route/UI implications:**
 
