@@ -69,4 +69,25 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
         Assert.DoesNotContain("beacon-session-active", newerRow.GetAttribute("class"));
     }
 
+    [Fact]
+    public void ChatDock_ClosesWhenNavigatingToFullChatAndDoesNotReopenOnReturn()
+    {
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/dashboard");
+
+        var cut = Bunit.RenderComponent<ChatDock>();
+        cut.Find(".beacon-chat-fab").Click();
+        cut.WaitForElement(".beacon-chat-dock", TimeSpan.FromSeconds(5));
+
+        navigation.NavigateTo("/chat");
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".beacon-chat-dock")), TimeSpan.FromSeconds(5));
+
+        navigation.NavigateTo("/dashboard");
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Empty(cut.FindAll(".beacon-chat-dock"));
+            Assert.Single(cut.FindAll(".beacon-chat-fab"));
+        }, TimeSpan.FromSeconds(5));
+    }
+
 }
