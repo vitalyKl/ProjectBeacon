@@ -401,6 +401,13 @@ A Project Admin can therefore issue an Owner invite that becomes an Owner member
 - `ProjectMembersPanel` renders invite/revoke actions to all project viewers, while invite/revoke handlers enforce Owner/Admin. Hide these controls unless the actor has Project Administer; keep read-only roster behavior only after the roster visibility policy above is decided.
 - Project folder binding is different: runtime attachment is device-owner-aware and the target policy explicitly allows a member to attach their own workstation in the permitted flow. Do not blanket-hide every control in Project Settings using one admin flag.
 
+**Governance affordance mismatch — Decisions and Context:**
+
+- `CreateDecisionHandler` and `CreateConstraintHandler` allow an in-scope Project Member to submit a proposal. Keep these creation forms available to Members.
+- `AcceptDecisionHandler`, `DeprecateDecisionHandler` and `SupersedeDecisionHandler` require `Project + Administer`, but `Decisions.razor` renders Accept/Deprecate/Supersede controls based only on decision status. The restore button for Decision history is also rendered without a governance check, while `RestoreContentVersionHandler` requires Administer for Decision/Constraint targets.
+- `ActivateConstraintHandler` and `RejectConstraintHandler` require `Project + Administer`, but `Context.razor` renders Activate/Reject for every Proposed constraint and renders Constraint history Restore without a governance check.
+- `Inbox.razor` already uses `_canGovernance` to gate comparable legacy/proposal review actions. Reuse that permission pattern on Decisions and Context; don't hide member proposal creation, Context edits, compile/export, or ContextSection history actions that are valid for Members.
+
 **Проверенные route/UI implications:**
 
 - Customer `/billing` link показывается только после `BillingInvoiceCustomerService.CanViewAsync`; сам сервис допускает только активного Organization Owner/Admin и предоставляет read-only invoices.
@@ -410,7 +417,7 @@ A Project Admin can therefore issue an Owner invite that becomes an Owner member
 - ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
 - Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
 
-**Незакрытые проверки:** завершить route-by-route inventory customer pages и handler permissions. По roster выбрать один вариант (PA/OA-only или всем project members) и привести current matrix, target matrix, `AuthorizationService` и endpoint/handler/UI к одному правилу. Для Owner invitations в project и organization scopes привести код к target rule (Owner grant только Owner) и перепроверять право при создании и принятии. Для label taxonomy подтвердить, остаётся ли PA/OA-only управление из target matrix; если да, добавить actor checks в Application handlers. Убрать UI-кнопки Save/Delete/Invite/Revoke с экранов для ролей, которым backend не разрешает эти действия, не скрывая member-allowed device binding.
+**Незакрытые проверки:** завершить route-by-route inventory customer pages и handler permissions. По roster выбрать один вариант (PA/OA-only или всем project members) и привести current matrix, target matrix, `AuthorizationService` и endpoint/handler/UI к одному правилу. Для Owner invitations в project и organization scopes привести код к target rule (Owner grant только Owner) и перепроверять право при создании и принятии. Для label taxonomy подтвердить, остаётся ли PA/OA-only управление из target matrix; если да, добавить actor checks в Application handlers. Закрыть governance affordance gaps на Decisions/Context: показывать lifecycle/restore actions только при Project Administer, сохранив member proposal creation.
 
 ### 6.5 Project Knowledge и legacy review
 
