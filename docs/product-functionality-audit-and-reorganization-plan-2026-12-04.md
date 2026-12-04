@@ -409,12 +409,13 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - PR #294 adds actor-aware Application checks to all four mutation handlers, passes the actor through the API AddPath endpoint, and hides create/edit/delete controls unless Project Settings has confirmed Project Administer.
 - Regression tests cover Member denial, Owner success, AddPath checks, UI read/write visibility and the existing release-scope deletion conflict. Exact-head CI passed on Linux/Windows/macOS and the PR was merged.
 
-**P1 authorization defect — Task Version Impact accepted organization membership as project access (fix in PR #297):**
+**P1 authorization defect — bespoke project access helpers treated any OrgMember as a project member (fix in PR #297):**
 
-- `GetTaskVersionImpactHandler.CanAccessProjectAsync` was a bespoke authorization helper shared by read and write handlers. After checking direct ProjectMember membership, it allowed any OrgMember regardless of role.
-- An ordinary Organization Member without a ProjectMember record could therefore read and modify task Version Impact in projects belonging to that organization, contrary to the target rule that only Organization Owner/Admin inherits project administration/access.
-- PR #297 replaces this helper with `AuthorizationService`: reads use `Task/Read`; declarations/updates use `Task/Update`. This retains project-bound TaskRead/TaskWrite token behavior and inherited Org Owner/Admin access while denying Org Members without project membership.
-- Regression tests cover Org Member denial for both operations and Org Owner/Admin access without direct ProjectMember membership. Exact-head Linux/Windows/macOS CI and merge remain pending.
+- `GetTaskVersionImpactHandler.CanAccessProjectAsync` was shared by Version Impact read and write handlers. After checking direct ProjectMember membership, it allowed any OrgMember regardless of role.
+- `GetProjectVersionPolicyHandler` and `ReleaseAuthorization.CanReadProjectAsync` repeated the same pattern. An ordinary Organization Member without a ProjectMember record could therefore read Version Policy and Release list/detail data for projects in that organization, as well as read and modify task Version Impact.
+- This contradicted the target rule: Organization Owner/Admin inherits project access; Organization Member does not automatically gain access to every project in the organization.
+- PR #297 removes these bespoke checks and uses the shared `AuthorizationService`: Version Impact read/write use `Task/Read` and `Task/Update`; Version Policy read uses `Project/Read` for humans and `Task/Read` for project-bound API tokens; Release list/detail read uses `Task/Read`. Project Members and scoped TaskRead tokens retain intended read access; Org Owner/Admin inherit access; Org Members without project membership are denied.
+- Regression tests cover Org Member denial on all three resource families and inherited Org Owner/Admin access without direct ProjectMember membership. Exact-head Linux/Windows/macOS CI and merge remain pending.
 
 **Closed by PR #281 and PR #289 — Project Settings and member management:**
 
