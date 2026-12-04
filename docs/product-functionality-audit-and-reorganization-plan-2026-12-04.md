@@ -256,9 +256,9 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Project member role changes | No dedicated update endpoint/handler or UI action found | GAP | Отдельный безопасный role-change workflow; не использовать remove+re-add как скрытую замену; сохранить last-Owner guard |
 | Project labels | ProjectLabelsPanel | KEEP | Оставить на проектном уровне |
 | Organization profile / discovery | `/v1/orgs`, `GET/PUT /v1/orgs/{orgId}` | API EXISTS / customer UI GAP | Есть list/get/update handlers с organization-scope checks; отдельной customer Web page нет |
-| Organization members | OrgMembers domain / operator organization view | GAP in customer UI + API gap | Не найдено customer API для списка/изменения/удаления org members; не путать с project members |
+| Organization members | `GET /v1/orgs/{orgId}/members`, `PUT /v1/orgs/{orgId}/members/{userId}/role`, `DELETE /v1/orgs/{orgId}/members/{userId}` | API EXISTS / customer UI GAP — PR #301 | `ListOrgMembersHandler`, `ChangeOrgMemberRoleHandler` and `RemoveOrgMemberHandler` require actor-aware organization permissions. Build the customer UI over these contracts; do not create duplicate endpoints. |
 | Organization invitations | `POST/GET/DELETE /v1/orgs/{orgId}/invites` | API EXISTS / customer UI GAP | Org Owner/Admin проходит `ResourceType.Org + Administer`; добавить customer UI только после проверки invite lifecycle/role UX |
-| Organization creation | `/projects/new` → `CreateOrgHandler`; `POST /v1/orgs` | IMPLEMENTED / LIMITED UX | Authenticated user can create a new Org and becomes its Owner; invite-only registration controls account signup, not this organization-creation handler. The wizard always creates a new Org and cannot add a project to an existing Org |
+| Organization creation | `/projects/new` → `CreateOrgHandler` or existing-active-Org path → `CreateProjectHandler` | PARTIAL / deployment and selector constraints | New-Org creation is available only when `InviteOnly` is disabled; InviteOnly deployments reserve provisioning for the platform operator. An Org Owner/Admin can create a project inside the active Org. A selector for another Org the same actor administers is not present. |
 | Theme / language / timezone | shell/settings | GROUP | Preferences |
 | Default chat model | Settings | MOVE | Перенести в AI & Runtime preferences, чтобы убрать смешение с безопасностью аккаунта |
 | Organization export | Settings + `GET /v1/orgs/{orgId}/export.zip` | KEEP / MOVE LATER | ZIP export уже реализован и проверяет активный org Owner/Admin; в будущем переместить в Organization → Data & Export |
@@ -469,7 +469,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### P1 — пользовательские пробелы
 
-1. **Organization Management для клиента.** Customer UI профиля Org и управления её участниками отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Следующий шаг — добавить customer Org UI поверх подтверждённых операций; member list/change/remove API планировать отдельно.
+1. **Organization Management для клиента.** На `main` ещё нет customer Web route, но Org API уже покрывает list/get/update, member list/role change/remove, invites и ZIP export. PR #301 реализует клиентский UI; при его проверке нужно сохранить текущие actor/Org scope checks и не дублировать API. Новая Org создаётся самим пользователем только при `InviteOnly=false`; в invite-only SaaS provisioning остаётся у оператора.
 2. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
 3. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 4. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
@@ -592,12 +592,12 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ### Phase 5 — Organization Management and project hierarchy UX
 
-- [ ] Проверить существующие API/handlers для OrgMember, org invitations, projects, entitlement и export.
+- [x] Проверить существующие API/handlers для OrgMember (list/change-role/remove), org invitations, projects и export; customer entitlement остаётся отдельной operator/billing boundary.
 - [ ] Составить матрицу Org Owner/Admin/Member и project roles.
-- [ ] Исправить project discovery: list/switcher должен включать проекты, которыми actor управляет через Org Owner/Admin, не расширяя доступ для Org Member.
-- [ ] Разделить onboarding на создание новой Org и создание Project внутри уже существующей Org; использовать существующий `CreateProjectHandler` contract.
+- [x] Исправить project discovery: PR #285 добавил в list/switcher проекты из owning Org для Org Owner/Admin; обычный Org Member по-прежнему требует прямого project membership.
+- [x] `/projects/new` умеет создать Project внутри активной Org после `Org + Administer` и отдельно создать новую Org там, где `InviteOnly=false`.
 - [ ] Определить какие операции может выполнять customer Owner/Admin, а какие остаются исключительно operator-only.
-- [ ] Реализовать Organization UI только поверх существующих подтверждённых контрактов.
+- [ ] Завершить customer Organization UI в PR #301 поверх существующих Org/member/invite/export handlers; проверить desktop/mobile и все role states.
 - [ ] Сохранить organization-only tenant scope для пользователей, у которых ещё нет проектов.
 
 Критерий выхода: клиентский администратор управляет организацией и её проектной иерархией без обращения к оператору для обычных операций, но не получает platform-operator capabilities.
