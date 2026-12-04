@@ -17,7 +17,7 @@
 @if (_canManageMembers)
 {
     <MudText Typo="Typo.subtitle1" Class="mb-3">@L["Members"]</MudText>
-    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4" data-testid="project-members-panel">
+    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4" data-testid="project-members-panel" data-can-grant-owner="@(CanGrantOwner ? "true" : "false")">
         @if (CanManage)
         {
             <div class="beacon-form" data-testid="project-members-invite-controls">
