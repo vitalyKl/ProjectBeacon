@@ -143,7 +143,9 @@ Customer routes: /settings, /billing, /projects/new and /project/settings.
 - A Paid manual invoice status records an operator-entered external receipt reference; it does not mean ProjectBeacon verified funds or collected payment.
 - Organization ZIP export v1 is available to authorized organization Owners/Admins from Settings. The export has explicit inclusions/exclusions and does not include credentials or internal security/audit data.
 
-A dedicated customer-facing Organization Management page was not found in the current Web route inventory. Organization member/invitation, entitlement and project inventory operations exist in operator services/Control Plane; customer-level organization lifecycle and role operations must be verified before a client UI is specified.
+No dedicated customer-facing Organization Management page was found in the Web route inventory. Customer API operations already exist for listing/getting/updating the caller's organizations, creating/listing/revoking organization invitations, and downloading an organization ZIP export (Owner/Admin scope). In the invite-only SaaS deployment, customer organization creation is blocked because the platform operator provisions organizations. A customer API for listing the organization roster or changing/removing organization membership was not found. The operator Control Plane has a separate, richer organization roster and lifecycle surface; it is not a customer UI substitute.
+
+**Open authorization policy:** `CreateOrgInviteHandler` currently checks `Org/Administer` and accepts the requested `MemberRole`, including `Owner`; it does not apply the project-specific Owner-grant rule or the operator Control Plane's TOTP-elevated Owner-invite flow. Decide explicitly whether an Organization Admin may invite/promote another Owner before building customer Organization Management.
 
 ## Operator Control Plane
 
@@ -176,7 +178,7 @@ Privileged mutations require operator permissions and current TOTP step-up as co
 - Public self-service registration in deployed SaaS mode.
 - Full-text search across project content.
 - Unified customer notification/attention center.
-- Dedicated customer-facing Organization Management UI and complete customer-level organization lifecycle flows.
+- Dedicated customer-facing Organization Management UI, organization roster/member role/remove API, and an explicitly agreed Owner-invite authorization policy (partial customer organization/invitation/export APIs are already shipped).
 - Unified read-only Delivery overview across branch, PR, checks, GitLand and release.
 - Broad task/model/delivery analytics beyond existing Dashboard and Reports features.
 - Payment provider adapters, checkout/portal, verified webhooks, fund verification, refunds and automated reconciliation.
