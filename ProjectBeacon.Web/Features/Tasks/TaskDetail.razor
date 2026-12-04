@@ -535,7 +535,13 @@ else
                 .ToList();
         }
         <MudStack Spacing="2" Class="pa-2">
-            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["TaskAgentResultsSharedHelp"]</MudText>
+            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap">
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["TaskAgentResultsSharedHelp"]</MudText>
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Refresh"
+                           OnClick="ReloadWorkspace" Disabled="_busy" data-testid="agent-results-refresh">
+                    @L["Refresh"]
+                </MudButton>
+            </MudStack>
             @if (agentReports.Count == 0 && (_pipeline?.Verdicts.Count ?? 0) == 0)
             {
                 <EmptyState>@L["TaskAgentResultsEmpty"]</EmptyState>
