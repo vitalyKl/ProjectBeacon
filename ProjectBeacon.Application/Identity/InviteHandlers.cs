@@ -238,7 +238,7 @@ public class AcceptInviteHandler
         _timeProvider = timeProvider ?? TimeProvider.System;
         _auditWriter = auditWriter;
         _entitlements = entitlements;
-        _authorization = authorization ?? new AuthorizationService();
+        _authorization = authorization ?? throw new ArgumentNullException(nameof(authorization));
     }
 
     public async Task<Result> HandleAsync(AcceptInviteRequest request, CancellationToken ct = default)
