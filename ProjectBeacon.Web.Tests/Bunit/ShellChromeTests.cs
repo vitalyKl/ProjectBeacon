@@ -17,6 +17,28 @@ public sealed class ShellChromeTests : BUnitRenderBase
     }
 
     [Fact]
+    public void MainLayout_HidesOrganizationNavigationFromProjectOnlyMembers()
+    {
+        var cut = Bunit.RenderComponent<Shared.MainLayout>();
+
+        Assert.DoesNotContain("href=\"/organization\"", cut.Markup);
+    }
+
+    [Fact]
+    public void MainLayout_ShowsOrganizationNavigationToOrganizationMembers()
+    {
+        var user = DbContext.Users.Single();
+        var org = DbContext.Orgs.Single();
+        DbContext.OrgMembers.Add(ProjectBeacon.Domain.Entities.Identity.OrgMember.Create(
+            org.Id, user.Id, ProjectBeacon.Domain.Enums.MemberRole.Member));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Shared.MainLayout>();
+
+        Assert.Contains("href=\"/organization\"", cut.Markup);
+    }
+
+    [Fact]
     public void MainLayout_RendersThemeAndFooterHierarchy()
     {
         var cut = Bunit.RenderComponent<Shared.MainLayout>();
