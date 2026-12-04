@@ -3,6 +3,7 @@ using Bunit;
 using Bunit.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Application.Context;
+using ProjectBeacon.Application.Persistence;
 using ProjectBeacon.Domain.Entities.Projects;
 using ProjectBeacon.Domain.Entities.Roadmap;
 using ProjectBeacon.Domain.Enums;
