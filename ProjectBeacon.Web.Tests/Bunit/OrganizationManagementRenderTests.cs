@@ -31,6 +31,8 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         Assert.Contains("Organization profile", cut.Markup);
         Assert.Contains("Members", cut.Markup);
         Assert.Contains("tester", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='organization-member-role-editable']"));
+        Assert.Single(cut.FindAll("[data-testid='organization-member-role-readonly']"));
         Assert.Contains("Invitations", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='organization-leave']"));
         Assert.Single(cut.FindAll("[data-testid='organization-save']"));
@@ -82,12 +84,18 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
     {
         var user = DbContext.Users.Single();
         var org = DbContext.Orgs.Single();
-        DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Admin));
+        var target = User.Create("organization-admin-target", "organization-admin-target@example.test", "pw_hashed");
+        DbContext.Users.Add(target);
+        DbContext.OrgMembers.AddRange(
+            OrgMember.Create(org.Id, user.Id, MemberRole.Admin),
+            OrgMember.Create(org.Id, target.Id, MemberRole.Member));
         DbContext.SaveChanges();
 
         var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
 
         Assert.Contains("Members", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='organization-member-role-editable']"));
+        Assert.Single(cut.FindAll("[data-testid='organization-member-role-readonly']"));
         Assert.Single(cut.FindAll("[data-testid='organization-leave']"));
         Assert.Single(cut.FindAll("[data-testid='organization-save']"));
         Assert.Single(cut.FindAll("[data-testid='organization-invite-create']"));
