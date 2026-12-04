@@ -433,7 +433,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 ### Phase 0 — Baseline and contract cleanup
 
 - [x] Сверить main и зафиксировать этот audit plan.
-- [ ] Завершить сверку всех customer/control routes, permissions и role conditions с navigation; визуальная структура сверена, полный permission matrix ещё не закрыт.
+- [ ] Завершить route-by-route сверку customer/control pages и permissions; базовая role/scope модель и representative UI/backend checks уже описаны в §6.4, но полный маршрутный inventory ещё не закрыт.
 - [x] Обновить authoritative feature index (features.md) по фактическим функциям продукта.
 - [x] Исправить устаревшие runtime и workstation-command statements в mcp-host.md и SECURITY.md.
 - [x] Обновить README navigation groups и назначение Command Palette / ChatDock.
@@ -447,11 +447,14 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 ### Phase 1 — Navigation and screen decomposition
 
 - [ ] Уточнить основной shell: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration.
+- [ ] Разделить оставшиеся смешанные Settings concerns: Account & Security, Preferences, AI/Chat defaults, Organization Data Export.
 - [ ] Сохранить role-conditional visibility и все действующие deep links.
-- [ ] Перестроить Project Settings на самостоятельные sections/routes.
-- [ ] Сохранить старые route URLs через redirects/compatibility links.
-- [x] Сверить Agents UI по user/project/workstation scope: текущие nested tabs уже разделяют scopes; новые уровни навигации не нужны.\n- [ ] При необходимости выделять крупные панели Agents/Workstations в компоненты без изменения пользовательской IA и контрактов.
-- [ ] Декомпозировать Workstations UI по device inventory, device detail, diagnostics, updates и command history.
+- [ ] Завершить и влить grouped tabs из PR #275; после merge проверить поведение. Не дробить на отдельные routes без подтверждённой потребности в самостоятельных deep links.
+- [x] Сохранить существующий `/project/settings` route; новый backend/API route не добавлялся.
+- [x] Сверить Agents UI по user/project/workstation scope: текущие nested tabs уже разделяют scopes; новые уровни навигации не нужны.
+- [ ] При необходимости выделять крупные панели Agents/Workstations в компоненты без изменения пользовательской IA и контрактов.
+- [x] Подтвердить текущую Workstations IA: settings, Probe, Daemon Updates, Commands уже разделены tabs; дополнительная навигационная декомпозиция не требуется.
+- [ ] Выносить крупные Workstations panels в отдельные компоненты только при изменении/расширении поведения.
 - [ ] Не менять authorization contracts и persistence в рамках чистой UI decomposition.
 
 Критерий выхода: ни одна существующая функция не потеряна, каждый экран имеет одного владельца scope и понятный primary job.
