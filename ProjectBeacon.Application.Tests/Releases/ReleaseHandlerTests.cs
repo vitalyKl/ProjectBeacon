@@ -145,7 +145,7 @@ public sealed class ReleaseHandlerTests : IDisposable
 
         var detail = await new GetReleaseHandler(Factory(), new AuthorizationService())
             .HandleAsync(new GetReleaseCommand(
-                new GetReleaseRequest(_projectId, created.Value!.Id), actor), TestContext.Current.CancellationToken);
+                new GetReleaseRequest(created.Value!.Id, _projectId), actor), TestContext.Current.CancellationToken);
         Assert.False(detail.Success);
         Assert.Equal(ErrorKind.Forbidden, detail.Kind);
     }
