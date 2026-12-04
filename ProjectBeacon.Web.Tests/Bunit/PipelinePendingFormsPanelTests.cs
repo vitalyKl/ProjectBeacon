@@ -28,4 +28,41 @@ public sealed class PipelinePendingFormsPanelTests : BUnitRenderBase
         Assert.Contains("Review the generated implementation before it continues.", cut.Markup);
         Assert.Contains(localizer["ChatQuestion"].Value, cut.Markup);
     }
+
+    [Fact]
+    public void ClosedSession_DoesNotShowAnUnansweredStaleForm()
+    {
+        var taskId = Guid.NewGuid();
+        var session = new PipelineSessionDto(
+            Guid.NewGuid(), taskId, Guid.NewGuid(), PipelineRole.Actor, SessionStatus.Closed,
+            Guid.NewGuid(), null, "Actor prompt", DateTime.UtcNow, DateTime.UtcNow,
+            """{"state":"closed","forms":[{"id":"stale-form","title":"Stale question","fields":[{"key":"answer","type":"string","label":"Answer"}]}]}""",
+            DateTime.UtcNow);
+
+        var cut = Bunit.RenderComponent<Features.Tasks.PipelinePendingFormsPanel>(parameters => parameters
+            .Add(component => component.TaskId, taskId)
+            .Add(component => component.Sessions, new[] { session }));
+
+        Assert.DoesNotContain("beacon-agent-requests", cut.Markup);
+        Assert.DoesNotContain("Stale question", cut.Markup);
+    }
+
+    [Fact]
+    public void ClosedSession_KeepsAnAlreadyAnsweredFormAsHistory()
+    {
+        var taskId = Guid.NewGuid();
+        var session = new PipelineSessionDto(
+            Guid.NewGuid(), taskId, Guid.NewGuid(), PipelineRole.Actor, SessionStatus.Closed,
+            Guid.NewGuid(), null, "Actor prompt", DateTime.UtcNow, DateTime.UtcNow,
+            """{"state":"closed","forms":[{"id":"answered-form","title":"Implementation choice","fields":[{"key":"decision","type":"string","label":"Decision"}],"answer":{"decision":"approved"}}]}""",
+            DateTime.UtcNow);
+
+        var cut = Bunit.RenderComponent<Features.Tasks.PipelinePendingFormsPanel>(parameters => parameters
+            .Add(component => component.TaskId, taskId)
+            .Add(component => component.Sessions, new[] { session }));
+
+        Assert.Contains("Implementation choice", cut.Markup);
+        Assert.Contains("approved", cut.Markup);
+        Assert.DoesNotContain("beacon-chat-question-submit", cut.Markup);
+    }
 }
