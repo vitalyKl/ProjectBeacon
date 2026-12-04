@@ -229,16 +229,16 @@ public class AcceptInviteHandler
 
     public AcceptInviteHandler(
         IBeaconDbFactory dbFactory,
+        IAuthorizationService authorization,
         TimeProvider? timeProvider = null,
         IAuditWriter? auditWriter = null,
-        IEntitlementEvaluator? entitlements = null,
-        IAuthorizationService? authorization = null)
+        IEntitlementEvaluator? entitlements = null)
     {
         _dbFactory = dbFactory;
+        _authorization = authorization;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _auditWriter = auditWriter;
         _entitlements = entitlements;
-        _authorization = authorization ?? throw new ArgumentNullException(nameof(authorization));
     }
 
     public async Task<Result> HandleAsync(AcceptInviteRequest request, CancellationToken ct = default)
