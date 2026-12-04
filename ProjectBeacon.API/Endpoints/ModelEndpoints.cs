@@ -108,20 +108,26 @@ public static class ModelEndpoints
         return Results.Ok(result.Value);
     }
 
-    private static async Task<IResult> ReloadProxy(ReloadProxyHandler handler, CancellationToken ct)
+    private static async Task<IResult> ReloadProxy(HttpContext ctx, ReloadProxyHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new ReloadProxyCommand(), ct);
+        var result = await handler.HandleAsync(
+            new ReloadProxyCommand(ctx.GetActor(), RequestedProjectId(ctx)), ct);
         return result.Success
             ? Results.Ok(result.Value)
-            : result.FromResult(503);
+            : result.Kind == ErrorKind.Forbidden
+                ? result.FromResult(403)
+                : result.FromResult(503);
     }
 
-    private static async Task<IResult> UnloadProxy(UnloadProxyHandler handler, CancellationToken ct)
+    private static async Task<IResult> UnloadProxy(HttpContext ctx, UnloadProxyHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new UnloadProxyCommand(), ct);
+        var result = await handler.HandleAsync(
+            new UnloadProxyCommand(ctx.GetActor(), RequestedProjectId(ctx)), ct);
         return result.Success
             ? Results.Ok(result.Value)
-            : result.FromResult(503);
+            : result.Kind == ErrorKind.Forbidden
+                ? result.FromResult(403)
+                : result.FromResult(503);
     }
 
 }
