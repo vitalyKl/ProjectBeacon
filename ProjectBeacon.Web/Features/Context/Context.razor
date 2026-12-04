@@ -5,6 +5,7 @@
 @using ProjectBeacon.Web.Features.Chat
 @using Microsoft.AspNetCore.Components.Web
 @using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Persistence
 @using ProjectBeacon.Application.Context
 @using ProjectBeacon.Application.Projects
 @using ProjectBeacon.Domain.Enums
@@ -24,6 +25,8 @@
 @inject ListConstraintsHandler ListConstraints
 @inject ActivateConstraintHandler ActivateConstraintHandler
 @inject RejectConstraintHandler RejectConstraintHandler
+@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
+@inject IBeaconDbFactory DbFactory
 
 <PageTitle>@L["Context"]</PageTitle>
 <PageHeader Title="@L["Context"]" />
@@ -212,7 +215,7 @@ else
                         <MudSelectItem Value="ConstraintKind.Security">@L["KindSecurity"]</MudSelectItem>
                         <MudSelectItem Value="ConstraintKind.Compliance">@L["KindCompliance"]</MudSelectItem>
                     </MudSelect>
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" OnClick="AddConstraint">@L["Create"]</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" data-testid="context-constraint-create" OnClick="AddConstraint">@L["Create"]</MudButton>
                     @if (_constraintsErrorMessage is not null)
                     {
                         <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_constraintsErrorMessage</MudAlert>
@@ -229,8 +232,19 @@ else
                                                OnClick="() => LoadConstraintHistory(c)">@L["ContentHistory"]</MudButton>
                                     @if (c.Status == ConstraintStatus.Proposed)
                                     {
-                                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => ActivateConstraint(c)">@L["Activate"]</MudButton>
-                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => RejectConstraint(c)">@L["Reject"]</MudButton>
+                                        @if (_canGovernance)
+                                        {
+                                            <div data-testid="context-constraint-governance-actions">
+                                                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => ActivateConstraint(c)">@L["Activate"]</MudButton>
+                                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => RejectConstraint(c)">@L["Reject"]</MudButton>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary" data-testid="context-constraint-governance-readonly-hint">
+                                                @L["GovernanceOwnerAdminOnly"]
+                                            </MudText>
+                                        }
                                     }
                                 </MudStack>
                             </MudListItem>
@@ -257,9 +271,12 @@ else
                                         <MudText Typo="Typo.subtitle2">rev. @version.Revision</MudText>
                                         <MudText Typo="Typo.caption"><LocalTime Value="version.At" Format="g" /></MudText>
                                         <MudSpacer />
-                                        <MudButton Size="Size.Small" Variant="Variant.Text"
-                                                   Disabled="_busy || version.Revision == _selectedConstraint.Revision"
-                                                   OnClick="() => RestoreConstraintVersion(version)">@L["RestoreRevision"]</MudButton>
+                                        @if (_canGovernance)
+                                        {
+                                            <MudButton Size="Size.Small" Variant="Variant.Text" data-testid="context-constraint-governance-restore"
+                                                       Disabled="_busy || version.Revision == _selectedConstraint.Revision"
+                                                       OnClick="() => RestoreConstraintVersion(version)">@L["RestoreRevision"]</MudButton>
+                                        }
                                     </MudStack>
                                     <MudText Typo="Typo.caption">@version.ChangedByType · @version.ChangedById</MudText>
                                     <MarkdownView Text="@ConstraintSnapshotMarkdown(version.ContentJson)" MaxHeight="120" />
@@ -292,6 +309,7 @@ else
     private string? _dropped;
     private bool _loading = true;
     private bool _busy;
+    private bool _canGovernance;
     private string? _error;
     private string? _projectLoadErrorMessage;
     private string? _deletedSectionsErrorMessage;
@@ -320,8 +338,24 @@ else
 
         _project = current.Value;
         if (_project is not null)
+        {
+            await ReloadGovernancePermission();
             await Reload();
+        }
         _loading = false;
+    }
+
+    private async Task ReloadGovernancePermission()
+    {
+        _canGovernance = false;
+        if (_project is null)
+            return;
+
+        await using var db = DbFactory.CreateDbContext();
+        var permission = await Authorization.CanAsync(
+            db, _actor, ResourceType.Project, AuthAction.Administer,
+            projectId: _project.Id, ct: CancellationToken.None);
+        _canGovernance = permission.Success;
     }
 
     private async Task Reload()
@@ -605,7 +639,7 @@ else
 
     private async Task RestoreConstraintVersion(ContentVersionDto version)
     {
-        if (_project is null || _selectedConstraint is null || _busy)
+        if (!_canGovernance || _project is null || _selectedConstraint is null || _busy)
             return;
 
         var constraintId = _selectedConstraint.Id;
@@ -672,6 +706,7 @@ else
 
     private async Task ActivateConstraint(ConstraintDto constraint)
     {
+        if (!_canGovernance) return;
         var result = await ActivateConstraintHandler.HandleAsync(constraint.Id, _actor);
         if (!result.Success)
         {
@@ -684,6 +719,7 @@ else
 
     private async Task RejectConstraint(ConstraintDto constraint)
     {
+        if (!_canGovernance) return;
         var result = await RejectConstraintHandler.HandleAsync(constraint.Id, _actor);
         if (!result.Success)
         {
