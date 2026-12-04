@@ -208,7 +208,7 @@ public sealed class ChangeProjectMemberRoleHandler
             member.Id.ToString(),
             project.OrgId,
             project.Id,
-            detailsJson: $"""{"previousRole":"{{previousRole}}","newRole":"{{request.Role}}"}"""));
+            detailsJson: System.Text.Json.JsonSerializer.Serialize(new { previousRole, newRole = request.Role })));
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
