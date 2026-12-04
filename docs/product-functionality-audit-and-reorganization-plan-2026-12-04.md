@@ -247,8 +247,8 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 | Функция | Текущее место | Решение | Целевое действие |
 |---|---|---|---|
-| Project list / project switcher | `ListMyProjectsHandler` → direct `ProjectMember` only on `main`; PR #285 adds exact Org Owner/Admin inheritance | IN PROGRESS — PR #285 | `CurrentProjectLookup` and `ListProjectsHandler` already honor inherited organization administration; the switcher read model was inconsistent. Include projects administered through the owning Org, while ordinary Org Members remain limited to direct project membership |
-| Project creation | `/projects/new` → `CreateOrgHandler` then `CreateProjectHandler` | PARTIAL / UX GAP | Wizard always creates a new Org; it cannot select an existing Org. `CreateProjectHandler` already supports an existing Org and validates `Org + Administer`. Add an explicit create-in-existing-organization path for Org Owner/Admin; keep new-Org onboarding as a separate path |
+| Project list / project switcher | `ListMyProjectsHandler` includes direct `ProjectMember` plus Owner/Admin membership in the project's owning Org | COMPLETE — PR #285 merged | Organization Owner/Admin can discover every managed project without artificial direct membership; ordinary Org Members still require direct project membership |
+| Project creation | `/projects/new` supports new-Org creation or creation in the active Org after `Org + Administer` | PARTIAL — multi-Org selector gap | The wizard does not enumerate/select other organizations the actor also administers; it only offers the active `ActorContext.OrgId`. Keep new-Org onboarding separate from existing-Org project creation |
 | Project delete/list | Project Settings | KEEP + PER-ROW AUTH | List Delete must check `Project + Administer` for each target project, not reuse the currently open project's permission |
 | Project general settings | Project Settings | KEEP | Оставить |
 | Project Git / Version / Proposal policies | Project Settings | GROUP | Развести в отдельные вкладки: Git & releases и Governance (PR #275); не добавлять routes без необходимости |
