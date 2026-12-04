@@ -202,13 +202,17 @@ Status: `ENFORCED` — gate present and covered by `CapabilityWallHttpTests` / r
 
 | Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
 |---|---|---|---|---|---|---|
-| POST | `/v1/orgs` | Human only | — | RequireHuman | org | ENFORCED |
-| PUT | `/v1/orgs/{orgId}` | Human only | — | RequireHuman | org | ENFORCED |
-| GET | `/v1/orgs/{orgId}` | Human only | — | RequireHuman | org | ENFORCED |
-| GET | `/v1/orgs` | Human only | — | RequireHuman | orgs | ENFORCED |
-| POST | `/v1/orgs/{orgId}/invites` | Human only | — | RequireHuman | org | ENFORCED |
-| GET | `/v1/orgs/{orgId}/invites` | Human only | — | RequireHuman | org | ENFORCED |
-| DELETE | `/v1/orgs/{orgId}/invites/{inviteId}` | Human only | — | RequireHuman | org | ENFORCED |
+| POST | `/v1/orgs` | Human only | — | RequireHuman + CreateOrgHandler; disabled in invite-only SaaS mode | global/new Org | ENFORCED |
+| PUT | `/v1/orgs/{orgId}` | Human only | — | RequireHuman + `Org/Administer` | org | ENFORCED; Owner/Admin |
+| GET | `/v1/orgs/{orgId}` | Human only | — | RequireHuman + `Org/Read` | org | ENFORCED; Org member |
+| GET | `/v1/orgs` | Human only | — | RequireHuman + UserId and membership query | memberships | ENFORCED; caller's own Orgs only |
+| GET | `/v1/orgs/{orgId}/members` | Human only | — | RequireHuman + `OrgMember/Read` | org | ENFORCED; Owner/Admin only |
+| PUT | `/v1/orgs/{orgId}/members/{userId}/role` | Human only | — | RequireHuman + `OrgMember/Update`; Owner transfer requires Org Owner | org | ENFORCED; row lock protects last active Owner |
+| DELETE | `/v1/orgs/{orgId}/members/{userId}` | Human only | — | RequireHuman + `OrgMember/Delete`; self-leave also supported | org | ENFORCED; last active Owner cannot leave/be removed; separate ProjectMember rows are not cascaded |
+| POST | `/v1/orgs/{orgId}/invites` | Human only | — | RequireHuman + `CanAddOrgMemberAsync` | org | ENFORCED; Owner-only Owner grant |
+| GET | `/v1/orgs/{orgId}/invites` | Human only | — | RequireHuman + `Org/Administer` | org | ENFORCED; Owner/Admin |
+| DELETE | `/v1/orgs/{orgId}/invites/{inviteId}` | Human only | — | RequireHuman + `Org/Administer` | org | ENFORCED; Owner/Admin |
+| GET | `/v1/orgs/{orgId}/export.zip` | Human only | — | RequireHuman + owner/admin export check | org | ENFORCED; rate-limited, no-store |
 
 ### 3.14 Projects (`ProjectEndpoints.cs`) — H1.1 §4.3
 

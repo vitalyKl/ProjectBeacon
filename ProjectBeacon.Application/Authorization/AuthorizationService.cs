@@ -145,7 +145,7 @@ public sealed class AuthorizationService : IAuthorizationService
                         && member.UserId == userId
                         && member.Role == MemberRole.Owner, ct);
             if (!isOrgOwner)
-                return Result.Failure("Only an Owner or system admin can grant Owner role.");
+                return Result.Forbidden("Only an Owner or system admin can grant Owner role.");
         }
 
         return Result.Ok();

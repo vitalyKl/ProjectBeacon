@@ -30,6 +30,9 @@ public static class OrgEndpoints
         app.MapGet("/v1/orgs", ListOrgs).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/orgs/{orgId:guid}/export.zip", ExportOrganizationData)
             .RequireAuthorization().DisableAntiforgery().RequireHuman().RequireRateLimiting("auth-read");
+        app.MapGet("/v1/orgs/{orgId:guid}/members", ListMembers).RequireAuthorization().DisableAntiforgery().RequireHuman();
+        app.MapPut("/v1/orgs/{orgId:guid}/members/{userId:guid}/role", ChangeMemberRole).RequireAuthorization().DisableAntiforgery().RequireHuman();
+        app.MapDelete("/v1/orgs/{orgId:guid}/members/{userId:guid}", RemoveMember).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPost("/v1/orgs/{orgId:guid}/invites", CreateInvite).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/orgs/{orgId:guid}/invites", ListInvites).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapDelete("/v1/orgs/{orgId:guid}/invites/{inviteId:guid}", RevokeInvite).RequireAuthorization().DisableAntiforgery().RequireHuman();
@@ -77,11 +80,58 @@ public static class OrgEndpoints
         var result = await handler.HandleAsync(
             new ListOrgsCommand(new ListOrgsRequest(), ctx.GetActor()), ct);
 
-        return Results.Ok(result.Value?.Select(MapOrgResponse));
+        return result.Success
+            ? Results.Ok(result.Value?.Select(MapOrgResponse))
+            : result.FromResult();
     }
 
     private static OrgDto MapOrgResponse(OrgDto dto) =>
         new(dto.Id, dto.Name, dto.Description, dto.CreatedAt, dto.UpdatedAt);
+
+    private static async Task<IResult> ListMembers(
+        Guid orgId,
+        ListOrgMembersHandler handler,
+        HttpContext ctx,
+        CancellationToken ct)
+    {
+        var result = await handler.HandleAsync(
+            new ListOrgMembersCommand(new ListOrgMembersRequest(orgId), ctx.GetActor()), ct);
+        return result.Success
+            ? Results.Ok(result.Value)
+            : result.FromResult();
+    }
+
+    private static async Task<IResult> ChangeMemberRole(
+        Guid orgId,
+        Guid userId,
+        [FromBody] ChangeOrgMemberRoleBody body,
+        ChangeOrgMemberRoleHandler handler,
+        HttpContext ctx,
+        CancellationToken ct)
+    {
+        var result = await handler.HandleAsync(
+            new ChangeOrgMemberRoleCommand(
+                new ChangeOrgMemberRoleRequest(orgId, userId, body.Role),
+                ctx.GetActor()),
+            ct);
+        return result.Success
+            ? Results.Ok(result.Value)
+            : result.FromResult();
+    }
+
+    private static async Task<IResult> RemoveMember(
+        Guid orgId,
+        Guid userId,
+        RemoveOrgMemberHandler handler,
+        HttpContext ctx,
+        CancellationToken ct)
+    {
+        var result = await handler.HandleAsync(
+            new RemoveOrgMemberCommand(new RemoveOrgMemberRequest(orgId, userId), ctx.GetActor()), ct);
+        return result.Success
+            ? Results.NoContent()
+            : result.FromResult();
+    }
 
     private static async Task<IResult> ExportOrganizationData(
         Guid orgId,
@@ -128,4 +178,6 @@ public static class OrgEndpoints
 
     /// <summary>JSON body for <c>POST /v1/orgs/{orgId:guid}/invites</c>.</summary>
     public record CreateInviteBody(string Email, MemberRole Role);
+    /// <summary>JSON body for <c>PUT /v1/orgs/{orgId:guid}/members/{userId:guid}/role</c>.</summary>
+    public record ChangeOrgMemberRoleBody(MemberRole Role);
 }

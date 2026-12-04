@@ -392,17 +392,21 @@ Capability gate `TaskWrite`/`TaskRead` on the route. Registry/proxy reads are hu
 
 ### 4.15 Orgs (`OrgEndpoints.cs`)
 
-**No capability gate, no role gate** except the `UserId` guard on the three invite routes.
+All routes require a Human actor. Organization data is then scoped by the explicit route OrgId and the shared authorization policy; EF query filters and PostgreSQL RLS remain additional isolation layers.
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
-| POST | `/v1/orgs` | OrgEndpoints.cs:20 | Any-auth | none | none (`CreatedByUserId = actor.UserId`, may be null) | tenant | `REVIEW REQUIRED`: **any** authenticated actor can create an org |
-| PUT | `/v1/orgs/{orgId}` | OrgEndpoints.cs:21 | Any-auth | none | none | org | `REVIEW REQUIRED`: **any** authenticated actor can update any org |
-| GET | `/v1/orgs/{orgId}` | OrgEndpoints.cs:22 | Any-auth | none | RLS only | org | `REVIEW REQUIRED` |
-| GET | `/v1/orgs` | OrgEndpoints.cs:23 | Any-auth | none | RLS only | tenant | `REVIEW REQUIRED`: list-all-orgs, no role gate |
-| POST | `/v1/orgs/{orgId}/invites` | OrgEndpoints.cs:24 | Human-only | none | `UserId is null → 401` (:76); `CanManageOrgAsync` (InviteHandlers.cs:37) | org | |
-| GET | `/v1/orgs/{orgId}/invites` | OrgEndpoints.cs:25 | Human-only | none | `UserId is null → 401` (:88); `CanManageOrgAsync` (InviteHandlers.cs:196) | org | |
-| DELETE | `/v1/orgs/{orgId}/invites/{inviteId}` | OrgEndpoints.cs:26 | Human-only | none | `UserId is null → 401` (:99); `CanManageOrgAsync` (InviteHandlers.cs:241) | org | |
+| POST | `/v1/orgs` | OrgEndpoints.cs | Human | — | `CreateOrgHandler` requires a persisted user; denied in invite-only SaaS mode because organization provisioning is operator-managed during alpha | global + new Org | No customer self-provisioning in deployed invite-only mode. |
+| PUT | `/v1/orgs/{orgId}` | OrgEndpoints.cs | Human | — | `Org/Administer` | Org | Org Owner/Admin only; explicit OrgId tenant binding. |
+| GET | `/v1/orgs/{orgId}` | OrgEndpoints.cs | Human | — | `Org/Read` | Org | Any member of the requested active Org. |
+| GET | `/v1/orgs` | OrgEndpoints.cs | Human | — | UserId required; normal users list active Orgs where they have an OrgMember row; System Admin uses the explicit unscoped operator path | User's memberships / operator | Normal users cannot enumerate other customers' organizations. |
+| GET | `/v1/orgs/{orgId}/members` | OrgEndpoints.cs | Human | — | `OrgMember/Read` → `Org/Administer` | Org | Owner/Admin only; Login/Email roster is not available to ordinary Org Members. |
+| PUT | `/v1/orgs/{orgId}/members/{userId}/role` | OrgEndpoints.cs | Human | — | `OrgMember/Update`; any change to/from Owner additionally requires `CanAddOrgMemberAsync(Owner)` | Org | Admin may change Member/Admin roles; only Owner may grant/demote another Owner; disabled users cannot become Owner; last active Owner cannot be demoted. |
+| DELETE | `/v1/orgs/{orgId}/members/{userId}` | OrgEndpoints.cs | Human | — | `OrgMember/Delete` for manager removal; an actor may also leave their own Org | Org | Owner/Admin may remove Member/Admin; removing another Owner requires Owner. Self-leave is allowed unless it removes the last active Owner. Does not cascade separate ProjectMember rows. |
+| POST | `/v1/orgs/{orgId}/invites` | OrgEndpoints.cs | Human | — | `CanAddOrgMemberAsync` + active Org + member-capacity checks | Org | Owner/Admin may invite Member/Admin; only Org Owner grants Owner. |
+| GET | `/v1/orgs/{orgId}/invites` | OrgEndpoints.cs | Human | — | `Org/Administer` | Org | Owner/Admin only. |
+| DELETE | `/v1/orgs/{orgId}/invites/{inviteId}` | OrgEndpoints.cs | Human | — | `Org/Administer` | Org | Owner/Admin only; pending invitations only. |
+| GET | `/v1/orgs/{orgId}/export.zip` | OrgEndpoints.cs | Human | — | Owner/Admin export service check; active Org required | Org | `no-store`, rate-limited archive export. |
 
 ### 4.16 Work (`WorkEndpoints.cs`)
 
