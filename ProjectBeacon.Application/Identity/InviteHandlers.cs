@@ -144,9 +144,10 @@ public class CreateProjectInviteHandler
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         await using var db = _dbFactory.CreateDbContext();
-        var check = await _auth.CanAsync(db, request.Actor, ResourceType.Project, AuthAction.Administer, projectId: request.ProjectId, ct: ct);
+        var check = await _auth.CanAddMemberAsync(
+            db, request.Actor, request.ProjectId, request.Role, ct);
         if (!check.Success)
-            return Result.Forbidden<InviteCreatedDto>();
+            return Result.Failure<InviteCreatedDto>(check);
 
         var project = await db.Projects.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct);
         if (project is null)
