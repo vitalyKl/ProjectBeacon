@@ -3818,4 +3818,7 @@
   <data name="PlannerTurnStillOpen" xml:space="preserve">
     <value>Planner 仍在工作。Planner 回合结束后，Actor 才会启动。</value>
   </data>
+  <data name="ContextCompiledBrief" xml:space="preserve">
+    <value>已编译简报</value>
+  </data>
 </root>
