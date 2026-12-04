@@ -18,6 +18,7 @@ ProjectBeacon must support solo developers as first-class paying customers, not 
 - Both workspace types use the same tenant/project/task authorization model. The current `Org` tenant entity is the compatibility base; the Personal/Team distinction is a product/lifecycle concept that still needs implementation.
 - Subscription and entitlement attach to the workspace; payer and payment method attach to a human User. A solo developer pays for their Personal workspace; a Team workspace can designate an authorized payer/billing contact.
 - Registration admission (`InviteOnly`) is separate from the right of an admitted user to create/use a Personal workspace. Current operator-managed Alpha provisioning remains unchanged until a dedicated self-service onboarding PR.
+- Team seat metering must count distinct active users who can access workspace projects through either OrgMember or ProjectMember, plus pending Org and Project invitations, deduplicated by user identity. The current `members` entitlement counts OrgMembers and pending OrgInvites only; `CreateProjectInviteHandler` does not currently reserve that capacity, so direct project invitations can bypass the existing member counter. This is an implementation gap, not an accepted billing rule.
 - Pricing, plans, currencies, payment provider, checkout, tax/fiscal invoices, refunds, signed webhook verification and reconciliation are not decided by this record.
 
 ## Lifecycle invariant

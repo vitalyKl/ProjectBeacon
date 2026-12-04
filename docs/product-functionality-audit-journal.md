@@ -375,6 +375,7 @@ Current verified follow-ups:
 - A solo user can create projects in a Personal workspace and subscribe with their own card. A Team workspace may have an authorized user as payer/billing contact. Subscription and entitlements attach to the workspace; payer/payment-method ownership is a separate User relationship.
 - Users may belong to multiple Team workspaces while retaining their own Personal workspace. Moving an individual project or its data should not be required just to add teammates; conversion from Personal to Team should preserve workspace/project IDs if that route is chosen.
 - Registration policy (`InviteOnly`) and workspace provisioning are separate decisions. The current operator-managed Alpha behavior remains in place for now; a later self-service path must let an admitted solo user provision/use a Personal workspace without company registration or operator intervention.
+- Current `OrgMemberCapacity` counts OrgMembers plus pending OrgInvites, but `CreateProjectInviteHandler` does not reserve/check that capacity. Team billing must define a billable seat as a distinct user with effective access through OrgMember or any ProjectMember, plus pending Org/Project invitations, deduplicated across roles. A deliberate guest-seat policy may refine this, but project invitations must not silently bypass workspace seat limits.
 - Pricing, plans, currencies, card provider, checkout, tax/fiscal invoices, refunds, webhook verification and reconciliation are intentionally undecided and require a separate commercial design.
 
 ### Implementation status
