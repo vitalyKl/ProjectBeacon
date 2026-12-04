@@ -1710,6 +1710,9 @@ No Beacon-hosted coding agent.</value>
 <data name="CurrentOrganizationUnavailable" xml:space="preserve">
     <value>The current organization is no longer available for project creation.</value>
   </data>
+<data name="OrganizationCreationOperatorOnly" xml:space="preserve">
+    <value>Organizations are provisioned by the ProjectBeacon platform operator. To create a project, you must be a member of an existing organization with Owner or Admin rights.</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>Leave blank to reuse the project name.</value>
   </data>
