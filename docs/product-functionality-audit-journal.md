@@ -361,7 +361,7 @@ Current verified follow-ups:
 ## 2026-12-05 — approved collaboration, tenant-scope and commercial product direction
 
 ### Project invitations and multi-user work
-- Accepting a direct project invitation creates a `ProjectMember`; it does not require an `OrgMember` role. Organization membership is not a prerequisite for project-specific access.
+- **Approved target:** accepting a direct project invitation should create a `ProjectMember` without requiring or creating an `OrgMember`; project membership alone should be sufficient for project-specific access. **Current mismatch:** `AcceptInviteHandler` still creates `OrgMember(Member)` for a recipient who is not already a member of the project's Org, then creates `ProjectMember`. Project-only invitation acceptance is not yet implemented.
 - Project Members can work on tasks and use the normal project workflow within their role. They do not have to own the Project or any Workstation.
 - `DaemonDevice` remains user-owned. `ProjectRuntime` is a separate project/device binding; the owner explicitly attaches their device to a project. Multiple devices can be attached to one project.
 - Once attached, a ProjectRuntime is a project-shared execution resource: any authorized Project Member with Pipeline Execute permission can start a task on it through the existing pinned task/session and workstation command/MCP allowlists. Attachment does not grant unrestricted shell. Device ownership is not transferred; other members do not gain access to its local root, credentials or private workstation settings. If no eligible runtime is attached/online, the user can still work with tasks but pipeline execution must fail clearly with a workstation-required state.
@@ -381,7 +381,7 @@ Current verified follow-ups:
 - A solo user can create projects in a Personal workspace and subscribe with their own card. A Team workspace may have an authorized user as payer/billing contact. Subscription and entitlements attach to the workspace; payer/payment-method ownership is a separate User relationship.
 - Users may belong to multiple Team workspaces while retaining their own Personal workspace. Moving an individual project or its data should not be required just to add teammates; conversion from Personal to Team should preserve workspace/project IDs if that route is chosen.
 - Registration policy (`InviteOnly`) and workspace provisioning are separate decisions. The current operator-managed Alpha behavior remains in place for now; a later self-service path must let an admitted solo user provision/use a Personal workspace without company registration or operator intervention.
-- Current `OrgMemberCapacity` counts OrgMembers plus pending OrgInvites, but `CreateProjectInviteHandler` does not reserve/check that capacity. Team billing must define a billable seat as a distinct user with effective access through OrgMember or any ProjectMember, plus pending Org/Project invitations, deduplicated across roles. A deliberate guest-seat policy may refine this, but project invitations must not silently bypass workspace seat limits.
+- Current `OrgMemberCapacity` counts OrgMembers plus pending OrgInvites only. `CreateProjectInviteHandler` does not reserve a seat at invitation creation. `AcceptInviteHandler` rechecks capacity for non-OrgMembers and currently creates an OrgMember on acceptance, so redemption is blocked at capacity; it is not accurate to say this redemption bypasses the limit. `AddProjectMemberHandler` directly creates ProjectMember without calling `OrgMemberCapacity`, so direct project membership can bypass the existing member entitlement. A shared, atomic workspace seat reservation is required.
 - Pricing, plans, currencies, card provider, checkout, tax/fiscal invoices, refunds, webhook verification and reconciliation are intentionally undecided and require a separate commercial design.
 
 ### Implementation status
@@ -401,3 +401,11 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Workspace subscription/entitlements and the User who pays are separate relationships. Team Owner is the initial billing manager; a dedicated Billing Admin permission can be introduced later.
 - Current invite-only Alpha remains operator-managed. These rules apply only when the future self-service registration/workspace path is deliberately enabled.
 
+
+
+### Source verification follow-up — PR #307 review, 2026-12-05
+
+- Verified project deletion directly in `DeleteProjectHandler` and `ProjectLifecycleTests.Delete_RemovesProject`: current behavior is physical deletion if there is no Release row, otherwise Conflict. Authorization is Project/Administer; no lifecycle state, restore route or purge worker exists.
+- Verified project invitation behavior in `AcceptInviteHandler`: a user with no OrgMember receives OrgMember.Member as well as ProjectMember. The accepted project-only invite contract is therefore a future change, not the current behavior.
+- Verified seat accounting in `OrgMemberCapacity`: it counts OrgMembers and pending OrgInvites. Project invitation creation does not reserve; project invite redemption rechecks capacity and adds OrgMember. Direct `AddProjectMemberHandler` does not invoke that capacity helper.
+- Verified runtime consent in `RemoveProjectMemberHandler`, `DetachRuntimeHandler` and `ResolveTaskWorkstationAsync`: membership removal leaves the ProjectRuntime binding in place; detach first requires ProjectRuntime/Read; first task execution chooses the latest-heartbeat online native runtime and pins it. Suspension, owner-only exact binding revocation and first-run selection/migration remain implementation work.
