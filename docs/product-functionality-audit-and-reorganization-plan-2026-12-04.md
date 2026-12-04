@@ -247,18 +247,18 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 | Функция | Текущее место | Решение | Целевое действие |
 |---|---|---|---|
-| Project list / project switcher | `ListMyProjectsHandler` → direct `ProjectMember` only on `main`; PR #285 adds exact Org Owner/Admin inheritance | IN PROGRESS — PR #285 | `CurrentProjectLookup` and `ListProjectsHandler` already honor inherited organization administration; the switcher read model was inconsistent. Include projects administered through the owning Org, while ordinary Org Members remain limited to direct project membership |
-| Project creation | `/projects/new` → `CreateOrgHandler` then `CreateProjectHandler` | PARTIAL / UX GAP | Wizard always creates a new Org; it cannot select an existing Org. `CreateProjectHandler` already supports an existing Org and validates `Org + Administer`. Add an explicit create-in-existing-organization path for Org Owner/Admin; keep new-Org onboarding as a separate path |
+| Project list / project switcher | `ListMyProjectsHandler` | FIXED — merged PR #285 | Project list includes direct ProjectMembers and projects managed through exact Org Owner/Admin membership; ordinary Org Members remain limited to direct project membership |
+| Project creation | `/projects/new` → existing Org or new Org in the Testing-only opt-out | FIXED / POLICY ALIGNED — PR #286 + PR #295 | PR #286 adds create-in-current-Org for Org Owner/Admin. SaaS InviteOnly mode provisions new Orgs only through the operator Control Plane; PR #295 closes the Razor wizard's direct CreateOrgHandler bypass and keeps the new-Org flow only for the explicit Testing opt-out |
 | Project delete/list | Project Settings | KEEP + PER-ROW AUTH | List Delete must check `Project + Administer` for each target project, not reuse the currently open project's permission |
 | Project general settings | Project Settings | KEEP | Оставить |
 | Project Git / Version / Proposal policies | Project Settings | GROUP | Развести в отдельные вкладки: Git & releases и Governance (PR #275); не добавлять routes без необходимости |
-| Project members and invites | ProjectMembersPanel; `GET/POST/DELETE /v1/projects/{projectId}/members`; project invites | PARTIAL / AUTHZ VERIFY | Roster read currently bypasses the ProjectMember/Read Owner/Admin policy; invite/revoke controls render for members but their handlers reject them; remove action absent despite DELETE API |
+| Project members and invites | ProjectMembersPanel; `GET/POST/DELETE /v1/projects/{projectId}/members`; project invites | FIXED — merged PR #281 + PR #289 | Roster is Owner/Admin-only, invite/revoke/remove affordances follow CanManage/CanGrantOwner; remove cannot target the signed-in user and server-side last-Owner protection remains in force |
 | Project member role changes | No dedicated update endpoint/handler or UI action found | GAP | Отдельный безопасный role-change workflow; не использовать remove+re-add как скрытую замену; сохранить last-Owner guard |
 | Project labels | ProjectLabelsPanel | KEEP | Оставить на проектном уровне |
 | Organization profile / discovery | `/v1/orgs`, `GET/PUT /v1/orgs/{orgId}` | API EXISTS / customer UI GAP | Есть list/get/update handlers с organization-scope checks; отдельной customer Web page нет |
 | Organization members | OrgMembers domain / operator organization view | GAP in customer UI + API gap | Не найдено customer API для списка/изменения/удаления org members; не путать с project members |
 | Organization invitations | `POST/GET/DELETE /v1/orgs/{orgId}/invites` | API EXISTS / customer UI GAP | Org Owner/Admin проходит `ResourceType.Org + Administer`; добавить customer UI только после проверки invite lifecycle/role UX |
-| Organization creation | `/projects/new` → `CreateOrgHandler`; `POST /v1/orgs` | IMPLEMENTED / LIMITED UX | Authenticated user can create a new Org and becomes its Owner; invite-only registration controls account signup, not this organization-creation handler. The wizard always creates a new Org and cannot add a project to an existing Org |
+| Organization creation | Operator Control Plane in SaaS InviteOnly mode; Testing-only opt-out in customer wizard | POLICY ALIGNED — PR #295 | `POST /v1/orgs` already rejects self-service creation in InviteOnly. The Razor wizard previously called `CreateOrgHandler` directly and bypassed that route policy; PR #295 applies the same `LocalAuthOptions.InviteOnly` check in the wizard. In SaaS, Org Owner/Admin can create a project in the current Org; new Orgs remain operator-provisioned |
 | Theme / language / timezone | shell/settings | GROUP | Preferences |
 | Default chat model | Settings | MOVE | Перенести в AI & Runtime preferences, чтобы убрать смешение с безопасностью аккаунта |
 | Organization export | Settings + `GET /v1/orgs/{orgId}/export.zip` | KEEP / MOVE LATER | ZIP export уже реализован и проверяет активный org Owner/Admin; в будущем переместить в Organization → Data & Export |
@@ -460,8 +460,8 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### P1 — пользовательские пробелы
 
-1. **Organization Management для клиента.** Customer UI профиля Org и управления её участниками отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Authenticated user уже может создать новую Org в `/projects/new`; invite-only относится к account registration, не к этому handler. Следующий шаг — добавить customer Org UI поверх подтверждённых операций, а member list/change/remove API планировать отдельно.
-2. **Project hierarchy UX.** Разделить создание новой Org и создание Project внутри существующей Org; UI wizard сейчас всегда создаёт новую Org. `ListMyProjectsHandler` на `main` строит список только по прямому `ProjectMember`, несмотря на inherited Org Owner/Admin access в `CurrentProjectLookup`/`ListProjectsHandler`; отдельный fix PR #285 выравнивает ProjectSwitcher read model и добавляет Owner/Admin/Member tests. Не добавлять фиктивное прямое членство только ради навигации.
+1. **Customer Organization Management.** Customer profile/invitation UI is still absent. Existing API supports Org list/get/update and invite create/list/revoke; ZIP export is in Settings. Customer API for Org roster, role change and member removal was not found. Operator-only lifecycle, account disable and entitlement controls must remain behind Control Plane AdminGate.
+2. **Project hierarchy UX.** Project discovery is fixed by merged PR #285; creating a project inside the current Org is fixed by merged PR #286. PR #295 aligns the new-Org wizard with SaaS InviteOnly provisioning: existing Org Owner/Admin can add a project; only the platform operator provisions new customer Orgs in deployed environments. Do not add artificial ProjectMember rows for inherited access.
 2. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
 3. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 4. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
@@ -500,13 +500,11 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 Current implementation has two different authorization/discovery paths:
 
 - `CurrentProjectLookup.ForUserAsync` correctly resolves a requested project either through direct `ProjectMember` or inherited `OrgMember` Owner/Admin membership for that project's Org. It also permits organization-only scope before a managed project is selected.
-- `ListMyProjectsHandler`, used by `ProjectManage.ReloadProjects`, returns project ids from direct `ProjectMembers` only (or all projects for System Admin). It does not include projects where the actor is only an Org Owner/Admin. Thus a user can have valid inherited access to a project but not see it in the project list/switcher.
-- `/projects/new` currently collects an organization name and always calls `CreateOrgHandler` before `CreateProjectHandler`. The latter already supports creating a project in an existing Org after checking `ResourceType.Org + Administer`, but the Web wizard has no existing-Org selector.
-- `CreateOrgHandler` creates the new Org and initial Owner membership for the authenticated caller. Invite-only registration is a separate account-signup control and should not be described as disabling this authenticated Org-creation flow.
+- Merged PR #285 aligned `ListMyProjectsHandler` with the existing `ListProjectsHandler` predicate: direct project membership OR exact Org Owner/Admin membership for that project's Org. Ordinary Org Members still do not inherit project access.
+- Merged PR #286 adds an explicit current-organization path to `/projects/new`, shown only when the actor can administer the current Org. The wizard calls the existing `CreateProjectHandler` with that Org id; no artificial ProjectMember row is created.
+- SaaS InviteOnly mode has a separate provisioning rule: `POST /v1/orgs` is blocked and new Orgs are provisioned by the platform operator. The Web wizard previously bypassed the API gate by invoking `CreateOrgHandler` directly. PR #295 applies `LocalAuthOptions.InviteOnly` in the server-rendered wizard too; new-Org creation remains available only through the explicit Testing-only opt-out.
 
-This is a user-facing hierarchy gap, not a reason to weaken membership checks. The target UX should distinguish **Create a new organization** from **Create a project in an existing organization**, list inherited managed projects only after exact Org Owner/Admin checks, and keep ordinary Org Members limited to projects where they have explicit membership. Tests must cover multiple organizations, mixed direct/inherited roles, inactive lifecycle and project switching.
-
-PR #285 proposes the read-model correction: the `ListMyProjectsHandler` query now mirrors the existing `ListProjectsHandler` predicate (direct project membership OR exact Org Owner/Admin membership for that project's Org). Regression tests cover Org Owner, Org Admin, exclusion of unrelated organization projects, and an ordinary Org Member without project membership. The PR is separate from the audit branch and remains subject to exact-head CI before merge.
+The hierarchy checks remain fail-closed. Org Owner/Admin can discover and create projects in the exact managed organization; ordinary Org Members remain limited to projects where they have explicit membership. Regression coverage must retain multiple-Org separation, mixed direct/inherited roles, inactive lifecycle and project switching.
 
 ### 6.8 Account Settings
 
@@ -581,13 +579,13 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ### Phase 5 — Organization Management and project hierarchy UX
 
-- [ ] Проверить существующие API/handlers для OrgMember, org invitations, projects, entitlement и export.
-- [ ] Составить матрицу Org Owner/Admin/Member и project roles.
-- [ ] Исправить project discovery: list/switcher должен включать проекты, которыми actor управляет через Org Owner/Admin, не расширяя доступ для Org Member.
-- [ ] Разделить onboarding на создание новой Org и создание Project внутри уже существующей Org; использовать существующий `CreateProjectHandler` contract.
-- [ ] Определить какие операции может выполнять customer Owner/Admin, а какие остаются исключительно operator-only.
-- [ ] Реализовать Organization UI только поверх существующих подтверждённых контрактов.
-- [ ] Сохранить organization-only tenant scope для пользователей, у которых ещё нет проектов.
+- [x] Проверить customer API/handlers для Org profile/list, invitations, projects и ZIP export; подтвердить отсутствие customer Org-member roster/role/remove API.
+- [x] Зафиксировать Org Owner/Admin/Member и project-role границы в целевой матрице.
+- [x] Исправить project discovery через inherited Org Owner/Admin membership (merged PR #285).
+- [x] Разделить создание проекта в текущей Org и создание новой Org (merged PR #286); привести new-Org flow к SaaS InviteOnly provisioning policy (PR #295).
+- [ ] Определить точный customer contract для Org roster, role changes и member removal; не переиспользовать operator `IOrganizationAdminService`.
+- [ ] Реализовать customer Organization UI для подтверждённых Org profile/invite/export операций; member-management UI ждёт отдельного customer API.
+- [ ] Сохранить organization-only tenant scope для пользователей, у которых ещё нет проектов и при переходах между организациями.
 
 Критерий выхода: клиентский администратор управляет организацией и её проектной иерархией без обращения к оператору для обычных операций, но не получает platform-operator capabilities.
 
