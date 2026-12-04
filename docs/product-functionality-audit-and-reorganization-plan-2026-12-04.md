@@ -246,7 +246,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Project list/create/delete | Project Settings / New | KEEP | Сохранить |
 | Project general settings | Project Settings | KEEP | Оставить |
 | Project Git / Version / Proposal policies | Project Settings | GROUP | Развести в отдельные вкладки: Git & releases и Governance (PR #275); не добавлять routes без необходимости |
-| Project members and invites | ProjectMembersPanel; `GET/POST/DELETE /v1/projects/{projectId}/members`; project invites | PARTIAL / KEEP | Список, приглашение и отзыв приглашения есть; UI не предлагает удалить участника, хотя DELETE API существует |
+| Project members and invites | ProjectMembersPanel; `GET/POST/DELETE /v1/projects/{projectId}/members`; project invites | PARTIAL / AUTHZ VERIFY | Roster read currently bypasses the ProjectMember/Read Owner/Admin policy; invite/revoke controls render for members but their handlers reject them; remove action absent despite DELETE API |
 | Project member role changes | No dedicated update endpoint/handler or UI action found | GAP | Отдельный безопасный role-change workflow; не использовать remove+re-add как скрытую замену; сохранить last-Owner guard |
 | Project labels | ProjectLabelsPanel | KEEP | Оставить на проектном уровне |
 | Organization profile / discovery | `/v1/orgs`, `GET/PUT /v1/orgs/{orgId}` | API EXISTS / customer UI GAP | Есть list/get/update handlers с organization-scope checks; отдельной customer Web page нет |
@@ -368,6 +368,15 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 This creates a potential privilege escalation: a Project Admin may issue an Owner invite and have the invitee become Project Owner after acceptance, bypassing the stricter direct-add policy. The code path is present; exploitability in deployed use and intended product policy still require a dedicated security review. Treat as P1 / authorization-contract mismatch, not as a cosmetic UI issue. Remediation should enforce the same role policy at invite creation and acceptance (including already-pending Owner invites), hide/disable Owner selection for non-Owners, and add tests for Admin vs Owner vs SystemAdmin across direct add, invite create and invite accept.
 
+**P1 security finding — project member roster read bypasses the role policy:**
+
+- `AuthorizationService.IsProjectManagerOnly` treats every `ProjectMember` action, including `Read`, as Owner/Admin-only.
+- `GetProjectMembersHandler` accepts only a project id, has no `ActorContext` parameter and performs no authorization check; it returns member Login, Email and Role.
+- API `GET /v1/projects/{projectId}/members` is only `RequireHuman` and calls this handler without an actor. It relies on `TenantIsolationMiddleware` + EF/RLS project scope. Those boundaries correctly reject foreign projects, but deliberately allow any direct Project Member to enter their own project scope.
+- The customer `ProjectMembersPanel` calls the same handler directly from the Blazor circuit. `ProjectManage` renders the panel without an Owner/Admin condition, including for a Project Member. The panel also renders invite/revoke controls although their handlers reject non-admins.
+
+As implemented, a regular project member can receive the roster (including member email addresses) despite the central authorization policy classifying ProjectMember/Read as manager-only. This is a role-policy bypass unless product intent is explicitly to allow all project members to see the roster. Resolve the product decision, then make handler/API/UI/tests agree: either require Owner/Admin for roster read, or deliberately change the policy and add tests confirming member visibility; always hide invite/revoke controls unless the actor has Project Administer. Include direct-handler, HTTP route and Blazor component tests.
+
 **VERIFY — Organization Owner invitation policy:**
 
 `CreateOrgInviteHandler` accepts the requested `MemberRole` after the generic `ResourceType.Org + Administer` check; no owner-specific customer authorization method was found. By contrast, the operator Control Plane `InviteOwnerAsync` path requires recent TOTP elevation. This may be an intentional difference, but product/security policy must explicitly decide whether an Organization Admin may invite or promote another Owner. Add tests for Owner/Admin/Member before designing the customer Organization UI.
@@ -381,7 +390,7 @@ This creates a potential privilege escalation: a Project Admin may issue an Owne
 - ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
 - Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
 
-**Незакрытые проверки:** полная route-by-route проверка customer pages и отдельных handler permissions; актуальная таблица project role x ResourceType/AuthAction; соответствие каждого видимого control backend permission. В частности, явно определить Owner-invite policy для project и organization invitations: project invite path расходится с direct-add Owner guard; org invite path не имеет отдельного owner-only customer check, в отличие от операторского TOTP-elevated Owner invite.
+**Незакрытые проверки:** полная route-by-route проверка customer pages и отдельных handler permissions; актуальная таблица project role x ResourceType/AuthAction; соответствие каждого видимого control backend permission. Явно решить, кому разрешено читать project roster и видеть member emails; согласовать `ProjectMember/Read` с handler/API/UI. Также определить Owner-invite policy для project и organization invitations: project invite path расходится с direct-add Owner guard; org invite path не имеет отдельного owner-only customer check, в отличие от операторского TOTP-elevated Owner invite.
 
 ### 6.5 Project Knowledge и legacy review
 
@@ -412,6 +421,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 6. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
 7. **Project membership role consistency.** Устранить несовпадение policy между direct member add и project invite; Owner invite должен подчиняться единому Owner-grant contract.
 8. **Project member administration parity.** Добавить UI удаления участника и продумать отдельную role-change операцию/endpoint; API delete сейчас не отражён в панели, а update role не найден.
+9. **Project roster access contract.** Устранить несовпадение между Owner/Admin-only `ProjectMember/Read` и фактическим handler/UI, доступными Project Member; emails должны быть раскрыты только по явно принятой политике.
 
 ### P2 — расширение после консолидации
 
