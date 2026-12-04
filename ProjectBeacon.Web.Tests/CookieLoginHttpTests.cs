@@ -314,6 +314,15 @@ public class WebTestFactory : WebApplicationFactory<ProjectBeacon.Web.Features.D
                 }
             }
 
+            // Cookie/auth HTTP tests do not exercise platform operations. The Production
+            // cookie-policy case still uses a shared in-memory SQLite connection, so do not
+            // start the platform heartbeat worker against that connection.
+            var heartbeat = services.FirstOrDefault(descriptor =>
+                descriptor.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
+                && descriptor.ImplementationType == typeof(ProjectBeacon.Infrastructure.PlatformHeartbeatHostedService));
+            if (heartbeat is not null)
+                services.Remove(heartbeat);
+
             services.AddDbContext<BeaconDbContext>(o => o.UseSqlite(_connection));
             services.AddScoped<IDbContextFactory<BeaconDbContext>, BeaconDbFactory>();
             using var sp = services.BuildServiceProvider();
