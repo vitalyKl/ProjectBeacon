@@ -40,13 +40,13 @@ public class CreateOrgHandler : ICommandHandler<CreateOrgCommand, Result<OrgDto>
 
     public async Task<Result<OrgDto>> HandleAsync(CreateOrgCommand command, CancellationToken ct = default)
     {
+        if (!command.Actor.IsHuman || command.Actor.UserId is not { } actorUserId || actorUserId == Guid.Empty)
+            return Result.Forbidden<OrgDto>();
+
         if (LocalAuthOptions.InviteOnly(_configuration, _environment.EnvironmentName))
             return Result.Failure<OrgDto>(
                 "Organizations are provisioned by the ProjectBeacon platform operator during the SaaS alpha. Contact support to request an organization.",
                 ErrorKind.Forbidden);
-
-        if (!command.Actor.IsHuman || command.Actor.UserId is not { } actorUserId || actorUserId == Guid.Empty)
-            return Result.Forbidden<OrgDto>();
 
         await using var db = _dbFactory.CreateDbContext();
         if (!await db.Users.AnyAsync(u => u.Id == actorUserId, ct))
