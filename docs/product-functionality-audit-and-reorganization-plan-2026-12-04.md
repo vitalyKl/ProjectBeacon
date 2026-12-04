@@ -403,11 +403,11 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - Project roster reads are manager-only. The API handler and Blazor panel receive the authenticated actor; regular Project Members cannot read other members' Login/Email or see invite/revoke/remove controls.
 - Application and bUnit regression coverage includes Project/Org Admin-vs-Owner grants, demotion before redemption, registration redemption, inherited role precedence and roster visibility.
 
-**P1 implementation gap — label taxonomy write authorization (implementation in PR #290):**
+**P1 implementation gap — label taxonomy write authorization (implementation in PR #294):**
 
 - Baseline Application handlers accepted no ActorContext for CreateLabel, UpdateLabel, DeleteLabel and AddLabelPath. A regular Project Member could mutate taxonomy within their own project scope; this was not cross-tenant access.
 - Existing `AuthorizationService.IsProjectManagerOnly` and the target matrix already reserve Label Create/Update/Delete for Project Administer. Members retain read/match access.
-- PR #290 adds actor-aware Application checks to all four mutation handlers, passes the actor through the API AddPath endpoint, and hides create/edit/delete controls unless Project Settings has confirmed Project Administer.
+- PR #294 adds actor-aware Application checks to all four mutation handlers, passes the actor through the API AddPath endpoint, and hides create/edit/delete controls unless Project Settings has confirmed Project Administer.
 - Regression tests cover Member denial, Owner success, AddPath checks, UI read/write visibility and the existing release-scope deletion conflict. Exact-head Linux/Windows/macOS CI and merge remain pending.
 
 **Closed by PR #281 and PR #289 — Project Settings and member management:**
@@ -437,7 +437,7 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
 - Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
 
-**Незакрытые проверки:** продолжить route-by-route inventory customer pages, API endpoints и Application handlers; отдельно проверить прямые вызовы handlers вне UI/API. Для label taxonomy завершить PR #290: подтвердить exact-head CI на Linux/Windows/macOS и merge. Провести browser verification Project Settings, members, labels, Decisions, Context и Roadmap на desktop/mobile, включая клавиатуру, scroll ownership и dialogs. Не считать наличие документационного контракта доказательством browser-level проверки.
+**Незакрытые проверки:** продолжить route-by-route inventory customer pages, API endpoints и Application handlers; отдельно проверить прямые вызовы handlers вне UI/API. Для label taxonomy завершить PR #294: подтвердить exact-head CI на Linux/Windows/macOS и merge. Провести browser verification Project Settings, members, labels, Decisions, Context и Roadmap на desktop/mobile, включая клавиатуру, scroll ownership и dialogs. Не считать наличие документационного контракта доказательством browser-level проверки.
 
 ### 6.5 Project Knowledge и legacy review
 
@@ -472,7 +472,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 7. **Project/Org Owner invite policy consistency.** Устранить несовпадение с target rule: Owner/Admin сейчас могут создавать Owner invites через generic Administer; Owner promotion должна проверяться на create и accept.
 8. **Project member administration parity.** PR #289 добавил UI удаления участника с запретом self-removal и last-Owner protection. Отдельная role-change операция/endpoint по-прежнему не найдена; решить, нужна ли она как отдельный продуктовый сценарий.
 9. **Project roster access contract.** Закрыто PR #289: roster и member Login/Email доступны Project/Org Owner/Admin, обычным Members не показываются.
-10. **Label taxonomy authorization.** Реализация PR #290: Application actor checks для Create/Update/Delete/AddPath и скрытие write-контролов от Members; осталось завершить CI и merge.
+10. **Label taxonomy authorization.** Реализация PR #294: Application actor checks для Create/Update/Delete/AddPath и скрытие write-контролов от Members; осталось завершить CI и merge.
 
 ### P2 — расширение после консолидации
 
