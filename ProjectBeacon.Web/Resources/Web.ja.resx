@@ -3821,7 +3821,19 @@ Beacon がホストするコーディングエージェントは置かない。<
   <value>トレース ID</value>
 
 </data>
-  <data name="Organization" xml:space="preserve">
+  <data name="LeaveOrganization" xml:space="preserve">
+    <value>組織から退出</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>組織「{0}」から退出しますか？組織から継承したアクセス権は失われます。個別のプロジェクトメンバーシップは維持されます。</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>組織から退出しました。</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>組織には少なくとも1人の有効なオーナーが必要です。最後の有効なオーナーは退出できません。</value>
+  </data>
+<data name="Organization" xml:space="preserve">
     <value>組織</value>
   </data>
   <data name="OrganizationManagementLead" xml:space="preserve">
