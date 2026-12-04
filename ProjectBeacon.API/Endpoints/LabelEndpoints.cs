@@ -39,12 +39,15 @@ public static class LabelEndpoints
         return result.Value is null ? Results.NoContent() : Results.Ok(result.Value);
     }
 
-    private static async Task<IResult> AddPath(Guid projectId, Guid labelId, [FromBody] AddLabelPathBody body, AddLabelPathHandler handler)
+    private static async Task<IResult> AddPath(
+        Guid projectId, Guid labelId, [FromBody] AddLabelPathBody body,
+        AddLabelPathHandler handler, HttpContext ctx)
     {
-        var result = await handler.HandleAsync(new AddLabelPathRequest(projectId, labelId, body.Path));
+        var result = await handler.HandleAsync(
+            new AddLabelPathRequest(projectId, labelId, body.Path, ctx.GetActor()));
         return result.Success
             ? Results.Ok(result.Value)
-            : result.FromResult(404);
+            : result.FromResult();
     }
 
     /// <summary>JSON body for <c>POST /v1/projects/{projectId:guid}/labels/{labelId:guid}/paths</c>.</summary>

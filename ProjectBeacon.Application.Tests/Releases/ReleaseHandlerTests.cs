@@ -302,7 +302,7 @@ public sealed class ReleaseHandlerTests : IDisposable
 
         var deleteLabel = await new DeleteLabelHandler(Factory())
             .HandleAsync(
-                new DeleteLabelRequest(_projectId, label.Id),
+                new DeleteLabelRequest(_projectId, label.Id, OwnerActor()),
                 TestContext.Current.CancellationToken);
         Assert.False(deleteLabel.Success);
         Assert.Equal(ErrorKind.Conflict, deleteLabel.Kind);

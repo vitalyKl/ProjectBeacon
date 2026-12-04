@@ -185,9 +185,9 @@ Status: `ENFORCED` — gate present and covered by `CapabilityWallHttpTests` / r
 
 | Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
 |---|---|---|---|---|---|---|
-| GET | `/v1/projects/{p}/labels` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/labels/match` | Human only | — | RequireHuman | project | ENFORCED |
-| POST | `/v1/projects/{p}/labels/{id}/paths` | Human only | — | RequireHuman | project | ENFORCED |
+| GET | `/v1/projects/{p}/labels` | Human or API token | TaskRead for token | RequireHumanOrApiToken(TaskRead) | project | ENFORCED |
+| GET | `/v1/projects/{p}/labels/match` | Human or API token | TaskRead for token | RequireHumanOrApiToken(TaskRead) | project | ENFORCED |
+| POST | `/v1/projects/{p}/labels/{id}/paths` | Human only | — | RequireHuman + Application `Label/Update` Project Administer check | project | ENFORCED |
 
 ### 3.12 Reports (`ReportEndpoints.cs`) — H1.1 §4.10
 
