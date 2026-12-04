@@ -115,14 +115,14 @@ else
                                 <MudTd DataLabel="@L["Role"]" data-testid="@(context.UserId != _actor.UserId && (context.Role != MemberRole.Owner || _canGrantOwner) ? "organization-member-role-editable" : "organization-member-role-readonly")">
                                     @if (context.UserId == _actor.UserId || context.Role == MemberRole.Owner && !_canGrantOwner)
                                     {
-                                        @L["RoleOwner"]
+                                        @ChromeLabels.Role(L, context.Role)
                                     }
                                     else
                                     {
                                         <MudSelect T="MemberRole" Value="context.Role"
                                                    ValueChanged="@(role => ChangeRole(context.UserId, role))"
                                                    Dense="true" Variant="Variant.Outlined"
-                                                   data-testid="organization-member-role">
+>
                                             <MudSelectItem Value="@MemberRole.Member">@L["RoleMember"]</MudSelectItem>
                                             <MudSelectItem Value="@MemberRole.Admin">@L["RoleAdmin"]</MudSelectItem>
                                             @if (_canGrantOwner)
