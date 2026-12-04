@@ -692,3 +692,13 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - Фактическая parity ролей и настроек между Agents и Workstations — Phase 1.
 
 До выполнения этих проверок новые UI не должны предполагать наличие неподтверждённых backend операций.
+
+
+## 2026-12-04 — Context and Milestone lifecycle authorization
+
+- [x] Align direct ContextSection deletion with the target matrix: require Project/Administer rather than project membership alone.
+- [x] Require Project/Administer for accepting and rejecting Milestone Create/Update/Delete proposals, while retaining Member proposal submission.
+- [x] Require Project/Administer for ContextSection Delete-proposal decisions; ordinary ContextSection update proposals remain member-reviewable.
+- [x] Require Project/Administer for Milestone history restoration.
+- [x] Add regression coverage for Project Member denial and Owner approval / preservation of protected content.
+- [ ] Resolve the Project Delete contract: current handler permits Project/Org Owner/Admin physical deletion when no Release history exists; target matrix expects a stricter Org Owner/System Admin lifecycle/retention boundary.

@@ -167,3 +167,22 @@
 - Regression tests cover Project Member denial and Owner success for all mutation paths; bUnit verifies read visibility and mutation affordance visibility. Release-scope delete-conflict coverage remains actor-aware.
 - Authorization matrix, endpoint classification, feature documentation and this audit plan now reflect the implemented policy.
 - No migration, new permission semantics, Control Plane, runtime, task execution or SaaS changes. CI is pending on the rebased PR head.
+
+
+## 2026-12-04 — Context and Milestone proposal authorization follow-up
+
+### Confirmed authorization gaps
+- `DeleteContextNodeHandler` allowed any project member to delete a ContextSection. The target matrix reserves removal of authoritative Context for Project/Org Owner/Admin.
+- `AcceptProposalHandler` and `RejectProposalHandler` limited the manager gate to Decision and Constraint targets. A regular Project Member could therefore approve/reject Milestone Create/Update/Delete proposals and ContextSection Delete proposals, bypassing the separate Milestone and authoritative-Context lifecycle policies.
+- `RestoreContentVersionHandler` required Project/Administer for Decision/Constraint history but not Milestone history, allowing a Project Member to restore a Milestone snapshot.
+
+### Applied follow-up — PR branch
+- Branch: `fix/context-and-milestone-proposal-authorization-2026-12-04`.
+- Direct ContextSection deletion now requires `Project/Administer`.
+- Proposal submit remains available to project members; approval and rejection require `Project/Administer` for all Milestone lifecycle operations, Decision/Constraint governance, and ContextSection Delete.
+- Milestone history restoration now requires `Project/Administer`.
+- Regression tests cover member denial and Owner approval, and verify rejected actions do not alter content.
+- No change to proposal submission rights, task/pipeline/runtime flows, SaaS billing or Control Plane behavior.
+
+### Remaining policy decision
+- Project deletion still uses `Project/Administer` and physically deletes a project when it has no Release history. The target authorization matrix describes a stricter Org Owner/System Admin lifecycle boundary and retention-oriented deletion. This remains a product/security contract decision; no code change is made without resolving the retention and ownership contract.

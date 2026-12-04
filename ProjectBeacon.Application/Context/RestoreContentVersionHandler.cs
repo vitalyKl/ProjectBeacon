@@ -123,11 +123,13 @@ public sealed class RestoreContentVersionHandler
 
         // Restoring Decision/Constraint history can reinstate accepted governance state.
         // It therefore uses the same Owner/Admin boundary as approving governance proposals.
-        if (source.TargetKind is ContentTargetKind.Decision or ContentTargetKind.Constraint)
+        if (source.TargetKind is ContentTargetKind.Decision
+            or ContentTargetKind.Constraint
+            or ContentTargetKind.Milestone)
         {
             if (_authorization is null)
                 return Result.Forbidden<RestoreContentVersionDto>(
-                    "Decision and Constraint history can only be restored by a project or organization Owner/Admin.");
+                    "Decision, Constraint, and Milestone history can only be restored by a project or organization Owner/Admin.");
 
             var governance = await _authorization.CanAsync(
                 db,
@@ -138,7 +140,7 @@ public sealed class RestoreContentVersionHandler
                 ct: ct);
             if (!governance.Success)
                 return Result.Forbidden<RestoreContentVersionDto>(
-                    "Decision and Constraint history can only be restored by a project or organization Owner/Admin.");
+                    "Decision, Constraint, and Milestone history can only be restored by a project or organization Owner/Admin.");
         }
 
         if (source.TargetKind == ContentTargetKind.TaskDescription

@@ -783,13 +783,14 @@ public sealed class AcceptProposalHandler
                 if (!await ProposalProjectAuthorization.CanWriteAsync(db, command.Actor, proposal.ProjectId, ct))
                     return Result.Forbidden<ProposalDto>("Project membership is required to accept a proposal.");
 
-                if (proposal.TargetKind is ContentTargetKind.Decision or ContentTargetKind.Constraint)
+                if (ProposalProjectAuthorization.RequiresProjectAdministration(proposal))
                 {
                     var governance = await _authorization.CanAsync(
                         db, command.Actor, ResourceType.Project, AuthAction.Administer,
                         projectId: proposal.ProjectId, ct: ct);
                     if (!governance.Success)
-                        return Result.Forbidden<ProposalDto>("Only a project or organization Owner/Admin can accept Decision or Constraint proposals.");
+                        return Result.Forbidden<ProposalDto>(
+                            "Only a project or organization Owner/Admin can approve this proposal target and operation.");
                 }
 
                 if (proposal.Status == ProposalStatus.Accepted)
@@ -1116,13 +1117,14 @@ public sealed class RejectProposalHandler
             return Result.Failure<ProposalDto>("Proposal not found.");
         if (!await ProposalProjectAuthorization.CanWriteAsync(db, command.Actor, proposal.ProjectId, ct))
             return Result.Forbidden<ProposalDto>("Project membership is required to reject a proposal.");
-        if (proposal.TargetKind is ContentTargetKind.Decision or ContentTargetKind.Constraint)
+        if (ProposalProjectAuthorization.RequiresProjectAdministration(proposal))
         {
             var governance = await _authorization.CanAsync(
                 db, command.Actor, ResourceType.Project, AuthAction.Administer,
                 projectId: proposal.ProjectId, ct: ct);
             if (!governance.Success)
-                return Result.Forbidden<ProposalDto>("Only a project or organization Owner/Admin can reject Decision or Constraint proposals.");
+                return Result.Forbidden<ProposalDto>(
+                    "Only a project or organization Owner/Admin can reject this proposal target and operation.");
         }
 
         if (proposal.Status == ProposalStatus.Rejected)
@@ -1486,6 +1488,18 @@ public sealed class ListOwnProposalsHandler
 
 internal static class ProposalProjectAuthorization
 {
+    /// <summary>
+    /// Milestone lifecycle changes and deletion of authoritative ContextSections require a
+    /// project or organization Owner/Admin decision. Ordinary ContextSection edits remain
+    /// member-reviewable; Decision and Constraint governance always remains manager-only.
+    /// </summary>
+    public static bool RequiresProjectAdministration(Proposal proposal) =>
+        proposal.TargetKind is ContentTargetKind.Decision
+            or ContentTargetKind.Constraint
+            or ContentTargetKind.Milestone
+        || proposal.TargetKind == ContentTargetKind.ContextSection
+            && proposal.Operation == ProposalOperation.Delete;
+
     /// <summary>
     /// Human writes require project membership or inherited Owner/Admin rights. Agent proposals
     /// require a project-bound ContextRead token; the HTTP harness independently enforces the
