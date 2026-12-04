@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Tests;
 
 using Application.Authorization;
+using Application.Common;
 using Application.Identity;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
