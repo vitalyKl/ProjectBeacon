@@ -3,6 +3,8 @@ namespace ProjectBeacon.Application.Tests;
 using Application.Authorization;
 using Application.Common;
 using Application.Identity;
+using Application.Persistence;
+using Infrastructure.Audit;
 using Domain.Entities.Identity;
 using Domain.Enums;
 using Infrastructure.Data;
@@ -95,7 +97,7 @@ public sealed class OrgMemberAuthorizationTests : IDisposable
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var handler = new ChangeOrgMemberRoleHandler(
-            Factory(org.Id), new AuthorizationService(), new Infrastructure.Audit.EfAuditWriter());
+            Factory(org.Id), new AuthorizationService(), new EfAuditWriter());
 
         var adminPromotion = await handler.HandleAsync(
             new ChangeOrgMemberRoleCommand(
