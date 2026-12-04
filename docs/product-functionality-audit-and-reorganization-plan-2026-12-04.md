@@ -276,6 +276,8 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Recent activity | Есть ограниченная активность на Dashboard | GAP для полноценной фильтруемой истории событий проекта |
 | Localization | Есть en/ru/de/ja/zh resource infrastructure | KEEP; проверить hard-coded English на Billing/customer surfaces и длинные переводы |
 | Responsive navigation | Недавняя работа добавила mobile More menu | KEEP; требуется реальная browser verification |
+| Fixed page viewport / nested scroll | В общем shell нет единого height/overflow-контракта для рабочей области; `.beacon-main` задаёт padding, но не фиксирует область просмотра | GAP / CROSS-CUTTING | Страницы одного viewport-размера; прокрутка внутри таблиц, панелей, списков и рабочих областей. Не допускать document-level scroll, кроме отдельного согласованного исключения |
+| Scroll ownership | Не для каждого экрана явно определено, какой контейнер владеет вертикальным/горизонтальным scroll | VERIFY | Для каждой страницы зафиксировать scroll owner и проверить вложенные панели, мобильный visual viewport и клавиатуру |
 | Shared loading/empty/error states | Shared components существуют | KEEP; проверить полноту применения и единообразие |
 | Accessibility | Есть отдельные keyboard/focus improvements | GAP for systematic audit |
 | Project context indicator | ProjectSwitcher в shell | KEEP; проверить видимость контекста и breadcrumbs при переходах |
