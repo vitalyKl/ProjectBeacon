@@ -2876,6 +2876,9 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="GitSyncReasonRuntimeChanged" xml:space="preserve">
     <value>最後に Git チェックが成功した後、接続されたローカルリポジトリのパスが変更されました。現在の状態は未確認ですが、パイプラインは設定されたパスのチェックアウトを使用します。警告を更新するには Git Status または同期を実行してください。</value>
   </data>
+  <data name="ProjectSettingsDeliveryTab" xml:space="preserve">
+    <value>Git とリリース</value>
+  </data>
   <data name="ProjectGitPolicyTitle" xml:space="preserve">
     <value>Git ランディングポリシー</value>
   </data>

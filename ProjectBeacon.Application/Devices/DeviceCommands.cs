@@ -42,7 +42,7 @@ public record WorkstationCommandDto(
     int Version = CommandProtocol.CurrentVersion,
     int Generation = 0);
 /// <summary>
-/// Runtime summary for any project member: the selected project device and status, without the local path.
+/// Runtime summary for project members and inherited organization Owner/Admin viewers; never includes the local path.
 /// </summary>
 public record RuntimeSummary(
     Guid Id,
@@ -55,7 +55,7 @@ public record RuntimeSummary(
     bool GitSyncSupported = false,
     bool AutoSyncSupported = false);
 /// <summary>
-/// Runtime diagnostics for privileged viewers (owner/admin, system admin, or device owner): adds the local root.
+/// Runtime diagnostics for Project/Org Owner/Admin, system admin, or the device owner; adds the local root.
 /// </summary>
 public record RuntimeDiagnostics(
     Guid Id,
@@ -173,9 +173,9 @@ public record AttachRuntimeRequest(Guid ProjectId, Guid DeviceId, Guid UserId, s
 /// </summary>
 public record AttachRuntimeCommand(AttachRuntimeRequest Request) : ICommand<Result<RuntimeDiagnostics>>;
 /// <summary>
-/// Fields for list runtimes.
+/// Project whose runtime summaries are requested and the authenticated caller.
 /// </summary>
-public record ListRuntimesRequest(Guid ProjectId, Guid UserId);
+public record ListRuntimesRequest(Guid ProjectId, ActorContext Actor);
 /// <summary>
 /// Command for list runtimes.
 /// </summary>
@@ -189,9 +189,9 @@ public record DetachRuntimeRequest(Guid ProjectId, Guid RuntimeId, Guid UserId, 
 /// </summary>
 public record DetachRuntimeCommand(DetachRuntimeRequest Request) : ICommand<Result>;
 /// <summary>
-/// Runtime id and requesting user for runtime diagnostics.
+/// Project, runtime and authenticated caller for runtime diagnostics.
 /// </summary>
-public record GetRuntimeDiagnosticsRequest(Guid RuntimeId, Guid UserId);
+public record GetRuntimeDiagnosticsRequest(Guid ProjectId, Guid RuntimeId, ActorContext Actor);
 /// <summary>
 /// Command for get runtime diagnostics.
 /// </summary>

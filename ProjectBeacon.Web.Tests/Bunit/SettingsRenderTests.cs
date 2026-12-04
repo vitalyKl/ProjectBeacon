@@ -139,6 +139,19 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void ProjectManage_GroupsSectionsIntoPermissionAwareTabs()
+    {
+        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+
+        Assert.Contains("data-testid=\"project-settings-tabs\"", cut.Markup);
+        Assert.Contains("project-settings-general-tab", cut.Markup);
+        Assert.Contains("project-settings-delivery-tab", cut.Markup);
+        Assert.Contains("project-settings-governance-tab", cut.Markup);
+        Assert.Contains("project-settings-runtime-tab", cut.Markup);
+        Assert.Contains("project-settings-members-tab", cut.Markup);
+    }
+
+    [Fact]
     public void Settings_RendersAccountNotProject()
     {
         var cut = Bunit.RenderComponent<Features.Settings.Settings>();

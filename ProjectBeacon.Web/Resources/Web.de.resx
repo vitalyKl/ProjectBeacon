@@ -2868,6 +2868,9 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="GitSyncReasonRuntimeChanged" xml:space="preserve">
     <value>Der lokale Pfad des angebundenen Repositorys wurde nach der letzten erfolgreichen Git-Prüfung geändert. Der aktuelle Status ist nicht verifiziert; die Pipeline verwendet das Checkout am konfigurierten Pfad. Führen Sie Git-Status oder Synchronisierung aus, um die Warnung zu aktualisieren.</value>
   </data>
+  <data name="ProjectSettingsDeliveryTab" xml:space="preserve">
+    <value>Git &amp; Releases</value>
+  </data>
   <data name="ProjectGitPolicyTitle" xml:space="preserve">
     <value>Git-Landing-Richtlinie</value>
   </data>
