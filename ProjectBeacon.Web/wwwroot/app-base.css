@@ -242,3 +242,176 @@ body:has(.beacon-theme-dark) .mud-main-content {
     min-width: auto;
 }
 
+/* The authenticated app uses a fixed viewport; page content scrolls inside its own shell. */
+html:has(.mud-layout:not(.control-layout)),
+body:has(.mud-layout:not(.control-layout)) {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+body:has(.mud-layout:not(.control-layout)) {
+    height: 100dvh;
+}
+
+.mud-layout:not(.control-layout) {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.mud-layout:not(.control-layout) .mud-main-content {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.mud-layout:not(.control-layout) .beacon-main {
+    box-sizing: border-box;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.mud-layout:not(.control-layout) .beacon-content-max {
+    box-sizing: border-box;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.beacon-page-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+
+/* Task detail keeps its work areas and tab content inside the viewport. */
+.beacon-page-content:has(.beacon-task-page) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.beacon-task-page {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.beacon-task-page > .beacon-task-hero {
+    flex: 0 1 auto;
+    max-height: 34%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.beacon-task-page > .beacon-task-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.beacon-task-page .beacon-task-main,
+.beacon-task-page .beacon-task-aside {
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.beacon-task-page > .mud-tabs {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    max-height: 34%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.beacon-task-page > .mud-tabs .mud-tabs-panels {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+}
+
+@media (max-width: 1199.98px) {
+    .beacon-task-page > .beacon-task-grid {
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .beacon-task-page .beacon-task-main,
+    .beacon-task-page .beacon-task-aside {
+        flex: 0 0 auto;
+        max-height: none;
+        overflow: visible;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .beacon-task-page > .beacon-task-hero {
+        max-height: 30%;
+    }
+
+    .beacon-task-page > .mud-tabs {
+        max-height: 36%;
+    }
+}
+
+@media print {
+    html:has(.mud-layout:not(.control-layout)),
+    body:has(.mud-layout:not(.control-layout)),
+    body:has(.mud-layout:not(.control-layout)) .mud-layout,
+    body:has(.mud-layout:not(.control-layout)) .mud-main-content,
+    body:has(.mud-layout:not(.control-layout)) .beacon-main,
+    body:has(.mud-layout:not(.control-layout)) .beacon-content-max,
+    body:has(.mud-layout:not(.control-layout)) .beacon-page-content,
+    body:has(.mud-layout:not(.control-layout)) .beacon-task-page {
+        display: block !important;
+        height: auto !important;
+        max-height: none !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+    }
+}
+
+/* Task title, warnings, history and agent approvals share one bounded scroll region. */
+.beacon-task-prelude {
+    flex: 0 1 auto;
+    max-height: 36%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.beacon-task-prelude > .beacon-task-hero {
+    max-height: none;
+    overflow: visible;
+}
+
+.beacon-task-page > .beacon-task-grid {
+    flex: 1 1 0;
+}
+
+@media (max-width: 767.98px) {
+    .beacon-task-prelude {
+        max-height: 34%;
+    }
+}

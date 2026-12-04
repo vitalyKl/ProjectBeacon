@@ -63,10 +63,6 @@
                                OnClick="@(() => OnCancel.InvokeAsync(session))" Disabled="Busy">@L["CancelWork"]</MudButton>
                 }
             </MudStack>
-            @if (!string.IsNullOrEmpty(session.LaunchSpec))
-            {
-                <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@session.LaunchSpec">@session.LaunchSpec</MudText>
-            }
         }
 
         <MudText Typo="Typo.subtitle2" Class="mt-4">@L["Verdicts"]</MudText>

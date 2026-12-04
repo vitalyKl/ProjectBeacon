@@ -49,9 +49,6 @@
                 <MudText Typo="Typo.caption" Color="Color.Warning">@SessionLaunchBlockedMessage(session)</MudText>
             }
         }
-        <MudText Typo="Typo.caption" Class="mt-1">
-            @L["ExecutionProfileModel"]: @(session.ModelName ?? L["Unbound"].Value) · @AgentModeLabel(session.AgentMode)
-        </MudText>
         <PipelineActivityPanel TaskId="TaskId" Session="session" />
     }
     @if (CanActOnSubtask && (Subtask.Status is SubtaskStatus.Pending or SubtaskStatus.InProgress or SubtaskStatus.WaitingForUser))

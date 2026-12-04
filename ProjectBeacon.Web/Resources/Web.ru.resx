@@ -3887,4 +3887,22 @@
 <data name="OrganizationInviteRevoked" xml:space="preserve">
     <value>Приглашение отозвано.</value>
   </data>
+<data name="TaskAgentResults" xml:space="preserve">
+    <value>Итоги и находки агентов</value>
+  </data>
+<data name="TaskAgentResultsSharedHelp" xml:space="preserve">
+    <value>Здесь собраны итоговые отчёты и находки Planner, Actor и Review. Они хранятся в общей рабочей области задачи и доступны другим агентам этой задачи через WorkspaceIndex и WorkspaceRead.</value>
+  </data>
+<data name="TaskAgentResultsEmpty" xml:space="preserve">
+    <value>Агенты ещё не опубликовали отчёты или результаты ревью.</value>
+  </data>
+<data name="OpenAgentReport" xml:space="preserve">
+    <value>Открыть полный отчёт</value>
+  </data>
+<data name="TaskReviewFindings" xml:space="preserve">
+    <value>Итоги ревью</value>
+  </data>
+<data name="TaskAgentRequests" xml:space="preserve">
+    <value>Запросы агентов</value>
+  </data>
 </root>

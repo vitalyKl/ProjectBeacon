@@ -583,4 +583,39 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         cut.Find("[data-testid='task-history-panel-4']");
     }
 
+
+    [Fact]
+    public void TaskDetail_ShowsPublishedAgentReportUsingAuthorizedWorkspaceReads()
+    {
+        var task = DbContext.Tasks.First();
+        var project = DbContext.Projects.Single();
+        DbContext.TaskWorkspaceSections.Add(ProjectBeacon.Domain.Entities.Tasks.TaskWorkspaceSection.Create(
+            task.Id,
+            project.Id,
+            "report/planner",
+            "Planner final report",
+            "Plan is ready for review.",
+            "Report",
+            "Full planner report body.",
+            "ApiToken",
+            "review-token",
+            "Planner",
+            authorProfileKey: "Planner profile"));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+        var resultsTab = cut.FindAll(".mud-tab")
+            .Single(tab => tab.TextContent.Contains(localizer["TaskAgentResults"].Value, StringComparison.Ordinal));
+        resultsTab.Click();
+
+        Assert.Contains("Planner profile", cut.Markup);
+        Assert.Contains("Plan is ready for review.", cut.Markup);
+
+        cut.Find("[data-testid='agent-report-open']").Click();
+
+        Assert.Contains("Full planner report body.", cut.Markup);
+    }
+
 }

@@ -3910,4 +3910,22 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="OrganizationInviteRevoked" xml:space="preserve">
     <value>Einladung widerrufen.</value>
   </data>
+<data name="TaskAgentResults" xml:space="preserve">
+    <value>Agentenergebnisse und Erkenntnisse</value>
+  </data>
+<data name="TaskAgentResultsSharedHelp" xml:space="preserve">
+    <value>Hier werden Abschlussberichte und Erkenntnisse von Planner, Actors und Review gesammelt. Sie liegen im gemeinsamen Aufgaben-Arbeitsbereich und können von anderen Agenten dieser Aufgabe über WorkspaceIndex und WorkspaceRead gelesen werden.</value>
+  </data>
+<data name="TaskAgentResultsEmpty" xml:space="preserve">
+    <value>Es wurden noch keine Agentenberichte oder Prüfergebnisse veröffentlicht.</value>
+  </data>
+<data name="OpenAgentReport" xml:space="preserve">
+    <value>Vollständigen Bericht öffnen</value>
+  </data>
+<data name="TaskReviewFindings" xml:space="preserve">
+    <value>Prüfergebnisse</value>
+  </data>
+<data name="TaskAgentRequests" xml:space="preserve">
+    <value>Agentenanfragen</value>
+  </data>
 </root>

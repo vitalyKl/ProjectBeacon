@@ -3918,4 +3918,22 @@
 <data name="OrganizationInviteRevoked" xml:space="preserve">
     <value>已撤销邀请。</value>
   </data>
+<data name="TaskAgentResults" xml:space="preserve">
+    <value>代理结果与发现</value>
+  </data>
+<data name="TaskAgentResultsSharedHelp" xml:space="preserve">
+    <value>此处汇总 Planner、Actor 和 Review 发布的最终报告与发现。内容保存在任务共享工作区中，同一任务的其他代理可通过 WorkspaceIndex 和 WorkspaceRead 读取。</value>
+  </data>
+<data name="TaskAgentResultsEmpty" xml:space="preserve">
+    <value>尚未发布代理报告或审查结果。</value>
+  </data>
+<data name="OpenAgentReport" xml:space="preserve">
+    <value>打开完整报告</value>
+  </data>
+<data name="TaskReviewFindings" xml:space="preserve">
+    <value>审查结果</value>
+  </data>
+<data name="TaskAgentRequests" xml:space="preserve">
+    <value>代理请求</value>
+  </data>
 </root>

@@ -56,7 +56,7 @@ The task pipeline has Planner, Actor and Review roles.
 - Subtask profiles define behavior/mode/tool/path policy; effective profiles are snapshotted on the subtask.
 - AllowedMcpTools and AllowedPaths are conveyed to the Actor and are enforced by the API-backed MCP tool boundary described in mcp-host.md. Empty lists mean unrestricted for that scope dimension.
 
-Current detailed contract: task-pipeline-local-agents.md. UI components include TaskPipelinePanel, TaskWorkPanel, TaskSubtaskCard, PipelineActivityPanel and PipelineDialog.
+Current detailed contract: task-pipeline-local-agents.md. UI components include TaskPipelinePanel, TaskWorkPanel, TaskSubtaskCard, PipelineActivityPanel, PipelinePendingFormsPanel and PipelineDialog. Task Detail also provides an Agent Results & Findings tab for shared Planner/Actor/Review reports and verdict notes.
 
 ## Chat and native agent runtime
 

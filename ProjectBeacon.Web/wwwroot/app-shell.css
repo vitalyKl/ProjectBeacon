@@ -1061,3 +1061,12 @@
         width: 100%;
     }
 }
+
+.beacon-agent-result {
+    min-width: 0;
+}
+
+.beacon-agent-result .mud-markdown,
+.beacon-agent-result .beacon-markdown {
+    overflow-wrap: anywhere;
+}

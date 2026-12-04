@@ -3918,4 +3918,22 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="OrganizationInviteRevoked" xml:space="preserve">
     <value>招待を取り消しました。</value>
   </data>
+<data name="TaskAgentResults" xml:space="preserve">
+    <value>エージェントの結果と知見</value>
+  </data>
+<data name="TaskAgentResultsSharedHelp" xml:space="preserve">
+    <value>Planner、Actor、Review が公開した最終レポートと知見をここに集約します。タスク共有ワークスペースに保存され、他のエージェントも WorkspaceIndex と WorkspaceRead で参照できます。</value>
+  </data>
+<data name="TaskAgentResultsEmpty" xml:space="preserve">
+    <value>エージェントのレポートやレビュー結果はまだ公開されていません。</value>
+  </data>
+<data name="OpenAgentReport" xml:space="preserve">
+    <value>レポート全文を開く</value>
+  </data>
+<data name="TaskReviewFindings" xml:space="preserve">
+    <value>レビュー結果</value>
+  </data>
+<data name="TaskAgentRequests" xml:space="preserve">
+    <value>エージェントからのリクエスト</value>
+  </data>
 </root>
