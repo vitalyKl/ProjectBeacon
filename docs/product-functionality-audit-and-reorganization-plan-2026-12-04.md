@@ -430,6 +430,17 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 Этапы независимы настолько, насколько это возможно. Каждый этап должен поставляться малыми PR, с тестами и явной фиксацией изменённых пользовательских сценариев.
 
+### 6.8 Account Settings
+
+`/settings` is smaller than Project Settings, but it combines different scopes in one vertical page:
+
+- Account/security: password change and authenticator setup/disable.
+- User preferences: theme and timezone.
+- AI preference: default chat model.
+- Organization-level data operation: ZIP export.
+
+Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; move the default chat model to AI & Runtime preferences; expose organization export from Organization → Data & Export (the current Settings link may remain during transition). Do not merge provider credentials from `/settings/connections` into personal account security, and do not duplicate the separate Agents/Workstations routes.
+
 ### Phase 0 — Baseline and contract cleanup
 
 - [x] Сверить main и зафиксировать этот audit plan.
