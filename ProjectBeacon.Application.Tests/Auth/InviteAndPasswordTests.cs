@@ -159,7 +159,7 @@ public sealed class InviteAndPasswordTests : IDisposable
             OpaqueToken.Hash(token)));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var accepted = await new AcceptInviteHandler(Factory()).HandleAsync(
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
             new AcceptInviteRequest(token, Human(invitedUser.Id, false)),
             TestContext.Current.CancellationToken);
 
@@ -191,7 +191,7 @@ public sealed class InviteAndPasswordTests : IDisposable
             TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
 
-        var accepted = await new AcceptInviteHandler(Factory()).HandleAsync(
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
             new AcceptInviteRequest(created.Value!.Token, Human(invitedUser.Id, false)),
             TestContext.Current.CancellationToken);
 
@@ -324,7 +324,7 @@ public sealed class InviteAndPasswordTests : IDisposable
             new CreateOrgInviteRequest(org.Id, "bob@test.com", MemberRole.Admin, Human(admin.Id, true)), TestContext.Current.CancellationToken);
         Assert.True(invited.Success, invited.Error);
 
-        var accepted = await new AcceptInviteHandler(Factory()).HandleAsync(
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
             new AcceptInviteRequest(invited.Value!.Token, Human(bob.Id, false)), TestContext.Current.CancellationToken);
         Assert.True(accepted.Success, accepted.Error);
         var member = await _db.OrgMembers.IgnoreQueryFilters()
@@ -378,7 +378,7 @@ public sealed class InviteAndPasswordTests : IDisposable
         Assert.True(created.Success, created.Error);
 
         var accepted = await new AcceptInviteHandler(
-            Factory(), entitlements: new MemberLimitEvaluator(1)).HandleAsync(
+            Factory(), entitlements: new MemberLimitEvaluator(1), authorization: _auth).HandleAsync(
                 new AcceptInviteRequest(created.Value!.Token, Human(invitedUser.Id, false)),
                 TestContext.Current.CancellationToken);
 
@@ -411,7 +411,7 @@ public sealed class InviteAndPasswordTests : IDisposable
         Assert.True(created.Success, created.Error);
 
         var accepted = await new AcceptInviteHandler(
-            Factory(), entitlements: new MemberLimitEvaluator(1)).HandleAsync(
+            Factory(), entitlements: new MemberLimitEvaluator(1), authorization: _auth).HandleAsync(
                 new AcceptInviteRequest(created.Value!.Token, Human(invitedUser.Id, false)),
                 TestContext.Current.CancellationToken);
 
@@ -489,7 +489,7 @@ public sealed class InviteAndPasswordTests : IDisposable
             created.Value!.Token, TestContext.Current.CancellationToken);
         Assert.False(preview.Success);
 
-        var accepted = await new AcceptInviteHandler(Factory()).HandleAsync(
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
             new AcceptInviteRequest(created.Value.Token, Human(owner.Id, false)),
             TestContext.Current.CancellationToken);
         Assert.False(accepted.Success);
@@ -569,7 +569,7 @@ public sealed class InviteAndPasswordTests : IDisposable
             TestContext.Current.CancellationToken);
         Assert.True(invited.Success, invited.Error);
 
-        var accepted = await new AcceptInviteHandler(Factory()).HandleAsync(
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
             new AcceptInviteRequest(invited.Value!.Token, Human(bob.Id, false)),
             TestContext.Current.CancellationToken);
 
@@ -594,7 +594,7 @@ public sealed class InviteAndPasswordTests : IDisposable
             TestContext.Current.CancellationToken);
         Assert.True(invited.Success, invited.Error);
 
-        var handler = new AcceptInviteHandler(Factory());
+        var handler = new AcceptInviteHandler(Factory(), authorization: _auth);
         var request = new AcceptInviteRequest(invited.Value!.Token, Human(bob.Id, false));
         var first = await handler.HandleAsync(request, TestContext.Current.CancellationToken);
         Assert.True(first.Success, first.Error);
