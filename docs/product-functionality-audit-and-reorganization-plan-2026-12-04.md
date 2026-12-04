@@ -248,13 +248,13 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Project Git / Version / Proposal policies | Project Settings | SPLIT | Разделить на логические секции или вложенные routes |
 | Project members and invites | ProjectMembersPanel | KEEP | Оставить на проектном уровне |
 | Project labels | ProjectLabelsPanel | KEEP | Оставить на проектном уровне |
-| Organization membership | backend / Control Plane | GAP in customer UI | Проверить customer-level API/permissions и спроектировать Organization page |
-| Organization invitations | operator onboarding / project invitations | VERIFY | Установить, какие org-level операции доступны клиентскому Owner/Admin и какие сейчас только у оператора |
-| Customer billing | Billing | KEEP + COMPLETE LATER | Сохранить read-only invoice view; не обозначать как полноценную оплату |
-| Account password / TOTP | Settings | GROUP | Account & Security |
+| Organization profile / discovery | `/v1/orgs`, `GET/PUT /v1/orgs/{orgId}` | API EXISTS / customer UI GAP | Есть list/get/update handlers с organization-scope checks; отдельной customer Web page нет |
+| Organization members | OrgMembers domain / operator organization view | GAP in customer UI + API gap | Не найдено customer API для списка/изменения/удаления org members; не путать с project members |
+| Organization invitations | `POST/GET/DELETE /v1/orgs/{orgId}/invites` | API EXISTS / customer UI GAP | Org Owner/Admin проходит `ResourceType.Org + Administer`; добавить customer UI только после проверки invite lifecycle/role UX |
+| Organization creation | `POST /v1/orgs` | DISABLED in deployed invite-only SaaS | API handler существует, но endpoint возвращает Forbidden при invite-only deployment; первичное provisioning остаётся операторским |
 | Theme / language / timezone | shell/settings | GROUP | Preferences |
 | Default chat model | Settings | MOVE | Перенести в AI & Runtime preferences, чтобы убрать смешение с безопасностью аккаунта |
-| Organization export | Settings | MOVE | Показать в Organization → Data & Export |
+| Organization export | Settings + `GET /v1/orgs/{orgId}/export.zip` | KEEP / MOVE LATER | ZIP export уже реализован и проверяет активный org Owner/Admin; в будущем переместить в Organization → Data & Export |
 | Operator organizations | Control Plane | KEEP | Отдельный операторский workflow |
 | Operator roles / TOTP / recovery | Control Plane | KEEP | Сохранить отдельные привилегированные действия |
 | Audit / Operations / Email | Control Plane | KEEP | Сохранить отдельные операторские контексты |
@@ -339,15 +339,43 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 Целевая граница — configuration vs machine lifecycle. Сначала сохранить текущие route/tabs и права; затем, если потребуется, выделять крупные внутренние панели в отдельные компоненты. Общие статусы должны поступать из общего read model или одного сервисного слоя, а не вычисляться независимо в двух компонентах. Не объединять model runtime diagnostics с workstation probe без явного общего контракта и тестов.
 
-### 6.4 Project Knowledge и legacy review
+### 6.4 Access model и route visibility
+
+Не считать `[Authorize]` полной матрицей прав. Это только требование аутентификации для customer pages; реальные разрешения проверяются в handlers/services на actor + tenant/project scope. Неизвестные сочетания ResourceType/AuthAction fail closed, а organization lifecycle проверяется даже для системного администратора и API token.
+
+| Actor / scope | Подтверждённое поведение | UX / IA consequence |
+|---|---|---|
+| Customer unauthenticated | Основные customer pages помечены `[Authorize]`; публичная регистрация в deployed invite-only режиме отключена | Не показывать customer actions до авторизации; onboarding начинается с приглашения/операторского provisioning |
+| Organization Owner/Admin | Управляет организацией; автоматически получает project-admin права в проектах организации | Organization scope должен быть явным; project membership не является единственным источником прав |
+| Organization Member | Может читать свою организацию, но сам по себе не становится участником всех её проектов | Нельзя показывать проекты только по факту членства в организации |
+| Project Owner/Admin | Администрирует проект и project-level resources; Git/version/proposal policies и release actions требуют project Administer | Admin controls должны оставаться локальными к проекту |
+| Project Member | Ограниченный allowlist операций: read project; create/update task; часть task-step/pipeline actions; Context read/create/update/execute; Constraint read/create/update; Decision read/create; Milestone/Label read; Report read/create; read/execute runtime/model/agent/MCP resources; Work/Eval actions согласно отдельным handlers | Нельзя сводить всех участников к одинаковому CRUD; редактирование/удаление и admin настройки проверяются отдельными правами |
+| API token | Привязан к одному проекту; capabilities ограничивают TaskRead/TaskWrite/SessionDrive/ContextRead/Admin | Токен не должен получать доступ к соседнему проекту/организации или UI оператора |
+| Workstation device actor | Только device read/update и выполнение WorkstationCommand; Worker actor запрещён в customer AuthorizationService | Машинные команды и пользовательские страницы — отдельная trust boundary |
+| Platform operator | Отдельный Control Plane host/layout и `control_plane` auth context; `DatabaseAdminGate` перечитывает persisted role/DisabledAt/TOTP/permissions из БД на каждую проверку | Не добавлять операторские маршруты в customer shell и не считать customer IsAdmin эквивалентом каждого operator role |
+| Operator Support / Billing / Auditor | Наборы прав раздельны: Support — org/users/entitlement/operations/container logs/audit; Billing — org/entitlement/billing; Auditor — read-only + audit export; SystemAdministrator — full current set | Control Plane навигация может группироваться по функциональным областям, но actions должны проверять конкретный permission |
+| Privileged operator action | Для изменений operator roles, entitlements, invoice state, email settings и других указанных операций требуется TOTP elevation; operator-role management доступен SystemAdministrator | Elevation не заменяет базовую permission; кнопка и backend должны учитывать оба условия |
+
+**Проверенные route/UI implications:**
+
+- Customer `/billing` link показывается только после `BillingInvoiceCustomerService.CanViewAsync`; сам сервис допускает только активного Organization Owner/Admin и предоставляет read-only invoices.
+- Project Settings: Git Sync и repository actions имеют отдельный admin check; project Git/version/proposal policy редактируются с `ResourceType.Project + Administer`.
+- Roadmap release/milestone management проверяет project `Administer`; read view и write controls различаются.
+- Inbox разрешает чтение текущей review queue, а governance mutations имеют отдельную project Administer проверку.
+- ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
+- Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
+
+**Незакрытые проверки:** полная route-by-route проверка customer pages и отдельных handler permissions; актуальная таблица project role x ResourceType/AuthAction; соответствие каждого видимого control backend permission. В частности, проверить UX project invite role selector (в нём видны Member/Admin/Owner, а изменение Owner role имеет дополнительные backend guardrails).
+
+### 6.5 Project Knowledge и legacy review
 
 Нельзя просто удалить legacy review items из Inbox. Текущий Proposal Inbox показывает и revision-bound proposals, и отдельный legacy review блок. Решение — унифицировать пользовательский обзор и действия, оставив отдельные adapters/handlers для существующих доменных типов до завершения миграции.
 
-### 6.5 Task communication surfaces
+### 6.6 Task communication surfaces
 
 Discussion, Review Notes, Workspace notes/reports и Proposal rationale — разные по назначению каналы. Сейчас пользователю не всегда очевидно, что является комментарием, обязательным review evidence, durable artifact или предложением изменения. Нужно добавить явные labels/description и общий task activity timeline только после проверки retention, author identity и access rules. Данные и модели не объединять на первом этапе.
 
-### 6.6 Dashboard, Reports и Operations
+### 6.7 Dashboard, Reports и Operations
 
 - Dashboard — текущее operational state и actionable attention.
 - Reports — сохранённые/сгенерированные аналитические материалы.
@@ -360,7 +388,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### P1 — пользовательские пробелы
 
-1. **Organization Management для клиента.** Экран организации, её участников, приглашений, проектов и доступа. Перед UI проверить существующие API и права; не создавать вторую модель членства.
+1. **Organization Management для клиента.** Customer UI отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Org Owner/Admin проверяются сервером. В deployed invite-only режиме создание org отключено; customer API списка/изменения/удаления org members не найден. Следующий шаг — спроектировать UI только для подтверждённых операций, а member administration планировать как отдельное API-расширение.
 2. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
 3. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 4. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
