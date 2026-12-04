@@ -9,10 +9,14 @@
 @using ProjectBeacon.Application.Devices
 @using ProjectBeacon.Application.Identity
 @using ProjectBeacon.Application.Projects
+@using ProjectBeacon.Application.Persistence
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject CreateOrgHandler CreateOrg
 @inject CreateProjectHandler CreateProject
+@inject GetOrgHandler GetOrg
+@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
+@inject IBeaconDbFactory DbFactory
 @inject AuthenticationStateProvider Auth
 @inject NavigationManager Navigation
 @inject ListDevicesHandler ListDevices
@@ -25,7 +29,23 @@
 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-form">
     <MudText Typo="Typo.subtitle2">1. @L["CreateProjectStepNames"]</MudText>
     <MudTextField @bind-Value="_projectName" Label="@L["ProjectName"]" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
-    <MudTextField @bind-Value="_orgName" Label="@L["OrgName"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" HelperText="@L["OrgNameHint"]" />
+    @if (_canCreateInCurrentOrg)
+    {
+        <MudCheckBox T="bool" @bind-Value="_createInCurrentOrg"
+                     Label="@string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName)"
+                     data-testid="create-project-in-current-org" Class="mt-2" />
+        @if (_createInCurrentOrg)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1">
+                @L["CreateProjectInCurrentOrganizationHint"]
+            </MudText>
+        }
+    }
+    @if (!_createInCurrentOrg)
+    {
+        <MudTextField @bind-Value="_orgName" Label="@L["OrgName"]" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Class="mt-2" HelperText="@L["OrgNameHint"]" />
+    }
     <MarkdownEditor @bind-Value="_description" Label="@L["Description"]" Lines="5" Class="mt-2" />
 
     <MudText Typo="Typo.subtitle2" Class="mt-6">2. @L["CreateProjectStepDevice"]</MudText>
@@ -77,6 +97,11 @@
 @code {
     private string _orgName = string.Empty;
     private string _projectName = string.Empty;
+    private Guid? _currentOrgId;
+    private string _currentOrgName = string.Empty;
+    private bool _canCreateInCurrentOrg;
+    private bool _createInCurrentOrg;
+    private ActorContext _actorContext = ActorContext.Anonymous;
     private string? _description;
     private string? _error;
     private string? _initializationCommandReadError;
@@ -93,9 +118,12 @@
     protected override async Task OnInitializedAsync()
     {
         var user = (await Auth.GetAuthenticationStateAsync()).User;
+        _actorContext = ActorContextFactory.FromPrincipal(user);
         if (Guid.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id))
             _userId = id;
         if (_userId == Guid.Empty) return;
+
+        await LoadCurrentOrganizationOptionAsync();
         var listed = await ListDevices.HandleAsync(new ListDevicesCommand(new ListDevicesRequest(_userId)));
         if (!listed.Success)
             _error = Notifications.FormatFailure(listed, L["Workstations"].Value, L["Load"].Value);
@@ -111,6 +139,43 @@
         _initOnDevice = online is not null;
         if (online is not null)
             await OnDeviceChanged(online.Id);
+    }
+
+    private async Task LoadCurrentOrganizationOptionAsync()
+    {
+        _currentOrgId = null;
+        _currentOrgName = string.Empty;
+        _canCreateInCurrentOrg = false;
+
+        if (_actorContext.OrgId is not { } orgId || orgId == Guid.Empty)
+            return;
+
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            var permission = await Authorization.CanAsync(
+                db, _actorContext, ResourceType.Org, AuthAction.Administer,
+                orgId: orgId, ct: CancellationToken.None);
+            if (!permission.Success)
+                return;
+
+            var organization = await GetOrg.HandleAsync(
+                new GetOrgCommand(new GetOrgRequest(orgId), _actorContext));
+            if (!organization.Success || organization.Value is null)
+                return;
+
+            _currentOrgId = organization.Value.Id;
+            _currentOrgName = organization.Value.Name;
+            _canCreateInCurrentOrg = true;
+        }
+        catch (Exception exception)
+        {
+            Notifications.ReportException(
+                exception,
+                "CurrentOrganizationCreateOptionUnavailable",
+                "load current organization create permission",
+                new { OrgId = orgId });
+        }
     }
 
     private Task OnPathChanged(string path)
@@ -160,16 +225,32 @@
         try
         {
             var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
-            var orgName = string.IsNullOrWhiteSpace(_orgName) ? _projectName : _orgName;
-            var org = await CreateOrg.HandleAsync(new CreateOrgCommand(new CreateOrgRequest(orgName, null), actor));
-            if (!org.Success)
+            Guid targetOrgId;
+            if (_createInCurrentOrg)
             {
-                _error = Notifications.FormatFailure(org, L["Projects"].Value, L["Create"].Value);
-                return;
+                if (!_canCreateInCurrentOrg || _currentOrgId is not { } currentOrgId)
+                {
+                    _error = L["CurrentOrganizationUnavailable"].Value;
+                    return;
+                }
+
+                targetOrgId = currentOrgId;
+            }
+            else
+            {
+                var orgName = string.IsNullOrWhiteSpace(_orgName) ? _projectName : _orgName;
+                var org = await CreateOrg.HandleAsync(new CreateOrgCommand(new CreateOrgRequest(orgName, null), actor));
+                if (!org.Success)
+                {
+                    _error = Notifications.FormatFailure(org, L["Projects"].Value, L["Create"].Value);
+                    return;
+                }
+
+                targetOrgId = org.Value!.Id;
             }
 
             var project = await CreateProject.HandleAsync(new CreateProjectCommand(new CreateProjectRequest(
-                _projectName, _description, org.Value!.Id), actor));
+                _projectName, _description, targetOrgId), actor));
             if (!project.Success)
             {
                 _error = Notifications.FormatFailure(project, L["Projects"].Value, L["Create"].Value);
