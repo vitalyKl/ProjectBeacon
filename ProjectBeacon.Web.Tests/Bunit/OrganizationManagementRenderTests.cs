@@ -1,0 +1,67 @@
+using Bunit;
+using ProjectBeacon.Application.Authorization;
+using ProjectBeacon.Domain.Entities.Identity;
+using ProjectBeacon.Domain.Enums;
+
+namespace ProjectBeacon.Web.Tests.Bunit;
+
+public sealed class OrganizationManagementRenderTests : BUnitRenderBase
+{
+    public OrganizationManagementRenderTests()
+    {
+        Bunit.Services.AddSingleton<IAuthorizationService, AuthorizationService>();
+    }
+
+    [Fact]
+    public void OrganizationOwner_CanManageProfileMembersAndInvitations()
+    {
+        var user = DbContext.Users.Single();
+        var org = DbContext.Orgs.Single();
+        DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Owner));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
+
+        Assert.Contains("Organization profile", cut.Markup);
+        Assert.Contains("Organization members", cut.Markup);
+        Assert.Contains("tester", cut.Markup);
+        Assert.Contains("Organization invitations", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='organization-save']"));
+        Assert.Single(cut.FindAll("[data-testid='organization-invite-create']"));
+        Assert.Single(cut.FindAll("[data-testid='organization-export']"));
+    }
+
+    [Fact]
+    public void OrganizationMember_CanReadProfileButCannotEnumerateOrManageMembers()
+    {
+        var user = DbContext.Users.Single();
+        var org = DbContext.Orgs.Single();
+        DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
+
+        Assert.Contains("Organization profile", cut.Markup);
+        Assert.Contains("Only organization owners and administrators", cut.Markup);
+        Assert.DoesNotContain("organization-members-panel", cut.Markup);
+        Assert.DoesNotContain("organization-invites-panel", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='organization-save']"));
+        Assert.Empty(cut.FindAll("[data-testid='organization-invite-create']"));
+    }
+
+    [Fact]
+    public void OrganizationAdmin_CanManageMembersButCannotGrantOwner()
+    {
+        var user = DbContext.Users.Single();
+        var org = DbContext.Orgs.Single();
+        DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Admin));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
+
+        Assert.Contains("Organization members", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='organization-save']"));
+        Assert.Single(cut.FindAll("[data-testid='organization-invite-create']"));
+        Assert.DoesNotContain("Owner", cut.Find("[data-testid='organization-invites-panel']").TextContent);
+    }
+}
