@@ -1603,6 +1603,15 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="CreateProjectStepFolder" xml:space="preserve">
     <value>そのマシン上のフォルダを選ぶ</value>
   </data>
+<data name="CreateProjectInCurrentOrganization" xml:space="preserve">
+    <value>現在の組織にこのプロジェクトを作成する（{0}）</value>
+  </data>
+<data name="CreateProjectInCurrentOrganizationHint" xml:space="preserve">
+    <value>このプロジェクトは現在の組織に追加されます。作成時に権限が再確認されます。</value>
+  </data>
+<data name="CurrentOrganizationUnavailable" xml:space="preserve">
+    <value>現在の組織ではプロジェクトを作成できなくなりました。</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>空ならプロジェクト名を再利用します。</value>
   </data>
