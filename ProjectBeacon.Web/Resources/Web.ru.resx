@@ -3787,4 +3787,13 @@
 <data name="OrganizationData" xml:space="preserve"><value>Данные организации</value></data>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>Скачайте снимок рабочего пространства организации, участников, счетов и истории биллинга. Пароли, секреты и идентификаторы платёжных провайдеров не включаются.</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>Скачать архив организации (ZIP)</value></data>
+  <data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>Предпочтения</value>
+  </data>
+  <data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>Аккаунт и безопасность</value>
+  </data>
+  <data name="SettingsAiChatTab" xml:space="preserve">
+    <value>ИИ и чат</value>
+  </data>
 </root>
