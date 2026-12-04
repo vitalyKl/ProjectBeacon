@@ -1494,11 +1494,11 @@ internal static class ProposalProjectAuthorization
     /// member-reviewable; Decision and Constraint governance always remains manager-only.
     /// </summary>
     public static bool RequiresProjectAdministration(Proposal proposal) =>
-        proposal.TargetKind is ContentTargetKind.Decision
+        (proposal.TargetKind is ContentTargetKind.Decision
             or ContentTargetKind.Constraint
-            or ContentTargetKind.Milestone
-        || proposal.TargetKind == ContentTargetKind.ContextSection
-            && proposal.Operation == ProposalOperation.Delete;
+            or ContentTargetKind.Milestone)
+        || (proposal.TargetKind == ContentTargetKind.ContextSection
+            && proposal.Operation == ProposalOperation.Delete);
 
     /// <summary>
     /// Human writes require project membership or inherited Owner/Admin rights. Agent proposals

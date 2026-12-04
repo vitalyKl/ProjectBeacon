@@ -121,8 +121,8 @@ public sealed class RestoreContentVersionHandler
                 return Result.Failure<RestoreContentVersionDto>(taskBlock, ErrorKind.Conflict);
         }
 
-        // Restoring Decision/Constraint history can reinstate accepted governance state.
-        // It therefore uses the same Owner/Admin boundary as approving governance proposals.
+        // Restoring Decision/Constraint history can reinstate accepted governance state;
+        // restoring a Milestone changes a manager-owned roadmap object. All require Owner/Admin.
         if (source.TargetKind is ContentTargetKind.Decision
             or ContentTargetKind.Constraint
             or ContentTargetKind.Milestone)
