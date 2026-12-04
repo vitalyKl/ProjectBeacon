@@ -435,7 +435,9 @@ A Project Admin can therefore issue an Owner invite that becomes an Owner member
 
 Discussion, Review Notes, Workspace notes/reports и Proposal rationale — разные по назначению каналы. Сейчас пользователю не всегда очевидно, что является комментарием, обязательным review evidence, durable artifact или предложением изменения. Нужно добавить явные labels/description и общий task activity timeline только после проверки retention, author identity и access rules. Данные и модели не объединять на первом этапе.
 
-### 6.7 Dashboard, Reports и Operations
+### 6.7 Roadmap, Dashboard, Reports и Operations
+
+**Roadmap milestone permissions:** create, update, close, reopen and delete handlers authorize milestone operations through `ResourceType.Milestone + AuthAction`; the current project policy classifies these mutations as Project Administer. Before the UI fix, Roadmap showed New Milestone, Edit, Close, Reopen and Delete to ordinary Members. PR #283 gates these actions behind the existing Project Administer result. Milestone list, detail, task progress and content history stay readable to Members; history restore remains member-allowed by `RestoreContentVersionHandler` for Milestone targets. Release-management controls remain separately feature-gated and permission-checked.
 
 - Dashboard — текущее operational state и actionable attention.
 - Reports — сохранённые/сгенерированные аналитические материалы.
@@ -448,8 +450,8 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### P1 — пользовательские пробелы
 
-1. **Organization Management для клиента.** Customer UI отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Org Owner/Admin проверяются сервером. В deployed invite-only режиме создание org отключено; customer API списка/изменения/удаления org members не найден. Следующий шаг — спроектировать UI только для подтверждённых операций, а member administration планировать как отдельное API-расширение.
-2. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
+1. **Organization Management для клиента.** Customer UI профиля Org и управления её участниками отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Authenticated user уже может создать новую Org в `/projects/new`; invite-only относится к account registration, не к этому handler. Следующий шаг — добавить customer Org UI поверх подтверждённых операций, а member list/change/remove API планировать отдельно.
+2. **Project hierarchy UX.** Разделить создание новой Org и создание Project внутри существующей Org; UI wizard сейчас всегда создаёт новую Org. Расширить project list/switcher: `CurrentProjectLookup` учитывает inherited Org Owner/Admin access, а `ListMyProjectsHandler` пока строит список только по прямому `ProjectMember`. Не добавлять фиктивное прямое членство только ради навигации.\n2. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
 3. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 4. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
 5. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
