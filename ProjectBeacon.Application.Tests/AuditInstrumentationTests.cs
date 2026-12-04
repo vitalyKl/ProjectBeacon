@@ -163,7 +163,7 @@ public sealed class AuditInstrumentationTests : IDisposable
         var unrelatedTenant = new TenantContext();
         unrelatedTenant.Assign(null, _otherOrg.Id, unscoped: false);
         var scopedFactory = new TenantBoundDbFactory(_factory, unrelatedTenant);
-        var accepted = await new AcceptInviteHandler(scopedFactory, auditWriter: _auditWriter)
+        var accepted = await new AcceptInviteHandler(scopedFactory, _authorization, auditWriter: _auditWriter)
             .HandleAsync(new AcceptInviteRequest(acceptInvite.Value!.Token, Human(_invitee.Id)),
                 TestContext.Current.CancellationToken);
         Assert.True(accepted.Success, accepted.Error);
@@ -211,7 +211,7 @@ public sealed class AuditInstrumentationTests : IDisposable
         var otherTenant = new TenantContext();
         otherTenant.Assign(null, _otherOrg.Id, unscoped: false);
         var scopedFactory = new TenantBoundDbFactory(_factory, otherTenant);
-        var accepted = await new AcceptInviteHandler(scopedFactory, auditWriter: _auditWriter)
+        var accepted = await new AcceptInviteHandler(scopedFactory, _authorization, auditWriter: _auditWriter)
             .HandleAsync(new AcceptInviteRequest(toAccept.Value!.Token, Human(_invitee.Id)),
                 TestContext.Current.CancellationToken);
 
@@ -305,7 +305,7 @@ public sealed class AuditInstrumentationTests : IDisposable
         var priorTenant = new TenantContext();
         priorTenant.Assign(_project.Id, _org.Id, unscoped: false);
 
-        var createdOrg = await new CreateOrgHandler(_factory, priorTenant, _auditWriter)
+        var createdOrg = await HandlerSqlite.CreateOrgHandler(_factory, priorTenant, _auditWriter)
             .HandleAsync(new CreateOrgCommand(new CreateOrgRequest("Created by audit test", null), AdminActor()),
                 TestContext.Current.CancellationToken);
         Assert.True(createdOrg.Success, createdOrg.Error);

@@ -1607,6 +1607,18 @@
 <data name="CreateProjectStepFolder" xml:space="preserve">
     <value>Выберите папку на этой машине</value>
   </data>
+<data name="CreateProjectInCurrentOrganization" xml:space="preserve">
+    <value>Создать проект в текущей организации ({0})</value>
+  </data>
+<data name="CreateProjectInCurrentOrganizationHint" xml:space="preserve">
+    <value>Проект будет добавлен в эту организацию. При создании сервер повторно проверит ваши права.</value>
+  </data>
+<data name="CurrentOrganizationUnavailable" xml:space="preserve">
+    <value>Текущая организация больше недоступна для создания проектов.</value>
+  </data>
+<data name="OrganizationCreationOperatorOnly" xml:space="preserve">
+    <value>Организации создаёт оператор платформы ProjectBeacon. Чтобы создать проект, необходимо состоять в существующей организации с правами Owner или Admin.</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>Оставьте пустым, чтобы взять название проекта.</value>
   </data>
@@ -2854,6 +2866,9 @@
   <data name="GitSyncReasonRuntimeChanged" xml:space="preserve">
     <value>Путь привязанного локального репозитория изменился после последней успешной проверки Git. Текущее состояние не проверено; pipeline продолжит использовать локальную копию по настроенному пути. Повторите Git Status или синхронизацию, чтобы обновить предупреждение.</value>
   </data>
+  <data name="ProjectSettingsDeliveryTab" xml:space="preserve">
+    <value>Git и релизы</value>
+  </data>
   <data name="ProjectGitPolicyTitle" xml:space="preserve">
     <value>Политика Git-посадки</value>
   </data>
@@ -3787,22 +3802,107 @@
 <data name="OrganizationData" xml:space="preserve"><value>Данные организации</value></data>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>Скачайте снимок рабочего пространства организации, участников, счетов и истории биллинга. Пароли, секреты и идентификаторы платёжных провайдеров не включаются.</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>Скачать архив организации (ZIP)</value></data>
-  <data name="TaskAgentResults" xml:space="preserve">
+  <data name="ContextCompiledBrief" xml:space="preserve">
+    <value>Скомпилированный brief</value>
+  </data>
+<data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>Предпочтения</value>
+  </data>
+<data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>Аккаунт и безопасность</value>
+  </data>
+<data name="SettingsAiChatTab" xml:space="preserve">
+    <value>ИИ и чат</value>
+  </data>
+  <data name="ConfirmProjectMemberRoleChange" xml:space="preserve">
+    <value>Изменить проектную роль пользователя {0} с «{1}» на «{2}»?</value>
+  </data>
+  <data name="ProjectMemberRoleChanged" xml:space="preserve">
+    <value>Роль участника проекта изменена.</value>
+  </data>
+
+<data name="LeaveOrganization" xml:space="preserve">
+    <value>Покинуть организацию</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>Покинуть организацию «{0}»? Вы потеряете унаследованный доступ организации. Прямое членство в отдельных проектах сохранится.</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>Вы покинули организацию.</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>В организации должен оставаться хотя бы один активный владелец. Последний активный владелец не может выйти.</value>
+  </data>
+<data name="Organization" xml:space="preserve">
+    <value>Организация</value>
+  </data>
+<data name="OrganizationManagementLead" xml:space="preserve">
+    <value>Управление профилем организации, участниками, приглашениями и экспортом данных. Изменять настройки организации могут только владельцы и администраторы.</value>
+  </data>
+<data name="OrganizationProfile" xml:space="preserve">
+    <value>Профиль организации</value>
+  </data>
+<data name="OrganizationName" xml:space="preserve">
+    <value>Название организации</value>
+  </data>
+<data name="OrganizationDescription" xml:space="preserve">
+    <value>Описание</value>
+  </data>
+<data name="SaveOrganization" xml:space="preserve">
+    <value>Сохранить организацию</value>
+  </data>
+<data name="OrganizationMembers" xml:space="preserve">
+    <value>Участники</value>
+  </data>
+<data name="OrganizationInvitations" xml:space="preserve">
+    <value>Приглашения</value>
+  </data>
+<data name="NoActiveOrganization" xml:space="preserve">
+    <value>Активная организация не выбрана. Откройте проект этой организации или обратитесь к её администратору.</value>
+  </data>
+<data name="OrganizationManagementRestricted" xml:space="preserve">
+    <value>Управлять участниками, приглашениями и настройками организации могут только её владельцы и администраторы.</value>
+  </data>
+<data name="CreateOrganizationInvite" xml:space="preserve">
+    <value>Создать приглашение</value>
+  </data>
+<data name="OrganizationInviteCreated" xml:space="preserve">
+    <value>Приглашение создано. Передайте эту ссылку приглашённому пользователю. Она показывается только один раз.</value>
+  </data>
+<data name="OrganizationUnavailable" xml:space="preserve">
+    <value>Не удалось загрузить активную организацию.</value>
+  </data>
+<data name="OrganizationMemberJoinedAt" xml:space="preserve">
+    <value>Дата вступления</value>
+  </data>
+<data name="NoPendingInvites" xml:space="preserve">
+    <value>Для этой организации нет приглашений.</value>
+  </data>
+<data name="ConfirmRemoveOrganizationMember" xml:space="preserve">
+    <value>Удалить {0} из этой организации?</value>
+  </data>
+<data name="OrganizationMemberRemoved" xml:space="preserve">
+    <value>Участник организации удалён.</value>
+  </data>
+<data name="OrganizationInviteRevoked" xml:space="preserve">
+    <value>Приглашение отозвано.</value>
+  </data>
+<data name="TaskAgentResults" xml:space="preserve">
     <value>Итоги и находки агентов</value>
   </data>
-  <data name="TaskAgentResultsSharedHelp" xml:space="preserve">
+<data name="TaskAgentResultsSharedHelp" xml:space="preserve">
     <value>Здесь собраны итоговые отчёты и находки Planner, Actor и Review. Они хранятся в общей рабочей области задачи и доступны другим агентам этой задачи через WorkspaceIndex и WorkspaceRead.</value>
   </data>
-  <data name="TaskAgentResultsEmpty" xml:space="preserve">
+<data name="TaskAgentResultsEmpty" xml:space="preserve">
     <value>Агенты ещё не опубликовали отчёты или результаты ревью.</value>
   </data>
-  <data name="OpenAgentReport" xml:space="preserve">
+<data name="OpenAgentReport" xml:space="preserve">
     <value>Открыть полный отчёт</value>
   </data>
-  <data name="TaskReviewFindings" xml:space="preserve">
+<data name="TaskReviewFindings" xml:space="preserve">
     <value>Итоги ревью</value>
   </data>
-  <data name="TaskAgentRequests" xml:space="preserve">
+<data name="TaskAgentRequests" xml:space="preserve">
     <value>Запросы агентов</value>
   </data>
 </root>

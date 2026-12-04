@@ -478,7 +478,7 @@ public sealed partial class DeviceHandlerTests
             new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, owner.Id, @"A:\secret\repo", RuntimeActor(owner.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
         var got = await new GetRuntimeDiagnosticsHandler(Factory()).HandleAsync(
-            new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(attached.Value!.Id, member.Id)), TestContext.Current.CancellationToken);
+            new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(project.Id, attached.Value!.Id, RuntimeActor(member.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.False(got.Success);
         Assert.Equal(ErrorKind.Forbidden, got.Kind);
     }
@@ -496,7 +496,7 @@ public sealed partial class DeviceHandlerTests
             new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, owner.Id, @"A:\secret\repo", RuntimeActor(owner.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
         var got = await new GetRuntimeDiagnosticsHandler(Factory()).HandleAsync(
-            new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(attached.Value!.Id, owner.Id)), TestContext.Current.CancellationToken);
+            new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(project.Id, attached.Value!.Id, RuntimeActor(owner.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(got.Success, got.Error);
         Assert.Equal(@"A:\secret\repo", got.Value!.LocalRoot);
     }
@@ -514,7 +514,7 @@ public sealed partial class DeviceHandlerTests
             new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, member.Id, @"B:\member\repo", RuntimeActor(member.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
         var got = await new GetRuntimeDiagnosticsHandler(Factory()).HandleAsync(
-            new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(attached.Value!.Id, member.Id)), TestContext.Current.CancellationToken);
+            new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(project.Id, attached.Value!.Id, RuntimeActor(member.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(got.Success, got.Error);
         Assert.Equal(@"B:\member\repo", got.Value!.LocalRoot);
     }
@@ -533,7 +533,7 @@ public sealed partial class DeviceHandlerTests
             new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, deviceId, owner.Id, @"A:\secret\repo", RuntimeActor(owner.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
         var got = await new GetRuntimeDiagnosticsHandler(Factory()).HandleAsync(
-            new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(attached.Value!.Id, outsider.Id)), TestContext.Current.CancellationToken);
+            new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(project.Id, attached.Value!.Id, RuntimeActor(outsider.Id, project.Id))), TestContext.Current.CancellationToken);
         Assert.False(got.Success);
         Assert.Equal("Runtime not found.", got.Error);
     }

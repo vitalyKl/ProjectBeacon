@@ -1603,6 +1603,18 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="CreateProjectStepFolder" xml:space="preserve">
     <value>そのマシン上のフォルダを選ぶ</value>
   </data>
+<data name="CreateProjectInCurrentOrganization" xml:space="preserve">
+    <value>現在の組織にこのプロジェクトを作成する（{0}）</value>
+  </data>
+<data name="CreateProjectInCurrentOrganizationHint" xml:space="preserve">
+    <value>このプロジェクトは現在の組織に追加されます。作成時に権限が再確認されます。</value>
+  </data>
+<data name="CurrentOrganizationUnavailable" xml:space="preserve">
+    <value>現在の組織ではプロジェクトを作成できなくなりました。</value>
+  </data>
+<data name="OrganizationCreationOperatorOnly" xml:space="preserve">
+    <value>組織は ProjectBeacon プラットフォーム運営者によってプロビジョニングされます。プロジェクトを作成するには、Owner または Admin 権限を持つ既存の組織メンバーである必要があります。</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>空ならプロジェクト名を再利用します。</value>
   </data>
@@ -2864,6 +2876,9 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="GitSyncReasonRuntimeChanged" xml:space="preserve">
     <value>最後に Git チェックが成功した後、接続されたローカルリポジトリのパスが変更されました。現在の状態は未確認ですが、パイプラインは設定されたパスのチェックアウトを使用します。警告を更新するには Git Status または同期を実行してください。</value>
   </data>
+  <data name="ProjectSettingsDeliveryTab" xml:space="preserve">
+    <value>Git とリリース</value>
+  </data>
   <data name="ProjectGitPolicyTitle" xml:space="preserve">
     <value>Git ランディングポリシー</value>
   </data>
@@ -3818,22 +3833,107 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PlannerTurnStillOpen" xml:space="preserve">
     <value>Planner はまだ作業中です。Planner のターンが終了すると Actor が開始します。</value>
   </data>
-  <data name="TaskAgentResults" xml:space="preserve">
+  <data name="ContextCompiledBrief" xml:space="preserve">
+    <value>コンパイル済みブリーフ</value>
+  </data>
+<data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>環境設定</value>
+  </data>
+<data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>アカウントとセキュリティ</value>
+  </data>
+<data name="SettingsAiChatTab" xml:space="preserve">
+    <value>AI・チャット</value>
+  </data>
+  <data name="ConfirmProjectMemberRoleChange" xml:space="preserve">
+    <value>{0}のプロジェクト内の役割を{1}から{2}に変更しますか？</value>
+  </data>
+  <data name="ProjectMemberRoleChanged" xml:space="preserve">
+    <value>プロジェクトメンバーの役割を変更しました。</value>
+  </data>
+
+<data name="LeaveOrganization" xml:space="preserve">
+    <value>組織から退出</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>組織「{0}」から退出しますか？組織から継承したアクセス権は失われます。個別のプロジェクトメンバーシップは維持されます。</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>組織から退出しました。</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>組織には少なくとも1人の有効なオーナーが必要です。最後の有効なオーナーは退出できません。</value>
+  </data>
+<data name="Organization" xml:space="preserve">
+    <value>組織</value>
+  </data>
+<data name="OrganizationManagementLead" xml:space="preserve">
+    <value>組織プロフィール、メンバー、招待、データエクスポートを管理します。組織設定を変更できるのはオーナーと管理者のみです。</value>
+  </data>
+<data name="OrganizationProfile" xml:space="preserve">
+    <value>組織プロフィール</value>
+  </data>
+<data name="OrganizationName" xml:space="preserve">
+    <value>組織名</value>
+  </data>
+<data name="OrganizationDescription" xml:space="preserve">
+    <value>説明</value>
+  </data>
+<data name="SaveOrganization" xml:space="preserve">
+    <value>組織を保存</value>
+  </data>
+<data name="OrganizationMembers" xml:space="preserve">
+    <value>メンバー</value>
+  </data>
+<data name="OrganizationInvitations" xml:space="preserve">
+    <value>招待</value>
+  </data>
+<data name="NoActiveOrganization" xml:space="preserve">
+    <value>アクティブな組織が選択されていません。この組織のプロジェクトを開くか、組織管理者にお問い合わせください。</value>
+  </data>
+<data name="OrganizationManagementRestricted" xml:space="preserve">
+    <value>メンバー、招待、組織設定を管理できるのは組織のオーナーと管理者のみです。</value>
+  </data>
+<data name="CreateOrganizationInvite" xml:space="preserve">
+    <value>招待を作成</value>
+  </data>
+<data name="OrganizationInviteCreated" xml:space="preserve">
+    <value>招待を作成しました。このリンクを招待する相手に共有してください。リンクは一度だけ表示されます。</value>
+  </data>
+<data name="OrganizationUnavailable" xml:space="preserve">
+    <value>アクティブな組織を読み込めませんでした。</value>
+  </data>
+<data name="OrganizationMemberJoinedAt" xml:space="preserve">
+    <value>参加日</value>
+  </data>
+<data name="NoPendingInvites" xml:space="preserve">
+    <value>この組織には招待がありません。</value>
+  </data>
+<data name="ConfirmRemoveOrganizationMember" xml:space="preserve">
+    <value>この組織から {0} を削除しますか？</value>
+  </data>
+<data name="OrganizationMemberRemoved" xml:space="preserve">
+    <value>組織メンバーを削除しました。</value>
+  </data>
+<data name="OrganizationInviteRevoked" xml:space="preserve">
+    <value>招待を取り消しました。</value>
+  </data>
+<data name="TaskAgentResults" xml:space="preserve">
     <value>エージェントの結果と知見</value>
   </data>
-  <data name="TaskAgentResultsSharedHelp" xml:space="preserve">
+<data name="TaskAgentResultsSharedHelp" xml:space="preserve">
     <value>Planner、Actor、Review が公開した最終レポートと知見をここに集約します。タスク共有ワークスペースに保存され、他のエージェントも WorkspaceIndex と WorkspaceRead で参照できます。</value>
   </data>
-  <data name="TaskAgentResultsEmpty" xml:space="preserve">
+<data name="TaskAgentResultsEmpty" xml:space="preserve">
     <value>エージェントのレポートやレビュー結果はまだ公開されていません。</value>
   </data>
-  <data name="OpenAgentReport" xml:space="preserve">
+<data name="OpenAgentReport" xml:space="preserve">
     <value>レポート全文を開く</value>
   </data>
-  <data name="TaskReviewFindings" xml:space="preserve">
+<data name="TaskReviewFindings" xml:space="preserve">
     <value>レビュー結果</value>
   </data>
-  <data name="TaskAgentRequests" xml:space="preserve">
+<data name="TaskAgentRequests" xml:space="preserve">
     <value>エージェントからのリクエスト</value>
   </data>
 </root>

@@ -130,21 +130,21 @@ Legend for the actor columns:
 | **Version / public** | A | — | — | — | — | — | `AllowAnonymous` |
 | **Project (meta)** | A (RLS) | A | A (H-manage) | — | — | members/invites/tokens = H-manage | `REVIEW REQUIRED`: any human can **create** a project; single/list project read is RLS-only |
 | **Org (meta)** | A (RLS) | A | A | — | — | invites = H (handler) | `REVIEW REQUIRED`: any authenticated actor can create/update/list orgs (no role gate) |
-| **Project membership** | A (RLS) | add = H-manage | — | remove = H-manage | — | — | Human-only (ApiToken forbidden in handler) |
+| **Project membership** | list = H-manage | add = H-manage | role change = H-manage (Owner transition = Owner) | remove = H-manage | — | — | Human-only. Roster Read and Member/Admin role changes require Project/Administer (project or inherited org Owner/Admin); any change to/from Owner additionally requires a Project/Org Owner or system admin. The last Owner cannot be demoted. |
 | **Api tokens** | list/get = H-manage | create = H-manage | — | revoke = H-manage | — | — | Human-only (ApiToken forbidden in handler) |
 | **Invites** | list = H | create = H-manage | — | revoke = H-manage | — | — | Human-only |
 | **Task (core CRUD)** | list/get = A / T(TaskRead); single-get = A (no cap) | create = A / T(TaskWrite) | update = A / T(TaskWrite) | delete = A / T(TaskWrite) | — | — | `REVIEW REQUIRED`: **no role check** on any task mutation — any human, or any token with `TaskWrite`, can create/update/delete |
 | **Task (status/claim/substage/deps/review/steps/comments)** | steps = A | steps/comments = A (no cap) | status/claim/substage/deps/review-notes = A (no cap) | step = A (no cap) | — | — | `REVIEW REQUIRED`: all task sub-operations have **no capability and no role gate** |
-| **Pipeline** | get = A / T(TaskRead) | start/subtask/review = A / T(TaskWrite) | — | — | approve/force-close | force-close = T(Admin) + H | `REVIEW REQUIRED`: pipeline **approve** needs only `TaskWrite`; `force-close` additionally needs `Admin` cap + human |
+| **Pipeline** | get = Human project-scoped / T(TaskRead) | start/subtask/review drive = Human project-scoped / T(SessionDrive) | Task execution and session commands = Human project-scoped / T(SessionDrive) | cancel/retry = Human or T(SessionDrive); destructive close = Owner/Admin or T(Admin) per command | verdict = Human Project/Org Owner/Admin or task/session-pinned T(Review) | force-close = Owner/Admin / T(Admin) + worker token policy | Ordinary Members retain task/pipeline drive and read access but cannot approve/reopen; general SessionDrive tokens cannot submit verdicts. No explicit human reviewer assignment is persisted yet, so the assigned-reviewer exception remains an unimplemented product capability. |
 | **Context / brief** | all nodes/constraints = A | upsert/import/constraints = A | — | node = A | compile/export = A | — | `REVIEW REQUIRED`: **no capability, no role gate** on the whole group |
 | **Decisions** | list/get = A | create = A | accept/deprecate/supersede = A | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
 | **Milestones** | list/get = Human project member or inherited org Owner/Admin | create/update/close/reopen/delete = same membership gate | — | — | — | `RequireHuman` plus explicit project membership in all handlers; project-scoped reads verify the URL ProjectId |
-| **Labels** | list/match = A | — | add-path = A | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
+| **Labels** | list/match = Human or TaskRead token (project scope) | create = H-manage | update/path/delete = H-manage | — | — | — | Application handlers require `Label + Create/Update/Delete` (Project Administer); reads remain project-scoped and token reads require `TaskRead` |
 | **Reports** | list/get/context-cost = A | generate = A | — | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
 | **Chat** | sessions/parts = H | session = H | prompt/abort = H | — | append-part/idle/usage = **D** (`RequireDevice`) | — | Human for drive; device-only stream ingestion routes are explicitly marked `RequireDevice` |
 | **Device (registration)** | list = H | create = H | — | revoke = H | — | — | Human-only |
-| **Device (commands/runtimes)** | commands = H; runtimes = H | enqueue = H | — | detach = H | heartbeat/claim/complete/config = **D** | — | Device surface is `RequireDevice`; enqueue/attach exclude devices |
-| **Model backends** | registry/proxy = H (registry) | upsert = H | bind/unbind/reload = A (no cap) | delete = H | proxy drive | — | `REVIEW REQUIRED`: bind/unbind/reload/proxy have **no capability and no role gate** |
+| **Device (commands/runtimes)** | Runtime summary = Human `ProjectRuntime/Read` (Project Member or inherited Org Owner/Admin); diagnostics adds LocalRoot only for device owner or Project/Org Owner/Admin | attach = Human `ProjectRuntime/Read` + device must belong to caller | — | detach = device owner or `Project/Administer` (Project/Org Owner/Admin/System Admin), with project visibility rechecked | heartbeat/claim/complete/config = **D** | — | Device surface is `RequireDevice`; runtime binding remains separate from device ownership; LocalRoot is not exposed to ordinary Project Members |
+| **Model backends** | personal registry = H (own account); proxy status = H (project-scoped) | personal backend upsert = H (own account) | binding/unbinding = H-manage (Project/Administer) | personal backend delete = H (own account; only when unbound) | proxy reload/unload = H-manage (Project/Administer) | — | Personal backend/template configuration remains account-owned; project role binding and workstation proxy control require Project/Org Owner/Admin. Members retain read-only project proxy status. |
 | **Eval** | — | run = H | — | — | — | — | Human-only (`UserId is null → 401`) |
 | **Work (finish_work)** | — | — | — | — | finish = H | — | `REVIEW REQUIRED`: `finish_work` needs only a human id — no task/project role check |
 | **Content proposals / policies** | list = H (project member); mine = T(ContextRead, own live Actor) | H (project member) / T(ContextRead, project-bound live Actor) | withdraw = original author only; policy = H-manage | — | accept/reject = H (project member); Decision/Constraint = H-manage | H-manage changes policy | List is human-only; token submission/withdrawal is bound to its active Actor task/subtask/session; RepoPatch is docs-writer-only and applies through a device command after approval. |
@@ -201,7 +201,7 @@ Actor-type requirement shorthand (effective, after all three layers):
 | GET | `/v1/projects` | ProjectEndpoints.cs:27 | Any-auth | — | RLS only | tenant | `REVIEW REQUIRED`: list-all-projects, no role/capability gate |
 | POST | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs:29 | Human-manager | — | `RequireHuman`; `ProjectAuthorization.AddMember` (forbids ApiToken) | project | |
 | DELETE | `/v1/projects/{projectId}/members/{userId}` | ProjectEndpoints.cs:30 | Human-manager | — | `RequireHuman`; `ProjectAuthorization.RemoveMember` | project | |
-| GET | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs:31 | Any-auth | — | RLS only | project | |
+| GET | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs:31 | Human-manager | — | `RequireHuman`; handler checks `ProjectMember/Read` with authenticated `ActorContext` | project | Ordinary Project Members receive Forbidden; roster is limited to Project/Org Owner/Admin. |
 | POST | `/v1/projects/{projectId}/invites` | ProjectEndpoints.cs:32 | Human-manager | — | `RequireHuman`; `CanManageProjectAsync` / `CanManageOrgAsync` | project | |
 | GET | `/v1/projects/{projectId}/invites` | ProjectEndpoints.cs:33 | Human-only | — | `RequireHuman`; `CanManageProjectAsync` | project | |
 | DELETE | `/v1/projects/{projectId}/invites/{inviteId}` | ProjectEndpoints.cs:34 | Human-manager | — | `RequireHuman`; `CanManageProjectAsync` | project | |
@@ -311,13 +311,13 @@ All task routes use `RequireAuthorization`. Capability gate where shown; **no ro
 
 ### 4.9 Labels (`LabelEndpoints.cs`)
 
-**No capability gate, no role gate.**
+**Authorization contract:** label reads are project-scoped; API-token reads require `TaskRead`. All taxonomy mutations require a Human actor with Project Administer through the shared `AuthorizationService` Label action policy. Org Owner/Admin inherits project administration within the organization; ordinary Project Member and Org Member cannot mutate labels.
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
-| GET | `/v1/projects/{pid}/labels` | LabelEndpoints.cs:12 | Any-auth | none | RLS only | project | `REVIEW REQUIRED` |
-| GET | `/v1/projects/{pid}/labels/match` | LabelEndpoints.cs:13 | Any-auth | none | none | project | `REVIEW REQUIRED` |
-| POST | `/v1/projects/{pid}/labels/{lid}/paths` | LabelEndpoints.cs:14 | Any-auth | none | none | project | `REVIEW REQUIRED` |
+| GET | `/v1/projects/{pid}/labels` | LabelEndpoints.cs:12 | Human or API token | TaskRead for token | project RLS | project | Read-only; available to Project Members and TaskRead tokens. |
+| GET | `/v1/projects/{pid}/labels/match` | LabelEndpoints.cs:13 | Human or API token | TaskRead for token | project RLS | project | Read-only path matching. |
+| POST | `/v1/projects/{pid}/labels/{lid}/paths` | LabelEndpoints.cs:14 | Human-only | — | `Label/Update` + Project Administer | project | Application handler rechecks actor and project scope. |
 
 ### 4.10 Reports (`ReportEndpoints.cs`)
 
@@ -363,9 +363,10 @@ Human chat/session routes use `RequireHuman()`. Device ingestion routes use `Req
 | POST | `/v1/commands/{id}/complete` | DeviceEndpoints.cs:20 | Device | — | `RequireDevice`; `DeviceId is null → 401` (:95) | command | |
 | POST | `/v1/devices/{id}/commands` | DeviceEndpoints.cs:21 | Human-only | — | `UserId is null → 401` **and `IsDevice → 401`** (:106) | command | |
 | GET | `/v1/commands/{id}` | DeviceEndpoints.cs:22 | Human-only | — | `UserId is null → 401` (:121) | command | |
-| GET | `/v1/projects/{projectId}/runtimes` | DeviceEndpoints.cs:23 | Human-only | — | `UserId is null → 401` **and `IsDevice → 401`** (:131) | project | |
-| POST | `/v1/projects/{projectId}/runtimes` | DeviceEndpoints.cs:24 | Human-only | — | `UserId is null → 401` **and `IsDevice → 401`** (:141) | project | |
-| DELETE | `/v1/projects/{projectId}/runtimes/{id}` | DeviceEndpoints.cs:25 | Human-only | — | `UserId is null → 401` **and `IsDevice → 401`** (:154) | project | |
+| GET | `/v1/projects/{projectId}/runtimes` | DeviceEndpoints.cs:34 | Human-only | — | `ProjectRuntime/Read`: Project Member or inherited Org Owner/Admin; returns device name/status only | exact projectId | Device actor rejected by route filter. |
+| GET | `/v1/projects/{projectId}/runtimes/{id}/diagnostics` | DeviceEndpoints.cs:35 | Human-only | — | Runtime must match both route projectId and runtimeId; `ProjectRuntime/Read` plus device-owner or `Project/Administer` for LocalRoot | exact projectId + runtime | Ordinary Project Member cannot read another user's local path. |
+| POST | `/v1/projects/{projectId}/runtimes` | DeviceEndpoints.cs:36 | Human-only | — | `ProjectRuntime/Read` and device `UserId == actor.UserId`; Project/Org Owner/Admin can manage bindings but cannot attach another user's device | exact projectId + caller-owned device | Project Member may attach their own workstation. |
+| DELETE | `/v1/projects/{projectId}/runtimes/{id}` | DeviceEndpoints.cs:37 | Human-only | — | Exact project/runtime pair; `ProjectRuntime/Read`, then device owner or `Project/Administer` | exact projectId + runtime | Project/Org Owner/Admin can detach bindings; device owner can manage own binding where project access exists. |
 | GET | `/v1/devices/me/llamaswap-config` | DeviceEndpoints.cs:26 | Device | — | `RequireDevice`; `DeviceId is null → 401` (:174) | device | |
 | GET | `/v1/devices/me/provider-connections` | DeviceEndpoints.cs:27 | Device | — | `RequireDevice`; `DeviceId is null → 401` (:164) | device | |
 
@@ -392,17 +393,21 @@ Capability gate `TaskWrite`/`TaskRead` on the route. Registry/proxy reads are hu
 
 ### 4.15 Orgs (`OrgEndpoints.cs`)
 
-**No capability gate, no role gate** except the `UserId` guard on the three invite routes.
+All routes require a Human actor. Organization data is then scoped by the explicit route OrgId and the shared authorization policy; EF query filters and PostgreSQL RLS remain additional isolation layers.
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
-| POST | `/v1/orgs` | OrgEndpoints.cs:20 | Any-auth | none | none (`CreatedByUserId = actor.UserId`, may be null) | tenant | `REVIEW REQUIRED`: **any** authenticated actor can create an org |
-| PUT | `/v1/orgs/{orgId}` | OrgEndpoints.cs:21 | Any-auth | none | none | org | `REVIEW REQUIRED`: **any** authenticated actor can update any org |
-| GET | `/v1/orgs/{orgId}` | OrgEndpoints.cs:22 | Any-auth | none | RLS only | org | `REVIEW REQUIRED` |
-| GET | `/v1/orgs` | OrgEndpoints.cs:23 | Any-auth | none | RLS only | tenant | `REVIEW REQUIRED`: list-all-orgs, no role gate |
-| POST | `/v1/orgs/{orgId}/invites` | OrgEndpoints.cs:24 | Human-only | none | `UserId is null → 401` (:76); `CanManageOrgAsync` (InviteHandlers.cs:37) | org | |
-| GET | `/v1/orgs/{orgId}/invites` | OrgEndpoints.cs:25 | Human-only | none | `UserId is null → 401` (:88); `CanManageOrgAsync` (InviteHandlers.cs:196) | org | |
-| DELETE | `/v1/orgs/{orgId}/invites/{inviteId}` | OrgEndpoints.cs:26 | Human-only | none | `UserId is null → 401` (:99); `CanManageOrgAsync` (InviteHandlers.cs:241) | org | |
+| POST | `/v1/orgs` | OrgEndpoints.cs | Human | — | `CreateOrgHandler` requires a persisted user; denied in invite-only SaaS mode because organization provisioning is operator-managed during alpha | global + new Org | No customer self-provisioning in deployed invite-only mode. |
+| PUT | `/v1/orgs/{orgId}` | OrgEndpoints.cs | Human | — | `Org/Administer` | Org | Org Owner/Admin only; explicit OrgId tenant binding. |
+| GET | `/v1/orgs/{orgId}` | OrgEndpoints.cs | Human | — | `Org/Read` | Org | Any member of the requested active Org. |
+| GET | `/v1/orgs` | OrgEndpoints.cs | Human | — | UserId required; normal users list active Orgs where they have an OrgMember row; System Admin uses the explicit unscoped operator path | User's memberships / operator | Normal users cannot enumerate other customers' organizations. |
+| GET | `/v1/orgs/{orgId}/members` | OrgEndpoints.cs | Human | — | `OrgMember/Read` → `Org/Administer` | Org | Owner/Admin only; Login/Email roster is not available to ordinary Org Members. |
+| PUT | `/v1/orgs/{orgId}/members/{userId}/role` | OrgEndpoints.cs | Human | — | `OrgMember/Update`; any change to/from Owner additionally requires `CanAddOrgMemberAsync(Owner)` | Org | Admin may change Member/Admin roles; only Owner may grant/demote another Owner; disabled users cannot become Owner; last active Owner cannot be demoted. |
+| DELETE | `/v1/orgs/{orgId}/members/{userId}` | OrgEndpoints.cs | Human | — | `OrgMember/Delete` for manager removal; an actor may also leave their own Org | Org | Owner/Admin may remove Member/Admin; removing another Owner requires Owner. Self-leave is allowed unless it removes the last active Owner. Does not cascade separate ProjectMember rows. |
+| POST | `/v1/orgs/{orgId}/invites` | OrgEndpoints.cs | Human | — | `CanAddOrgMemberAsync` + active Org + member-capacity checks | Org | Owner/Admin may invite Member/Admin; only Org Owner grants Owner. |
+| GET | `/v1/orgs/{orgId}/invites` | OrgEndpoints.cs | Human | — | `Org/Administer` | Org | Owner/Admin only. |
+| DELETE | `/v1/orgs/{orgId}/invites/{inviteId}` | OrgEndpoints.cs | Human | — | `Org/Administer` | Org | Owner/Admin only; pending invitations only. |
+| GET | `/v1/orgs/{orgId}/export.zip` | OrgEndpoints.cs | Human | — | Owner/Admin export service check; active Org required | Org | `no-store`, rate-limited archive export. |
 
 ### 4.16 Work (`WorkEndpoints.cs`)
 

@@ -5,6 +5,7 @@
 @using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Application.Milestones
 @using ProjectBeacon.Application.Projects
+@using ProjectBeacon.Application.Persistence
 @using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.Web.Features.Tasks
@@ -16,6 +17,8 @@
 @inject ListLabelsHandler ListLabels
 @inject ListProjectMilestonesHandler ListMilestones
 @inject DeleteTaskHandler DeleteTaskHandler
+@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
+@inject IBeaconDbFactory DbFactory
 @inject NavigationManager Navigation
 @inject IDialogService Dialogs
 
@@ -60,7 +63,10 @@ else if (_error)
             <MudTh>@L["Type"]</MudTh>
             <MudTh>@L["SubStage"]</MudTh>
             <MudTh>@L["CreatedAt"]</MudTh>
-            <MudTh></MudTh>
+            @if (_canDeleteTasks)
+            {
+                <MudTh></MudTh>
+            }
         </HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="@L["Title"]">
@@ -79,15 +85,19 @@ else if (_error)
                 @(context.Status == "InProgress" ? ChromeLabels.SubStage(L, context.SubStage) : "-")
             </MudTd>
             <MudTd DataLabel="@L["CreatedAt"]"><LocalTime Value="context.CreatedAt" Format="d" /></MudTd>
-            <MudTd>
-                <MudIconButton
-                    Icon="@Icons.Material.Filled.Delete"
-                    Size="Size.Small"
-                    Color="Color.Error"
-                    OnClick="() => DeleteTask(context.Id)"
-                    title="@L["DeleteTask"].Value"
-                    aria-label="@L["DeleteTask"].Value" />
-            </MudTd>
+            @if (_canDeleteTasks)
+            {
+                <MudTd>
+                    <MudIconButton
+                        Icon="@Icons.Material.Filled.Delete"
+                        Size="Size.Small"
+                        Color="Color.Error"
+                        OnClick="() => DeleteTask(context.Id)"
+                        title="@L["DeleteTask"].Value"
+                        aria-label="@L["DeleteTask"].Value"
+                        data-testid="backlog-delete-task" />
+                </MudTd>
+            }
         </RowTemplate>
             </MudTable>
         }
@@ -101,6 +111,7 @@ else if (_error)
     private ProjectDto? _project;
     private ActorContext _actorContext = ActorContext.Anonymous;
     private bool _loading = true;
+    private bool _canDeleteTasks;
     private bool _error;
     private string? _errorMessage;
     private string? _labelsLoadErrorMessage;
@@ -118,8 +129,16 @@ else if (_error)
             return;
         }
 
-        _project = current.Value;
-        await LoadTasks();
+        if (!current.Success)
+        {
+            _error = true;
+            _errorMessage = Notifications.FormatFailure(current, L["Projects"].Value, L["Load"].Value);
+        }
+        else
+        {
+            _project = current.Value;
+            await LoadTasks();
+        }
         _loading = false;
     }
 
@@ -130,7 +149,16 @@ else if (_error)
             return;
         }
 
-        var listed = await ListTasks.HandleAsync(new ListProjectTasksCommand(new ListProjectTasksRequest(_project.Id), _actorContext));
+        await using (var db = DbFactory.CreateDbContext())
+        {
+            var deletePermission = await Authorization.CanAsync(
+                db, _actorContext, ResourceType.Task, AuthAction.Delete,
+                projectId: _project.Id, ct: CancellationToken.None);
+            _canDeleteTasks = deletePermission.Success;
+        }
+
+        var listed = await ListTasks.HandleAsync(
+            new ListProjectTasksCommand(new ListProjectTasksRequest(_project.Id), _actorContext));
         if (!listed.Success)
         {
             _error = true;
@@ -202,6 +230,8 @@ else if (_error)
 
     private async Task DeleteTask(Guid taskId)
     {
+        if (!_canDeleteTasks)
+            return;
         var confirmed = await Dialogs.ShowMessageBoxAsync(
             L["Confirm"].Value, L["DeleteTaskConfirm"].Value,
             yesText: L["Delete"].Value, cancelText: L["Cancel"].Value);

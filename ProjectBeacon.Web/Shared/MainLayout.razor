@@ -17,6 +17,8 @@
 @using ProjectBeacon.Application.Projects
 @using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Application.Proposals
+@using ProjectBeacon.Application.Persistence
+@using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.API.Endpoints
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject NavigationManager Navigation
@@ -26,6 +28,9 @@
 @inject ListDevicesHandler Devices
 @inject GetLivePipelineTaskHandler LivePipeline
 @inject GetProposalInboxSummaryHandler InboxSummary
+@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
+@inject IBeaconDbFactory DbFactory
+@inject ITenantContext Tenant
 @inject IJSRuntime JS
 @inject BeaconThemeState Theme
 
@@ -139,6 +144,12 @@
                 <MudNavLink Href="/project/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
                     @L["Projects"]
                 </MudNavLink>
+                @if (_canViewOrganization)
+                {
+                    <MudNavLink Href="/organization" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Business">
+                        @L["Organization"]
+                    </MudNavLink>
+                }
                 @if (_canViewBilling)
                 {
                     <MudNavLink Href="/billing" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Receipt">
@@ -205,6 +216,10 @@
             <MudMenuItem Href="/reports" Icon="@Icons.Material.Filled.Assessment">@L["Reports"]</MudMenuItem>
             <MudDivider />
             <MudMenuItem Href="/project/settings" Icon="@Icons.Material.Filled.Folder">@L["Projects"]</MudMenuItem>
+            @if (_canViewOrganization)
+            {
+                <MudMenuItem Href="/organization" Icon="@Icons.Material.Filled.Business">@L["Organization"]</MudMenuItem>
+            }
             <MudMenuItem Href="/projects/new" Icon="@Icons.Material.Filled.CreateNewFolder">@L["CreateProject"]</MudMenuItem>
             @if (_canViewBilling)
             {
@@ -236,6 +251,7 @@
     private int _fleetOnline;
     private int _inboxAttentionCount;
     private bool _canViewBilling;
+    private bool _canViewOrganization;
     private readonly UiBackgroundFailureTracker _projectReadFailures = new();
     private readonly UiBackgroundFailureTracker _inboxSummaryFailures = new();
     private DotNetObjectReference<MainLayout>? _dotNet;
@@ -280,6 +296,8 @@
 
             commands.Add(Cmd(L["ProposalInbox"], L["NavGovern"], "/inbox", Icons.Material.Filled.Inbox));
             commands.Add(Cmd(L["ProjectSettings"], L["NavGovern"], "/project/settings", Icons.Material.Filled.Folder));
+            if (_canViewOrganization)
+                commands.Add(Cmd(L["Organization"], L["NavGovern"], "/organization", Icons.Material.Filled.Business));
             if (_canViewBilling)
                 commands.Add(Cmd(L["Billing"], L["NavGovern"], "/billing", Icons.Material.Filled.Receipt));
             commands.Add(Cmd(L["Settings"], L["NavGovern"], "/settings", Icons.Material.Filled.Settings));
@@ -407,13 +425,18 @@
     private async Task BindShell()
     {
         if (AuthState is null)
+        {
+            _canViewBilling = false;
+            _canViewOrganization = false;
             return;
+        }
         var state = await AuthState;
         var actor = ActorContextFactory.FromPrincipal(state.User);
         await LoadProfile(state);
         if (actor.UserId is not Guid userId)
         {
             _canViewBilling = false;
+            _canViewOrganization = false;
             return;
         }
 
@@ -432,6 +455,8 @@
         ObserveBackgroundRead(
             _projectReadFailures, project, L["Projects"].Value, L["Load"].Value,
             new { UserId = userId, Resource = "active project for navigation" });
+
+        await RefreshOrganizationAccessAsync(actor, project.Success ? project.Value?.OrgId : null);
 
         var devices = await Devices.HandleAsync(new ListDevicesCommand(new ListDevicesRequest(userId)));
         if (!devices.Success)
@@ -471,6 +496,30 @@
         }
     }
 
+    private async Task RefreshOrganizationAccessAsync(ActorContext actor, Guid? projectOrgId)
+    {
+        _canViewOrganization = false;
+        if (!actor.IsHuman || actor.UserId is null)
+            return;
+
+        var orgId = actor.OrgId ?? Tenant.OrgId ?? projectOrgId;
+        if (orgId is not { } resolvedOrgId || resolvedOrgId == Guid.Empty)
+            return;
+
+        try
+        {
+            await using var db = DbFactory.CreateDbContext();
+            var access = await Authorization.CanAsync(
+                db, actor, ResourceType.Org, AuthAction.Read,
+                orgId: resolvedOrgId, ct: CancellationToken.None);
+            _canViewOrganization = access.Success;
+        }
+        catch
+        {
+            _canViewOrganization = false;
+        }
+    }
+
     private Task LoadProfile(AuthenticationState state)
     {
         var name = state.User.Identity?.Name
@@ -496,6 +545,7 @@
         {
             _inboxAttentionCount = 0;
             _canViewBilling = false;
+            _canViewOrganization = false;
             return;
         }
 
@@ -505,6 +555,7 @@
         {
             _inboxAttentionCount = 0;
             _canViewBilling = false;
+            _canViewOrganization = false;
             return;
         }
 
@@ -522,6 +573,7 @@
         ObserveBackgroundRead(
             _projectReadFailures, project, L["Projects"].Value, L["Load"].Value,
             new { Resource = "active project for navigation" });
+        await RefreshOrganizationAccessAsync(actor, project.Success ? project.Value?.OrgId : null);
         if (!project.Success || project.Value?.Id is not Guid projectId)
         {
             _inboxAttentionCount = 0;
@@ -579,6 +631,7 @@
             "chat" => (L["AgentChat"].Value, L["ShellHintChat"].Value),
             "reports" => (L["Reports"].Value, L["ShellHintReports"].Value),
             "billing" => (L["Billing"].Value, string.Empty),
+            "organization" => (L["Organization"].Value, L["OrganizationManagementLead"].Value),
             "settings" => (L["Settings"].Value, L["ShellHintSettings"].Value),
             "task" => (L["TaskDetail"].Value, L["ShellHintTask"].Value),
             "projects" => (L["CreateProject"].Value, L["ShellHintNewProject"].Value),
@@ -633,7 +686,7 @@
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
         var segment = path.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
         var isMore = segment is "backlog" or "roadmap" or "context" or "decisions" or "reports"
-            or "project" or "projects" or "billing"
+            or "project" or "projects" or "organization" or "billing"
             || path.StartsWith("settings/", StringComparison.OrdinalIgnoreCase)
             || segment == "settings";
         return isMore ? "is-active" : string.Empty;

@@ -225,13 +225,20 @@ public sealed class TenantIsolationMiddleware
                     return (managedProject.Id, managedProject.OrgId);
             }
 
-            // Organization membership supports onboarding before the first project exists.
-            // Prefer a managed project above when the caller has Owner/Admin membership;
-            // ordinary organization Members retain organization-only onboarding scope.
-            if (orgId is { } selectedOrg && orgMembers.Any(member => member.OrgId == selectedOrg))
+            // Only organization Owner/Admin may enter organization-only scope before
+            // the first project exists. Ordinary Org Members require direct ProjectMember
+            // access so HTTP scope matches CurrentProjectLookup and circuit revalidation.
+            if (orgId is { } selectedOrg
+                && orgMembers.Any(member => member.OrgId == selectedOrg
+                    && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin)))
                 return (null, selectedOrg);
-            if (orgMembers.Count > 0 && !orgExplicit && projectId is null)
-                return (null, orgMembers[0].OrgId);
+            if (!orgExplicit && projectId is null)
+            {
+                var managedOrganization = orgMembers.FirstOrDefault(member =>
+                    member.Role == MemberRole.Owner || member.Role == MemberRole.Admin);
+                if (managedOrganization is not null)
+                    return (null, managedOrganization.OrgId);
+            }
 
             if (!isAdmin)
                 return (Guid.Empty, orgId ?? Guid.Empty);

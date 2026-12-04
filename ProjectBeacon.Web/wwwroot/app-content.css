@@ -449,3 +449,85 @@
     opacity: 0.8;
     user-select: none;
 }
+
+@media (max-width: 767.98px) {
+    .project-context-tabs .mud-tabs-scroll-button {
+        display: none;
+    }
+
+    .project-context-tabs .mud-tabs-tabbar-content {
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+    }
+
+    .project-context-tabs .mud-tabs-tabbar-wrapper {
+        transform: none !important;
+        transition: none;
+    }
+
+    .project-context-tabs .mud-tab {
+        width: auto;
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    .project-context-tabs .mud-tab.mud-tab-active {
+        background-color: var(--color-bg-accent);
+    }
+}
+
+@media (max-width: 767.98px) {
+    .beacon-settings-tabs .mud-tabs-scroll-button {
+        display: none;
+    }
+
+    .beacon-settings-tabs .mud-tabs-tabbar-content {
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+    }
+
+    .beacon-settings-tabs .mud-tabs-tabbar-wrapper {
+        transform: none !important;
+        transition: none;
+    }
+
+    .beacon-settings-tabs .mud-tab {
+        width: auto;
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    .beacon-settings-tabs .mud-tab.mud-tab-active {
+        background-color: var(--color-bg-accent);
+    }
+}
+
+/* Project Settings tabs stay on one row; narrow screens scroll the selector, not the page. */
+@media (max-width: 767.98px) {
+    .project-settings-tabs .mud-tabs-scroll-button {
+        display: none;
+    }
+
+    .project-settings-tabs .mud-tabs-tabbar-content {
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+    }
+
+    .project-settings-tabs .mud-tabs-tabbar-wrapper {
+        transform: none !important;
+        transition: none;
+    }
+
+    .project-settings-tabs .mud-tab {
+        width: auto;
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    .project-settings-tabs .mud-tab.mud-tab-active {
+        background-color: var(--color-bg-accent);
+    }
+}

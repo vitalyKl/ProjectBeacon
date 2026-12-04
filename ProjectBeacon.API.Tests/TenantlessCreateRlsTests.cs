@@ -14,6 +14,8 @@ using Infrastructure.Data;
 using Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 
 /// <summary>
@@ -142,7 +144,7 @@ public sealed class TenantlessCreateRlsTests : IClassFixture<PostgresFixture>, I
 
         var (factory, tenant) = NewTenantlessSession();
 
-        var result = await new CreateOrgHandler(factory, tenant).HandleAsync(
+        var result = await CreateOrgHandlerForTesting(factory, tenant).HandleAsync(
             new CreateOrgCommand(new CreateOrgRequest("Tenantless New Org", null), Human(_userA)),
             TestContext.Current.CancellationToken);
 
@@ -334,6 +336,25 @@ public sealed class TenantlessCreateRlsTests : IClassFixture<PostgresFixture>, I
         {
             ["BEACON_PUBLIC_URL"] = "http://beacon.test"
         }).Build();
+
+    private static CreateOrgHandler CreateOrgHandlerForTesting(
+        IBeaconDbFactory factory,
+        TenantContext tenant)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AUTH_LOCAL_INVITE_ONLY"] = "false"
+        }).Build();
+        return new CreateOrgHandler(factory, tenant, configuration, new TestingHostEnvironment());
+    }
+
+    private sealed class TestingHostEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = "Testing";
+        public string ApplicationName { get; set; } = "ProjectBeacon.API.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
 
     private static DbContextOptions<BeaconDbContext> NewAppOptions(string appConn)
     {

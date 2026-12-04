@@ -151,7 +151,7 @@ public record ListMyProjectsDto(
     IReadOnlyList<ProjectSummaryDto> Projects,
     IReadOnlyList<RecentTaskDto> RecentTasks);
 /// <summary>
-/// Lists projects the caller belongs to, with task counts.
+/// Lists projects the caller can access through direct project membership or inherited organization administration, with task counts.
 /// </summary>
 public class ListMyProjectsHandler
 {
@@ -167,9 +167,15 @@ public class ListMyProjectsHandler
         await using var db = _dbFactory.CreateDbContext();
         var projectIds = isAdmin
             ? await db.Projects.IgnoreQueryFilters().Select(p => p.Id).ToListAsync(ct)
-            : await db.ProjectMembers.IgnoreQueryFilters()
-                .Where(m => m.UserId == userId)
-                .Select(m => m.ProjectId)
+            : await db.Projects.IgnoreQueryFilters()
+                .Where(project =>
+                    db.ProjectMembers.IgnoreQueryFilters().Any(member =>
+                        member.UserId == userId && member.ProjectId == project.Id)
+                    || db.OrgMembers.IgnoreQueryFilters().Any(member =>
+                        member.UserId == userId
+                        && member.OrgId == project.OrgId
+                        && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin)))
+                .Select(project => project.Id)
                 .Distinct()
                 .ToListAsync(ct);
 

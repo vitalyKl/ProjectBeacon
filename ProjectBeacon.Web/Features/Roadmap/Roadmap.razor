@@ -45,7 +45,11 @@
     {
         <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@ShowCreateReleaseForm">@L["NewRelease"]</MudButton>
     }
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@ShowCreateForm">@L["NewMilestone"]</MudButton>
+    @if (_canManageMilestones)
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" data-testid="roadmap-create-milestone"
+                   OnClick="@ShowCreateForm">@L["NewMilestone"]</MudButton>
+    }
 </PageHeader>
 
 @if (_loading)
@@ -318,7 +322,7 @@ else
 
     <MudText Typo="Typo.h6" Class="mt-4 mb-3" id="roadmap-milestones">@L["Milestones"]</MudText>
 
-    @if (_showCreateForm)
+    @if (_canManageMilestones && _showCreateForm)
     {
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4">
             <MudText Typo="Typo.h6">@L["CreateMilestone"]</MudText>
@@ -332,7 +336,7 @@ else
         </MudPaper>
     }
 
-    @if (_editingId is not null)
+    @if (_canManageMilestones && _editingId is not null)
     {
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4">
             <MudText Typo="Typo.h6">@L["UpdateMilestone"]</MudText>
@@ -407,18 +411,27 @@ else
                             </MudAlert>
                         }
                     }
-                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1" Class="mt-3">
-                        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => StartEditMilestone(milestone)">@L["Edit"]</MudButton>
-                        @if (milestone.ClosedAt is null)
-                        {
-                            <MudButton Variant="Variant.Outlined" OnClick="() => CloseMilestone(milestone)">@L["CloseMilestone"]</MudButton>
-                        }
-                        else
-                        {
-                            <MudButton Variant="Variant.Outlined" OnClick="() => ReopenMilestone(milestone)">@L["ReopenMilestone"]</MudButton>
-                        }
-                        <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="() => DeleteMilestone(milestone)">@L["Delete"]</MudButton>
-                    </MudStack>
+                    @if (_canManageMilestones)
+                    {
+                        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1" Class="mt-3" data-testid="roadmap-milestone-governance-actions">
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => StartEditMilestone(milestone)">@L["Edit"]</MudButton>
+                            @if (milestone.ClosedAt is null)
+                            {
+                                <MudButton Variant="Variant.Outlined" OnClick="() => CloseMilestone(milestone)">@L["CloseMilestone"]</MudButton>
+                            }
+                            else
+                            {
+                                <MudButton Variant="Variant.Outlined" OnClick="() => ReopenMilestone(milestone)">@L["ReopenMilestone"]</MudButton>
+                            }
+                            <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="() => DeleteMilestone(milestone)">@L["Delete"]</MudButton>
+                        </MudStack>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2" data-testid="roadmap-milestone-governance-readonly-hint">
+                            @L["GovernanceOwnerAdminOnly"]
+                        </MudText>
+                    }
                 </MudPaper>
             </MudItem>
         }
@@ -557,6 +570,7 @@ else
     private List<ReleaseDto> _releases = [];
     private bool _releaseManagementEnabled;
     private bool _canManageReleases;
+    private bool _canManageMilestones;
     private bool _showCreateReleaseForm;
     private Guid? _editingReleaseId;
     private int? _editingReleaseRevision;
@@ -591,6 +605,7 @@ else
             var permission = await Authorization.CanAsync(
                 db, _actor, ResourceType.Project, AuthAction.Administer, projectId: _project.Id);
             _canManageReleases = permission.Success;
+            _canManageMilestones = permission.Success;
         }
         await Reload();
         _loading = false;
@@ -620,7 +635,8 @@ else
         else
             loadErrors.Add(Notifications.FormatFailure(deleted, L["Roadmap"].Value, L["Load"].Value));
 
-        var tasks = await ListTasks.HandleAsync(new ListProjectTasksCommand(new ListProjectTasksRequest(_project.Id), _actor));
+        var tasks = await ListTasks.HandleAsync(
+            new ListProjectTasksCommand(new ListProjectTasksRequest(_project.Id), _actor));
         if (tasks.Success)
             _tasks = tasks.Value!.ToList();
         else
@@ -1000,6 +1016,7 @@ else
 
     private void ShowCreateForm()
     {
+        if (!_canManageMilestones) return;
         _newOrder = _milestones.Count + 1;
         _showCreateForm = true;
         _editingId = null;
@@ -1057,6 +1074,7 @@ else
 
     private async Task CreateMilestone()
     {
+        if (!_canManageMilestones) return;
         if (_project is null)
         {
             Notifications.Failure(L["NoProjectAvailable"].Value, L["Roadmap"].Value, ErrorCodes.ValidationFailed, L["Create"].Value);
@@ -1082,6 +1100,7 @@ else
 
     private void StartEditMilestone(MilestoneDto milestone)
     {
+        if (!_canManageMilestones) return;
         _editingId = milestone.Id;
         _editName = milestone.Name;
         _editDescription = milestone.Description;
@@ -1092,7 +1111,7 @@ else
 
     private async Task SaveMilestone()
     {
-        if (_editingId is null) return;
+        if (!_canManageMilestones || _editingId is null) return;
         var updated = await UpdateMilestoneHandler.HandleAsync(new UpdateMilestoneCommand(new UpdateMilestoneRequest(
             _editingId.Value, _editName, _editDescription, _editOrder, _editRevision, _project?.Id), _actor));
         if (!updated.Success)
@@ -1208,6 +1227,7 @@ else
 
     private async Task CloseMilestone(MilestoneDto milestone)
     {
+        if (!_canManageMilestones) return;
         var result = await CloseMilestoneHandler.HandleAsync(new CloseMilestoneCommand(
             new CloseMilestoneRequest(milestone.Id, milestone.ProjectId), _actor));
         if (!result.Success)
@@ -1221,6 +1241,7 @@ else
 
     private async Task ReopenMilestone(MilestoneDto milestone)
     {
+        if (!_canManageMilestones) return;
         var result = await ReopenMilestoneHandler.HandleAsync(new ReopenMilestoneCommand(
             new ReopenMilestoneRequest(milestone.Id, milestone.ProjectId), _actor));
         if (!result.Success)
@@ -1234,6 +1255,7 @@ else
 
     private async Task DeleteMilestone(MilestoneDto milestone)
     {
+        if (!_canManageMilestones) return;
         var confirmed = await Dialogs.ShowMessageBoxAsync(
             L["Confirm"].Value, L["DeleteMilestoneConfirm"].Value,
             yesText: L["Delete"].Value, cancelText: L["Cancel"].Value);

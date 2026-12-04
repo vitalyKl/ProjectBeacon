@@ -37,6 +37,7 @@ public static class ProjectEndpoints
         app.MapGet("/v1/projects", ListAllProjects).RequireAuthorization().DisableAntiforgery().RequireHuman();
 
         app.MapPost("/v1/projects/{projectId:guid}/members", AddMember).RequireAuthorization().DisableAntiforgery().RequireHuman();
+        app.MapPut("/v1/projects/{projectId:guid}/members/{userId:guid}/role", ChangeMemberRole).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapDelete("/v1/projects/{projectId:guid}/members/{userId:guid}", RemoveMember).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/projects/{projectId:guid}/members", ListMembers).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPost("/v1/projects/{projectId:guid}/invites", CreateInvite).RequireAuthorization().DisableAntiforgery().RequireHuman();
@@ -180,6 +181,24 @@ public static class ProjectEndpoints
             : result.FromResult();
     }
 
+    private static async Task<IResult> ChangeMemberRole(
+        Guid projectId,
+        Guid userId,
+        [FromBody] ChangeProjectMemberRoleBody body,
+        ChangeProjectMemberRoleHandler handler,
+        HttpContext ctx,
+        CancellationToken ct)
+    {
+        var result = await handler.HandleAsync(
+            new ChangeProjectMemberRoleCommand(
+                new ChangeProjectMemberRoleRequest(projectId, userId, body.Role),
+                ctx.GetActor()),
+            ct);
+        return result.Success
+            ? Results.Ok(MapMemberResponse(result.Value!))
+            : result.FromResult();
+    }
+
     private static async Task<IResult> RemoveMember(Guid projectId, Guid userId, RemoveProjectMemberHandler handler, HttpContext ctx)
     {
         var actor = ctx.GetActor();
@@ -191,11 +210,14 @@ public static class ProjectEndpoints
             : result.FromResult(404);
     }
 
-    private static async Task<IResult> ListMembers(Guid projectId, GetProjectMembersHandler handler)
+    private static async Task<IResult> ListMembers(Guid projectId, GetProjectMembersHandler handler, HttpContext ctx)
     {
-        var result = await handler.HandleAsync(new GetProjectMembersCommand(new GetProjectMembersRequest(projectId)));
+        var result = await handler.HandleAsync(
+            new GetProjectMembersCommand(new GetProjectMembersRequest(projectId), ctx.GetActor()));
 
-        return Results.Ok(result.Value?.Select(MapMemberResponse));
+        return result.Success
+            ? Results.Ok(result.Value?.Select(MapMemberResponse))
+            : result.FromResult();
     }
 
     private static ProjectMemberDto MapMemberResponse(ProjectMemberDto dto) =>
@@ -292,6 +314,9 @@ public static class ProjectEndpoints
         string AutoRevertMode,
         int ExpectedRevision,
         bool? AutoSyncEnabled = null);
+
+    /// <summary>JSON body for <c>PUT /v1/projects/{projectId:guid}/members/{userId:guid}/role</c>.</summary>
+    public record ChangeProjectMemberRoleBody(MemberRole Role);
 
     /// <summary>JSON body for <c>POST /v1/projects/{projectId:guid}/invites</c>.</summary>
     public record CreateInviteBody(string Email, MemberRole Role);

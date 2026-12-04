@@ -127,4 +127,21 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
             lastActivityAt, status is SessionStatus.Failed or SessionStatus.Closed ? DateTime.UtcNow : null,
             activityJson, lastActivityAt);
     }
+
+    [Fact]
+    public void ActivityPanel_ShowsTheModelNameAlongsideTheSessionRole()
+    {
+        var session = CreateSession(SessionStatus.Active, DateTime.UtcNow,
+            """{"state":"running","activity":"Working"}""") with
+        {
+            ModelName = "qwen-local-coder"
+        };
+
+        var cut = Bunit.RenderComponent<Features.Tasks.PipelineActivityPanel>(parameters => parameters
+            .Add(component => component.TaskId, session.TaskId)
+            .Add(component => component.Session, session));
+
+        Assert.Contains("Planner · qwen-local-coder", cut.Markup);
+    }
+
 }

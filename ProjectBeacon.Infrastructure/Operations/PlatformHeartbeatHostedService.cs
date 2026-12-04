@@ -60,6 +60,12 @@ public sealed class PlatformHeartbeatHostedService(
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        // Stop the periodic ExecuteAsync loop before publishing the final heartbeat.
+        // Publishing Stopping first allows the loop's in-flight Healthy write to overlap
+        // with it. Besides producing out-of-order status, providers backed by a shared
+        // SQLite connection in tests are not safe for concurrent commands.
+        await base.StopAsync(cancellationToken);
+
         try
         {
             await PublishAsync(PlatformServiceHealth.Stopping, cancellationToken);
@@ -67,10 +73,6 @@ public sealed class PlatformHeartbeatHostedService(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // Shutdown must continue even when the final best-effort heartbeat is cancelled.
-        }
-        finally
-        {
-            await base.StopAsync(cancellationToken);
         }
     }
 

@@ -242,7 +242,6 @@ body:has(.beacon-theme-dark) .mud-main-content {
     min-width: auto;
 }
 
-
 /* The authenticated app uses a fixed viewport; page content scrolls inside its own shell. */
 html:has(.mud-layout:not(.control-layout)),
 body:has(.mud-layout:not(.control-layout)) {

@@ -51,9 +51,10 @@ public class CreateOrgInviteHandler
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         await using var db = _dbFactory.CreateDbContext();
-        var check = await _auth.CanAsync(db, request.Actor, ResourceType.Org, AuthAction.Administer, orgId: request.OrgId, ct: ct);
+        var check = await _auth.CanAddOrgMemberAsync(
+            db, request.Actor, request.OrgId, request.Role, ct);
         if (!check.Success)
-            return Result.Forbidden<InviteCreatedDto>();
+            return Result.Failure<InviteCreatedDto>(check);
 
         var org = await db.Orgs.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.Id == request.OrgId, ct);
         if (org is null)
@@ -144,9 +145,10 @@ public class CreateProjectInviteHandler
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         await using var db = _dbFactory.CreateDbContext();
-        var check = await _auth.CanAsync(db, request.Actor, ResourceType.Project, AuthAction.Administer, projectId: request.ProjectId, ct: ct);
+        var check = await _auth.CanAddMemberAsync(
+            db, request.Actor, request.ProjectId, request.Role, ct);
         if (!check.Success)
-            return Result.Forbidden<InviteCreatedDto>();
+            return Result.Failure<InviteCreatedDto>(check);
 
         var project = await db.Projects.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct);
         if (project is null)
@@ -224,14 +226,17 @@ public class AcceptInviteHandler
     private readonly TimeProvider _timeProvider;
     private readonly IAuditWriter? _auditWriter;
     private readonly IEntitlementEvaluator? _entitlements;
+    private readonly IAuthorizationService _authorization;
 
     public AcceptInviteHandler(
         IBeaconDbFactory dbFactory,
+        IAuthorizationService authorization,
         TimeProvider? timeProvider = null,
         IAuditWriter? auditWriter = null,
         IEntitlementEvaluator? entitlements = null)
     {
         _dbFactory = dbFactory;
+        _authorization = authorization;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _auditWriter = auditWriter;
         _entitlements = entitlements;
@@ -288,6 +293,37 @@ public class AcceptInviteHandler
                 .FirstOrDefaultAsync(ct);
             if (orgLifecycleStatus != OrganizationLifecycleStatus.Active)
                 return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
+            if (invite.Role == MemberRole.Owner)
+            {
+                var inviterId = invite.InvitedByUserId;
+                var inviter = await writeDb.Users.IgnoreQueryFilters()
+                    .Where(candidate => candidate.Id == inviterId)
+                    .Select(candidate => new { candidate.Id, candidate.IsAdmin, candidate.DisabledAt })
+                    .FirstOrDefaultAsync(ct);
+                if (inviter is null || inviter.DisabledAt is not null)
+                    return Result.Failure(
+                        "Invite is no longer valid.",
+                        ErrorCodes.InviteInvalidOrExpired,
+                        ErrorKind.Validation);
+
+                var inviterActor = new ActorContext(
+                    ActorType.Human,
+                    inviter.Id,
+                    inviter.IsAdmin,
+                    null,
+                    null,
+                    null,
+                    invite.OrgId,
+                    ApiTokenCapability.None);
+                var grant = await _authorization.CanAddOrgMemberAsync(
+                    writeDb, inviterActor, invite.OrgId, MemberRole.Owner, ct);
+                if (!grant.Success)
+                    return Result.Failure(
+                        "Invite is no longer valid.",
+                        ErrorCodes.InviteInvalidOrExpired,
+                        ErrorKind.Validation);
+            }
 
             var alreadyOrgMember = await writeDb.OrgMembers.IgnoreQueryFilters()
                 .AnyAsync(m => m.OrgId == invite.OrgId && m.UserId == user.Id, ct);
@@ -348,6 +384,39 @@ public class AcceptInviteHandler
             .FirstOrDefaultAsync(p => p.Id == projectInvite.ProjectId, ct);
         if (project is null)
             return Result.Failure("Project not found.");
+
+        if (projectInvite.Role == MemberRole.Owner)
+        {
+            var inviterId = projectInvite.InvitedByUserId;
+            var inviter = inviterId is { } id
+                ? await projectWriteDb.Users.IgnoreQueryFilters()
+                    .Where(candidate => candidate.Id == id)
+                    .Select(candidate => new { candidate.Id, candidate.IsAdmin, candidate.DisabledAt })
+                    .FirstOrDefaultAsync(ct)
+                : null;
+            if (inviter is null || inviter.DisabledAt is not null)
+                return Result.Failure(
+                    "Invite is no longer valid.",
+                    ErrorCodes.InviteInvalidOrExpired,
+                    ErrorKind.Validation);
+
+            var inviterActor = new ActorContext(
+                ActorType.Human,
+                inviter.Id,
+                inviter.IsAdmin,
+                null,
+                null,
+                null,
+                project.OrgId,
+                ApiTokenCapability.None);
+            var grant = await _authorization.CanAddMemberAsync(
+                projectWriteDb, inviterActor, project.Id, MemberRole.Owner, ct);
+            if (!grant.Success)
+                return Result.Failure(
+                    "Invite is no longer valid.",
+                    ErrorCodes.InviteInvalidOrExpired,
+                    ErrorKind.Validation);
+        }
 
         var projectOrgLifecycle = await projectWriteDb.Orgs.IgnoreQueryFilters()
             .Where(org => org.Id == project.OrgId)

@@ -86,11 +86,19 @@ public sealed class AuthorizationService : IAuthorizationService
         return Result.Forbidden();
     }
 
-    public async Task<Result> CanAddMemberAsync(
+    public Task<Result> CanAddMemberAsync(
         IBeaconDb db,
         ActorContext actor,
         Guid projectId,
         Guid targetUserId,
+        MemberRole targetRole,
+        CancellationToken ct = default) =>
+        CanAddMemberAsync(db, actor, projectId, targetRole, ct);
+
+    public async Task<Result> CanAddMemberAsync(
+        IBeaconDb db,
+        ActorContext actor,
+        Guid projectId,
         MemberRole targetRole,
         CancellationToken ct = default)
     {
@@ -107,7 +115,37 @@ public sealed class AuthorizationService : IAuthorizationService
         {
             var role = await GetActorRoleAsync(db, projectId, actor, ct);
             if (role != MemberRole.Owner)
-                return Result.Failure("Only an Owner or system admin can grant Owner role.");
+                return Result.Forbidden("Only an Owner or system admin can grant Owner role.");
+        }
+
+        return Result.Ok();
+    }
+
+    public async Task<Result> CanAddOrgMemberAsync(
+        IBeaconDb db,
+        ActorContext actor,
+        Guid orgId,
+        MemberRole targetRole,
+        CancellationToken ct = default)
+    {
+        if (!Enum.IsDefined(targetRole) || !actor.IsHuman)
+            return Result.Forbidden();
+
+        var manage = await CanAsync(
+            db, actor, ResourceType.Org, AuthAction.Administer,
+            orgId: orgId, ct: ct);
+        if (!manage.Success)
+            return manage;
+
+        if (targetRole == MemberRole.Owner && !actor.IsAdmin)
+        {
+            var isOrgOwner = actor.UserId is { } userId
+                && await db.OrgMembers.IgnoreQueryFilters()
+                    .AnyAsync(member => member.OrgId == orgId
+                        && member.UserId == userId
+                        && member.Role == MemberRole.Owner, ct);
+            if (!isOrgOwner)
+                return Result.Forbidden("Only an Owner or system admin can grant Owner role.");
         }
 
         return Result.Ok();
@@ -557,16 +595,23 @@ public sealed class AuthorizationService : IAuthorizationService
             .Where(m => m.ProjectId == projectId && m.UserId == userId)
             .Select(m => (MemberRole?)m.Role)
             .FirstOrDefaultAsync(ct);
-        if (projectRole is not null)
-            return projectRole;
 
         var orgId = await GetProjectOrgIdAsync(db, projectId, ct);
-        if (orgId is null)
-            return null;
-        return await db.OrgMembers.IgnoreQueryFilters()
-            .Where(m => m.OrgId == orgId.Value && m.UserId == userId)
-            .Select(m => (MemberRole?)m.Role)
-            .FirstOrDefaultAsync(ct);
+        var orgRole = orgId is null
+            ? null
+            : await db.OrgMembers.IgnoreQueryFilters()
+                .Where(m => m.OrgId == orgId.Value && m.UserId == userId)
+                .Select(m => (MemberRole?)m.Role)
+                .FirstOrDefaultAsync(ct);
+
+        // The most privileged applicable role wins within the same owning organization.
+        // An explicit lower project role must not mask an Org Owner's inherited ownership.
+        if (projectRole == MemberRole.Owner || orgRole == MemberRole.Owner)
+            return MemberRole.Owner;
+        if (projectRole == MemberRole.Admin || orgRole == MemberRole.Admin)
+            return MemberRole.Admin;
+
+        return projectRole ?? orgRole;
     }
 
     private static async Task<MemberRole?> GetMemberRoleAsync(

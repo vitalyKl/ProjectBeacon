@@ -13,6 +13,7 @@
 @using ProjectBeacon.Application.Proposals
 @using ProjectBeacon.Application.Projects
 @using ProjectBeacon.Application.Tasks
+@using ProjectBeacon.Application.Persistence
 @using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.Web.Theme
 @using Microsoft.AspNetCore.Components.Authorization
@@ -44,6 +45,8 @@
 @inject CancelPipelineHandler CancelPipeline
 @inject RestartPipelineHandler RestartPipeline
 @inject DeleteTaskHandler DeleteTask
+@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
+@inject IBeaconDbFactory DbFactory
 @inject StartReviewHandler StartReview
 @inject ListTaskStepsHandler ListSteps
 @inject ListTaskPhasesHandler ListPhases
@@ -59,6 +62,8 @@
 <PageTitle>@L["TaskDetail"]</PageTitle>
 
 <div class="beacon-task-page">
+
+
 @if (_loading)
 {
     <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" />
@@ -215,7 +220,344 @@ else
                         }
                         break;
                     case TaskPipelineStage.Reviewing:
-                        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ReviewApprove))" Disabled="_busy">@L["Approve"]</MudButton>
+                        @if (_canSubmitReviewVerdict)
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ReviewApprove))" Disabled="_busy">@L["Approve"]</MudButton>
+                        }
+                        break;
+                    case TaskPipelineStage.Approved:
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ConfirmClose))" Disabled="_busy">@L["ConfirmClose"]</MudButton>
+                        break;
+                }
+                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-2">
+                    @if (_pipeline.Stage is not (TaskPipelineStage.Cancelled or TaskPipelineStage.Closed))
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OnCancelPipeline" Disabled="_busy">
+                            @L["CancelPipeline"]
+                        </MudButton>
+                    }
+                    @if (_task.Status != "Done" && _pipeline.Stage is not (TaskPipelineStage.Cancelled or TaskPipelineStage.Closed))
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Warning" OnClick="OnRestartPipeline" Disabled="_busy">
+                            @L["RestartPipeline"]
+                        </MudButton>
+                    }
+                </MudStack>
+            }
+        </div>
+    </header>
+    @if (_pipelineRefreshErrorMessage is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_pipelineRefreshErrorMessage</MudAlert>
+    }
+    @if (_gitSyncRestoreErrorMessage is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_gitSyncRestoreErrorMessage</MudAlert>
+    }
+    @if (_pipeline?.Preflight is { LastKnownRepositoryBehind: > 0 } repositoryStatus)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3"
+                  data-testid="repository-behind-warning">
+            @string.Format(
+                L["GitSyncRepositoryBehindWarning"].Value,
+                repositoryStatus.LastKnownRepositoryBehind!.Value,
+                repositoryStatus.LastKnownRepositoryBranch ?? "—")
+            <a href="/project/settings">@L["GitSyncTitle"]</a>
+            @if (_pipeline?.Preflight?.PipelineGitSyncSupported != true)
+            {
+                <div>@L["GitSyncNoCompatibleDevice"]</div>
+            }
+        </MudAlert>
+    }
+    @if (_pipeline?.Preflight?.LastKnownRepositoryReasonCode is { } repositoryReason)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3"
+                  data-testid="repository-sync-reason">
+            @GitSyncReasonText(repositoryReason)
+            <a href="/project/settings">@L["GitSyncTitle"]</a>
+        </MudAlert>
+    }
+    <section class="beacon-task-content-history">
+        <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.History"
+                   OnClick="LoadTaskContentHistory" Disabled="_busy || _taskHistoryLoading"
+                   data-testid="task-content-history">
+            @L["ContentHistory"]
+        </MudButton>
+        @if (_showTaskContentHistory)
+        {
+            <MudPaper Outlined="true" Elevation="0" Class="beacon-panel mt-2">
+                <MudText Typo="Typo.subtitle2">@L["ContentHistory"] (@_taskContentHistory.Count)</MudText>
+                @if (_taskHistoryLoading)
+                {
+                    <MudProgressLinear Indeterminate="true" Class="my-2" />
+                }
+                else if (_taskContentHistory.Count == 0)
+                {
+                    <MudText Typo="Typo.caption" Class="mt-2">@L["NoHistory"]</MudText>
+                }
+                else
+                {
+                    <MudExpansionPanels>
+                    @foreach (var version in _taskContentHistory)
+                    {
+                        <MudExpansionPanel Text="@($"{L["Revision"]} {version.Revision} · {version.At.ToLocalTime():g}")"
+                                             data-testid="@($"task-history-panel-{version.Revision}")">
+                            <MudStack Spacing="2">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    @version.ChangedByType · @version.ChangedById
+                                </MudText>
+                                <MudText Typo="Typo.subtitle2">@L["Description"]</MudText>
+                                @if (!string.IsNullOrWhiteSpace(TaskHistoryDescription(version)))
+                                {
+                                    <MarkdownView Text="@TaskHistoryDescription(version)" />
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">—</MudText>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(TaskHistoryReviewNotes(version)))
+                                {
+                                    <MudText Typo="Typo.subtitle2">@L["ReviewNotes"]</MudText>
+                                    <MarkdownView Text="@TaskHistoryReviewNotes(version)" />
+                                }
+                                <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small"
+                                           Disabled="_busy || _task is null || version.Revision >= _task.ContentRevision"
+                                           OnClick="@(() => RestoreTaskContentVersion(version))"
+                                           data-testid="@($"restore-task-revision-{version.Revision}")">
+                                    @L["RestoreRevision"]
+                                </MudButton>
+                            </MudStack>
+                        </MudExpansionPanel>
+                    }
+                    </MudExpansionPanels>
+                }
+            </MudPaper>
+        }
+@using System.Text.Json
+@using System.Text.Json.Serialization
+@using ProjectBeacon.Web.Features.Chat
+@page "/task/{taskId:guid}"
+@implements IDisposable
+@layout MainLayout
+@attribute [Authorize]
+@using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Common
+@using ProjectBeacon.Application.Context
+@using ProjectBeacon.Application.Devices
+@using ProjectBeacon.Application.Milestones
+@using ProjectBeacon.Application.Proposals
+@using ProjectBeacon.Application.Projects
+@using ProjectBeacon.Application.Tasks
+@using ProjectBeacon.Application.Persistence
+@using ProjectBeacon.Domain.Enums
+@using ProjectBeacon.Web.Theme
+@using Microsoft.AspNetCore.Components.Authorization
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject GetTaskHandler GetTask
+@inject GetProjectVersionPolicyHandler GetVersionPolicy
+@inject GetTaskVersionImpactHandler GetTaskVersionImpact
+@inject ListLabelsHandler ListLabels
+@inject ListProjectMilestonesHandler ListMilestones
+@inject GetPipelineHandler GetPipeline
+@inject RequestLandingHandler RequestLanding
+@inject ExecuteLandingHandler ExecuteLanding
+@inject RevertLandingHandler RevertLanding
+@inject EnqueueProjectGitSyncHandler EnqueueGitSync
+@inject GetProjectGitSyncCommandHandler GetGitSyncCommand
+@inject CancelPendingProjectGitSyncCommandHandler CancelGitSync
+@inject ListProposalsHandler ListProposals
+@inject ListContentVersionsHandler ListContentVersions
+@inject RestoreContentVersionHandler RestoreContentVersion
+@inject WorkspaceIndexHandler WorkspaceIndex
+@inject WorkspaceReadHandler WorkspaceRead
+@inject WorkspaceWriteHandler WorkspaceWrite
+@inject StartPipelineHandler StartPipeline
+@inject StartActorSessionHandler StartActorSession
+@inject LaunchSessionHandler LaunchSession
+@inject RetryPipelineSessionHandler RetrySession
+@inject CancelPipelineSessionHandler CancelPipelineSession
+@inject CancelSubtaskHandler CancelSubtask
+@inject CancelPipelineHandler CancelPipeline
+@inject RestartPipelineHandler RestartPipeline
+@inject DeleteTaskHandler DeleteTask
+@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
+@inject IBeaconDbFactory DbFactory
+@inject StartReviewHandler StartReview
+@inject ListTaskStepsHandler ListSteps
+@inject ListTaskPhasesHandler ListPhases
+@inject AddTaskStepHandler AddStep
+@inject ToggleTaskStepHandler ToggleStep
+@inject DeleteTaskStepHandler DeleteStep
+@inject ChangeTaskStatusHandler ChangeStatus
+@inject IDialogService Dialogs
+@inject AuthenticationStateProvider Auth
+@inject ILogger<TaskDetail> Logger
+@inject NavigationManager Navigation
+
+<PageTitle>@L["TaskDetail"]</PageTitle>
+
+
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" />
+}
+else if (_task is null && _taskLoadErrorMessage is not null)
+{
+    <ErrorState Message="@_taskLoadErrorMessage" />
+}
+else if (_task is null)
+{
+    <MudAlert Severity="Severity.Info">@L["TaskNotFound"]</MudAlert>
+}
+else
+{
+    @if (_taskLoadErrorMessage is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_taskLoadErrorMessage</MudAlert>
+    }
+    <div class="beacon-task-prelude">
+    <header class="beacon-task-hero">
+        <div>
+            <div class="beacon-task-kicker">
+                <span class="beacon-state @HeroStateClass">@HeroStateLabel</span>
+                <StatusChip Color="@ChipPalette.ForPriority(_task.Priority)" Label="@ChromeLabels.Priority(L, _task.Priority)" />
+                <span class="beacon-ops-sub">@ChromeLabels.Type(L, _task.Type)</span>
+            </div>
+            <div class="beacon-task-title" title="@_task.Title">@_task.Title</div>
+            @if (_task.HotfixSourceReleaseId is { } hotfixReleaseId)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
+                    <MudText Typo="Typo.body2">@L["HotfixOriginNotice"]</MudText>
+                    <MudText Typo="Typo.caption">@L["HotfixSourceRelease"]: @hotfixReleaseId</MudText>
+                    <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">@L["HotfixDeployedSha"]: @(_task.HotfixDeployedSha ?? "—")</MudText>
+                    <MudText Typo="Typo.caption">@L["ReleaseTargetBranch"]: @(_task.HotfixTargetBranch ?? "—")</MudText>
+                </MudAlert>
+            }
+            else if (_task.ForwardPortOfTaskId is { } hotfixTaskId)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+                    <MudText Typo="Typo.body2">@L["ForwardPortNotice"]</MudText>
+                    <MudText Typo="Typo.caption">@L["ForwardPortOfHotfix"]: @hotfixTaskId</MudText>
+                </MudAlert>
+            }
+            @if (!string.IsNullOrEmpty(_task.Description))
+            {
+                <div class="beacon-task-goal">
+                    <strong>@L["Goal"]</strong>
+                    <MarkdownView Text="@_task.Description" />
+                </div>
+            }
+            @if (_releaseManagementEnabled)
+            {
+                <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-3" data-testid="task-version-impact">
+                    <MudStack Spacing="1">
+                        <MudText Typo="Typo.subtitle2">@L["TaskVersionImpactTitle"]</MudText>
+                        @if (_versionImpact is null || _versionImpact.Impact is null)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Warning">@L["TaskVersionImpactNotDeclared"]</MudText>
+                        }
+                        else
+                        {
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                                <MudText Typo="Typo.body2">@L["TaskVersionImpactLevel"]</MudText>
+                                <MudChip T="string" Size="Size.Small" Color="@VersionImpactColor(_versionImpact.Impact)">
+                                    @VersionImpactLabel(_versionImpact.Impact)
+                                </MudChip>
+                            </MudStack>
+                            @if (!string.IsNullOrWhiteSpace(_versionImpact.Rationale))
+                            {
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["TaskVersionImpactRationale"]</MudText>
+                                <MarkdownView Text="@_versionImpact.Rationale" MaxHeight="120" />
+                            }
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                                <MudText Typo="Typo.body2">@L["TaskVersionImpactReview"]</MudText>
+                                <MudChip T="string" Size="Size.Small" Color="@VersionImpactReviewColor(_versionImpact.ReviewStatus)">
+                                    @VersionImpactReviewLabel(_versionImpact.ReviewStatus)
+                                </MudChip>
+                            </MudStack>
+                            @if (!string.IsNullOrWhiteSpace(_versionImpact.ReviewNote))
+                            {
+                                <MarkdownView Text="@_versionImpact.ReviewNote" MaxHeight="100" />
+                            }
+                        }
+                    </MudStack>
+                </MudPaper>
+            }
+        </div>
+        <div class="beacon-page-actions">
+            @if (_pipeline is null || _pipeline.Stage is null || _pipeline.Stage == TaskPipelineStage.None)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
+                           StartIcon="@Icons.Material.Filled.PlayArrow"
+                           OnClick="OnStartPipeline" Disabled="_busy || _gitSyncBusy || _gitSyncCommandPending || _pipeline?.Preflight?.RepositorySyncInProgress == true || !CanStartPlanner"
+                           data-testid="task-pipeline-start">@L["StartPipeline"]</MudButton>
+                <MudText Typo="Typo.caption" Class="beacon-pipeline-start-hint">@L["PipelineStartHint"]</MudText>
+                @if (_pipeline?.Preflight?.RepositorySyncInProgress == true)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GitSyncStillRunning"]</MudText>
+                    @if (_gitSyncBusy)
+                    {
+                        <MudProgressLinear Indeterminate="true" Class="mt-1" />
+                    }
+                }
+                else if (_pipeline?.Preflight is { PipelineGitSyncSupported: true, PipelineDeviceId: not null, HasOnlineNativeWorkstation: true })
+                {
+                    @if (_canManageRepositorySync)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Medium"
+                                   StartIcon="@Icons.Material.Filled.Sync"
+                                   OnClick="OnSynchronizeRepository"
+                                   Disabled="_busy || _gitSyncBusy || _gitSyncCommandPending || _pipeline.Preflight.RepositorySyncInProgress"
+                                   data-testid="task-repository-sync">
+                            @L["GitSyncNow"]
+                        </MudButton>
+                        <MudText Typo="Typo.caption" Class="beacon-pipeline-start-hint">@L["GitSyncHelp"]</MudText>
+                        @if (_gitSyncBusy)
+                        {
+                            <MudProgressLinear Indeterminate="true" Class="mt-1" />
+                        }
+                        @if (_gitSyncCommandPending && !_gitSyncBusy)
+                        {
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GitSyncStillRunning"]</MudText>
+                            @if (_gitSyncCommandCancellable && _gitSyncCommandId is not null)
+                            {
+                                <MudButton Variant="Variant.Outlined"
+                                           Color="Color.Error"
+                                           Size="Size.Small"
+                                           OnClick="OnCancelGitSync"
+                                           Disabled="_busy || _gitSyncBusy">
+                                    @L["Cancel"]
+                                </MudButton>
+                            }
+                        }
+                    }
+                    else if (_pipeline.Preflight.RepositorySyncBlocked)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Warning">@L["GitSyncRequiresAdmin"]</MudText>
+                    }
+                }
+                @if (!CanStartPlanner && _pipeline?.Preflight?.RepositorySyncInProgress != true)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@PlannerPreflightMessage</MudAlert>
+                }
+            }
+            else
+            {
+                @switch (_pipeline.Stage)
+                {
+                    case TaskPipelineStage.Executing:
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OnStartReview" Disabled="_busy || !CanStartReview">@L["StartReview"]</MudButton>
+                        @if (!CanStartReview)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Warning">@ReviewPreflightMessage</MudText>
+                        }
+                        break;
+                    case TaskPipelineStage.Reviewing:
+                        @if (_canSubmitReviewVerdict)
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ReviewApprove))" Disabled="_busy">@L["Approve"]</MudButton>
+                        }
                         break;
                     case TaskPipelineStage.Approved:
                         <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ConfirmClose))" Disabled="_busy">@L["ConfirmClose"]</MudButton>
@@ -347,7 +689,7 @@ else
                                        OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.CreateSubtask))"
                                        Disabled="_busy">@L["CreateSubtask"]</MudButton>
                         }
-                        @if (_pipeline?.Stage == TaskPipelineStage.Reviewing)
+                        @if (_canSubmitReviewVerdict && _pipeline?.Stage == TaskPipelineStage.Reviewing)
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
                                        OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ReviewReopen))"
@@ -405,7 +747,11 @@ else
                 <div class="beacon-ops-pad">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1">
                         <MudButton Variant="Variant.Text" OnClick="EditTask">@L["Edit"]</MudButton>
-                        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OnDeleteTask" Disabled="_busy">@L["DeleteTask"]</MudButton>
+                        @if (_canDeleteTask)
+                        {
+                            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OnDeleteTask" Disabled="_busy"
+                                       data-testid="task-delete">@L["DeleteTask"]</MudButton>
+                        }
                     </MudStack>
                     <MudSelect T="TaskItemStatus"
                                Value="_status"
@@ -443,9 +789,21 @@ else
                         @foreach (var step in _steps)
                         {
                             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2">
-                                <MudCheckBox T="bool" Value="step.IsDone" ValueChanged="done => OnToggleStep(step, done)" Dense="true" aria-label="@step.Title" />
+                                @if (_canManageTaskSteps)
+                                {
+                                    <MudCheckBox T="bool" Value="step.IsDone" ValueChanged="done => OnToggleStep(step, done)" Dense="true" aria-label="@step.Title" data-testid="task-step-toggle" />
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary" data-testid="task-step-status">
+                                        @(step.IsDone ? L["Done"] : L["Todo"])
+                                    </MudText>
+                                }
                                 <MudText Typo="Typo.body2" Class="@StepTitleClass(step.IsDone)">@step.Title</MudText>
-                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => OnDeleteStep(step)">@L["Delete"]</MudButton>
+                                @if (_canManageTaskSteps)
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => OnDeleteStep(step)" data-testid="task-step-delete">@L["Delete"]</MudButton>
+                                }
                             </MudStack>
                         }
                     </div>
@@ -539,7 +897,7 @@ else
                     else
                     {
                         <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                                   OnClick="@(() => OnReadWorkspaceSection(report.Key))">
+                                   OnClick="@(() => OnReadWorkspaceSection(report.Key))" data-testid="agent-report-open">
                             @L["OpenAgentReport"]
                         </MudButton>
                     }
@@ -645,6 +1003,9 @@ else
     private bool _busy;
     private bool _gitSyncBusy;
     private bool _canManageRepositorySync;
+    private bool _canDeleteTask;
+    private bool _canSubmitReviewVerdict;
+    private bool _canManageTaskSteps;
     private bool _gitSyncCommandPending;
     private bool _gitSyncCommandCancellable;
     private string? _pipelineRefreshErrorMessage;
@@ -977,6 +1338,8 @@ else
         _taskLoadFailures.RecordSuccess();
         _taskLoadErrorMessage = null;
         _task = result.Value;
+        await ReloadTaskDeletePermissionAsync();
+        await ReloadTaskStepPermissionAsync();
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus)
             ? parsedStatus
             : TaskItemStatus.Todo;
@@ -1027,6 +1390,8 @@ else
         _taskLoadFailures.RecordSuccess();
         _taskLoadErrorMessage = null;
         _task = result.Value;
+        await ReloadTaskDeletePermissionAsync();
+        await ReloadTaskStepPermissionAsync();
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus) ? parsedStatus : TaskItemStatus.Todo;
         if (_task is not null)
         {
@@ -1050,6 +1415,38 @@ else
 
             await ReloadTaskProposals();
         }
+    }
+
+    private async Task ReloadTaskDeletePermissionAsync()
+    {
+        _canDeleteTask = false;
+        _canSubmitReviewVerdict = false;
+        if (_task is null)
+            return;
+
+        await using var db = DbFactory.CreateDbContext();
+        var permission = await Authorization.CanAsync(
+            db, _actorContext, ResourceType.Task, AuthAction.Delete,
+            projectId: _task.ProjectId, ct: CancellationToken.None);
+        _canDeleteTask = permission.Success;
+
+        var reviewPermission = await Authorization.CanAsync(
+            db, _actorContext, ResourceType.Project, AuthAction.Administer,
+            projectId: _task.ProjectId, ct: CancellationToken.None);
+        _canSubmitReviewVerdict = reviewPermission.Success;
+    }
+
+    private async Task ReloadTaskStepPermissionAsync()
+    {
+        _canManageTaskSteps = false;
+        if (_task is null)
+            return;
+
+        await using var db = DbFactory.CreateDbContext();
+        var permission = await Authorization.CanAsync(
+            db, _actorContext, ResourceType.TaskStep, AuthAction.Update,
+            projectId: _task.ProjectId, ct: CancellationToken.None);
+        _canManageTaskSteps = permission.Success;
     }
 
     private async Task ReloadVersionImpactAsync()
@@ -1554,6 +1951,9 @@ else
 
     private async Task OnToggleStep(TaskStepDto step, bool done)
     {
+        if (!_canManageTaskSteps)
+            return;
+
         var result = await ToggleStep.HandleAsync(new ToggleTaskStepCommand(new ToggleTaskStepRequest(step.Id, done), _actorContext));
         if (!result.Success)
         {
@@ -1565,6 +1965,9 @@ else
 
     private async Task OnDeleteStep(TaskStepDto step)
     {
+        if (!_canManageTaskSteps)
+            return;
+
         var result = await DeleteStep.HandleAsync(new DeleteTaskStepCommand(new DeleteTaskStepRequest(step.Id), _actorContext));
         if (!result.Success)
         {
@@ -1695,7 +2098,7 @@ else
 
     private async Task OnDeleteTask()
     {
-        if (_busy) return;
+        if (_busy || !_canDeleteTask) return;
         if (!await ConfirmActionAsync(L["DeleteTask"].Value, L["DeleteTaskConfirm"].Value, destructive: true))
             return;
 
@@ -2243,6 +2646,9 @@ else
     private async Task OpenPipelineDialog(PipelineDialogMode mode, SubtaskDto? subtask = null)
     {
         if (_busy) return;
+        if ((mode is PipelineDialogMode.ReviewApprove or PipelineDialogMode.ReviewReopen)
+            && !_canSubmitReviewVerdict)
+            return;
         _busy = true;
         try
         {

@@ -59,6 +59,9 @@ public static class ServiceCollectionExtensions
         services.AddTransient<UpdateOrgHandler>();
         services.AddTransient<GetOrgHandler>();
         services.AddTransient<ListOrgsHandler>();
+        services.AddTransient<ListOrgMembersHandler>();
+        services.AddTransient<ChangeOrgMemberRoleHandler>();
+        services.AddTransient<RemoveOrgMemberHandler>();
 
         services.AddTransient<CreateProjectHandler>();
         services.AddTransient<UpdateProjectHandler>();
@@ -67,6 +70,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ListProjectsHandler>();
 
         services.AddTransient<AddProjectMemberHandler>();
+        services.AddTransient<ChangeProjectMemberRoleHandler>();
         services.AddTransient<RemoveProjectMemberHandler>();
         services.AddTransient<GetProjectMembersHandler>();
 

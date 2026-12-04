@@ -31,6 +31,96 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         Assert.Contains("beacon-task-grid", html);
         Assert.Contains("beacon-state", html);
         Assert.Contains("Start task", html);
+        Assert.NotEmpty(cut.FindAll("[data-testid='task-delete']"));
+    }
+
+    [Fact]
+    public void TaskDetail_ProjectMemberCanEditButCannotSeeTaskDeleteAction()
+    {
+        var task = DbContext.Tasks.First();
+        var project = DbContext.Projects.Single();
+        var user = DbContext.Users.Single();
+        var ownerMembership = DbContext.ProjectMembers.Single(
+            item => item.ProjectId == project.Id && item.Role == MemberRole.Owner);
+        DbContext.ProjectMembers.Remove(ownerMembership);
+        DbContext.ProjectMembers.Add(
+            ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
+        DbContext.SaveChanges();
+
+        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        auth.TriggerAuthenticationStateChanged(
+            "tester",
+            Array.Empty<string>(),
+            new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString("D")),
+                new Claim("isAdmin", "false"),
+                new Claim("project_id", project.Id.ToString("D")),
+                new Claim("org_id", project.OrgId.ToString("D"))
+            },
+            "TestAuth");
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+
+        Assert.Contains(task.Title, cut.Markup);
+        Assert.Contains("Edit", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='task-delete']"));
+    }
+
+    [Fact]
+    public void TaskDetail_ProjectMemberCanAddChecklistStepsButCannotToggleOrDeleteThem()
+    {
+        var task = DbContext.Tasks.First();
+        var project = DbContext.Projects.Single();
+        var user = DbContext.Users.Single();
+        DbContext.TaskSteps.Add(ProjectBeacon.Domain.Entities.Tasks.TaskStep.Create(
+            task.Id, project.Id, "Member-visible checklist", 0));
+        var ownerMembership = DbContext.ProjectMembers.Single(
+            item => item.ProjectId == project.Id && item.Role == MemberRole.Owner);
+        DbContext.ProjectMembers.Remove(ownerMembership);
+        DbContext.ProjectMembers.Add(
+            ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
+        DbContext.SaveChanges();
+
+        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        auth.TriggerAuthenticationStateChanged(
+            "tester",
+            Array.Empty<string>(),
+            new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString("D")),
+                new Claim("isAdmin", "false"),
+                new Claim("project_id", project.Id.ToString("D")),
+                new Claim("org_id", project.OrgId.ToString("D"))
+            },
+            "TestAuth");
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+
+        Assert.Contains("Member-visible checklist", cut.Markup);
+        Assert.NotEmpty(cut.FindAll("[data-testid='task-step-status']"));
+        Assert.Empty(cut.FindAll("[data-testid='task-step-toggle']"));
+        Assert.Empty(cut.FindAll("[data-testid='task-step-delete']"));
+        Assert.Contains("Add step", cut.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TaskDetail_ProjectOwnerCanToggleAndDeleteChecklistSteps()
+    {
+        var task = DbContext.Tasks.First();
+        var project = DbContext.Projects.Single();
+        DbContext.TaskSteps.Add(ProjectBeacon.Domain.Entities.Tasks.TaskStep.Create(
+            task.Id, project.Id, "Owner-managed checklist", 0));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+
+        Assert.Contains("Owner-managed checklist", cut.Markup);
+        Assert.NotEmpty(cut.FindAll("[data-testid='task-step-toggle']"));
+        Assert.NotEmpty(cut.FindAll("[data-testid='task-step-delete']"));
     }
 
     [Fact]
@@ -491,6 +581,41 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         Assert.Equal(new[] { 2, 3, 4 }, history.Select(version => version.Revision).ToArray());
         Assert.Contains("Original task goal", cut.Markup);
         cut.Find("[data-testid='task-history-panel-4']");
+    }
+
+
+    [Fact]
+    public void TaskDetail_ShowsPublishedAgentReportUsingAuthorizedWorkspaceReads()
+    {
+        var task = DbContext.Tasks.First();
+        var project = DbContext.Projects.Single();
+        DbContext.TaskWorkspaceSections.Add(ProjectBeacon.Domain.Entities.Tasks.TaskWorkspaceSection.Create(
+            task.Id,
+            project.Id,
+            "report/planner",
+            "Planner final report",
+            "Plan is ready for review.",
+            "Report",
+            "Full planner report body.",
+            "ApiToken",
+            "review-token",
+            "Planner",
+            authorProfileKey: "Planner profile"));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+        var resultsTab = cut.FindAll(".mud-tab")
+            .Single(tab => tab.TextContent.Contains(localizer["TaskAgentResults"].Value, StringComparison.Ordinal));
+        resultsTab.Click();
+
+        Assert.Contains("Planner profile", cut.Markup);
+        Assert.Contains("Plan is ready for review.", cut.Markup);
+
+        cut.Find("[data-testid='agent-report-open']").Click();
+
+        Assert.Contains("Full planner report body.", cut.Markup);
     }
 
 }

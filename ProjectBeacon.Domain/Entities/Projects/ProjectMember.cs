@@ -19,11 +19,22 @@ public class ProjectMember : Entity, IProjectScoped
 
     public static ProjectMember Create(Guid projectId, Guid userId, MemberRole role)
     {
+        if (!Enum.IsDefined(role))
+            throw new ArgumentOutOfRangeException(nameof(role));
+
         var member = Entity.New<ProjectMember>();
         member.ProjectId = projectId;
         member.UserId = userId;
         member.Role = role;
         member.JoinedAt = DateTime.UtcNow;
         return member;
+    }
+
+    public void ChangeRole(MemberRole role)
+    {
+        if (!Enum.IsDefined(role))
+            throw new ArgumentOutOfRangeException(nameof(role));
+
+        Role = role;
     }
 }

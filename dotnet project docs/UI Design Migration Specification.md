@@ -28,21 +28,24 @@ The implementation must be adapted to the existing project's architecture and te
 
 `MainLayout` is the authenticated shell: `MudAppBar`, `MudDrawer` (`DrawerVariant.Responsive`, `Breakpoint.Md`, `Elevation="0"`, width `168px`), `ProjectSwitcher`, page title, command palette, theme toggle, version footer, `LanguageSwitcher`, page body, and `ChatDock`.
 
-Drawer groups:
+Drawer groups in the current customer shell:
 
 ```text
-Operate       Overview /dashboard, Tasks /board, Pipeline /task/{id} when a task is running
-Intelligence  Agents /settings/agents, Workstations /settings/workstations, Context /context, Chat /chat
-Govern        Projects /project/settings, Settings /settings
+Operate       Overview /dashboard, Tasks /board, Backlog /backlog, Pipeline /task/{id} while a task pipeline is active
+Intelligence  Agents /settings/agents, Workstations /settings/workstations, Context /context, Chat /chat, Connections /settings/connections
+Planning      Decisions /decisions, Roadmap /roadmap, Reports /reports
+Govern        Proposal Inbox /inbox, Projects /project/settings, role-conditional Billing /billing, Settings /settings
 ```
 
-Backlog `/backlog`, Roadmap `/roadmap`, Decisions `/decisions`, Reports `/reports`, and Connections `/settings/connections` stay reachable by route and the command palette. `/project/settings` creates, renames, and deletes projects. Overview has a System load panel (CPU, memory, GPU, and the sample chart). Appearance is Dark (default), Light, or System.
+On phone widths the fixed bottom navigation exposes Overview, Tasks, Inbox and Chat. The More menu contains the remaining non-task destinations. The Command Palette currently filters known navigation commands; it is not a full-text search across project data. `/project/settings` lists and manages projects, and its selected-project view has section navigation for General, Git policy, Version policy, Proposal policies, folder/runtime, Git Sync, Members and Labels. Overview has operational panels for active work, attention, pipeline, workstation health, host load, recent activity and the project brief. Appearance is Dark (default), Light, or System.
 
-`/agents` redirects to `/settings/agents`. Agents and model backends are user-level. Workstations are user-owned devices. Project settings are project-level. Learn and Files are not shipped.
+`/agents` redirects to `/settings/agents`. Agent templates, model registry and user-level configuration belong to the user. Workstations are user-owned devices. Project MCP servers and runtime application are contextual/project operations. Project settings are project-level. Learn and Files are not shipped as standalone screens; task attachments and task workspace artifacts are available within task workflows.
+
+The operator Control Plane is a separate host and layout. Its drawer groups Organizations, Operators and Operations; Billing plans and Invoices; Audit and Security; and Email. It is not part of customer navigation.
 
 Anonymous `/` is `Landing.razor` (`LandingLayout`), not a redirect to the dashboard. Other auth routes: `/login`, `/register`, `/forgot`, `/reset`, `/recover`, `/bootstrap`, `/invite`. Task detail is `/task/{taskId}`. New project is `/projects/new`.
 
-Chat has two surfaces. `/chat` is the full page. `ChatDock` is a FAB in the shell that opens a small panel and links to `/chat`. The dock is quick access, not a second product.
+Chat has two UI hosts backed by the shared `ChatPane`. `/chat` is the full workspace. `ChatDock` is a global docked panel; in the current implementation it still exposes session selection, model selection, conversation creation and the full composer, so it overlaps substantially with `/chat`. The product target is to limit Dock to quick interaction and deep-link into the full workspace, but that simplification is not yet complete. See the 4 December product functionality audit.
 
 Shared primitives already in the tree: `PageHeader`, `StatusChip` with `ChipPalette`, `ProjectSwitcher`, `LanguageSwitcher`. Do not inline `MudChip` for status. Do not add page-local colors, radii, or spacing; change `DesignTokens.cs`.
 

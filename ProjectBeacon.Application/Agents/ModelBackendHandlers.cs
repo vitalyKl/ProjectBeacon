@@ -46,6 +46,27 @@ public static class ModelProjectScope
         projectId = requested;
         return true;
     }
+
+    public static async Task<bool> CanAdministerProxyAsync(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService authorization,
+        ActorContext actor,
+        Guid? requestedProjectId,
+        CancellationToken ct)
+    {
+        if (actor is not { IsHuman: true, UserId: not null })
+            return false;
+
+        await using var db = dbFactory.CreateDbContext();
+        if (!TryGet(db, out var projectId)
+            || requestedProjectId is { } requested && requested != projectId)
+            return false;
+
+        var permission = await authorization.CanAsync(
+            db, actor, ResourceType.Project, AuthAction.Administer,
+            projectId: projectId, ct: ct);
+        return permission.Success;
+    }
 }
 
 internal static class ModelAccount
@@ -392,12 +413,27 @@ public sealed class GetProxyStatusHandler : ICommandHandler<GetProxyStatusComman
 /// </summary>
 public sealed class ReloadProxyHandler : ICommandHandler<ReloadProxyCommand, Result<LlamaSwapStatusDto>>
 {
+    private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
     private readonly ILlamaSwapProxy _proxy;
 
-    public ReloadProxyHandler(ILlamaSwapProxy proxy) => _proxy = proxy;
+    public ReloadProxyHandler(
+        IBeaconDbFactory dbFactory,
+        ILlamaSwapProxy proxy,
+        IAuthorizationService authorization)
+    {
+        _dbFactory = dbFactory;
+        _proxy = proxy;
+        _authorization = authorization;
+    }
 
     public async Task<Result<LlamaSwapStatusDto>> HandleAsync(ReloadProxyCommand command, CancellationToken ct = default)
     {
+        if (!await ModelProjectScope.CanAdministerProxyAsync(
+            _dbFactory, _authorization, command.Actor, command.RequestedProjectId, ct))
+            return Result.Forbidden<LlamaSwapStatusDto>(
+                "Only a project or organization Owner/Admin can reload the workstation model proxy.");
+
         var ok = await _proxy.ReloadAsync(ct);
         var status = await _proxy.GetStatusAsync(ct);
         if (!ok)
@@ -410,12 +446,27 @@ public sealed class ReloadProxyHandler : ICommandHandler<ReloadProxyCommand, Res
 /// </summary>
 public sealed class UnloadProxyHandler : ICommandHandler<UnloadProxyCommand, Result<LlamaSwapStatusDto>>
 {
+    private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
     private readonly ILlamaSwapProxy _proxy;
 
-    public UnloadProxyHandler(ILlamaSwapProxy proxy) => _proxy = proxy;
+    public UnloadProxyHandler(
+        IBeaconDbFactory dbFactory,
+        ILlamaSwapProxy proxy,
+        IAuthorizationService authorization)
+    {
+        _dbFactory = dbFactory;
+        _proxy = proxy;
+        _authorization = authorization;
+    }
 
     public async Task<Result<LlamaSwapStatusDto>> HandleAsync(UnloadProxyCommand command, CancellationToken ct = default)
     {
+        if (!await ModelProjectScope.CanAdministerProxyAsync(
+            _dbFactory, _authorization, command.Actor, command.RequestedProjectId, ct))
+            return Result.Forbidden<LlamaSwapStatusDto>(
+                "Only a project or organization Owner/Admin can unload the workstation model proxy.");
+
         var ok = await _proxy.UnloadAsync(ct);
         var status = await _proxy.GetStatusAsync(ct);
         if (!ok)

@@ -1,0 +1,320 @@
+# Product functionality audit — implementation journal
+
+## 2026-12-04 — baseline and documentation reconciliation
+
+### Baseline
+
+- Repository: vitalyKl/ProjectBeacon.
+- Base branch/commit: main, 7cc2e3d032158930dfbc41a542d537efce4aac53.
+- Product version: 0.7.6.0.
+- Work branch: audit/product-functionality-ia-2026-12-04.
+- Scope: current implemented capabilities, customer and operator UI, task/pipeline, workstation/agent runtime, MCP/CLI, Git/release delivery, SaaS and documentation drift.
+- No application behavior, database schema, API contract, authorization policy or runtime code has been changed in this audit/documentation phase.
+
+### Completed
+
+- Added the full current functional inventory and target reorganization plan in product-functionality-audit-and-reorganization-plan-2026-12-04.md.
+- Reworked dotnet project docs/features.md into a current behavior index across customer UI, tasks/pipeline, native runtime, project knowledge, delivery, SaaS and operator surfaces.
+- Updated README navigation groups and clarified that Command Palette is route navigation rather than full-text project search.
+- Updated SECURITY.md to describe NativeAgentRuntime rather than OpenCode as the workstation runtime.
+- Replaced stale runtime and WorkstationCommandKind descriptions in dotnet project docs/mcp-host.md with the native runtime and current WorkstationCommandCatalog behavior. Retired legacy external-agent command kinds are documented as disabled.
+- Updated the authoritative UI Design Migration Specification with actual desktop/mobile navigation, Control Plane separation and the remaining ChatDock overlap.
+- Added a dated reconciliation note to the September UI/UX roadmap, preserving the original review as a historical snapshot.
+- Marked the 8 November Import roadmap as a historical snapshot rather than a current backlog.
+- Marked the 8 October master-roadmap execution state as historical.
+- Updated stored-secret terminology in .env.example and deploy/README.md from OpenCode keys to provider connection API keys.
+
+### Findings that informed the plan
+
+- Chat and ChatDock share ChatPane; Dock still exposes a substantial subset of the full chat workflow.
+- Project Settings contains distinct general, Git, Version, Proposal, folder/runtime, Git Sync, Members and Labels contexts.
+- Agents combines user-level configuration, contextual/project MCP configuration and runtime operations; Workstations combines device lifecycle, settings, diagnostics, updates and command history.
+- Proposal Inbox includes revision-bound proposals and legacy review records. Legacy review paths cannot be removed without explicit migration and history preservation.
+- Customer Organization Management was not found as a dedicated Web route on the audited `main`; the matching Org list/get/update/member-list/member-role-change/member-remove/invite/export API and handlers do exist and enforce actor scope. PR #301 is the customer Web UI implementation in progress; review it against those established contracts instead of designing a second API.
+- MainLayout's current Command Palette filters known navigation commands; it is not full-text search across project data.
+- Customer access uses a layered authorization model: `[Authorize]` is the coarse page gate; `AuthorizationService` checks resource/action, tenant/project scope and active organization lifecycle. Organization Owner/Admin inherits project administration; Organization Member does not automatically gain project membership. Project Member receives a narrow action allowlist rather than generic CRUD.
+- Existing customer organization API is partial, not absent: org list/get/update, org-member list/change/remove, org invite create/list/revoke and ZIP export exist. `ListOrgMembersHandler`, `ChangeOrgMemberRoleHandler` and `RemoveOrgMemberHandler` are actor-authorized and mapped by `OrgEndpoints`. The customer-facing Org profile/management Web route is the missing layer on `main`; PR #301 (customer Organization Management UI) is open. `/projects/new` supports creating a new Org only when `InviteOnly` is disabled, or creating inside the active Org for an authorized Org Owner/Admin; it does not yet let a user select another managed Org.
+- Customer Billing visibility is limited to active organization Owner/Admin and invoice service is read-only. Control Plane operator access is separate: the DB-backed AdminGate reloads role/disabled/TOTP/permissions; Support/Billing/Auditor permissions differ; privileged actions need elevation.
+- Closed by PR #289: direct member creation, project/org Owner invitations and invitation redemption now enforce the Owner-grant contract. Pending Owner invitations are revalidated against the inviter's current enabled status and Owner authority at redemption; Admin may grant ordinary roles but cannot grant Owner. This entry supersedes the earlier open authorization-contract note.
+- Project member surface currently supports roster viewing (manager-only), invite, removal and Owner-grant restrictions. No explicit member-role update workflow was found in the Application handler/API surface; changing an existing Member/Admin role therefore requires a separate product/API contract rather than remove-and-reinvite assumptions. Keep this as a functional gap only if role changes are required in the customer UI.
+- Project and Org Owner invite authority is now enforced by PR #289; pending Owner invitations are revalidated at redemption. Operator TOTP elevation remains a separate Control Plane concern and is not the customer invite-policy comparator.
+- Closed by PR #289: `GetActorRoleAsync` now chooses the most privileged applicable role across direct ProjectMember and owning OrgMember records. An Org Owner's inherited Owner role is not masked by a lower direct project role; regression coverage includes inherited role precedence.
+- Closed by PR #289: `GetProjectMembersHandler` requires `ProjectMember/Read` through `AuthorizationService`; that action is Project Administer-only. The API route and Blazor panel pass the authenticated actor, and ordinary Project Members no longer receive roster Login/Email data or invite/remove/revoke controls.
+- Closed by PR #281 and PR #289: Project Settings Save/Delete controls are gated by Project Administer; ProjectMembersPanel uses the current read/manage/Owner-grant permissions to gate roster, invite, remove and revoke surfaces. Server-side checks remain authoritative.
+- Closed by merged PR #294: Create/Update/Delete/AddPath label handlers accept ActorContext and enforce Project Administer; ProjectLabelsPanel receives the same permission result and hides mutation controls from Members. Member-denial/Owner-success regression coverage is included.
+- Project folder binding is not in the same category: `AttachRuntimeHandler` uses device-owner-aware checks and target policy permits a member to attach their own workstation in allowed cases. Avoid applying one blanket Admin-only flag to all Project Settings controls.
+- Closed by PR #282: Decisions and Context gate Accept/Deprecate/Supersede, Activate/Reject and Decision/Constraint history restore controls on Project Administer. Member proposal creation and normal Context editing remain available; backend policy was not relaxed.
+- Closed by merged PR #285: `ListMyProjectsHandler` includes projects reached through direct ProjectMember membership or Owner/Admin membership in the project's exact owning Org. Ordinary Org Members still need direct project membership; unrelated organizations remain excluded.
+- `/projects/new` now supports two paths: create a new Org, or create inside the active Org when the actor has `Org + Administer`. The remaining UX limitation is that it resolves only the active `ActorContext.OrgId`; there is no selector/list for another Org the same user may also administer. Do not describe this as an inability to create projects in an existing Org.
+- Dashboard, Reports, workstation diagnostics and Control Plane Operations have different responsibilities and should not become one monitoring page.
+
+### Applied UI work — PR #275
+
+- Separate branch: `ui/project-settings-grouped-tabs-2026-12-04`; PR: https://github.com/vitalyKl/ProjectBeacon/pull/275.
+- Replaced the Project Settings anchor strip/long page navigation with five tabs: This project, Git & releases, Governance, Project folder and Members.
+- Reused the existing Members and Labels child components, existing handlers and all authorization gates. `KeepPanelsAlive` retains component state/initialization while switching tabs.
+- Added narrow-screen horizontal tab-strip behavior and localized the delivery tab name in EN/DE/JA/RU/ZH.
+- Extended bUnit assertions for all five sections while preserving the Owner/Member Git Sync permission checks.
+- No API, domain, database, authorization, pipeline, runtime or SaaS behavior changed.
+
+### Chat parity review
+
+- Recorded a detailed `/chat` vs ChatDock parity matrix in the audit plan.
+- Confirmed unique Dock value: floating contextual entry, route/task context injected into the prompt, and waiting-pipeline task links.
+- Confirmed full Chat value: full history, rename/archive, retry and the primary session-management experience.
+- Confirmed duplicated internals: model registry/preferred model load, session/parts load, send/abort, model/runtime status and independent polling loops. Next Chat phase should consolidate state/controller before reducing Dock UI; unique context and pipeline attention must remain.
+- Agents and Workstations already have scope-oriented tab groups. Remaining issue there is component size and overlapping read models, not a clear need to merge the screens.
+- Shared application shell currently does not enforce the fixed page viewport / nested-scroll contract requested in the prior UI review: `.beacon-main` defines padding without a fixed content height/overflow owner. This is now recorded as a cross-cutting UI invariant and must be audited across pages before global CSS changes.
+
+### Applied permission-affordance work
+
+- PR #281: https://github.com/vitalyKl/ProjectBeacon/pull/281 — hides Project Save/Delete and Members Invite/Revoke/pending-invite controls for actors without Project Administer; Owner role option uses the existing Owner-grant check. Project folder device-owner flow remains available. No backend permission changes.
+- PR #282: https://github.com/vitalyKl/ProjectBeacon/pull/282 — gates Decisions Accept/Deprecate/Supersede/Decision restore and Context Constraint Activate/Reject/Constraint restore behind Project Administer. Member proposal creation, ContextSection editing/history, compile/export and read-only governance history remain available. No backend permission changes.
+- PR #283: https://github.com/vitalyKl/ProjectBeacon/pull/283 — gates Roadmap milestone create/edit/close/reopen/delete behind Project Administer; keeps milestone list/detail/history readable and milestone history restore available to Members per `RestoreContentVersionHandler`. Release controls remain separate; no backend permission changes.
+
+### Validation status
+
+- PR #275 exact-head CI run #2137 (`47269554896`) completed successfully on Linux, Windows and macOS: Build, API/Application/CLI/Web test groups, formatting and EF model guard all passed.
+- PR #281 exact-head run `47278762446`: Windows and macOS succeeded. Initial Linux Web failure was in unrelated `CookieLoginHttpTests` teardown (`SqliteConnection.Dispose` NullReferenceException); failed Linux job was re-run. At the latest check, Linux had passed API and Application and was running CLI; no new failure reported.
+- PR #282 exact-head run `47280569484` now builds successfully on all three platforms and all three are running API tests. Previous run exposed two Decisions bUnit selector failures; the tests now use a stable `data-testid="decision-open"`.
+- PR #283 initial CI failed Build because the new test omitted `ProjectBeacon.Application.Persistence` where `ContentWriter` is declared. Added that import. New exact-head run `47280979643`: Build passed on Linux and macOS; Windows was still building; API tests were underway on Linux/macOS.
+- PR #274 exact-head run `47280847552`: Build and EF model guard succeeded on Linux and macOS; Windows was still building; API tests underway on Linux/macOS.
+- No local .NET build or browser screenshot is claimed. Desktop/tablet/mobile visual verification and fixed-viewport/inner-scroll checks remain open; no screenshots baseline has yet been recorded.
+
+### Next work
+
+1. Finish exact-head CI for PR #274, #281, #282 and #283; do not merge on a partial or older run.
+2. Perform desktop/tablet/mobile browser verification for Project Settings, Decisions, Context and Roadmap, including keyboard, dialog, scroll ownership and screen-keyboard behavior.
+3. Project/Organization Owner invite and roster authorization was merged in PR #289. Label taxonomy write authorization is being completed in PR #294; do not mark as complete until exact-head CI and merge succeed.
+4. Complete route-by-route control visibility audit, then continue Chat consolidation only after parity tests and shared session/controller design; retain Dock context and waiting-task attention.
+5. Keep missing Organization UI/member API, existing-Org project creation, inherited-project discovery, full-text search, notifications and Delivery overview as explicit gaps; do not simulate missing backend capabilities in UI.
+
+
+## 2026-12-04 — task route contract follow-up
+
+### Newly confirmed findings
+- `ListProjectTasksHandler` performs `AuthorizationService.CanAsync(Task, Read)` and fails closed when `ActorContext.UserId` is missing.
+- `Backlog.razor` and `Roadmap.razor` invoked that handler without forwarding the authenticated actor. The same query's Board, ContextCostReport and API call sites already passed an actor. This made task rows / milestone progress disappear behind a Forbidden result on those two screens.
+- `DeleteTaskHandler` checks `Task/Delete`, which is Project Administer-only. Backlog and Task Detail nevertheless rendered Delete to all project viewers. This was an authorization affordance mismatch, not a bypass of the handler's backend gate.
+- Project Member task Read/Create/Update remain allowed; this follow-up deliberately does not blanket-hide task editing, status/workflow controls or member proposal features.
+
+### Applied follow-up — PR #284
+- PR: https://github.com/vitalyKl/ProjectBeacon/pull/284
+- Branch: `fix/task-list-actor-context-and-delete-affordances-2026-12-04`
+- Exact audited head at this journal update: `3d78ca711924372487b204a5c3017f305184aefd`.
+- Forwarded `ActorContext` from Backlog and Roadmap to `ListProjectTasksHandler`.
+- Gated Backlog and Task Detail Delete controls using `AuthorizationService.CanAsync(Task, Delete)`; retained a UI event guard as well.
+- Added BUnit regression coverage for Backlog task visibility, Project Member vs Owner Delete visibility, Roadmap task/milestone visibility, and Task Detail member Edit / Delete visibility.
+- No backend authorization policy, domain contract, API, database schema, runtime or SaaS changes.
+- PR remains open; it is not treated as merged product functionality.
+
+### Exact-head CI snapshot
+- PR #281 head `dc11728c4259bd2f4e3d3396a04d58beda720538`, run `47278762446`: Linux, Windows and macOS completed successfully.
+- PR #274 head `d336dcc3883c44e30f1a361e25f60009320df82b`, run `47281403427`: Linux and Windows successful; macOS job `144876771381` still running at the check.
+- PR #282 head `2127b2c0baa1e8cbc45f1b3dcb0107530008684a`, run `47284186602`: all three platform jobs still running after adding the missing MudDialogProvider to both Decisions history tests.
+- PR #283 head `1f3386b780a8a1f8de9400a5780379504a5ab270`, run `47280979643`: Linux and macOS successful; Windows retry job `144876781708` still running after an initial SQLite teardown failure in an unrelated CookieLogin HTTP test.
+- PR #284 head `3d78ca711924372487b204a5c3017f305184aefd`, run `47285011400`: Linux, Windows and macOS jobs still running; no failure reported at the check.
+- CI statuses above are a point-in-time snapshot, not completion claims. No local .NET build or browser screenshot is claimed.
+
+
+## 2026-12-04 — inherited project discovery follow-up
+
+### Confirmed finding
+- `CurrentProjectLookup.ForUserAsync` already grants the appropriate current-project scope to an Org Owner/Admin for projects in that Org, and `ListProjectsHandler` already lists direct project memberships plus projects inherited through Org Owner/Admin membership.
+- `ListMyProjectsHandler`, used by `ProjectSwitcher`, Dashboard and project settings, previously considered only direct `ProjectMember` rows for ordinary users. Org Owner/Admin could therefore have valid project access yet not see the managed project in the switcher/read model.
+- Organization Member must not inherit every organization project; direct project membership remains required for that role.
+
+### Applied follow-up — PR #285
+- PR: https://github.com/vitalyKl/ProjectBeacon/pull/285
+- Branch: `fix/project-switcher-inherited-org-admin-visibility-2026-12-04`
+- Exact audited head at this journal update: `345e67c3a65b089d7c74609d0937021566176857`.
+- Updated `ListMyProjectsHandler` to return projects from direct project membership OR an exact Org Owner/Admin membership matching each project's `OrgId`, using the same inheritance predicate as `ListProjectsHandler`.
+- Added tests for both Org Owner and Org Admin, unrelated-Org exclusion, and ordinary Org Member exclusion.
+- No permission policy, tenant/RLS rule, write access, API contract, schema, Control Plane, runtime or SaaS behavior changed.
+- PR remains open; CI was still running at this journal update.
+
+## 2026-12-04 — membership and Owner-invite authorization follow-up
+
+### Confirmed policy and implementation
+- The target contract is now applied consistently: only Project/Org Owners and Admins (including inherited Org Owner/Admin for projects) may read the project roster or manage membership/invitations. Ordinary Project Members do not receive other members' Login/Email data through the roster endpoint or Blazor UI.
+- Project Admin may invite Member/Admin, but only a Project Owner, inherited Org Owner, or system administrator may grant Project Owner. Org Admin may invite ordinary Org roles, but only Org Owner or system administrator may grant Org Owner.
+- Both accepting a pending Owner invite while already authenticated and registering a new account with an invite token revalidate the inviter's current enabled account and Owner/system-admin authority. An invite issued before the inviter was demoted is rejected.
+- The strongest applicable role now wins when checking inherited project ownership: an Org Owner's Owner role is not masked by a lower direct ProjectMember role.
+- Project Members UI includes a remove action for users the actor may remove; the server's CanRemoveMemberAsync policy remains the enforcement point. No member-role update workflow is introduced here.
+- The tenant-filter allowlist preserves the current merged ProjectQueries.cs count of 15 and updates only the LoginHandlers, AuthorizationService, and InviteHandlers counts/justifications that changed in this work.
+
+### Implementation branch
+- Rebased branch: fix/project-member-authorization-rebased-2026-12-04.
+- Based directly on current main after PR #281 and PR #286, avoiding conflicts with the Project Settings member-permission parameters.
+- Adds actor-aware GetProjectMembersHandler authorization and API propagation, plus the same authorization in the Blazor panel.
+- Adds Owner invite grant/revalidation rules for Project and Org invites, covering both logged-in acceptance and registration.
+- Adds tests for roster access, role grants, inviter demotion and registration bypass prevention.
+- Updates authorization and endpoint documentation to show the enforced contract.
+
+### CI and merge status
+- The branch has not yet been merged. Treat the policy as implemented in the PR branch, not yet as released functionality.
+- Exact-head CI is required on all three platforms before merge. No local .NET build or browser screenshot is claimed.
+- The separate label taxonomy authorization change is carried by PR #288 and also remains subject to exact-head CI.
+
+
+## 2026-12-04 — label taxonomy write authorization (rebased)
+
+- PR: https://github.com/vitalyKl/ProjectBeacon/pull/294
+- Branch is based on current `main` after PR #289, to retain the merged member roster and Owner-invite authorization.
+- Application write requests carry the authenticated ActorContext. CreateLabel uses `Label/Create`; UpdateLabel and AddLabelPath use `Label/Update`; DeleteLabel uses `Label/Delete`. All are enforced by the existing Project Administer policy.
+- API AddPath forwards `HttpContext.GetActor()` and returns the handler's Forbidden response rather than forcing NotFound.
+- Project Settings passes the authenticated actor and `_canManageProject` permission to ProjectLabelsPanel. Members retain read access; create/edit/delete controls are not rendered without Project Administer.
+- Regression tests cover Project Member denial and Owner success for all mutation paths; bUnit verifies read visibility and mutation affordance visibility. Release-scope delete-conflict coverage remains actor-aware.
+- Authorization matrix, endpoint classification, feature documentation and this audit plan now reflect the implemented policy.
+- No migration, new permission semantics, Control Plane, runtime, task execution or SaaS changes. CI is pending on the rebased PR head.
+
+
+## 2026-12-04 — task checklist permission affordance follow-up (merged PR #302)
+
+### Confirmed finding
+- `AuthorizationService` allows Project Members to read and add Task Steps, but reserves `TaskStep/Update` and `TaskStep/Delete` for Project Administer (Project/Organization Owner or Admin).
+- `TaskStep` currently has no creator identity, so the target-matrix idea of allowing each author to update/delete their own checklist entries cannot be enforced with the existing data model.
+- `TaskDetail.razor` previously rendered an active checkbox and Delete action to every project viewer. Members therefore saw controls that the Application handlers correctly rejected.
+
+### Applied follow-up — merged PR #302
+- Branch: `fix/task-step-permission-affordances-2026-12-04`.
+- Project Members retain the ability to add checklist entries and see their completion state, but no longer receive interactive toggle/delete controls.
+- Project/Organization Owner/Admin retains toggle and delete controls.
+- UI event handlers also fail closed when the cached permission is absent; the Application authorization checks remain authoritative and revalidate each mutation.
+- Added bUnit coverage for Member vs Owner checklist affordances and retained Member add-step visibility.
+- No domain/schema/API/pipeline/runtime/SaaS behavior changed.
+
+### Remaining product-contract decision
+- If checklist authors must be able to update/delete their own entries, that requires a separately reviewed authorship contract (creator persistence, migration/backfill behavior and authorization rules). This UI correction deliberately follows the currently enforced Project Administer policy rather than inventing author ownership.
+
+
+### 2026-12-04 — stale audit finding reconciliation
+
+The route/code pass reconfirmed that earlier findings closed by PR #281, #282, #285, #289, #294, #297 and #298 are historical, not open implementation gaps. PR #300 also supersedes the earlier Project Settings tabs work carried by the unmerged/closed PR #275.
+
+Current verified follow-ups:
+- Task checklist affordances were aligned in merged PR #302: Members retain Add/Read, while Toggle/Delete require Project/Organization Owner/Admin. Editing one's own checklist items remains a separate authorship-contract decision because TaskStep has no creator identity.
+- Context/Milestone lifecycle and proposal-decision authorization were aligned in merged PR #303. Members can submit proposals but cannot approve/reject protected lifecycle operations; Milestone content-history restore remains member-allowed under PR #283.
+- Workstation model proxy reload/unload administration is now covered by merged PR #304.
+- Pipeline review verdict authorization is now covered by merged PR #305.
+- Customer Organization UI remains in PR #301, with the Org Member/no-project scope mismatch explicitly recorded rather than widening tenant scope.
+- Project member role change is being introduced by PR #306; exact-head CI must pass before merge.
+
+
+## 2026-12-04 — workstation model proxy administration authorization
+
+### Confirmed finding
+- `/v1/models/proxy/reload` and `/v1/models/proxy/unload` were Human-only routes but their Application handlers had no project-role check.
+- `DeviceLlamaSwapProxy` resolves the current project's runtime/member workstation and sends the reload/unload command to that device. A normal project Member could therefore control the shared project's model proxy, including a device selected from another member's online workstation.
+- The target authorization matrix explicitly reserves reload/unload/proxy administration for Project/Org Owner/Admin. Model role binding already enforced that boundary; proxy control did not.
+
+### Applied follow-up — PR branch
+- Branch: `fix/model-proxy-admin-authorization-2026-12-04`.
+- Reload and unload commands now carry the authenticated ActorContext and optional requested project id.
+- Both Application handlers require a resolved project tenant, reject mismatched requested project ids, and enforce `Project/Administer` before calling the proxy.
+- API endpoints forward the actor and `X-Project-Id`; Forbidden maps to HTTP 403 while unavailable proxy remains HTTP 503.
+- Agents UI hides reload/unload controls from Members and displays the Owner/Admin permission hint; status/host diagnostics remain visible.
+- Tests cover Member denial, Owner success, scope mismatch fail-closed behavior and unavailable proxy degradation.
+
+### Preserved behavior and open product contract
+- Personal backend/template CRUD remains user-owned on `main`; the target matrix's broader Project/Org Owner/Admin control over model-backend configuration should be confirmed before changing this established account-level workflow.
+- Project role binding/unbinding remains Project/Administer.
+- Read-only proxy status remains project-scoped Human access.
+- No changes to device heartbeat, runtime selection, queued device command execution, task pipeline, SaaS billing or Control Plane.
+
+
+## 2026-12-04 — pipeline human review verdict authorization
+
+### Confirmed finding
+- `RecordReviewVerdictHandler` previously reused the general `Pipeline/Execute` gate. Any project Member or manually scoped `SessionDrive` token could therefore approve a task or reopen a subtask.
+- The target authorization contract requires a Human Project/Org Owner/Admin or an explicitly assigned human reviewer; machine review verdicts require a task/session-pinned `PipelineRole.Review` token.
+- The current model has no Task reviewer assignment field or separate review-assignment entity. `ReviewRun` is an evaluation record and does not identify a human reviewer.
+
+### Applied follow-up — PR branch
+- Branch: `fix/pipeline-review-verdict-authorization-2026-12-04`.
+- Human verdicts now require `Project/Administer` (Project/Organization Owner/Admin and system admin via the existing AuthorizationService contract).
+- API-token verdicts require `PipelineRole.Review`, exact task id, exact active Review session id, and `SessionDrive`; general project tokens are denied.
+- The check runs before acquiring project/release locks and is repeated inside the coordinated mutation.
+- Task Detail hides Approve/Reopen actions from Members and guards dialog opening; Application authorization remains authoritative.
+- Regression tests cover Member denial, generic SessionDrive token denial, scoped Review token success and Project Owner success.
+- Existing pipeline behavior tests now use the explicitly privileged Human test actor where the scenario is about state transitions rather than token scope.
+
+### Remaining product gap
+- There is still no way to assign a human reviewer to a task. Until a persisted assignment contract exists, PA/OA are the only supported human approvers. Do not infer reviewer status from task creator, assignee, or a text field.
+
+
+## 2026-12-04 — Context and Milestone proposal authorization (merged PR #303)
+
+### Confirmed authorization gaps
+- `DeleteContextNodeHandler` allowed any project member to delete a ContextSection. Removal of authoritative Context is reserved for Project/Organization Owner/Admin.
+- `AcceptProposalHandler` and `RejectProposalHandler` previously applied a manager gate only to Decision and Constraint targets. A Project Member could therefore accept/reject Milestone Create/Update/Delete proposals and ContextSection Delete proposals.
+- Milestone lifecycle create/update/close/reopen/delete remains Project/Administer-only. Member proposal submission remains available.
+- Milestone content-history restore deliberately remains Member-allowed as specified by merged PR #283; it is distinct from lifecycle mutation.
+
+### Applied follow-up — merged PR #303
+- Direct ContextSection deletion now requires Project/Administer.
+- Approval/rejection of Milestone lifecycle and ContextSection Delete proposals requires Project/Administer; ordinary ContextSection update proposals remain member-reviewable.
+- Regression tests cover Member denial, Owner approval and preservation of protected content when denied.
+- No SaaS, pipeline execution, runtime or permission-model expansion was introduced.
+
+### Remaining policy decision
+- Project deletion still uses Project/Administer and physically deletes a project when it has no Release history. The target authorization matrix describes a stricter Org Owner/System Admin lifecycle and retention boundary. Resolve this separately with an explicit retention/ownership contract; this PR does not change it.
+
+
+## 2026-12-04 — customer Organization Management UI
+
+### Applied work — PR #301
+- PR: https://github.com/vitalyKl/ProjectBeacon/pull/301
+- Branch: `feat/customer-organization-management-ui-2026-12-04`.
+- Added authenticated `/organization` page over the organization member/invitation API and existing ZIP export service merged in PR #299.
+- Org members may read their organization profile; only Org Owner/Admin can edit it, enumerate member Login/Email, manage roles, remove other members, issue/revoke invitations or export the organization.
+- Owner grants/transfers/removal use `CanAddOrgMemberAsync(MemberRole.Owner)`; Admin can manage Member/Admin but cannot grant, demote or remove Owner. The backend preserves row locking and last-active-Owner protection.
+- Added self-service `Leave organization` for Owner/Admin/Member. The Application handler decides whether self-leave is allowed; the last active Owner is rejected, and leaving an Org does not delete direct ProjectMember memberships.
+- Organization navigation is permission-aware: desktop drawer, mobile More and Command Palette only expose the destination to an actor who can read the active Org. Shell state resets the visibility flag on unauthenticated transitions.
+- The Organization page resolves the active Org from the authenticated ActorContext or already-bound tenant context; no client-supplied org id selects another tenant.
+- **Open tenant-scope contract mismatch:** an Org Member who also has a ProjectMember in the active Org can read the profile; an Org Member with no project membership cannot currently establish an Org-only tenant scope. `CurrentProjectLookup.ForUserAsync`, `TenantIsolationMiddleware.ResolveAuthenticatedAsync` and `CircuitTenantRevalidation` intentionally reserve no-project Org-only scope for Org Owner/Admin. The target authorization matrix nevertheless lists Org Members as readers of Organization metadata. PR #301 does not broaden this boundary; resolve it separately with explicit tests proving project data remains fail-closed if Org-only Member scope is introduced.
+- Added EN/DE/JA/RU/ZH resources and BUnit coverage for Owner/Admin/Member page affordances, self-leave visibility, project-only member denial, and shell navigation.
+- New Org provisioning is intentionally not exposed in customer UI. Invite-only SaaS provisioning remains operator-managed; the page does not introduce global account or Control Plane actions.
+- The earlier exact-head CI on the pre-302715 base passed Linux, Windows and macOS. The branch is being synchronized with the latest main; updated-base exact-head CI and browser verification remain required. No local .NET build or browser screenshot is claimed.
+
+### Phase 5 status
+- Customer Org member list/change/remove API: merged PR #299.
+- Project discovery and create-in-existing-Org UX: merged PRs #285/#286.
+- Label taxonomy authorization: merged PR #294.
+- Project/runtime inherited organization access: merged PR #298.
+- Project Settings tabs: merged PR #300.
+- Customer Organization UI: PR #301, latest exact-head CI pending.
+- Still required after CI: browser verification on desktop/mobile, including active-Org context with and without a current project, Owner/Admin/Member affordances, invitation workflow, self-leave/last-Owner rejection, export download and route/title/Command Palette navigation.
+
+### Tenant-scope alignment follow-up — PR #301
+
+- The route audit found an inconsistent HTTP fallback: when no project claim was present, `TenantIsolationMiddleware` assigned organization-only scope to the first OrgMember even when that role was ordinary Member and the user had no ProjectMember.
+- `CurrentProjectLookup.ForUserAsync` and `CircuitTenantRevalidation` intentionally deny that scope to ordinary Org Members. The mismatch could make HTTP authorization behave differently from a Blazor circuit and could cause circuit revalidation to discard a scope it had just received.
+- Updated the HTTP fallback so organization-only scope is reserved for Org Owner/Admin; a normal Org Member requires direct ProjectMember membership. Explicit project/organization selectors remain fail-closed.
+- Added regression tests for middleware scope and circuit revalidation for an Org Member with no project. Existing Owner/Admin organization-only tests remain unchanged.
+- The P1 contract gap remains: `AuthorizationService` recognizes Org Member for Org metadata read, but no-project Org Members do not receive a tenant scope. Do not broaden this boundary until EF filters, RLS, API and MCP project access are proven separately.
+- Updated-base CI is required on the resulting PR head; no browser verification is claimed.
+
+## 2026-12-05 — Task Agent Requests, Agent Results and fixed viewport UI
+
+### Confirmed findings
+- Pipeline forms were rendered inline inside each PipelineActivityPanel, mixing actionable questions with diagnostic activity and making it harder to find requests that block agents.
+- Planner/Actor/Review workspace reports were stored in the shared Task Workspace but had no consolidated user-facing results surface.
+- The current TaskDetail call sites invoked WorkspaceIndexHandler and WorkspaceReadHandler with the default anonymous ActorContext even though both handlers enforce Task/Read. The HTTP endpoints already forwarded the authenticated actor; TaskDetail needed to do the same.
+- The authenticated MainLayout content had no explicit page scroll owner. Task Detail used nested work, side and tab areas but lacked a fixed viewport/inner-scroll contract.
+
+### Applied follow-up — PR #273 branch, selectively rebased on current main
+- Split interactive Pipeline forms into PipelinePendingFormsPanel / Agent Requests; the activity panel remains focused on session state and diagnostic parts.
+- Added Agent Results & Findings for shared Planner/Actor/Review reports and persisted review verdict notes.
+- WorkspaceIndex and WorkspaceRead now receive the authenticated TaskDetail ActorContext, matching the API and Application authorization contract.
+- Display the actual configured model name for task phases; the Pipeline activity header includes the session model name.
+- Removed raw LaunchSpec display from the task pipeline UI; subtask mode remains visible in the profile/mode summary.
+- MainLayout wraps route content in a page-level scroll container. Authenticated app routes use a fixed dynamic viewport; Task Detail uses bounded prelude, work/aside and tab scroll regions. AuthLayout and control-layout remain outside the selector.
+- Existing PR #302 TaskStep gates and PR #305 Approve/Reopen permission checks are retained; no authorization policy, database schema, pipeline executor or SaaS contract changes.
+- Added bUnit coverage for Agent Requests, Agent Results workspace reads and session model presentation. Updated resource keys are present in EN/DE/JA/RU/ZH.
+
+### Verification status
+- The original PR #273 CI was green on its old head, but that result does not cover this current-main merge tree.
+- The rebased branch requires new exact-head CI on Linux, Windows and macOS.
+- Browser verification is still required for desktop/tablet/mobile scroll ownership, long task titles, large request forms, tab panels, chat/task focus and printed customer views. No browser screenshot is claimed yet.
+- Older Backlog/Dashboard/Roadmap actor-call-site edits from the original PR are intentionally not carried forward because the current main already includes those fixes.

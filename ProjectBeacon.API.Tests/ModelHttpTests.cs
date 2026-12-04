@@ -107,6 +107,8 @@ public sealed class ModelHttpTests
 
         var reload = await client.PostAsync("/v1/models/proxy/reload", null, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, reload.StatusCode);
+        var unload = await client.PostAsync("/v1/models/proxy/unload", null, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, unload.StatusCode);
     }
 
     [Fact]

@@ -1,87 +1,152 @@
 @using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Application.Identity
 @using ProjectBeacon.Application.Projects
+@using ProjectBeacon.Application.Persistence
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject GetProjectMembersHandler ListMembers
+@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
+@inject IBeaconDbFactory DbFactory
 @inject CreateProjectInviteHandler CreateInvite
 @inject ListProjectInvitesHandler ListInvites
 @inject RevokeProjectInviteHandler RevokeInvite
+@inject RemoveProjectMemberHandler RemoveMemberHandler
+@inject ChangeProjectMemberRoleHandler ChangeMemberRoleHandler
 @inject IDialogService Dialogs
 
-<MudText Typo="Typo.subtitle1" Class="mb-3">@L["Members"]</MudText>
-<MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-    <div class="beacon-form">
-        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Class="mb-3">
-            <MudTextField @bind-Value="_inviteEmail" Label="@L["Email"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
-            <MudSelect T="MemberRole" @bind-Value="_inviteRole" Label="@L["Role"]" Variant="Variant.Outlined" Margin="Margin.Dense">
-                <MudSelectItem Value="@MemberRole.Member">@L["RoleMember"]</MudSelectItem>
-                <MudSelectItem Value="@MemberRole.Admin">@L["RoleAdmin"]</MudSelectItem>
-                <MudSelectItem Value="@MemberRole.Owner">@L["RoleOwner"]</MudSelectItem>
-            </MudSelect>
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SendInvite" Disabled="Busy">@L["InviteMember"]</MudButton>
-        </MudStack>
-    </div>
-    @if (!string.IsNullOrEmpty(_inviteUrl))
-    {
-        <MudAlert Severity="Severity.Warning" Class="mb-3">@L["InviteSent"] @_inviteUrl</MudAlert>
-    }
-    @if (_membersLoadErrorMessage is not null)
-    {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_membersLoadErrorMessage</MudAlert>
-    }
-    @if (_membersLoadErrorMessage is null && _members.Count == 0)
-    {
-        <MudAlert Severity="Severity.Info">@L["NoMembersYet"]</MudAlert>
-    }
-    else if (_members.Count > 0)
-    {
-        <MudTable Items="_members" Dense="true" Hover="true" Class="mb-3">
-            <HeaderContent>
-                <MudTh>@L["Username"]</MudTh>
-                <MudTh>@L["Email"]</MudTh>
-                <MudTh>@L["Role"]</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="@L["Username"]">@context.Login</MudTd>
-                <MudTd DataLabel="@L["Email"]">@context.Email</MudTd>
-                <MudTd DataLabel="@L["Role"]">@ChromeLabels.Role(L, context.Role)</MudTd>
-            </RowTemplate>
-        </MudTable>
-    }
-    @if (_invitesLoadErrorMessage is not null)
-    {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_invitesLoadErrorMessage</MudAlert>
-    }
-    @if (_invites.Count > 0)
-    {
-        <MudText Typo="Typo.subtitle2" Class="mb-2">@L["PendingInvites"]</MudText>
-        <MudTable Items="_invites" Dense="true" Hover="true">
-            <HeaderContent>
-                <MudTh>@L["Email"]</MudTh>
-                <MudTh>@L["Role"]</MudTh>
-                <MudTh>@L["Status"]</MudTh>
-                <MudTh></MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd DataLabel="@L["Email"]">@context.Email</MudTd>
-                <MudTd DataLabel="@L["Role"]">@ChromeLabels.Role(L, context.Role)</MudTd>
-                <MudTd DataLabel="@L["Status"]">@ChromeLabels.Invite(L, context.Status)</MudTd>
-                <MudTd>
-                    @if (context.Status == "Pending")
+@if (_canManageMembers)
+{
+    <MudText Typo="Typo.subtitle1" Class="mb-3">@L["Members"]</MudText>
+    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4" data-testid="project-members-panel" data-can-grant-owner="@(CanGrantOwner ? "true" : "false")">
+        @if (CanManage)
+        {
+            <div class="beacon-form" data-testid="project-members-invite-controls">
+                <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Class="mb-3">
+                    <MudTextField @bind-Value="_inviteEmail" Label="@L["Email"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudSelect T="MemberRole" @bind-Value="_inviteRole" Label="@L["Role"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem Value="@MemberRole.Member">@L["RoleMember"]</MudSelectItem>
+                        <MudSelectItem Value="@MemberRole.Admin">@L["RoleAdmin"]</MudSelectItem>
+                        @if (CanGrantOwner)
+                        {
+                            <MudSelectItem Value="@MemberRole.Owner">@L["RoleOwner"]</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SendInvite" Disabled="Busy">@L["InviteMember"]</MudButton>
+                </MudStack>
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(_inviteUrl))
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-3">@L["InviteSent"] @_inviteUrl</MudAlert>
+        }
+        @if (_membersLoadErrorMessage is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_membersLoadErrorMessage</MudAlert>
+        }
+        @if (_membersLoadErrorMessage is null && _members.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info">@L["NoMembersYet"]</MudAlert>
+        }
+        else if (_members.Count > 0)
+        {
+            <MudTable Items="_members" Dense="true" Hover="true" Class="mb-3">
+                <HeaderContent>
+                    <MudTh>@L["Username"]</MudTh>
+                    <MudTh>@L["Email"]</MudTh>
+                    <MudTh>@L["Role"]</MudTh>
+                    @if (CanManage)
                     {
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => Revoke(context)">@L["RevokeInvite"]</MudButton>
+                        <MudTh></MudTh>
                     }
-                </MudTd>
-            </RowTemplate>
-        </MudTable>
-    }
-</MudPaper>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="@L["Username"]">@context.Login</MudTd>
+                    <MudTd DataLabel="@L["Email"]">@context.Email</MudTd>
+                    <MudTd DataLabel="@L["Role"]" data-testid="@(CanManage && context.UserId != UserId && (context.Role != MemberRole.Owner || CanGrantOwner) ? "project-member-role-editable" : "project-member-role-readonly")">
+                        @if (CanManage && context.UserId != UserId
+                            && (context.Role != MemberRole.Owner || CanGrantOwner))
+                        {
+                            <MudSelect T="MemberRole"
+                                       Value="@context.Role"
+                                       ValueChanged="role => ChangeRole(context, role)"
+                                       Label="@L["Role"]"
+                                       Variant="Variant.Outlined"
+                                       Margin="Margin.Dense"
+                                       Disabled="Busy"
+>
+                                <MudSelectItem Value="@MemberRole.Member">@L["RoleMember"]</MudSelectItem>
+                                <MudSelectItem Value="@MemberRole.Admin">@L["RoleAdmin"]</MudSelectItem>
+                                @if (CanGrantOwner)
+                                {
+                                    <MudSelectItem Value="@MemberRole.Owner">@L["RoleOwner"]</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        else
+                        {
+                            @ChromeLabels.Role(L, context.Role)
+                        }
+                    </MudTd>
+                    @if (CanManage)
+                    {
+                        <MudTd>
+                            @if (context.UserId != UserId && (context.Role != MemberRole.Owner || CanGrantOwner))
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                           data-testid="project-member-remove"
+                                           OnClick="() => RemoveMember(context)">
+                                    @L["RemoveMember"]
+                                </MudButton>
+                            }
+                        </MudTd>
+                    }
+                </RowTemplate>
+            </MudTable>
+        }
+        @if (CanManage && _invitesLoadErrorMessage is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_invitesLoadErrorMessage</MudAlert>
+        }
+        @if (CanManage && _invites.Count > 0)
+        {
+            <div data-testid="project-members-pending-invites">
+                <MudText Typo="Typo.subtitle2" Class="mb-2">@L["PendingInvites"]</MudText>
+                <MudTable Items="_invites" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>@L["Email"]</MudTh>
+                        <MudTh>@L["Role"]</MudTh>
+                        <MudTh>@L["Status"]</MudTh>
+                        <MudTh></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="@L["Email"]">@context.Email</MudTd>
+                        <MudTd DataLabel="@L["Role"]">@ChromeLabels.Role(L, context.Role)</MudTd>
+                        <MudTd DataLabel="@L["Status"]">@ChromeLabels.Invite(L, context.Status)</MudTd>
+                        <MudTd>
+                            @if (context.Status == "Pending")
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => Revoke(context)">@L["RevokeInvite"]</MudButton>
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </div>
+        }
+    </MudPaper>
+}
+else if (_permissionChecked)
+{
+    <MudAlert Severity="Severity.Warning" Dense="true" data-testid="project-members-restricted">
+        @L["GovernanceOwnerAdminOnly"]
+    </MudAlert>
+}
 
 @code {
     [Parameter] public Guid? ProjectId { get; set; }
     [Parameter] public Guid UserId { get; set; }
     [Parameter] public ActorContext Actor { get; set; } = ActorContext.Anonymous;
+    [Parameter] public bool CanManage { get; set; }
+    [Parameter] public bool CanGrantOwner { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public EventCallback<bool> BusyChanged { get; set; }
 
@@ -91,48 +156,90 @@
     private MemberRole _inviteRole = MemberRole.Member;
     private string? _inviteUrl;
     private Guid? _loadedFor;
+    private ActorContext? _loadedActor;
+    private bool? _loadedCanManage;
+    private bool? _loadedCanGrantOwner;
+    private bool _canManageMembers;
+    private bool _permissionChecked;
     private string? _membersLoadErrorMessage;
     private string? _invitesLoadErrorMessage;
 
     protected override async Task OnParametersSetAsync()
     {
-        if (ProjectId == _loadedFor)
+        if (ProjectId == _loadedFor
+            && Actor == _loadedActor
+            && _loadedCanManage == CanManage
+            && _loadedCanGrantOwner == CanGrantOwner)
             return;
+
         _loadedFor = ProjectId;
+        _loadedActor = Actor;
+        _loadedCanManage = CanManage;
+        _loadedCanGrantOwner = CanGrantOwner;
+        _permissionChecked = false;
+        _canManageMembers = false;
+        if (!CanGrantOwner && _inviteRole == MemberRole.Owner)
+            _inviteRole = MemberRole.Member;
         await Reload();
     }
 
     private async Task Reload()
     {
+        _members = [];
+        _invites = [];
+        _membersLoadErrorMessage = null;
+        _invitesLoadErrorMessage = null;
         if (ProjectId is not { } projectId || UserId == Guid.Empty)
             return;
-        var listed = await ListMembers.HandleAsync(new GetProjectMembersCommand(new GetProjectMembersRequest(projectId)));
+
+        await using (var db = DbFactory.CreateDbContext())
+        {
+            var permission = await Authorization.CanAsync(
+                db, Actor, ResourceType.ProjectMember, AuthAction.Read, projectId: projectId);
+            _canManageMembers = permission.Success;
+            _permissionChecked = true;
+        }
+
+        if (!_canManageMembers)
+            return;
+
+        var listed = await ListMembers.HandleAsync(
+            new GetProjectMembersCommand(new GetProjectMembersRequest(projectId), Actor));
         if (listed.Success)
         {
             _members = listed.Value!.ToList();
-            _membersLoadErrorMessage = null;
         }
         else
         {
-            _membersLoadErrorMessage = Notifications.FormatFailure(listed, L["Projects"].Value, L["Load"].Value);
+            _membersLoadErrorMessage = Notifications.FormatFailure(
+                listed, L["Projects"].Value, L["Load"].Value);
         }
 
-        var invites = await ListInvites.HandleAsync(new ListInvitesRequest(projectId, Actor));
-        if (invites.Success)
+        if (CanManage)
         {
-            _invites = invites.Value!.ToList();
-            _invitesLoadErrorMessage = null;
-        }
-        else
-        {
-            _invitesLoadErrorMessage = Notifications.FormatFailure(invites, L["Projects"].Value, L["Load"].Value);
+            var invites = await ListInvites.HandleAsync(new ListInvitesRequest(projectId, Actor));
+            if (invites.Success)
+            {
+                _invites = invites.Value!.ToList();
+            }
+            else
+            {
+                _invitesLoadErrorMessage = Notifications.FormatFailure(
+                    invites, L["Projects"].Value, L["Load"].Value);
+            }
         }
     }
 
     private async Task SendInvite()
     {
-        if (ProjectId is not { } projectId || string.IsNullOrWhiteSpace(_inviteEmail) || Busy)
+        if (!CanManage
+            || ProjectId is not { } projectId
+            || string.IsNullOrWhiteSpace(_inviteEmail)
+            || Busy)
             return;
+        if (!CanGrantOwner && _inviteRole == MemberRole.Owner)
+            _inviteRole = MemberRole.Member;
+
         await BusyChanged.InvokeAsync(true);
         try
         {
@@ -143,6 +250,7 @@
                 Notifications.Failure(created, L["Projects"].Value, L["Send"].Value);
                 return;
             }
+
             _inviteUrl = created.Value!.Url;
             _inviteEmail = string.Empty;
             Notifications.Add(L["InviteSent"].Value, Severity.Success);
@@ -154,18 +262,106 @@
         }
     }
 
+    private async Task ChangeRole(ProjectMemberDto member, MemberRole role)
+    {
+        if (!_canManageMembers
+            || !CanManage
+            || ProjectId is not { } projectId
+            || member.UserId == UserId
+            || !Enum.IsDefined(role)
+            || role == member.Role
+            || (!CanGrantOwner && (member.Role == MemberRole.Owner || role == MemberRole.Owner))
+            || Busy)
+            return;
+
+        var displayName = member.Login ?? member.Email ?? member.UserId.ToString("D");
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Confirm"].Value,
+            string.Format(
+                L["ConfirmProjectMemberRoleChange"].Value,
+                displayName,
+                L[$"Role{member.Role}"].Value,
+                L[$"Role{role}"].Value),
+            yesText: L["Save"].Value,
+            cancelText: L["Cancel"].Value);
+        if (confirmed != true)
+            return;
+
+        await BusyChanged.InvokeAsync(true);
+        try
+        {
+            var result = await ChangeMemberRoleHandler.HandleAsync(
+                new ChangeProjectMemberRoleCommand(
+                    new ChangeProjectMemberRoleRequest(projectId, member.UserId, role),
+                    Actor));
+            if (!result.Success)
+            {
+                Notifications.Failure(result, L["Projects"].Value, L["Role"].Value);
+                return;
+            }
+
+            Notifications.Add(L["ProjectMemberRoleChanged"].Value, Severity.Success);
+            await Reload();
+        }
+        finally
+        {
+            await BusyChanged.InvokeAsync(false);
+        }
+    }
+
+    private async Task RemoveMember(ProjectMemberDto member)
+    {
+        if (!_canManageMembers
+            || !CanManage
+            || ProjectId is not { } projectId
+            || member.UserId == UserId
+            || (member.Role == MemberRole.Owner && !CanGrantOwner)
+            || Busy)
+            return;
+
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Confirm"].Value, L["ConfirmRemoveProjectMember"].Value,
+            yesText: L["RemoveMember"].Value, cancelText: L["Cancel"].Value);
+        if (confirmed != true)
+            return;
+
+        await BusyChanged.InvokeAsync(true);
+        try
+        {
+            var result = await RemoveMemberHandler.HandleAsync(new RemoveProjectMemberCommand(
+                new RemoveProjectMemberRequest(projectId, member.UserId), Actor));
+            if (!result.Success)
+            {
+                Notifications.Failure(result, L["Projects"].Value, L["RemoveMember"].Value);
+                return;
+            }
+
+            Notifications.Add(L["ProjectMemberRemoved"].Value, Severity.Success);
+            await Reload();
+        }
+        finally
+        {
+            await BusyChanged.InvokeAsync(false);
+        }
+    }
+
     private async Task Revoke(InviteListDto invite)
     {
+        if (!CanManage)
+            return;
         var confirmed = await Dialogs.ShowMessageBoxAsync(
             L["Confirm"].Value, L["RevokeInvite"].Value,
             yesText: L["Delete"].Value, cancelText: L["Cancel"].Value);
-        if (confirmed != true) return;
+        if (confirmed != true)
+            return;
+
         var result = await RevokeInvite.HandleAsync(new RevokeInviteRequest(invite.Id, Actor));
         if (!result.Success)
         {
             Notifications.Failure(result, L["Projects"].Value, L["Delete"].Value);
             return;
         }
+
         Notifications.Add(L["Saved"].Value, Severity.Success);
         await Reload();
     }

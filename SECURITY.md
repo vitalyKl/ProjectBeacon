@@ -14,7 +14,7 @@ ProjectBeacon has three trust domains:
 | Domain | Runs | Trusts |
 |---|---|---|
 | **Control plane** | `ProjectBeacon.Web` host (Blazor Server UI + thin `/v1` API), `ProjectBeacon.Worker` (background expiry jobs) | The database it connects to (see role split below) |
-| **Local workstation** | `beacon client` (`ProjectBeacon.Cli`) on the developer's machine: owns the working tree, OpenCode config, and the model process (`UseOwnSwapper` or external llama-swap) | The control plane over outbound HTTPS only (enroll, heartbeat, long-poll commands) |
+| **Local workstation** | `beacon client` (`ProjectBeacon.Cli`) on the developer's machine: owns the working tree, native agent harness state, and the model process (`UseOwnSwapper` or external llama-swap) | The control plane over outbound HTTPS only (enroll, heartbeat, long-poll commands) |
 | **Database** | PostgreSQL | — |
 
 Key boundary rules:

@@ -42,7 +42,7 @@ public sealed partial class PipelineHandlerTests
 
         var verdict = await new RecordReviewVerdictHandler(factory)
             .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(
-                task.Id, ReviewVerdictKind.ReopenSubtask, "Please fix the reported edge case.", created.Value.Id), PipelineTestActor.AdminFor(task.ProjectId)),
+                task.Id, ReviewVerdictKind.ReopenSubtask, "Please fix the reported edge case.", created.Value.Id), PipelineTestActor.HumanAdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(verdict.Success, verdict.Error);
         Assert.Equal(TaskPipelineStage.ReopenedForRevision, verdict.Value!.Stage);

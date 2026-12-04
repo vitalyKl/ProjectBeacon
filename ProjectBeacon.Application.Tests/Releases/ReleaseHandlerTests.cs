@@ -26,6 +26,7 @@ public sealed class ReleaseHandlerTests : IDisposable
     private readonly BeaconDbContext _db;
     private readonly IDisposable _unscoped;
     private readonly Guid _projectId;
+    private readonly Guid _orgId;
     private readonly Guid _ownerId;
     private readonly Guid _memberId;
 
@@ -40,6 +41,7 @@ public sealed class ReleaseHandlerTests : IDisposable
             new ProjectVersionPolicy("NumericComponents", 4, null, "v{version}", false, [], true)));
         _db.Projects.Add(project);
         _db.SaveChanges();
+        _orgId = org.Id;
         _projectId = project.Id;
 
         var owner = User.Create("release-owner", "release-owner@beacon.local", "hash");
@@ -66,6 +68,9 @@ public sealed class ReleaseHandlerTests : IDisposable
 
     private ActorContext MemberActor() =>
         new(ActorType.Human, _memberId, false, null, null, _projectId, null, ApiTokenCapability.None);
+
+    private ActorContext OrganizationActor(Guid userId) =>
+        new(ActorType.Human, userId, false, null, null, null, _orgId, ApiTokenCapability.None);
 
     private BeaconDbFactory Factory() => HandlerSqlite.Factory(_connection);
 
@@ -115,6 +120,67 @@ public sealed class ReleaseHandlerTests : IDisposable
             item => item.Id == milestone.Id, TestContext.Current.CancellationToken));
         Assert.False(await _db.Releases.AnyAsync(
             item => item.Id == created.Value.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task OrganizationMemberCannotReadReleaseListOrDetailsWithoutProjectMembership()
+    {
+        var created = await CreateHandler().HandleAsync(new CreateReleaseCommand(
+            _projectId,
+            new CreateReleaseRequest("Owner-only metadata test", null, "0.7.5.9", "main", 1),
+            OwnerActor()), TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        var orgMember = User.Create("release-org-member", "release-org-member@beacon.local", "hash");
+        _db.Users.Add(orgMember);
+        _db.OrgMembers.Add(OrgMember.Create(_orgId, orgMember.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = OrganizationActor(orgMember.Id);
+        var list = await new ListProjectReleasesHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new ListProjectReleasesCommand(
+                new ListProjectReleasesRequest(_projectId), actor), TestContext.Current.CancellationToken);
+        Assert.False(list.Success);
+        Assert.Equal(ErrorKind.Forbidden, list.Kind);
+
+        var detail = await new GetReleaseHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new GetReleaseCommand(
+                new GetReleaseRequest(created.Value!.Id, _projectId), actor), TestContext.Current.CancellationToken);
+        Assert.False(detail.Success);
+        Assert.Equal(ErrorKind.Forbidden, detail.Kind);
+    }
+
+    [Theory]
+    [InlineData(MemberRole.Owner)]
+    [InlineData(MemberRole.Admin)]
+    public async Task OrganizationOwnerAndAdminCanReadReleasesWithoutProjectMembership(MemberRole role)
+    {
+        var created = await CreateHandler().HandleAsync(new CreateReleaseCommand(
+            _projectId,
+            new CreateReleaseRequest("Inherited organization release read", null, "0.7.5.9", "main", 1),
+            OwnerActor()), TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        var orgManager = User.Create(
+            $"release-org-{role.ToString().ToLowerInvariant()}",
+            $"release-org-{role.ToString().ToLowerInvariant()}@beacon.local",
+            "hash");
+        _db.Users.Add(orgManager);
+        _db.OrgMembers.Add(OrgMember.Create(_orgId, orgManager.Id, role));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = OrganizationActor(orgManager.Id);
+        var list = await new ListProjectReleasesHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new ListProjectReleasesCommand(
+                new ListProjectReleasesRequest(_projectId), actor), TestContext.Current.CancellationToken);
+        Assert.True(list.Success, list.Error);
+        Assert.Single(list.Value!);
+
+        var detail = await new GetReleaseHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new GetReleaseCommand(
+                new GetReleaseRequest(created.Value!.Id, _projectId), actor), TestContext.Current.CancellationToken);
+        Assert.True(detail.Success, detail.Error);
+        Assert.Equal(created.Value.Id, detail.Value!.Id);
     }
 
     [Fact]
@@ -302,7 +368,7 @@ public sealed class ReleaseHandlerTests : IDisposable
 
         var deleteLabel = await new DeleteLabelHandler(Factory())
             .HandleAsync(
-                new DeleteLabelRequest(_projectId, label.Id),
+                new DeleteLabelRequest(_projectId, label.Id, OwnerActor()),
                 TestContext.Current.CancellationToken);
         Assert.False(deleteLabel.Success);
         Assert.Equal(ErrorKind.Conflict, deleteLabel.Kind);

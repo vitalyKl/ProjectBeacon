@@ -253,9 +253,8 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
             if (preflightTask is null)
                 return Result.Failure<PipelineStateDto>("Task not found.");
 
-            var preflightPermission = await PipelineExecutionAuthorization.CanDriveAsync(
-                preflightDb, _authorization, command.Actor, preflightTask,
-                PipelineRole.Review, requiredSubtaskId: null, ct);
+            var preflightPermission = await PipelineExecutionAuthorization.CanSubmitReviewVerdictAsync(
+                preflightDb, _authorization, command.Actor, preflightTask, ct);
             if (!preflightPermission.Success)
                 return Result.Failure<PipelineStateDto>(preflightPermission);
         }
@@ -267,9 +266,8 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
             null,
             async (db, task, token) =>
             {
-                var permission = await PipelineExecutionAuthorization.CanDriveAsync(
-                    db, _authorization, command.Actor, task,
-                    PipelineRole.Review, requiredSubtaskId: null, token);
+                var permission = await PipelineExecutionAuthorization.CanSubmitReviewVerdictAsync(
+                    db, _authorization, command.Actor, task, token);
                 if (!permission.Success)
                     return Result.Failure<PipelineStateDto>(permission);
 

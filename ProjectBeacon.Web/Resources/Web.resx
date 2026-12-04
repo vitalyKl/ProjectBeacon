@@ -1701,6 +1701,18 @@ No Beacon-hosted coding agent.</value>
 <data name="CreateProjectStepFolder" xml:space="preserve">
     <value>Choose the folder on that machine</value>
   </data>
+<data name="CreateProjectInCurrentOrganization" xml:space="preserve">
+    <value>Create this project in the current organization ({0})</value>
+  </data>
+<data name="CreateProjectInCurrentOrganizationHint" xml:space="preserve">
+    <value>The project will be added to this organization. Access is checked again when the project is created.</value>
+  </data>
+<data name="CurrentOrganizationUnavailable" xml:space="preserve">
+    <value>The current organization is no longer available for project creation.</value>
+  </data>
+<data name="OrganizationCreationOperatorOnly" xml:space="preserve">
+    <value>Organizations are provisioned by the ProjectBeacon platform operator. To create a project, you must be a member of an existing organization with Owner or Admin rights.</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>Leave blank to reuse the project name.</value>
   </data>
@@ -3066,6 +3078,9 @@ No Beacon-hosted coding agent.</value>
   <data name="GitSyncReasonRuntimeChanged" xml:space="preserve">
     <value>The attached local repository path changed after the last successful Git check. Its current status is unverified; the pipeline will use this checkout as configured. Run Git status or synchronize to refresh the warning.</value>
   </data>
+  <data name="ProjectSettingsDeliveryTab" xml:space="preserve">
+    <value>Git &amp; releases</value>
+  </data>
   <data name="ProjectGitPolicyTitle" xml:space="preserve">
     <value>Git landing policy</value>
   </data>
@@ -3831,22 +3846,107 @@ No Beacon-hosted coding agent.</value>
 <data name="OrganizationData" xml:space="preserve"><value>Organization data</value></data>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>Download a snapshot of your organization workspace, members, invoices and billing history. Credentials and provider identifiers are excluded.</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>Download organization export (ZIP)</value></data>
-  <data name="TaskAgentResults" xml:space="preserve">
+  <data name="ContextCompiledBrief" xml:space="preserve">
+    <value>Compiled brief</value>
+  </data>
+<data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>Preferences</value>
+  </data>
+<data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>Account &amp; security</value>
+  </data>
+<data name="SettingsAiChatTab" xml:space="preserve">
+    <value>AI &amp; chat</value>
+  </data>
+  <data name="ConfirmProjectMemberRoleChange" xml:space="preserve">
+    <value>Change {0}'s project role from {1} to {2}?</value>
+  </data>
+  <data name="ProjectMemberRoleChanged" xml:space="preserve">
+    <value>Project member role changed.</value>
+  </data>
+
+<data name="LeaveOrganization" xml:space="preserve">
+    <value>Leave organization</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>Leave {0}? You will lose inherited organization access. Any direct project memberships remain unchanged.</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>You left the organization.</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>An organization must retain at least one active owner. The last active owner cannot leave.</value>
+  </data>
+<data name="Organization" xml:space="preserve">
+    <value>Organization</value>
+  </data>
+<data name="OrganizationManagementLead" xml:space="preserve">
+    <value>Manage organization profile, members, invitations, and data export. Only owners and administrators can change organization settings.</value>
+  </data>
+<data name="OrganizationProfile" xml:space="preserve">
+    <value>Organization profile</value>
+  </data>
+<data name="OrganizationName" xml:space="preserve">
+    <value>Organization name</value>
+  </data>
+<data name="OrganizationDescription" xml:space="preserve">
+    <value>Description</value>
+  </data>
+<data name="SaveOrganization" xml:space="preserve">
+    <value>Save organization</value>
+  </data>
+<data name="OrganizationMembers" xml:space="preserve">
+    <value>Members</value>
+  </data>
+<data name="OrganizationInvitations" xml:space="preserve">
+    <value>Invitations</value>
+  </data>
+<data name="NoActiveOrganization" xml:space="preserve">
+    <value>No active organization is selected. Open a project in this organization or contact an organization administrator.</value>
+  </data>
+<data name="OrganizationManagementRestricted" xml:space="preserve">
+    <value>Only organization owners and administrators can manage members, invitations, or organization settings.</value>
+  </data>
+<data name="CreateOrganizationInvite" xml:space="preserve">
+    <value>Create invitation</value>
+  </data>
+<data name="OrganizationInviteCreated" xml:space="preserve">
+    <value>Invitation created. Share this link with the invited person. It is shown only once.</value>
+  </data>
+<data name="OrganizationUnavailable" xml:space="preserve">
+    <value>The active organization could not be loaded.</value>
+  </data>
+<data name="OrganizationMemberJoinedAt" xml:space="preserve">
+    <value>Joined</value>
+  </data>
+<data name="NoPendingInvites" xml:space="preserve">
+    <value>No invitations have been issued for this organization.</value>
+  </data>
+<data name="ConfirmRemoveOrganizationMember" xml:space="preserve">
+    <value>Remove {0} from this organization?</value>
+  </data>
+<data name="OrganizationMemberRemoved" xml:space="preserve">
+    <value>Organization member removed.</value>
+  </data>
+<data name="OrganizationInviteRevoked" xml:space="preserve">
+    <value>Invitation revoked.</value>
+  </data>
+<data name="TaskAgentResults" xml:space="preserve">
     <value>Agent results &amp; findings</value>
   </data>
-  <data name="TaskAgentResultsSharedHelp" xml:space="preserve">
+<data name="TaskAgentResultsSharedHelp" xml:space="preserve">
     <value>Final reports and findings published by Planner, Actors and Review are collected here. They are stored in the shared task workspace and can be read by other agents in this task through WorkspaceIndex and WorkspaceRead.</value>
   </data>
-  <data name="TaskAgentResultsEmpty" xml:space="preserve">
+<data name="TaskAgentResultsEmpty" xml:space="preserve">
     <value>No agent reports or review findings have been published yet.</value>
   </data>
-  <data name="OpenAgentReport" xml:space="preserve">
+<data name="OpenAgentReport" xml:space="preserve">
     <value>Open full report</value>
   </data>
-  <data name="TaskReviewFindings" xml:space="preserve">
+<data name="TaskReviewFindings" xml:space="preserve">
     <value>Review findings</value>
   </data>
-  <data name="TaskAgentRequests" xml:space="preserve">
+<data name="TaskAgentRequests" xml:space="preserve">
     <value>Agent requests</value>
   </data>
 </root>

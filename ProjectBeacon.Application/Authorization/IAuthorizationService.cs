@@ -20,6 +20,18 @@ public interface IAuthorizationService
         Guid targetUserId, MemberRole targetRole,
         CancellationToken ct = default);
 
+    /// <summary>Whether <paramref name="actor"/> may issue an invite for <paramref name="targetRole"/> in <paramref name="projectId"/>.</summary>
+    Task<Result> CanAddMemberAsync(
+        IBeaconDb db, ActorContext actor, Guid projectId,
+        MemberRole targetRole,
+        CancellationToken ct = default);
+
+    /// <summary>Whether <paramref name="actor"/> may add an organization member or issue an invite for <paramref name="targetRole"/>.</summary>
+    Task<Result> CanAddOrgMemberAsync(
+        IBeaconDb db, ActorContext actor, Guid orgId,
+        MemberRole targetRole,
+        CancellationToken ct = default);
+
     /// <summary>Whether <paramref name="actor"/> may remove <paramref name="targetUserId"/> from <paramref name="projectId"/>.</summary>
     Task<Result> CanRemoveMemberAsync(
         IBeaconDb db, ActorContext actor, Guid projectId,

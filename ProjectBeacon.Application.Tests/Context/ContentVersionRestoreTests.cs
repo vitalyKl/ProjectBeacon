@@ -389,6 +389,38 @@ public sealed class ContentVersionRestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task DeleteContextNode_RequiresProjectAdminister()
+    {
+        var section = ContextSection.Create(
+            "manager-only", "Authoritative section", "Must remain protected.",
+            _projectId, ContextScopeType.Project);
+        _db.ContextSections.Add(section);
+        new ContentWriter().AddVersion(_db, section, "Human", _actorId.ToString("D"));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var memberActor = await CreateProjectMemberActorAsync();
+        var handler = new DeleteContextNodeHandler(
+            HandlerSqlite.Factory(_connection),
+            new ContentWriter(),
+            new EfAuditWriter(),
+            new AuthorizationService());
+
+        var denied = await handler.HandleAsync(
+            new DeleteContextNodeCommand(
+                new DeleteContextNodeRequest(_projectId, section.Id), memberActor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(denied.Success);
+        Assert.Equal(ErrorKind.Forbidden, denied.Kind);
+        Assert.True(await _db.ContextSections.AsNoTracking().AnyAsync(
+            item => item.Id == section.Id, TestContext.Current.CancellationToken));
+        Assert.Equal(1, await _db.ContentVersions.CountAsync(
+            item => item.TargetKind == ContentTargetKind.ContextSection
+                && item.TargetId == section.Id,
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ListContentVersions_RequiresMembershipOrProjectBoundContextReadToken()
     {
         var orgId = _db.Orgs.Single().Id;
@@ -783,6 +815,110 @@ public sealed class ContentVersionRestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ProjectMemberCannotApproveOrRejectMilestoneCreateUpdateOrDeleteProposals()
+    {
+        var memberActor = await CreateProjectMemberActorAsync();
+        var factory = HandlerSqlite.Factory(_connection);
+        var creator = new CreateProposalHandler(factory, new EfAuditWriter());
+        var writer = new ContentWriter();
+        var acceptor = new AcceptProposalHandler(
+            factory, new AuthorizationService(), new EfAuditWriter(), writer);
+        var rejector = new RejectProposalHandler(factory, new AuthorizationService(), new EfAuditWriter());
+
+        var create = await creator.HandleAsync(
+            new CreateProposalCommand(
+                _projectId,
+                new CreateProposalRequest(
+                    ContentTargetKind.Milestone, Guid.Empty, ProposalOperation.Create, 0,
+                    """{"name":"Member proposal milestone","description":"Awaiting manager review","order":5}""",
+                    "Proposes a milestone.",
+                    "member-milestone-create-" + Guid.NewGuid().ToString("N")),
+                memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.True(create.Success, create.Error);
+
+        var memberCreateAccept = await acceptor.HandleAsync(
+            new AcceptProposalCommand(_projectId, create.Value!.Id, memberActor),
+            TestContext.Current.CancellationToken);
+        var memberCreateReject = await rejector.HandleAsync(
+            new RejectProposalCommand(_projectId, create.Value.Id, memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.False(memberCreateAccept.Success);
+        Assert.Equal(ErrorKind.Forbidden, memberCreateAccept.Kind);
+        Assert.False(memberCreateReject.Success);
+        Assert.Equal(ErrorKind.Forbidden, memberCreateReject.Kind);
+
+        var ownerCreateAccept = await acceptor.HandleAsync(
+            new AcceptProposalCommand(_projectId, create.Value.Id, HumanActor()),
+            TestContext.Current.CancellationToken);
+        Assert.True(ownerCreateAccept.Success, ownerCreateAccept.Error);
+
+        var milestone = await _db.Milestones.AsNoTracking().SingleAsync(
+            item => item.Id == create.Value.TargetId,
+            TestContext.Current.CancellationToken);
+        var update = await creator.HandleAsync(
+            new CreateProposalCommand(
+                _projectId,
+                new CreateProposalRequest(
+                    ContentTargetKind.Milestone, milestone.Id, ProposalOperation.Update, milestone.Revision,
+                    """{"name":"Manager-approved milestone","description":"Updated by approval","order":6}""",
+                    "Proposes a milestone update.",
+                    "member-milestone-update-" + Guid.NewGuid().ToString("N")),
+                memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.True(update.Success, update.Error);
+
+        var memberUpdateAccept = await acceptor.HandleAsync(
+            new AcceptProposalCommand(_projectId, update.Value!.Id, memberActor),
+            TestContext.Current.CancellationToken);
+        var memberUpdateReject = await rejector.HandleAsync(
+            new RejectProposalCommand(_projectId, update.Value.Id, memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.False(memberUpdateAccept.Success);
+        Assert.Equal(ErrorKind.Forbidden, memberUpdateAccept.Kind);
+        Assert.False(memberUpdateReject.Success);
+        Assert.Equal(ErrorKind.Forbidden, memberUpdateReject.Kind);
+
+        var ownerUpdateAccept = await acceptor.HandleAsync(
+            new AcceptProposalCommand(_projectId, update.Value.Id, HumanActor()),
+            TestContext.Current.CancellationToken);
+        Assert.True(ownerUpdateAccept.Success, ownerUpdateAccept.Error);
+
+        milestone = await _db.Milestones.AsNoTracking().SingleAsync(
+            item => item.Id == create.Value.TargetId,
+            TestContext.Current.CancellationToken);
+        var delete = await creator.HandleAsync(
+            new CreateProposalCommand(
+                _projectId,
+                new CreateProposalRequest(
+                    ContentTargetKind.Milestone, milestone.Id, ProposalOperation.Delete, milestone.Revision,
+                    "{}",
+                    "Proposes removal of the milestone.",
+                    "member-milestone-delete-" + Guid.NewGuid().ToString("N")),
+                memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.True(delete.Success, delete.Error);
+
+        var memberDeleteAccept = await acceptor.HandleAsync(
+            new AcceptProposalCommand(_projectId, delete.Value!.Id, memberActor),
+            TestContext.Current.CancellationToken);
+        var memberDeleteReject = await rejector.HandleAsync(
+            new RejectProposalCommand(_projectId, delete.Value.Id, memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.False(memberDeleteAccept.Success);
+        Assert.Equal(ErrorKind.Forbidden, memberDeleteAccept.Kind);
+        Assert.False(memberDeleteReject.Success);
+        Assert.Equal(ErrorKind.Forbidden, memberDeleteReject.Kind);
+
+        var ownerDeleteAccept = await acceptor.HandleAsync(
+            new AcceptProposalCommand(_projectId, delete.Value.Id, HumanActor()),
+            TestContext.Current.CancellationToken);
+        Assert.True(ownerDeleteAccept.Success, ownerDeleteAccept.Error);
+        Assert.False(await _db.Milestones.AsNoTracking().AnyAsync(
+            item => item.Id == milestone.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task MilestoneUpdateProposal_AcceptPreservesLinkedTasksInNewSnapshot()
     {
         var milestone = Milestone.Create(
@@ -1007,14 +1143,28 @@ public sealed class ContentVersionRestoreTests : IDisposable
                 TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
 
-        var accepted = await new AcceptProposalHandler(
-                HandlerSqlite.Factory(_connection),
-                new AuthorizationService(),
-                new EfAuditWriter(),
-                writer)
+        var acceptor = new AcceptProposalHandler(
+            HandlerSqlite.Factory(_connection),
+            new AuthorizationService(),
+            new EfAuditWriter(),
+            writer);
+        var memberActor = await CreateProjectMemberActorAsync();
+        var memberAccept = await acceptor.HandleAsync(
+            new AcceptProposalCommand(_projectId, created.Value!.Id, memberActor),
+            TestContext.Current.CancellationToken);
+        var memberReject = await new RejectProposalHandler(
+                HandlerSqlite.Factory(_connection), new AuthorizationService(), new EfAuditWriter())
             .HandleAsync(
-                new AcceptProposalCommand(_projectId, created.Value!.Id, HumanActor()),
+                new RejectProposalCommand(_projectId, created.Value.Id, memberActor),
                 TestContext.Current.CancellationToken);
+        Assert.False(memberAccept.Success);
+        Assert.Equal(ErrorKind.Forbidden, memberAccept.Kind);
+        Assert.False(memberReject.Success);
+        Assert.Equal(ErrorKind.Forbidden, memberReject.Kind);
+
+        var accepted = await acceptor.HandleAsync(
+            new AcceptProposalCommand(_projectId, created.Value.Id, HumanActor()),
+            TestContext.Current.CancellationToken);
         Assert.True(accepted.Success, accepted.Error);
         Assert.Equal(ProposalStatus.Accepted, accepted.Value!.Status);
         Assert.False(await _db.ContextSections.AsNoTracking().AnyAsync(
@@ -1217,6 +1367,21 @@ public sealed class ContentVersionRestoreTests : IDisposable
             new ContentWriter(),
             new EfAuditWriter(),
             new AuthorizationService());
+
+    private async Task<ActorContext> CreateProjectMemberActorAsync()
+    {
+        var id = Guid.NewGuid();
+        var member = User.Create(
+            $"restore-member-{id:N}",
+            $"restore-member-{id:N}@beacon.local",
+            "hash");
+        _db.Users.Add(member);
+        _db.ProjectMembers.Add(ProjectMember.Create(_projectId, member.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return new ActorContext(
+            ActorType.Human, member.Id, false, null, null,
+            _projectId, null, ApiTokenCapability.None);
+    }
 
     private ActorContext HumanActor() =>
         new(ActorType.Human, _actorId, false, null, null, _projectId, null, ApiTokenCapability.None);

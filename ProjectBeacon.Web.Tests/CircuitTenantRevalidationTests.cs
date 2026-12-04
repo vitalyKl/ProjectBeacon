@@ -331,6 +331,30 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
     }
 
     [Fact]
+    public async Task OrganizationMemberWithoutProjectMembership_NeverHadProject_KeepsSessionWithoutOrgScope()
+    {
+        var org = Org.Create("Org member without project circuit");
+        var user = User.Create("org-member-circuit", "org-member-circuit@example.com", "hash");
+        _db.Orgs.Add(org);
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var circuit = OpenScope(null, null);
+        var ok = await CircuitTenantRevalidation.RevalidateAsync(
+            circuit.Scope,
+            Principal(user.Id, isAdmin: false, projectId: null),
+            null,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(ok);
+        Assert.Null(circuit.Tenant.ProjectId);
+        Assert.Null(circuit.Tenant.OrgId);
+        Assert.False(circuit.Tenant.Unscoped);
+    }
+
+    [Fact]
     public async Task NonAdminFailClosedHandshakeScope_NeverHadProject_KeepsSession()
     {
         var user = User.Create("plain2", "plain2@example.com", "hash");
