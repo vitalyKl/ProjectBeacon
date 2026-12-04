@@ -60,7 +60,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Decisions.Decisions>();
 
         Assert.Contains("decision-create-proposal", cut.Markup);
-        await cut.Find("[data-testid='decision-open']").ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='decision-open']").Click());
         cut.WaitForAssertion(() =>
             Assert.True(cut.FindAll(".mud-expand-panel-header").Any(header =>
                 header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase))));
@@ -88,7 +88,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         _ = Bunit.RenderComponent<MudBlazor.MudDialogProvider>();
         var cut = Bunit.RenderComponent<Features.Decisions.Decisions>();
 
-        await cut.Find("[data-testid='decision-open']").ClickAsync();
+        await cut.InvokeAsync(() => cut.Find("[data-testid='decision-open']").Click());
         cut.WaitForAssertion(() =>
             Assert.True(cut.FindAll(".mud-expand-panel-header").Any(header =>
                 header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase))));
