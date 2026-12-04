@@ -286,7 +286,7 @@ public sealed partial class PipelineHandlerTests
 
         var verdict = await new RecordReviewVerdictHandler(factory)
             .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(
-                task.Id, ReviewVerdictKind.Approve, "Approve the task branch."), PipelineTestActor.AdminFor(task.ProjectId)),
+                task.Id, ReviewVerdictKind.Approve, "Approve the task branch."), PipelineTestActor.HumanAdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(verdict.Success, verdict.Error);
         Assert.Equal(TaskPipelineStage.Approved, verdict.Value!.Stage);
@@ -367,7 +367,7 @@ public sealed partial class PipelineHandlerTests
 
         var firstApproval = await new RecordReviewVerdictHandler(factory)
             .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(
-                done.Task.Id, ReviewVerdictKind.Approve, "Original approval"), PipelineTestActor.AdminFor(done.ProjectId)),
+                done.Task.Id, ReviewVerdictKind.Approve, "Original approval"), PipelineTestActor.HumanAdminFor(done.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(firstApproval.Success, firstApproval.Error);
         Assert.Equal(TaskPipelineStage.Approved, firstApproval.Value!.Stage);
@@ -434,7 +434,7 @@ public sealed partial class PipelineHandlerTests
 
         var secondApproval = await new RecordReviewVerdictHandler(factory)
             .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(
-                done.Task.Id, ReviewVerdictKind.Approve, "Approval after conflict resolution"), PipelineTestActor.AdminFor(done.ProjectId)),
+                done.Task.Id, ReviewVerdictKind.Approve, "Approval after conflict resolution"), PipelineTestActor.HumanAdminFor(done.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(secondApproval.Success, secondApproval.Error);
         Assert.Equal(TaskPipelineStage.Approved, secondApproval.Value!.Stage);

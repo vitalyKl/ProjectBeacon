@@ -701,3 +701,13 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - [x] Ensure a request project id cannot differ from the resolved tenant project.
 - [x] Add regression coverage for Member denial, Owner success, wrong-scope denial and unavailable supervisor behavior.
 - [ ] Decide whether personal model backend/template configuration should remain account-owned or move to the target matrix's Project/Org Owner/Admin boundary; no behavior change made pending product-contract confirmation.
+
+
+## 2026-12-04 — Pipeline review verdict authorization
+
+- [x] Restrict Human Approve/ReopenSubtask verdicts to Project/Organization Owner/Admin.
+- [x] Restrict machine verdicts to task/session-pinned `PipelineRole.Review` tokens; general SessionDrive tokens cannot submit verdicts.
+- [x] Repeat authorization before and inside the pipeline/release mutation coordinator.
+- [x] Hide Approve/Reopen UI actions from ordinary Project Members and guard dialog entry.
+- [x] Add regression coverage for Member denial, generic token denial, scoped Review token success and Project Owner success.
+- [ ] Define and persist an explicit human reviewer assignment contract before granting approval rights to non-admin Members.

@@ -128,7 +128,7 @@ public sealed partial class PipelineHandlerTests
 
         var approved = await new RecordReviewVerdictHandler(factory)
             .HandleAsync(new RecordReviewVerdictCommand(
-                new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.Approve, "ok"), PipelineTestActor.AdminFor(done.Task.ProjectId)), TestContext.Current.CancellationToken);
+                new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.Approve, "ok"), PipelineTestActor.HumanAdminFor(done.Task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(approved.Success, approved.Error);
         Assert.Equal(TaskPipelineStage.Approved, approved.Value!.Stage);
 

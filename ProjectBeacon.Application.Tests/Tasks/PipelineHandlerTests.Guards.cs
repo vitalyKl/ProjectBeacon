@@ -56,7 +56,7 @@ public sealed partial class PipelineHandlerTests
         Assert.Contains(reported.Value!.Subtasks, s => s.Id == sub.Value!.Id && s.Status == SubtaskStatus.Done);
 
         var verdictOutsideReview = await new RecordReviewVerdictHandler(factory)
-            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.Approve, "late"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.Approve, "late"), PipelineTestActor.HumanAdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(verdictOutsideReview.Success);
         Assert.Contains("Cannot record verdict", verdictOutsideReview.Error);
 
@@ -65,11 +65,11 @@ public sealed partial class PipelineHandlerTests
         Assert.True(review.Success, review.Error);
 
         var approved = await new RecordReviewVerdictHandler(factory)
-            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.Approve, "ok"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.Approve, "ok"), PipelineTestActor.HumanAdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(approved.Success, approved.Error);
 
         var secondVerdict = await new RecordReviewVerdictHandler(factory)
-            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.Approve, "again"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.Approve, "again"), PipelineTestActor.HumanAdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(secondVerdict.Success);
 
         var uncheckedClose = await new ApprovePipelineHandler(factory)
