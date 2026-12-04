@@ -1,4 +1,5 @@
 using ProjectBeacon.Web.Features.Chat;
+using ProjectBeacon.Domain.Entities.Chat;
 using Bunit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Components;
@@ -37,4 +38,58 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<ChatDock>();
         Assert.Contains("beacon-chat-fab", cut.Markup);
     }
+
+    [Fact]
+    public async Task ChatPage_SelectsTheRequestedSessionInsteadOfTheNewestOne()
+    {
+        var project = DbContext.Projects.Single();
+        var device = DbContext.Set<ProjectBeacon.Domain.Entities.Devices.DaemonDevice>().Single();
+
+        var requested = ChatSession.Create(project.Id, device.Id, "Requested session", "/workspace/project");
+        requested.SetExternalSessionId("external-requested");
+        DbContext.ChatSessions.Add(requested);
+        DbContext.SaveChanges();
+
+        await Task.Delay(20, Xunit.TestContext.Current.CancellationToken);
+
+        var newer = ChatSession.Create(project.Id, device.Id, "Newer session", "/workspace/project");
+        newer.SetExternalSessionId("external-newer");
+        DbContext.ChatSessions.Add(newer);
+        DbContext.SaveChanges();
+
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/chat?sessionId={requested.Id:D}");
+
+        var cut = Bunit.RenderComponent<Chat>();
+
+        var requestedRow = cut.FindAll(".beacon-session-item")
+            .Single(element => element.TextContent.Contains("Requested session", StringComparison.Ordinal));
+        var newerRow = cut.FindAll(".beacon-session-item")
+            .Single(element => element.TextContent.Contains("Newer session", StringComparison.Ordinal));
+
+        Assert.Contains("beacon-session-active", requestedRow.GetAttribute("class"));
+        Assert.DoesNotContain("beacon-session-active", newerRow.GetAttribute("class"));
+    }
+
+    [Fact]
+    public void ChatDock_ClosesWhenNavigatingToFullChatAndDoesNotReopenOnReturn()
+    {
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/dashboard");
+
+        var cut = Bunit.RenderComponent<ChatDock>();
+        cut.Find(".beacon-chat-fab").Click();
+        cut.WaitForElement(".beacon-chat-dock", TimeSpan.FromSeconds(5));
+
+        navigation.NavigateTo("/chat");
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".beacon-chat-dock")), TimeSpan.FromSeconds(5));
+
+        navigation.NavigateTo("/dashboard");
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Empty(cut.FindAll(".beacon-chat-dock"));
+            Assert.Single(cut.FindAll(".beacon-chat-fab"));
+        }, TimeSpan.FromSeconds(5));
+    }
+
 }
