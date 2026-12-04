@@ -426,8 +426,10 @@ else
             }
 
             var page = next.Value!.ToList();
-            _proposals.AddRange(page);
-            foreach (var proposal in page)
+            var existingIds = _proposals.Select(item => item.Id).ToHashSet();
+            var newItems = page.Where(item => existingIds.Add(item.Id)).ToList();
+            _proposals.AddRange(newItems);
+            foreach (var proposal in newItems)
                 _editedPayloads[proposal.Id] = proposal.AcceptedPayloadJson ?? proposal.PayloadJson;
 
             _proposalOffset += page.Count;
@@ -459,6 +461,7 @@ else
             _editedPayloads.Clear();
             _baseSnapshots.Clear();
             _proposalOffset = 0;
+            _hasMoreProposals = false;
             var proposals = await ListProposals.HandleAsync(
                 new ListProposalsQuery(
                     _project.Id,
