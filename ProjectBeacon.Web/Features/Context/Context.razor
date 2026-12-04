@@ -26,13 +26,7 @@
 @inject RejectConstraintHandler RejectConstraintHandler
 
 <PageTitle>@L["Context"]</PageTitle>
-<PageHeader Title="@L["Context"]">
-    @if (_project is not null)
-    {
-        <MudButton Variant="Variant.Outlined" OnClick="Compile">@L["CompileBrief"]</MudButton>
-        <MudButton Variant="Variant.Outlined" OnClick="Export">@L["ExportAgentsMd"]</MudButton>
-    }
-</PageHeader>
+<PageHeader Title="@L["Context"]" />
 
 @if (_projectLoadErrorMessage is not null)
 {
@@ -54,211 +48,229 @@ else
         <ErrorState Message="@_error" />
     }
 
-    <div class="beacon-split-3">
-        <div>
-            <MudText Typo="Typo.h6" Class="mb-3">@L["Sections"]</MudText>
-            @if (_nodes.Count == 0 && _error is null)
-            {
-                <EmptyState>@L["NoSectionsYet"]</EmptyState>
-            }
-            else
-            {
-                <MudPaper Elevation="0" Outlined="true" Class="beacon-card">
-                    <MudList T="string" Dense="true">
-                        @foreach (var node in _nodes)
+    <MudTabs Rounded="true" ApplyEffectsToContainer="true" KeepPanelsAlive="true"
+        Class="mt-2 project-context-tabs" PanelClass="pa-4">
+        <MudTabPanel Text="@L["Sections"]">
+            <div data-testid="context-tab-sections">
+                <div class="beacon-context-split">
+                    <div>
+                        <MudText Typo="Typo.h6" Class="mb-3">@L["Sections"]</MudText>
+                        @if (_nodes.Count == 0 && _error is null)
+                        {
+                            <EmptyState>@L["NoSectionsYet"]</EmptyState>
+                        }
+                        else
+                        {
+                            <MudPaper Elevation="0" Outlined="true" Class="beacon-card">
+                                <MudList T="string" Dense="true">
+                                    @foreach (var node in _nodes)
+                                    {
+                                        <MudListItem T="string">
+                                            <div>
+                                                <div role="button" tabindex="0" class="beacon-section-row" @onclick="() => LoadSection(node)" @onkeydown="e => OnSectionKey(e, node)">
+                                                    @ChromeLabels.Section(L, node.SectionId) — @node.Title
+                                                </div>
+                                                @if (!string.IsNullOrWhiteSpace(node.BodyMarkdown))
+                                                {
+                                                    <div class="beacon-section-preview">
+                                                        <MarkdownView Text="@node.BodyMarkdown" MaxHeight="120" />
+                                                    </div>
+                                                }
+                                            </div>
+                                        </MudListItem>
+                                    }
+                                </MudList>
+                            </MudPaper>
+                        }
+
+                        @if (_deletedSectionsErrorMessage is not null)
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_deletedSectionsErrorMessage</MudAlert>
+                        }
+                        @if (_deletedSections.Count > 0)
+                        {
+                            <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-3">
+                                <MudExpansionPanel Text="@($"{L["DeletedContent"]} ({_deletedSections.Count})")">
+                                    @foreach (var deleted in _deletedSections)
+                                    {
+                                        <MudPaper @key="deleted.TargetId" Elevation="0" Outlined="true" Class="pa-2 mb-2">
+                                            <MudText Typo="Typo.subtitle2">@deleted.Title</MudText>
+                                            <MudText Typo="Typo.caption">
+                                                @L["Deleted"] · rev. @deleted.DeletedRevision · <LocalTime Value="deleted.DeletedAt" Format="g" />
+                                            </MudText>
+                                            <MarkdownView Text="@ContextSnapshotMarkdown(deleted.SourceContentJson)" MaxHeight="100" />
+                                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                                       Disabled="_busy" OnClick="() => RestoreDeletedSection(deleted)">
+                                                @L["RestoreRevision"]
+                                            </MudButton>
+                                        </MudPaper>
+                                    }
+                                </MudExpansionPanel>
+                            </MudExpansionPanels>
+                        }
+                    </div>
+                    <div>
+                        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
+                            <MudTextField @bind-Value="_title" Label="@L["Title"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            <MudSelect T="string" @bind-Value="_sectionId" Label="@L["Section"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
+                                <MudSelectItem Value="@("goals")">@L["SectionGoals"]</MudSelectItem>
+                                <MudSelectItem Value="@("non_goals")">@L["SectionNonGoals"]</MudSelectItem>
+                                <MudSelectItem Value="@("security")">@L["SectionSecurity"]</MudSelectItem>
+                                <MudSelectItem Value="@("definition_of_done")">@L["SectionDefinitionOfDone"]</MudSelectItem>
+                                <MudSelectItem Value="@("architecture")">@L["SectionArchitecture"]</MudSelectItem>
+                                <MudSelectItem Value="@("conventions")">@L["SectionConventions"]</MudSelectItem>
+                            </MudSelect>
+                            <MarkdownEditor @bind-Value="_body" Label="@L["Content"]" Lines="8" Class="mt-2" />
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" Disabled="_busy" OnClick="Save">@L["Save"]</MudButton>
+                        </MudPaper>
+                        @if (_sectionHistoryErrorMessage is not null)
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_sectionHistoryErrorMessage</MudAlert>
+                        }
+                        @if (_selectedNode is not null)
+                        {
+                            <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-3">
+                                <MudExpansionPanel Text="@($"{L["ContentHistory"]} ({_sectionHistory.Count})")">
+                                    @if (_sectionHistory.Count == 0 && _sectionHistoryErrorMessage is null)
+                                    {
+                                        <MudText Typo="Typo.caption">@L["NoHistory"]</MudText>
+                                    }
+                                    @foreach (var version in _sectionHistory)
+                                    {
+                                        <MudPaper @key="version.Id" Elevation="0" Outlined="true" Class="pa-2 mb-2">
+                                            <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+                                                <MudText Typo="Typo.subtitle2">rev. @version.Revision</MudText>
+                                                <MudText Typo="Typo.caption"><LocalTime Value="version.At" Format="g" /></MudText>
+                                                <MudSpacer />
+                                                <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="_busy || version.Revision == _selectedNode.Revision"
+                                                           OnClick="() => RestoreSectionVersion(version)">@L["RestoreRevision"]</MudButton>
+                                            </MudStack>
+                                            <MudText Typo="Typo.caption">@version.ChangedByType · @version.ChangedById</MudText>
+                                            <MarkdownView Text="@ContextSnapshotMarkdown(version.ContentJson)" MaxHeight="120" />
+                                        </MudPaper>
+                                    }
+                                </MudExpansionPanel>
+                            </MudExpansionPanels>
+                        }
+                    </div>
+                </div>
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="@L["ContextCompiledBrief"]">
+            <div data-testid="context-tab-compiled">
+                <div>
+                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Compile">@L["CompileBrief"]</MudButton>
+    <MudButton Variant="Variant.Outlined" OnClick="Export">@L["ExportAgentsMd"]</MudButton>
+</MudStack>
+<MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
+                        <MudText Typo="Typo.caption">@L["ServerCompileNoTree"]</MudText>
+                        <div class="beacon-budget mt-2">
+                            <div class="beacon-budget-label">
+                                <span class="mud-typography mud-typography-caption">@L["TokenBudget"]</span>
+                                <span class="mud-typography mud-typography-caption">@_tokens / @_budget</span>
+                            </div>
+                            <MudProgressLinear Value="@TokenBudgetMeter.Percent(_tokens, _budget)" Color="@(_overflow ? Color.Warning : Color.Default)" Class="mt-1 beacon-track" />
+                        </div>
+                        @if (!string.IsNullOrEmpty(_revisionId))
+                        {
+                            <MudText Typo="Typo.caption" Class="mt-2">@L["Revision"]: @_revisionId</MudText>
+                            <MudText Typo="Typo.caption">@L["CompiledHash"]: @_compiledHash</MudText>
+                            @if (_overflow)
+                            {
+                                <MudText Typo="Typo.caption">@L["BudgetOverflow"]</MudText>
+                            }
+                            @if (!string.IsNullOrEmpty(_dropped))
+                            {
+                                <MudText Typo="Typo.caption">@L["DroppedSections"]: @_dropped</MudText>
+                            }
+                        }
+                        @if (!string.IsNullOrEmpty(_preview))
+                        {
+                            <div class="mt-4"><MarkdownView Text="@_preview" /></div>
+                        }
+                        @if (_revisionsErrorMessage is not null)
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_revisionsErrorMessage</MudAlert>
+                        }
+                        @foreach (var revision in _revisions.Take(5))
+                        {
+                            <MudText Typo="Typo.caption" Class="mt-1"><LocalTime Value="revision.CreatedAt" Format="u" /> · @revision.TokenEstimate · @ShortHash(revision.CompiledHash)</MudText>
+                        }
+                    </MudPaper>
+                </div>
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="@L["Constraints"]">
+            <div data-testid="context-tab-constraints">
+                <MudText Typo="Typo.h6" Class="mb-3">@L["Constraints"]</MudText>
+                <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
+                    <MarkdownEditor @bind-Value="_constraintBody" Label="@L["ConstraintBody"]" Lines="3" />
+                    <MudSelect T="ConstraintKind" @bind-Value="_constraintKind" Label="@L["Kind"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
+                        <MudSelectItem Value="ConstraintKind.Must">@L["KindMust"]</MudSelectItem>
+                        <MudSelectItem Value="ConstraintKind.MustNot">@L["KindMustNot"]</MudSelectItem>
+                        <MudSelectItem Value="ConstraintKind.Security">@L["KindSecurity"]</MudSelectItem>
+                        <MudSelectItem Value="ConstraintKind.Compliance">@L["KindCompliance"]</MudSelectItem>
+                    </MudSelect>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" OnClick="AddConstraint">@L["Create"]</MudButton>
+                    @if (_constraintsErrorMessage is not null)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_constraintsErrorMessage</MudAlert>
+                    }
+                    <MudList T="string" Dense="true" Class="mt-2">
+                        @foreach (var c in _constraints)
                         {
                             <MudListItem T="string">
-                                <div>
-                                    <div role="button" tabindex="0" class="beacon-section-row" @onclick="() => LoadSection(node)" @onkeydown="e => OnSectionKey(e, node)">
-                                        @ChromeLabels.Section(L, node.SectionId) — @node.Title
-                                    </div>
-                                    @if (!string.IsNullOrWhiteSpace(node.BodyMarkdown))
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+                                    <StatusChip Color="Color.Default" Label="@L["Kind" + c.Kind]" />
+                                    <StatusChip Color="@ChipPalette.ForConstraintStatus(c.Status)" Label="@ChromeLabels.Constraint(L, c.Status)" />
+                                    <div class="grow beacon-table-cell-clamp"><MarkdownView Text="@c.Body" Inline="true" /></div>
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="_busy"
+                                               OnClick="() => LoadConstraintHistory(c)">@L["ContentHistory"]</MudButton>
+                                    @if (c.Status == ConstraintStatus.Proposed)
                                     {
-                                        <div class="beacon-section-preview">
-                                            <MarkdownView Text="@node.BodyMarkdown" MaxHeight="120" />
-                                        </div>
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => ActivateConstraint(c)">@L["Activate"]</MudButton>
+                                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => RejectConstraint(c)">@L["Reject"]</MudButton>
                                     }
-                                </div>
+                                </MudStack>
                             </MudListItem>
                         }
                     </MudList>
                 </MudPaper>
-            }
 
-            @if (_deletedSectionsErrorMessage is not null)
-            {
-                <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_deletedSectionsErrorMessage</MudAlert>
-            }
-            @if (_deletedSections.Count > 0)
-            {
-                <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-3">
-                    <MudExpansionPanel Text="@($"{L["DeletedContent"]} ({_deletedSections.Count})")">
-                        @foreach (var deleted in _deletedSections)
-                        {
-                            <MudPaper @key="deleted.TargetId" Elevation="0" Outlined="true" Class="pa-2 mb-2">
-                                <MudText Typo="Typo.subtitle2">@deleted.Title</MudText>
-                                <MudText Typo="Typo.caption">
-                                    @L["Deleted"] · rev. @deleted.DeletedRevision · <LocalTime Value="deleted.DeletedAt" Format="g" />
-                                </MudText>
-                                <MarkdownView Text="@ContextSnapshotMarkdown(deleted.SourceContentJson)" MaxHeight="100" />
-                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
-                                           Disabled="_busy" OnClick="() => RestoreDeletedSection(deleted)">
-                                    @L["RestoreRevision"]
-                                </MudButton>
-                            </MudPaper>
-                        }
-                    </MudExpansionPanel>
-                </MudExpansionPanels>
-            }
-        </div>
-        <div>
-            <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
-                <MudTextField @bind-Value="_title" Label="@L["Title"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                <MudSelect T="string" @bind-Value="_sectionId" Label="@L["Section"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
-                    <MudSelectItem Value="@("goals")">@L["SectionGoals"]</MudSelectItem>
-                    <MudSelectItem Value="@("non_goals")">@L["SectionNonGoals"]</MudSelectItem>
-                    <MudSelectItem Value="@("security")">@L["SectionSecurity"]</MudSelectItem>
-                    <MudSelectItem Value="@("definition_of_done")">@L["SectionDefinitionOfDone"]</MudSelectItem>
-                    <MudSelectItem Value="@("architecture")">@L["SectionArchitecture"]</MudSelectItem>
-                    <MudSelectItem Value="@("conventions")">@L["SectionConventions"]</MudSelectItem>
-                </MudSelect>
-                <MarkdownEditor @bind-Value="_body" Label="@L["Content"]" Lines="8" Class="mt-2" />
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" Disabled="_busy" OnClick="Save">@L["Save"]</MudButton>
-            </MudPaper>
-            @if (_sectionHistoryErrorMessage is not null)
-            {
-                <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_sectionHistoryErrorMessage</MudAlert>
-            }
-            @if (_selectedNode is not null)
-            {
-                <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-3">
-                    <MudExpansionPanel Text="@($"{L["ContentHistory"]} ({_sectionHistory.Count})")">
-                        @if (_sectionHistory.Count == 0 && _sectionHistoryErrorMessage is null)
-                        {
-                            <MudText Typo="Typo.caption">@L["NoHistory"]</MudText>
-                        }
-                        @foreach (var version in _sectionHistory)
-                        {
-                            <MudPaper @key="version.Id" Elevation="0" Outlined="true" Class="pa-2 mb-2">
-                                <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
-                                    <MudText Typo="Typo.subtitle2">rev. @version.Revision</MudText>
-                                    <MudText Typo="Typo.caption"><LocalTime Value="version.At" Format="g" /></MudText>
-                                    <MudSpacer />
-                                    <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="_busy || version.Revision == _selectedNode.Revision"
-                                               OnClick="() => RestoreSectionVersion(version)">@L["RestoreRevision"]</MudButton>
-                                </MudStack>
-                                <MudText Typo="Typo.caption">@version.ChangedByType · @version.ChangedById</MudText>
-                                <MarkdownView Text="@ContextSnapshotMarkdown(version.ContentJson)" MaxHeight="120" />
-                            </MudPaper>
-                        }
-                    </MudExpansionPanel>
-                </MudExpansionPanels>
-            }
-        </div>
-        <div>
-            <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
-                <MudText Typo="Typo.caption">@L["ServerCompileNoTree"]</MudText>
-                <div class="beacon-budget mt-2">
-                    <div class="beacon-budget-label">
-                        <span class="mud-typography mud-typography-caption">@L["TokenBudget"]</span>
-                        <span class="mud-typography mud-typography-caption">@_tokens / @_budget</span>
-                    </div>
-                    <MudProgressLinear Value="@TokenBudgetMeter.Percent(_tokens, _budget)" Color="@(_overflow ? Color.Warning : Color.Default)" Class="mt-1 beacon-track" />
-                </div>
-                @if (!string.IsNullOrEmpty(_revisionId))
+                @if (_constraintHistoryErrorMessage is not null)
                 {
-                    <MudText Typo="Typo.caption" Class="mt-2">@L["Revision"]: @_revisionId</MudText>
-                    <MudText Typo="Typo.caption">@L["CompiledHash"]: @_compiledHash</MudText>
-                    @if (_overflow)
-                    {
-                        <MudText Typo="Typo.caption">@L["BudgetOverflow"]</MudText>
-                    }
-                    @if (!string.IsNullOrEmpty(_dropped))
-                    {
-                        <MudText Typo="Typo.caption">@L["DroppedSections"]: @_dropped</MudText>
-                    }
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_constraintHistoryErrorMessage</MudAlert>
                 }
-                @if (!string.IsNullOrEmpty(_preview))
+                @if (_selectedConstraint is not null)
                 {
-                    <div class="mt-4"><MarkdownView Text="@_preview" /></div>
+                    <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-3">
+                        <MudExpansionPanel Text="@($"{L["ContentHistory"]}: {_selectedConstraint.Body}")">
+                            @if (_constraintHistory.Count == 0 && _constraintHistoryErrorMessage is null)
+                            {
+                                <MudText Typo="Typo.caption">@L["NoHistory"]</MudText>
+                            }
+                            @foreach (var version in _constraintHistory)
+                            {
+                                <MudPaper @key="version.Id" Elevation="0" Outlined="true" Class="pa-2 mb-2">
+                                    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+                                        <MudText Typo="Typo.subtitle2">rev. @version.Revision</MudText>
+                                        <MudText Typo="Typo.caption"><LocalTime Value="version.At" Format="g" /></MudText>
+                                        <MudSpacer />
+                                        <MudButton Size="Size.Small" Variant="Variant.Text"
+                                                   Disabled="_busy || version.Revision == _selectedConstraint.Revision"
+                                                   OnClick="() => RestoreConstraintVersion(version)">@L["RestoreRevision"]</MudButton>
+                                    </MudStack>
+                                    <MudText Typo="Typo.caption">@version.ChangedByType · @version.ChangedById</MudText>
+                                    <MarkdownView Text="@ConstraintSnapshotMarkdown(version.ContentJson)" MaxHeight="120" />
+                                </MudPaper>
+                            }
+                        </MudExpansionPanel>
+                    </MudExpansionPanels>
                 }
-                @if (_revisionsErrorMessage is not null)
-                {
-                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_revisionsErrorMessage</MudAlert>
-                }
-                @foreach (var revision in _revisions.Take(5))
-                {
-                    <MudText Typo="Typo.caption" Class="mt-1"><LocalTime Value="revision.CreatedAt" Format="u" /> · @revision.TokenEstimate · @ShortHash(revision.CompiledHash)</MudText>
-                }
-            </MudPaper>
-        </div>
-    </div>
-
-    <MudText Typo="Typo.h6" Class="mt-6 mb-3">@L["Constraints"]</MudText>
-    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
-        <MarkdownEditor @bind-Value="_constraintBody" Label="@L["ConstraintBody"]" Lines="3" />
-        <MudSelect T="ConstraintKind" @bind-Value="_constraintKind" Label="@L["Kind"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
-            <MudSelectItem Value="ConstraintKind.Must">@L["KindMust"]</MudSelectItem>
-            <MudSelectItem Value="ConstraintKind.MustNot">@L["KindMustNot"]</MudSelectItem>
-            <MudSelectItem Value="ConstraintKind.Security">@L["KindSecurity"]</MudSelectItem>
-            <MudSelectItem Value="ConstraintKind.Compliance">@L["KindCompliance"]</MudSelectItem>
-        </MudSelect>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" OnClick="AddConstraint">@L["Create"]</MudButton>
-        @if (_constraintsErrorMessage is not null)
-        {
-            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_constraintsErrorMessage</MudAlert>
-        }
-        <MudList T="string" Dense="true" Class="mt-2">
-            @foreach (var c in _constraints)
-            {
-                <MudListItem T="string">
-                    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
-                        <StatusChip Color="Color.Default" Label="@L["Kind" + c.Kind]" />
-                        <StatusChip Color="@ChipPalette.ForConstraintStatus(c.Status)" Label="@ChromeLabels.Constraint(L, c.Status)" />
-                        <div class="grow beacon-table-cell-clamp"><MarkdownView Text="@c.Body" Inline="true" /></div>
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="_busy"
-                                   OnClick="() => LoadConstraintHistory(c)">@L["ContentHistory"]</MudButton>
-                        @if (c.Status == ConstraintStatus.Proposed)
-                        {
-                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => ActivateConstraint(c)">@L["Activate"]</MudButton>
-                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => RejectConstraint(c)">@L["Reject"]</MudButton>
-                        }
-                    </MudStack>
-                </MudListItem>
-            }
-        </MudList>
-    </MudPaper>
-
-    @if (_constraintHistoryErrorMessage is not null)
-    {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_constraintHistoryErrorMessage</MudAlert>
-    }
-    @if (_selectedConstraint is not null)
-    {
-        <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-3">
-            <MudExpansionPanel Text="@($"{L["ContentHistory"]}: {_selectedConstraint.Body}")">
-                @if (_constraintHistory.Count == 0 && _constraintHistoryErrorMessage is null)
-                {
-                    <MudText Typo="Typo.caption">@L["NoHistory"]</MudText>
-                }
-                @foreach (var version in _constraintHistory)
-                {
-                    <MudPaper @key="version.Id" Elevation="0" Outlined="true" Class="pa-2 mb-2">
-                        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
-                            <MudText Typo="Typo.subtitle2">rev. @version.Revision</MudText>
-                            <MudText Typo="Typo.caption"><LocalTime Value="version.At" Format="g" /></MudText>
-                            <MudSpacer />
-                            <MudButton Size="Size.Small" Variant="Variant.Text"
-                                       Disabled="_busy || version.Revision == _selectedConstraint.Revision"
-                                       OnClick="() => RestoreConstraintVersion(version)">@L["RestoreRevision"]</MudButton>
-                        </MudStack>
-                        <MudText Typo="Typo.caption">@version.ChangedByType · @version.ChangedById</MudText>
-                        <MarkdownView Text="@ConstraintSnapshotMarkdown(version.ContentJson)" MaxHeight="120" />
-                    </MudPaper>
-                }
-            </MudExpansionPanel>
-        </MudExpansionPanels>
-    }
+            </div>
+        </MudTabPanel>
+</MudTabs>
 }
 
 @code {
