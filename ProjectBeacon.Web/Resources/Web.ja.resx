@@ -3839,4 +3839,13 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="NoMatchingProposals" xml:space="preserve">
     <value>現在のフィルターに一致する提案はありません。</value>
   </data>
+<data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>環境設定</value>
+  </data>
+<data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>アカウントとセキュリティ</value>
+  </data>
+<data name="SettingsAiChatTab" xml:space="preserve">
+    <value>AI・チャット</value>
+  </data>
 </root>
