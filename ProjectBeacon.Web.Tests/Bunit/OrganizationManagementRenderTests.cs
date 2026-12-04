@@ -1,5 +1,6 @@
 using Bunit;
 using ProjectBeacon.Application.Authorization;
+using ProjectBeacon.Application.Organizations;
 using ProjectBeacon.Domain.Entities.Identity;
 using ProjectBeacon.Domain.Enums;
 
@@ -10,6 +11,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
     public OrganizationManagementRenderTests()
     {
         Bunit.Services.AddSingleton<IAuthorizationService, AuthorizationService>();
+        Bunit.Services.AddScoped<IOrganizationDataExportService, AvailableOrganizationDataExportService>();
     }
 
     [Fact]
@@ -64,4 +66,19 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         Assert.Single(cut.FindAll("[data-testid='organization-invite-create']"));
         Assert.DoesNotContain("Owner", cut.Find("[data-testid='organization-invites-panel']").TextContent);
     }
+}
+
+internal sealed class AvailableOrganizationDataExportService : IOrganizationDataExportService
+{
+    public Task<bool> CanExportAsync(
+        Guid orgId,
+        ActorContext actor,
+        CancellationToken ct = default) =>
+        Task.FromResult(true);
+
+    public Task<Result<OrganizationDataExport>> ExportAsync(
+        Guid orgId,
+        ActorContext actor,
+        CancellationToken ct = default) =>
+        throw new NotImplementedException();
 }
