@@ -1434,6 +1434,15 @@
 <data name="InviteSent" xml:space="preserve">
     <value>招待を作成しました。このリンクは一度だけ表示されるので保存してください。</value>
   </data>
+<data name="RemoveMember" xml:space="preserve">
+    <value>メンバーを削除</value>
+  </data>
+<data name="ConfirmRemoveProjectMember" xml:space="preserve">
+    <value>このメンバーをプロジェクトから削除しますか？プロジェクトのタスクとコンテンツにアクセスできなくなります。</value>
+  </data>
+<data name="ProjectMemberRemoved" xml:space="preserve">
+    <value>プロジェクトメンバーを削除しました。</value>
+  </data>
 <data name="RevokeInvite" xml:space="preserve">
     <value>取り消す</value>
   </data>
