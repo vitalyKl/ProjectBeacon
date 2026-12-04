@@ -167,3 +167,23 @@
 - Regression tests cover Project Member denial and Owner success for all mutation paths; bUnit verifies read visibility and mutation affordance visibility. Release-scope delete-conflict coverage remains actor-aware.
 - Authorization matrix, endpoint classification, feature documentation and this audit plan now reflect the implemented policy.
 - No migration, new permission semantics, Control Plane, runtime, task execution or SaaS changes. CI is pending on the rebased PR head.
+
+
+## 2026-12-04 — pipeline human review verdict authorization
+
+### Confirmed finding
+- `RecordReviewVerdictHandler` previously reused the general `Pipeline/Execute` gate. Any project Member or manually scoped `SessionDrive` token could therefore approve a task or reopen a subtask.
+- The target authorization contract requires a Human Project/Org Owner/Admin or an explicitly assigned human reviewer; machine review verdicts require a task/session-pinned `PipelineRole.Review` token.
+- The current model has no Task reviewer assignment field or separate review-assignment entity. `ReviewRun` is an evaluation record and does not identify a human reviewer.
+
+### Applied follow-up — PR branch
+- Branch: `fix/pipeline-review-verdict-authorization-2026-12-04`.
+- Human verdicts now require `Project/Administer` (Project/Organization Owner/Admin and system admin via the existing AuthorizationService contract).
+- API-token verdicts require `PipelineRole.Review`, exact task id, exact active Review session id, and `SessionDrive`; general project tokens are denied.
+- The check runs before acquiring project/release locks and is repeated inside the coordinated mutation.
+- Task Detail hides Approve/Reopen actions from Members and guards dialog opening; Application authorization remains authoritative.
+- Regression tests cover Member denial, generic SessionDrive token denial, scoped Review token success and Project Owner success.
+- Existing pipeline behavior tests now use the explicitly privileged Human test actor where the scenario is about state transitions rather than token scope.
+
+### Remaining product gap
+- There is still no way to assign a human reviewer to a task. Until a persisted assignment contract exists, PA/OA are the only supported human approvers. Do not infer reviewer status from task creator, assignee, or a text field.

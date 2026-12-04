@@ -54,6 +54,77 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task ReviewVerdict_RequiresProjectAdminOrTaskScopedReviewToken()
+    {
+        var done = await SeedDoneSubtaskAsync("Review verdict authorization");
+        var factory = HandlerSqlite.Factory(_connection, Scope(done.ProjectId));
+        var review = await new StartReviewHandler(factory, new FakeSpawner())
+            .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(review.Success, review.Error);
+
+        var memberActor = await CreateProjectActorAsync(done.ProjectId, MemberRole.Member);
+        var handler = new RecordReviewVerdictHandler(factory);
+
+        var memberDenied = await handler.HandleAsync(
+            new RecordReviewVerdictCommand(
+                new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.Approve, "Member cannot approve."),
+                memberActor),
+            TestContext.Current.CancellationToken);
+        Assert.False(memberDenied.Success);
+        Assert.Equal(ErrorKind.Forbidden, memberDenied.Kind);
+
+        var manualTokenDenied = await handler.HandleAsync(
+            new RecordReviewVerdictCommand(
+                new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.Approve, "Generic token cannot approve."),
+                PipelineTestActor.AdminFor(done.ProjectId)),
+            TestContext.Current.CancellationToken);
+        Assert.False(manualTokenDenied.Success);
+        Assert.Equal(ErrorKind.Forbidden, manualTokenDenied.Kind);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            Assert.Equal(0, await _db.ReviewVerdicts.CountAsync(
+                verdict => verdict.TaskId == done.Task.Id,
+                TestContext.Current.CancellationToken));
+            Assert.Equal(TaskPipelineStage.Reviewing,
+                await _db.Tasks.Where(task => task.Id == done.Task.Id)
+                    .Select(task => task.PipelineStage)
+                    .SingleAsync(TestContext.Current.CancellationToken));
+        }
+
+        var reviewerToken = PipelineTestActor.ReviewerFor(done.ProjectId, done.Task.Id, review.Value!.Id);
+        var approved = await handler.HandleAsync(
+            new RecordReviewVerdictCommand(
+                new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.Approve, "Scoped Review token approval."),
+                reviewerToken),
+            TestContext.Current.CancellationToken);
+        Assert.True(approved.Success, approved.Error);
+        Assert.Equal(TaskPipelineStage.Approved, approved.Value!.Stage);
+    }
+
+    [Fact]
+    public async Task ProjectOwnerCanSubmitHumanReviewVerdict()
+    {
+        var done = await SeedDoneSubtaskAsync("Project Owner review verdict");
+        var factory = HandlerSqlite.Factory(_connection, Scope(done.ProjectId));
+        var review = await new StartReviewHandler(factory, new FakeSpawner())
+            .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(review.Success, review.Error);
+
+        var ownerActor = await CreateProjectActorAsync(done.ProjectId, MemberRole.Owner);
+        var approved = await new RecordReviewVerdictHandler(factory).HandleAsync(
+            new RecordReviewVerdictCommand(
+                new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.Approve, "Project Owner approval."),
+                ownerActor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(approved.Success, approved.Error);
+        Assert.Equal(TaskPipelineStage.Approved, approved.Value!.Stage);
+    }
+
+    [Fact]
     public async Task Verdict_MissingNoteOrSubtask_Fails()
     {
         var (projectId, task) = await SeedTaskAsync("T");
@@ -72,15 +143,36 @@ public sealed partial class PipelineHandlerTests
         Assert.True(review.Success, review.Error);
 
         var noNote = await new RecordReviewVerdictHandler(factory)
-            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.Approve, "  "), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.Approve, "  "), PipelineTestActor.HumanAdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(noNote.Success);
         Assert.Equal("Verdict note is required.", noNote.Error);
 
         var reopenWithoutSub = await new RecordReviewVerdictHandler(factory)
-            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.ReopenSubtask, "fix it"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.ReopenSubtask, "fix it"), PipelineTestActor.HumanAdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(reopenWithoutSub.Success);
         Assert.Contains("SubtaskId is required", reopenWithoutSub.Error);
     }
+    private async Task<ActorContext> CreateProjectActorAsync(Guid projectId, MemberRole role)
+    {
+        var userKey = Guid.NewGuid().ToString("N");
+        var user = User.Create(
+            "pipeline-review-" + userKey,
+            "pipeline-review-" + userKey + "@beacon.local",
+            "hash");
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.Users.Add(user);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            _db.ProjectMembers.Add(
+                ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(projectId, user.Id, role));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        return new ActorContext(
+            ActorType.Human, user.Id, false, null, null,
+            projectId, null, ApiTokenCapability.None);
+    }
+
     private const string ReopenCyclesEnv = "BEACON_MAX_REOPEN_CYCLES";
     private const string WorkerTokenEnv = "BEACON_WORKER_TOKEN";
 
@@ -140,7 +232,7 @@ public sealed partial class PipelineHandlerTests
 
             var reopened = await new RecordReviewVerdictHandler(factory)
                 .HandleAsync(new RecordReviewVerdictCommand(
-                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "Fix the null check", done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
+                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "Fix the null check", done.SubtaskId), PipelineTestActor.HumanAdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(reopened.Success, reopened.Error);
             Assert.Equal(TaskPipelineStage.ReopenedForRevision, reopened.Value!.Stage);
             Assert.Equal(TaskItemStatus.InProgress, reopened.Value.Status);
@@ -179,7 +271,7 @@ public sealed partial class PipelineHandlerTests
             Assert.True(review2.Success, review2.Error);
             var approved = await new RecordReviewVerdictHandler(factory)
                 .HandleAsync(new RecordReviewVerdictCommand(
-                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.Approve, "Good now"), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
+                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.Approve, "Good now"), PipelineTestActor.HumanAdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(approved.Success, approved.Error);
             Assert.Equal(TaskPipelineStage.Approved, approved.Value!.Stage);
         }
@@ -232,7 +324,7 @@ public sealed partial class PipelineHandlerTests
                 .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             var first = await new RecordReviewVerdictHandler(factory)
                 .HandleAsync(new RecordReviewVerdictCommand(
-                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "note 1", done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
+                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "note 1", done.SubtaskId), PipelineTestActor.HumanAdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(first.Success, first.Error);
             Assert.Equal(1, first.Value!.Subtasks.Single(s => s.Id == done.SubtaskId).ReopenCount);
 
@@ -247,7 +339,7 @@ public sealed partial class PipelineHandlerTests
 
             var second = await new RecordReviewVerdictHandler(factory)
                 .HandleAsync(new RecordReviewVerdictCommand(
-                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "note 2", done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
+                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "note 2", done.SubtaskId), PipelineTestActor.HumanAdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(second.Success, second.Error);
             var subtask = second.Value!.Subtasks.Single(s => s.Id == done.SubtaskId);
             Assert.Equal(SubtaskStatus.Failed, subtask.Status);
@@ -268,7 +360,7 @@ public sealed partial class PipelineHandlerTests
                 .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
             await new RecordReviewVerdictHandler(factory)
                 .HandleAsync(new RecordReviewVerdictCommand(
-                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "stuck", done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
+                    new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "stuck", done.SubtaskId), PipelineTestActor.HumanAdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
 
             var strangerActor = new ActorContext(
                 ActorType.Human, Guid.NewGuid(), false, null, null,
@@ -323,7 +415,7 @@ public sealed partial class PipelineHandlerTests
             .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
         await new RecordReviewVerdictHandler(factory)
             .HandleAsync(new RecordReviewVerdictCommand(
-                new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "stuck", done.SubtaskId), PipelineTestActor.AdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
+                new RecordReviewVerdictRequest(done.Task.Id, ReviewVerdictKind.ReopenSubtask, "stuck", done.SubtaskId), PipelineTestActor.HumanAdminFor(done.ProjectId)), TestContext.Current.CancellationToken);
 
         using (new EnvGuard(WorkerTokenEnv, "bcn_test_worker_token"))
         {
