@@ -67,6 +67,10 @@ public sealed class SettingsRenderTests : BUnitRenderBase
 
         Assert.DoesNotContain("Check status", cut.Markup);
         Assert.DoesNotContain("Synchronize", cut.Markup);
+        Assert.DoesNotContain("project-settings-save-project", cut.Markup);
+        Assert.DoesNotContain("project-settings-delete-project", cut.Markup);
+        Assert.DoesNotContain("project-members-invite-controls", cut.Markup);
+        Assert.DoesNotContain("project-members-pending-invites", cut.Markup);
         Assert.Contains("Only a project Owner or Admin can synchronize this repository.", cut.Markup);
     }
 
@@ -98,6 +102,9 @@ public sealed class SettingsRenderTests : BUnitRenderBase
 
         Assert.Contains("Check status", cut.Markup);
         Assert.Contains("Synchronize", cut.Markup);
+        Assert.Contains("project-settings-save-project", cut.Markup);
+        Assert.Contains("project-settings-delete-project", cut.Markup);
+        Assert.Contains("project-members-invite-controls", cut.Markup);
     }
 
     [Fact]
