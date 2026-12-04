@@ -3839,4 +3839,13 @@
   <data name="NoMatchingProposals" xml:space="preserve">
     <value>没有符合当前筛选条件的提案。</value>
   </data>
+<data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>偏好设置</value>
+  </data>
+<data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>账户与安全</value>
+  </data>
+<data name="SettingsAiChatTab" xml:space="preserve">
+    <value>AI 与聊天</value>
+  </data>
 </root>
