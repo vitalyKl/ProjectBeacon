@@ -3,7 +3,6 @@ namespace ProjectBeacon.API.Endpoints;
 using ProjectBeacon.API;
 using ProjectBeacon.API.Auth;
 
-using Application.Auth;
 using Application.Common;
 using Application.Identity;
 using Application.Projects;
@@ -13,8 +12,6 @@ using Domain.Entities.Identity;
 using Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>
@@ -43,16 +40,8 @@ public static class OrgEndpoints
     private static async Task<IResult> CreateOrg(
         [FromBody] CreateOrgRequest request,
         HttpContext ctx,
-        CreateOrgHandler handler,
-        IConfiguration configuration,
-        IHostEnvironment environment)
+        CreateOrgHandler handler)
     {
-        if (LocalAuthOptions.InviteOnly(configuration, environment.EnvironmentName))
-        {
-            return ProblemResults.Forbidden(
-                "Organizations are provisioned by the ProjectBeacon platform operator during the SaaS alpha. Contact support to request an organization.");
-        }
-
         var actor = ctx.GetActor();
         var result = await handler.HandleAsync(command: new CreateOrgCommand(request, actor));
 
