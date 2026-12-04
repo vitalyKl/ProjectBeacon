@@ -3,7 +3,6 @@
 @attribute [Authorize]
 @using Microsoft.AspNetCore.Components.Authorization
 @using ProjectBeacon.Application.Authorization
-@using ProjectBeacon.Application.Billing
 @using ProjectBeacon.Application.Identity
 @using ProjectBeacon.Application.Organizations
 @using ProjectBeacon.Application.Persistence
@@ -22,7 +21,6 @@
 @inject IBeaconDbFactory DbFactory
 @inject IOrganizationDataExportService ExportService
 @inject IDialogService Dialogs
-@inject NavigationManager Navigation
 
 <PageTitle>@L["Organization"]</PageTitle>
 <PageHeader Title="@L["Organization"]">
