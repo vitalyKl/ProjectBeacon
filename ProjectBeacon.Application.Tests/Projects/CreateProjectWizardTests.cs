@@ -55,6 +55,34 @@ public sealed class CreateProjectWizardTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateOrg_InviteOnlyPolicy_IsEnforcedOutsideTheApiEndpoint()
+    {
+        var user = User.Create("blocked", "blocked@example.com", "hash");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(ActorType.Human, user.Id, false, null, null, null, null, ApiTokenCapability.None);
+        var tenant = new TenantContext();
+        var result = await HandlerSqlite.CreateOrgHandler(
+                HandlerSqlite.Factory(_connection),
+                tenant,
+                environmentName: "Production")
+            .HandleAsync(
+                new CreateOrgCommand(new CreateOrgRequest("Blocked Org", null), actor),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        Assert.Contains("provisioned by the ProjectBeacon platform operator", result.Error);
+        Assert.False(await _db.Orgs.IgnoreQueryFilters().AnyAsync(
+            org => org.Name == "Blocked Org",
+            TestContext.Current.CancellationToken));
+        Assert.False(await _db.OrgMembers.IgnoreQueryFilters().AnyAsync(
+            member => member.UserId == user.Id,
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Create_UsesSeparateTenantInstances_ScopedTenantUntouched()
     {
         var user = User.Create("dave", "dave@example.com", "hash");
