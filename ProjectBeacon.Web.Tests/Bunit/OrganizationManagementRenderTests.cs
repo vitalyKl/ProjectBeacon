@@ -56,6 +56,26 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void ProjectMemberWithoutOrganizationMembership_CannotOpenOrganizationManagement()
+    {
+        var user = DbContext.Users.Single();
+        var project = DbContext.Projects.Single();
+        var projectOwner = DbContext.ProjectMembers.Single(
+            item => item.ProjectId == project.Id && item.Role == MemberRole.Owner);
+        DbContext.ProjectMembers.Remove(projectOwner);
+        DbContext.ProjectMembers.Add(ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(
+            project.Id, user.Id, MemberRole.Member));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
+
+        Assert.Contains("organization-unavailable", cut.Markup);
+        Assert.DoesNotContain("organization-members-panel", cut.Markup);
+        Assert.DoesNotContain("organization-invites-panel", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='organization-leave']"));
+    }
+
+    [Fact]
     public void OrganizationAdmin_CanManageMembersButCannotGrantOwner()
     {
         var user = DbContext.Users.Single();
