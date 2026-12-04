@@ -65,7 +65,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         Assert.Contains("Members", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='organization-save']"));
         Assert.Single(cut.FindAll("[data-testid='organization-invite-create']"));
-        Assert.DoesNotContain("Owner", cut.Find("[data-testid='organization-invites-panel']").TextContent);
+        Assert.Equal("false", cut.Find("[data-testid='organization-invites-panel']").GetAttribute("data-can-grant-owner"));
     }
 }
 
