@@ -246,7 +246,8 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Project list/create/delete | Project Settings / New | KEEP | Сохранить |
 | Project general settings | Project Settings | KEEP | Оставить |
 | Project Git / Version / Proposal policies | Project Settings | SPLIT | Разделить на логические секции или вложенные routes |
-| Project members and invites | ProjectMembersPanel | KEEP | Оставить на проектном уровне |
+| Project members and invites | ProjectMembersPanel; `GET/POST/DELETE /v1/projects/{projectId}/members`; project invites | PARTIAL / KEEP | Список, приглашение и отзыв приглашения есть; UI не предлагает удалить участника, хотя DELETE API существует |
+| Project member role changes | No dedicated update endpoint/handler or UI action found | GAP | Отдельный безопасный role-change workflow; не использовать remove+re-add как скрытую замену; сохранить last-Owner guard |
 | Project labels | ProjectLabelsPanel | KEEP | Оставить на проектном уровне |
 | Organization profile / discovery | `/v1/orgs`, `GET/PUT /v1/orgs/{orgId}` | API EXISTS / customer UI GAP | Есть list/get/update handlers с organization-scope checks; отдельной customer Web page нет |
 | Organization members | OrgMembers domain / operator organization view | GAP in customer UI + API gap | Не найдено customer API для списка/изменения/удаления org members; не путать с project members |
@@ -404,6 +405,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 5. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
 6. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
 7. **Project membership role consistency.** Устранить несовпадение policy между direct member add и project invite; Owner invite должен подчиняться единому Owner-grant contract.
+8. **Project member administration parity.** Добавить UI удаления участника и продумать отдельную role-change операцию/endpoint; API delete сейчас не отражён в панели, а update role не найден.
 
 ### P2 — расширение после консолидации
 
