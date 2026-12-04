@@ -5,7 +5,7 @@
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject GetProjectMembersHandler ListMembers
-@inject IAuthorizationService Authorization
+@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
 @inject IBeaconDbFactory DbFactory
 @inject CreateProjectInviteHandler CreateInvite
 @inject ListProjectInvitesHandler ListInvites
