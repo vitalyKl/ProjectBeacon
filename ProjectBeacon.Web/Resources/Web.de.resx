@@ -1612,6 +1612,9 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="CurrentOrganizationUnavailable" xml:space="preserve">
     <value>Die aktuelle Organisation ist für die Projekterstellung nicht mehr verfügbar.</value>
   </data>
+<data name="ProjectCreationRequiresOrgAdmin" xml:space="preserve">
+    <value>Nur ein Organisationsinhaber oder -administrator kann hier ein Projekt erstellen. Neue Organisationen werden vom ProjectBeacon-Plattformbetreiber bereitgestellt.</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>Leer lassen, um den Projektnamen wiederzuverwenden.</value>
   </data>
