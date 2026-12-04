@@ -3796,7 +3796,19 @@
   <value>Идентификатор трассировки</value>
 
 </data>
-  <data name="Organization" xml:space="preserve">
+  <data name="LeaveOrganization" xml:space="preserve">
+    <value>Покинуть организацию</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>Покинуть организацию «{0}»? Вы потеряете унаследованный доступ организации. Прямое членство в отдельных проектах сохранится.</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>Вы покинули организацию.</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>В организации должен оставаться хотя бы один активный владелец. Последний активный владелец не может выйти.</value>
+  </data>
+<data name="Organization" xml:space="preserve">
     <value>Организация</value>
   </data>
   <data name="OrganizationManagementLead" xml:space="preserve">
