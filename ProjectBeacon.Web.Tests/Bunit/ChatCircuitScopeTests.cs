@@ -57,8 +57,10 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
         DbContext.ChatSessions.Add(newer);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Chat>(parameters =>
-            parameters.Add(component => component.RequestedSessionId, requested.Id));
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/chat?sessionId={requested.Id:D}");
+
+        var cut = Bunit.RenderComponent<Chat>();
 
         var requestedRow = cut.FindAll(".beacon-session-item")
             .Single(element => element.TextContent.Contains("Requested session", StringComparison.Ordinal));
