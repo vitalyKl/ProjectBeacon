@@ -1,6 +1,8 @@
 namespace ProjectBeacon.Application.Projects;
 
 using Application.Common;
+using Application.Authorization;
+using Domain.Enums;
 using Application.Releases;
 using Domain.Entities.Projects;
 using Application.Persistence;
@@ -12,19 +14,19 @@ public record MatchLabelRequest(Guid ProjectId, string Path);
 /// <summary>
 /// Label and the path prefix to add. A blank path fails.
 /// </summary>
-public record AddLabelPathRequest(Guid ProjectId, Guid LabelId, string Path);
+public record AddLabelPathRequest(Guid ProjectId, Guid LabelId, string Path, ActorContext Actor = default);
 /// <summary>
 /// Project, name, optional color, and optional path prefix.
 /// </summary>
-public record CreateLabelRequest(Guid ProjectId, string Name, string? Color, string? PathPrefix);
+public record CreateLabelRequest(Guid ProjectId, string Name, string? Color, string? PathPrefix, ActorContext Actor = default);
 /// <summary>
 /// Fields for update label.
 /// </summary>
-public record UpdateLabelRequest(Guid ProjectId, Guid LabelId, string? Name, string? Color, string? PathPrefix);
+public record UpdateLabelRequest(Guid ProjectId, Guid LabelId, string? Name, string? Color, string? PathPrefix, ActorContext Actor = default);
 /// <summary>
 /// Fields for delete label.
 /// </summary>
-public record DeleteLabelRequest(Guid ProjectId, Guid LabelId);
+public record DeleteLabelRequest(Guid ProjectId, Guid LabelId, ActorContext Actor = default);
 /// <summary>
 /// Returns the active label whose path prefix matches, or null.
 /// </summary>
@@ -53,12 +55,23 @@ public class MatchLabelHandler
 public class AddLabelPathHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public AddLabelPathHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public AddLabelPathHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<LabelDto>> HandleAsync(AddLabelPathRequest request, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        var permission = await _authorization.CanAsync(
+            db, request.Actor, ResourceType.Label, AuthAction.Create,
+            projectId: request.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<LabelDto>(permission);
+
         var path = PathMatcher.Normalize(request.Path);
         if (string.IsNullOrWhiteSpace(path))
             return Result.Failure<LabelDto>("Path is required.");
@@ -83,8 +96,13 @@ public class AddLabelPathHandler
 public class CreateLabelHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public CreateLabelHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public CreateLabelHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<LabelDto>> HandleAsync(CreateLabelRequest request, CancellationToken ct = default)
     {
@@ -92,6 +110,12 @@ public class CreateLabelHandler
             return Result.Failure<LabelDto>("Name is required.");
 
         await using var db = _dbFactory.CreateDbContext();
+        var permission = await _authorization.CanAsync(
+            db, request.Actor, ResourceType.Label, AuthAction.Create,
+            projectId: request.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<LabelDto>(permission);
+
         var projectExists = await db.Projects.AnyAsync(p => p.Id == request.ProjectId, ct);
         if (!projectExists)
             return Result.Failure<LabelDto>("Project not found.");
@@ -110,12 +134,23 @@ public class CreateLabelHandler
 public class UpdateLabelHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public UpdateLabelHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public UpdateLabelHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<LabelDto>> HandleAsync(UpdateLabelRequest request, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        var permission = await _authorization.CanAsync(
+            db, request.Actor, ResourceType.Label, AuthAction.Update,
+            projectId: request.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<LabelDto>(permission);
+
         var label = await db.Labels
             .FirstOrDefaultAsync(l => l.Id == request.LabelId && l.ProjectId == request.ProjectId, ct);
         if (label is null)
@@ -138,8 +173,13 @@ public class UpdateLabelHandler
 public class DeleteLabelHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public DeleteLabelHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public DeleteLabelHandler(IBeaconDbFactory dbFactory, IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result> HandleAsync(DeleteLabelRequest request, CancellationToken ct = default)
     {
@@ -149,6 +189,12 @@ public class DeleteLabelHandler
             [],
             async (db, token) =>
             {
+                var permission = await _authorization.CanAsync(
+                    db, request.Actor, ResourceType.Label, AuthAction.Delete,
+                    projectId: request.ProjectId, ct: token);
+                if (!permission.Success)
+                    return Result.Failure<bool>(permission);
+
                 var label = await db.Labels.FirstOrDefaultAsync(
                     item => item.Id == request.LabelId && item.ProjectId == request.ProjectId, token);
                 if (label is null)
