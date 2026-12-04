@@ -395,32 +395,34 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - `AddProjectMemberHandler` calls `CanAddMemberAsync`; tests confirm a Project Admin cannot directly grant Project Owner.
 - `CreateProjectInviteHandler` checks only generic `Project + Administer`, then stores caller-supplied `request.Role`. `AcceptInviteHandler` later materializes the saved role without rechecking the inviter's Owner-grant authority.
 - The corresponding organization flow has the same mismatch against the target matrix: `CreateOrgInviteHandler` checks generic `Org + Administer` (which includes Org Admin), stores the requested role, and acceptance adds that role. The target matrix says only Org Owner controls ownership.
-- No positive/negative Owner-invite regression tests were found for Admin vs Owner vs SystemAdmin.
-- There is also an under-permission case in the direct-add path: `GetActorRoleAsync` returns the direct ProjectMember role immediately and checks OrgMembers only when no project role exists. Thus an Org Owner who is explicitly a Project Member/Admin in that project may pass inherited `Project + Administer` but then fail the Owner-grant check because the lower direct role masks the Org Owner role. The target matrix allows an Org Owner to control ownership across projects in the organization. Add tests for Org Owner with no project membership and with explicit Project Member/Admin membership; compute the most privileged applicable role only within the owning scope.
+**Closed by PR #289 — Project/Organization Owner grants and roster access:**
 
-A Project Admin can therefore issue an Owner invite that becomes an Owner membership when accepted; an Org Admin can similarly issue an Org Owner invite under current code. This is a confirmed deviation from the documented target authorization contract, but the intended customer promotion UX should be explicitly ratified before changing behavior. If the target rule stands, enforce it at invitation creation and acceptance (including already-pending invites), and add tests for Project and Org scopes. Do not rely on hiding the Owner option in the UI as the authorization boundary.
+- Project and Org Admins may invite ordinary roles, but cannot grant Owner. Project Owner, Org Owner (including inherited project ownership), or system administrator may grant the relevant Owner role.
+- Pending Owner invites are revalidated on logged-in acceptance and new-account registration. The inviter must still exist, be enabled, and retain the authority to grant Owner.
+- The effective role calculation now considers both direct project membership and organization membership; a lower direct ProjectMember role no longer masks an Org Owner.
+- Project roster reads are manager-only. The API handler and Blazor panel receive the authenticated actor; regular Project Members cannot read other members' Login/Email or see invite/revoke/remove controls.
+- Application and bUnit regression coverage includes Project/Org Admin-vs-Owner grants, demotion before redemption, registration redemption, inherited role precedence and roster visibility.
 
-**P1 implementation gap — label administration is not enforced at the Application boundary:**
+**P1 implementation gap — label taxonomy write authorization (implementation in PR #290):**
 
-- `ProjectLabelsPanel` renders Create/Edit/Delete controls to every user who can open the project settings page.
-- `CreateLabelHandler`, `UpdateLabelHandler`, `DeleteLabelHandler` and `AddLabelPathHandler` accept no actor and do not call `AuthorizationService`; a normal project member can mutate taxonomy inside their own project scope.
-- The current-behavior authorization matrix records this as a no-role-gate path; the target matrix says PA/OA manage label taxonomy. This is a target-contract gap, not cross-tenant access.
-- If the target rule stands, add actor-aware authorization in every write handler and hide controls in the component. Keep read/match paths available to members if that remains the target.
+- Baseline Application handlers accepted no ActorContext for CreateLabel, UpdateLabel, DeleteLabel and AddLabelPath. A regular Project Member could mutate taxonomy within their own project scope; this was not cross-tenant access.
+- Existing `AuthorizationService.IsProjectManagerOnly` and the target matrix already reserve Label Create/Update/Delete for Project Administer. Members retain read/match access.
+- PR #290 adds actor-aware Application checks to all four mutation handlers, passes the actor through the API AddPath endpoint, and hides create/edit/delete controls unless Project Settings has confirmed Project Administer.
+- Regression tests cover Member denial, Owner success, AddPath checks, UI read/write visibility and the existing release-scope deletion conflict. Exact-head Linux/Windows/macOS CI and merge remain pending.
 
-**UI affordance mismatch — Project Settings and member management:**
+**Closed by PR #281 and PR #289 — Project Settings and member management:**
 
-- `ProjectManage` always shows Save Project and Delete Project, but `UpdateProjectHandler` and `DeleteProjectHandler` both require `Project + Administer`. Project Members can see actions that will be rejected.
-- `ProjectMembersPanel` renders invite/revoke actions to all project viewers, while invite/revoke handlers enforce Owner/Admin. Hide these controls unless the actor has Project Administer; keep read-only roster behavior only after the roster visibility policy above is decided.
-- Project folder binding is different: runtime attachment is device-owner-aware and the target policy explicitly allows a member to attach their own workstation in the permitted flow. Do not blanket-hide every control in Project Settings using one admin flag.
+- Save Project/Delete Project controls use the Project Administer permission already required by the Application handlers.
+- ProjectMembersPanel uses the current `CanManage` and `CanGrantOwner` permissions. Roster and invitation actions are hidden from ordinary Members; remove actions are available only under the matching management permission, cannot remove the signed-in user, and retain server-side last-Owner protection.
+- Project folder binding remains a separate device-owner-aware flow. Members may attach their own workstation where the handler permits it; do not blanket-hide every control in Project Settings.
 
-**Governance affordance mismatch — Decisions and Context:**
+**Closed by PR #282 — Decisions and Context governance affordances:**
 
-- `CreateDecisionHandler` and `CreateConstraintHandler` allow an in-scope Project Member to submit a proposal. Keep these creation forms available to Members.
-- `AcceptDecisionHandler`, `DeprecateDecisionHandler` and `SupersedeDecisionHandler` require `Project + Administer`, but `Decisions.razor` renders Accept/Deprecate/Supersede controls based only on decision status. The restore button for Decision history is also rendered without a governance check, while `RestoreContentVersionHandler` requires Administer for Decision/Constraint targets.
-- `ActivateConstraintHandler` and `RejectConstraintHandler` require `Project + Administer`, but `Context.razor` renders Activate/Reject for every Proposed constraint and renders Constraint history Restore without a governance check.
-- `Inbox.razor` already uses `_canGovernance` to gate comparable legacy/proposal review actions. Reuse that permission pattern on Decisions and Context; don't hide member proposal creation, Context edits, compile/export, or ContextSection history actions that are valid for Members.
+- Accept/Deprecate/Supersede, Activate/Reject and Decision/Constraint history restore controls are now gated by Project Administer.
+- Member Decision/Constraint proposal creation and ordinary Context editing remain available. Compile/export and valid ContextSection history actions are not hidden by the governance gate.
+- The backend authorization checks remain unchanged; this aligns the UI with the existing policy.
 
-**Task route contract / affordance regression — separate fix PR #284:**
+**Closed by merged PR #284 — Task route contract / affordance regression:**
 
 - `ListProjectTasksHandler` is authorization-aware and requires a human actor with `Task/Read`. In the audited `main` snapshot, `Backlog.razor` and `Roadmap.razor` omitted `ActorContext`; their calls therefore failed closed, while Board, ContextCostReport and the API route passed it. The PR supplies the already-authenticated actor to both call sites and adds Backlog/Roadmap member render coverage.
 - `Task/Delete` is project-manager-only in `AuthorizationService` and `DeleteTaskHandler`, but Backlog and Task Detail displayed Delete to all project viewers. The PR gates both controls against the same `Task/Delete` policy and keeps a second guard in the Backlog/Task Detail event handlers. Project Member Edit and normal task workflow actions remain available.
@@ -435,7 +437,7 @@ A Project Admin can therefore issue an Owner invite that becomes an Owner member
 - ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
 - Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
 
-**Незакрытые проверки:** завершить route-by-route inventory customer pages и handler permissions. По roster выбрать один вариант (PA/OA-only или всем project members) и привести current matrix, target matrix, `AuthorizationService` и endpoint/handler/UI к одному правилу. Для Owner invitations в project и organization scopes привести код к target rule (Owner grant только Owner) и перепроверять право при создании и принятии. Для label taxonomy подтвердить, остаётся ли PA/OA-only управление из target matrix; если да, добавить actor checks в Application handlers. Закрыть governance affordance gaps на Decisions/Context: показывать lifecycle/restore actions только при Project Administer, сохранив member proposal creation.
+**Незакрытые проверки:** продолжить route-by-route inventory customer pages, API endpoints и Application handlers; отдельно проверить прямые вызовы handlers вне UI/API. Для label taxonomy завершить PR #290: подтвердить exact-head CI на Linux/Windows/macOS и merge. Провести browser verification Project Settings, members, labels, Decisions, Context и Roadmap на desktop/mobile, включая клавиатуру, scroll ownership и dialogs. Не считать наличие документационного контракта доказательством browser-level проверки.
 
 ### 6.5 Project Knowledge и legacy review
 
@@ -468,9 +470,9 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 5. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
 6. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
 7. **Project/Org Owner invite policy consistency.** Устранить несовпадение с target rule: Owner/Admin сейчас могут создавать Owner invites через generic Administer; Owner promotion должна проверяться на create и accept.
-8. **Project member administration parity.** Добавить UI удаления участника и продумать отдельную role-change операцию/endpoint; API delete сейчас не отражён в панели, а update role не найден.
-9. **Project roster access contract.** Устранить противоречие между current matrix (RLS-scoped read), central policy (Owner/Admin-only) и target matrix (PA/OA may list); явно решить, кому доступны roster и email.
-10. **Label taxonomy authorization.** Current handlers allow writes without actor checks; target matrix reserves taxonomy management for PA/OA. Confirm the policy and align handlers/UI.
+8. **Project member administration parity.** PR #289 добавил UI удаления участника с запретом self-removal и last-Owner protection. Отдельная role-change операция/endpoint по-прежнему не найдена; решить, нужна ли она как отдельный продуктовый сценарий.
+9. **Project roster access contract.** Закрыто PR #289: roster и member Login/Email доступны Project/Org Owner/Admin, обычным Members не показываются.
+10. **Label taxonomy authorization.** Реализация PR #290: Application actor checks для Create/Update/Delete/AddPath и скрытие write-контролов от Members; осталось завершить CI и merge.
 
 ### P2 — расширение после консолидации
 
