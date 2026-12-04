@@ -1461,7 +1461,7 @@
         _runtimes = [];
         if (_projectId is not { } projectId || _userId == Guid.Empty)
             return;
-        var listed = await ListRuntimes.HandleAsync(new ListRuntimesCommand(new ListRuntimesRequest(projectId, _userId)));
+        var listed = await ListRuntimes.HandleAsync(new ListRuntimesCommand(new ListRuntimesRequest(projectId, _actor)));
         if (!listed.Success)
         {
             Notifications.Warning(Notifications.FormatFailure(listed, L["Workstations"].Value, L["Load"].Value));
@@ -1473,7 +1473,8 @@
         if (current is not null)
         {
             _folderDeviceId ??= current.DeviceId;
-            var diag = await GetDiagnostics.HandleAsync(new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(current.Id, _userId)));
+            var diag = await GetDiagnostics.HandleAsync(new GetRuntimeDiagnosticsCommand(
+                new GetRuntimeDiagnosticsRequest(projectId, current.Id, _actor)));
             if (diag.Success)
             {
                 _primaryLocalRoot = diag.Value!.LocalRoot;
