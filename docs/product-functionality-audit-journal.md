@@ -326,3 +326,16 @@ Current verified follow-ups:
 - PR #300, not PR #275, is the merged Project Settings grouped-tabs implementation. PR #275 is closed as superseded.
 - PR #273 is the only currently open PR. Its selective rebase includes Agent Requests, Agent Results & Findings, actor-aware workspace reads and fixed-viewport Task Detail layout; exact-head CI is running.
 - The Org Member/no-project tenant-scope contract gap remains open. Do not expand organization-only scope without proving project data isolation at EF/RLS/API/MCP boundaries.
+
+## 2026-12-05 — project deletion lifecycle and retention contract review
+
+### Confirmed mismatch
+- `DELETE /v1/projects/{projectId}` is Human-only at the API boundary, but `DeleteProjectHandler` authorizes `ResourceType.Project + AuthAction.Administer`. The current AuthorizationService grants that action to Project Owner/Admin and inherited Organization Owner/Admin.
+- The handler blocks deletion when any Release row exists. If no Release exists, it deletes task dependencies, Decisions, project Context sections and Constraints, then deletes the Project and relies on configured dependent-row cascades. It stages an audit event, but does not create a soft-deleted state or retention window.
+- The authorization target matrix instead says project lifecycle/retention is reserved for Organization Owner or System Admin and explicitly says no hard delete.
+- The only positive lifecycle regression test observed uses a Project Owner. There is no role matrix proving Project Admin and Org Admin are denied under the target policy.
+
+### Decision required before implementation
+- Treat this as a high-priority policy/data-retention mismatch, not a confirmed exploitable cross-tenant access defect.
+- Define soft deletion, recovery window, legal hold, export, purge authority and dependent-data retention before changing the handler or UI.
+- Preserve the current Release-history guard; do not broaden hard deletion or infer authority from a Project Admin role.
