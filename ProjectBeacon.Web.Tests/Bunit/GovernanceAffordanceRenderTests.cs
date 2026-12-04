@@ -56,6 +56,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         new ContentWriter().AddVersion(DbContext, decision, "Human", userId.ToString("D"));
         DbContext.SaveChanges();
 
+        _ = Bunit.RenderComponent<MudBlazor.MudDialogProvider>();
         var cut = Bunit.RenderComponent<Features.Decisions.Decisions>();
 
         Assert.Contains("decision-create-proposal", cut.Markup);
@@ -81,6 +82,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         new ContentWriter().AddVersion(DbContext, decision, "Human", userId.ToString("D"));
         DbContext.SaveChanges();
 
+        _ = Bunit.RenderComponent<MudBlazor.MudDialogProvider>();
         var cut = Bunit.RenderComponent<Features.Decisions.Decisions>();
 
         cut.Find("[data-testid='decision-open']").Click();
