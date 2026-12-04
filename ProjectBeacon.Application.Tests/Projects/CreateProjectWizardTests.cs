@@ -38,7 +38,7 @@ public sealed class CreateProjectWizardTests : IDisposable
 
         var actor = new ActorContext(ActorType.Human, user.Id, false, null, null, null, null, ApiTokenCapability.None);
         var tenant = new TenantContext();
-        var org = await new CreateOrgHandler(HandlerSqlite.Factory(_connection), tenant).HandleAsync(new CreateOrgCommand(new CreateOrgRequest("Acme", null), actor), TestContext.Current.CancellationToken);
+        var org = await HandlerSqlite.CreateOrgHandler(HandlerSqlite.Factory(_connection), tenant).HandleAsync(new CreateOrgCommand(new CreateOrgRequest("Acme", null), actor), TestContext.Current.CancellationToken);
         Assert.True(org.Success, org.Error);
 
         var project = await new CreateProjectHandler(HandlerSqlite.Factory(_connection), auth: new AuthorizationService(), tenant).HandleAsync(new CreateProjectCommand(
@@ -65,7 +65,7 @@ public sealed class CreateProjectWizardTests : IDisposable
         var scoped = new TenantContext();
         var factory = new CapturingFactory(HandlerSqlite.Factory(_connection));
 
-        var org = await new CreateOrgHandler(factory, scoped).HandleAsync(new CreateOrgCommand(new CreateOrgRequest("Acme", null), actor), TestContext.Current.CancellationToken);
+        var org = await HandlerSqlite.CreateOrgHandler(factory, scoped).HandleAsync(new CreateOrgCommand(new CreateOrgRequest("Acme", null), actor), TestContext.Current.CancellationToken);
         Assert.True(org.Success, org.Error);
         var project = await new CreateProjectHandler(factory, auth: new AuthorizationService(), scoped).HandleAsync(new CreateProjectCommand(new CreateProjectRequest("Beacon", null, org.Value!.Id), actor), TestContext.Current.CancellationToken);
         Assert.True(project.Success, project.Error);
@@ -106,7 +106,7 @@ public sealed class CreateProjectWizardTests : IDisposable
 
         var ownerActor = new ActorContext(ActorType.Human, owner.Id, false, null, null, null, null, ApiTokenCapability.None);
         var tenant = new TenantContext();
-        var org = await new CreateOrgHandler(HandlerSqlite.Factory(_connection), tenant).HandleAsync(new CreateOrgCommand(new CreateOrgRequest("Acme", null), ownerActor), TestContext.Current.CancellationToken);
+        var org = await HandlerSqlite.CreateOrgHandler(HandlerSqlite.Factory(_connection), tenant).HandleAsync(new CreateOrgCommand(new CreateOrgRequest("Acme", null), ownerActor), TestContext.Current.CancellationToken);
         Assert.True(org.Success, org.Error);
 
         var outsiderActor = new ActorContext(ActorType.Human, outsider.Id, false, null, null, null, null, ApiTokenCapability.None);
@@ -128,7 +128,7 @@ public sealed class CreateProjectWizardTests : IDisposable
 
         var actor = new ActorContext(ActorType.Human, user.Id, false, null, null, null, null, ApiTokenCapability.None);
         var tenant = new TenantContext();
-        var org = await new CreateOrgHandler(HandlerSqlite.Factory(_connection), tenant).HandleAsync(
+        var org = await HandlerSqlite.CreateOrgHandler(HandlerSqlite.Factory(_connection), tenant).HandleAsync(
             new CreateOrgCommand(new CreateOrgRequest("Acme", null), actor), TestContext.Current.CancellationToken);
         Assert.True(org.Success, org.Error);
 
