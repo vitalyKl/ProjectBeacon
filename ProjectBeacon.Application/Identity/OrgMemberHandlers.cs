@@ -285,7 +285,7 @@ public sealed class RemoveOrgMemberHandler : ICommandHandler<RemoveOrgMemberComm
             member.Id.ToString(),
             request.OrgId,
             null,
-            detailsJson: $$"""{"previousRole":"{{member.Role}}","selfLeave":{{isSelfLeave.ToString().ToLowerInvariant()}}}"""));
+            detailsJson: $"""{"previousRole":"{{member.Role}}"}"""));
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
