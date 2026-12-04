@@ -321,7 +321,12 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 Текущая страница обслуживает разные задачи: общие сведения/labels, Git/version/release policy и sync, proposal policy, runtime folder, Members. Первая навигационная декомпозиция уже реализована в открытом PR #275: пять tabs (This project, Git & releases, Governance, Project folder, Members) на том же `/project/settings` route.
 
-Следующий этап после CI/merge и browser verification:
+Параллельные UI-слои вынесены в отдельные PR, не меняющие backend permissions:
+
+- PR #281 скрывает Save/Delete Project и Invite/Revoke от ролей, которым соответствующие handlers отказывают; Owner option в приглашении показывается только при положительном Owner-grant check. Project folder device-owner flow сохранён. Label actions не менялись до решения target policy.
+- PR #282 скрывает Decision Accept/Deprecate/Supersede/Restore и Constraint Activate/Reject/Restore от участников без `Project + Administer`, сохраняя member proposal creation, ContextSection editing/history и чтение Decision/Constraint history.
+
+Следующий этап после CI и browser verification:
 
 1. Проверить, какие внутренние блоки `ProjectManage.razor` всё ещё слишком велики и требуют extraction в самостоятельные components.
 2. Сохранить существующие handlers, authorization checks и child components.
@@ -505,6 +510,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - [ ] Разделить оставшиеся смешанные Settings concerns: Account & Security, Preferences, AI/Chat defaults, Organization Data Export.
 - [ ] Сохранить role-conditional visibility и все действующие deep links.
 - [ ] Завершить и влить grouped tabs из PR #275; после merge проверить поведение. Не дробить на отдельные routes без подтверждённой потребности в самостоятельных deep links.
+- [ ] Завершить CI/browser verification для permission-affordance PR #281 и governance-action PR #282; сверить Member/Owner views и все locale.
 - [x] Сохранить существующий `/project/settings` route; новый backend/API route не добавлялся.
 - [x] Сверить Agents UI по user/project/workstation scope: текущие nested tabs уже разделяют scopes; новые уровни навигации не нужны.
 - [ ] При необходимости выделять крупные панели Agents/Workstations в компоненты без изменения пользовательской IA и контрактов.
