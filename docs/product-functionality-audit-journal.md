@@ -318,3 +318,11 @@ Current verified follow-ups:
 - The rebased branch requires new exact-head CI on Linux, Windows and macOS.
 - Browser verification is still required for desktop/tablet/mobile scroll ownership, long task titles, large request forms, tab panels, chat/task focus and printed customer views. No browser screenshot is claimed yet.
 - Older Backlog/Dashboard/Roadmap actor-call-site edits from the original PR are intentionally not carried forward because the current main already includes those fixes.
+
+## 2026-12-05 — merged PR status reconciliation
+
+- PR #301 Customer Organization UI merged as `3b6bfcf0d4f1a98fbadf1828cb3cf0c2aee31612`; updated-base exact-head CI passed on Linux, Windows and macOS. Browser verification remains open.
+- PR #302–#306 are merged. Their authorization and UI fixes are closed implementation work, not open PR backlog.
+- PR #300, not PR #275, is the merged Project Settings grouped-tabs implementation. PR #275 is closed as superseded.
+- PR #273 is the only currently open PR. Its selective rebase includes Agent Requests, Agent Results & Findings, actor-aware workspace reads and fixed-viewport Task Detail layout; exact-head CI is running.
+- The Org Member/no-project tenant-scope contract gap remains open. Do not expand organization-only scope without proving project data isolation at EF/RLS/API/MCP boundaries.

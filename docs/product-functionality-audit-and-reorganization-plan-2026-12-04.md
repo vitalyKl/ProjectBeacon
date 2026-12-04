@@ -251,13 +251,13 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Project creation | `/projects/new` supports new-Org creation or creation in the active Org after `Org + Administer` | PARTIAL — multi-Org selector gap | The wizard does not enumerate/select other organizations the actor also administers; it only offers the active `ActorContext.OrgId`. Keep new-Org onboarding separate from existing-Org project creation |
 | Project delete/list | Project Settings | KEEP + PER-ROW AUTH | List Delete must check `Project + Administer` for each target project, not reuse the currently open project's permission |
 | Project general settings | Project Settings | KEEP | Оставить |
-| Project Git / Version / Proposal policies | Project Settings | GROUP | Развести в отдельные вкладки: Git & releases и Governance (PR #275); не добавлять routes без необходимости |
-| Project members and invites | ProjectMembersPanel; `GET/POST/DELETE /v1/projects/{projectId}/members`; project invites | PARTIAL — role-change workflow gap | Roster read, invitations and removals are now actor-authorized and manager-gated (PR #289). No explicit member-role update handler/API/UI action was found; decide whether changing Member/Admin roles is required and define a guarded update workflow. |
-| Project member role changes | No dedicated update endpoint/handler or UI action found | GAP | Отдельный безопасный role-change workflow; не использовать remove+re-add как скрытую замену; сохранить last-Owner guard |
+| Project Git / Version / Proposal policies | Project Settings | GROUP — merged PR #300 | Вкладки This project, Git & releases, Governance, Project folder и Members используют прежний `/project/settings` route; browser verification scroll/keyboard/locales остаётся открытой |
+| Project members and invites | ProjectMembersPanel; `/v1/projects/{projectId}/members` and `/v1/projects/{projectId}/members/{userId}/role` | KEEP — role management merged PR #306 | Roster, invitations, removals and Member/Admin role changes are available to authorized managers. Owner transitions require Project/Org Owner or system admin; the last active Owner cannot be demoted. |
+| Project member role changes | Members panel and `PUT /v1/projects/{projectId}/members/{userId}/role` | IMPLEMENTED — PR #306 merged | Application authorization, Owner transition guard, audit trail and Member/Admin UI affordances are covered by regression tests. |
 | Project labels | ProjectLabelsPanel | KEEP | Оставить на проектном уровне |
-| Organization profile / discovery | `/v1/orgs`, `GET/PUT /v1/orgs/{orgId}` | API EXISTS / customer UI GAP | Есть list/get/update handlers с organization-scope checks; отдельной customer Web page нет |
-| Organization members | `GET /v1/orgs/{orgId}/members`, `PUT /v1/orgs/{orgId}/members/{userId}/role`, `DELETE /v1/orgs/{orgId}/members/{userId}` | API EXISTS / customer UI GAP — PR #301 | `ListOrgMembersHandler`, `ChangeOrgMemberRoleHandler` and `RemoveOrgMemberHandler` require actor-aware organization permissions. Build the customer UI over these contracts; do not create duplicate endpoints. |
-| Organization invitations | `POST/GET/DELETE /v1/orgs/{orgId}/invites` | API EXISTS / customer UI GAP | Org Owner/Admin проходит `ResourceType.Org + Administer`; добавить customer UI только после проверки invite lifecycle/role UX |
+| Organization profile / discovery | `/organization`; `/v1/orgs`, `GET/PUT /v1/orgs/{orgId}` | IMPLEMENTED — PR #301 merged | Customer page is tenant-bound, permission-aware and uses the existing actor-scoped Org handlers; Org Member with no direct ProjectMember still lacks organization-only tenant scope. |
+| Organization members | `/organization`; Org member list/role/remove API | IMPLEMENTED — PR #301 merged | Owner/Admin manage roster and invitations; Org Member read is available only when an authorized active-org tenant scope exists. Owner/last-active-Owner and operator-account guards remain server-enforced. |
+| Organization invitations | `/organization`; `POST/GET/DELETE /v1/orgs/{orgId}/invites` | IMPLEMENTED — PR #301 merged | Owner/Admin issue/revoke invitations in the customer UI; server-side Owner-grant and redemption checks remain authoritative. |
 | Organization creation | `/projects/new` → `CreateOrgHandler` or existing-active-Org path → `CreateProjectHandler` | PARTIAL / deployment and selector constraints | New-Org creation is available only when `InviteOnly` is disabled; InviteOnly deployments reserve provisioning for the platform operator. An Org Owner/Admin can create a project inside the active Org. A selector for another Org the same actor administers is not present. |
 | Theme / language / timezone | shell/settings | GROUP | Preferences |
 | Default chat model | Settings | MOVE | Перенести в AI & Runtime preferences, чтобы убрать смешение с безопасностью аккаунта |
@@ -283,7 +283,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Recent activity | Есть ограниченная активность на Dashboard | GAP для полноценной фильтруемой истории событий проекта |
 | Localization | Есть en/ru/de/ja/zh resource infrastructure | KEEP; проверить hard-coded English на Billing/customer surfaces и длинные переводы |
 | Responsive navigation | Недавняя работа добавила mobile More menu | KEEP; требуется реальная browser verification |
-| Fixed page viewport / nested scroll | В общем shell нет единого height/overflow-контракта для рабочей области; `.beacon-main` задаёт padding, но не фиксирует область просмотра | GAP / CROSS-CUTTING | Страницы одного viewport-размера; прокрутка внутри таблиц, панелей, списков и рабочих областей. Не допускать document-level scroll, кроме отдельного согласованного исключения |
+| Fixed page viewport / nested scroll | MainLayout, TaskDetail and responsive shell CSS; selective implementation in PR #273 | IN PROGRESS — PR #273 | Fixed `100dvh` app shell, page-level scroll owner and bounded Task Detail work/aside/tab regions are under exact-head CI. Browser verification remains required before declaring the cross-cutting contract complete. |
 | Scroll ownership | Не для каждого экрана явно определено, какой контейнер владеет вертикальным/горизонтальным scroll | VERIFY | Для каждой страницы зафиксировать scroll owner и проверить вложенные панели, мобильный visual viewport и клавиатуру |
 | Shared loading/empty/error states | Shared components существуют | KEEP; проверить полноту применения и единообразие |
 | Accessibility | Есть отдельные keyboard/focus improvements | GAP for systematic audit |
@@ -325,12 +325,12 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 ### 6.2 Project Settings
 
-Текущая страница обслуживает разные задачи: общие сведения/labels, Git/version/release policy и sync, proposal policy, runtime folder, Members. Первая навигационная декомпозиция уже реализована в открытом PR #275: пять tabs (This project, Git & releases, Governance, Project folder, Members) на том же `/project/settings` route.
+Текущая страница обслуживает разные задачи: общие сведения/labels, Git/version/release policy и sync, proposal policy, runtime folder, Members. Навигационная декомпозиция уже реализована в merged PR #300: пять tabs (This project, Git & releases, Governance, Project folder, Members) на том же `/project/settings` route. PR #275 закрыт как superseded; его более старая ветка не должна возвращать устаревшие permission affordances.
 
 Параллельные UI-слои вынесены в отдельные PR, не меняющие backend permissions:
 
-- PR #281 скрывает Save/Delete Project и Invite/Revoke от ролей, которым соответствующие handlers отказывают; Owner option в приглашении показывается только при положительном Owner-grant check. Project folder device-owner flow сохранён. Label actions не менялись до решения target policy.
-- PR #282 скрывает Decision Accept/Deprecate/Supersede/Restore и Constraint Activate/Reject/Restore от участников без `Project + Administer`, сохраняя member proposal creation, ContextSection editing/history и чтение Decision/Constraint history.
+- Merged PR #281 aligns Save/Delete Project and member-management affordances with their Application authorization; the device-owner-aware Project folder flow remains available to permitted Members.
+- Merged PR #282 gates Decision/Constraint governance actions behind `Project + Administer`, while preserving Member proposal creation, ordinary Context editing/history and read access. Exact-head CI passed; browser checks remain in Phase 7.
 
 Следующий этап после CI и browser verification:
 
@@ -458,7 +458,7 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
 - Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
 
-**Незакрытые проверки:** продолжить route-by-route inventory customer pages, API endpoints и Application handlers; отдельно проверить прямые вызовы handlers вне UI/API. PR #294/#297/#298/#300 и governance PR #302/#303/#304/#305 уже merged. Для Task Steps Members сохраняют Add/Read, Toggle/Delete — Owner/Admin-only; author-owned editing требует отдельной authorship-модели. Для Context/Milestone обычные Members создают proposals, но не утверждают lifecycle mutations. Для Review human verdict доступен Owner/Admin, а machine verdict — только task/session-pinned Review token; persisted human reviewer assignment пока отсутствует. PR #301 (Organization UI) и PR #306 (Project member role changes) остаются subject to updated-base exact-head CI. Browser verification Organization, Project Settings, Members, Labels, Decisions, Context, Roadmap, Task Detail и runtime binding на desktop/mobile ещё не подтверждена; проверить клавиатуру, focus, scroll ownership, overflow, dialogs, self-leave и export download.
+**Незакрытые проверки:** продолжить route-by-route inventory customer pages, API endpoints и Application handlers; отдельно проверить прямые вызовы handlers вне UI/API. PR #281–#306 implementation work описана в соответствующих merged entries; текущий единственный открытый UI PR — #273 (Agent Requests/Results и fixed viewport), exact-head CI выполняется. Для Task Steps Members сохраняют Add/Read, Toggle/Delete — Owner/Admin-only; author-owned editing требует отдельной authorship-модели. Для Context/Milestone Members создают proposals, но не утверждают lifecycle mutations. Для Review human verdict доступен Owner/Admin, machine verdict — только task/session-pinned Review token; persisted human reviewer assignment пока отсутствует. Browser verification Organization, Project Settings, Members, Labels, Decisions, Context, Roadmap, Task Detail и runtime binding на desktop/mobile ещё не подтверждена; проверить клавиатуру, focus, scroll ownership, overflow, dialogs, self-leave и export download.
 
 ### 6.5 Project Knowledge и legacy review
 
@@ -483,8 +483,8 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### P1 — пользовательские пробелы
 
-1. **Organization Management для клиента — IN PROGRESS, PR #301.** Customer API профиля, списка/изменения/удаления участников и invitations merged in PR #299; маршрут `/organization` добавляет customer UI поверх этих контрактов. PR #301 также включает self-leave для всех ролей (с серверской защитой последнего активного Owner), permission-aware desktop/mobile/Command Palette navigation и tenant-context fallback для уже разрешённого Org scope. Проверить exact-head CI и ролевые сценарии Owner/Admin/Member перед merge. Provisioning новых Org в invite-only SaaS остаётся operator-managed.
-2. **Organization-only scope для Org Member без проекта — CONTRACT GAP.** Target matrix разрешает Org Member читать Org metadata, но `CurrentProjectLookup`, `TenantIsolationMiddleware.ResolveAuthenticatedAsync` и `CircuitTenantRevalidation` сознательно не дают обычному Org Member organization-only scope без прямого ProjectMember. Поэтому такой пользователь не получает `org_id` при login, не видит `/organization` и не может прочитать свой Org profile, хотя `AuthorizationService` поддерживает `Org/Read` для OrgMember. PR #301 не меняет этот tenant boundary; нужно отдельно решить, разрешать ли безопасный org-only scope всем OrgMember с fail-closed запретом project data, или сузить target contract и UI expectation.
+1. **Organization Management для клиента — IMPLEMENTED, merged PR #301.** `/organization` использует существующие actor-scoped profile/member/invite/export contracts, поддерживает Owner/Admin management, Member read при наличии active-org tenant scope и self-leave с серверской защитой последнего активного Owner. Customer Org provisioning в invite-only SaaS остаётся operator-managed. Desktop/mobile browser verification ещё не выполнена.
+2. **Organization-only scope для Org Member без проекта — CONTRACT GAP.** Target matrix разрешает Org Member читать Org metadata, но `CurrentProjectLookup`, `TenantIsolationMiddleware.ResolveAuthenticatedAsync` и `CircuitTenantRevalidation` не дают обычному Org Member organization-only scope без прямого ProjectMember. Поэтому такой пользователь не получает `org_id` при login, не видит `/organization` и не может прочитать Org profile, хотя `AuthorizationService` поддерживает `Org/Read`. Это отдельное решение о контракте tenant scope; не расширять его без доказательства fail-closed изоляции project data на EF/RLS/API/MCP.
 3. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
 4. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 5. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
@@ -564,8 +564,8 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - [ ] Уточнить основной shell: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration.
 - [ ] Разделить оставшиеся смешанные Settings concerns: Account & Security, Preferences, AI/Chat defaults, Organization Data Export.
 - [ ] Сохранить role-conditional visibility и все действующие deep links.
-- [ ] Завершить и влить grouped tabs из PR #275; после merge проверить поведение. Не дробить на отдельные routes без подтверждённой потребности в самостоятельных deep links.
-- [ ] Завершить CI/browser verification для permission-affordance PR #281 и governance-action PR #282; сверить Member/Owner views и все locale.
+- [x] Завершить и влить grouped tabs Project Settings (merged PR #300); сохранить прежний `/project/settings` route и проверить browser behavior без дополнительных routes.
+- [x] Слить permission-affordance PR #281 и governance-action PR #282 после exact-head CI. Browser checks Member/Owner views и locales остаются в Phase 7.
 - [x] Сохранить существующий `/project/settings` route; новый backend/API route не добавлялся.
 - [x] Сверить Agents UI по user/project/workstation scope: текущие nested tabs уже разделяют scopes; новые уровни навигации не нужны.
 - [ ] При необходимости выделять крупные панели Agents/Workstations в компоненты без изменения пользовательской IA и контрактов.
@@ -612,7 +612,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - [x] Исправить project discovery: list/switcher включает проекты, которыми actor управляет через Org Owner/Admin, не расширяя доступ для Org Member (PR #285).
 - [x] Разделить onboarding на создание новой Org и создание Project внутри уже существующей Org; использовать существующий `CreateProjectHandler` contract (PR #286).
 - [x] Определить customer vs operator scope: customer Owner/Admin управляет своей Org; provisioning в invite-only SaaS, global account control и Control Plane остаются operator-only.
-- [ ] Реализовать и проверить Organization UI только поверх существующих подтверждённых контрактов (PR #301, updated-base CI pending; browser verification remains).
+- [x] Реализовать Organization UI поверх существующих подтверждённых контрактов (merged PR #301; exact-head Linux/Windows/macOS CI passed). Browser verification вынесена в Phase 7.
 - [x] Сохранить organization-only tenant scope для Org Owner/Admin пользователей, у которых ещё нет проектов (`CurrentProjectLookup.ForUserAsync`).
 - [ ] Resolve the Org Member/no-project scope mismatch: current tenant resolution intentionally denies organization-only scope to an ordinary Org Member without direct ProjectMember, while the target matrix allows Org metadata read. Any change must explicitly prove project-scoped rows remain inaccessible at EF/RLS/API/MCP boundaries; otherwise narrow the target UI/access contract.
 
@@ -690,7 +690,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - Project Settings grouped tabs implemented in merged PR #300; Agents/Workstations retain their existing scope-oriented routes/tabs, with only internal component extraction considered later.
 - Project Knowledge имеет единый вход в review, без потери legacy records и истории.
 - Delivery status наблюдаем от task branch до release без второго механизма исполнения.
-- Customer Organization Management не смешан с operator administration; PR #301 remains subject to updated-base CI and browser verification.
+- Customer Organization Management не смешан с operator administration (merged PR #301); browser verification остаётся открытой.
 - Search и Notifications учитывают tenant/project authorization и не дублируют исходные workflows.
 - Все старые маршруты либо сохранены, либо имеют redirects.
 - UI работает на desktop/tablet/mobile; проверены клавиатура, focus, overflow и все locale.
@@ -700,7 +700,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ## 13. Открытые проверки перед реализацией соответствующих этапов
 
-- CI/merge PR #285 and #286 completed; ProjectSwitcher and create-in-existing-Org UX are merged. Customer Organization UI PR #301 remains subject to updated-base CI/browser verification.
+- CI/merge PR #285/#286 completed; ProjectSwitcher and create-in-existing-Org UX are merged. Customer Organization UI PR #301 merged after exact-head Linux/Windows/macOS CI; browser verification remains open.
 - PR #298 runtime inherited-role authorization and PR #300 Project Settings tabs are merged. Real source for task/branch/PR/GitLand/release state for aggregated Delivery view — Phase 4.
 - Точный состав actionable events и их retention — Phase 6.
 - Search index/filters, объемы данных и авторизация на запрос — Phase 6.
