@@ -368,6 +368,10 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 This creates a potential privilege escalation: a Project Admin may issue an Owner invite and have the invitee become Project Owner after acceptance, bypassing the stricter direct-add policy. The code path is present; exploitability in deployed use and intended product policy still require a dedicated security review. Treat as P1 / authorization-contract mismatch, not as a cosmetic UI issue. Remediation should enforce the same role policy at invite creation and acceptance (including already-pending Owner invites), hide/disable Owner selection for non-Owners, and add tests for Admin vs Owner vs SystemAdmin across direct add, invite create and invite accept.
 
+**VERIFY — Organization Owner invitation policy:**
+
+`CreateOrgInviteHandler` accepts the requested `MemberRole` after the generic `ResourceType.Org + Administer` check; no owner-specific customer authorization method was found. By contrast, the operator Control Plane `InviteOwnerAsync` path requires recent TOTP elevation. This may be an intentional difference, but product/security policy must explicitly decide whether an Organization Admin may invite or promote another Owner. Add tests for Owner/Admin/Member before designing the customer Organization UI.
+
 **Проверенные route/UI implications:**
 
 - Customer `/billing` link показывается только после `BillingInvoiceCustomerService.CanViewAsync`; сам сервис допускает только активного Organization Owner/Admin и предоставляет read-only invoices.
@@ -377,7 +381,7 @@ This creates a potential privilege escalation: a Project Admin may issue an Owne
 - ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
 - Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
 
-**Незакрытые проверки:** полная route-by-route проверка customer pages и отдельных handler permissions; актуальная таблица project role x ResourceType/AuthAction; соответствие каждого видимого control backend permission. В частности, проверить UX project invite role selector (в нём видны Member/Admin/Owner, а изменение Owner role имеет дополнительные backend guardrails).
+**Незакрытые проверки:** полная route-by-route проверка customer pages и отдельных handler permissions; актуальная таблица project role x ResourceType/AuthAction; соответствие каждого видимого control backend permission. В частности, явно определить Owner-invite policy для project и organization invitations: project invite path расходится с direct-add Owner guard; org invite path не имеет отдельного owner-only customer check, в отличие от операторского TOTP-elevated Owner invite.
 
 ### 6.5 Project Knowledge и legacy review
 
