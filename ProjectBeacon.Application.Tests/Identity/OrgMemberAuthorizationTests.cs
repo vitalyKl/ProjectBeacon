@@ -6,6 +6,7 @@ using Application.Identity;
 using Application.Persistence;
 using Infrastructure.Audit;
 using Domain.Entities.Identity;
+using Domain.Entities.Projects;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -221,16 +222,49 @@ public sealed class OrgMemberAuthorizationTests : IDisposable
     }
 
     [Fact]
+    public async Task RemoveOrgMember_OwnerCanSelfLeaveWhenAnotherActiveOwnerRemains()
+    {
+        var org = Org.Create("Owner self leave organization");
+        var firstOwner = User.Create("first-self-leave-owner", "first-self-leave-owner@example.test", "hash");
+        var secondOwner = User.Create("second-self-leave-owner", "second-self-leave-owner@example.test", "hash");
+        _db.Orgs.Add(org);
+        _db.Users.AddRange(firstOwner, secondOwner);
+        _db.OrgMembers.AddRange(
+            OrgMember.Create(org.Id, firstOwner.Id, MemberRole.Owner),
+            OrgMember.Create(org.Id, secondOwner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new RemoveOrgMemberHandler(Factory(org.Id), new AuthorizationService());
+        var left = await handler.HandleAsync(
+            new RemoveOrgMemberCommand(
+                new RemoveOrgMemberRequest(org.Id, firstOwner.Id),
+                Human(firstOwner.Id, org.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(left.Success, left.Error);
+        Assert.False(await _db.OrgMembers.AnyAsync(
+            item => item.OrgId == org.Id && item.UserId == firstOwner.Id,
+            TestContext.Current.CancellationToken));
+        Assert.True(await _db.OrgMembers.AnyAsync(
+            item => item.OrgId == org.Id && item.UserId == secondOwner.Id
+                && item.Role == MemberRole.Owner,
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task RemoveOrgMember_AllowsMemberSelfLeave_ButPreventsLastOwnerLeaving()
     {
         var org = Org.Create("Self leave organization");
         var owner = User.Create("self-leave-owner", "self-leave-owner@example.test", "hash");
         var member = User.Create("self-leave-member", "self-leave-member@example.test", "hash");
+        var project = Project.Create("Directly assigned project", null, org.Id);
         _db.Orgs.Add(org);
+        _db.Projects.Add(project);
         _db.Users.AddRange(owner, member);
         _db.OrgMembers.AddRange(
             OrgMember.Create(org.Id, owner.Id, MemberRole.Owner),
             OrgMember.Create(org.Id, member.Id, MemberRole.Member));
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, member.Id, MemberRole.Member));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var handler = new RemoveOrgMemberHandler(Factory(org.Id), new AuthorizationService());
@@ -240,6 +274,14 @@ public sealed class OrgMemberAuthorizationTests : IDisposable
                 Human(member.Id, org.Id)),
             TestContext.Current.CancellationToken);
         Assert.True(memberLeft.Success, memberLeft.Error);
+        Assert.False(await _db.OrgMembers.AnyAsync(
+            item => item.OrgId == org.Id && item.UserId == member.Id,
+            TestContext.Current.CancellationToken));
+        // Direct project membership is a separate scope and is not silently cascaded
+        // by leaving the organization.
+        Assert.True(await _db.ProjectMembers.AnyAsync(
+            item => item.ProjectId == project.Id && item.UserId == member.Id,
+            TestContext.Current.CancellationToken));
 
         var ownerLeft = await handler.HandleAsync(
             new RemoveOrgMemberCommand(
