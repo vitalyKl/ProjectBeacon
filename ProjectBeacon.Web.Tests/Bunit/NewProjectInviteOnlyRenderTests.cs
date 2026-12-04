@@ -1,4 +1,8 @@
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
+using ProjectBeacon.Application.Authorization;
+using ProjectBeacon.Application.Persistence;
+using ProjectBeacon.Application.Projects;
 using ProjectBeacon.Domain.Entities.Identity;
 using ProjectBeacon.Domain.Enums;
 
@@ -6,6 +10,17 @@ namespace ProjectBeacon.Web.Tests.Bunit;
 
 public sealed class NewProjectInviteOnlyRenderTests : BUnitRenderBase
 {
+    public NewProjectInviteOnlyRenderTests()
+    {
+        Bunit.Services.AddScoped<IAuthorizationService, AuthorizationService>();
+        Bunit.Services.AddSingleton<ITenantContext>(services =>
+            services.GetRequiredService<TenantContext>());
+        Bunit.Services.AddTransient<CreateProjectHandler>(services => new CreateProjectHandler(
+            services.GetRequiredService<IBeaconDbFactory>(),
+            services.GetRequiredService<IAuthorizationService>(),
+            services.GetRequiredService<ITenantContext>()));
+    }
+
     [Fact]
     public void OrganizationOwner_CanCreateProjectOnlyInsideProvisionedOrganization()
     {
