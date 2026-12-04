@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using ProjectBeacon.Application.Admin;
 using ProjectBeacon.Application.Operations;
-using ProjectBeacon.Infrastructure.Operations;
+using ProjectBeacon.Infrastructure;
 
 namespace ProjectBeacon.Infrastructure.Tests;
 
