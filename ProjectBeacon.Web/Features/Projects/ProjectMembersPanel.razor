@@ -192,7 +192,7 @@ else if (_permissionChecked)
 
         if (CanManage)
         {
-            var invites = await ListInvites.HandleAsync(new ListProjectInvitesRequest(projectId, Actor));
+            var invites = await ListInvites.HandleAsync(new ListInvitesRequest(projectId, Actor));
             if (invites.Success)
             {
                 _invites = invites.Value!.ToList();
