@@ -3811,7 +3811,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
     <value>Der Planner arbeitet noch. Der Actor startet, sobald der Planner-Durchlauf beendet ist.</value>
   </data>
   <data name="ProposalFiltersApplyToRevisionBoundOnly" xml:space="preserve">
-    <value>Diese Filter gelten nur für revisionsgebundene Vorschläge. Bestehende Prüfelemente unten werden separat angezeigt.</value>
+    <value>Der Status wird auf dem Server gefiltert. Ziel-, Aufgaben- und Autorenfilter gelten für die geladenen Vorschlagsseiten; mit „Weitere Vorschläge laden“ werden ältere Vorschläge einbezogen. Bestehende Prüfelemente unten werden separat angezeigt.</value>
   </data>
   <data name="LoadMoreProposals" xml:space="preserve">
     <value>Weitere Vorschläge laden</value>
