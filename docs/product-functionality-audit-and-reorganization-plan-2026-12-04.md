@@ -409,13 +409,20 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - PR #294 adds actor-aware Application checks to all four mutation handlers, passes the actor through the API AddPath endpoint, and hides create/edit/delete controls unless Project Settings has confirmed Project Administer.
 - Regression tests cover Member denial, Owner success, AddPath checks, UI read/write visibility and the existing release-scope deletion conflict. Exact-head CI passed on Linux/Windows/macOS and the PR was merged.
 
-**P1 authorization defect — bespoke project access helpers treated any OrgMember as a project member (fix in PR #297):**
+**Closed by merged PR #297 — organization membership versus project access:**
 
 - `GetTaskVersionImpactHandler.CanAccessProjectAsync` was shared by Version Impact read and write handlers. After checking direct ProjectMember membership, it allowed any OrgMember regardless of role.
 - `GetProjectVersionPolicyHandler` and `ReleaseAuthorization.CanReadProjectAsync` repeated the same pattern. An ordinary Organization Member without a ProjectMember record could therefore read Version Policy and Release list/detail data for projects in that organization, as well as read and modify task Version Impact.
 - This contradicted the target rule: Organization Owner/Admin inherits project access; Organization Member does not automatically gain access to every project in the organization.
-- PR #297 removes these bespoke checks and uses the shared `AuthorizationService`: Version Impact read/write use `Task/Read` and `Task/Update`; Version Policy read uses `Project/Read` for humans and `Task/Read` for project-bound API tokens; Release list/detail read uses `Task/Read`. Project Members and scoped TaskRead tokens retain intended read access; Org Owner/Admin inherit access; Org Members without project membership are denied.
+- PR #297 removed the bespoke membership helpers and uses the shared `AuthorizationService`: Version Impact read/write use `Task/Read` and `Task/Update`; Version Policy read uses `Project/Read` for humans and `Task/Read` for project-bound API tokens; Release list/detail read uses `Task/Read`. Project Members and scoped TaskRead tokens retain intended read access; Org Owner/Admin inherit access; Org Members without project membership are denied. Exact-head Linux/Windows/macOS CI passed and the PR was merged.
 - Regression tests cover Org Member denial on all three resource families and inherited Org Owner/Admin access without direct ProjectMember membership. Exact-head Linux/Windows/macOS CI and merge remain pending.
+
+**Closed by merged PR #298 — inherited organization access for runtime bindings:**
+
+- Runtime list and diagnostics now receive the authenticated `ActorContext` and verify the requested project scope.
+- Organization Owner/Admin can attach and administer runtime bindings in projects belonging to their organization without an artificial ProjectMember row.
+- Project Members can still attach and inspect their own workstation binding, but cannot inspect another user's local root or attach another user's device.
+- Ordinary Org Members without direct project membership cannot list, attach, detach or inspect project runtime bindings. Exact-head Linux/Windows/macOS CI passed and the PR was merged.
 
 **Closed by PR #281 and PR #289 — Project Settings and member management:**
 
@@ -444,7 +451,7 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 - ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
 - Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
 
-**Незакрытые проверки:** продолжить route-by-route inventory customer pages, API endpoints и Application handlers; отдельно проверить прямые вызовы handlers вне UI/API. Для Task Version Impact завершить PR #297: подтвердить exact-head CI на Linux/Windows/macOS и merge. Провести browser verification Project Settings, members, labels, Decisions, Context и Roadmap на desktop/mobile, включая клавиатуру, scroll ownership и dialogs. Не считать наличие документационного контракта доказательством browser-level проверки.
+**Незакрытые проверки:** продолжить route-by-route inventory customer pages, API endpoints и Application handlers; отдельно проверить прямые вызовы handlers вне UI/API. Browser verification Project Settings tabs, Organization, Members, Labels, Decisions, Context, Roadmap и runtime binding на desktop/mobile ещё не подтверждена; проверить клавиатуру, focus, scroll ownership, overflow, dialogs, self-leave и export download в работающем браузере. Не считать зелёный CI доказательством browser-level проверки.
 
 ### 6.5 Project Knowledge и legacy review
 
@@ -469,7 +476,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### P1 — пользовательские пробелы
 
-1. **Organization Management для клиента — IN PROGRESS, PR #301.** Customer API профиля, списка/изменения/удаления участников и invitations уже реализованы (PR #299); маршрут `/organization` добавляет customer UI поверх этих контрактов. Проверить exact-head CI и ролевые сценарии Owner/Admin/Member перед merge. Provisioning новых Org в invite-only SaaS остаётся operator-managed.
+1. **Organization Management для клиента — IN PROGRESS, PR #301.** Customer API профиля, списка/изменения/удаления участников и invitations merged in PR #299; маршрут `/organization` добавляет customer UI поверх этих контрактов. PR #301 также включает self-leave для всех ролей (с серверской защитой последнего активного Owner), permission-aware desktop/mobile/Command Palette navigation и tenant-context fallback для org-only scope. Проверить exact-head CI и ролевые сценарии Owner/Admin/Member перед merge. Provisioning новых Org в invite-only SaaS остаётся operator-managed.
 2. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
 3. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 4. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
@@ -675,7 +682,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - Project Settings grouped tabs implemented in PR #275; Agents/Workstations retain their existing scope-oriented routes/tabs, with only internal component extraction considered later.
 - Project Knowledge имеет единый вход в review, без потери legacy records и истории.
 - Delivery status наблюдаем от task branch до release без второго механизма исполнения.
-- Customer Organization Management не смешан с operator administration.
+- Customer Organization Management не смешан с operator administration; PR #301 остаётся subject to exact-head CI and browser verification.
 - Search и Notifications учитывают tenant/project authorization и не дублируют исходные workflows.
 - Все старые маршруты либо сохранены, либо имеют redirects.
 - UI работает на desktop/tablet/mobile; проверены клавиатура, focus, overflow и все locale.
@@ -685,8 +692,8 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ## 13. Открытые проверки перед реализацией соответствующих этапов
 
-- Проверить CI/merge PR #285 для list/switcher parity inherited Org Owner/Admin projects; отдельно остаётся UX создания Project внутри существующей Org — Phase 5.
-- Реальный источник task/branch/PR/GitLand/release state для агрегированной Delivery view — Phase 4.
+- CI/merge PR #285 and #286 completed; ProjectSwitcher and create-in-existing-Org UX are merged. Customer Organization UI PR #301 remains subject to exact-head CI/browser verification.
+- PR #298 runtime inherited-role authorization and PR #300 Project Settings tabs are merged. Real source for task/branch/PR/GitLand/release state for aggregated Delivery view — Phase 4.
 - Точный состав actionable events и их retention — Phase 6.
 - Search index/filters, объемы данных и авторизация на запрос — Phase 6.
 - Возможность безопасного переиспользования session state между Dock и /chat — Phase 2.
