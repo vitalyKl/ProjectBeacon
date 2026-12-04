@@ -139,7 +139,7 @@ Legend for the actor columns:
 | **Context / brief** | all nodes/constraints = A | upsert/import/constraints = A | — | node = A | compile/export = A | — | `REVIEW REQUIRED`: **no capability, no role gate** on the whole group |
 | **Decisions** | list/get = A | create = A | accept/deprecate/supersede = A | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
 | **Milestones** | list/get = Human project member or inherited org Owner/Admin | create/update/close/reopen/delete = same membership gate | — | — | — | `RequireHuman` plus explicit project membership in all handlers; project-scoped reads verify the URL ProjectId |
-| **Labels** | list/match = A | — | add-path = A | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
+| **Labels** | list/match = Human or TaskRead token (project scope) | create = H-manage | update/path/delete = H-manage | — | — | — | Application handlers require `Label + Create/Update/Delete` (Project Administer); reads remain project-scoped and token reads require `TaskRead` |
 | **Reports** | list/get/context-cost = A | generate = A | — | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
 | **Chat** | sessions/parts = H | session = H | prompt/abort = H | — | append-part/idle/usage = **D** (`RequireDevice`) | — | Human for drive; device-only stream ingestion routes are explicitly marked `RequireDevice` |
 | **Device (registration)** | list = H | create = H | — | revoke = H | — | — | Human-only |
@@ -311,13 +311,13 @@ All task routes use `RequireAuthorization`. Capability gate where shown; **no ro
 
 ### 4.9 Labels (`LabelEndpoints.cs`)
 
-**No capability gate, no role gate.**
+**Authorization contract:** label reads are project-scoped; API-token reads require `TaskRead`. All taxonomy mutations require a Human actor with Project Administer through the shared `AuthorizationService` Label action policy. Org Owner/Admin inherits project administration within the organization; ordinary Project Member and Org Member cannot mutate labels.
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
-| GET | `/v1/projects/{pid}/labels` | LabelEndpoints.cs:12 | Any-auth | none | RLS only | project | `REVIEW REQUIRED` |
-| GET | `/v1/projects/{pid}/labels/match` | LabelEndpoints.cs:13 | Any-auth | none | none | project | `REVIEW REQUIRED` |
-| POST | `/v1/projects/{pid}/labels/{lid}/paths` | LabelEndpoints.cs:14 | Any-auth | none | none | project | `REVIEW REQUIRED` |
+| GET | `/v1/projects/{pid}/labels` | LabelEndpoints.cs:12 | Human or API token | TaskRead for token | project RLS | project | Read-only; available to Project Members and TaskRead tokens. |
+| GET | `/v1/projects/{pid}/labels/match` | LabelEndpoints.cs:13 | Human or API token | TaskRead for token | project RLS | project | Read-only path matching. |
+| POST | `/v1/projects/{pid}/labels/{lid}/paths` | LabelEndpoints.cs:14 | Human-only | — | `Label/Update` + Project Administer | project | Application handler rechecks actor and project scope. |
 
 ### 4.10 Reports (`ReportEndpoints.cs`)
 
