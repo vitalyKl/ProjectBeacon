@@ -3840,16 +3840,4 @@ No Beacon-hosted coding agent.</value>
 <data name="OrganizationData" xml:space="preserve"><value>Organization data</value></data>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>Download a snapshot of your organization workspace, members, invoices and billing history. Credentials and provider identifiers are excluded.</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>Download organization export (ZIP)</value></data>
-  <data name="ProposalFiltersApplyToRevisionBoundOnly" xml:space="preserve">
-    <value>Status is filtered on the server. Target, task and author filters apply to loaded proposal pages; use Load more to include older proposals. Existing review items below are separate.</value>
-  </data>
-  <data name="LoadMoreProposals" xml:space="preserve">
-    <value>Load more proposals</value>
-  </data>
-  <data name="NoContextDrafts" xml:space="preserve">
-    <value>No context drafts awaiting review.</value>
-  </data>
-  <data name="NoMatchingProposals" xml:space="preserve">
-    <value>No proposals match the current filters.</value>
-  </data>
 </root>

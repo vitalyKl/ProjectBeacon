@@ -63,6 +63,83 @@ public sealed class InviteAndPasswordTests : IDisposable
         new(ActorType.Human, userId, isAdmin, null, null, null, null, ApiTokenCapability.None);
 
     [Fact]
+    public async Task Register_OrgOwnerInvite_RejectsWhenInviterWasDemoted()
+    {
+        var owner = User.Create("registration-org-owner", "registration-org-owner@example.test", "hash");
+        var org = Org.Create("Org registration owner invite");
+        var membership = OrgMember.Create(org.Id, owner.Id, MemberRole.Owner);
+        _db.Users.Add(owner);
+        _db.Orgs.Add(org);
+        _db.OrgMembers.Add(membership);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var created = await new CreateOrgInviteHandler(Factory(), _mail, _auth, _open).HandleAsync(
+            new CreateOrgInviteRequest(
+                org.Id, "new-org-owner@example.test", MemberRole.Owner, Human(owner.Id, false)),
+            TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        membership.ChangeRole(MemberRole.Admin);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var registered = await new RegisterHandler(
+            Factory(), new BcryptPasswordHasher(), _inviteOnly, authorization: _auth).HandleAsync(
+                new RegisterCommand(new RegisterRequest(
+                    "new-org-owner", "new-org-owner@example.test", "password1", created.Value!.Token)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(registered.Success);
+        Assert.False(await _db.Users.AnyAsync(
+            item => item.Login == "new-org-owner", TestContext.Current.CancellationToken));
+        Assert.False(await _db.OrgMembers.IgnoreQueryFilters().AnyAsync(
+            item => item.OrgId == org.Id && item.Role == MemberRole.Owner
+                && item.UserId != owner.Id,
+            TestContext.Current.CancellationToken));
+        Assert.Equal(InviteStatus.Pending, (await _db.OrgInvites.IgnoreQueryFilters()
+            .SingleAsync(item => item.OrgId == org.Id, TestContext.Current.CancellationToken)).Status);
+    }
+
+    [Fact]
+    public async Task Register_ProjectOwnerInvite_RejectsWhenInviterWasDemoted()
+    {
+        var owner = User.Create("registration-project-owner", "registration-project-owner@example.test", "hash");
+        var org = Org.Create("Project registration owner invite");
+        var project = Project.Create("Project", null, org.Id);
+        _db.Users.Add(owner);
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        var ownerMembership = ProjectMember.Create(project.Id, owner.Id, MemberRole.Owner);
+        _db.ProjectMembers.Add(ownerMembership);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var created = await new CreateProjectInviteHandler(Factory(), _mail, _auth, _open).HandleAsync(
+            new CreateProjectInviteRequest(
+                project.Id, "new-project-owner@example.test", MemberRole.Owner, Human(owner.Id, false)),
+            TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        _db.ProjectMembers.Remove(ownerMembership);
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, owner.Id, MemberRole.Admin));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var registered = await new RegisterHandler(
+            Factory(), new BcryptPasswordHasher(), _inviteOnly, authorization: _auth).HandleAsync(
+                new RegisterCommand(new RegisterRequest(
+                    "new-project-owner", "new-project-owner@example.test", "password1", created.Value!.Token)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(registered.Success);
+        Assert.False(await _db.Users.AnyAsync(
+            item => item.Login == "new-project-owner", TestContext.Current.CancellationToken));
+        Assert.False(await _db.ProjectMembers.IgnoreQueryFilters().AnyAsync(
+            item => item.ProjectId == project.Id && item.Role == MemberRole.Owner
+                && item.UserId != owner.Id,
+            TestContext.Current.CancellationToken));
+        Assert.Equal(InviteStatus.Pending, (await _db.ProjectInvites.IgnoreQueryFilters()
+            .SingleAsync(item => item.ProjectId == project.Id, TestContext.Current.CancellationToken)).Status);
+    }
+
+    [Fact]
     public async Task Register_InviteOnly_WithoutToken_Fails()
     {
         var result = await new RegisterHandler(Factory(), new BcryptPasswordHasher(), _inviteOnly).HandleAsync(
@@ -97,6 +174,209 @@ public sealed class InviteAndPasswordTests : IDisposable
             .AnyAsync(m => m.ProjectId == project.Id && m.UserId == registered.Value!.UserId, TestContext.Current.CancellationToken));
         Assert.True(await _db.OrgMembers.IgnoreQueryFilters()
             .AnyAsync(m => m.OrgId == org.Id && m.UserId == registered.Value!.UserId, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CreateOrgOwnerInvite_RequiresOrgOwnerOrSystemAdmin()
+    {
+        var orgAdmin = User.Create("org-admin", "org-admin@example.test", "hash");
+        var orgOwner = User.Create("org-owner", "org-owner@example.test", "hash");
+        var invitedUser = User.Create("invited-org-owner", "invited-org-owner@example.test", "hash");
+        var org = Org.Create("Org owner invite organization");
+        _db.Users.AddRange(orgAdmin, orgOwner, invitedUser);
+        _db.Orgs.Add(org);
+        _db.OrgMembers.AddRange(
+            OrgMember.Create(org.Id, orgAdmin.Id, MemberRole.Admin),
+            OrgMember.Create(org.Id, orgOwner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CreateOrgInviteHandler(Factory(), _mail, _auth, _open);
+        var denied = await handler.HandleAsync(
+            new CreateOrgInviteRequest(
+                org.Id, invitedUser.Email, MemberRole.Owner, Human(orgAdmin.Id, false)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(denied.Success);
+        Assert.Equal("Only an Owner or system admin can grant Owner role.", denied.Error);
+        Assert.Empty(await _db.OrgInvites.IgnoreQueryFilters()
+            .Where(item => item.OrgId == org.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+
+        var allowed = await handler.HandleAsync(
+            new CreateOrgInviteRequest(
+                org.Id, invitedUser.Email, MemberRole.Owner, Human(orgOwner.Id, false)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(allowed.Success, allowed.Error);
+        Assert.Equal(MemberRole.Owner, allowed.Value!.Role);
+        Assert.Single(await _db.OrgInvites.IgnoreQueryFilters()
+            .Where(item => item.OrgId == org.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AcceptOrgOwnerInvite_RejectsWhenInviterNoLongerHasOwnerAuthority()
+    {
+        var orgAdmin = User.Create("org-admin", "legacy-org-owner@invite.test", "hash");
+        var invitedUser = User.Create("invited-org-owner", "invited-org-owner@invite.test", "hash");
+        var org = Org.Create("Legacy org owner invite organization");
+        var ownerMembership = OrgMember.Create(org.Id, orgAdmin.Id, MemberRole.Owner);
+        _db.Users.AddRange(orgAdmin, invitedUser);
+        _db.Orgs.Add(org);
+        _db.OrgMembers.Add(ownerMembership);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var created = await new CreateOrgInviteHandler(Factory(), _mail, _auth, _open).HandleAsync(
+            new CreateOrgInviteRequest(
+                org.Id, invitedUser.Email, MemberRole.Owner, Human(orgAdmin.Id, false)),
+            TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        ownerMembership.ChangeRole(MemberRole.Admin);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
+            new AcceptInviteRequest(created.Value!.Token, Human(invitedUser.Id, false)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(accepted.Success);
+        Assert.Equal(ErrorCodes.InviteInvalidOrExpired, accepted.ErrorCode);
+        Assert.False(await _db.OrgMembers.IgnoreQueryFilters().AnyAsync(
+            item => item.OrgId == org.Id && item.UserId == invitedUser.Id,
+            TestContext.Current.CancellationToken));
+        Assert.Equal(InviteStatus.Pending, (await _db.OrgInvites.IgnoreQueryFilters()
+            .SingleAsync(item => item.OrgId == org.Id, TestContext.Current.CancellationToken)).Status);
+    }
+
+    [Fact]
+    public async Task AcceptOrgOwnerInvite_SucceedsWhenInviterIsStillOrgOwner()
+    {
+        var owner = User.Create("org-owner", "valid-org-owner@invite.test", "hash");
+        var invitedUser = User.Create("invited-org-owner", "invited-org-owner@invite.test", "hash");
+        var org = Org.Create("Valid org owner invite organization");
+        _db.Users.AddRange(owner, invitedUser);
+        _db.Orgs.Add(org);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, owner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var created = await new CreateOrgInviteHandler(Factory(), _mail, _auth, _open).HandleAsync(
+            new CreateOrgInviteRequest(
+                org.Id, invitedUser.Email, MemberRole.Owner, Human(owner.Id, false)),
+            TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
+            new AcceptInviteRequest(created.Value!.Token, Human(invitedUser.Id, false)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(accepted.Success, accepted.Error);
+        var member = await _db.OrgMembers.IgnoreQueryFilters()
+            .SingleAsync(item => item.OrgId == org.Id && item.UserId == invitedUser.Id,
+                TestContext.Current.CancellationToken);
+        Assert.Equal(MemberRole.Owner, member.Role);
+    }
+
+    [Fact]
+    public async Task CreateProjectOwnerInvite_RequiresProjectOwnerOrSystemAdmin()
+    {
+        var projectAdmin = User.Create("project-admin", "project-admin@example.test", "hash");
+        var projectOwner = User.Create("project-owner", "project-owner@example.test", "hash");
+        var invitedUser = User.Create("invited-owner", "invited-owner@example.test", "hash");
+        var org = Org.Create("Project owner invite organization");
+        var project = Project.Create("Project", null, org.Id);
+        _db.Users.AddRange(projectAdmin, projectOwner, invitedUser);
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.ProjectMembers.AddRange(
+            ProjectMember.Create(project.Id, projectAdmin.Id, MemberRole.Admin),
+            ProjectMember.Create(project.Id, projectOwner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CreateProjectInviteHandler(Factory(), _mail, _auth, _open);
+        var denied = await handler.HandleAsync(
+            new CreateProjectInviteRequest(
+                project.Id, invitedUser.Email, MemberRole.Owner, Human(projectAdmin.Id, false)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(denied.Success);
+        Assert.Equal("Only an Owner or system admin can grant Owner role.", denied.Error);
+        Assert.Empty(await _db.ProjectInvites.IgnoreQueryFilters()
+            .Where(item => item.ProjectId == project.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+
+        var allowed = await handler.HandleAsync(
+            new CreateProjectInviteRequest(
+                project.Id, invitedUser.Email, MemberRole.Owner, Human(projectOwner.Id, false)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(allowed.Success, allowed.Error);
+        Assert.Equal(MemberRole.Owner, allowed.Value!.Role);
+        Assert.Single(await _db.ProjectInvites.IgnoreQueryFilters()
+            .Where(item => item.ProjectId == project.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AcceptProjectOwnerInvite_RejectsWhenInviterNoLongerHasOwnerAuthority()
+    {
+        var projectAdmin = User.Create("project-admin", "project-admin@legacy-invite.test", "hash");
+        var invitedUser = User.Create("invited-owner", "invited-owner@legacy-invite.test", "hash");
+        var org = Org.Create("Legacy owner invite organization");
+        var project = Project.Create("Project", null, org.Id);
+        const string token = "legacy-owner-invite-token";
+        _db.Users.AddRange(projectAdmin, invitedUser);
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, projectAdmin.Id, MemberRole.Admin));
+        _db.ProjectInvites.Add(ProjectInvite.Create(
+            project.Id,
+            invitedUser.Email,
+            MemberRole.Owner,
+            projectAdmin.Id,
+            OpaqueToken.Hash(token)));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
+            new AcceptInviteRequest(token, Human(invitedUser.Id, false)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(accepted.Success);
+        Assert.Equal(ErrorCodes.InviteInvalidOrExpired, accepted.ErrorCode);
+        Assert.False(await _db.ProjectMembers.IgnoreQueryFilters().AnyAsync(
+            item => item.ProjectId == project.Id && item.UserId == invitedUser.Id,
+            TestContext.Current.CancellationToken));
+        Assert.Equal(InviteStatus.Pending, (await _db.ProjectInvites.IgnoreQueryFilters()
+            .SingleAsync(item => item.ProjectId == project.Id, TestContext.Current.CancellationToken)).Status);
+    }
+
+    [Fact]
+    public async Task AcceptProjectOwnerInvite_SucceedsWhenInviterIsStillProjectOwner()
+    {
+        var owner = User.Create("project-owner", "project-owner@valid-invite.test", "hash");
+        var invitedUser = User.Create("invited-owner", "invited-owner@valid-invite.test", "hash");
+        var org = Org.Create("Valid owner invite organization");
+        var project = Project.Create("Project", null, org.Id);
+        _db.Users.AddRange(owner, invitedUser);
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, owner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var created = await new CreateProjectInviteHandler(Factory(), _mail, _auth, _open).HandleAsync(
+            new CreateProjectInviteRequest(
+                project.Id, invitedUser.Email, MemberRole.Owner, Human(owner.Id, false)),
+            TestContext.Current.CancellationToken);
+        Assert.True(created.Success, created.Error);
+
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
+            new AcceptInviteRequest(created.Value!.Token, Human(invitedUser.Id, false)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(accepted.Success, accepted.Error);
+        var member = await _db.ProjectMembers.IgnoreQueryFilters()
+            .SingleAsync(item => item.ProjectId == project.Id && item.UserId == invitedUser.Id,
+                TestContext.Current.CancellationToken);
+        Assert.Equal(MemberRole.Owner, member.Role);
     }
 
     [Fact]
@@ -221,7 +501,7 @@ public sealed class InviteAndPasswordTests : IDisposable
             new CreateOrgInviteRequest(org.Id, "bob@test.com", MemberRole.Admin, Human(admin.Id, true)), TestContext.Current.CancellationToken);
         Assert.True(invited.Success, invited.Error);
 
-        var accepted = await new AcceptInviteHandler(Factory()).HandleAsync(
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
             new AcceptInviteRequest(invited.Value!.Token, Human(bob.Id, false)), TestContext.Current.CancellationToken);
         Assert.True(accepted.Success, accepted.Error);
         var member = await _db.OrgMembers.IgnoreQueryFilters()
@@ -275,7 +555,7 @@ public sealed class InviteAndPasswordTests : IDisposable
         Assert.True(created.Success, created.Error);
 
         var accepted = await new AcceptInviteHandler(
-            Factory(), entitlements: new MemberLimitEvaluator(1)).HandleAsync(
+            Factory(), entitlements: new MemberLimitEvaluator(1), authorization: _auth).HandleAsync(
                 new AcceptInviteRequest(created.Value!.Token, Human(invitedUser.Id, false)),
                 TestContext.Current.CancellationToken);
 
@@ -308,7 +588,7 @@ public sealed class InviteAndPasswordTests : IDisposable
         Assert.True(created.Success, created.Error);
 
         var accepted = await new AcceptInviteHandler(
-            Factory(), entitlements: new MemberLimitEvaluator(1)).HandleAsync(
+            Factory(), entitlements: new MemberLimitEvaluator(1), authorization: _auth).HandleAsync(
                 new AcceptInviteRequest(created.Value!.Token, Human(invitedUser.Id, false)),
                 TestContext.Current.CancellationToken);
 
@@ -349,7 +629,7 @@ public sealed class InviteAndPasswordTests : IDisposable
         Assert.True(projectInvite.Success, projectInvite.Error);
 
         var accepted = await new AcceptInviteHandler(
-            Factory(), entitlements: new MemberLimitEvaluator(2)).HandleAsync(
+            Factory(), entitlements: new MemberLimitEvaluator(2), authorization: _auth).HandleAsync(
                 new AcceptInviteRequest(projectInvite.Value!.Token, Human(invitedUser.Id, false)),
                 TestContext.Current.CancellationToken);
 
@@ -386,7 +666,7 @@ public sealed class InviteAndPasswordTests : IDisposable
             created.Value!.Token, TestContext.Current.CancellationToken);
         Assert.False(preview.Success);
 
-        var accepted = await new AcceptInviteHandler(Factory()).HandleAsync(
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
             new AcceptInviteRequest(created.Value.Token, Human(owner.Id, false)),
             TestContext.Current.CancellationToken);
         Assert.False(accepted.Success);
@@ -466,7 +746,7 @@ public sealed class InviteAndPasswordTests : IDisposable
             TestContext.Current.CancellationToken);
         Assert.True(invited.Success, invited.Error);
 
-        var accepted = await new AcceptInviteHandler(Factory()).HandleAsync(
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
             new AcceptInviteRequest(invited.Value!.Token, Human(bob.Id, false)),
             TestContext.Current.CancellationToken);
 
@@ -491,7 +771,7 @@ public sealed class InviteAndPasswordTests : IDisposable
             TestContext.Current.CancellationToken);
         Assert.True(invited.Success, invited.Error);
 
-        var handler = new AcceptInviteHandler(Factory());
+        var handler = new AcceptInviteHandler(Factory(), authorization: _auth);
         var request = new AcceptInviteRequest(invited.Value!.Token, Human(bob.Id, false));
         var first = await handler.HandleAsync(request, TestContext.Current.CancellationToken);
         Assert.True(first.Success, first.Error);

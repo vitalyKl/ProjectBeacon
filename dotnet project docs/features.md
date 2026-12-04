@@ -138,14 +138,14 @@ Customer routes: /settings, /billing, /projects/new and /project/settings.
 - Account supports password change, authenticator setup/disable, appearance, timezone and default chat model preferences.
 - Authentication includes invite-only registration, login, forgot/reset password and invitation redemption.
 - Project Settings supports project list/create/select/delete, project name/description, content history, Git policy, version policy, proposal policy, project folder/runtime binding, Git sync, members/invitations and labels.
-- Project Members supports project-scoped invitations and membership visibility.
+- Project Members supports project-scoped invitations, Owner/Admin-gated roster visibility, invitation/revocation controls, and member removal. Owner invitations are limited to organization/project Owners or a system administrator; the inviter must retain the required authority when a pending Owner invite is accepted or used for registration.
 - Customer Billing provides a tenant-bound read-only view of manual invoice records for eligible organization Owners/Admins and a browser print view.
 - A Paid manual invoice status records an operator-entered external receipt reference; it does not mean ProjectBeacon verified funds or collected payment.
 - Organization ZIP export v1 is available to authorized organization Owners/Admins from Settings. The export has explicit inclusions/exclusions and does not include credentials or internal security/audit data.
 
 No dedicated customer-facing Organization Management page was found in the Web route inventory. Customer API operations already exist for listing/getting/updating the caller's organizations, creating/listing/revoking organization invitations, and downloading an organization ZIP export (Owner/Admin scope). In the invite-only SaaS deployment, customer organization creation is blocked because the platform operator provisions organizations. A customer API for listing the organization roster or changing/removing organization membership was not found. The operator Control Plane has a separate, richer organization roster and lifecycle surface; it is not a customer UI substitute.
 
-**Open authorization policy:** `CreateOrgInviteHandler` currently checks `Org/Administer` and accepts the requested `MemberRole`, including `Owner`. At redemption, `AcceptInviteHandler` checks token/email, organization lifecycle and capacity, but does not revalidate the inviter's current authority to grant `Owner`. This differs from the project-specific Owner-grant rule and the operator Control Plane's TOTP-elevated Owner-invite flow. Decide explicitly whether an Organization Admin may invite/promote another Owner and whether that authority must persist until redemption before building customer Organization Management.
+**Owner-invite authorization is enforced in Application handlers.** Organization Admin cannot grant Org Owner; Project Admin cannot grant Project Owner unless the actor is also an Owner through the project or owning organization. Both logged-in acceptance and invite-token registration revalidate that the inviter still exists, is enabled, and retains the required Owner/system-admin authority. This customer authorization contract is independent of operator Control Plane step-up.
 
 ## Operator Control Plane
 

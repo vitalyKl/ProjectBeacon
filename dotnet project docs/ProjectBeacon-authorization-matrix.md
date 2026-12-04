@@ -130,7 +130,7 @@ Legend for the actor columns:
 | **Version / public** | A | — | — | — | — | — | `AllowAnonymous` |
 | **Project (meta)** | A (RLS) | A | A (H-manage) | — | — | members/invites/tokens = H-manage | `REVIEW REQUIRED`: any human can **create** a project; single/list project read is RLS-only |
 | **Org (meta)** | A (RLS) | A | A | — | — | invites = H (handler) | `REVIEW REQUIRED`: any authenticated actor can create/update/list orgs (no role gate) |
-| **Project membership** | A (RLS) | add = H-manage | — | remove = H-manage | — | — | Human-only (ApiToken forbidden in handler) |
+| **Project membership** | list = H-manage | add = H-manage | — | remove = H-manage | — | — | Human-only. Roster Read is Project/Administer (project or inherited org Owner/Admin); Owner grants require a Project/Org Owner or system admin. |
 | **Api tokens** | list/get = H-manage | create = H-manage | — | revoke = H-manage | — | — | Human-only (ApiToken forbidden in handler) |
 | **Invites** | list = H | create = H-manage | — | revoke = H-manage | — | — | Human-only |
 | **Task (core CRUD)** | list/get = A / T(TaskRead); single-get = A (no cap) | create = A / T(TaskWrite) | update = A / T(TaskWrite) | delete = A / T(TaskWrite) | — | — | `REVIEW REQUIRED`: **no role check** on any task mutation — any human, or any token with `TaskWrite`, can create/update/delete |
@@ -201,7 +201,7 @@ Actor-type requirement shorthand (effective, after all three layers):
 | GET | `/v1/projects` | ProjectEndpoints.cs:27 | Any-auth | — | RLS only | tenant | `REVIEW REQUIRED`: list-all-projects, no role/capability gate |
 | POST | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs:29 | Human-manager | — | `RequireHuman`; `ProjectAuthorization.AddMember` (forbids ApiToken) | project | |
 | DELETE | `/v1/projects/{projectId}/members/{userId}` | ProjectEndpoints.cs:30 | Human-manager | — | `RequireHuman`; `ProjectAuthorization.RemoveMember` | project | |
-| GET | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs:31 | Any-auth | — | RLS only | project | |
+| GET | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs:31 | Human-manager | — | `RequireHuman`; handler checks `ProjectMember/Read` with authenticated `ActorContext` | project | Ordinary Project Members receive Forbidden; roster is limited to Project/Org Owner/Admin. |
 | POST | `/v1/projects/{projectId}/invites` | ProjectEndpoints.cs:32 | Human-manager | — | `RequireHuman`; `CanManageProjectAsync` / `CanManageOrgAsync` | project | |
 | GET | `/v1/projects/{projectId}/invites` | ProjectEndpoints.cs:33 | Human-only | — | `RequireHuman`; `CanManageProjectAsync` | project | |
 | DELETE | `/v1/projects/{projectId}/invites/{inviteId}` | ProjectEndpoints.cs:34 | Human-manager | — | `RequireHuman`; `CanManageProjectAsync` | project | |

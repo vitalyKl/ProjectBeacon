@@ -222,7 +222,7 @@ Status: `ENFORCED` — gate present and covered by `CapabilityWallHttpTests` / r
 | GET | `/v1/projects` | Human only | — | RequireHuman | projects | ENFORCED |
 | POST | `/v1/projects/{p}/members` | Human only | — | RequireHuman | project | ENFORCED |
 | DELETE | `/v1/projects/{p}/members/{userId}` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/members` | Human only | — | RequireHuman | project | ENFORCED |
+| GET | `/v1/projects/{p}/members` | Human only | — | RequireHuman + `ProjectMember/Read` Application authorization | project | ENFORCED; Project/Org Owner/Admin only |
 | POST | `/v1/projects/{p}/invites` | Human only | — | RequireHuman | project | ENFORCED |
 | GET | `/v1/projects/{p}/invites` | Human only | — | RequireHuman | project | ENFORCED |
 | DELETE | `/v1/projects/{p}/invites/{inviteId}` | Human only | — | RequireHuman | project | ENFORCED |

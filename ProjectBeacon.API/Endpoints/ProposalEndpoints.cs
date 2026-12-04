@@ -74,13 +74,12 @@ public static class ProposalEndpoints
         [FromQuery] ProposalStatus? status,
         [FromQuery] Guid? taskId,
         [FromQuery] int? limit,
-        [FromQuery] int? offset,
         HttpContext context,
         ListProposalsHandler handler,
         CancellationToken ct)
     {
         var result = await handler.HandleAsync(
-            new ListProposalsQuery(projectId, status, taskId, limit ?? 100, offset ?? 0),
+            new ListProposalsQuery(projectId, status, taskId, limit ?? 100),
             context.GetActor(),
             ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult();

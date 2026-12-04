@@ -52,51 +52,6 @@ public sealed class InboxRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void Inbox_LoadMoreProposals_ReachesItemsOlderThanTheFirstHundred()
-    {
-        var (userId, projectId) = AuthenticateAsProjectOwner();
-        var createdAt = DateTime.UtcNow.AddMinutes(-5);
-        var oldestTargetId = Guid.NewGuid();
-        var proposals = Enumerable.Range(0, 101)
-            .Select(index => Proposal.Create(
-                projectId,
-                null,
-                null,
-                null,
-                ContentTargetKind.ProjectDescription,
-                index == 0 ? oldestTargetId : Guid.NewGuid(),
-                ProposalOperation.Update,
-                1,
-                new string('a', 64),
-                """{"description":"Paged proposal"}""",
-                "Tests Inbox pagination.",
-                ProposalAuthorKind.Human,
-                userId,
-                null,
-                null,
-                "Human",
-                $"inbox-page-{index}",
-                createdAt.AddSeconds(index)))
-            .ToArray();
-        DbContext.Proposals.AddRange(proposals);
-        DbContext.SaveChanges();
-
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
-
-        Assert.Equal(100, cut.FindAll(".beacon-card").Count);
-        Assert.DoesNotContain(oldestTargetId.ToString("D"), cut.Markup);
-
-        cut.FindAll("button").Single(button =>
-            button.TextContent.Contains("Load more proposals", StringComparison.OrdinalIgnoreCase)).Click();
-
-        cut.WaitForAssertion(() =>
-        {
-            Assert.Equal(101, cut.FindAll(".beacon-card").Count);
-            Assert.Contains(oldestTargetId.ToString("D"), cut.Markup);
-        }, TimeSpan.FromSeconds(5));
-    }
-
-    [Fact]
     public void Inbox_LegacyReviewItems_RendersContextDecisionAndConstraintActions()
     {
         var (_, projectId) = AuthenticateAsProjectOwner();
@@ -512,8 +467,6 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.SaveChanges();
 
         var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
-        await cut.InvokeAsync(() =>
-            cut.FindComponents<MudBlazor.MudSelect<string>>()[0].Instance.ValueChanged.InvokeAsync(string.Empty));
         var checkboxes = cut.FindComponents<MudBlazor.MudCheckBox<bool>>();
         Assert.Equal(2, checkboxes.Count);
 

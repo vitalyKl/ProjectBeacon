@@ -66,7 +66,7 @@ else
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
             <MudGrid Spacing="2">
                 <MudItem xs="12" sm="6" md="3">
-                    <MudSelect T="string" Value="_statusFilter" ValueChanged="OnStatusFilterChanged" Label="@L["Status"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Disabled="_busy">
+                    <MudSelect T="string" @bind-Value="_statusFilter" Label="@L["Status"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                         <MudSelectItem Value="@("")">@L["All"]</MudSelectItem>
                         @foreach (var status in Enum.GetValues<ProposalStatus>())
                         {
@@ -90,7 +90,6 @@ else
                     <MudTextField @bind-Value="_authorFilter" Label="@L["ProposalAuthor"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
             </MudGrid>
-            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1">@L["ProposalFiltersApplyToRevisionBoundOnly"]</MudText>
             <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mt-2">
                 <MudText Typo="Typo.caption">@string.Format(L["ProposalFilterResults"].Value, _filteredProposals.Count)</MudText>
                 <MudSpacer />
@@ -116,7 +115,7 @@ else
         <MudText Typo="Typo.h6">@L["RevisionBoundProposals"]</MudText>
         @if (_filteredProposals.Count == 0)
         {
-            <EmptyState>@(_statusFilter == ProposalStatus.Pending.ToString() ? L["NoPendingProposals"] : L["NoMatchingProposals"])</EmptyState>
+            <EmptyState>@L["NoPendingProposals"]</EmptyState>
         }
         else
         {
@@ -261,14 +260,6 @@ else
                 </MudPaper>
             }
         }
-        @if (_hasMoreProposals)
-        {
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.Center" Class="mt-2">
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy" OnClick="LoadMoreProposals">
-                    @L["LoadMoreProposals"]
-                </MudButton>
-            </MudStack>
-        }
 
         <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-4">
             <MudExpansionPanel Text="@($"{L["LegacyReviewItems"]} ({_contextDrafts.Count + _proposedDecisions.Count + _proposedConstraints.Count})")">
@@ -276,7 +267,7 @@ else
             <MudText Typo="Typo.subtitle2">@L["NeedsReviewContext"] (@_contextDrafts.Count)</MudText>
             @if (_contextDrafts.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["NoContextDrafts"]</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["NoLegacyReviewItems"]</MudText>
             }
             @foreach (var draft in _contextDrafts)
             {
@@ -359,9 +350,6 @@ else
     private bool _loading = true;
     private bool _busy;
     private bool _canGovernance;
-    private bool _hasMoreProposals;
-    private int _proposalOffset;
-    private const int ProposalPageSize = 100;
     private string? _error;
 
     private List<ProposalDto> _filteredProposals => _proposals
@@ -392,55 +380,6 @@ else
         _loading = false;
     }
 
-    private ProposalStatus? SelectedProposalStatus =>
-        Enum.TryParse<ProposalStatus>(_statusFilter, out var status) ? status : null;
-
-    private async Task OnStatusFilterChanged(string value)
-    {
-        _statusFilter = value ?? string.Empty;
-        _selectedIds.Clear();
-        await Reload();
-    }
-
-    private async Task LoadMoreProposals()
-    {
-        if (_project is null || _busy || !_hasMoreProposals)
-            return;
-
-        _busy = true;
-        try
-        {
-            var next = await ListProposals.HandleAsync(
-                new ListProposalsQuery(
-                    _project.Id,
-                    Status: SelectedProposalStatus,
-                    Limit: ProposalPageSize,
-                    Offset: _proposalOffset),
-                _actor);
-            if (!next.Success)
-            {
-                Notifications.Warning(Notifications.FormatFailure(
-                    next, L["ProposalInbox"].Value, L["Load"].Value,
-                    new { ProjectId = _project.Id, Offset = _proposalOffset }));
-                return;
-            }
-
-            var page = next.Value!.ToList();
-            var existingIds = _proposals.Select(item => item.Id).ToHashSet();
-            var newItems = page.Where(item => existingIds.Add(item.Id)).ToList();
-            _proposals.AddRange(newItems);
-            foreach (var proposal in newItems)
-                _editedPayloads[proposal.Id] = proposal.AcceptedPayloadJson ?? proposal.PayloadJson;
-
-            _proposalOffset += page.Count;
-            _hasMoreProposals = page.Count == ProposalPageSize;
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
     private async Task Reload()
     {
         if (_project is null) return;
@@ -456,27 +395,14 @@ else
             }
             _summary = summary.Value;
 
-            _proposals.Clear();
-            _selectedIds.Clear();
-            _editedPayloads.Clear();
-            _baseSnapshots.Clear();
-            _proposalOffset = 0;
-            _hasMoreProposals = false;
-            var proposals = await ListProposals.HandleAsync(
-                new ListProposalsQuery(
-                    _project.Id,
-                    Status: SelectedProposalStatus,
-                    Limit: ProposalPageSize,
-                    Offset: 0),
-                _actor);
+            var proposals = await ListProposals.HandleAsync(new ListProposalsQuery(_project.Id, Limit: 100), _actor);
             if (!proposals.Success)
             {
                 _error = Notifications.FormatFailure(proposals.Error ?? L["ProjectAccessRequired"].Value, L["ProposalInbox"].Value, proposals.ErrorCode, L["Load"].Value);
                 return;
             }
             _proposals = proposals.Value!.ToList();
-            _proposalOffset = _proposals.Count;
-            _hasMoreProposals = _proposals.Count == ProposalPageSize;
+            _editedPayloads.Clear();
             foreach (var proposal in _proposals)
                 _editedPayloads[proposal.Id] = proposal.AcceptedPayloadJson ?? proposal.PayloadJson;
 

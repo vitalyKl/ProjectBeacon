@@ -26,7 +26,7 @@ public record GetProjectMembersRequest(Guid ProjectId);
 /// <summary>
 /// Command for get project members.
 /// </summary>
-public record GetProjectMembersCommand(GetProjectMembersRequest Request) : ICommand<Result<IList<ProjectMemberDto>>>;
+public record GetProjectMembersCommand(GetProjectMembersRequest Request, ActorContext Actor) : ICommand<Result<IList<ProjectMemberDto>>>;
 /// <summary>
 /// A membership. Login and email are filled when the user row is loaded.
 /// </summary>

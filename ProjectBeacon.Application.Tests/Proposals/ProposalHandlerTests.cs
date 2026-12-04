@@ -1208,67 +1208,6 @@ public sealed class ProposalHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ListProposals_FiltersByStatusBeforeApplyingStableOffset()
-    {
-        var now = DateTime.UtcNow.AddMinutes(-20);
-        Proposal CreateSeed(string key, DateTime createdAt) => Proposal.Create(
-            _projectId,
-            null,
-            null,
-            null,
-            ContentTargetKind.ProjectDescription,
-            Guid.NewGuid(),
-            ProposalOperation.Update,
-            1,
-            new string('a', 64),
-            """{"description":"Paged proposal"}""",
-            "Proposal pagination test.",
-            ProposalAuthorKind.Human,
-            _userId,
-            null,
-            null,
-            "Human",
-            key,
-            createdAt);
-
-        var older = CreateSeed("pagination-older", now.AddMinutes(1));
-        var middle = CreateSeed("pagination-middle", now.AddMinutes(2));
-        var newestPending = CreateSeed("pagination-newest-pending", now.AddMinutes(3));
-        var newestAccepted = CreateSeed("pagination-newest-accepted", now.AddMinutes(4));
-        newestAccepted.Accept(_userId, 2, null, now.AddMinutes(5));
-
-        _db.Proposals.AddRange(older, middle, newestPending, newestAccepted);
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        var handler = new ListProposalsHandler(
-            HandlerSqlite.Factory(_connection),
-            new EfAuditWriter());
-
-        var firstPage = await handler.HandleAsync(
-            new ListProposalsQuery(
-                _projectId,
-                Status: ProposalStatus.Pending,
-                Limit: 2,
-                Offset: 0),
-            HumanActor(),
-            TestContext.Current.CancellationToken);
-        var secondPage = await handler.HandleAsync(
-            new ListProposalsQuery(
-                _projectId,
-                Status: ProposalStatus.Pending,
-                Limit: 2,
-                Offset: 2),
-            HumanActor(),
-            TestContext.Current.CancellationToken);
-
-        Assert.True(firstPage.Success, firstPage.Error);
-        Assert.True(secondPage.Success, secondPage.Error);
-        Assert.Equal(new[] { newestPending.Id, middle.Id }, firstPage.Value!.Select(item => item.Id));
-        Assert.Equal(new[] { older.Id }, secondPage.Value!.Select(item => item.Id));
-        Assert.All(firstPage.Value.Concat(secondPage.Value), item => Assert.Equal(ProposalStatus.Pending, item.Status));
-    }
-
-    [Fact]
     public async Task ProjectMemberCanCreateListAndAcceptOrdinaryProposal()
     {
         var member = User.Create("proposal-member", "proposal-member@beacon.local", "hash");

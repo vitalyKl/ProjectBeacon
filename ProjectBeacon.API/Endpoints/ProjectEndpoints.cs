@@ -191,11 +191,14 @@ public static class ProjectEndpoints
             : result.FromResult(404);
     }
 
-    private static async Task<IResult> ListMembers(Guid projectId, GetProjectMembersHandler handler)
+    private static async Task<IResult> ListMembers(Guid projectId, GetProjectMembersHandler handler, HttpContext ctx)
     {
-        var result = await handler.HandleAsync(new GetProjectMembersCommand(new GetProjectMembersRequest(projectId)));
+        var result = await handler.HandleAsync(
+            new GetProjectMembersCommand(new GetProjectMembersRequest(projectId), ctx.GetActor()));
 
-        return Results.Ok(result.Value?.Select(MapMemberResponse));
+        return result.Success
+            ? Results.Ok(result.Value?.Select(MapMemberResponse))
+            : result.FromResult();
     }
 
     private static ProjectMemberDto MapMemberResponse(ProjectMemberDto dto) =>

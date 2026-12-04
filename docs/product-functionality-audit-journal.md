@@ -85,7 +85,7 @@
 
 1. Finish exact-head CI for PR #274, #281, #282 and #283; do not merge on a partial or older run.
 2. Perform desktop/tablet/mobile browser verification for Project Settings, Decisions, Context and Roadmap, including keyboard, dialog, scroll ownership and screen-keyboard behavior.
-3. Resolve target-vs-current authorization decisions before backend changes: Owner invitation policy (Project and Org), roster/email visibility, and label taxonomy write policy. Keep each backend security fix separate with direct-handler/API regression tests.
+3. Owner invitation policy, roster/email visibility and label taxonomy policy now have separate backend implementation branches: project membership/Owner invites in the current authorization PR, and label taxonomy in PR #288. Do not mark as complete until exact-head CI and merge succeed; retain direct-handler/API regression coverage.
 4. Complete route-by-route control visibility audit, then continue Chat consolidation only after parity tests and shared session/controller design; retain Dock context and waiting-task attention.
 5. Keep missing Organization UI/member API, existing-Org project creation, inherited-project discovery, full-text search, notifications and Delivery overview as explicit gaps; do not simulate missing backend capabilities in UI.
 
@@ -132,3 +132,26 @@
 - Added tests for both Org Owner and Org Admin, unrelated-Org exclusion, and ordinary Org Member exclusion.
 - No permission policy, tenant/RLS rule, write access, API contract, schema, Control Plane, runtime or SaaS behavior changed.
 - PR remains open; CI was still running at this journal update.
+
+## 2026-12-04 — membership and Owner-invite authorization follow-up
+
+### Confirmed policy and implementation
+- The target contract is now applied consistently: only Project/Org Owners and Admins (including inherited Org Owner/Admin for projects) may read the project roster or manage membership/invitations. Ordinary Project Members do not receive other members' Login/Email data through the roster endpoint or Blazor UI.
+- Project Admin may invite Member/Admin, but only a Project Owner, inherited Org Owner, or system administrator may grant Project Owner. Org Admin may invite ordinary Org roles, but only Org Owner or system administrator may grant Org Owner.
+- Both accepting a pending Owner invite while already authenticated and registering a new account with an invite token revalidate the inviter's current enabled account and Owner/system-admin authority. An invite issued before the inviter was demoted is rejected.
+- The strongest applicable role now wins when checking inherited project ownership: an Org Owner's Owner role is not masked by a lower direct ProjectMember role.
+- Project Members UI includes a remove action for users the actor may remove; the server's CanRemoveMemberAsync policy remains the enforcement point. No member-role update workflow is introduced here.
+- The tenant-filter allowlist preserves the current merged ProjectQueries.cs count of 15 and updates only the LoginHandlers, AuthorizationService, and InviteHandlers counts/justifications that changed in this work.
+
+### Implementation branch
+- Rebased branch: fix/project-member-authorization-rebased-2026-12-04.
+- Based directly on current main after PR #281 and PR #286, avoiding conflicts with the Project Settings member-permission parameters.
+- Adds actor-aware GetProjectMembersHandler authorization and API propagation, plus the same authorization in the Blazor panel.
+- Adds Owner invite grant/revalidation rules for Project and Org invites, covering both logged-in acceptance and registration.
+- Adds tests for roster access, role grants, inviter demotion and registration bypass prevention.
+- Updates authorization and endpoint documentation to show the enforced contract.
+
+### CI and merge status
+- The branch has not yet been merged. Treat the policy as implemented in the PR branch, not yet as released functionality.
+- Exact-head CI is required on all three platforms before merge. No local .NET build or browser screenshot is claimed.
+- The separate label taxonomy authorization change is carried by PR #288 and also remains subject to exact-head CI.

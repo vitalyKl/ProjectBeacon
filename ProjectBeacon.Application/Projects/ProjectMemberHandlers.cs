@@ -121,12 +121,23 @@ public class RemoveProjectMemberHandler : ICommandHandler<RemoveProjectMemberCom
 public class GetProjectMembersHandler : ICommandHandler<GetProjectMembersCommand, Result<IList<ProjectMemberDto>>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _auth;
 
-    public GetProjectMembersHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public GetProjectMembersHandler(IBeaconDbFactory dbFactory, IAuthorizationService auth)
+    {
+        _dbFactory = dbFactory;
+        _auth = auth;
+    }
 
     public async Task<Result<IList<ProjectMemberDto>>> HandleAsync(GetProjectMembersCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        var permission = await _auth.CanAsync(
+            db, command.Actor, ResourceType.ProjectMember, AuthAction.Read,
+            projectId: command.Request.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<IList<ProjectMemberDto>>(permission);
+
         var members = await db.ProjectMembers
             .Where(m => m.ProjectId == command.Request.ProjectId)
             .OrderByDescending(m => m.JoinedAt)

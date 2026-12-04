@@ -77,6 +77,8 @@ public sealed class SettingsRenderTests : BUnitRenderBase
         Assert.DoesNotContain("project-list-delete", cut.Markup);
         Assert.DoesNotContain("project-members-invite-controls", cut.Markup);
         Assert.DoesNotContain("project-members-pending-invites", cut.Markup);
+        Assert.DoesNotContain("project-members-panel", cut.Markup);
+        Assert.Contains("project-members-restricted", cut.Markup);
         Assert.Contains("Only a project Owner or Admin can synchronize this repository.", cut.Markup);
     }
 
@@ -116,6 +118,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
         Assert.Contains("project-settings-save-project", cut.Markup);
         Assert.Contains("project-settings-delete-project", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='project-list-delete']"));
+        Assert.Contains("project-members-panel", cut.Markup);
         Assert.Contains("project-members-invite-controls", cut.Markup);
     }
 
