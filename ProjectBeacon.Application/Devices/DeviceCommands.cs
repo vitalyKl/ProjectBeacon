@@ -42,7 +42,7 @@ public record WorkstationCommandDto(
     int Version = CommandProtocol.CurrentVersion,
     int Generation = 0);
 /// <summary>
-/// Runtime summary for any project member: the selected project device and status, without the local path.
+/// Runtime summary for project members and inherited organization Owner/Admin viewers; never includes the local path.
 /// </summary>
 public record RuntimeSummary(
     Guid Id,
@@ -55,7 +55,7 @@ public record RuntimeSummary(
     bool GitSyncSupported = false,
     bool AutoSyncSupported = false);
 /// <summary>
-/// Runtime diagnostics for privileged viewers (owner/admin, system admin, or device owner): adds the local root.
+/// Runtime diagnostics for Project/Org Owner/Admin, system admin, or the device owner; adds the local root.
 /// </summary>
 public record RuntimeDiagnostics(
     Guid Id,
