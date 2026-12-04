@@ -469,7 +469,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### P1 — пользовательские пробелы
 
-1. **Organization Management для клиента.** Customer UI профиля Org и управления её участниками отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Следующий шаг — добавить customer Org UI поверх подтверждённых операций; member list/change/remove API планировать отдельно.
+1. **Organization Management для клиента — IN PROGRESS, PR #301.** Customer API профиля, списка/изменения/удаления участников и invitations уже реализованы (PR #299); маршрут `/organization` добавляет customer UI поверх этих контрактов. Проверить exact-head CI и ролевые сценарии Owner/Admin/Member перед merge. Provisioning новых Org в invite-only SaaS остаётся operator-managed.
 2. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
 3. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 4. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
@@ -592,13 +592,14 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ### Phase 5 — Organization Management and project hierarchy UX
 
-- [ ] Проверить существующие API/handlers для OrgMember, org invitations, projects, entitlement и export.
-- [ ] Составить матрицу Org Owner/Admin/Member и project roles.
-- [ ] Исправить project discovery: list/switcher должен включать проекты, которыми actor управляет через Org Owner/Admin, не расширяя доступ для Org Member.
-- [ ] Разделить onboarding на создание новой Org и создание Project внутри уже существующей Org; использовать существующий `CreateProjectHandler` contract.
-- [ ] Определить какие операции может выполнять customer Owner/Admin, а какие остаются исключительно operator-only.
-- [ ] Реализовать Organization UI только поверх существующих подтверждённых контрактов.
-- [ ] Сохранить organization-only tenant scope для пользователей, у которых ещё нет проектов.
+- [x] Проверить существующие API/handlers для OrgMember, org invitations, projects, entitlement и export (PR #299).
+- [x] Составить матрицу Org Owner/Admin/Member и project roles; Owner grants, last-active-Owner и operator-account guards закреплены на сервере.
+- [x] Исправить project discovery: list/switcher включает проекты, которыми actor управляет через Org Owner/Admin, не расширяя доступ для Org Member (PR #285).
+- [x] Разделить onboarding на создание новой Org и создание Project внутри уже существующей Org; использовать существующий `CreateProjectHandler` contract (PR #286).
+- [x] Определить customer vs operator scope: customer Owner/Admin управляет своей Org; provisioning в invite-only SaaS, global account control и Control Plane остаются operator-only.
+- [ ] Реализовать и проверить Organization UI только поверх существующих подтверждённых контрактов (PR #301, CI pending).
+- [x] Сохранить organization-only tenant scope для Org Owner/Admin пользователей, у которых ещё нет проектов (`CurrentProjectLookup.ForUserAsync`).
+
 
 Критерий выхода: клиентский администратор управляет организацией и её проектной иерархией без обращения к оператору для обычных операций, но не получает platform-operator capabilities.
 
