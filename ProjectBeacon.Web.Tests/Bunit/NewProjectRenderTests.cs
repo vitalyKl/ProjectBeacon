@@ -1,5 +1,6 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Persistence;
 using ProjectBeacon.Application.Projects;
@@ -12,6 +13,12 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
 {
     public NewProjectRenderTests()
     {
+        Bunit.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AUTH_LOCAL_INVITE_ONLY"] = "false"
+            })
+            .Build());
         Bunit.Services.AddScoped<IAuthorizationService, AuthorizationService>();
         Bunit.Services.AddSingleton<ITenantContext>(services =>
             services.GetRequiredService<TenantContext>());
