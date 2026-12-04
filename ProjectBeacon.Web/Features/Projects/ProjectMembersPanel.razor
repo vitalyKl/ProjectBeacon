@@ -102,15 +102,17 @@
     private string? _inviteUrl;
     private Guid? _loadedFor;
     private bool? _loadedCanManage;
+    private bool? _loadedCanGrantOwner;
     private string? _membersLoadErrorMessage;
     private string? _invitesLoadErrorMessage;
 
     protected override async Task OnParametersSetAsync()
     {
-        if (ProjectId == _loadedFor && _loadedCanManage == CanManage)
+        if (ProjectId == _loadedFor && _loadedCanManage == CanManage && _loadedCanGrantOwner == CanGrantOwner)
             return;
         _loadedFor = ProjectId;
         _loadedCanManage = CanManage;
+        _loadedCanGrantOwner = CanGrantOwner;
         if (!CanGrantOwner && _inviteRole == MemberRole.Owner)
             _inviteRole = MemberRole.Member;
         await Reload();
@@ -151,6 +153,8 @@
     {
         if (!CanManage || ProjectId is not { } projectId || string.IsNullOrWhiteSpace(_inviteEmail) || Busy)
             return;
+        if (!CanGrantOwner && _inviteRole == MemberRole.Owner)
+            _inviteRole = MemberRole.Member;
         await BusyChanged.InvokeAsync(true);
         try
         {
@@ -174,10 +178,11 @@
 
     private async Task Revoke(InviteListDto invite)
     {
+        if (!CanManage) return;
         var confirmed = await Dialogs.ShowMessageBoxAsync(
             L["Confirm"].Value, L["RevokeInvite"].Value,
             yesText: L["Delete"].Value, cancelText: L["Cancel"].Value);
-        if (confirmed != true || !CanManage) return;
+        if (confirmed != true) return;
         var result = await RevokeInvite.HandleAsync(new RevokeInviteRequest(invite.Id, Actor));
         if (!result.Success)
         {
