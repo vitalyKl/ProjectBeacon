@@ -136,10 +136,14 @@ public record DeleteAgentTemplateCommand(DeleteAgentTemplateRequest Request) : I
 /// </summary>
 public record GetProxyStatusCommand : ICommand<Result<LlamaSwapStatusDto>>;
 /// <summary>
-/// Asks the workstation to reload llama-swap. No arguments.
+/// Asks the workstation to reload llama-swap. Requires a project Owner/Admin.
 /// </summary>
-public record ReloadProxyCommand : ICommand<Result<LlamaSwapStatusDto>>;
+public record ReloadProxyCommand(
+    ActorContext Actor,
+    Guid? RequestedProjectId = null) : ICommand<Result<LlamaSwapStatusDto>>;
 /// <summary>
-/// Asks the workstation to unload llama-swap. No arguments.
+/// Asks the workstation to unload llama-swap. Requires a project Owner/Admin.
 /// </summary>
-public record UnloadProxyCommand : ICommand<Result<LlamaSwapStatusDto>>;
+public record UnloadProxyCommand(
+    ActorContext Actor,
+    Guid? RequestedProjectId = null) : ICommand<Result<LlamaSwapStatusDto>>;
