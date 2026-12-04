@@ -3810,4 +3810,13 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PlannerTurnStillOpen" xml:space="preserve">
     <value>Der Planner arbeitet noch. Der Actor startet, sobald der Planner-Durchlauf beendet ist.</value>
   </data>
+  <data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>Präferenzen</value>
+  </data>
+  <data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>Konto &amp; Sicherheit</value>
+  </data>
+  <data name="SettingsAiChatTab" xml:space="preserve">
+    <value>KI &amp; Chat</value>
+  </data>
 </root>
