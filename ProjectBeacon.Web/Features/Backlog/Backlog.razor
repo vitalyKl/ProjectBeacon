@@ -63,7 +63,10 @@ else if (_error)
             <MudTh>@L["Type"]</MudTh>
             <MudTh>@L["SubStage"]</MudTh>
             <MudTh>@L["CreatedAt"]</MudTh>
-            <MudTh></MudTh>
+            @if (_canDeleteTasks)
+            {
+                <MudTh></MudTh>
+            }
         </HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="@L["Title"]">
@@ -82,19 +85,19 @@ else if (_error)
                 @(context.Status == "InProgress" ? ChromeLabels.SubStage(L, context.SubStage) : "-")
             </MudTd>
             <MudTd DataLabel="@L["CreatedAt"]"><LocalTime Value="context.CreatedAt" Format="d" /></MudTd>
-            <MudTd>
-                @if (_canDeleteTasks)
-                {
+            @if (_canDeleteTasks)
+            {
+                <MudTd>
                     <MudIconButton
-                    Icon="@Icons.Material.Filled.Delete"
-                    Size="Size.Small"
-                    Color="Color.Error"
-                    OnClick="() => DeleteTask(context.Id)"
-                    title="@L["DeleteTask"].Value"
-                    aria-label="@L["DeleteTask"].Value"
-                    data-testid="backlog-delete-task" />
-                }
-            </MudTd>
+                        Icon="@Icons.Material.Filled.Delete"
+                        Size="Size.Small"
+                        Color="Color.Error"
+                        OnClick="() => DeleteTask(context.Id)"
+                        title="@L["DeleteTask"].Value"
+                        aria-label="@L["DeleteTask"].Value"
+                        data-testid="backlog-delete-task" />
+                </MudTd>
+            }
         </RowTemplate>
             </MudTable>
         }
