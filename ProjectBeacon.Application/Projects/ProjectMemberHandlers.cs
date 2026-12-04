@@ -209,7 +209,7 @@ public sealed class ChangeProjectMemberRoleHandler
             member.Id.ToString(),
             project.OrgId,
             project.Id,
-            detailsJson: System.Text.Json.JsonSerializer.Serialize(new { previousRole, newRole = request.Role })));
+            detailsJson: System.Text.Json.JsonSerializer.Serialize(new { previousRole = previousRole.ToString(), newRole = request.Role.ToString() })));
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
