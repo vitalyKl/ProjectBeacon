@@ -81,7 +81,7 @@ else
                     <div class="beacon-table-cell-clamp"><MarkdownView Text="@context.Consequences" Inline="true" /></div>
                 </MudTd>
                 <MudTd DataLabel="@L["Actions"]">
-                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => Select(context)">@L["Open"]</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" data-testid="decision-open" OnClick="() => Select(context)">@L["Open"]</MudButton>
                 </MudTd>
             </RowTemplate>
         </MudTable>
