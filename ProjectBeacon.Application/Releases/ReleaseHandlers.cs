@@ -13,31 +13,12 @@ using Microsoft.EntityFrameworkCore;
 
 internal static class ReleaseAuthorization
 {
-    public static async Task<bool> CanReadProjectAsync(
-        IBeaconDb db, Guid projectId, ActorContext actor, CancellationToken ct)
-    {
-        if (actor.IsAdmin)
-            return true;
-
-        if (actor.IsApiToken)
-            return (actor.Capabilities.HasFlag(ApiTokenCapability.Admin)
-                    || actor.Capabilities.HasFlag(ApiTokenCapability.TaskRead))
-                && actor.ProjectId == projectId;
-
-        if (!actor.IsHuman || actor.UserId is null)
-            return false;
-
-        if (await db.ProjectMembers.AnyAsync(
-            member => member.ProjectId == projectId && member.UserId == actor.UserId, ct))
-            return true;
-
-        var orgId = await db.Projects
-            .Where(project => project.Id == projectId)
-            .Select(project => (Guid?)project.OrgId)
-            .FirstOrDefaultAsync(ct);
-        return orgId is not null && await db.OrgMembers.AnyAsync(
-            member => member.OrgId == orgId && member.UserId == actor.UserId, ct);
-    }
+    public static Task<Result> CanReadProjectAsync(
+        IBeaconDb db, IAuthorizationService authorization,
+        Guid projectId, ActorContext actor, CancellationToken ct) =>
+        authorization.CanAsync(
+            db, actor, ResourceType.Task, AuthAction.Read,
+            projectId: projectId, ct: ct);
 
     public static async Task<Result<ProjectVersionPolicy>> RequireEnabledAsync(
         IBeaconDb db, Guid projectId, CancellationToken ct)
@@ -91,8 +72,15 @@ internal static class ReleaseMapping
 public sealed class ListProjectReleasesHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ListProjectReleasesHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ListProjectReleasesHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<IReadOnlyList<ReleaseDto>>> HandleAsync(
         ListProjectReleasesCommand command, CancellationToken ct = default)
@@ -102,8 +90,10 @@ public sealed class ListProjectReleasesHandler
             return Result.Failure<IReadOnlyList<ReleaseDto>>("Project id is required.", ErrorKind.Validation);
 
         await using var db = _dbFactory.CreateDbContext();
-        if (!await ReleaseAuthorization.CanReadProjectAsync(db, projectId, command.Actor, ct))
-            return Result.Forbidden<IReadOnlyList<ReleaseDto>>();
+        var access = await ReleaseAuthorization.CanReadProjectAsync(
+            db, _authorization, projectId, command.Actor, ct);
+        if (!access.Success)
+            return Result.Failure<IReadOnlyList<ReleaseDto>>(access);
         var enabled = await ReleaseAuthorization.RequireEnabledAsync(db, projectId, ct);
         if (!enabled.Success)
             return Result.Failure<IReadOnlyList<ReleaseDto>>(enabled.Error ?? "Release Management is unavailable.", enabled.Kind);
@@ -130,8 +120,15 @@ public sealed class ListProjectReleasesHandler
 public sealed class GetReleaseHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public GetReleaseHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public GetReleaseHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<ReleaseDto>> HandleAsync(
         GetReleaseCommand command, CancellationToken ct = default)
@@ -141,8 +138,10 @@ public sealed class GetReleaseHandler
             return Result.Failure<ReleaseDto>("Release and project ids are required.", ErrorKind.Validation);
 
         await using var db = _dbFactory.CreateDbContext();
-        if (!await ReleaseAuthorization.CanReadProjectAsync(db, request.ProjectId, command.Actor, ct))
-            return Result.Forbidden<ReleaseDto>();
+        var access = await ReleaseAuthorization.CanReadProjectAsync(
+            db, _authorization, request.ProjectId, command.Actor, ct);
+        if (!access.Success)
+            return Result.Failure<ReleaseDto>(access);
         var enabled = await ReleaseAuthorization.RequireEnabledAsync(db, request.ProjectId, ct);
         if (!enabled.Success)
             return Result.Failure<ReleaseDto>(enabled.Error ?? "Release Management is unavailable.", enabled.Kind);
