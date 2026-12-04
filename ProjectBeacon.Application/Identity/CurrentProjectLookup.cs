@@ -64,14 +64,14 @@ public static class CurrentProjectLookup
             if (managed is not null)
                 return (managed.Id, managed.OrgId);
 
-            // A member without any project membership may still read organization metadata
-            // (including the customer Organization page). Returning only OrgId establishes
-            // organization scope without granting access to any project; project handlers
-            // continue to require explicit membership or inherited Owner/Admin authority.
+            // An invited organization Owner/Admin may enter the organization scope before
+            // the first project exists. Ordinary organization Members still need project
+            // membership to obtain a tenant scope.
             var organizationId = await db.OrgMembers.IgnoreQueryFilters()
                 .Include(member => member.Org)
                 .Where(member => member.UserId == userId
-                    && (preferredOrgId == null || member.OrgId == preferredOrgId))
+                    && (preferredOrgId == null || member.OrgId == preferredOrgId)
+                    && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))
                 .OrderBy(member => member.Org.LifecycleStatus == OrganizationLifecycleStatus.Active ? 0 : 1)
                 .ThenBy(member => member.JoinedAt)
                 .Select(member => (Guid?)member.OrgId)
