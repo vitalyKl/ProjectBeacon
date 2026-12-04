@@ -115,7 +115,7 @@ public sealed partial class PipelineHandlerTests
         Assert.Equal(PipelineRole.Review, review.Value!.Role);
 
         var verdict = await new RecordReviewVerdictHandler(factory)
-            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.Approve, "Looks solid"), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new RecordReviewVerdictCommand(new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.Approve, "Looks solid"), PipelineTestActor.HumanAdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(verdict.Success, verdict.Error);
         Assert.Equal(TaskPipelineStage.Approved, verdict.Value!.Stage);
         Assert.Equal(TaskItemStatus.InProgress, verdict.Value.Status);

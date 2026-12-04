@@ -55,6 +55,36 @@ internal static class PipelineExecutionAuthorization
     }
 
     /// <summary>
+    /// Review verdicts are a governance action. Human callers must be Project/Org Owner/Admin;
+    /// machine callers must be a server-pinned Review token for this exact active task/session.
+    /// General SessionDrive tokens and ordinary project Members cannot approve or reopen work.
+    /// </summary>
+    public static async Task<Result> CanSubmitReviewVerdictAsync(
+        IBeaconDb db,
+        IAuthorizationService authorization,
+        ActorContext actor,
+        TaskItem task,
+        CancellationToken ct)
+    {
+        if (actor.IsHuman)
+        {
+            return await authorization.CanAsync(
+                db, actor, ResourceType.Project, AuthAction.Administer,
+                projectId: task.ProjectId, ct: ct);
+        }
+
+        if (actor.IsApiToken && actor.PipelineRole == PipelineRole.Review)
+        {
+            return await CanDriveAsync(
+                db, authorization, actor, task,
+                PipelineRole.Review, requiredSubtaskId: null, ct);
+        }
+
+        return Result.Forbidden(
+            "A review verdict requires Project/Organization Owner/Admin or a task-scoped Review token.");
+    }
+
+    /// <summary>
     /// Explicitly scopes trusted in-process queue dispatch to one project and task.
     /// Worker actors are never created from HTTP principals or accepted as general
     /// project actors by the authorization service.

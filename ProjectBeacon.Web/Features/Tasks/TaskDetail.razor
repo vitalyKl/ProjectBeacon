@@ -218,7 +218,10 @@ else
                         }
                         break;
                     case TaskPipelineStage.Reviewing:
-                        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ReviewApprove))" Disabled="_busy">@L["Approve"]</MudButton>
+                        @if (_canSubmitReviewVerdict)
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ReviewApprove))" Disabled="_busy">@L["Approve"]</MudButton>
+                        }
                         break;
                     case TaskPipelineStage.Approved:
                         <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ConfirmClose))" Disabled="_busy">@L["ConfirmClose"]</MudButton>
@@ -345,7 +348,7 @@ else
                                        OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.CreateSubtask))"
                                        Disabled="_busy">@L["CreateSubtask"]</MudButton>
                         }
-                        @if (_pipeline?.Stage == TaskPipelineStage.Reviewing)
+                        @if (_canSubmitReviewVerdict && _pipeline?.Stage == TaskPipelineStage.Reviewing)
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
                                        OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ReviewReopen))"
@@ -595,6 +598,7 @@ else
     private bool _gitSyncBusy;
     private bool _canManageRepositorySync;
     private bool _canDeleteTask;
+    private bool _canSubmitReviewVerdict;
     private bool _canManageTaskSteps;
     private bool _gitSyncCommandPending;
     private bool _gitSyncCommandCancellable;
@@ -1010,6 +1014,7 @@ else
     private async Task ReloadTaskDeletePermissionAsync()
     {
         _canDeleteTask = false;
+        _canSubmitReviewVerdict = false;
         if (_task is null)
             return;
 
@@ -1018,6 +1023,11 @@ else
             db, _actorContext, ResourceType.Task, AuthAction.Delete,
             projectId: _task.ProjectId, ct: CancellationToken.None);
         _canDeleteTask = permission.Success;
+
+        var reviewPermission = await Authorization.CanAsync(
+            db, _actorContext, ResourceType.Project, AuthAction.Administer,
+            projectId: _task.ProjectId, ct: CancellationToken.None);
+        _canSubmitReviewVerdict = reviewPermission.Success;
     }
 
     private async Task ReloadTaskStepPermissionAsync()
@@ -2230,6 +2240,9 @@ else
     private async Task OpenPipelineDialog(PipelineDialogMode mode, SubtaskDto? subtask = null)
     {
         if (_busy) return;
+        if ((mode is PipelineDialogMode.ReviewApprove or PipelineDialogMode.ReviewReopen)
+            && !_canSubmitReviewVerdict)
+            return;
         _busy = true;
         try
         {

@@ -169,14 +169,14 @@
 - No migration, new permission semantics, Control Plane, runtime, task execution or SaaS changes. CI is pending on the rebased PR head.
 
 
-## 2026-12-04 — task checklist permission affordance follow-up
+## 2026-12-04 — task checklist permission affordance follow-up (merged PR #302)
 
 ### Confirmed finding
 - `AuthorizationService` allows Project Members to read and add Task Steps, but reserves `TaskStep/Update` and `TaskStep/Delete` for Project Administer (Project/Organization Owner or Admin).
 - `TaskStep` currently has no creator identity, so the target-matrix idea of allowing each author to update/delete their own checklist entries cannot be enforced with the existing data model.
 - `TaskDetail.razor` previously rendered an active checkbox and Delete action to every project viewer. Members therefore saw controls that the Application handlers correctly rejected.
 
-### Applied follow-up — PR branch
+### Applied follow-up — merged PR #302
 - Branch: `fix/task-step-permission-affordances-2026-12-04`.
 - Project Members retain the ability to add checklist entries and see their completion state, but no longer receive interactive toggle/delete controls.
 - Project/Organization Owner/Admin retains toggle and delete controls.
@@ -190,12 +190,15 @@
 
 ### 2026-12-04 — stale audit finding reconciliation
 
-The route/code pass reconfirmed that several earlier findings were historical and their fixes are already present on `main`: PR #281 (Project Settings Save/Delete affordances), PR #282 (Decisions/Context governance controls), PR #285 (inherited Org Owner/Admin project discovery), PR #289 (Owner invite/role and project roster policy), and PR #294 (label taxonomy writes). Earlier open-status notes above have been rewritten as closed implementation records.
+The route/code pass reconfirmed that earlier findings closed by PR #281, #282, #285, #289, #294, #297 and #298 are historical, not open implementation gaps. PR #300 also supersedes the earlier Project Settings tabs work carried by the unmerged/closed PR #275.
 
-Current verified follow-ups are narrower:
-- Task checklist affordances are being aligned in PR #302 with the existing `TaskStep` authorization policy.
-- Project creation supports the active Org for an authorized Org Owner/Admin; a multi-organization selector is still absent.
-- Project member role changes have no explicit handler/API/UI workflow in the current audited surface. Confirm whether role changes are a required end-user operation before adding a new contract.
+Current verified follow-ups:
+- Task checklist affordances were aligned in merged PR #302: Members retain Add/Read, while Toggle/Delete require Project/Organization Owner/Admin. Editing one's own checklist items remains a separate authorship-contract decision because TaskStep has no creator identity.
+- Context/Milestone lifecycle and proposal-decision authorization were aligned in merged PR #303. Members can submit proposals but cannot approve/reject protected lifecycle operations; Milestone content-history restore remains member-allowed under PR #283.
+- Workstation model proxy reload/unload administration is now covered by merged PR #304.
+- Pipeline review verdict authorization is now covered by merged PR #305.
+- Customer Organization UI remains in PR #301, with the Org Member/no-project scope mismatch explicitly recorded rather than widening tenant scope.
+- Project member role change is being introduced by PR #306; exact-head CI must pass before merge.
 
 
 ## 2026-12-04 — workstation model proxy administration authorization
@@ -220,6 +223,44 @@ Current verified follow-ups are narrower:
 - No changes to device heartbeat, runtime selection, queued device command execution, task pipeline, SaaS billing or Control Plane.
 
 
+## 2026-12-04 — pipeline human review verdict authorization
+
+### Confirmed finding
+- `RecordReviewVerdictHandler` previously reused the general `Pipeline/Execute` gate. Any project Member or manually scoped `SessionDrive` token could therefore approve a task or reopen a subtask.
+- The target authorization contract requires a Human Project/Org Owner/Admin or an explicitly assigned human reviewer; machine review verdicts require a task/session-pinned `PipelineRole.Review` token.
+- The current model has no Task reviewer assignment field or separate review-assignment entity. `ReviewRun` is an evaluation record and does not identify a human reviewer.
+
+### Applied follow-up — PR branch
+- Branch: `fix/pipeline-review-verdict-authorization-2026-12-04`.
+- Human verdicts now require `Project/Administer` (Project/Organization Owner/Admin and system admin via the existing AuthorizationService contract).
+- API-token verdicts require `PipelineRole.Review`, exact task id, exact active Review session id, and `SessionDrive`; general project tokens are denied.
+- The check runs before acquiring project/release locks and is repeated inside the coordinated mutation.
+- Task Detail hides Approve/Reopen actions from Members and guards dialog opening; Application authorization remains authoritative.
+- Regression tests cover Member denial, generic SessionDrive token denial, scoped Review token success and Project Owner success.
+- Existing pipeline behavior tests now use the explicitly privileged Human test actor where the scenario is about state transitions rather than token scope.
+
+### Remaining product gap
+- There is still no way to assign a human reviewer to a task. Until a persisted assignment contract exists, PA/OA are the only supported human approvers. Do not infer reviewer status from task creator, assignee, or a text field.
+
+
+## 2026-12-04 — Context and Milestone proposal authorization (merged PR #303)
+
+### Confirmed authorization gaps
+- `DeleteContextNodeHandler` allowed any project member to delete a ContextSection. Removal of authoritative Context is reserved for Project/Organization Owner/Admin.
+- `AcceptProposalHandler` and `RejectProposalHandler` previously applied a manager gate only to Decision and Constraint targets. A Project Member could therefore accept/reject Milestone Create/Update/Delete proposals and ContextSection Delete proposals.
+- Milestone lifecycle create/update/close/reopen/delete remains Project/Administer-only. Member proposal submission remains available.
+- Milestone content-history restore deliberately remains Member-allowed as specified by merged PR #283; it is distinct from lifecycle mutation.
+
+### Applied follow-up — merged PR #303
+- Direct ContextSection deletion now requires Project/Administer.
+- Approval/rejection of Milestone lifecycle and ContextSection Delete proposals requires Project/Administer; ordinary ContextSection update proposals remain member-reviewable.
+- Regression tests cover Member denial, Owner approval and preservation of protected content when denied.
+- No SaaS, pipeline execution, runtime or permission-model expansion was introduced.
+
+### Remaining policy decision
+- Project deletion still uses Project/Administer and physically deletes a project when it has no Release history. The target authorization matrix describes a stricter Org Owner/System Admin lifecycle and retention boundary. Resolve this separately with an explicit retention/ownership contract; this PR does not change it.
+
+
 ## 2026-12-04 — customer Organization Management UI
 
 ### Applied work — PR #301
@@ -234,7 +275,7 @@ Current verified follow-ups are narrower:
 - **Open tenant-scope contract mismatch:** an Org Member who also has a ProjectMember in the active Org can read the profile; an Org Member with no project membership cannot currently establish an Org-only tenant scope. `CurrentProjectLookup.ForUserAsync`, `TenantIsolationMiddleware.ResolveAuthenticatedAsync` and `CircuitTenantRevalidation` intentionally reserve no-project Org-only scope for Org Owner/Admin. The target authorization matrix nevertheless lists Org Members as readers of Organization metadata. PR #301 does not broaden this boundary; resolve it separately with explicit tests proving project data remains fail-closed if Org-only Member scope is introduced.
 - Added EN/DE/JA/RU/ZH resources and BUnit coverage for Owner/Admin/Member page affordances, self-leave visibility, project-only member denial, and shell navigation.
 - New Org provisioning is intentionally not exposed in customer UI. Invite-only SaaS provisioning remains operator-managed; the page does not introduce global account or Control Plane actions.
-- CI has been re-triggered after the latest navigation, tenant-context and self-leave changes. No local .NET build or browser screenshot is claimed.
+- The earlier exact-head CI on the pre-302715 base passed Linux, Windows and macOS. The branch is being synchronized with the latest main; updated-base exact-head CI and browser verification remain required. No local .NET build or browser screenshot is claimed.
 
 ### Phase 5 status
 - Customer Org member list/change/remove API: merged PR #299.
