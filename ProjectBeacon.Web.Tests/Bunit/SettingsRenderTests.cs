@@ -154,4 +154,15 @@ public sealed class SettingsRenderTests : BUnitRenderBase
         Assert.DoesNotContain("Members", cut.Markup);
         Assert.DoesNotContain("InviteMember", cut.Markup);
     }
+
+    [Fact]
+    public void Settings_GroupsPreferencesAccountSecurityAndAiChat()
+    {
+        var cut = Bunit.RenderComponent<Features.Settings.Settings>();
+
+        Assert.Contains("settings-preferences-tab", cut.Markup);
+        Assert.Contains("settings-account-security-tab", cut.Markup);
+        Assert.Contains("settings-ai-chat-tab", cut.Markup);
+        Assert.DoesNotContain("beacon-section-nav", cut.Markup);
+    }
 }
