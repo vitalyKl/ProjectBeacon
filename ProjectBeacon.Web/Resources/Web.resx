@@ -1532,6 +1532,15 @@
 <data name="InviteSent" xml:space="preserve">
     <value>Invite created. Save this link — it is shown once.</value>
   </data>
+<data name="RemoveMember" xml:space="preserve">
+    <value>Remove member</value>
+  </data>
+<data name="ConfirmRemoveProjectMember" xml:space="preserve">
+    <value>Remove this member from the project? They will lose access to project tasks and content.</value>
+  </data>
+<data name="ProjectMemberRemoved" xml:space="preserve">
+    <value>Project member removed.</value>
+  </data>
 <data name="RevokeInvite" xml:space="preserve">
     <value>Revoke</value>
   </data>
