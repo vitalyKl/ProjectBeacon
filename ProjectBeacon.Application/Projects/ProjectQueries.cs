@@ -151,7 +151,7 @@ public record ListMyProjectsDto(
     IReadOnlyList<ProjectSummaryDto> Projects,
     IReadOnlyList<RecentTaskDto> RecentTasks);
 /// <summary>
-/// Lists projects the caller belongs to, with task counts.
+/// Lists projects the caller can access through direct project membership or inherited organization administration, with task counts.
 /// </summary>
 public class ListMyProjectsHandler
 {
