@@ -73,6 +73,65 @@ public sealed class ListMyProjectsHandlerTests : IDisposable
         Assert.All(dto.RecentTasks, t => Assert.Equal(mine.Id, t.ProjectId));
     }
 
+    [Theory]
+    [InlineData(MemberRole.Owner)]
+    [InlineData(MemberRole.Admin)]
+    public async Task OrganizationOwnerOrAdmin_SeesAllProjectsInManagedOrg(MemberRole role)
+    {
+        var managedOrg = Org.Create("Managed", null);
+        var otherOrg = Org.Create("Other", null);
+        _db.Orgs.AddRange(managedOrg, otherOrg);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var first = Project.Create("Managed A", null, managedOrg.Id);
+        var second = Project.Create("Managed B", null, managedOrg.Id);
+        var unrelated = Project.Create("Unrelated", null, otherOrg.Id);
+        _db.Projects.AddRange(first, second, unrelated);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var manager = User.Create("org-manager", "org-manager@example.com", "hash");
+        _db.Users.Add(manager);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _db.OrgMembers.Add(OrgMember.Create(managedOrg.Id, manager.Id, role));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ListMyProjectsHandler(HandlerSqlite.Factory(_connection));
+        var result = await handler.HandleAsync(
+            manager.Id, isAdmin: false, ct: TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success);
+        Assert.Equal(2, result.Value!.TotalProjects);
+        Assert.Contains(result.Value.Projects, project => project.Id == first.Id);
+        Assert.Contains(result.Value.Projects, project => project.Id == second.Id);
+        Assert.DoesNotContain(result.Value.Projects, project => project.Id == unrelated.Id);
+    }
+
+    [Fact]
+    public async Task OrganizationMemberWithoutProjectMembership_DoesNotSeeOrgProjects()
+    {
+        var org = Org.Create("Org", null);
+        _db.Orgs.Add(org);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var project = Project.Create("Private project", null, org.Id);
+        _db.Projects.Add(project);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var member = User.Create("org-member", "org-member@example.com", "hash");
+        _db.Users.Add(member);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, member.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ListMyProjectsHandler(HandlerSqlite.Factory(_connection));
+        var result = await handler.HandleAsync(
+            member.Id, isAdmin: false, ct: TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success);
+        Assert.Equal(0, result.Value!.TotalProjects);
+        Assert.Empty(result.Value.Projects);
+    }
+
     [Fact]
     public async Task Admin_SeesAllProjects_WithoutMembership()
     {
