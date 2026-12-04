@@ -247,7 +247,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 | Функция | Текущее место | Решение | Целевое действие |
 |---|---|---|---|
-| Project list / project switcher | `ListMyProjectsHandler` → `ProjectMembers` only (except System Admin) | GAP / SCOPE MISMATCH | Project Owners/Admins inherit administration from Org Owner/Admin, but inherited projects without a direct `ProjectMember` are omitted from this list. Include projects administered by the actor through the exact owning Org, with active lifecycle/scope checks and tests |
+| Project list / project switcher | `ListMyProjectsHandler` → direct `ProjectMember` only on `main`; PR #285 adds exact Org Owner/Admin inheritance | IN PROGRESS — PR #285 | `CurrentProjectLookup` and `ListProjectsHandler` already honor inherited organization administration; the switcher read model was inconsistent. Include projects administered through the owning Org, while ordinary Org Members remain limited to direct project membership |
 | Project creation | `/projects/new` → `CreateOrgHandler` then `CreateProjectHandler` | PARTIAL / UX GAP | Wizard always creates a new Org; it cannot select an existing Org. `CreateProjectHandler` already supports an existing Org and validates `Org + Administer`. Add an explicit create-in-existing-organization path for Org Owner/Admin; keep new-Org onboarding as a separate path |
 | Project delete/list | Project Settings | KEEP + PER-ROW AUTH | List Delete must check `Project + Administer` for each target project, not reuse the currently open project's permission |
 | Project general settings | Project Settings | KEEP | Оставить |
@@ -461,7 +461,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 ### P1 — пользовательские пробелы
 
 1. **Organization Management для клиента.** Customer UI профиля Org и управления её участниками отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Authenticated user уже может создать новую Org в `/projects/new`; invite-only относится к account registration, не к этому handler. Следующий шаг — добавить customer Org UI поверх подтверждённых операций, а member list/change/remove API планировать отдельно.
-2. **Project hierarchy UX.** Разделить создание новой Org и создание Project внутри существующей Org; UI wizard сейчас всегда создаёт новую Org. Расширить project list/switcher: `CurrentProjectLookup` учитывает inherited Org Owner/Admin access, а `ListMyProjectsHandler` пока строит список только по прямому `ProjectMember`. Не добавлять фиктивное прямое членство только ради навигации.
+2. **Project hierarchy UX.** Разделить создание новой Org и создание Project внутри существующей Org; UI wizard сейчас всегда создаёт новую Org. `ListMyProjectsHandler` на `main` строит список только по прямому `ProjectMember`, несмотря на inherited Org Owner/Admin access в `CurrentProjectLookup`/`ListProjectsHandler`; отдельный fix PR #285 выравнивает ProjectSwitcher read model и добавляет Owner/Admin/Member tests. Не добавлять фиктивное прямое членство только ради навигации.
 2. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
 3. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 4. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
@@ -505,6 +505,8 @@ Current implementation has two different authorization/discovery paths:
 - `CreateOrgHandler` creates the new Org and initial Owner membership for the authenticated caller. Invite-only registration is a separate account-signup control and should not be described as disabling this authenticated Org-creation flow.
 
 This is a user-facing hierarchy gap, not a reason to weaken membership checks. The target UX should distinguish **Create a new organization** from **Create a project in an existing organization**, list inherited managed projects only after exact Org Owner/Admin checks, and keep ordinary Org Members limited to projects where they have explicit membership. Tests must cover multiple organizations, mixed direct/inherited roles, inactive lifecycle and project switching.
+
+PR #285 proposes the read-model correction: the `ListMyProjectsHandler` query now mirrors the existing `ListProjectsHandler` predicate (direct project membership OR exact Org Owner/Admin membership for that project's Org). Regression tests cover Org Owner, Org Admin, exclusion of unrelated organization projects, and an ordinary Org Member without project membership. The PR is separate from the audit branch and remains subject to exact-head CI before merge.
 
 ### 6.8 Account Settings
 
@@ -671,7 +673,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ## 13. Открытые проверки перед реализацией соответствующих этапов
 
-- Проверить list/switcher parity для inherited Org Owner/Admin projects и UX создания Project внутри существующей Org — Phase 5.
+- Проверить CI/merge PR #285 для list/switcher parity inherited Org Owner/Admin projects; отдельно остаётся UX создания Project внутри существующей Org — Phase 5.
 - Реальный источник task/branch/PR/GitLand/release state для агрегированной Delivery view — Phase 4.
 - Точный состав actionable events и их retention — Phase 6.
 - Search index/filters, объемы данных и авторизация на запрос — Phase 6.
