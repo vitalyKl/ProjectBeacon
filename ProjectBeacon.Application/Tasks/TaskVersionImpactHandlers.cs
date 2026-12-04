@@ -42,8 +42,15 @@ public sealed record ReviewTaskVersionImpactCommand(
 public sealed class GetTaskVersionImpactHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public GetTaskVersionImpactHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public GetTaskVersionImpactHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<TaskVersionImpactDto>> HandleAsync(
         Guid taskId, ActorContext actor, CancellationToken ct = default)
@@ -52,8 +59,13 @@ public sealed class GetTaskVersionImpactHandler
         var task = await db.Tasks.FirstOrDefaultAsync(item => item.Id == taskId, ct);
         if (task is null)
             return Result.Failure<TaskVersionImpactDto>("Task not found.", ErrorKind.NotFound);
-        if (!await CanAccessProjectAsync(db, task.ProjectId, actor, readOnly: true, ct))
-            return Result.Forbidden<TaskVersionImpactDto>();
+
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Task, AuthAction.Read,
+            projectId: task.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<TaskVersionImpactDto>(permission);
+
         return Result.Ok(Map(task));
     }
 
@@ -61,43 +73,22 @@ public sealed class GetTaskVersionImpactHandler
         new(task.Id, task.ProjectId, task.VersionImpact, task.VersionImpactRationale,
             task.VersionImpactAt, task.VersionImpactReviewStatus, task.VersionImpactReviewNote,
             task.VersionImpactReviewedAt, task.VersionImpactReviewedBySessionId, task.VersionImpactRevision);
-
-    internal static async Task<bool> CanAccessProjectAsync(
-        IBeaconDb db, Guid projectId, ActorContext actor, bool readOnly, CancellationToken ct)
-    {
-        if (actor.IsAdmin)
-            return true;
-        if (actor.IsApiToken)
-        {
-            var required = readOnly ? ApiTokenCapability.TaskRead : ApiTokenCapability.TaskWrite;
-            return actor.ProjectId == projectId
-                && (actor.Capabilities.HasFlag(ApiTokenCapability.Admin)
-                    || actor.Capabilities.HasFlag(required));
-        }
-        if (!actor.IsHuman || actor.UserId is null)
-            return false;
-        var projectMember = await db.ProjectMembers.AnyAsync(
-            member => member.ProjectId == projectId && member.UserId == actor.UserId, ct);
-        if (projectMember)
-            return true;
-        var orgId = await db.Projects
-            .Where(project => project.Id == projectId)
-            .Select(project => (Guid?)project.OrgId)
-            .FirstOrDefaultAsync(ct);
-        return orgId is not null && await db.OrgMembers.AnyAsync(
-            member => member.OrgId == orgId && member.UserId == actor.UserId, ct);
-    }
 }
 
 public sealed class SetTaskVersionImpactHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuditWriter _auditWriter;
+    private readonly IAuthorizationService _authorization;
 
-    public SetTaskVersionImpactHandler(IBeaconDbFactory dbFactory, IAuditWriter auditWriter)
+    public SetTaskVersionImpactHandler(
+        IBeaconDbFactory dbFactory,
+        IAuditWriter auditWriter,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _auditWriter = auditWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<TaskVersionImpactDto>> HandleAsync(
@@ -116,9 +107,11 @@ public sealed class SetTaskVersionImpactHandler
             null,
             async (db, task, token) =>
             {
-                if (!await GetTaskVersionImpactHandler.CanAccessProjectAsync(
-                    db, task.ProjectId, command.Actor, readOnly: false, token))
-                    return Result.Forbidden<TaskVersionImpactDto>();
+                var permission = await _authorization.CanAsync(
+                    db, command.Actor, ResourceType.Task, AuthAction.Update,
+                    projectId: task.ProjectId, ct: token);
+                if (!permission.Success)
+                    return Result.Failure<TaskVersionImpactDto>(permission);
                 if (command.ExpectedRevision < 1 || command.ExpectedRevision != task.VersionImpactRevision)
                     return Result.Failure<TaskVersionImpactDto>(
                         "Version impact changed since it was loaded. Read it again and retry.", ErrorKind.Conflict);
