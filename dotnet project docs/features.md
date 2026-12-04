@@ -37,7 +37,7 @@ Customer routes: /dashboard, /board, /backlog, /task/{taskId}, /chat.
 - Task steps — lightweight checklist items within a task.
 - Milestones and labels — task classification and planning metadata.
 
-Board and Backlog are two views of one task domain. They are intentionally not separate task stores. A direct project invitation creates `ProjectMember` independently of `OrgMember`; project task access does not require workstation ownership. Any authorized Project Member can work on tasks and, when Pipeline Execute is allowed, use an attached shared runtime. Each task remains pinned to one workstation after first execution. The current newest-heartbeat auto-selection needs an explicit picker when several devices are online.
+Board and Backlog are two views of one task domain. They are intentionally not separate task stores. A direct project invitation creates `ProjectMember` independently of `OrgMember`; project task access does not require workstation ownership. Any authorized Project Member can work on tasks and, when Pipeline Execute is allowed, use an attached shared runtime. Each task remains pinned to one workstation after first execution. The current newest-heartbeat auto-selection needs an explicit picker when several devices are online. A member removal/leave currently does not detach their ProjectRuntime row, and the owner-authorized detach route is gated by project-read access first. Add owner-only exact-binding revocation independent of current ProjectMember status; disable the binding and pending commands when the owner's last effective project access is removed, without deleting local files.
 
 ## Task pipeline and agent execution
 
