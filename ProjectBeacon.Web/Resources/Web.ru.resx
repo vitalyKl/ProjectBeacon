@@ -1616,6 +1616,9 @@
 <data name="CurrentOrganizationUnavailable" xml:space="preserve">
     <value>Текущая организация больше недоступна для создания проектов.</value>
   </data>
+<data name="OrganizationCreationOperatorOnly" xml:space="preserve">
+    <value>Организации создаёт оператор платформы ProjectBeacon. Чтобы создать проект, необходимо состоять в существующей организации с правами Owner или Admin.</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>Оставьте пустым, чтобы взять название проекта.</value>
   </data>
