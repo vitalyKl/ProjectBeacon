@@ -59,10 +59,20 @@ public sealed partial class PipelineHandlerTests
     {
         var done = await SeedDoneSubtaskAsync("Review verdict authorization");
         var factory = HandlerSqlite.Factory(_connection, Scope(done.ProjectId));
-        var review = await new StartReviewHandler(factory, new FakeSpawner())
+        var reviewBackendId = await SeedNativeRuntimeAsync(done.ProjectId);
+        var spawner = new FakeSpawner(reviewBackendId);
+        var review = await new StartReviewHandler(factory, spawner)
             .HandleAsync(new StartReviewCommand(new StartReviewRequest(done.Task.Id), PipelineTestActor.AdminFor(done.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(review.Success, review.Error);
+
+        var launched = await new LaunchSessionHandler(factory).HandleAsync(
+            new LaunchSessionCommand(
+                new LaunchSessionRequest(review.Value!.Id),
+                PipelineTestActor.AdminFor(done.ProjectId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(launched.Success, launched.Error);
+        Assert.Equal(SessionStatus.Active, launched.Value!.Status);
 
         var memberActor = await CreateProjectActorAsync(done.ProjectId, MemberRole.Member);
         var handler = new RecordReviewVerdictHandler(factory);
