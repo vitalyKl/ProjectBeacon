@@ -245,7 +245,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 |---|---|---|---|
 | Project list/create/delete | Project Settings / New | KEEP | Сохранить |
 | Project general settings | Project Settings | KEEP | Оставить |
-| Project Git / Version / Proposal policies | Project Settings | SPLIT | Разделить на логические секции или вложенные routes |
+| Project Git / Version / Proposal policies | Project Settings | GROUP | Развести в отдельные вкладки: Git & releases и Governance (PR #275); не добавлять routes без необходимости |
 | Project members and invites | ProjectMembersPanel; `GET/POST/DELETE /v1/projects/{projectId}/members`; project invites | PARTIAL / KEEP | Список, приглашение и отзыв приглашения есть; UI не предлагает удалить участника, хотя DELETE API существует |
 | Project member role changes | No dedicated update endpoint/handler or UI action found | GAP | Отдельный безопасный role-change workflow; не использовать remove+re-add как скрытую замену; сохранить last-Owner guard |
 | Project labels | ProjectLabelsPanel | KEEP | Оставить на проектном уровне |
@@ -319,11 +319,13 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 ### 6.2 Project Settings
 
-Текущая страница слишком велика и обслуживает разные задачи: общие сведения, Git, Versioning, Proposal policy, runtime folder, Git Sync, Members, Labels. Последовательность:
+Текущая страница обслуживает разные задачи: общие сведения/labels, Git/version/release policy и sync, proposal policy, runtime folder, Members. Первая навигационная декомпозиция уже реализована в открытом PR #275: пять tabs (This project, Git & releases, Governance, Project folder, Members) на том же `/project/settings` route.
 
-1. Сначала определить route map и scope каждой секции.
-2. Затем вынести разделы в компоненты/страницы, сохранив handlers.
-3. Старый /project/settings оставить как совместимую точку входа/redirect.
+Следующий этап после CI/merge и browser verification:
+
+1. Проверить, какие внутренние блоки `ProjectManage.razor` всё ещё слишком велики и требуют extraction в самостоятельные components.
+2. Сохранить существующие handlers, authorization checks и child components.
+3. Не добавлять дополнительные routes только ради разбиения Razor-файла.
 4. Не менять права и persistence в том же PR, где делается UI decomposition.
 
 ### 6.3 Agents и Workstations
@@ -579,7 +581,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - Все существующие пользовательские функции перечислены и имеют решение KEEP/GROUP/SPLIT/SIMPLIFY/DEFER/GAP.
 - Каждая основная область имеет один явно определённый scope и владельца состояния.
 - Chat имеет единственный полноценный workflow.
-- Project Settings, Agents и Workstations декомпозированы без изменения contracts.
+- Project Settings grouped tabs implemented in PR #275; Agents/Workstations retain their existing scope-oriented routes/tabs, with only internal component extraction considered later.
 - Project Knowledge имеет единый вход в review, без потери legacy records и истории.
 - Delivery status наблюдаем от task branch до release без второго механизма исполнения.
 - Customer Organization Management не смешан с operator administration.
