@@ -28,100 +28,116 @@
 <PageHeader Title="@L["Settings"]" />
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-6">@L["SettingsLead"]</MudText>
 
-<MudText Typo="Typo.h6" Class="mb-3">@L["Appearance"]</MudText>
-<MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-    <div class="beacon-appearance" role="radiogroup" aria-label="@L["Appearance"]">
-        <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Dark)" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Dark ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Dark)">@L["ThemeDark"]</button>
-        <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Light)" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Light ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Light)">@L["ThemeLight"]</button>
-        <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.System)" class="beacon-appearance-option @(Theme.Preference == ThemePreference.System ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.System)">@L["ThemeSystem"]</button>
-    </div>
-</MudPaper>
+<MudTabs Rounded="true" ApplyEffectsToContainer="true" KeepPanelsAlive="true"
+         Class="mt-2 beacon-settings-tabs" PanelClass="pa-4">
+    <MudTabPanel Text="@L["SettingsPreferencesTab"]">
+        <div data-testid="settings-preferences-tab">
+            <MudText Typo="Typo.h6" Class="mb-3">@L["Appearance"]</MudText>
+            <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
+                <div class="beacon-appearance" role="radiogroup" aria-label="@L["Appearance"]">
+                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Dark)" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Dark ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Dark)">@L["ThemeDark"]</button>
+                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Light)" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Light ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Light)">@L["ThemeLight"]</button>
+                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.System)" class="beacon-appearance-option @(Theme.Preference == ThemePreference.System ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.System)">@L["ThemeSystem"]</button>
+                </div>
+            </MudPaper>
 
-<MudText Typo="Typo.h6" Class="mb-3">@L["TimeZone"]</MudText>
-<MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-    <div class="beacon-form">
-        <MudSelect T="string" Value="_timeZone" ValueChanged="SaveTimeZone" Label="@L["TimeZone"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
-            <MudSelectItem Value="@string.Empty">@L["TimeZoneSystem"] (@_systemTimeZone)</MudSelectItem>
-            @foreach (var zone in _timeZones)
-            {
-                <MudSelectItem Value="@zone">@zone</MudSelectItem>
-            }
-        </MudSelect>
-        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["TimeZoneHint"]</MudText>
-    </div>
-</MudPaper>
-
-<MudText Typo="Typo.h6" Class="mb-3">@L["Account"]</MudText>
-<MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-    <div class="beacon-form">
-        <MudTextField @bind-Value="_currentPassword" Label="@L["CurrentPassword"]" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" />
-        <MudTextField @bind-Value="_newPassword" Label="@L["NewPassword"]" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" OnClick="SavePassword" Disabled="_busy">@L["ChangePassword"]</MudButton>
-    </div>
-</MudPaper>
-
-<MudText Typo="Typo.h6" Class="mb-3">@L["AgentChat"]</MudText>
-<MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-    <div class="beacon-form">
-        @if (_chatModelsLoadErrorMessage is not null)
-        {
-            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_chatModelsLoadErrorMessage</MudAlert>
-        }
-        @if (_chatModelLoadErrorMessage is not null)
-        {
-            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_chatModelLoadErrorMessage</MudAlert>
-        }
-        <MudSelect T="Guid?" @bind-Value="_chatModelId" Label="@L["ChatModel"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
-            <MudSelectItem Value="@((Guid?)null)">@L["Unbound"]</MudSelectItem>
-            @foreach (var backend in _chatModels)
-            {
-                <MudSelectItem Value="@((Guid?)backend.Id)">@backend.Name</MudSelectItem>
-            }
-        </MudSelect>
-        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ChatModelHint"]</MudText>
-        <MudButton Variant="Variant.Outlined" Class="mt-2" OnClick="SaveChatModel" Disabled="_busy">@L["Save"]</MudButton>
-    </div>
-</MudPaper>
-
-@if (_canExportOrganization)
-{
-    <MudText Typo="Typo.h6" Class="mb-3">@L["OrganizationData"]</MudText>
-    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-        <div class="beacon-form">
-            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["OrganizationDataExportLead"]</MudText>
-            <MudButton Href="@($"/v1/orgs/{_organizationId:D}/export.zip")"
-                       Variant="Variant.Outlined" Color="Color.Primary"
-                       StartIcon="@Icons.Material.Filled.Download"
-                       download="" data-enhance-nav="false">
-                @L["DownloadOrganizationExport"]
-            </MudButton>
+            <MudText Typo="Typo.h6" Class="mb-3">@L["TimeZone"]</MudText>
+            <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
+                <div class="beacon-form">
+                    <MudSelect T="string" Value="_timeZone" ValueChanged="SaveTimeZone" Label="@L["TimeZone"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        <MudSelectItem Value="@string.Empty">@L["TimeZoneSystem"] (@_systemTimeZone)</MudSelectItem>
+                        @foreach (var zone in _timeZones)
+                        {
+                            <MudSelectItem Value="@zone">@zone</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["TimeZoneHint"]</MudText>
+                </div>
+            </MudPaper>
         </div>
-    </MudPaper>
-}
+    </MudTabPanel>
+    <MudTabPanel Text="@L["SettingsAccountSecurityTab"]">
+        <div data-testid="settings-account-security-tab">
+            <MudText Typo="Typo.h6" Class="mb-3">@L["Account"]</MudText>
+            <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
+                <div class="beacon-form">
+                    <MudTextField @bind-Value="_currentPassword" Label="@L["CurrentPassword"]" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudTextField @bind-Value="_newPassword" Label="@L["NewPassword"]" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" OnClick="SavePassword" Disabled="_busy">@L["ChangePassword"]</MudButton>
+                </div>
+            </MudPaper>
 
-<MudText Typo="Typo.h6" Class="mb-3">@L["Authenticator"]</MudText>
-<MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-    @if (_totpEnabled)
+            <MudText Typo="Typo.h6" Class="mb-3">@L["Authenticator"]</MudText>
+            <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
+                @if (_totpEnabled)
+                {
+                    <MudText Typo="Typo.body2" Class="mb-2">@L["AuthenticatorOn"]</MudText>
+                    <MudTextField @bind-Value="_totpCode" Label="@L["AuthenticatorCode"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudButton Variant="Variant.Text" Color="Color.Error" Class="mt-2" OnClick="TurnOffTotp" Disabled="_busy">@L["TurnOffAuthenticator"]</MudButton>
+                }
+                else if (!string.IsNullOrEmpty(_totpUri))
+                {
+                    <MudText Typo="Typo.body2" Class="mb-3">@L["AuthenticatorScan"]</MudText>
+                    <img src="@_totpQr" alt="@L["AuthenticatorQr"]" class="beacon-qr-code mb-3" />
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["AuthenticatorManual"]</MudText>
+                    <MudText Typo="Typo.body2" Class="beacon-pre mb-3">@_totpSecret</MudText>
+                    <MudTextField @bind-Value="_totpCode" Label="@L["AuthenticatorCode"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" OnClick="ConfirmAuthenticator" Disabled="_busy">@L["Confirm"]</MudButton>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Class="mb-2">@L["AuthenticatorOff"]</MudText>
+                    <MudButton Variant="Variant.Outlined" OnClick="StartAuthenticator" Disabled="_busy">@L["TurnOnAuthenticator"]</MudButton>
+                }
+                </MudPaper>
+        </div>
+    </MudTabPanel>
+    <MudTabPanel Text="@L["SettingsAiChatTab"]">
+        <div data-testid="settings-ai-chat-tab">
+            <MudText Typo="Typo.h6" Class="mb-3">@L["AgentChat"]</MudText>
+            <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
+                <div class="beacon-form">
+                    @if (_chatModelsLoadErrorMessage is not null)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_chatModelsLoadErrorMessage</MudAlert>
+                    }
+                    @if (_chatModelLoadErrorMessage is not null)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_chatModelLoadErrorMessage</MudAlert>
+                    }
+                    <MudSelect T="Guid?" @bind-Value="_chatModelId" Label="@L["ChatModel"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                        <MudSelectItem Value="@((Guid?)null)">@L["Unbound"]</MudSelectItem>
+                        @foreach (var backend in _chatModels)
+                        {
+                            <MudSelectItem Value="@((Guid?)backend.Id)">@backend.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ChatModelHint"]</MudText>
+                    <MudButton Variant="Variant.Outlined" Class="mt-2" OnClick="SaveChatModel" Disabled="_busy">@L["Save"]</MudButton>
+                </div>
+            </MudPaper>
+        </div>
+    </MudTabPanel>
+    @if (_canExportOrganization)
     {
-        <MudText Typo="Typo.body2" Class="mb-2">@L["AuthenticatorOn"]</MudText>
-        <MudTextField @bind-Value="_totpCode" Label="@L["AuthenticatorCode"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
-        <MudButton Variant="Variant.Text" Color="Color.Error" Class="mt-2" OnClick="TurnOffTotp" Disabled="_busy">@L["TurnOffAuthenticator"]</MudButton>
+        <MudTabPanel Text="@L["OrganizationData"]">
+            <div data-testid="settings-organization-data-tab">
+                <MudText Typo="Typo.h6" Class="mb-3">@L["OrganizationData"]</MudText>
+                    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
+                        <div class="beacon-form">
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["OrganizationDataExportLead"]</MudText>
+                            <MudButton Href="@($"/v1/orgs/{_organizationId:D}/export.zip")"
+                                       Variant="Variant.Outlined" Color="Color.Primary"
+                                       StartIcon="@Icons.Material.Filled.Download"
+                                       download="" data-enhance-nav="false">
+                                @L["DownloadOrganizationExport"]
+                            </MudButton>
+                        </div>
+                    </MudPaper>
+            </div>
+        </MudTabPanel>
     }
-    else if (!string.IsNullOrEmpty(_totpUri))
-    {
-        <MudText Typo="Typo.body2" Class="mb-3">@L["AuthenticatorScan"]</MudText>
-        <img src="@_totpQr" alt="@L["AuthenticatorQr"]" class="beacon-qr-code mb-3" />
-        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["AuthenticatorManual"]</MudText>
-        <MudText Typo="Typo.body2" Class="beacon-pre mb-3">@_totpSecret</MudText>
-        <MudTextField @bind-Value="_totpCode" Label="@L["AuthenticatorCode"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2" OnClick="ConfirmAuthenticator" Disabled="_busy">@L["Confirm"]</MudButton>
-    }
-    else
-    {
-        <MudText Typo="Typo.body2" Class="mb-2">@L["AuthenticatorOff"]</MudText>
-        <MudButton Variant="Variant.Outlined" OnClick="StartAuthenticator" Disabled="_busy">@L["TurnOnAuthenticator"]</MudButton>
-    }
-    </MudPaper>
+</MudTabs>
 </div>
 
 @code {
