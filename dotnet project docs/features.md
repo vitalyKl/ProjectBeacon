@@ -138,6 +138,7 @@ Customer routes: /settings, /billing, /projects/new and /project/settings.
 - Account supports password change, authenticator setup/disable, appearance, timezone and default chat model preferences.
 - Authentication includes invite-only registration, login, forgot/reset password and invitation redemption.
 - Project Settings supports project list/create/select/delete, project name/description, content history, Git policy, version policy, proposal policy, project folder/runtime binding, Git sync, members/invitations and labels.
+- Label taxonomy is readable by project members; create, rename, delete and path-prefix writes require Project Administer in Application handlers. API-token reads remain limited to the TaskRead capability.
 - Project Members supports project-scoped invitations and membership visibility.
 - Customer Billing provides a tenant-bound read-only view of manual invoice records for eligible organization Owners/Admins and a browser print view.
 - A Paid manual invoice status records an operator-entered external receipt reference; it does not mean ProjectBeacon verified funds or collected payment.
