@@ -46,6 +46,7 @@ Legend: **M** = project Member; **PA** = project Owner/Admin; **OA** = organizat
 | Project metadata | M, PA, OA, SA | OA (new project only) | PA, OA | OO or SA through lifecycle/retention workflow; no hard delete | — | PA, OA |
 | Organization metadata | Org members, OA, SA | Any authenticated Human; creator becomes OO | OA | SA via terminal lifecycle workflow; no physical delete | — | OA |
 | Membership | Own membership; PA/OA may list | PA/OA add Member/Admin; Owner grant is Owner-only | PA/OA within scope | PA/OA remove Member/Admin; removing Owner is Owner-only and cannot remove last Owner; self-leave is allowed unless it orphans ownership | Invite acceptance by addressed user | PA/OA; OO controls ownership |
+**Organization/project membership separation:** removing or leaving an Org removes the OrgMember role and inherited Org Owner/Admin scope only. It does not silently delete separate ProjectMember rows; any remaining project access is governed by each project's membership and must be managed at project scope.
 | Invitations | PA/OA and invite recipient for own invitation | PA/OA | — | PA/OA | Recipient accepts/rejects own invitation | PA/OA |
 | API tokens | PA/OA list metadata; secret shown once | PA/OA; granting `Admin` capability is Owner-only | — | PA/OA | Token acts only through its bound project/capabilities | PA/OA; no token manages tokens |
 | Task | M, PA, OA, SA within scope | M, PA, OA | M, PA, OA | PA/OA; `TaskWrite` alone does not grant deletion | Task workflow as separately authorized | PA/OA |
