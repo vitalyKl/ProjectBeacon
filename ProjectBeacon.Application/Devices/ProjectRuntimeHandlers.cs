@@ -15,7 +15,7 @@ using Application.Runtime;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 /// <summary>
-/// Binds a project to a device and a local root. Root length is capped at 1000 characters.
+/// Binds a project to a device and local root. A Project/Org Member may attach their own device; Project/Org Owner/Admin may manage bindings but cannot attach another user's device. Root length is capped at 1000 characters.
 /// </summary>
 public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result<RuntimeDiagnostics>>
 {
@@ -138,7 +138,7 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
             runtime.LocalRoot, runtime.CreatedAt, runtime.UpdatedAt);
 }
 /// <summary>
-/// Lists project runtimes the user can see.
+/// Lists runtime summaries for Project Members and inherited Organization Owners/Admins, without exposing local roots.
 /// </summary>
 public class ListRuntimesHandler : ICommandHandler<ListRuntimesCommand, Result<IList<RuntimeSummary>>>
 {
@@ -181,7 +181,7 @@ public class ListRuntimesHandler : ICommandHandler<ListRuntimesCommand, Result<I
     }
 }
 /// <summary>
-/// Removes a project runtime.
+/// Removes a project binding for Project/Org Owner/Admin or the owner of the bound device, subject to project visibility and repository-operation locks.
 /// </summary>
 public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result>
 {
@@ -285,8 +285,8 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
     }
 }
 /// <summary>
-/// Returns full runtime diagnostics (including the local root) only to a project owner/admin,
-/// a system admin, or the owner of the runtime's device.
+/// Returns full runtime diagnostics (including the local root) only to a Project/Org Owner/Admin,
+/// a system admin, or the owner of the runtime's device. Ordinary project members see summaries only.
 /// </summary>
 public class GetRuntimeDiagnosticsHandler : ICommandHandler<GetRuntimeDiagnosticsCommand, Result<RuntimeDiagnostics>>
 {
