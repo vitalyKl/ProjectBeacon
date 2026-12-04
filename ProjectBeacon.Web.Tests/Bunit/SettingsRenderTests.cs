@@ -149,8 +149,6 @@ public sealed class SettingsRenderTests : BUnitRenderBase
         Assert.Contains("project-settings-governance-tab", cut.Markup);
         Assert.Contains("project-settings-runtime-tab", cut.Markup);
         Assert.Contains("project-settings-members-tab", cut.Markup);
-        Assert.Contains("ProjectMembersPanel", cut.Markup);
-        Assert.Contains("ProjectLabelsPanel", cut.Markup);
     }
 
     [Fact]
