@@ -3825,4 +3825,13 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ContextCompiledBrief" xml:space="preserve">
     <value>Kompiliertes Briefing</value>
   </data>
+<data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>Präferenzen</value>
+  </data>
+<data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>Konto &amp; Sicherheit</value>
+  </data>
+<data name="SettingsAiChatTab" xml:space="preserve">
+    <value>KI &amp; Chat</value>
+  </data>
 </root>

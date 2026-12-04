@@ -3846,4 +3846,13 @@ No Beacon-hosted coding agent.</value>
   <data name="ContextCompiledBrief" xml:space="preserve">
     <value>Compiled brief</value>
   </data>
+<data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>Preferences</value>
+  </data>
+<data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>Account &amp; security</value>
+  </data>
+<data name="SettingsAiChatTab" xml:space="preserve">
+    <value>AI &amp; chat</value>
+  </data>
 </root>
