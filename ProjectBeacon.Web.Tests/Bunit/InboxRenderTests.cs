@@ -512,6 +512,8 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.SaveChanges();
 
         var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        await cut.InvokeAsync(() =>
+            cut.FindComponents<MudBlazor.MudSelect<string>>()[0].Instance.ValueChanged.InvokeAsync(string.Empty));
         var checkboxes = cut.FindComponents<MudBlazor.MudCheckBox<bool>>();
         Assert.Equal(2, checkboxes.Count);
 
