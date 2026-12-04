@@ -4,11 +4,21 @@
 
 ## Product boundary
 
-ProjectBeacon is a hosted, multi-tenant SaaS. The service operator provisions and supports customer organizations from one operator console.
+ProjectBeacon is a hosted, multi-tenant SaaS. The current invite-only Alpha provisions customer organizations through the operator console. The approved long-term product must additionally support self-service Personal workspaces for solo developers and paid Team workspaces; this target does not change current Alpha admission behavior.
 
 Customer self-hosted deployments, self-host licensing, offline activation, and per-installation billing are out of scope. Docker Compose and local PostgreSQL remain development/test infrastructure, not a supported customer deployment model.
 
 The first external release is an operator-managed alpha. Public self-service registration is disabled. A customer receives an organization invitation from the operator, creates the first user through that invitation, and joins the same organization that will later become a paying production customer.
+
+## Approved product direction — Personal and Team workspaces (2026-12-05; not implemented)
+
+ProjectBeacon must support solo developers as first-class paying customers, not only business organizations. Target:
+- **Personal workspace:** an admitted individual can create projects and pay for access with their own card, without a company record or operator-created tenant.
+- **Team workspace:** an authorized owner/admin invites collaborators and manages shared projects/resources.
+- Both workspace types use the same tenant/project/task authorization model. The current `Org` tenant entity is the compatibility base; the Personal/Team distinction is a product/lifecycle concept that still needs implementation.
+- Subscription and entitlement attach to the workspace; payer and payment method attach to a human User. A solo developer pays for their Personal workspace; a Team workspace can designate an authorized payer/billing contact.
+- Registration admission (`InviteOnly`) is separate from the right of an admitted user to create/use a Personal workspace. Current operator-managed Alpha provisioning remains unchanged until a dedicated self-service onboarding PR.
+- Pricing, plans, currencies, payment provider, checkout, tax/fiscal invoices, refunds, signed webhook verification and reconciliation are not decided by this record.
 
 ## Lifecycle invariant
 

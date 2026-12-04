@@ -12,10 +12,10 @@ SaaS/operator scope and remaining commercial gaps: ../docs/saas-operator-foundat
 
 ProjectBeacon is a hosted, multi-tenant project operating system for mixed human and local-agent development.
 
-- An Organization owns members, invitations, projects and entitlement/subscription state.
+- Current persistence: an Organization (`Org`) owns members, invitations, projects and entitlement/subscription state. Approved target product model (not yet implemented): Personal workspaces for solo developers and Team workspaces for collaboration share this tenant/project/task model; subscription belongs to a workspace and payer/payment method belongs to a User.
 - A Project is the main customer work scope and contains tasks, project knowledge, labels, milestones, releases, project policies and runtime bindings.
 - A user owns agent configuration, model registry, provider connections and enrolled workstations.
-- A workstation is a user-owned machine running beacon client. It owns the working tree, native agent runtime, local model process and workstation-local credentials.
+- A workstation is a user-owned machine running beacon client. It owns the working tree, native agent runtime, local model process and workstation-local credentials. A user-owned workstation may be explicitly attached to a project as a shared runtime; this does not transfer device ownership or expose its local root, credentials or private settings to other project members.
 - The Web/API/Worker hosts do not read user project disks, host agent turns or execute user project code.
 - The separate Control Plane is for platform operators. It is not part of customer navigation.
 
@@ -37,7 +37,7 @@ Customer routes: /dashboard, /board, /backlog, /task/{taskId}, /chat.
 - Task steps — lightweight checklist items within a task.
 - Milestones and labels — task classification and planning metadata.
 
-Board and Backlog are two views of one task domain. They are intentionally not separate task stores.
+Board and Backlog are two views of one task domain. They are intentionally not separate task stores. A direct project invitation creates `ProjectMember` independently of `OrgMember`; project task access does not require workstation ownership. Any authorized Project Member can work on tasks and, when Pipeline Execute is allowed, use an attached shared runtime. Each task remains pinned to one workstation after first execution. The current newest-heartbeat auto-selection needs an explicit picker when several devices are online.
 
 ## Task pipeline and agent execution
 
@@ -138,9 +138,10 @@ Customer routes: /settings, /billing, /organization, /projects/new and /project/
 - Account supports password change, authenticator setup/disable, appearance, timezone and default chat model preferences.
 - Authentication includes invite-only registration, login, forgot/reset password and invitation redemption.
 - Project Settings supports project list/create/select/delete, project name/description, content history, Git policy, version policy, proposal policy, project folder/runtime binding, Git sync, members/invitations and labels.
+- Approved project deletion contract (not yet shipped): deleting removes the project from active Beacon, never from a user's PC. Keep Beacon data for a 30-calendar-day soft-delete/recovery window, then purge server-side. Only Organization Owner/System Admin may initiate or restore; Project Admin/Org Admin cannot override lifecycle policy. Release history is retained during the recovery window.
 - Label taxonomy is readable by project members; create, rename, delete and path-prefix writes require Project Administer in Application handlers. API-token reads remain limited to the TaskRead capability.
 - Project Members supports project-scoped invitations, Owner/Admin-gated roster visibility, invitation/revocation controls, member removal, and changing Member/Admin roles. Any change to or from Project Owner requires a Project/Org Owner or system administrator; the last Owner cannot be demoted, and disabled users cannot be promoted to Owner. Owner invitations are limited to organization/project Owners or a system administrator; the inviter must retain the required authority when a pending Owner invite is accepted or used for registration.
-- Customer Billing provides a tenant-bound read-only view of manual invoice records for eligible organization Owners/Admins and a browser print view.
+- Customer Billing currently provides a tenant-bound read-only view of manual invoice records for eligible workspace Owners/Admins and a browser print view. Personal card-based subscription and self-service checkout for solo workspaces are approved product requirements but are not implemented; no payment provider or prices have been selected.
 - A Paid manual invoice status records an operator-entered external receipt reference; it does not mean ProjectBeacon verified funds or collected payment.
 - Organization ZIP export v1 is available to authorized organization Owners/Admins from Settings. The export has explicit inclusions/exclusions and does not include credentials or internal security/audit data.
 
