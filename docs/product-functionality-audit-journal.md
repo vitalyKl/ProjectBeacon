@@ -30,10 +30,10 @@
 - Project Settings contains distinct general, Git, Version, Proposal, folder/runtime, Git Sync, Members and Labels contexts.
 - Agents combines user-level configuration, contextual/project MCP configuration and runtime operations; Workstations combines device lifecycle, settings, diagnostics, updates and command history.
 - Proposal Inbox includes revision-bound proposals and legacy review records. Legacy review paths cannot be removed without explicit migration and history preservation.
-- Customer Organization Management was not found as a dedicated Web route on the audited `main`; the matching Org list/get/update/member-list/member-role-change/member-remove/invite/export API and handlers do exist and enforce actor scope. PR #301 is the customer Web UI implementation in progress; review it against those established contracts instead of designing a second API.
+- At the original audit snapshot before PR #301 merged, Customer Organization Management was not yet present as a dedicated Web route; the Org list/get/update/member/member-role/invite/export API and handlers did exist. This historical finding was resolved by merged PR #301; review its UI against the established contracts rather than adding duplicate APIs.
 - MainLayout's current Command Palette filters known navigation commands; it is not full-text search across project data.
 - Customer access uses a layered authorization model: `[Authorize]` is the coarse page gate; `AuthorizationService` checks resource/action, tenant/project scope and active organization lifecycle. Organization Owner/Admin inherits project administration; Organization Member does not automatically gain project membership. Project Member receives a narrow action allowlist rather than generic CRUD.
-- Existing customer organization API is partial, not absent: org list/get/update, org-member list/change/remove, org invite create/list/revoke and ZIP export exist. `ListOrgMembersHandler`, `ChangeOrgMemberRoleHandler` and `RemoveOrgMemberHandler` are actor-authorized and mapped by `OrgEndpoints`. The customer-facing Org profile/management Web route is the missing layer on `main`; PR #301 (customer Organization Management UI) is open. `/projects/new` supports creating a new Org only when `InviteOnly` is disabled, or creating inside the active Org for an authorized Org Owner/Admin; it does not yet let a user select another managed Org.
+- At the original audit snapshot before PR #301 merged, the customer Org route was the missing layer on `main`; PR #301 has since supplied it and merged. The actor-authorized Org APIs remain the single contract. `/projects/new` supports creating a new Org only when `InviteOnly` is disabled, or creating inside the active Org for an authorized Org Owner/Admin; it does not yet let a user select another managed Org.
 - Customer Billing visibility is limited to active organization Owner/Admin and invoice service is read-only. Control Plane operator access is separate: the DB-backed AdminGate reloads role/disabled/TOTP/permissions; Support/Billing/Auditor permissions differ; privileged actions need elevation.
 - Closed by PR #289: direct member creation, project/org Owner invitations and invitation redemption now enforce the Owner-grant contract. Pending Owner invitations are revalidated against the inviter's current enabled status and Owner authority at redemption; Admin may grant ordinary roles but cannot grant Owner. This entry supersedes the earlier open authorization-contract note.
 - Project member surface currently supports roster viewing (manager-only), invite, removal and Owner-grant restrictions. No explicit member-role update workflow was found in the Application handler/API surface; changing an existing Member/Admin role therefore requires a separate product/API contract rather than remove-and-reinvite assumptions. Keep this as a functional gap only if role changes are required in the customer UI.
@@ -48,7 +48,7 @@
 - `/projects/new` now supports two paths: create a new Org, or create inside the active Org when the actor has `Org + Administer`. The remaining UX limitation is that it resolves only the active `ActorContext.OrgId`; there is no selector/list for another Org the same user may also administer. Do not describe this as an inability to create projects in an existing Org.
 - Dashboard, Reports, workstation diagnostics and Control Plane Operations have different responsibilities and should not become one monitoring page.
 
-### Applied UI work — PR #275
+### Historical UI work — PR #275 (superseded by merged PR #300)
 
 - Separate branch: `ui/project-settings-grouped-tabs-2026-12-04`; PR: https://github.com/vitalyKl/ProjectBeacon/pull/275.
 - Replaced the Project Settings anchor strip/long page navigation with five tabs: This project, Git & releases, Governance, Project folder and Members.
@@ -283,7 +283,7 @@ Current verified follow-ups:
 - Label taxonomy authorization: merged PR #294.
 - Project/runtime inherited organization access: merged PR #298.
 - Project Settings tabs: merged PR #300.
-- Customer Organization UI: PR #301, latest exact-head CI pending.
+- Customer Organization UI: PR #301 merged; updated-base exact-head CI passed on Linux, Windows and macOS. Desktop/mobile browser verification remains open.
 - Still required after CI: browser verification on desktop/mobile, including active-Org context with and without a current project, Owner/Admin/Member affordances, invitation workflow, self-leave/last-Owner rejection, export download and route/title/Command Palette navigation.
 
 ### Tenant-scope alignment follow-up — PR #301
