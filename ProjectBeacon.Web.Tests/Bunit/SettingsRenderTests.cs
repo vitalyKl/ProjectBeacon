@@ -123,6 +123,55 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void ProjectManage_ShowsRoleChangeControlForProjectOwner()
+    {
+        var user = DbContext.Users.Single();
+        var project = DbContext.Projects.Single();
+        var target = ProjectBeacon.Domain.Entities.Identity.User.Create(
+            "role-target", "role-target@example.test", "pw_hashed");
+        DbContext.Users.Add(target);
+        DbContext.ProjectMembers.Add(ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(
+            project.Id, target.Id, ProjectBeacon.Domain.Enums.MemberRole.Member));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+
+        var panel = cut.Find("[data-testid='project-members-panel']");
+        Assert.Equal("true", panel.GetAttribute("data-can-grant-owner"));
+        Assert.Single(cut.FindAll("[data-testid='project-member-role']"));
+    }
+
+    [Fact]
+    public void ProjectManage_LimitsAdminRoleChangeControlToMemberAndAdminRoles()
+    {
+        var user = DbContext.Users.Single();
+        var project = DbContext.Projects.Single();
+        var currentMembership = DbContext.ProjectMembers.Single();
+        DbContext.ProjectMembers.Remove(currentMembership);
+
+        var owner = ProjectBeacon.Domain.Entities.Identity.User.Create(
+            "role-owner", "role-owner@example.test", "pw_hashed");
+        var target = ProjectBeacon.Domain.Entities.Identity.User.Create(
+            "role-target", "role-target@example.test", "pw_hashed");
+        DbContext.Users.AddRange(owner, target);
+        DbContext.ProjectMembers.AddRange(
+            ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(
+                project.Id, user.Id, ProjectBeacon.Domain.Enums.MemberRole.Admin),
+            ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(
+                project.Id, owner.Id, ProjectBeacon.Domain.Enums.MemberRole.Owner),
+            ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(
+                project.Id, target.Id, ProjectBeacon.Domain.Enums.MemberRole.Member));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+
+        var panel = cut.Find("[data-testid='project-members-panel']");
+        Assert.Equal("false", panel.GetAttribute("data-can-grant-owner"));
+        // The Member row remains editable; the existing Owner row is read-only for an Admin.
+        Assert.Single(cut.FindAll("[data-testid='project-member-role']"));
+    }
+
+    [Fact]
     public void Settings_RendersPage()
     {
         var cut = Bunit.RenderComponent<Features.Settings.Settings>();
