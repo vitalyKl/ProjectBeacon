@@ -86,11 +86,19 @@ public sealed class AuthorizationService : IAuthorizationService
         return Result.Forbidden();
     }
 
-    public async Task<Result> CanAddMemberAsync(
+    public Task<Result> CanAddMemberAsync(
         IBeaconDb db,
         ActorContext actor,
         Guid projectId,
         Guid targetUserId,
+        MemberRole targetRole,
+        CancellationToken ct = default) =>
+        CanAddMemberAsync(db, actor, projectId, targetRole, ct);
+
+    public async Task<Result> CanAddMemberAsync(
+        IBeaconDb db,
+        ActorContext actor,
+        Guid projectId,
         MemberRole targetRole,
         CancellationToken ct = default)
     {
