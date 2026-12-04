@@ -132,3 +132,22 @@
 - Added tests for both Org Owner and Org Admin, unrelated-Org exclusion, and ordinary Org Member exclusion.
 - No permission policy, tenant/RLS rule, write access, API contract, schema, Control Plane, runtime or SaaS behavior changed.
 - PR remains open; CI was still running at this journal update.
+
+
+## 2026-12-04 — label taxonomy authorization follow-up
+
+### Confirmed contract
+- The target authorization matrix and existing `AuthorizationService` policy already classify Label Create/Update/Delete as Project Administer; Project Members retain Label Read.
+- Baseline Application handlers for CreateLabel, UpdateLabel, DeleteLabel and AddLabelPath accepted no ActorContext and performed no authorization check. This allowed a regular member to mutate the project's taxonomy through direct Application/API paths inside their own tenant scope.
+- API AddPath was Human-only at the HTTP boundary but the Application handler still did not check project role. This is a handler-boundary gap, not cross-tenant access.
+
+### Applied follow-up — PR #287
+- PR: https://github.com/vitalyKl/ProjectBeacon/pull/287
+- Branch: `fix/label-taxonomy-authorization-2026-12-04`
+- Added ActorContext to all label-write requests and `AuthorizationService.CanAsync(ResourceType.Label, action)` checks to AddLabelPath, CreateLabel, UpdateLabel and DeleteLabel.
+- API AddPath now passes the authenticated actor and maps Forbidden/NotFound using the normal result status instead of forcing a 404.
+- ProjectLabelsPanel receives the project-admin affordance from ProjectManage, keeps label reads visible to Members, and hides create/edit/delete controls when the actor lacks Project Administer.
+- Regression tests cover Project Member denial and Owner allowance for create/update/delete/add-path; bUnit verifies read visibility and mutation affordance visibility; release-scope deletion conflict test still runs as Owner.
+- Updated the current authorization matrix and endpoint classification. Token label reads remain TaskRead; AddPath remains Human-only plus Application Project Administer authorization.
+- No migration, role-policy change, Control Plane, runtime, pipeline or SaaS work.
+- PR remains open until exact-head Linux/Windows/macOS CI completes successfully.
