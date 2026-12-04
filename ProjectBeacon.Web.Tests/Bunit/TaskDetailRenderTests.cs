@@ -31,6 +31,41 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         Assert.Contains("beacon-task-grid", html);
         Assert.Contains("beacon-state", html);
         Assert.Contains("Start task", html);
+        Assert.NotEmpty(cut.FindAll("[data-testid='task-delete']"));
+    }
+
+    [Fact]
+    public void TaskDetail_ProjectMemberCanEditButCannotSeeTaskDeleteAction()
+    {
+        var task = DbContext.Tasks.First();
+        var project = DbContext.Projects.Single();
+        var user = DbContext.Users.Single();
+        var ownerMembership = DbContext.ProjectMembers.Single(
+            item => item.ProjectId == project.Id && item.Role == MemberRole.Owner);
+        DbContext.ProjectMembers.Remove(ownerMembership);
+        DbContext.ProjectMembers.Add(
+            ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
+        DbContext.SaveChanges();
+
+        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        auth.TriggerAuthenticationStateChanged(
+            "tester",
+            Array.Empty<string>(),
+            new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString("D")),
+                new Claim("isAdmin", "false"),
+                new Claim("project_id", project.Id.ToString("D")),
+                new Claim("org_id", project.OrgId.ToString("D"))
+            },
+            "TestAuth");
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+
+        Assert.Contains(task.Title, cut.Markup);
+        Assert.Contains("Edit", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='task-delete']"));
     }
 
     [Fact]
