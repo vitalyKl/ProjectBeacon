@@ -448,9 +448,21 @@ else
                         @foreach (var step in _steps)
                         {
                             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2">
-                                <MudCheckBox T="bool" Value="step.IsDone" ValueChanged="done => OnToggleStep(step, done)" Dense="true" aria-label="@step.Title" />
+                                @if (_canManageTaskSteps)
+                                {
+                                    <MudCheckBox T="bool" Value="step.IsDone" ValueChanged="done => OnToggleStep(step, done)" Dense="true" aria-label="@step.Title" data-testid="task-step-toggle" />
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary" data-testid="task-step-status">
+                                        @(step.IsDone ? L["Done"] : L["Todo"])
+                                    </MudText>
+                                }
                                 <MudText Typo="Typo.body2" Class="@StepTitleClass(step.IsDone)">@step.Title</MudText>
-                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => OnDeleteStep(step)">@L["Delete"]</MudButton>
+                                @if (_canManageTaskSteps)
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => OnDeleteStep(step)" data-testid="task-step-delete">@L["Delete"]</MudButton>
+                                }
                             </MudStack>
                         }
                     </div>
@@ -587,6 +599,7 @@ else
     private bool _canManageRepositorySync;
     private bool _canDeleteTask;
     private bool _canSubmitReviewVerdict;
+    private bool _canManageTaskSteps;
     private bool _gitSyncCommandPending;
     private bool _gitSyncCommandCancellable;
     private string? _pipelineRefreshErrorMessage;
@@ -920,6 +933,7 @@ else
         _taskLoadErrorMessage = null;
         _task = result.Value;
         await ReloadTaskDeletePermissionAsync();
+        await ReloadTaskStepPermissionAsync();
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus)
             ? parsedStatus
             : TaskItemStatus.Todo;
@@ -971,6 +985,7 @@ else
         _taskLoadErrorMessage = null;
         _task = result.Value;
         await ReloadTaskDeletePermissionAsync();
+        await ReloadTaskStepPermissionAsync();
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus) ? parsedStatus : TaskItemStatus.Todo;
         if (_task is not null)
         {
@@ -1013,6 +1028,19 @@ else
             db, _actorContext, ResourceType.Project, AuthAction.Administer,
             projectId: _task.ProjectId, ct: CancellationToken.None);
         _canSubmitReviewVerdict = reviewPermission.Success;
+    }
+
+    private async Task ReloadTaskStepPermissionAsync()
+    {
+        _canManageTaskSteps = false;
+        if (_task is null)
+            return;
+
+        await using var db = DbFactory.CreateDbContext();
+        var permission = await Authorization.CanAsync(
+            db, _actorContext, ResourceType.TaskStep, AuthAction.Update,
+            projectId: _task.ProjectId, ct: CancellationToken.None);
+        _canManageTaskSteps = permission.Success;
     }
 
     private async Task ReloadVersionImpactAsync()
@@ -1517,6 +1545,9 @@ else
 
     private async Task OnToggleStep(TaskStepDto step, bool done)
     {
+        if (!_canManageTaskSteps)
+            return;
+
         var result = await ToggleStep.HandleAsync(new ToggleTaskStepCommand(new ToggleTaskStepRequest(step.Id, done), _actorContext));
         if (!result.Success)
         {
@@ -1528,6 +1559,9 @@ else
 
     private async Task OnDeleteStep(TaskStepDto step)
     {
+        if (!_canManageTaskSteps)
+            return;
+
         var result = await DeleteStep.HandleAsync(new DeleteTaskStepCommand(new DeleteTaskStepRequest(step.Id), _actorContext));
         if (!result.Success)
         {
