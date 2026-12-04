@@ -211,7 +211,7 @@ public sealed class AuditInstrumentationTests : IDisposable
         var otherTenant = new TenantContext();
         otherTenant.Assign(null, _otherOrg.Id, unscoped: false);
         var scopedFactory = new TenantBoundDbFactory(_factory, otherTenant);
-        var accepted = await new AcceptInviteHandler(scopedFactory, auditWriter: _auditWriter)
+        var accepted = await new AcceptInviteHandler(scopedFactory, _authorization, auditWriter: _auditWriter)
             .HandleAsync(new AcceptInviteRequest(toAccept.Value!.Token, Human(_invitee.Id)),
                 TestContext.Current.CancellationToken);
 
