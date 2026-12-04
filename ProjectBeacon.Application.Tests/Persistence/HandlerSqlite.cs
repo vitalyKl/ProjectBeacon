@@ -12,23 +12,25 @@ using Microsoft.Extensions.Hosting;
 
 internal static class HandlerSqlite
 {
-    private static readonly IConfiguration TestConfiguration =
-        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["AUTH_LOCAL_INVITE_ONLY"] = "false"
-        }).Build();
-
-    private static readonly IHostEnvironment TestEnvironment = new TestHostEnvironment();
-
     public static CreateOrgHandler CreateOrgHandler(
         IBeaconDbFactory dbFactory,
         ITenantContext tenant,
-        IAuditWriter? auditWriter = null) =>
-        new(dbFactory, tenant, TestConfiguration, TestEnvironment, auditWriter);
+        IAuditWriter? auditWriter = null,
+        string environmentName = "Testing",
+        bool inviteOnly = false) =>
+        new(
+            dbFactory,
+            tenant,
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AUTH_LOCAL_INVITE_ONLY"] = inviteOnly ? "true" : "false"
+            }).Build(),
+            new TestHostEnvironment(environmentName),
+            auditWriter);
 
-    private sealed class TestHostEnvironment : IHostEnvironment
+    private sealed class TestHostEnvironment(string environmentName) : IHostEnvironment
     {
-        public string EnvironmentName { get; set; } = "Testing";
+        public string EnvironmentName { get; set; } = environmentName;
         public string ApplicationName { get; set; } = "ProjectBeacon.Application.Tests";
         public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
