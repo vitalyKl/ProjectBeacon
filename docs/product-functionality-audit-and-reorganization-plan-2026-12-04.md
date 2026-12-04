@@ -286,12 +286,33 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 ### 6.1 Chat и ChatDock
 
-Фактическое дублирование подтверждено кодом: оба host-компонента используют общий ChatPane и поддерживают выбор сессии, модели и отправку/abort. Целевая модель:
+Фактическое дублирование подтверждено кодом. Оба host-компонента используют общий `ChatPane`, отдельно загружают model registry и preferred model, ведут session/parts state, отправляют prompt, выполняют abort, опрашивают состояние и отображают runtime/model status.
 
-- /chat — полная история и полный контроль над диалогом;
-- Dock — быстрый prompt и краткий результат/статус;
-- создание и продолжение полноценного диалога из Dock должны вести в /chat с сохранением session identity;
-- один источник состояния и один контракт операций; нельзя поддерживать независимую бизнес-логику двух интерфейсов.
+**Parity matrix (состояние на 04.12.2026):**
+
+| Область | `/chat` | `ChatDock` |
+|---|---|---|
+| Общая презентация | `ChatPane`, сообщения, tool output, forms, composer, Plan/Act, reasoning effort, usage, streaming | Та же `ChatPane` и тот же composer |
+| Sessions | Список, выбор, создание, rename, archive/delete | Выпадающий список, создание и выбор |
+| Prompt lifecycle | Send, abort, retry последнего user prompt | Send, abort; без retry |
+| Model/runtime | Registry, preferred model, статус прокси | Независимо загружает тот же registry/preferred model и runtime status |
+| Live updates | Отдельный `PollAsync` + `ChatEventSignal` | Собственный `PollAsync` + `ChatEventSignal`; polling продолжается и при закрытой панели для waiting tasks/recovery |
+| Контекст | Не добавляет автоматически текущий route/task в prompt | Добавляет route label и task title в prompt; передаёт `TaskId` в запрос |
+| Pipeline attention | Не показывает список ожидающих pipeline tasks | Показывает задачи, ожидающие продолжения |
+| Entry point | Полноценная страница и управление историей | Глобальный FAB и компактная панель |
+
+**Вывод:** Dock не является чистым дублем: контекст текущей страницы/задачи и waiting-pipeline attention — самостоятельные полезные сценарии. Излишним является повторное владение полным chat lifecycle: независимые model registry/session loading, send/abort/polling и большая часть model/composer controls.
+
+Целевая модель:
+
+- `/chat` — единственное полное рабочее место для сессий, истории, rename/archive, retry и диагностики;
+- Dock остаётся быстрым contextual entry point: открыть/продолжить выбранную сессию, короткий prompt, текущий route/task context, краткий статус и waiting-task links;
+- session identity, model selection, streaming state, forms и abort должны иметь один общий источник состояния и один контракт операций;
+- продолжение полной сессии из Dock открывает `/chat` с той же session identity;
+- нельзя удалять page/task context или waiting-task list до появления эквивалентного места в новой компоновке;
+- Dock не должен запускать второй независимый poller/модельный загрузчик для той же сессии.
+
+Рефакторинг выполнять отдельно от task pipeline и authorization: сначала parity tests и единый controller/state, затем сокращение dock UI, затем mobile/keyboard/browser verification. Не менять semantics prompt, tool calls, forms, Plan/Act, reasoning effort, abort и task context в одном неделимом изменении.
 
 ### 6.2 Project Settings
 
@@ -387,8 +408,8 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### Phase 2 — Chat consolidation
 
-- [ ] Описать parity matrix /chat vs ChatDock.
-- [ ] Ограничить Dock quick-access сценарием.
+- [x] Описать parity matrix /chat vs ChatDock (код проверен 04.12.2026).
+- [ ] Ограничить Dock quick-access сценарием после parity tests и извлечения общего controller/state.
 - [ ] Сохранить session identity и возможность продолжить сессию в /chat.
 - [ ] Не потерять abort, retry, pending forms, Plan/Act, reasoning effort, tool outputs и usage в полном Chat.
 - [ ] Проверить mobile Chat, visual viewport и экранную клавиатуру.
