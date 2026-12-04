@@ -167,3 +167,27 @@
 - Regression tests cover Project Member denial and Owner success for all mutation paths; bUnit verifies read visibility and mutation affordance visibility. Release-scope delete-conflict coverage remains actor-aware.
 - Authorization matrix, endpoint classification, feature documentation and this audit plan now reflect the implemented policy.
 - No migration, new permission semantics, Control Plane, runtime, task execution or SaaS changes. CI is pending on the rebased PR head.
+
+
+
+
+## 2026-12-04 — customer Organization Management UI
+
+### Applied work — PR #301
+- PR: https://github.com/vitalyKl/ProjectBeacon/pull/301
+- Branch: `feat/customer-organization-management-ui-2026-12-04`.
+- Added authenticated `/organization` page using the active organization from the authenticated `ActorContext.OrgId`.
+- Organization members may read the organization profile; only Org Owner/Admin can edit it or enumerate member login/email, manage roles, remove members, issue/revoke invitations, and export organization data.
+- Owner-only grant/removal controls use the existing `CanAddOrgMemberAsync(MemberRole.Owner)` decision; server-side handlers remain the final enforcement point.
+- Reused the APIs and Application contracts merged by PR #299 and the existing ZIP export service. No new API, Application, Domain, database or authorization contract.
+- Added the destination to desktop navigation, mobile More and Command Palette; updated the shell page title.
+- Added EN/DE/JA/RU/ZH resources and bUnit coverage for Owner/Admin/Member visibility.
+- New Org provisioning is intentionally not exposed in customer UI. Invite-only SaaS provisioning remains operator-managed; the page does not introduce global account or Control Plane actions.
+- CI run `47356724143` was queued on PR #301 head `f7b16f77df98d0022edf3c50de66337c16dc4d99` when this journal entry was prepared. Exact-head Linux/Windows/macOS completion is required before merge. No local .NET build or browser screenshot is claimed.
+
+### Phase 5 status
+- Customer Org member list/change/remove API: merged PR #299.
+- Project discovery and create-in-existing-Org UX: merged PRs #285/#286.
+- Label taxonomy authorization: merged PR #294.
+- Customer Organization UI: PR #301, CI pending.
+- Still required after CI: browser verification on desktop/mobile, including active-Org context with and without a current project, Owner/Admin/Member affordances, invitation workflow, export download and route/title/Command Palette navigation.
