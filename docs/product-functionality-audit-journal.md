@@ -155,3 +155,20 @@
 - The branch has not yet been merged. Treat the policy as implemented in the PR branch, not yet as released functionality.
 - Exact-head CI is required on all three platforms before merge. No local .NET build or browser screenshot is claimed.
 - The separate label taxonomy authorization change is carried by PR #288 and also remains subject to exact-head CI.
+
+
+## 2026-12-04 — InviteOnly organization provisioning policy in project wizard
+
+### Confirmed issue
+- The customer API `POST /v1/orgs` applies `LocalAuthOptions.InviteOnly(configuration, environment.EnvironmentName)` and returns Forbidden while SaaS InviteOnly is active.
+- `/projects/new` called `CreateOrgHandler` directly, bypassing the endpoint guard. The handler is an internal Application operation and is also used by Testing fixtures; the Web route must apply the same hosted policy before choosing that path.
+- The intended SaaS boundary is explicit in `LocalAuthOptions` and `docs/saas-operator-foundation.md`: new Alpha organizations are operator-provisioned; the Testing-only opt-out exists for isolated tests.
+
+### Applied follow-up — PR #295
+- PR: https://github.com/vitalyKl/ProjectBeacon/pull/295
+- Branch: `fix/org-creation-invite-only-ui-policy-2026-12-04`
+- The project wizard resolves `LocalAuthOptions.InviteOnly` from the host environment and configuration.
+- In InviteOnly mode, it never offers the new-Org field or calls `CreateOrgHandler`. Org Owner/Admin can create a project in their current Org; users without Org Admin rights see a clear explanation and cannot submit the form.
+- The explicit Testing-only opt-out retains the local new-Org flow.
+- bUnit coverage verifies Owner/Admin current-Org flow, Org Member denial, InviteOnly default and Testing opt-out; resources are localized in EN/DE/JA/RU/ZH.
+- No change to the API guard, Organization Admin service, Control Plane, DB schema, billing, runtime or task permissions. Exact-head Linux/Windows/macOS CI is required before merge.
