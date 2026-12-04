@@ -2859,6 +2859,9 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ProjectGitPolicyTitle" xml:space="preserve">
     <value>Git-Landing-Richtlinie</value>
   </data>
+  <data name="ProjectDeliverySettingsTab" xml:space="preserve">
+    <value>Git &amp; Releases</value>
+  </data>
   <data name="ProjectGitPolicyHelp" xml:space="preserve">
     <value>Legt fest, wann freigegebene Task-Branches geprüft, zusammengeführt oder zurückgesetzt werden dürfen. Änderungen werden versioniert und für jeden Landing-Versuch gespeichert.</value>
   </data>

@@ -2867,6 +2867,9 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ProjectGitPolicyTitle" xml:space="preserve">
     <value>Git ランディングポリシー</value>
   </data>
+  <data name="ProjectDeliverySettingsTab" xml:space="preserve">
+    <value>Git・リリース</value>
+  </data>
   <data name="ProjectGitPolicyHelp" xml:space="preserve">
     <value>承認済みタスクブランチのプレビュー、マージ、取り消しの条件を設定します。変更はバージョン管理され、各ランディング試行に固定されます。</value>
   </data>

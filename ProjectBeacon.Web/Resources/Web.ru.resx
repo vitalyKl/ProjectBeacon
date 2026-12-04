@@ -2857,6 +2857,9 @@
   <data name="ProjectGitPolicyTitle" xml:space="preserve">
     <value>Политика Git-посадки</value>
   </data>
+  <data name="ProjectDeliverySettingsTab" xml:space="preserve">
+    <value>Git и релизы</value>
+  </data>
   <data name="ProjectGitPolicyHelp" xml:space="preserve">
     <value>Определяет, когда одобренные task-ветки можно предварительно проверить, слить или откатить. Изменения версионируются и фиксируются в каждой попытке посадки.</value>
   </data>

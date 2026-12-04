@@ -65,6 +65,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
 
+        Assert.Contains("data-testid=\"project-settings-tabs\"", cut.Markup);
         Assert.DoesNotContain("Check status", cut.Markup);
         Assert.DoesNotContain("Synchronize", cut.Markup);
         Assert.Contains("Only a project Owner or Admin can synchronize this repository.", cut.Markup);
@@ -96,6 +97,13 @@ public sealed class SettingsRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
 
+        Assert.Contains("data-testid=\"project-settings-tabs\"", cut.Markup);
+        Assert.Contains("project-settings-general-tab", cut.Markup);
+        Assert.Contains("project-settings-delivery-tab", cut.Markup);
+        Assert.Contains("Git &amp; releases", cut.Markup);
+        Assert.Contains("project-settings-governance-tab", cut.Markup);
+        Assert.Contains("project-settings-runtime-tab", cut.Markup);
+        Assert.Contains("project-settings-members-tab", cut.Markup);
         Assert.Contains("Check status", cut.Markup);
         Assert.Contains("Synchronize", cut.Markup);
     }
