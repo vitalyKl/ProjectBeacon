@@ -3831,4 +3831,13 @@ No Beacon-hosted coding agent.</value>
 <data name="OrganizationData" xml:space="preserve"><value>Organization data</value></data>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>Download a snapshot of your organization workspace, members, invoices and billing history. Credentials and provider identifiers are excluded.</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>Download organization export (ZIP)</value></data>
+  <data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>Preferences</value>
+  </data>
+  <data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>Account &amp; security</value>
+  </data>
+  <data name="SettingsAiChatTab" xml:space="preserve">
+    <value>AI &amp; chat</value>
+  </data>
 </root>
