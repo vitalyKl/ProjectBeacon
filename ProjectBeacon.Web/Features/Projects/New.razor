@@ -5,6 +5,7 @@
 @using System.Text.Json
 @using Microsoft.AspNetCore.Components.Authorization
 @using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Auth
 @using ProjectBeacon.Application.Common
 @using ProjectBeacon.Application.Devices
 @using ProjectBeacon.Application.Identity
@@ -17,6 +18,8 @@
 @inject GetOrgHandler GetOrg
 @inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
 @inject IBeaconDbFactory DbFactory
+@inject IConfiguration Configuration
+@inject IHostEnvironment HostEnvironment
 @inject AuthenticationStateProvider Auth
 @inject NavigationManager Navigation
 @inject ListDevicesHandler ListDevices
@@ -29,22 +32,38 @@
 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-form">
     <MudText Typo="Typo.subtitle2">1. @L["CreateProjectStepNames"]</MudText>
     <MudTextField @bind-Value="_projectName" Label="@L["ProjectName"]" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
-    @if (_canCreateInCurrentOrg)
+    @if (_organizationCreationAllowed)
     {
-        <MudCheckBox T="bool" @bind-Value="_createInCurrentOrg"
-                     Label="@string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName)"
-                     data-testid="create-project-in-current-org" Class="mt-2" />
-        @if (_createInCurrentOrg)
+        @if (_canCreateInCurrentOrg)
         {
-            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1">
-                @L["CreateProjectInCurrentOrganizationHint"]
-            </MudText>
+            <MudCheckBox T="bool" @bind-Value="_createInCurrentOrg"
+                         Label="@string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName)"
+                         data-testid="create-project-in-current-org" Class="mt-2" />
+            @if (_createInCurrentOrg)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1">
+                    @L["CreateProjectInCurrentOrganizationHint"]
+                </MudText>
+            }
+        }
+        @if (!_createInCurrentOrg)
+        {
+            <MudTextField @bind-Value="_orgName" Label="@L["OrgName"]" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Class="mt-2" HelperText="@L["OrgNameHint"]" />
         }
     }
-    @if (!_createInCurrentOrg)
+    else if (_canCreateInCurrentOrg)
     {
-        <MudTextField @bind-Value="_orgName" Label="@L["OrgName"]" Variant="Variant.Outlined"
-                      Margin="Margin.Dense" Class="mt-2" HelperText="@L["OrgNameHint"]" />
+        <MudAlert Severity="Severity.Info" Class="mt-2">
+            @string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName)
+            <MudText Typo="Typo.caption" Class="mt-1">@L["CreateProjectInCurrentOrganizationHint"]</MudText>
+        </MudAlert>
+    }
+    else
+    {
+        <MudAlert Severity="Severity.Warning" Class="mt-2" data-testid="org-provisioning-required">
+            @L["OrganizationCreationOperatorOnly"]
+        </MudAlert>
     }
     <MarkdownEditor @bind-Value="_description" Label="@L["Description"]" Lines="5" Class="mt-2" />
 
@@ -85,7 +104,9 @@
     <MudCheckBox @bind-Value="_initOnDevice" Label="@L["InitializeOnDevice"]" Class="mt-2" />
     <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["InitializeOnDeviceHint"]</MudText>
 
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" OnClick="Create" Disabled="_saving">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" OnClick="Create"
+               Disabled="_saving || (!_organizationCreationAllowed && !_canCreateInCurrentOrg)"
+               data-testid="create-project-submit">
         @L["Create"]
     </MudButton>
     @if (!string.IsNullOrEmpty(_error))
@@ -101,6 +122,7 @@
     private string _currentOrgName = string.Empty;
     private bool _canCreateInCurrentOrg;
     private bool _createInCurrentOrg;
+    private bool _organizationCreationAllowed;
     private ActorContext _actorContext = ActorContext.Anonymous;
     private string? _description;
     private string? _error;
@@ -117,6 +139,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _organizationCreationAllowed = !LocalAuthOptions.InviteOnly(Configuration, HostEnvironment.EnvironmentName);
         var user = (await Auth.GetAuthenticationStateAsync()).User;
         _actorContext = ActorContextFactory.FromPrincipal(user);
         if (Guid.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id))
@@ -124,6 +147,9 @@
         if (_userId == Guid.Empty) return;
 
         await LoadCurrentOrganizationOptionAsync();
+        if (!_organizationCreationAllowed && _canCreateInCurrentOrg)
+            _createInCurrentOrg = true;
+
         var listed = await ListDevices.HandleAsync(new ListDevicesCommand(new ListDevicesRequest(_userId)));
         if (!listed.Success)
             _error = Notifications.FormatFailure(listed, L["Workstations"].Value, L["Load"].Value);
@@ -238,6 +264,12 @@
             }
             else
             {
+                if (!_organizationCreationAllowed)
+                {
+                    _error = L["OrganizationCreationOperatorOnly"].Value;
+                    return;
+                }
+
                 var orgName = string.IsNullOrWhiteSpace(_orgName) ? _projectName : _orgName;
                 var org = await CreateOrg.HandleAsync(new CreateOrgCommand(new CreateOrgRequest(orgName, null), actor));
                 if (!org.Success)
