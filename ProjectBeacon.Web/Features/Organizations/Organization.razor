@@ -121,8 +121,7 @@ else
                                     {
                                         <MudSelect T="MemberRole" Value="context.Role"
                                                    ValueChanged="@(role => ChangeRole(context.UserId, role))"
-                                                   Dense="true" Variant="Variant.Outlined"
->
+                                                   Dense="true" Variant="Variant.Outlined">
                                             <MudSelectItem Value="@MemberRole.Member">@L["RoleMember"]</MudSelectItem>
                                             <MudSelectItem Value="@MemberRole.Admin">@L["RoleAdmin"]</MudSelectItem>
                                             @if (_canGrantOwner)
