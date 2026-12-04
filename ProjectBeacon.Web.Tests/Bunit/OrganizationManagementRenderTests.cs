@@ -30,6 +30,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         Assert.Contains("Members", cut.Markup);
         Assert.Contains("tester", cut.Markup);
         Assert.Contains("Invitations", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='organization-leave']"));
         Assert.Single(cut.FindAll("[data-testid='organization-save']"));
         Assert.Single(cut.FindAll("[data-testid='organization-invite-create']"));
         Assert.Single(cut.FindAll("[data-testid='organization-export']"));
@@ -49,6 +50,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         Assert.Contains("Only organization owners and administrators", cut.Markup);
         Assert.DoesNotContain("organization-members-panel", cut.Markup);
         Assert.DoesNotContain("organization-invites-panel", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='organization-leave']"));
         Assert.Empty(cut.FindAll("[data-testid='organization-save']"));
         Assert.Empty(cut.FindAll("[data-testid='organization-invite-create']"));
     }
