@@ -3808,4 +3808,13 @@
   <data name="NoMatchingProposals" xml:space="preserve">
     <value>Нет предложений, соответствующих текущим фильтрам.</value>
   </data>
+<data name="SettingsPreferencesTab" xml:space="preserve">
+    <value>Предпочтения</value>
+  </data>
+<data name="SettingsAccountSecurityTab" xml:space="preserve">
+    <value>Аккаунт и безопасность</value>
+  </data>
+<data name="SettingsAiChatTab" xml:space="preserve">
+    <value>ИИ и чат</value>
+  </data>
 </root>
