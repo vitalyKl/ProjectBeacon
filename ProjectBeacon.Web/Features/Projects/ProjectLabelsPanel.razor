@@ -15,7 +15,7 @@
         <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End" Wrap="Wrap.Wrap">
             <MudTextField @bind-Value="_labelName" Label="@L["Title"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
             <MudTextField @bind-Value="_labelPrefix" Label="@L["PathPrefix"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveLabel" Disabled="Busy">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveLabel" Disabled="Busy" data-testid="label-save">
                 @(_editingLabelId is null ? L["Create"] : L["Save"])
             </MudButton>
             @if (_editingLabelId is not null)
