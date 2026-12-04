@@ -176,7 +176,11 @@ public sealed class ChangeOrgMemberRoleHandler
     {
         await using var command = db.Database.GetDbConnection().CreateCommand();
         command.Transaction = transaction.GetDbTransaction();
-        command.CommandText = db.Database.IsNpgsql()
+        var isPostgres = string.Equals(
+            db.Database.ProviderName,
+            "Npgsql.EntityFrameworkCore.PostgreSQL",
+            StringComparison.Ordinal);
+        command.CommandText = isPostgres
             ? """SELECT "Id" FROM "Orgs" WHERE "Id" = @org_id FOR UPDATE"""
             : """SELECT "Id" FROM "Orgs" WHERE "Id" = @org_id""";
         var parameter = command.CreateParameter();
