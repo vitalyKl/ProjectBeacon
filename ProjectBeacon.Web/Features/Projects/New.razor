@@ -4,6 +4,8 @@
 @using System.Security.Claims
 @using System.Text.Json
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.Configuration
+@using Microsoft.Extensions.Hosting
 @using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Application.Auth
 @using ProjectBeacon.Application.Common
@@ -104,7 +106,8 @@
     <MudCheckBox @bind-Value="_initOnDevice" Label="@L["InitializeOnDevice"]" Class="mt-2" />
     <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["InitializeOnDeviceHint"]</MudText>
 
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" OnClick="Create" Disabled="_saving">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" OnClick="Create"
+               Disabled="_saving || (!_allowSelfServiceOrgCreation && !_canCreateInCurrentOrg)">
         @L["Create"]
     </MudButton>
     @if (!string.IsNullOrEmpty(_error))
