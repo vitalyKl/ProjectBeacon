@@ -3819,4 +3819,16 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PlannerTurnStillOpen" xml:space="preserve">
     <value>Der Planner arbeitet noch. Der Actor startet, sobald der Planner-Durchlauf beendet ist.</value>
   </data>
+  <data name="ProposalFiltersApplyToRevisionBoundOnly" xml:space="preserve">
+    <value>Der Status wird auf dem Server gefiltert. Ziel-, Aufgaben- und Autorenfilter gelten für die geladenen Vorschlagsseiten; mit „Weitere Vorschläge laden“ werden ältere Vorschläge einbezogen. Bestehende Prüfelemente unten werden separat angezeigt.</value>
+  </data>
+  <data name="LoadMoreProposals" xml:space="preserve">
+    <value>Weitere Vorschläge laden</value>
+  </data>
+  <data name="NoContextDrafts" xml:space="preserve">
+    <value>Keine Kontextentwürfe zur Prüfung.</value>
+  </data>
+  <data name="NoMatchingProposals" xml:space="preserve">
+    <value>Keine Vorschläge entsprechen den aktuellen Filtern.</value>
+  </data>
 </root>
