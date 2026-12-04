@@ -946,7 +946,7 @@
 
     private async Task SaveProject()
     {
-        if (_projectId is not { } projectId || _busy)
+        if (!_canManageProject || _projectId is not { } projectId || _busy)
             return;
         if (string.IsNullOrWhiteSpace(_projectName))
         {
@@ -977,6 +977,7 @@
 
     private async Task RemoveProject(Guid projectId, string name)
     {
+        if (!_canManageProject) return;
         var confirmed = await Dialogs.ShowMessageBoxAsync(
             L["Confirm"].Value,
             string.Format(L["DeleteProjectConfirm"].Value, name),
