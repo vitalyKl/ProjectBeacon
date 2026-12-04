@@ -1701,6 +1701,15 @@ No Beacon-hosted coding agent.</value>
 <data name="CreateProjectStepFolder" xml:space="preserve">
     <value>Choose the folder on that machine</value>
   </data>
+<data name="CreateProjectInCurrentOrganization" xml:space="preserve">
+    <value>Create this project in the current organization ({0})</value>
+  </data>
+<data name="CreateProjectInCurrentOrganizationHint" xml:space="preserve">
+    <value>The project will be added to this organization. Access is checked again when the project is created.</value>
+  </data>
+<data name="CurrentOrganizationUnavailable" xml:space="preserve">
+    <value>The current organization is no longer available for project creation.</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>Leave blank to reuse the project name.</value>
   </data>
