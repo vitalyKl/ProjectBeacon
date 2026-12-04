@@ -3851,4 +3851,71 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ProjectMemberRoleChanged" xml:space="preserve">
     <value>プロジェクトメンバーの役割を変更しました。</value>
   </data>
+
+<data name="LeaveOrganization" xml:space="preserve">
+    <value>組織から退出</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>組織「{0}」から退出しますか？組織から継承したアクセス権は失われます。個別のプロジェクトメンバーシップは維持されます。</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>組織から退出しました。</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>組織には少なくとも1人の有効なオーナーが必要です。最後の有効なオーナーは退出できません。</value>
+  </data>
+<data name="Organization" xml:space="preserve">
+    <value>組織</value>
+  </data>
+<data name="OrganizationManagementLead" xml:space="preserve">
+    <value>組織プロフィール、メンバー、招待、データエクスポートを管理します。組織設定を変更できるのはオーナーと管理者のみです。</value>
+  </data>
+<data name="OrganizationProfile" xml:space="preserve">
+    <value>組織プロフィール</value>
+  </data>
+<data name="OrganizationName" xml:space="preserve">
+    <value>組織名</value>
+  </data>
+<data name="OrganizationDescription" xml:space="preserve">
+    <value>説明</value>
+  </data>
+<data name="SaveOrganization" xml:space="preserve">
+    <value>組織を保存</value>
+  </data>
+<data name="OrganizationMembers" xml:space="preserve">
+    <value>メンバー</value>
+  </data>
+<data name="OrganizationInvitations" xml:space="preserve">
+    <value>招待</value>
+  </data>
+<data name="NoActiveOrganization" xml:space="preserve">
+    <value>アクティブな組織が選択されていません。この組織のプロジェクトを開くか、組織管理者にお問い合わせください。</value>
+  </data>
+<data name="OrganizationManagementRestricted" xml:space="preserve">
+    <value>メンバー、招待、組織設定を管理できるのは組織のオーナーと管理者のみです。</value>
+  </data>
+<data name="CreateOrganizationInvite" xml:space="preserve">
+    <value>招待を作成</value>
+  </data>
+<data name="OrganizationInviteCreated" xml:space="preserve">
+    <value>招待を作成しました。このリンクを招待する相手に共有してください。リンクは一度だけ表示されます。</value>
+  </data>
+<data name="OrganizationUnavailable" xml:space="preserve">
+    <value>アクティブな組織を読み込めませんでした。</value>
+  </data>
+<data name="OrganizationMemberJoinedAt" xml:space="preserve">
+    <value>参加日</value>
+  </data>
+<data name="NoPendingInvites" xml:space="preserve">
+    <value>この組織には招待がありません。</value>
+  </data>
+<data name="ConfirmRemoveOrganizationMember" xml:space="preserve">
+    <value>この組織から {0} を削除しますか？</value>
+  </data>
+<data name="OrganizationMemberRemoved" xml:space="preserve">
+    <value>組織メンバーを削除しました。</value>
+  </data>
+<data name="OrganizationInviteRevoked" xml:space="preserve">
+    <value>招待を取り消しました。</value>
+  </data>
 </root>

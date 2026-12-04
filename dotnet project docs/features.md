@@ -133,7 +133,7 @@ The complete user-facing visibility from task branch through PR/checks/GitLand t
 
 ## Organization, account and customer billing
 
-Customer routes: /settings, /billing, /projects/new and /project/settings.
+Customer routes: /settings, /billing, /organization, /projects/new and /project/settings.
 
 - Account supports password change, authenticator setup/disable, appearance, timezone and default chat model preferences.
 - Authentication includes invite-only registration, login, forgot/reset password and invitation redemption.
@@ -144,7 +144,7 @@ Customer routes: /settings, /billing, /projects/new and /project/settings.
 - A Paid manual invoice status records an operator-entered external receipt reference; it does not mean ProjectBeacon verified funds or collected payment.
 - Organization ZIP export v1 is available to authorized organization Owners/Admins from Settings. The export has explicit inclusions/exclusions and does not include credentials or internal security/audit data.
 
-No dedicated customer-facing Organization Management page is shipped yet. The customer API now supports listing/getting/updating the caller's Orgs, listing the member roster for Org Owner/Admin, changing non-Owner roles, Owner-controlled ownership changes, member removal/self-leave, creating/listing/revoking invitations, and downloading an Owner/Admin organization ZIP export. Member-roster reads are Owner/Admin-only because they return Login/Email. Role changes to/from Owner are Owner-only; a row lock protects the last active Owner, and a disabled user cannot be promoted. Self-leave is supported unless it would orphan the organization. Global account disable remains operator-only because it affects the account across every organization and invalidates all sessions. In invite-only SaaS mode, customer organization creation is blocked in `CreateOrgHandler`; the operator provisions customer Orgs. Project creation inside an existing organization is available to its Owner/Admin. The customer host still has no Organization Management page or standalone organization switch route; the existing project switcher changes both project and owning Org when a project is selected. Removing or leaving an organization does not cascade independent ProjectMember rows; any remaining project access continues to be governed by the project's own membership.
+Customer Organization Management is available at `/organization` for an actor with an authorized active-organization tenant scope. Organization Owner/Admin can edit the profile, enumerate the member roster, manage Member/Admin roles and invitations, grant or transfer Owner only when authorized, remove members, and download the organization ZIP export. An Org Member with direct ProjectMember membership can read the organization profile and can leave; member roster Login/Email and management controls remain Owner/Admin-only. Organization self-leave is available unless it would orphan the last active Owner. Removing or leaving an organization does not cascade independent ProjectMember rows; any remaining project access continues to be governed by the project's own membership. In invite-only SaaS mode, customer organization creation remains operator-managed; global account disable is also operator-only. **Tenant-scope limitation:** an ordinary Org Member without any ProjectMember does not receive organization-only tenant scope and therefore cannot open `/organization`, even though the general authorization policy recognizes Org metadata read. This contract mismatch remains tracked in the product audit; the tenant/RLS boundary is not broadened by the UI.
 
 **Owner-invite authorization is enforced in Application handlers.** Organization Admin cannot grant Org Owner; Project Admin cannot grant Project Owner unless the actor is also an Owner through the project or owning organization. Both logged-in acceptance and invite-token registration revalidate that the inviter still exists, is enabled, and retains the required Owner/system-admin authority. This customer authorization contract is independent of operator Control Plane step-up.
 
@@ -179,7 +179,6 @@ Privileged mutations require operator permissions and current TOTP step-up as co
 - Public self-service registration in deployed SaaS mode.
 - Full-text search across project content.
 - Unified customer notification/attention center.
-- Dedicated customer-facing Organization Management UI and standalone organization switch route. The customer membership API and Owner-invite authorization policy are now implemented; customer UI integration remains open.
 - Unified read-only Delivery overview across branch, PR, checks, GitLand and release.
 - Broad task/model/delivery analytics beyond existing Dashboard and Reports features.
 - Payment provider adapters, checkout/portal, verified webhooks, fund verification, refunds and automated reconciliation.

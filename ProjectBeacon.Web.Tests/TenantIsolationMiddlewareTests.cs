@@ -89,6 +89,48 @@ public sealed class TenantIsolationMiddlewareTests : IDisposable
     }
 
     [Fact]
+    public async Task OrganizationMemberWithoutProjectMembership_RemainsFailClosed()
+    {
+        var org = Org.Create("Org member without project");
+        var user = User.Create("org-member-http", "org-member-http@example.com", "hash");
+        _db.Orgs.Add(org);
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var tenant = new TenantContext();
+        Guid? scopedProject = null;
+        Guid? scopedOrg = null;
+        var middleware = new TenantIsolationMiddleware(_ =>
+        {
+            scopedProject = TenantScope.CurrentProjectId;
+            scopedOrg = TenantScope.CurrentOrgId;
+            return Task.CompletedTask;
+        });
+        var services = new ServiceCollection();
+        services.AddScoped<ITenantContext>(_ => tenant);
+        using var provider = services.BuildServiceProvider();
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new Claim("isAdmin", "false")
+            ], "Cookies")),
+            RequestServices = provider
+        };
+
+        await middleware.InvokeAsync(http, _db);
+
+        Assert.Equal(Guid.Empty, scopedProject);
+        Assert.Equal(Guid.Empty, scopedOrg);
+        Assert.Equal(Guid.Empty, tenant.ProjectId);
+        Assert.Equal(Guid.Empty, tenant.OrgId);
+        Assert.False(tenant.LifecycleEnforced);
+    }
+
+    [Fact]
     public async Task OrganizationHeader_CannotSelectOrganizationWithoutMembership()
     {
         var ownedOrg = Org.Create("Owned org");

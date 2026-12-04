@@ -3864,4 +3864,71 @@ No Beacon-hosted coding agent.</value>
   <data name="ProjectMemberRoleChanged" xml:space="preserve">
     <value>Project member role changed.</value>
   </data>
+
+<data name="LeaveOrganization" xml:space="preserve">
+    <value>Leave organization</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>Leave {0}? You will lose inherited organization access. Any direct project memberships remain unchanged.</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>You left the organization.</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>An organization must retain at least one active owner. The last active owner cannot leave.</value>
+  </data>
+<data name="Organization" xml:space="preserve">
+    <value>Organization</value>
+  </data>
+<data name="OrganizationManagementLead" xml:space="preserve">
+    <value>Manage organization profile, members, invitations, and data export. Only owners and administrators can change organization settings.</value>
+  </data>
+<data name="OrganizationProfile" xml:space="preserve">
+    <value>Organization profile</value>
+  </data>
+<data name="OrganizationName" xml:space="preserve">
+    <value>Organization name</value>
+  </data>
+<data name="OrganizationDescription" xml:space="preserve">
+    <value>Description</value>
+  </data>
+<data name="SaveOrganization" xml:space="preserve">
+    <value>Save organization</value>
+  </data>
+<data name="OrganizationMembers" xml:space="preserve">
+    <value>Members</value>
+  </data>
+<data name="OrganizationInvitations" xml:space="preserve">
+    <value>Invitations</value>
+  </data>
+<data name="NoActiveOrganization" xml:space="preserve">
+    <value>No active organization is selected. Open a project in this organization or contact an organization administrator.</value>
+  </data>
+<data name="OrganizationManagementRestricted" xml:space="preserve">
+    <value>Only organization owners and administrators can manage members, invitations, or organization settings.</value>
+  </data>
+<data name="CreateOrganizationInvite" xml:space="preserve">
+    <value>Create invitation</value>
+  </data>
+<data name="OrganizationInviteCreated" xml:space="preserve">
+    <value>Invitation created. Share this link with the invited person. It is shown only once.</value>
+  </data>
+<data name="OrganizationUnavailable" xml:space="preserve">
+    <value>The active organization could not be loaded.</value>
+  </data>
+<data name="OrganizationMemberJoinedAt" xml:space="preserve">
+    <value>Joined</value>
+  </data>
+<data name="NoPendingInvites" xml:space="preserve">
+    <value>No invitations have been issued for this organization.</value>
+  </data>
+<data name="ConfirmRemoveOrganizationMember" xml:space="preserve">
+    <value>Remove {0} from this organization?</value>
+  </data>
+<data name="OrganizationMemberRemoved" xml:space="preserve">
+    <value>Organization member removed.</value>
+  </data>
+<data name="OrganizationInviteRevoked" xml:space="preserve">
+    <value>Invitation revoked.</value>
+  </data>
 </root>

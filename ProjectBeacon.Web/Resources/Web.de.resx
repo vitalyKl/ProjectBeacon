@@ -3843,4 +3843,71 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ProjectMemberRoleChanged" xml:space="preserve">
     <value>Die Projektrolle des Projektmitglieds wurde geändert.</value>
   </data>
+
+<data name="LeaveOrganization" xml:space="preserve">
+    <value>Organisation verlassen</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>Organisation „{0}“ verlassen? Sie verlieren den geerbten Organisationszugriff. Direkte Projektmitgliedschaften bleiben bestehen.</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>Sie haben die Organisation verlassen.</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>Eine Organisation benötigt mindestens einen aktiven Eigentümer. Der letzte aktive Eigentümer kann sie nicht verlassen.</value>
+  </data>
+<data name="Organization" xml:space="preserve">
+    <value>Organisation</value>
+  </data>
+<data name="OrganizationManagementLead" xml:space="preserve">
+    <value>Verwalten Sie Organisationsprofil, Mitglieder, Einladungen und Datenexport. Nur Eigentümer und Administratoren dürfen Organisationseinstellungen ändern.</value>
+  </data>
+<data name="OrganizationProfile" xml:space="preserve">
+    <value>Organisationsprofil</value>
+  </data>
+<data name="OrganizationName" xml:space="preserve">
+    <value>Organisationsname</value>
+  </data>
+<data name="OrganizationDescription" xml:space="preserve">
+    <value>Beschreibung</value>
+  </data>
+<data name="SaveOrganization" xml:space="preserve">
+    <value>Organisation speichern</value>
+  </data>
+<data name="OrganizationMembers" xml:space="preserve">
+    <value>Mitglieder</value>
+  </data>
+<data name="OrganizationInvitations" xml:space="preserve">
+    <value>Einladungen</value>
+  </data>
+<data name="NoActiveOrganization" xml:space="preserve">
+    <value>Keine aktive Organisation ausgewählt. Öffnen Sie ein Projekt dieser Organisation oder wenden Sie sich an einen Organisationsadministrator.</value>
+  </data>
+<data name="OrganizationManagementRestricted" xml:space="preserve">
+    <value>Nur Organisationseigentümer und -administratoren dürfen Mitglieder, Einladungen oder Organisationseinstellungen verwalten.</value>
+  </data>
+<data name="CreateOrganizationInvite" xml:space="preserve">
+    <value>Einladung erstellen</value>
+  </data>
+<data name="OrganizationInviteCreated" xml:space="preserve">
+    <value>Einladung erstellt. Teilen Sie diesen Link mit der eingeladenen Person. Er wird nur einmal angezeigt.</value>
+  </data>
+<data name="OrganizationUnavailable" xml:space="preserve">
+    <value>Die aktive Organisation konnte nicht geladen werden.</value>
+  </data>
+<data name="OrganizationMemberJoinedAt" xml:space="preserve">
+    <value>Beigetreten</value>
+  </data>
+<data name="NoPendingInvites" xml:space="preserve">
+    <value>Für diese Organisation wurden keine Einladungen erstellt.</value>
+  </data>
+<data name="ConfirmRemoveOrganizationMember" xml:space="preserve">
+    <value>{0} aus dieser Organisation entfernen?</value>
+  </data>
+<data name="OrganizationMemberRemoved" xml:space="preserve">
+    <value>Organisationsmitglied entfernt.</value>
+  </data>
+<data name="OrganizationInviteRevoked" xml:space="preserve">
+    <value>Einladung widerrufen.</value>
+  </data>
 </root>

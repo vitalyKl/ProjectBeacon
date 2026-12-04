@@ -3820,4 +3820,71 @@
   <data name="ProjectMemberRoleChanged" xml:space="preserve">
     <value>Роль участника проекта изменена.</value>
   </data>
+
+<data name="LeaveOrganization" xml:space="preserve">
+    <value>Покинуть организацию</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>Покинуть организацию «{0}»? Вы потеряете унаследованный доступ организации. Прямое членство в отдельных проектах сохранится.</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>Вы покинули организацию.</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>В организации должен оставаться хотя бы один активный владелец. Последний активный владелец не может выйти.</value>
+  </data>
+<data name="Organization" xml:space="preserve">
+    <value>Организация</value>
+  </data>
+<data name="OrganizationManagementLead" xml:space="preserve">
+    <value>Управление профилем организации, участниками, приглашениями и экспортом данных. Изменять настройки организации могут только владельцы и администраторы.</value>
+  </data>
+<data name="OrganizationProfile" xml:space="preserve">
+    <value>Профиль организации</value>
+  </data>
+<data name="OrganizationName" xml:space="preserve">
+    <value>Название организации</value>
+  </data>
+<data name="OrganizationDescription" xml:space="preserve">
+    <value>Описание</value>
+  </data>
+<data name="SaveOrganization" xml:space="preserve">
+    <value>Сохранить организацию</value>
+  </data>
+<data name="OrganizationMembers" xml:space="preserve">
+    <value>Участники</value>
+  </data>
+<data name="OrganizationInvitations" xml:space="preserve">
+    <value>Приглашения</value>
+  </data>
+<data name="NoActiveOrganization" xml:space="preserve">
+    <value>Активная организация не выбрана. Откройте проект этой организации или обратитесь к её администратору.</value>
+  </data>
+<data name="OrganizationManagementRestricted" xml:space="preserve">
+    <value>Управлять участниками, приглашениями и настройками организации могут только её владельцы и администраторы.</value>
+  </data>
+<data name="CreateOrganizationInvite" xml:space="preserve">
+    <value>Создать приглашение</value>
+  </data>
+<data name="OrganizationInviteCreated" xml:space="preserve">
+    <value>Приглашение создано. Передайте эту ссылку приглашённому пользователю. Она показывается только один раз.</value>
+  </data>
+<data name="OrganizationUnavailable" xml:space="preserve">
+    <value>Не удалось загрузить активную организацию.</value>
+  </data>
+<data name="OrganizationMemberJoinedAt" xml:space="preserve">
+    <value>Дата вступления</value>
+  </data>
+<data name="NoPendingInvites" xml:space="preserve">
+    <value>Для этой организации нет приглашений.</value>
+  </data>
+<data name="ConfirmRemoveOrganizationMember" xml:space="preserve">
+    <value>Удалить {0} из этой организации?</value>
+  </data>
+<data name="OrganizationMemberRemoved" xml:space="preserve">
+    <value>Участник организации удалён.</value>
+  </data>
+<data name="OrganizationInviteRevoked" xml:space="preserve">
+    <value>Приглашение отозвано.</value>
+  </data>
 </root>

@@ -169,14 +169,14 @@
 - No migration, new permission semantics, Control Plane, runtime, task execution or SaaS changes. CI is pending on the rebased PR head.
 
 
-## 2026-12-04 — task checklist permission affordance follow-up
+## 2026-12-04 — task checklist permission affordance follow-up (merged PR #302)
 
 ### Confirmed finding
 - `AuthorizationService` allows Project Members to read and add Task Steps, but reserves `TaskStep/Update` and `TaskStep/Delete` for Project Administer (Project/Organization Owner or Admin).
 - `TaskStep` currently has no creator identity, so the target-matrix idea of allowing each author to update/delete their own checklist entries cannot be enforced with the existing data model.
 - `TaskDetail.razor` previously rendered an active checkbox and Delete action to every project viewer. Members therefore saw controls that the Application handlers correctly rejected.
 
-### Applied follow-up — PR branch
+### Applied follow-up — merged PR #302
 - Branch: `fix/task-step-permission-affordances-2026-12-04`.
 - Project Members retain the ability to add checklist entries and see their completion state, but no longer receive interactive toggle/delete controls.
 - Project/Organization Owner/Admin retains toggle and delete controls.
@@ -190,12 +190,15 @@
 
 ### 2026-12-04 — stale audit finding reconciliation
 
-The route/code pass reconfirmed that several earlier findings were historical and their fixes are already present on `main`: PR #281 (Project Settings Save/Delete affordances), PR #282 (Decisions/Context governance controls), PR #285 (inherited Org Owner/Admin project discovery), PR #289 (Owner invite/role and project roster policy), and PR #294 (label taxonomy writes). Earlier open-status notes above have been rewritten as closed implementation records.
+The route/code pass reconfirmed that earlier findings closed by PR #281, #282, #285, #289, #294, #297 and #298 are historical, not open implementation gaps. PR #300 also supersedes the earlier Project Settings tabs work carried by the unmerged/closed PR #275.
 
-Current verified follow-ups are narrower:
-- Task checklist affordances are being aligned in PR #302 with the existing `TaskStep` authorization policy.
-- Project creation supports the active Org for an authorized Org Owner/Admin; a multi-organization selector is still absent.
-- Project member role changes have no explicit handler/API/UI workflow in the current audited surface. Confirm whether role changes are a required end-user operation before adding a new contract.
+Current verified follow-ups:
+- Task checklist affordances were aligned in merged PR #302: Members retain Add/Read, while Toggle/Delete require Project/Organization Owner/Admin. Editing one's own checklist items remains a separate authorship-contract decision because TaskStep has no creator identity.
+- Context/Milestone lifecycle and proposal-decision authorization were aligned in merged PR #303. Members can submit proposals but cannot approve/reject protected lifecycle operations; Milestone content-history restore remains member-allowed under PR #283.
+- Workstation model proxy reload/unload administration is now covered by merged PR #304.
+- Pipeline review verdict authorization is now covered by merged PR #305.
+- Customer Organization UI remains in PR #301, with the Org Member/no-project scope mismatch explicitly recorded rather than widening tenant scope.
+- Project member role change is being introduced by PR #306; exact-head CI must pass before merge.
 
 
 ## 2026-12-04 — workstation model proxy administration authorization
@@ -238,3 +241,56 @@ Current verified follow-ups are narrower:
 
 ### Remaining product gap
 - There is still no way to assign a human reviewer to a task. Until a persisted assignment contract exists, PA/OA are the only supported human approvers. Do not infer reviewer status from task creator, assignee, or a text field.
+
+
+## 2026-12-04 — Context and Milestone proposal authorization (merged PR #303)
+
+### Confirmed authorization gaps
+- `DeleteContextNodeHandler` allowed any project member to delete a ContextSection. Removal of authoritative Context is reserved for Project/Organization Owner/Admin.
+- `AcceptProposalHandler` and `RejectProposalHandler` previously applied a manager gate only to Decision and Constraint targets. A Project Member could therefore accept/reject Milestone Create/Update/Delete proposals and ContextSection Delete proposals.
+- Milestone lifecycle create/update/close/reopen/delete remains Project/Administer-only. Member proposal submission remains available.
+- Milestone content-history restore deliberately remains Member-allowed as specified by merged PR #283; it is distinct from lifecycle mutation.
+
+### Applied follow-up — merged PR #303
+- Direct ContextSection deletion now requires Project/Administer.
+- Approval/rejection of Milestone lifecycle and ContextSection Delete proposals requires Project/Administer; ordinary ContextSection update proposals remain member-reviewable.
+- Regression tests cover Member denial, Owner approval and preservation of protected content when denied.
+- No SaaS, pipeline execution, runtime or permission-model expansion was introduced.
+
+### Remaining policy decision
+- Project deletion still uses Project/Administer and physically deletes a project when it has no Release history. The target authorization matrix describes a stricter Org Owner/System Admin lifecycle and retention boundary. Resolve this separately with an explicit retention/ownership contract; this PR does not change it.
+
+
+## 2026-12-04 — customer Organization Management UI
+
+### Applied work — PR #301
+- PR: https://github.com/vitalyKl/ProjectBeacon/pull/301
+- Branch: `feat/customer-organization-management-ui-2026-12-04`.
+- Added authenticated `/organization` page over the organization member/invitation API and existing ZIP export service merged in PR #299.
+- Org members may read their organization profile; only Org Owner/Admin can edit it, enumerate member Login/Email, manage roles, remove other members, issue/revoke invitations or export the organization.
+- Owner grants/transfers/removal use `CanAddOrgMemberAsync(MemberRole.Owner)`; Admin can manage Member/Admin but cannot grant, demote or remove Owner. The backend preserves row locking and last-active-Owner protection.
+- Added self-service `Leave organization` for Owner/Admin/Member. The Application handler decides whether self-leave is allowed; the last active Owner is rejected, and leaving an Org does not delete direct ProjectMember memberships.
+- Organization navigation is permission-aware: desktop drawer, mobile More and Command Palette only expose the destination to an actor who can read the active Org. Shell state resets the visibility flag on unauthenticated transitions.
+- The Organization page resolves the active Org from the authenticated ActorContext or already-bound tenant context; no client-supplied org id selects another tenant.
+- **Open tenant-scope contract mismatch:** an Org Member who also has a ProjectMember in the active Org can read the profile; an Org Member with no project membership cannot currently establish an Org-only tenant scope. `CurrentProjectLookup.ForUserAsync`, `TenantIsolationMiddleware.ResolveAuthenticatedAsync` and `CircuitTenantRevalidation` intentionally reserve no-project Org-only scope for Org Owner/Admin. The target authorization matrix nevertheless lists Org Members as readers of Organization metadata. PR #301 does not broaden this boundary; resolve it separately with explicit tests proving project data remains fail-closed if Org-only Member scope is introduced.
+- Added EN/DE/JA/RU/ZH resources and BUnit coverage for Owner/Admin/Member page affordances, self-leave visibility, project-only member denial, and shell navigation.
+- New Org provisioning is intentionally not exposed in customer UI. Invite-only SaaS provisioning remains operator-managed; the page does not introduce global account or Control Plane actions.
+- The earlier exact-head CI on the pre-302715 base passed Linux, Windows and macOS. The branch is being synchronized with the latest main; updated-base exact-head CI and browser verification remain required. No local .NET build or browser screenshot is claimed.
+
+### Phase 5 status
+- Customer Org member list/change/remove API: merged PR #299.
+- Project discovery and create-in-existing-Org UX: merged PRs #285/#286.
+- Label taxonomy authorization: merged PR #294.
+- Project/runtime inherited organization access: merged PR #298.
+- Project Settings tabs: merged PR #300.
+- Customer Organization UI: PR #301, latest exact-head CI pending.
+- Still required after CI: browser verification on desktop/mobile, including active-Org context with and without a current project, Owner/Admin/Member affordances, invitation workflow, self-leave/last-Owner rejection, export download and route/title/Command Palette navigation.
+
+### Tenant-scope alignment follow-up — PR #301
+
+- The route audit found an inconsistent HTTP fallback: when no project claim was present, `TenantIsolationMiddleware` assigned organization-only scope to the first OrgMember even when that role was ordinary Member and the user had no ProjectMember.
+- `CurrentProjectLookup.ForUserAsync` and `CircuitTenantRevalidation` intentionally deny that scope to ordinary Org Members. The mismatch could make HTTP authorization behave differently from a Blazor circuit and could cause circuit revalidation to discard a scope it had just received.
+- Updated the HTTP fallback so organization-only scope is reserved for Org Owner/Admin; a normal Org Member requires direct ProjectMember membership. Explicit project/organization selectors remain fail-closed.
+- Added regression tests for middleware scope and circuit revalidation for an Org Member with no project. Existing Owner/Admin organization-only tests remain unchanged.
+- The P1 contract gap remains: `AuthorizationService` recognizes Org Member for Org metadata read, but no-project Org Members do not receive a tenant scope. Do not broaden this boundary until EF filters, RLS, API and MCP project access are proven separately.
+- Updated-base CI is required on the resulting PR head; no browser verification is claimed.
