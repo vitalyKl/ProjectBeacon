@@ -221,6 +221,8 @@
         _ = InvokeAsync(async () =>
         {
             UpdateVisible();
+            if (!_visible)
+                _open = false;
             await ReloadRouteContext();
             StateHasChanged();
         });
