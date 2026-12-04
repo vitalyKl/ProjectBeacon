@@ -3819,7 +3819,7 @@
     <value>Planner 仍在工作。Planner 回合结束后，Actor 才会启动。</value>
   </data>
   <data name="ProposalFiltersApplyToRevisionBoundOnly" xml:space="preserve">
-    <value>这些筛选条件仅适用于绑定修订版本的提案。下方的现有审核项目单独显示。</value>
+    <value>状态由服务器筛选。目标、任务和作者筛选仅作用于已加载的提案页面；使用“加载更多提案”可包含较早的提案。下方的现有审核项目单独显示。</value>
   </data>
   <data name="LoadMoreProposals" xml:space="preserve">
     <value>加载更多提案</value>
