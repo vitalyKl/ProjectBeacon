@@ -123,9 +123,8 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void ProjectManage_ShowsRoleChangeControlForProjectOwner()
+    public void ProjectManage_ConfirmsProjectOwnerCanGrantOwner()
     {
-        var user = DbContext.Users.Single();
         var project = DbContext.Projects.Single();
         var target = ProjectBeacon.Domain.Entities.Identity.User.Create(
             "role-target", "role-target@example.test", "pw_hashed");
@@ -142,7 +141,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void ProjectManage_LimitsAdminRoleChangeControlToMemberAndAdminRoles()
+    public void ProjectManage_DoesNotAllowProjectAdminToGrantOwner()
     {
         var user = DbContext.Users.Single();
         var project = DbContext.Projects.Single();
