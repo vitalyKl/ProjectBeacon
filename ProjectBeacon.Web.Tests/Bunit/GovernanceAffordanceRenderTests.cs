@@ -61,8 +61,8 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         Assert.Contains("decision-create-proposal", cut.Markup);
         await cut.InvokeAsync(() => cut.Find("[data-testid='decision-open']").Click());
         cut.WaitForAssertion(() =>
-            Assert.True(cut.FindAll(".mud-expand-panel-header").Any(header =>
-                header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase))));
+            Assert.Contains(cut.FindAll(".mud-expand-panel-header"), header =>
+                header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)));
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)).Click();
 
@@ -88,8 +88,8 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
 
         await cut.InvokeAsync(() => cut.Find("[data-testid='decision-open']").Click());
         cut.WaitForAssertion(() =>
-            Assert.True(cut.FindAll(".mud-expand-panel-header").Any(header =>
-                header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase))));
+            Assert.Contains(cut.FindAll(".mud-expand-panel-header"), header =>
+                header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)));
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)).Click();
 
