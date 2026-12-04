@@ -3845,4 +3845,10 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="SettingsAiChatTab" xml:space="preserve">
     <value>AI・チャット</value>
   </data>
+  <data name="ConfirmProjectMemberRoleChange" xml:space="preserve">
+    <value>{0}のプロジェクト内の役割を{1}から{2}に変更しますか？</value>
+  </data>
+  <data name="ProjectMemberRoleChanged" xml:space="preserve">
+    <value>プロジェクトメンバーの役割を変更しました。</value>
+  </data>
 </root>

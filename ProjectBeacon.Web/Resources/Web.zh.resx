@@ -3845,4 +3845,10 @@
 <data name="SettingsAiChatTab" xml:space="preserve">
     <value>AI 与聊天</value>
   </data>
+  <data name="ConfirmProjectMemberRoleChange" xml:space="preserve">
+    <value>将 {0} 的项目角色从 {1} 更改为 {2}？</value>
+  </data>
+  <data name="ProjectMemberRoleChanged" xml:space="preserve">
+    <value>项目成员角色已更改。</value>
+  </data>
 </root>
