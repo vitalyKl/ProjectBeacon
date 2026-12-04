@@ -167,3 +167,22 @@
 - Regression tests cover Project Member denial and Owner success for all mutation paths; bUnit verifies read visibility and mutation affordance visibility. Release-scope delete-conflict coverage remains actor-aware.
 - Authorization matrix, endpoint classification, feature documentation and this audit plan now reflect the implemented policy.
 - No migration, new permission semantics, Control Plane, runtime, task execution or SaaS changes. CI is pending on the rebased PR head.
+
+
+## 2026-12-04 — task checklist permission affordance follow-up
+
+### Confirmed finding
+- `AuthorizationService` allows Project Members to read and add Task Steps, but reserves `TaskStep/Update` and `TaskStep/Delete` for Project Administer (Project/Organization Owner or Admin).
+- `TaskStep` currently has no creator identity, so the target-matrix idea of allowing each author to update/delete their own checklist entries cannot be enforced with the existing data model.
+- `TaskDetail.razor` previously rendered an active checkbox and Delete action to every project viewer. Members therefore saw controls that the Application handlers correctly rejected.
+
+### Applied follow-up — PR branch
+- Branch: `fix/task-step-permission-affordances-2026-12-04`.
+- Project Members retain the ability to add checklist entries and see their completion state, but no longer receive interactive toggle/delete controls.
+- Project/Organization Owner/Admin retains toggle and delete controls.
+- UI event handlers also fail closed when the cached permission is absent; the Application authorization checks remain authoritative and revalidate each mutation.
+- Added bUnit coverage for Member vs Owner checklist affordances and retained Member add-step visibility.
+- No domain/schema/API/pipeline/runtime/SaaS behavior changed.
+
+### Remaining product-contract decision
+- If checklist authors must be able to update/delete their own entries, that requires a separately reviewed authorship contract (creator persistence, migration/backfill behavior and authorization rules). This UI correction deliberately follows the currently enforced Project Administer policy rather than inventing author ownership.
