@@ -3818,4 +3818,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PlannerTurnStillOpen" xml:space="preserve">
     <value>Planner はまだ作業中です。Planner のターンが終了すると Actor が開始します。</value>
   </data>
+  <data name="ContextCompiledBrief" xml:space="preserve">
+    <value>コンパイル済みブリーフ</value>
+  </data>
 </root>
