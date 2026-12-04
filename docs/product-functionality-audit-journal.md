@@ -32,6 +32,9 @@
 - Proposal Inbox includes revision-bound proposals and legacy review records. Legacy review paths cannot be removed without explicit migration and history preservation.
 - Customer Organization Management was not found as a dedicated Web route; operator services/Control Plane contain organization provisioning and lifecycle operations. Customer-level operations require API/permission verification before UI design.
 - MainLayout's current Command Palette filters known navigation commands; it is not full-text search across project data.
+- Customer access uses a layered authorization model: `[Authorize]` is the coarse page gate; `AuthorizationService` checks resource/action, tenant/project scope and active organization lifecycle. Organization Owner/Admin inherits project administration; Organization Member does not automatically gain project membership. Project Member receives a narrow action allowlist rather than generic CRUD.
+- Existing customer organization API is partial, not absent: org list/get/update, org invite create/list/revoke and ZIP export exist. Invite-only deployment disables self-service org creation. Customer-facing Org page and org-member list/change/remove API were not found.
+- Customer Billing visibility is limited to active organization Owner/Admin and invoice service is read-only. Control Plane operator access is separate: the DB-backed AdminGate reloads role/disabled/TOTP/permissions; Support/Billing/Auditor permissions differ; privileged actions need elevation.
 - Dashboard, Reports, workstation diagnostics and Control Plane Operations have different responsibilities and should not become one monitoring page.
 
 ### Applied UI work — PR #275
@@ -57,13 +60,13 @@
 - Repository tree, current routes/components, selected domain/application contracts, command catalog and relevant documentation were inspected at the base commit.
 - Documentation changes were written to the audit branch and re-read after editing.
 - PR #275 bUnit assertions were updated and structurally verified from the branch. No local build or browser screenshot is claimed.
-- CI run #2134 (`47266991191`) is still in progress at the last check; the Build step is currently marked failed on Linux, Windows and macOS while the workflow continues through test steps. The failure reason has not yet been retrieved from job logs; PR #275 is not ready to merge.
+- CI run #2134 (`47266991191`) failed because the new EN/DE `.resx` values contained unescaped ampersands. Both values are now XML-escaped as `&amp;`. New CI run #2135 (`47268185314`) builds successfully on all three platforms and was still running tests at the last check; PR #275 is not ready to merge until all checks complete.
 - Browser verification at the agreed desktop/tablet/mobile widths remains open in the 3 December UI implementation journal. No screenshots baseline has yet been recorded.
 
 ### Next work
 
 1. Resolve the common Build failure on PR #275 and wait for complete CI results; do not merge until the checks are green.
-2. Complete route/permission inventory for customer roles, project roles, organization roles and operator roles.
+2. Finish the remaining route-by-route permission verification and check visible controls against backend permissions.
 3. Implement Chat consolidation only after parity tests and a shared session/controller design; keep Dock context and waiting-task attention.
 4. Keep missing Organization Management, full-text search, notifications and Delivery overview as explicit feature gaps; do not simulate missing backend capabilities in UI.
 5. Run CI and browser validation on each implementation PR.
