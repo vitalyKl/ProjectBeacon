@@ -1,0 +1,683 @@
+# ProjectBeacon — аудит функциональности и план реорганизации
+
+Дата: 4 декабря 2026  
+Базовая ветка: main  
+Базовый commit: 7cc2e3d032158930dfbc41a542d537efce4aac53  
+Версия: 0.7.6.0  
+Рабочая ветка: audit/product-functionality-ia-2026-12-04  
+Статус: аудит и целевая модель; изменения продуктового кода ещё не выполнялись.
+
+## 1. Резюме
+
+Проект уже содержит большую часть базовых механизмов системы совместной работы человека и локальных AI-агентов: управление задачами, pipeline Planner/Actor/Review, локальное исполнение на workstation, модели и профили, MCP, проектные знания, предложения на изменение, Git delivery, roadmap/releases и операторский SaaS-контур.
+
+Основная проблема не в отсутствии базовых механизмов, а в том, что пользовательские сценарии распределены между несколькими экранами и настройками, а некоторые внутренние механизмы представлены пользователю как самостоятельные подсистемы. Это повышает стоимость освоения и создаёт дублирование управления.
+
+Основные выводы:
+
+1. Не удалять существующие доменные функции только ради сокращения меню. Сокращать нужно количество конкурирующих способов выполнить одну задачу и число мест, где пользователь должен искать состояние операции.
+2. Сохранить Board и Backlog как разные представления одной системы задач.
+3. Сохранить Task Detail как центральный рабочий контекст, но удерживать его секции и действия в понятной иерархии. Не переносить task pipeline в отдельную несвязанную систему.
+4. Ограничить ChatDock ролью быстрого доступа. Полный сценарий работы с диалогами должен оставаться в /chat.
+5. Развести понятия Agent configuration, workstation runtime и project configuration.
+6. Сгруппировать Context, Decisions, Constraints и Proposal review как одну область проектных знаний, не сливая разные типы данных и правила их утверждения.
+7. Связать Roadmap, Releases, Version Policy и Git delivery в общий пользовательский сценарий доставки, сохранив текущие доменные границы.
+8. Добавить клиентский организационный контекст: сейчас Control Plane управляет организацией, а клиентские приглашения и участники представлены преимущественно на уровне проекта.
+9. Добавить поиск по содержимому проекта и единый центр событий/уведомлений. Текущая Command Palette — навигация, а не поиск по данным.
+10. Не расширять SaaS billing, платежи и data lifecycle в рамках UI-консолидации: незавершённые коммерческие функции должны учитываться как отдельный продуктовый backlog.
+
+Этот документ задаёт целевую модель и порядок изменений. Он не является разрешением на массовый rewrite или удаление существующих контрактов.
+
+## 2. Основание и методика
+
+Проверен текущий main на указанном commit:
+
+- инвентаризировано дерево репозитория (1 472 файла);
+- проверены все customer-facing Razor-страницы и основные shared-компоненты;
+- проверены task UI-компоненты и текущий контракт Pipeline;
+- проверены MainLayout, CommandPalette и ControlLayout;
+- сопоставлены README, feature index, design document, UI/UX roadmap, MCP host contract, SaaS operator foundation, task pipeline contract, task attachments contract и UI implementation journal;
+- проверена фактическая версия в Directory.Build.props.
+
+Статический аудит не подтверждает визуальную корректность на всех разрешениях и не заменяет браузерную проверку. Последний UI implementation journal фиксирует успешный CI, но отмечает, что браузерная визуальная регрессия и проверка указанных ширин ещё не выполнены.
+
+### Приоритеты достоверности
+
+При конфликте источников использовать следующий порядок:
+
+1. Текущий код и исполняемые тесты на целевом commit.
+2. Актуальные контракты backend/API/MCP и security-тесты.
+3. Актуальный пользовательский UI и его сценарии.
+4. Документация с явно подтверждённой датой проверки.
+5. Старые roadmap, импортированные заметки и архивные планы — только как исторический контекст.
+
+Нельзя считать функцию реализованной только потому, что она описана в roadmap или существует интерфейс/DTO. Нужны handler/API/CLI implementation, authorization, persistence, tests и пользовательская точка входа там, где она необходима.
+
+## 3. Продуктовые инварианты, которые нельзя нарушить
+
+- ProjectBeacon остаётся hosted multi-tenant SaaS. Customer self-hosted deployment и self-host licensing не становятся целями этого workstream.
+- Control Plane остаётся отдельным операторским контуром на отдельном host. Его маршруты, аутентификация и авторизация не смешиваются с клиентским приложением.
+- Веб-хост не читает пользовательский диск и не запускает пользовательские модели. Локальные файлы, процессы, модели и рабочие деревья принадлежат enrolled workstation и beacon client.
+- NativeAgentRuntime — текущий runtime для локального agent execution. Старые упоминания OpenCode как поддерживаемого runtime не должны влиять на новую структуру интерфейса или документацию.
+- User-level agent configuration не копируется в каждый проект. Проектная конфигурация и применение настроек к конкретной workstation остаются отдельным scope.
+- Project и Organization — разные границы доступа. Проектное членство не является заменой организационного членства.
+- Task pipeline сохраняет серверную оркестрацию, сериализацию Actor-очереди для одной задачи, review verdicts, retry, cancellation и GitLand authorization.
+- Git merge/landing не превращается в локальную кнопку, обходящую server policy, pinned review evidence или workstation boundary.
+- Предложения и legacy review records нельзя удалять без миграции всех существующих review сценариев и сохранения истории.
+- Внутренние диагностические сведения и секреты не должны становиться доступными пользователям или агентам через новые агрегирующие экраны.
+
+## 4. Целевая информационная архитектура
+
+Предлагается пять пользовательских областей. Это уровни навигации и ответственности, а не требование создать пять монолитных страниц.
+
+### 4.1 Workspace
+
+Ежедневная работа над проектом.
+
+- Overview — оперативная сводка, активные задачи и проблемы, состояние workstation.
+- Work — Board и Backlog как два представления общего набора задач.
+- Task Detail — центральный контекст конкретной задачи, её работа, pipeline, контекст, discussion, workspace и артефакты.
+- Chat — основное рабочее пространство диалогов с агентом.
+
+Pipeline показывается в контексте задачи и в оперативной сводке, когда есть активная работа. Самостоятельная верхнеуровневая страница Pipeline не вводится без доказанной необходимости.
+
+### 4.2 Project Knowledge
+
+Знания, решения и изменение проектных правил.
+
+- Context — разделы проектного контекста, описание проекта, история, restore, export.
+- Decisions — принятые и устаревшие решения, supersede и revision history.
+- Constraints — правила и ограничения. Пока остаются частью экрана Context, поскольку именно там реализована текущая работа с ними; отдельный route оправдан только при росте самостоятельного workflow.
+- Review Inbox — единый вход для предложений и reviewable drafts. Внутренние legacy-типы не должны создавать несколько пользовательских inbox.
+
+Это навигационное объединение. Decision, Constraint, ContextSection и Proposal остаются разными доменными типами со своими правами и переходами.
+
+### 4.3 Delivery
+
+Планирование и поставка изменений.
+
+- Roadmap — Milestones и Releases.
+- Release lifecycle — подготовка кандидата, проверки, публикация, Hotfix и forward-port.
+- Git / PR / CI — состояние task branch, commits, pull request, review, checks и landing.
+- Reports — отчёты проекта и контекстная стоимость.
+
+На первом этапе не требуется вводить отдельные страницы для каждого Git-действия. Нужна единая видимость состояния delivery. Version Policy и Git policies остаются настройками проекта, но должны иметь понятные ссылки из Delivery.
+
+### 4.4 AI & Runtime
+
+Конфигурация агента и среда исполнения.
+
+- Agents — Agent Profiles, user-level templates, role bindings и профили поведения.
+- Models — model registry и настройки провайдеров.
+- Task Kinds — типы задач и их фазы.
+- Workstations — устройства, их здоровье, настройки локальной среды, обновления daemon и история команд.
+- Connections — provider connections и project MCP servers.
+- Runtime diagnostics — состояние и диагностика конкретной workstation, а не глобальная настройка агента.
+
+Разделение по смыслу:
+- Agent configuration отвечает за то, как агент действует.
+- Model/Provider configuration отвечает за модель и подключение.
+- Workstation отвечает за то, где выполняется работа.
+- Project binding связывает проект и локальную рабочую среду.
+- MCP servers отвечает за внешние инструменты и выданные им разрешения.
+
+### 4.5 Administration
+
+Управление доступом и настройками.
+
+- Project Settings — общая информация, Git policy, Version Policy, Proposal Policies, folder/runtime binding, project members, labels.
+- Organization — организация, участники, приглашения, проекты, entitlement/subscription, billing и data export.
+- Account & Security — пароль, TOTP, session/security settings.
+- Preferences — appearance, language, timezone.
+- Billing — клиентский просмотр счетов и доступных сведений о подписке.
+
+Control Plane сюда не включается. Он остаётся отдельным приложением/host с собственной навигацией.
+
+## 5. Инвентаризация функций и решения
+
+Легенда:
+- KEEP — сохранить текущую функцию и основной workflow.
+- GROUP — изменить группировку или навигацию без изменения доменной модели.
+- SPLIT — разделить перегруженный экран/контекст на самостоятельные части.
+- SIMPLIFY — ограничить дублирующее или избыточное поведение.
+- GAP — отсутствующая или незавершённая функция.
+- VERIFY — нужна дополнительная проверка контракта/поведения до принятия решения.
+- DEFER — не включать в текущую консолидацию.
+
+### 5.1 Workspace и управление задачами
+
+| Функция | Текущее место | Решение | Целевое действие |
+|---|---|---|---|
+| Оперативный Dashboard | Dashboard | KEEP | Сохранить как обзор текущей работы, не возвращать туда административные формы проекта |
+| Kanban Board | Board | KEEP | Сохранить как основной оперативный способ менять статусы |
+| Backlog | Backlog | KEEP | Сохранить как список для сортировки, фильтрации и планирования; не сливать с Board |
+| Task Detail | TaskDetail | KEEP + STRUCTURE | Оставить центральной страницей задачи; сохранить primary actions, Work, Pipeline, Context, Discussion и Workspace |
+| Task steps | TaskDetail | KEEP | Оставить небольшими чек-листами внутри задачи |
+| Dependencies | Task/Task API/MCP | KEEP | Должны быть видны в контексте задачи и учитываться при планировании; не превращать в отдельный task tracker |
+| Comments / Discussion | TaskDiscussionPanel | KEEP + CLARIFY | Оставить для разговорной истории и замечаний участников |
+| Review Notes | TaskReviewNotesPanel | KEEP + CLARIFY | Оставить как структурированные заметки ревью; визуально объяснить разницу с Discussion |
+| Task Workspace | TaskDetail / Task workspace tools | KEEP | Сохранить как артефакты задачи, созданные агентами и людьми |
+| Attachments | TaskAttachmentsPanel | KEEP | Сохранить хранение, лимиты и безопасную выдачу; antivirus, expiry и dedup — отдельные GAP |
+| Task phases / Task Kinds | Agents / TaskKindEditor и TaskDetail | GROUP | Управление типами задач в AI & Runtime; назначенные фазы остаются видимы в Task Detail |
+| Subtasks | Task Work panel / Pipeline | KEEP | Оставить частью Pipeline задачи; не создавать отдельный независимый backlog подзадач |
+| Pipeline sessions | PipelinePanel / ActivityPanel | KEEP | Сохранить историю Planner/Actor/Review и диагностику в задаче |
+| Pipeline actions | TaskDetail / PipelineDialog | SIMPLIFY PRESENTATION | Сгруппировать primary, secondary и destructive действия; не убирать retry/cancel/reopen/force-close без замены сценария |
+| Pipeline activity | PipelineActivityPanel | KEEP | Оставить inline в задаче; состояния queued/running/waiting/failed/completed должны быть различимы |
+| Context brief | TaskContextPanel | KEEP | Оставить предварительный просмотр собранного контекста и бюджета в задаче |
+| ChatDock | MainLayout / ChatDock | SIMPLIFY | Сделать quick interaction: текущий диалог, короткий prompt, краткий статус и переход в /chat. Убрать дублирующие полноценные controls по мере проверки parity |
+| Full Chat | /chat | KEEP | Единственное полное рабочее место для истории, сессий, модели, streaming, tool calls, forms, Plan/Act, retry и abort |
+| Global command palette | CommandPalette | RENAME / CLARIFY | Называть Navigate/Commands или явно обозначить навигационное назначение. Не обещать поиск содержимого |
+| Global data search | отсутствует как полноценный сценарий | GAP | Добавить поиск по задачам, проектам, Context, Decisions, Releases и Reports |
+
+Task UI недавно проходил отдельную компоновочную работу. Текущая реорганизация не должна повторно переписывать Task Detail до отдельного осмысленного review. Нужно проверить фактическую компоновку и не отменять уже выполненную работу.
+
+Проверка фактических вызовов Application handlers выявила route-level регрессию: `ListProjectTasksHandler` требует `ActorContext` и проверяет `Task/Read`, но исходные вызовы в `Backlog.razor` и `Roadmap.razor` передавали только request и тем самым использовали пустой actor. В результате оба экрана могли получать Forbidden вместо списка задач, хотя `Board`, `ContextCostReport` и HTTP endpoint передают actor явно. Исправление call sites и member regression tests вынесены в отдельный PR #284.
+
+Отдельно `DeleteTaskHandler` требует `Task/Delete`, который `AuthorizationService` относит к Project Administer. При этом Backlog и Task Detail показывали destructive Delete всем участникам. PR #284 скрывает эти affordances при отказе того же permission check и оставляет участникам разрешённые Task Read/Create/Update действия.
+
+### 5.2 Project Knowledge
+
+| Функция | Текущее место | Решение | Целевое действие |
+|---|---|---|---|
+| Context sections | Context | KEEP | Оставить основным источником проектного контекста |
+| Project description | Context / Project Settings | CLARIFY OWNERSHIP | Определить одну основную точку редактирования и показывать ссылку из другой |
+| Context history / restore | Context | KEEP | Сохранить revision history и восстановление как новую ревизию |
+| Export AGENTS.md | Context | KEEP | Оставить экспортом проекции контекста, не превращать файл в отдельную систему хранения |
+| Constraints | Context | GROUP | Визуально отделить от обычных секций, но пока не выносить в отдельный route |
+| Decisions | Decisions | GROUP | Оставить самостоятельный экран в Project Knowledge |
+| Proposal Inbox | Inbox | KEEP + GROUP | Единый центр reviewable changes |
+| Legacy review records | Inbox | MIGRATE GRADUALLY | Оставить до перевода всех старых сценариев. Не удалять только потому, что появился Proposal |
+| Proposal diff / base revision / conflict | Inbox | KEEP | Сохранить прозрачное сравнение, конфликт revision и человеческое подтверждение |
+| Bulk review | Inbox | VERIFY | Оставлять только при сохранении проверок прав и индивидуальной корректности каждой операции |
+| Auto-apply policies | Project Settings | KEEP | Сохранить явную политику с разделением project permission и profile permission |
+| RepoPatch | Proposal Inbox / Git policy | DEFER EXPANSION | Не расширять на произвольный код; текущие ограничения documentation-only сохраняются |
+
+Ключевая задача — не объединить Decision, Constraint и ContextSection в общий CRUD. Нужно унифицировать точку входа, фильтры, статусную модель и review navigation, сохранив разные инварианты домена.
+
+### 5.3 AI & Runtime
+
+| Функция | Текущее место | Решение | Целевое действие |
+|---|---|---|---|
+| Agent templates | Agents | KEEP | Оставить user-level |
+| Agent Profiles | Agents | GROUP | Сделать явной частью Agent configuration |
+| Role bindings Planner/Actor/Review | Agents | KEEP | Сохранить как настройки pipeline режима |
+| Model registry | Agents / Model table | GROUP | Сгруппировать под Models |
+| Model runtime / reload / unload | Agents | SPLIT PRESENTATION | Перенести к runtime status выбранной workstation; не дублировать model configuration |
+| Runtime diagnostics | Agents и Workstations | CONSOLIDATE | Единый источник статуса для выбранного устройства; в Agents оставить краткую сводку и ссылку |
+| Task Kinds | Agents | KEEP | Сохранить отдельно от обычных Agent Profiles, но под одной областью AI & Runtime |
+| Project MCP Servers | Agents | GROUP | Показывать вместе с Connections и project-level security scope |
+| Provider Connections | Connections | KEEP | Оставить отдельным пользовательским контекстом |
+| Workstation enrollment | Workstations | KEEP | Сохранить отдельным onboarding action |
+| Device inventory / revoke | Workstations | KEEP | Сохранить, добавить явный selected-device context |
+| Workstation paths and policies | Workstations | KEEP + ADVANCED | Простые сценарии — основной вид; raw paths and executables — Advanced |
+| Probe / install | Workstations | KEEP + SIMPLIFY | Показывать проверку готовности и необходимые действия, не превращать список пакетов в отдельный продукт |
+| Daemon updates | Workstations | KEEP | Оставить в workstation lifecycle |
+| Command history | Workstations | KEEP | Оставить для диагностики и контроля команд |
+| MCP stdio tools | CLI / MCP host | KEEP | Сохранить единый API-backed tool surface |
+| HTTP MCP / hosted clone / WSS tunnel | не shipped | DEFER | Не добавлять в текущий план |
+| NativeAgentRuntime | beacon client | KEEP | Единственный runtime; документация должна отражать фактическую архитектуру |
+| Local run_command | Native harness | VERIFY / SECURITY | Проверять по локальной allowlist и текущему trust contract; не превращать в безусловный shell tool |
+
+Главный UX-долг: в Agents смешаны user-level настройки и действия над выбранным runtime/project. В Workstations смешаны устройство, его настройки, диагностика, обновления и история команд. Их нужно разделить навигационно и внутри экрана, не размножая одинаковые статусы и кнопки.
+
+### 5.4 Delivery
+
+| Функция | Текущее место | Решение | Целевое действие |
+|---|---|---|---|
+| Milestones | Roadmap | KEEP | Сохранить |
+| Releases | Roadmap | KEEP | Сохранить |
+| Release preparation / publish / verification | Roadmap + CLI/server handlers | KEEP | Показывать целостный lifecycle и реальные результаты проверок |
+| Hotfix / forward-port | Roadmap + TaskDetail | KEEP | Сохранить как обычные задачи со связью на исходный release |
+| Version Policy | Project Settings | GROUP | Оставить настройкой проекта, дать точку входа из Delivery |
+| Task version impact | TaskDetail | KEEP | Сохранять на задаче, связывать с Release candidate |
+| Git sync / AutoSync | Project Settings + TaskDetail | KEEP + CLARIFY | Настройки — в Project Settings; статус и действия — в task/repository context |
+| Git autonomy policy | Project Settings | KEEP | Сохранить как policy, не дублировать в отдельном UI |
+| Task branch / commits / PR | CLI / MCP / task pipeline | GROUP VISIBILITY | Отображать в задаче как delivery status |
+| GitHub PR status/checks | git_pr / Review | KEEP | Сохранить pinned source/base and proof checks |
+| GitLand | Task pipeline | KEEP | Сохранить server-authorized preview/execute/revert flow |
+| Release history | Roadmap | VERIFY / GAP | Проверить достаточность видимой истории изменений, тегов, CI и фактического deployed SHA |
+| Delivery overview | отсутствует как единый экран | GAP | Добавить агрегированный обзор только после определения единого read model; не создавать альтернативный executor |
+| Reports | Reports | KEEP | Сохранить генерацию и просмотр отчётов |
+| Context cost report | Reports | KEEP | Оставить специализированным аналитическим отчётом |
+| Product/usage analytics | частично Dashboard/Reports | GAP | Добавлять постепенно после согласования метрик и источников |
+
+Delivery не должен дублировать Task Detail. В задаче остаётся статус конкретного изменения, в Roadmap — планирование и релизы, в будущем Delivery overview — агрегированная картина по проекту.
+
+### 5.5 Administration и SaaS
+
+| Функция | Текущее место | Решение | Целевое действие |
+|---|---|---|---|
+| Project list / project switcher | `ListMyProjectsHandler` → direct `ProjectMember` only on `main`; PR #285 adds exact Org Owner/Admin inheritance | IN PROGRESS — PR #285 | `CurrentProjectLookup` and `ListProjectsHandler` already honor inherited organization administration; the switcher read model was inconsistent. Include projects administered through the owning Org, while ordinary Org Members remain limited to direct project membership |
+| Project creation | `/projects/new` → `CreateOrgHandler` then `CreateProjectHandler` | PARTIAL / UX GAP | Wizard always creates a new Org; it cannot select an existing Org. `CreateProjectHandler` already supports an existing Org and validates `Org + Administer`. Add an explicit create-in-existing-organization path for Org Owner/Admin; keep new-Org onboarding as a separate path |
+| Project delete/list | Project Settings | KEEP + PER-ROW AUTH | List Delete must check `Project + Administer` for each target project, not reuse the currently open project's permission |
+| Project general settings | Project Settings | KEEP | Оставить |
+| Project Git / Version / Proposal policies | Project Settings | GROUP | Развести в отдельные вкладки: Git & releases и Governance (PR #275); не добавлять routes без необходимости |
+| Project members and invites | ProjectMembersPanel; `GET/POST/DELETE /v1/projects/{projectId}/members`; project invites | PARTIAL / AUTHZ VERIFY | Roster read currently bypasses the ProjectMember/Read Owner/Admin policy; invite/revoke controls render for members but their handlers reject them; remove action absent despite DELETE API |
+| Project member role changes | No dedicated update endpoint/handler or UI action found | GAP | Отдельный безопасный role-change workflow; не использовать remove+re-add как скрытую замену; сохранить last-Owner guard |
+| Project labels | ProjectLabelsPanel | KEEP | Оставить на проектном уровне |
+| Organization profile / discovery | `/v1/orgs`, `GET/PUT /v1/orgs/{orgId}` | API EXISTS / customer UI GAP | Есть list/get/update handlers с organization-scope checks; отдельной customer Web page нет |
+| Organization members | OrgMembers domain / operator organization view | GAP in customer UI + API gap | Не найдено customer API для списка/изменения/удаления org members; не путать с project members |
+| Organization invitations | `POST/GET/DELETE /v1/orgs/{orgId}/invites` | API EXISTS / customer UI GAP | Org Owner/Admin проходит `ResourceType.Org + Administer`; добавить customer UI только после проверки invite lifecycle/role UX |
+| Organization creation | `/projects/new` → `CreateOrgHandler`; `POST /v1/orgs` | IMPLEMENTED / LIMITED UX | Authenticated user can create a new Org and becomes its Owner; invite-only registration controls account signup, not this organization-creation handler. The wizard always creates a new Org and cannot add a project to an existing Org |
+| Theme / language / timezone | shell/settings | GROUP | Preferences |
+| Default chat model | Settings | MOVE | Перенести в AI & Runtime preferences, чтобы убрать смешение с безопасностью аккаунта |
+| Organization export | Settings + `GET /v1/orgs/{orgId}/export.zip` | KEEP / MOVE LATER | ZIP export уже реализован и проверяет активный org Owner/Admin; в будущем переместить в Organization → Data & Export |
+| Operator organizations | Control Plane | KEEP | Отдельный операторский workflow |
+| Operator roles / TOTP / recovery | Control Plane | KEEP | Сохранить отдельные привилегированные действия |
+| Audit / Operations / Email | Control Plane | KEEP | Сохранить отдельные операторские контексты |
+| Billing plans / manual invoices | Control Plane | KEEP | Сохранить provider-neutral/manual модель до принятия коммерческих решений |
+| Self-service registration | не поддерживается в deployed mode | DEFER | Не включать публичную регистрацию без полного security/abuse/email lifecycle |
+| Payment provider / checkout / verified webhooks | not implemented | DEFER | Отдельный коммерческий workstream |
+| Server-generated fiscal PDF / payment reconciliation | not implemented | DEFER | Не считать browser print page готовым биллингом |
+| Data erasure / retention / individual export | incomplete | GAP / SEPARATE WORKSTREAM | Отдельная product/legal policy с retention and audit contract |
+
+### 5.6 Cross-cutting capabilities
+
+| Функция | Состояние | Решение |
+|---|---|---|
+| Command Palette | Есть, выполняет навигацию по известным маршрутам | KEEP, переименовать/объяснить как навигацию и команды |
+| Search across project data | Полноценного пользовательского поиска не обнаружено | GAP |
+| Snackbar/operation notifications | Есть общий UI notification service | KEEP как краткая обратная связь, не заменять toast-уведомлениями все события |
+| Needs Attention / Inbox badge | Частичные сигналы в разных местах | GROUP в общий notification/attention read model |
+| Notification center | Не обнаружен | GAP |
+| Recent activity | Есть ограниченная активность на Dashboard | GAP для полноценной фильтруемой истории событий проекта |
+| Localization | Есть en/ru/de/ja/zh resource infrastructure | KEEP; проверить hard-coded English на Billing/customer surfaces и длинные переводы |
+| Responsive navigation | Недавняя работа добавила mobile More menu | KEEP; требуется реальная browser verification |
+| Fixed page viewport / nested scroll | В общем shell нет единого height/overflow-контракта для рабочей области; `.beacon-main` задаёт padding, но не фиксирует область просмотра | GAP / CROSS-CUTTING | Страницы одного viewport-размера; прокрутка внутри таблиц, панелей, списков и рабочих областей. Не допускать document-level scroll, кроме отдельного согласованного исключения |
+| Scroll ownership | Не для каждого экрана явно определено, какой контейнер владеет вертикальным/горизонтальным scroll | VERIFY | Для каждой страницы зафиксировать scroll owner и проверить вложенные панели, мобильный visual viewport и клавиатуру |
+| Shared loading/empty/error states | Shared components существуют | KEEP; проверить полноту применения и единообразие |
+| Accessibility | Есть отдельные keyboard/focus improvements | GAP for systematic audit |
+| Project context indicator | ProjectSwitcher в shell | KEEP; проверить видимость контекста и breadcrumbs при переходах |
+| First-run onboarding | Есть CLI walkthrough и создание проекта | GAP for end-to-end readiness guidance |
+| Data export | Organization ZIP export v1 | KEEP; видимые границы экспорта должны быть объяснены |
+
+## 6. Явные дубли и границы, которые необходимо устранить
+
+### 6.1 Chat и ChatDock
+
+Фактическое дублирование подтверждено кодом. Оба host-компонента используют общий `ChatPane`, отдельно загружают model registry и preferred model, ведут session/parts state, отправляют prompt, выполняют abort, опрашивают состояние и отображают runtime/model status.
+
+**Parity matrix (состояние на 04.12.2026):**
+
+| Область | `/chat` | `ChatDock` |
+|---|---|---|
+| Общая презентация | `ChatPane`, сообщения, tool output, forms, composer, Plan/Act, reasoning effort, usage, streaming | Та же `ChatPane` и тот же composer |
+| Sessions | Список, выбор, создание, rename, archive/delete | Выпадающий список, создание и выбор |
+| Prompt lifecycle | Send, abort, retry последнего user prompt | Send, abort; без retry |
+| Model/runtime | Registry, preferred model, статус прокси | Независимо загружает тот же registry/preferred model и runtime status |
+| Live updates | Отдельный `PollAsync` + `ChatEventSignal` | Собственный `PollAsync` + `ChatEventSignal`; polling продолжается и при закрытой панели для waiting tasks/recovery |
+| Контекст | Не добавляет автоматически текущий route/task в prompt | Добавляет route label и task title в prompt; передаёт `TaskId` в запрос |
+| Pipeline attention | Не показывает список ожидающих pipeline tasks | Показывает задачи, ожидающие продолжения |
+| Entry point | Полноценная страница и управление историей | Глобальный FAB и компактная панель |
+
+**Вывод:** Dock не является чистым дублем: контекст текущей страницы/задачи и waiting-pipeline attention — самостоятельные полезные сценарии. Излишним является повторное владение полным chat lifecycle: независимые model registry/session loading, send/abort/polling и большая часть model/composer controls.
+
+Целевая модель:
+
+- `/chat` — единственное полное рабочее место для сессий, истории, rename/archive, retry и диагностики;
+- Dock остаётся быстрым contextual entry point: открыть/продолжить выбранную сессию, короткий prompt, текущий route/task context, краткий статус и waiting-task links;
+- session identity, model selection, streaming state, forms и abort должны иметь один общий источник состояния и один контракт операций;
+- продолжение полной сессии из Dock открывает `/chat` с той же session identity;
+- нельзя удалять page/task context или waiting-task list до появления эквивалентного места в новой компоновке;
+- Dock не должен запускать второй независимый poller/модельный загрузчик для той же сессии.
+
+Рефакторинг выполнять отдельно от task pipeline и authorization: сначала parity tests и единый controller/state, затем сокращение dock UI, затем mobile/keyboard/browser verification. Не менять semantics prompt, tool calls, forms, Plan/Act, reasoning effort, abort и task context в одном неделимом изменении.
+
+### 6.2 Project Settings
+
+Текущая страница обслуживает разные задачи: общие сведения/labels, Git/version/release policy и sync, proposal policy, runtime folder, Members. Первая навигационная декомпозиция уже реализована в открытом PR #275: пять tabs (This project, Git & releases, Governance, Project folder, Members) на том же `/project/settings` route.
+
+Параллельные UI-слои вынесены в отдельные PR, не меняющие backend permissions:
+
+- PR #281 скрывает Save/Delete Project и Invite/Revoke от ролей, которым соответствующие handlers отказывают; Owner option в приглашении показывается только при положительном Owner-grant check. Project folder device-owner flow сохранён. Label actions не менялись до решения target policy.
+- PR #282 скрывает Decision Accept/Deprecate/Supersede/Restore и Constraint Activate/Reject/Restore от участников без `Project + Administer`, сохраняя member proposal creation, ContextSection editing/history и чтение Decision/Constraint history.
+
+Следующий этап после CI и browser verification:
+
+1. Проверить, какие внутренние блоки `ProjectManage.razor` всё ещё слишком велики и требуют extraction в самостоятельные components.
+2. Сохранить существующие handlers, authorization checks и child components.
+3. Не добавлять дополнительные routes только ради разбиения Razor-файла.
+4. Не менять права и persistence в том же PR, где делается UI decomposition.
+
+### 6.3 Agents и Workstations
+
+Существующая навигация уже разделяет эти области на самостоятельные маршруты. Внутри `Agents` есть вложенные tabs по scope (user-level / contextual), а в `Workstations` — tabs по workstation settings, Probe, Daemon Updates и Commands. Поэтому добавление ещё одного уровня навигации сейчас не требуется.
+
+Функции рядом, но их нельзя механически объединять:
+
+- **Agents / Runtime Diagnostics** читает model runtime (LlamaSwap status), показывает загруженную модель и host load, позволяет refresh/reload/unload. Это состояние model execution.
+- **Workstations / Probe** показывает last probe/capabilities конкретной машины, доступность runtime/toolchain и поддерживает install prerequisites. Это состояние workstation/daemon.
+- **Agents / Apply on Device** применяет пользовательскую agent-конфигурацию к выбранному project runtime device.
+- **Project Settings / Project folder** привязывает конкретный проектный каталог к устройству. Это другой объект и другой scope.
+- **Project MCP Servers** — project-level tool configuration. Сейчас он вложен в contextual часть Agents; в перспективе его можно связать с project connections/security, но не смешивать с user provider credentials.
+
+Целевая граница — configuration vs machine lifecycle. Сначала сохранить текущие route/tabs и права; затем, если потребуется, выделять крупные внутренние панели в отдельные компоненты. Общие статусы должны поступать из общего read model или одного сервисного слоя, а не вычисляться независимо в двух компонентах. Не объединять model runtime diagnostics с workstation probe без явного общего контракта и тестов.
+
+### 6.4 Access model и route visibility
+
+Не считать `[Authorize]` полной матрицей прав. Это только требование аутентификации для customer pages; реальные разрешения проверяются в handlers/services на actor + tenant/project scope. Неизвестные сочетания ResourceType/AuthAction fail closed, а organization lifecycle проверяется даже для системного администратора и API token.
+
+| Actor / scope | Подтверждённое поведение | UX / IA consequence |
+|---|---|---|
+| Customer unauthenticated | Основные customer pages помечены `[Authorize]`; публичная регистрация в deployed invite-only режиме отключена | Не показывать customer actions до авторизации; onboarding начинается с приглашения/операторского provisioning |
+| Organization Owner/Admin | Управляет организацией; автоматически получает project-admin права в проектах организации | Organization scope должен быть явным; project membership не является единственным источником прав |
+| Organization Member | Может читать свою организацию, но сам по себе не становится участником всех её проектов | Нельзя показывать проекты только по факту членства в организации |
+| Organization Owner/Admin | Получает project-admin scope для каждого проекта своей Org даже без прямой записи ProjectMember; `CurrentProjectLookup` учитывает inherited role | Project discovery/switcher должен показывать эти проекты; не требовать искусственного добавления ProjectMember только ради навигации |
+| Project Owner/Admin | Администрирует проект и project-level resources; Git/version/proposal policies и release actions требуют project Administer | Admin controls должны оставаться локальными к проекту |
+| Project Member | Ограниченный allowlist операций: read project; create/update task; часть task-step/pipeline actions; Context read/create/update/execute; Constraint read/create/update; Decision read/create; Milestone/Label read; Report read/create; read/execute runtime/model/agent/MCP resources; Work/Eval actions согласно отдельным handlers | Нельзя сводить всех участников к одинаковому CRUD; редактирование/удаление и admin настройки проверяются отдельными правами |
+| API token | Привязан к одному проекту; capabilities ограничивают TaskRead/TaskWrite/SessionDrive/ContextRead/Admin | Токен не должен получать доступ к соседнему проекту/организации или UI оператора |
+| Workstation device actor | Только device read/update и выполнение WorkstationCommand; Worker actor запрещён в customer AuthorizationService | Машинные команды и пользовательские страницы — отдельная trust boundary |
+| Platform operator | Отдельный Control Plane host/layout и `control_plane` auth context; `DatabaseAdminGate` перечитывает persisted role/DisabledAt/TOTP/permissions из БД на каждую проверку | Не добавлять операторские маршруты в customer shell и не считать customer IsAdmin эквивалентом каждого operator role |
+| Operator Support / Billing / Auditor | Наборы прав раздельны: Support — org/users/entitlement/operations/container logs/audit; Billing — org/entitlement/billing; Auditor — read-only + audit export; SystemAdministrator — full current set | Control Plane навигация может группироваться по функциональным областям, но actions должны проверять конкретный permission |
+| Privileged operator action | Для изменений operator roles, entitlements, invoice state, email settings и других указанных операций требуется TOTP elevation; operator-role management доступен SystemAdministrator | Elevation не заменяет базовую permission; кнопка и backend должны учитывать оба условия |
+
+**Security finding — project Owner invitation role mismatch (needs dedicated fix and regression tests):**
+
+- `AddProjectMemberHandler` calls `CanAddMemberAsync`; the policy and tests explicitly allow Project Owner/System Admin to grant Owner but reject a Project Admin granting Owner.
+- `CreateProjectInviteHandler` currently checks only `ResourceType.Project + Administer`, then stores the caller-supplied `request.Role`.
+- `AcceptInviteHandler` materializes `ProjectMember` from the saved invite role without re-running the Owner-grant rule.
+- The customer `ProjectMembersPanel` exposes Owner in the role selector to any actor who reaches the invite action.
+
+This creates a potential privilege escalation: a Project Admin may issue an Owner invite and have the invitee become Project Owner after acceptance, bypassing the stricter direct-add policy. The code path is present; exploitability in deployed use and intended product policy still require a dedicated security review. Treat as P1 / authorization-contract mismatch, not as a cosmetic UI issue. Remediation should enforce the same role policy at invite creation and acceptance (including already-pending Owner invites), hide/disable Owner selection for non-Owners, and add tests for Admin vs Owner vs SystemAdmin across direct add, invite create and invite accept.
+
+**P1 access-contract mismatch — project member roster visibility has three conflicting definitions:**
+
+- `AuthorizationService.IsProjectManagerOnly` treats every `ProjectMember` action, including `Read`, as Owner/Admin-only, but `GetProjectMembersHandler` accepts only a project id, has no `ActorContext` parameter and performs no authorization check; it returns member Login, Email and Role.
+- API `GET /v1/projects/{projectId}/members` is only `RequireHuman` and calls this handler without an actor. Tenant middleware + EF/RLS correctly confine the result to the caller's own project; this is **not** a cross-tenant access path.
+- The current-behavior authorization matrix explicitly documents Project membership Read as `A (RLS)`, while the authorization target matrix says only PA/OA may list. The code therefore follows one documented current behavior but conflicts with the target contract and the central `AuthorizationService` policy.
+- The customer `ProjectMembersPanel` calls the same handler directly from the Blazor circuit and renders for regular Project Members. It also renders invite/revoke controls although those handlers reject non-admins.
+
+This is not yet a confirmed security vulnerability: the repository's current-behavior matrix says roster read is allowed to any in-scope actor. It is a high-priority policy/privacy decision because the response includes member email addresses and the target policy is stricter. Decide explicitly whether every project member may view the roster. Then align the target matrix, central authorization policy, Application handler, HTTP route, Blazor panel and tests. In either case, hide invite/revoke actions from actors without Project Administer. Include direct-handler, HTTP route and Blazor component tests.
+
+**P1 authorization-contract mismatch — Owner invitation grants are not checked against the Owner-transfer rule:**
+
+- The target authorization matrix says only an Owner may grant/transfer Owner; Admin may invite/add only Member/Admin.
+- `AddProjectMemberHandler` calls `CanAddMemberAsync`; tests confirm a Project Admin cannot directly grant Project Owner.
+- `CreateProjectInviteHandler` checks only generic `Project + Administer`, then stores caller-supplied `request.Role`. `AcceptInviteHandler` later materializes the saved role without rechecking the inviter's Owner-grant authority.
+- The corresponding organization flow has the same mismatch against the target matrix: `CreateOrgInviteHandler` checks generic `Org + Administer` (which includes Org Admin), stores the requested role, and acceptance adds that role. The target matrix says only Org Owner controls ownership.
+- No positive/negative Owner-invite regression tests were found for Admin vs Owner vs SystemAdmin.
+- There is also an under-permission case in the direct-add path: `GetActorRoleAsync` returns the direct ProjectMember role immediately and checks OrgMembers only when no project role exists. Thus an Org Owner who is explicitly a Project Member/Admin in that project may pass inherited `Project + Administer` but then fail the Owner-grant check because the lower direct role masks the Org Owner role. The target matrix allows an Org Owner to control ownership across projects in the organization. Add tests for Org Owner with no project membership and with explicit Project Member/Admin membership; compute the most privileged applicable role only within the owning scope.
+
+A Project Admin can therefore issue an Owner invite that becomes an Owner membership when accepted; an Org Admin can similarly issue an Org Owner invite under current code. This is a confirmed deviation from the documented target authorization contract, but the intended customer promotion UX should be explicitly ratified before changing behavior. If the target rule stands, enforce it at invitation creation and acceptance (including already-pending invites), and add tests for Project and Org scopes. Do not rely on hiding the Owner option in the UI as the authorization boundary.
+
+**P1 implementation gap — label administration is not enforced at the Application boundary:**
+
+- `ProjectLabelsPanel` renders Create/Edit/Delete controls to every user who can open the project settings page.
+- `CreateLabelHandler`, `UpdateLabelHandler`, `DeleteLabelHandler` and `AddLabelPathHandler` accept no actor and do not call `AuthorizationService`; a normal project member can mutate taxonomy inside their own project scope.
+- The current-behavior authorization matrix records this as a no-role-gate path; the target matrix says PA/OA manage label taxonomy. This is a target-contract gap, not cross-tenant access.
+- If the target rule stands, add actor-aware authorization in every write handler and hide controls in the component. Keep read/match paths available to members if that remains the target.
+
+**UI affordance mismatch — Project Settings and member management:**
+
+- `ProjectManage` always shows Save Project and Delete Project, but `UpdateProjectHandler` and `DeleteProjectHandler` both require `Project + Administer`. Project Members can see actions that will be rejected.
+- `ProjectMembersPanel` renders invite/revoke actions to all project viewers, while invite/revoke handlers enforce Owner/Admin. Hide these controls unless the actor has Project Administer; keep read-only roster behavior only after the roster visibility policy above is decided.
+- Project folder binding is different: runtime attachment is device-owner-aware and the target policy explicitly allows a member to attach their own workstation in the permitted flow. Do not blanket-hide every control in Project Settings using one admin flag.
+
+**Governance affordance mismatch — Decisions and Context:**
+
+- `CreateDecisionHandler` and `CreateConstraintHandler` allow an in-scope Project Member to submit a proposal. Keep these creation forms available to Members.
+- `AcceptDecisionHandler`, `DeprecateDecisionHandler` and `SupersedeDecisionHandler` require `Project + Administer`, but `Decisions.razor` renders Accept/Deprecate/Supersede controls based only on decision status. The restore button for Decision history is also rendered without a governance check, while `RestoreContentVersionHandler` requires Administer for Decision/Constraint targets.
+- `ActivateConstraintHandler` and `RejectConstraintHandler` require `Project + Administer`, but `Context.razor` renders Activate/Reject for every Proposed constraint and renders Constraint history Restore without a governance check.
+- `Inbox.razor` already uses `_canGovernance` to gate comparable legacy/proposal review actions. Reuse that permission pattern on Decisions and Context; don't hide member proposal creation, Context edits, compile/export, or ContextSection history actions that are valid for Members.
+
+**Task route contract / affordance regression — separate fix PR #284:**
+
+- `ListProjectTasksHandler` is authorization-aware and requires a human actor with `Task/Read`. In the audited `main` snapshot, `Backlog.razor` and `Roadmap.razor` omitted `ActorContext`; their calls therefore failed closed, while Board, ContextCostReport and the API route passed it. The PR supplies the already-authenticated actor to both call sites and adds Backlog/Roadmap member render coverage.
+- `Task/Delete` is project-manager-only in `AuthorizationService` and `DeleteTaskHandler`, but Backlog and Task Detail displayed Delete to all project viewers. The PR gates both controls against the same `Task/Delete` policy and keeps a second guard in the Backlog/Task Detail event handlers. Project Member Edit and normal task workflow actions remain available.
+- This is a UI/call-site correction only: no backend permission policy was relaxed or changed. The PR is separate from the audit/documentation branch and must pass exact-head CI before merge.
+
+**Проверенные route/UI implications:**
+
+- Customer `/billing` link показывается только после `BillingInvoiceCustomerService.CanViewAsync`; сам сервис допускает только активного Organization Owner/Admin и предоставляет read-only invoices.
+- Project Settings: Git Sync и repository actions имеют отдельный admin check; project Git/version/proposal policy редактируются с `ResourceType.Project + Administer`.
+- Roadmap release/milestone management проверяет project `Administer`; read view и write controls различаются.
+- Inbox разрешает чтение текущей review queue, а governance mutations имеют отдельную project Administer проверку.
+- ProjectMembersPanel остаётся project-level. Его нельзя считать заменой org member management.
+- Control Plane route list и layout принадлежат отдельному shell; наличие `[Authorize]` на operator page не отменяет обязательный `AdminGate` и host/elevation checks.
+
+**Незакрытые проверки:** завершить route-by-route inventory customer pages и handler permissions. По roster выбрать один вариант (PA/OA-only или всем project members) и привести current matrix, target matrix, `AuthorizationService` и endpoint/handler/UI к одному правилу. Для Owner invitations в project и organization scopes привести код к target rule (Owner grant только Owner) и перепроверять право при создании и принятии. Для label taxonomy подтвердить, остаётся ли PA/OA-only управление из target matrix; если да, добавить actor checks в Application handlers. Закрыть governance affordance gaps на Decisions/Context: показывать lifecycle/restore actions только при Project Administer, сохранив member proposal creation.
+
+### 6.5 Project Knowledge и legacy review
+
+Нельзя просто удалить legacy review items из Inbox. Текущий Proposal Inbox показывает и revision-bound proposals, и отдельный legacy review блок. Решение — унифицировать пользовательский обзор и действия, оставив отдельные adapters/handlers для существующих доменных типов до завершения миграции.
+
+### 6.6 Task communication surfaces
+
+Discussion, Review Notes, Workspace notes/reports и Proposal rationale — разные по назначению каналы. Сейчас пользователю не всегда очевидно, что является комментарием, обязательным review evidence, durable artifact или предложением изменения. Нужно добавить явные labels/description и общий task activity timeline только после проверки retention, author identity и access rules. Данные и модели не объединять на первом этапе.
+
+### 6.7 Roadmap, Dashboard, Reports и Operations
+
+**Roadmap milestone permissions:** create, update, close, reopen and delete handlers authorize milestone operations through `ResourceType.Milestone + AuthAction`; the current project policy classifies these mutations as Project Administer. Before the UI fix, Roadmap showed New Milestone, Edit, Close, Reopen and Delete to ordinary Members. PR #283 gates these actions behind the existing Project Administer result. Milestone list, detail, task progress and content history stay readable to Members; history restore remains member-allowed by `RestoreContentVersionHandler` for Milestone targets. Release-management controls remain separately feature-gated and permission-checked.
+
+- Dashboard — текущее operational state и actionable attention.
+- Reports — сохранённые/сгенерированные аналитические материалы.
+- Control Plane Operations — состояние SaaS infrastructure и сервисов.
+- Workstation Diagnostics — состояние пользовательской машины.
+
+Не объединять эти источники в один перегруженный мониторинг.
+
+## 7. Недостающие возможности и backlog
+
+### P1 — пользовательские пробелы
+
+1. **Organization Management для клиента.** Customer UI профиля Org и управления её участниками отсутствует, но часть API уже есть: list/get/update org, create/list/revoke org invites и ZIP export. Authenticated user уже может создать новую Org в `/projects/new`; invite-only относится к account registration, не к этому handler. Следующий шаг — добавить customer Org UI поверх подтверждённых операций, а member list/change/remove API планировать отдельно.
+2. **Project hierarchy UX.** Разделить создание новой Org и создание Project внутри существующей Org; UI wizard сейчас всегда создаёт новую Org. `ListMyProjectsHandler` на `main` строит список только по прямому `ProjectMember`, несмотря на inherited Org Owner/Admin access в `CurrentProjectLookup`/`ListProjectsHandler`; отдельный fix PR #285 выравнивает ProjectSwitcher read model и добавляет Owner/Admin/Member tests. Не добавлять фиктивное прямое членство только ради навигации.
+2. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
+3. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
+4. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
+5. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
+6. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
+7. **Project/Org Owner invite policy consistency.** Устранить несовпадение с target rule: Owner/Admin сейчас могут создавать Owner invites через generic Administer; Owner promotion должна проверяться на create и accept.
+8. **Project member administration parity.** Добавить UI удаления участника и продумать отдельную role-change операцию/endpoint; API delete сейчас не отражён в панели, а update role не найден.
+9. **Project roster access contract.** Устранить противоречие между current matrix (RLS-scoped read), central policy (Owner/Admin-only) и target matrix (PA/OA may list); явно решить, кому доступны roster и email.
+10. **Label taxonomy authorization.** Current handlers allow writes without actor checks; target matrix reserves taxonomy management for PA/OA. Confirm the policy and align handlers/UI.
+
+### P2 — расширение после консолидации
+
+- Фильтруемая история активности проекта.
+- Отчёты успешности Pipeline, причин failures и повторных запусков.
+- Модельная аналитика: tokens, context utilization, стоимость, generation time.
+- Аналитика delivery и выполнения Milestones.
+- Расширенная project readiness и диагностика MCP/Provider connectivity.
+- Улучшение customer billing experience после определения коммерческой модели.
+
+### Отдельные backend/commercial workstreams
+
+Не включать в UI IA refactor, но держать в продуктовом backlog:
+- payment provider adapters, checkout/portal, verified webhooks, fund verification, refunds and reconciliation;
+- server-generated invoice artifact/email delivery and jurisdiction-specific invoice requirements;
+- additional product feature gates and usage counters;
+- individual data-subject export, deletion/erasure, retention/purge and correction reporting;
+- Kubernetes-native logs and live production operational verification;
+- attachment antivirus, expiry and deduplication.
+
+## 8. План реализации по этапам
+
+Этапы независимы настолько, насколько это возможно. Каждый этап должен поставляться малыми PR, с тестами и явной фиксацией изменённых пользовательских сценариев.
+
+### 6.9 Project creation and inherited project discovery
+
+Current implementation has two different authorization/discovery paths:
+
+- `CurrentProjectLookup.ForUserAsync` correctly resolves a requested project either through direct `ProjectMember` or inherited `OrgMember` Owner/Admin membership for that project's Org. It also permits organization-only scope before a managed project is selected.
+- `ListMyProjectsHandler`, used by `ProjectManage.ReloadProjects`, returns project ids from direct `ProjectMembers` only (or all projects for System Admin). It does not include projects where the actor is only an Org Owner/Admin. Thus a user can have valid inherited access to a project but not see it in the project list/switcher.
+- `/projects/new` currently collects an organization name and always calls `CreateOrgHandler` before `CreateProjectHandler`. The latter already supports creating a project in an existing Org after checking `ResourceType.Org + Administer`, but the Web wizard has no existing-Org selector.
+- `CreateOrgHandler` creates the new Org and initial Owner membership for the authenticated caller. Invite-only registration is a separate account-signup control and should not be described as disabling this authenticated Org-creation flow.
+
+This is a user-facing hierarchy gap, not a reason to weaken membership checks. The target UX should distinguish **Create a new organization** from **Create a project in an existing organization**, list inherited managed projects only after exact Org Owner/Admin checks, and keep ordinary Org Members limited to projects where they have explicit membership. Tests must cover multiple organizations, mixed direct/inherited roles, inactive lifecycle and project switching.
+
+PR #285 proposes the read-model correction: the `ListMyProjectsHandler` query now mirrors the existing `ListProjectsHandler` predicate (direct project membership OR exact Org Owner/Admin membership for that project's Org). Regression tests cover Org Owner, Org Admin, exclusion of unrelated organization projects, and an ordinary Org Member without project membership. The PR is separate from the audit branch and remains subject to exact-head CI before merge.
+
+### 6.8 Account Settings
+
+`/settings` is smaller than Project Settings, but it combines different scopes in one vertical page:
+
+- Account/security: password change and authenticator setup/disable.
+- User preferences: theme and timezone.
+- AI preference: default chat model.
+- Organization-level data operation: ZIP export.
+
+Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; move the default chat model to AI & Runtime preferences; expose organization export from Organization → Data & Export (the current Settings link may remain during transition). Do not merge provider credentials from `/settings/connections` into personal account security, and do not duplicate the separate Agents/Workstations routes.
+
+### Phase 0 — Baseline and contract cleanup
+
+- [x] Сверить main и зафиксировать этот audit plan.
+- [ ] Завершить route-by-route сверку customer/control pages и permissions; базовая role/scope модель и representative UI/backend checks уже описаны в §6.4, но полный маршрутный inventory ещё не закрыт.
+- [x] Обновить authoritative feature index (features.md) по фактическим функциям продукта.
+- [x] Исправить устаревшие runtime и workstation-command statements в mcp-host.md и SECURITY.md.
+- [x] Обновить README navigation groups и назначение Command Palette / ChatDock.
+- [x] Добавить reconciliation note в UI roadmap и обновить authoritative UI Migration Specification.
+- [x] Пометить November Import roadmap как historical snapshot.
+- [x] Исправить описание хранимых provider secrets в .env.example и deploy/README.md.
+- [ ] Зафиксировать screenshots baseline desktop/tablet/mobile до дальнейших визуальных изменений.
+
+Критерий выхода: документы описывают фактическое поведение main и не противоречат друг другу по runtime, navigation, SaaS boundaries и pipeline.
+
+### Phase 1 — Navigation and screen decomposition
+
+- [ ] Уточнить основной shell: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration.
+- [ ] Разделить оставшиеся смешанные Settings concerns: Account & Security, Preferences, AI/Chat defaults, Organization Data Export.
+- [ ] Сохранить role-conditional visibility и все действующие deep links.
+- [ ] Завершить и влить grouped tabs из PR #275; после merge проверить поведение. Не дробить на отдельные routes без подтверждённой потребности в самостоятельных deep links.
+- [ ] Завершить CI/browser verification для permission-affordance PR #281 и governance-action PR #282; сверить Member/Owner views и все locale.
+- [x] Сохранить существующий `/project/settings` route; новый backend/API route не добавлялся.
+- [x] Сверить Agents UI по user/project/workstation scope: текущие nested tabs уже разделяют scopes; новые уровни навигации не нужны.
+- [ ] При необходимости выделять крупные панели Agents/Workstations в компоненты без изменения пользовательской IA и контрактов.
+- [x] Подтвердить текущую Workstations IA: settings, Probe, Daemon Updates, Commands уже разделены tabs; дополнительная навигационная декомпозиция не требуется.
+- [ ] Выносить крупные Workstations panels в отдельные компоненты только при изменении/расширении поведения.
+- [ ] Не менять authorization contracts и persistence в рамках чистой UI decomposition.
+
+Критерий выхода: ни одна существующая функция не потеряна, каждый экран имеет одного владельца scope и понятный primary job.
+
+### Phase 2 — Chat consolidation
+
+- [x] Описать parity matrix /chat vs ChatDock (код проверен 04.12.2026).
+- [ ] Ограничить Dock quick-access сценарием после parity tests и извлечения общего controller/state.
+- [ ] Сохранить session identity и возможность продолжить сессию в /chat.
+- [ ] Не потерять abort, retry, pending forms, Plan/Act, reasoning effort, tool outputs и usage в полном Chat.
+- [ ] Проверить mobile Chat, visual viewport и экранную клавиатуру.
+
+Критерий выхода: один полный Chat workflow; Dock не является вторым полным приложением.
+
+### Phase 3 — Project Knowledge and review consolidation
+
+- [ ] Сгруппировать Context, Decisions, Constraints и Inbox.
+- [ ] Оставить разные типы ресурсов и их права.
+- [ ] Сделать legacy review items узнаваемыми как часть общего review queue.
+- [ ] Сохранить diff, revision checks, conflict state, restore и audit semantics.
+- [ ] Убрать дублирующие entry points только после проверки их consumers и MCP/API use.
+
+Критерий выхода: человек видит всё требующее review в одном месте, но принимает каждое изменение в соответствии с исходным доменным контрактом.
+
+### Phase 4 — Delivery visibility
+
+- [ ] Уточнить navigation между Roadmap, Version Policy, Git policies и task delivery.
+- [ ] Определить read model для task/branch/PR/checks/GitLand/release.
+- [ ] Сделать read-only delivery overview без второго executor.
+- [ ] Сохранить pinned review base, server authorization и GitLand rollback semantics.
+- [ ] Проверить hotfix и forward-port как сквозной сценарий.
+
+Критерий выхода: пользователь может понять состояние поставки изменений без поиска по нескольким несвязанным экранам.
+
+### Phase 5 — Organization Management and project hierarchy UX
+
+- [ ] Проверить существующие API/handlers для OrgMember, org invitations, projects, entitlement и export.
+- [ ] Составить матрицу Org Owner/Admin/Member и project roles.
+- [ ] Исправить project discovery: list/switcher должен включать проекты, которыми actor управляет через Org Owner/Admin, не расширяя доступ для Org Member.
+- [ ] Разделить onboarding на создание новой Org и создание Project внутри уже существующей Org; использовать существующий `CreateProjectHandler` contract.
+- [ ] Определить какие операции может выполнять customer Owner/Admin, а какие остаются исключительно operator-only.
+- [ ] Реализовать Organization UI только поверх существующих подтверждённых контрактов.
+- [ ] Сохранить organization-only tenant scope для пользователей, у которых ещё нет проектов.
+
+Критерий выхода: клиентский администратор управляет организацией и её проектной иерархией без обращения к оператору для обычных операций, но не получает platform-operator capabilities.
+
+### Phase 6 — Search, Notifications and onboarding
+
+- [ ] Спроектировать единый поиск с проверкой tenant/project authorization на сервере.
+- [ ] Спроектировать общий attention/notification feed с ссылками на исходные workflows.
+- [ ] Разделить transient toast, actionable notification и audit event.
+- [ ] Добавить readiness checklist без блокирования обычной работы.
+- [ ] Не использовать LLM для детерминированного поиска, прав доступа или статусов операций.
+
+Критерий выхода: поиск и уведомления ведут пользователя к исходным ресурсам, не копируют их данные и не обходят их authorization.
+
+### Phase 7 — Verification and documentation closure
+
+- [ ] Desktop/tablet/mobile visual verification.
+- [ ] Keyboard and screen-reader review основных flows.
+- [ ] Проверка длинных переводов на всех пяти locale.
+- [ ] Проверка empty/loading/error/queued/running/waiting/success/failed/offline states.
+- [ ] Проверка маршрутов и прав для Org Owner/Admin/Member, Project Owner/Admin/Member и operator roles.
+- [ ] Проверка UI/API/MCP parity для изменённых функций.
+- [ ] Обновить feature index, README, design doc, UI spec и соответствующие contract docs.
+- [ ] Архивировать только действительно заменённые планы; не удалять исторические решения и принятые ADR.
+
+Критерий выхода: зеленый CI на итоговом SHA, browser validation и обновлённые docs, которые соответствуют реальному приложению.
+
+## 9. Правила миграции и безопасной консолидации
+
+1. Сначала перенести/сгруппировать точку входа, затем менять layout, и только потом удалять старые entry points.
+2. Не менять URL без redirects, backward compatibility и тестов.
+3. Не менять доменные модели, DB schema и role permissions в PR на чистую UI-компоновку.
+4. Для объединения существующих review flows сначала составить матрицу типов, операций, авторизации, статусов, истории и consumers.
+5. Не удалять MCP/API инструменты только потому, что пользовательская ссылка на них переместилась.
+6. Не дублировать runtime/model/agent state в нескольких сервисах или UI-компонентах.
+7. Любая агрегирующая страница должна ссылаться на первичный resource и показывать источник/время обновления.
+8. Для новых уведомлений не копировать секреты, prompt contents, API tokens, private paths или произвольные payloads.
+9. Новые customer organization endpoints обязаны использовать существующие tenant/RLS и authorization boundaries.
+10. При конфликте с текущим behavior сначала обновить этот план и соответствующий contract, а не вносить неявное изменение.
+
+## 10. Что намеренно не входит в этот workstream
+
+- Переписывание task pipeline или agent runtime.
+- Переход на другой agent harness.
+- Параллельное исполнение нескольких Actor для одной задачи.
+- Расширение shell/MCP command capabilities без отдельного security contract.
+- Изменение Git integration semantics, автоматического merge или правил landing.
+- Изменение SaaS product model, billing provider, коммерческих единиц или self-host support.
+- Изменение Control Plane trust boundary, operator permissions или TOTP step-up.
+- Полный redesign визуального языка или замена MudBlazor.
+- Удаление API/MCP compatibility surface ради упрощения UI.
+
+## 11. Проверенные документальные расхождения
+
+Следующие документы требуют целевого обновления после проверки конкретных контрактов:
+
+| Документ | Обнаруженное расхождение | Действие |
+|---|---|---|
+| README.md | Drawer groups не отражают актуальные Planning/Connections/Inbox/Backlog и mobile More navigation | Обновить после утверждения новой IA |
+| dotnet project docs/mcp-host.md | Упоминает OpenCodeAgentRuntime и запуск opencode serve, несмотря на фактический NativeAgentRuntime | Исправить как фактический drift в Phase 0 |
+| SECURITY.md | Таблица workstation всё ещё описывает OpenCode config | Исправить в Phase 0 |
+| UI/UX roadmap v1.1 | Ревью от 30 сентября содержит P0-наблюдения, часть которых уже устранена; не отражает полностью UI composition work от 3 декабря | Добавить статус и ссылки на актуальный journal |
+| Master roadmap v1 | Current execution state датирован 8 октября | Перевести на исторический статус и указать актуальные workstreams |
+| docs/Import/beacon-en-08-roadmap-and-open-issues.md | Снимок от 8 ноября и статусные утверждения по SaaS/UI уже устарели | Пометить историческим snapshot, не использовать как active backlog |
+| docs/ui/IMPLEMENTATION-JOURNAL.md | Фиксирует выполненную компоновку и CI, но browser verification всё ещё открыта | Сохранить как журнал, добавить ссылку на отдельную IA работу |
+
+Упоминания OpenCode в исторических migrations, ADR и archive могут оставаться как история миграции. Исправлять нужно актуальные operational instructions и product documentation, а не переписывать историю.
+
+## 12. Приёмка всей реорганизации
+
+- Все существующие пользовательские функции перечислены и имеют решение KEEP/GROUP/SPLIT/SIMPLIFY/DEFER/GAP.
+- Каждая основная область имеет один явно определённый scope и владельца состояния.
+- Chat имеет единственный полноценный workflow.
+- Project Settings grouped tabs implemented in PR #275; Agents/Workstations retain their existing scope-oriented routes/tabs, with only internal component extraction considered later.
+- Project Knowledge имеет единый вход в review, без потери legacy records и истории.
+- Delivery status наблюдаем от task branch до release без второго механизма исполнения.
+- Customer Organization Management не смешан с operator administration.
+- Search и Notifications учитывают tenant/project authorization и не дублируют исходные workflows.
+- Все старые маршруты либо сохранены, либо имеют redirects.
+- UI работает на desktop/tablet/mobile; проверены клавиатура, focus, overflow и все locale.
+- API/MCP contracts, permissions, RLS и tests остаются зелёными.
+- README, feature index, design docs, UI spec и operational docs соответствуют актуальному коду.
+- На каждом этапе есть отдельный CI и browser evidence для изменённых экранов.
+
+## 13. Открытые проверки перед реализацией соответствующих этапов
+
+- Проверить CI/merge PR #285 для list/switcher parity inherited Org Owner/Admin projects; отдельно остаётся UX создания Project внутри существующей Org — Phase 5.
+- Реальный источник task/branch/PR/GitLand/release state для агрегированной Delivery view — Phase 4.
+- Точный состав actionable events и их retention — Phase 6.
+- Search index/filters, объемы данных и авторизация на запрос — Phase 6.
+- Возможность безопасного переиспользования session state между Dock и /chat — Phase 2.
+- Фактическая parity ролей и настроек между Agents и Workstations — Phase 1.
+
+До выполнения этих проверок новые UI не должны предполагать наличие неподтверждённых backend операций.

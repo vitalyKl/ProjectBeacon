@@ -1,24 +1,194 @@
 # Feature index
 
-Current behavior, not an implementation plan. Shape and boundaries: `ProjectBeacon-design-doc-v3.md`. Pipeline contract: `task-pipeline-local-agents.md`. MCP tools: `mcp-host.md`.
+Current shipped behavior and explicitly incomplete product areas. This is a behavior index, not an implementation roadmap.
 
-## Model orchestration
+Architecture and trust boundaries: ProjectBeacon-design-doc-v3.md.  
+Current product reorganization audit: ../docs/product-functionality-audit-and-reorganization-plan-2026-12-04.md.  
+Pipeline contract: task-pipeline-local-agents.md.  
+Workstation/MCP contract: mcp-host.md and ProjectBeacon.Application/Devices/WorkstationCommandCatalog.cs.  
+SaaS/operator scope and remaining commercial gaps: ../docs/saas-operator-foundation.md.
 
-- The model registry belongs to the user account. Backend types are `FreeToken`, `LlamaCpp`, and `OpenAiCompatible`.
-- The control plane stores the registry and generates llama-swap `config.yaml`. It does not start or stop the process.
-- `beacon client` starts the process. `UseOwnSwapper` uses the in-client swapper. Otherwise the client launches external `llama-swap`.
-- `Concurrent` backends are placed in `groups.resident`. The rest stay in the swap group (one active model). Concurrent launch commands must use `${PORT}`.
-- Health is the device heartbeat (`probeJson.llamaSwapStatus`), not a Web `IHostedService`. If the client is offline, model orchestration is unavailable and the rest of Beacon keeps running.
-- There is no UI for editing `config.yaml` by hand.
-- MCP surface: `model_upsert`, `model_delete`, `model_bind`, `model_unbind`, `model_status`, `proxy_reload`, `proxy_unload`.
+## Product model
 
-## Task pipeline
+ProjectBeacon is a hosted, multi-tenant project operating system for mixed human and local-agent development.
 
-Planner, actor, and review are separate sessions. The actor does not receive the planner transcript. Review sees artifacts, not transcripts. See `task-pipeline-local-agents.md`.
+- An Organization owns members, invitations, projects and entitlement/subscription state.
+- A Project is the main customer work scope and contains tasks, project knowledge, labels, milestones, releases, project policies and runtime bindings.
+- A user owns agent configuration, model registry, provider connections and enrolled workstations.
+- A workstation is a user-owned machine running beacon client. It owns the working tree, native agent runtime, local model process and workstation-local credentials.
+- The Web/API/Worker hosts do not read user project disks, host agent turns or execute user project code.
+- The separate Control Plane is for platform operators. It is not part of customer navigation.
 
-## Explicitly not shipped
+Customer self-hosted deployments and self-host licensing are not supported product paths.
 
-- A server-hosted agent process. The user-owned workstation client may run the native harness locally; API/Web/Worker never host it.
-- HTTP MCP, hosted clone, outbound WSS, `write_handoff`.
-- Learn and Files screens.
-- Hand-authored llama-swap YAML as the source of truth.
+## Workspace and project work
+
+Customer routes: /dashboard, /board, /backlog, /task/{taskId}, /chat.
+
+- Dashboard — operational overview of active work, attention items, active pipeline, workstation health, host load, recent activity and project brief.
+- Board — Kanban view of project tasks and status changes.
+- Backlog — tabular/list-oriented view of the same task set, with task creation and project metadata.
+- Task Detail — central task workspace with task description, status and priority, version impact when release management is enabled, steps, phases, subtasks, pipeline sessions, review verdicts, Git landing/sync actions, discussion, review notes, task context and workspace artifacts.
+- Task relationships — dependencies and subtask hierarchy are represented in the task/application contracts.
+- Discussion — human comments on a task.
+- Review Notes — structured review material stored on the task; distinct from ordinary discussion.
+- Task Workspace — durable task sections, agent reports and human notes, read by agents through workspace MCP tools.
+- Attachments — task file upload/list/read/download, stored in PostgreSQL with content validation, quotas and scoped agent grants. See task-attachments.md.
+- Task steps — lightweight checklist items within a task.
+- Milestones and labels — task classification and planning metadata.
+
+Board and Backlog are two views of one task domain. They are intentionally not separate task stores.
+
+## Task pipeline and agent execution
+
+The task pipeline has Planner, Actor and Review roles.
+
+- Planner creates subtasks; it does not implement them or launch Actors directly.
+- Actor executes one assigned subtask at a time for a given task. The server advances the queue after command completion.
+- Planner can be woken at configured checkpoints or when the Actor queue is empty.
+- Review examines task requirements and subtask artifacts, then approves or reopens a subtask with a fix note.
+- The task can be closed after approval. Force-close is a separately privileged and audited path.
+- Failed sessions retain diagnostics and can be retried as new attempts.
+- Pipeline status exposes queued/running/waiting/completed/failed session lifecycle, timestamps, failure reason and activity snapshots.
+- Pending user forms suspend applicable idle/absolute timeout accounting until answered.
+- Pipeline turns have a server lease and workstation absolute/no-progress limits.
+- Pipeline sessions execute on an online enrolled workstation through RunPipelineSession and NativeAgentRuntime. The Worker does not run the pipeline.
+- Subtask profiles define behavior/mode/tool/path policy; effective profiles are snapshotted on the subtask.
+- AllowedMcpTools and AllowedPaths are conveyed to the Actor and are enforced by the API-backed MCP tool boundary described in mcp-host.md. Empty lists mean unrestricted for that scope dimension.
+
+Current detailed contract: task-pipeline-local-agents.md. UI components include TaskPipelinePanel, TaskWorkPanel, TaskSubtaskCard, PipelineActivityPanel and PipelineDialog.
+
+## Chat and native agent runtime
+
+Customer route: /chat. A global ChatDock is also hosted in MainLayout.
+
+- Chat supports persistent sessions, streaming text/reasoning/tool parts, model selection, usage/context display, Plan/Act switching, reasoning effort, interactive forms, abort and retry.
+- ChatPane is shared between the full /chat page and ChatDock. The current Dock still exposes a large subset of the full chat workflow; it is not yet limited to a minimal quick-prompt interaction.
+- NativeAgentRuntime runs locally inside beacon client and implements the IAgentRuntime contract.
+- The runtime composes a session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor.
+- Configured Anthropic and OpenAI-compatible provider paths and local models served through the workstation model proxy are supported by the native provider layer.
+- Provider errors, usage, tool calls, live deltas and session state are surfaced back to the Web UI.
+- Context compaction has a bounded retry for provider context-length rejection.
+- The server does not host the agent loop or expose an inbound workstation execution port.
+
+ChatDock simplification and the single-primary-chat workflow remain an identified UI consolidation item.
+
+## Agents, models and runtime configuration
+
+Customer routes: /settings/agents, /settings/workstations, /settings/connections.
+
+- Agent templates and profiles are user-level configuration.
+- Agent Profiles include behavior instructions, mode, tool/path policy and supported command policy.
+- Pipeline role bindings map Planner, Actor and Review roles to configured models.
+- Model registry is user-level. Backend types include FreeToken, LlamaCpp and OpenAiCompatible.
+- Provider connections hold configured provider endpoints/credentials; secrets are protected at rest.
+- Task Kinds define task types and optional phases.
+- Project MCP Servers configure project-level tool servers and approvals.
+- Workstation registration creates an enrolled device token shown once.
+- Workstation inventory exposes online state, last heartbeat and device revocation.
+- Workstation configuration includes project/model roots, model runtime paths, command policy, project MCP server permission, pipeline timeout settings and context response reserve.
+- FolderPicker is the primary UI for selecting local paths; advanced path fields remain available.
+- Probe reports workstation prerequisites/runtime diagnostics. Supported tool installation is allowlisted.
+- Model runtime actions include proxy status, reload/unload, model swap/residency and host load visibility.
+- Workstation client updates are checked and installed through the signed-off update flow.
+- Workstation command history is available for operational diagnosis.
+- The model registry and desired llama-swap configuration are controlled by ProjectBeacon; manually authored llama-swap YAML is not the source of truth.
+
+The Agent UI still combines several distinct scopes (user configuration, project MCP configuration, runtime application and workstation diagnostics). Consolidating the presentation must preserve these boundaries.
+
+## Project Knowledge and governance
+
+Customer routes: /context, /decisions, /inbox.
+
+- Context contains project context sections, version history, restore, deleted-content recovery and AGENTS.md export.
+- Project Description is a revisioned project-level target and is edited through Project Settings.
+- Constraints represent project rules and have lifecycle actions such as activation/rejection and revision history.
+- Decisions support creation, acceptance, deprecation, superseding and revision history.
+- Proposals provide revision-bound proposed changes, rationale, conflict detection, comparison against the base revision, acceptance/rejection and audit history.
+- Proposal Inbox also presents legacy reviewable ContextSection drafts and proposed Decision/Constraint records. These are legacy domain flows that must not be deleted until their scenarios and histories have been safely migrated.
+- Proposal policies are configured per project; auto-application is constrained by project policy and agent profile.
+- Revision restore creates a new revision; history is not rewritten.
+
+Context, Decisions, Constraints and Proposal are related but remain different domain types with distinct authorization and lifecycle rules.
+
+## Roadmap, Git and release delivery
+
+Customer routes: /roadmap and /reports; task-specific delivery details are in /task/{taskId}. Git/version policies are in /project/settings.
+
+- Milestones support create/update/delete, close/reopen and association with tasks.
+- Releases support target version/branch, milestone association, release status, preparation/verification and publication.
+- Hotfix tasks can be created from a published/deployed release; forward-port is represented as a linked task.
+- Project Version Policy supports configured version scheme, component count/calendar format, tag pattern, prerelease policy, sources and deployment version endpoint.
+- Task version impact can be declared by an agent and reviewed.
+- Git policy supports AutoSync, autonomy level, dirty-checkout behavior, revert policy and protected path/change-size constraints.
+- Git Sync can inspect or fast-forward the configured repository under project policy.
+- Task branch workflows use task worktrees and daemon-authorized Git identity.
+- Native Git tools include bounded git_info, git_commit, git_integrate, git_publish and git_pr operations. git_publish creates/returns a task PR but does not merge it.
+- forge_read exposes bounded read-only PR/review/check feedback for the daemon-authorized task branch.
+- GitLand performs server-authorized Preview, Execute and Revert for reviewed task-branch landing.
+- ReleasePrepare and PublishRelease prepare/verify release candidates and create explicitly authorized immutable publication tags; release workflow and configured deployed version/SHA are observed.
+- Reports supports generated and persisted reports. ContextCostReport compares measured/estimated context use for selected task runs.
+
+The complete user-facing visibility from task branch through PR/checks/GitLand to release is spread across Task Detail and Roadmap. A unified read-only Delivery overview is not currently present.
+
+## Organization, account and customer billing
+
+Customer routes: /settings, /billing, /projects/new and /project/settings.
+
+- Account supports password change, authenticator setup/disable, appearance, timezone and default chat model preferences.
+- Authentication includes invite-only registration, login, forgot/reset password and invitation redemption.
+- Project Settings supports project list/create/select/delete, project name/description, content history, Git policy, version policy, proposal policy, project folder/runtime binding, Git sync, members/invitations and labels.
+- Project Members supports project-scoped invitations and membership visibility.
+- Customer Billing provides a tenant-bound read-only view of manual invoice records for eligible organization Owners/Admins and a browser print view.
+- A Paid manual invoice status records an operator-entered external receipt reference; it does not mean ProjectBeacon verified funds or collected payment.
+- Organization ZIP export v1 is available to authorized organization Owners/Admins from Settings. The export has explicit inclusions/exclusions and does not include credentials or internal security/audit data.
+
+No dedicated customer-facing Organization Management page was found in the Web route inventory. Customer API operations already exist for listing/getting/updating the caller's organizations, creating/listing/revoking organization invitations, and downloading an organization ZIP export (Owner/Admin scope). In the invite-only SaaS deployment, customer organization creation is blocked because the platform operator provisions organizations. A customer API for listing the organization roster or changing/removing organization membership was not found. The operator Control Plane has a separate, richer organization roster and lifecycle surface; it is not a customer UI substitute.
+
+**Open authorization policy:** `CreateOrgInviteHandler` currently checks `Org/Administer` and accepts the requested `MemberRole`, including `Owner`. At redemption, `AcceptInviteHandler` checks token/email, organization lifecycle and capacity, but does not revalidate the inviter's current authority to grant `Owner`. This differs from the project-specific Owner-grant rule and the operator Control Plane's TOTP-elevated Owner-invite flow. Decide explicitly whether an Organization Admin may invite/promote another Owner and whether that authority must persist until redemption before building customer Organization Management.
+
+## Operator Control Plane
+
+The operator interface uses a separate host, authentication boundary and ControlLayout. Current routes include:
+
+- Organizations — provision organizations, invite owners, inspect organization metadata, memberships/invitations/projects/workstations and manage Alpha entitlement lifecycle where authorized.
+- Operators — assign/remove persisted operator role keys.
+- Operations — metadata-only service heartbeats and operational overview; restricted container log tails are provided through the OpsAgent/DockerLogProxy path in the current single-VPS topology.
+- Billing Plans — provider-neutral product plan catalog.
+- Invoices — manual invoice creation and lifecycle changes.
+- Audit — append-only audit events and filters.
+- Security — TOTP elevation/recovery controls.
+- Email — platform SMTP configuration.
+
+Privileged mutations require operator permissions and current TOTP step-up as configured. Control Plane routes and cookies are not exposed through the customer host. No impersonation or arbitrary database console is part of the product UI.
+
+## CLI, MCP and background services
+
+- beacon client enrolls, heartbeats, polls device commands, hosts NativeAgentRuntime and local model lifecycle, performs workstation operations and reports runtime health.
+- beacon mcp is stdio only. Local file/index tools operate under the supplied project root. Control-plane tools use the authenticated /v1 API path and fail closed when API credentials are absent.
+- MCP tools cover project tasks, task steps/comments/dependencies, context compilation, decisions, constraints, milestones, labels, reports, model/pipeline operations, workspace operations and supported Git/Forge interactions. Full tool inventory and authorization semantics are in mcp-host.md.
+- Native harness command execution is separate from the MCP server shell surface. It uses a local command policy, argv execution, path validation, reduced environment, timeouts, output caps and session worktree boundaries.
+- ProjectBeacon.Worker handles expiry and stale command recovery/lease processing; it does not execute agent turns or workstation commands.
+- ProjectBeacon.OpsAgent and DockerLogProxy expose bounded operational log access in the documented single-host topology. They are not customer workstation agents.
+
+## Explicitly not shipped or incomplete
+
+- Customer self-hosted deployment, self-host licensing and offline activation.
+- Server-hosted agent execution, hosted clone, HTTP/SSE MCP, inbound workstation tunnel and WSS file tunnel.
+- Public self-service registration in deployed SaaS mode.
+- Full-text search across project content.
+- Unified customer notification/attention center.
+- Dedicated customer-facing Organization Management UI, organization roster/member role/remove API, and an explicitly agreed Owner-invite authorization policy (partial customer organization/invitation/export APIs are already shipped).
+- Unified read-only Delivery overview across branch, PR, checks, GitLand and release.
+- Broad task/model/delivery analytics beyond existing Dashboard and Reports features.
+- Payment provider adapters, checkout/portal, verified webhooks, fund verification, refunds and automated reconciliation.
+- Server-generated PDF invoice artifact delivery and tax/fiscal invoice compliance.
+- Additional product module feature gates and usage counters beyond currently enforced capacity keys.
+- Individual data-subject export, deletion/erasure, retention/purge and correction reporting.
+- Attachment antivirus, expiry and deduplication.
+- Kubernetes-native pod-log access and full live production smoke-test evidence.
+- Standalone Learn and Files screens. Task attachments and task workspace artifacts are available inside task workflows.
+- Hand-authored llama-swap YAML as the product configuration source of truth.
+- HTTP MCP, hosted agent clone, outbound WSS tunnel and write_handoff.
+
+Do not infer that a capability is shipped merely because a DTO, interface, enum or future contract exists. Check its executable handler, route/tool registration, authorization, persistence, tests and user entry point.
