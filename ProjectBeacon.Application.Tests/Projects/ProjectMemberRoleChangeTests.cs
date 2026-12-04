@@ -102,13 +102,13 @@ public sealed class ProjectMemberRoleChangeTests : IDisposable
         Assert.Contains("Member", roleEvent.DetailsJson);
         Assert.Contains("Admin", roleEvent.DetailsJson);
 
-        var ownerGrant = await handler.HandleAsync(
+        var ownerTransferGrant = await handler.HandleAsync(
             new ChangeProjectMemberRoleCommand(
                 new ChangeProjectMemberRoleRequest(project.Id, member.Id, MemberRole.Owner),
                 Human(owner.Id, project.Id)),
             TestContext.Current.CancellationToken);
-        Assert.True(ownerGrant.Success, ownerGrant.Error);
-        Assert.Equal(MemberRole.Owner, ownerGrant.Value!.Role);
+        Assert.True(ownerTransferGrant.Success, ownerTransferGrant.Error);
+        Assert.Equal(MemberRole.Owner, ownerTransferGrant.Value!.Role);
 
         // A second direct Owner now exists, so the first Owner can transfer ownership
         // by changing the second Owner back to Admin.
