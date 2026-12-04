@@ -1434,6 +1434,15 @@
 <data name="InviteSent" xml:space="preserve">
     <value>邀请已创建。请保存此链接——它只显示一次。</value>
   </data>
+<data name="RemoveMember" xml:space="preserve">
+    <value>移除成员</value>
+  </data>
+<data name="ConfirmRemoveProjectMember" xml:space="preserve">
+    <value>确定从项目中移除此成员吗？移除后将无法访问项目任务和内容。</value>
+  </data>
+<data name="ProjectMemberRemoved" xml:space="preserve">
+    <value>已移除项目成员。</value>
+  </data>
 <data name="RevokeInvite" xml:space="preserve">
     <value>撤销</value>
   </data>
