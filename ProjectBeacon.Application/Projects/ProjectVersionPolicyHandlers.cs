@@ -48,32 +48,11 @@ public sealed class GetProjectVersionPolicyHandler
             return Result.Failure<ProjectVersionPolicyDto>("Project id is required.", ErrorKind.Validation);
 
         await using var db = _dbFactory.CreateDbContext();
-        if (actor.IsApiToken)
-        {
-            if (actor.ProjectId != projectId
-                || !actor.Capabilities.HasFlag(ApiTokenCapability.TaskRead))
-                return Result.Forbidden<ProjectVersionPolicyDto>();
-        }
-        else if (actor.IsHuman && !actor.IsAdmin)
-        {
-            var projectMember = await db.ProjectMembers.AnyAsync(
-                item => item.ProjectId == projectId && item.UserId == actor.UserId, ct);
-            if (!projectMember)
-            {
-                var orgId = await db.Projects
-                    .Where(project => project.Id == projectId)
-                    .Select(project => (Guid?)project.OrgId)
-                    .FirstOrDefaultAsync(ct);
-                var orgMember = orgId is not null && await db.OrgMembers.AnyAsync(
-                    item => item.OrgId == orgId && item.UserId == actor.UserId, ct);
-                if (!orgMember)
-                    return Result.Forbidden<ProjectVersionPolicyDto>();
-            }
-        }
-        else if (!actor.IsHuman)
-        {
-            return Result.Forbidden<ProjectVersionPolicyDto>();
-        }
+        var resource = actor.IsApiToken ? ResourceType.Task : ResourceType.Project;
+        var permission = await _authorization.CanAsync(
+            db, actor, resource, AuthAction.Read, projectId: projectId, ct: ct);
+        if (!permission.Success)
+            return Result.Failure<ProjectVersionPolicyDto>(permission);
 
         var project = await db.Projects.FirstOrDefaultAsync(item => item.Id == projectId, ct);
         if (project is null)
