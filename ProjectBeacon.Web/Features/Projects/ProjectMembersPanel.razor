@@ -62,7 +62,7 @@
                 <RowTemplate>
                     <MudTd DataLabel="@L["Username"]">@context.Login</MudTd>
                     <MudTd DataLabel="@L["Email"]">@context.Email</MudTd>
-                    <MudTd DataLabel="@L["Role"]">
+                    <MudTd DataLabel="@L["Role"]" data-testid="@(CanManage && context.UserId != UserId && (context.Role != MemberRole.Owner || CanGrantOwner) ? "project-member-role-editable" : "project-member-role-readonly")">
                         @if (CanManage && context.UserId != UserId
                             && (context.Role != MemberRole.Owner || CanGrantOwner))
                         {
