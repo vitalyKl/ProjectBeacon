@@ -285,3 +285,12 @@ Current verified follow-ups:
 - Project Settings tabs: merged PR #300.
 - Customer Organization UI: PR #301, latest exact-head CI pending.
 - Still required after CI: browser verification on desktop/mobile, including active-Org context with and without a current project, Owner/Admin/Member affordances, invitation workflow, self-leave/last-Owner rejection, export download and route/title/Command Palette navigation.
+
+### Tenant-scope alignment follow-up — PR #301
+
+- The route audit found an inconsistent HTTP fallback: when no project claim was present, `TenantIsolationMiddleware` assigned organization-only scope to the first OrgMember even when that role was ordinary Member and the user had no ProjectMember.
+- `CurrentProjectLookup.ForUserAsync` and `CircuitTenantRevalidation` intentionally deny that scope to ordinary Org Members. The mismatch could make HTTP authorization behave differently from a Blazor circuit and could cause circuit revalidation to discard a scope it had just received.
+- Updated the HTTP fallback so organization-only scope is reserved for Org Owner/Admin; a normal Org Member requires direct ProjectMember membership. Explicit project/organization selectors remain fail-closed.
+- Added regression tests for middleware scope and circuit revalidation for an Org Member with no project. Existing Owner/Admin organization-only tests remain unchanged.
+- The P1 contract gap remains: `AuthorizationService` recognizes Org Member for Org metadata read, but no-project Org Members do not receive a tenant scope. Do not broaden this boundary until EF filters, RLS, API and MCP project access are proven separately.
+- Updated-base CI is required on the resulting PR head; no browser verification is claimed.
