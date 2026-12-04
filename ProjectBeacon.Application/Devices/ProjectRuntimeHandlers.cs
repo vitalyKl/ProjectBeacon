@@ -20,11 +20,16 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuditWriter? _auditWriter;
+    private readonly IAuthorizationService _authorization;
 
-    public AttachRuntimeHandler(IBeaconDbFactory dbFactory, IAuditWriter? auditWriter = null)
+    public AttachRuntimeHandler(
+        IBeaconDbFactory dbFactory,
+        IAuditWriter? auditWriter = null,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _auditWriter = auditWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<RuntimeDiagnostics>> HandleAsync(AttachRuntimeCommand command, CancellationToken ct = default)
@@ -44,11 +49,15 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-            var member = await db.ProjectMembers.IgnoreQueryFilters()
-                .AnyAsync(m => m.ProjectId == request.ProjectId && m.UserId == request.UserId, ct);
-            if (!member)
-                return Result.Failure<RuntimeDiagnostics>("Project not found.");
+            var access = await _authorization.CanAsync(
+                db, request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
+                projectId: request.ProjectId, ct: ct);
+            if (!access.Success)
+                return Result.Failure<RuntimeDiagnostics>(access);
 
+            // A member or Org Owner/Admin may bind a workstation they own. Project scope
+            // and device ownership are independent checks; admin rights do not transfer
+            // ownership of another user's workstation.
             var device = await db.DaemonDevices.FirstOrDefaultAsync(d => d.Id == request.DeviceId, ct);
             if (device is null || device.IsRevoked || device.UserId != request.UserId)
                 return Result.Failure<RuntimeDiagnostics>("Device not found.");
@@ -133,16 +142,24 @@ public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result
 public class ListRuntimesHandler : ICommandHandler<ListRuntimesCommand, Result<IList<RuntimeSummary>>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ListRuntimesHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ListRuntimesHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<IList<RuntimeSummary>>> HandleAsync(ListRuntimesCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var member = await db.ProjectMembers.IgnoreQueryFilters()
-            .AnyAsync(m => m.ProjectId == command.Request.ProjectId && m.UserId == command.Request.UserId, ct);
-        if (!member)
-            return Result.Failure<IList<RuntimeSummary>>("Project not found.");
+        var access = await _authorization.CanAsync(
+            db, command.Request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
+            projectId: command.Request.ProjectId, ct: ct);
+        if (!access.Success)
+            return Result.Failure<IList<RuntimeSummary>>(access);
 
         var runtimes = await db.ProjectRuntimes.IgnoreQueryFilters()
             .Where(r => r.ProjectId == command.Request.ProjectId)
@@ -169,11 +186,16 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuditWriter? _auditWriter;
+    private readonly IAuthorizationService _authorization;
 
-    public DetachRuntimeHandler(IBeaconDbFactory dbFactory, IAuditWriter? auditWriter = null)
+    public DetachRuntimeHandler(
+        IBeaconDbFactory dbFactory,
+        IAuditWriter? auditWriter = null,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _auditWriter = auditWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result> HandleAsync(DetachRuntimeCommand command, CancellationToken ct = default)
@@ -195,10 +217,11 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
             if (runtime is null)
                 return Result.Failure("Runtime not found.");
 
-            var member = await db.ProjectMembers.IgnoreQueryFilters()
-                .AnyAsync(m => m.ProjectId == runtime.ProjectId && m.UserId == command.Request.UserId, ct);
-            if (!member)
-                return Result.Failure("Runtime not found.");
+            var access = await _authorization.CanAsync(
+                db, command.Request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
+                projectId: runtime.ProjectId, ct: ct);
+            if (!access.Success)
+                return Result.Failure("Runtime not found.", ErrorKind.NotFound);
 
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, runtime.ProjectId, ct))
                 return Result.Failure("Runtime not found.");
@@ -217,11 +240,11 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
             if (current is null)
                 return Result.Failure("Runtime not found.");
 
-            var currentMember = await db.ProjectMembers.IgnoreQueryFilters()
-                .AnyAsync(member => member.ProjectId == current.ProjectId
-                    && member.UserId == actorUserId, ct);
-            if (!currentMember)
-                return Result.Failure("Runtime not found.");
+            var currentAccess = await _authorization.CanAsync(
+                db, command.Request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
+                projectId: current.ProjectId, ct: ct);
+            if (!currentAccess.Success)
+                return Result.Failure("Runtime not found.", ErrorKind.NotFound);
 
             var deviceOwnerId = await db.DaemonDevices.IgnoreQueryFilters()
                 .Where(device => device.Id == current.DeviceId)
@@ -231,14 +254,11 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
                 return Result.Failure("Runtime not found.");
 
             var isDeviceOwner = deviceOwnerId == actorUserId;
-            var isProjectAdmin = await db.ProjectMembers.IgnoreQueryFilters()
-                .AnyAsync(member => member.ProjectId == current.ProjectId
-                    && member.UserId == actorUserId
-                    && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin), ct);
-            var isSystemAdmin = await db.Users.IgnoreQueryFilters()
-                .AnyAsync(user => user.Id == actorUserId && user.IsAdmin, ct);
-            if (!isDeviceOwner && !isProjectAdmin && !isSystemAdmin)
-                return Result.Forbidden("Only the device owner, a project owner/admin, or a system admin can detach this runtime.");
+            var manage = await _authorization.CanAsync(
+                db, command.Request.Actor, ResourceType.Project, AuthAction.Administer,
+                projectId: current.ProjectId, ct: ct);
+            if (!isDeviceOwner && !manage.Success)
+                return Result.Forbidden("Only the device owner, a project or organization owner/admin, or a system admin can detach this runtime.");
 
             var orgId = await db.Projects.IgnoreQueryFilters()
                 .Where(project => project.Id == current.ProjectId)
@@ -270,38 +290,45 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
 public class GetRuntimeDiagnosticsHandler : ICommandHandler<GetRuntimeDiagnosticsCommand, Result<RuntimeDiagnostics>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public GetRuntimeDiagnosticsHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public GetRuntimeDiagnosticsHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<RuntimeDiagnostics>> HandleAsync(GetRuntimeDiagnosticsCommand command, CancellationToken ct = default)
     {
-        var runtimeId = command.Request.RuntimeId;
-        var userId = command.Request.UserId;
+        var actor = command.Request.Actor;
+        if (!actor.IsHuman || actor.UserId is not { } userId)
+            return Result.Forbidden<RuntimeDiagnostics>();
 
         await using var db = _dbFactory.CreateDbContext();
         var runtime = await db.ProjectRuntimes.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(r => r.Id == runtimeId, ct);
+            .FirstOrDefaultAsync(r => r.Id == command.Request.RuntimeId
+                && r.ProjectId == command.Request.ProjectId, ct);
         if (runtime is null)
-            return Result.Failure<RuntimeDiagnostics>("Runtime not found.");
+            return Result.Failure<RuntimeDiagnostics>("Runtime not found.", ErrorKind.NotFound);
 
-        var member = await db.ProjectMembers.IgnoreQueryFilters()
-            .AnyAsync(m => m.ProjectId == runtime.ProjectId && m.UserId == userId, ct);
-        if (!member)
-            return Result.Failure<RuntimeDiagnostics>("Runtime not found.");
+        var access = await _authorization.CanAsync(
+            db, actor, ResourceType.ProjectRuntime, AuthAction.Read,
+            projectId: runtime.ProjectId, ct: ct);
+        if (!access.Success)
+            return Result.Failure<RuntimeDiagnostics>("Runtime not found.", ErrorKind.NotFound);
 
         var device = await db.DaemonDevices.IgnoreQueryFilters()
             .FirstOrDefaultAsync(d => d.Id == runtime.DeviceId, ct);
         if (device is null)
-            return Result.Failure<RuntimeDiagnostics>("Runtime not found.");
+            return Result.Failure<RuntimeDiagnostics>("Runtime not found.", ErrorKind.NotFound);
 
         var isDeviceOwner = device.UserId == userId;
-        var isProjectAdmin = await db.ProjectMembers.IgnoreQueryFilters()
-            .AnyAsync(m => m.ProjectId == runtime.ProjectId && m.UserId == userId
-                && (m.Role == MemberRole.Owner || m.Role == MemberRole.Admin), ct);
-        var isSystemAdmin = await db.Users.IgnoreQueryFilters()
-            .AnyAsync(u => u.Id == userId && u.IsAdmin, ct);
-
-        if (!isDeviceOwner && !isProjectAdmin && !isSystemAdmin)
+        var manage = await _authorization.CanAsync(
+            db, actor, ResourceType.Project, AuthAction.Administer,
+            projectId: runtime.ProjectId, ct: ct);
+        if (!isDeviceOwner && !manage.Success)
             return Result.Forbidden<RuntimeDiagnostics>();
 
         return Result.Ok(AttachRuntimeHandler.MapDiagnostics(runtime, device, DateTime.UtcNow));
