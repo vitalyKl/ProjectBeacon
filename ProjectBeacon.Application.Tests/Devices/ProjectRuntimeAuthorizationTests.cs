@@ -103,6 +103,77 @@ public sealed partial class DeviceHandlerTests
     }
 
     [Fact]
+    public async Task ProjectMemberCanAttachAndUseOwnRuntimeButCannotReadAnotherDeviceLocalRoot()
+    {
+        var seed = await SeedOrganizationRuntimeActorsAsync();
+        var projectMember = User.Create(
+            "runtime-direct-member", "runtime-direct-member@beacon.local", "hash");
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.Users.Add(projectMember);
+            _db.ProjectMembers.Add(ProjectMember.Create(
+                seed.Project.Id, projectMember.Id, MemberRole.Member));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var actor = RuntimeActor(projectMember.Id, seed.Project.Id);
+        var device = await CreateOnlineRuntimeDeviceAsync(projectMember, "runtime-member-device");
+        var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
+            new AttachRuntimeCommand(new AttachRuntimeRequest(
+                seed.Project.Id, device.Id, projectMember.Id, "/workspace/member-owned", actor)),
+            TestContext.Current.CancellationToken);
+        Assert.True(attached.Success, attached.Error);
+
+        var listed = await new ListRuntimesHandler(Factory()).HandleAsync(
+            new ListRuntimesCommand(new ListRuntimesRequest(seed.Project.Id, actor)),
+            TestContext.Current.CancellationToken);
+        Assert.True(listed.Success, listed.Error);
+        Assert.Single(listed.Value!);
+
+        var anotherDevice = await CreateOnlineRuntimeDeviceAsync(seed.ProjectOwner, "runtime-owner-device");
+        var ownerRuntime = await new AttachRuntimeHandler(Factory()).HandleAsync(
+            new AttachRuntimeCommand(new AttachRuntimeRequest(
+                seed.Project.Id, anotherDevice.Id, seed.ProjectOwner.Id,
+                "/workspace/owner-private", RuntimeActor(seed.ProjectOwner.Id, seed.Project.Id))),
+            TestContext.Current.CancellationToken);
+        Assert.True(ownerRuntime.Success, ownerRuntime.Error);
+
+        var denied = await new GetRuntimeDiagnosticsHandler(Factory()).HandleAsync(
+            new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(
+                seed.Project.Id, ownerRuntime.Value!.Id, actor)),
+            TestContext.Current.CancellationToken);
+        Assert.False(denied.Success);
+        Assert.Equal(ErrorKind.Forbidden, denied.Kind);
+    }
+
+    [Fact]
+    public async Task OrganizationAdminCanInspectAndDetachAnotherUsersRuntime()
+    {
+        var seed = await SeedOrganizationRuntimeActorsAsync();
+        var ownerDevice = await CreateOnlineRuntimeDeviceAsync(seed.ProjectOwner, "project-owner-runtime-device");
+        var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
+            new AttachRuntimeCommand(new AttachRuntimeRequest(
+                seed.Project.Id, ownerDevice.Id, seed.ProjectOwner.Id,
+                "/workspace/project-owner-private", RuntimeActor(seed.ProjectOwner.Id, seed.Project.Id))),
+            TestContext.Current.CancellationToken);
+        Assert.True(attached.Success, attached.Error);
+
+        var adminActor = RuntimeOrgActor(seed.OrgAdmin.Id, seed.Org.Id);
+        var diagnostics = await new GetRuntimeDiagnosticsHandler(Factory()).HandleAsync(
+            new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(
+                seed.Project.Id, attached.Value!.Id, adminActor)),
+            TestContext.Current.CancellationToken);
+        Assert.True(diagnostics.Success, diagnostics.Error);
+        Assert.Equal("/workspace/project-owner-private", diagnostics.Value!.LocalRoot);
+
+        var detached = await new DetachRuntimeHandler(Factory()).HandleAsync(
+            new DetachRuntimeCommand(new DetachRuntimeRequest(
+                seed.Project.Id, attached.Value.Id, seed.OrgAdmin.Id, adminActor)),
+            TestContext.Current.CancellationToken);
+        Assert.True(detached.Success, detached.Error);
+    }
+
+    [Fact]
     public async Task OrganizationMemberWithoutProjectMembershipCannotSeeOrManageRuntimeBindings()
     {
         var seed = await SeedOrganizationRuntimeActorsAsync();
