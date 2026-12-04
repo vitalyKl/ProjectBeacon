@@ -27,11 +27,30 @@ public sealed class CurrentProjectLookupTests : IDisposable
         _connection.Dispose();
     }
 
-    [Fact]
-    public async Task OrganizationMemberWithoutProjectGetsOrganizationOnlyScope()
+    [Theory]
+    [InlineData(MemberRole.Owner)]
+    [InlineData(MemberRole.Admin)]
+    public async Task OrganizationOwnerOrAdminWithoutProjectsGetsOrganizationOnlyScope(MemberRole role)
     {
-        var org = Org.Create("Org member without projects");
-        var user = User.Create("org-member-only", "org-member-only@example.test", "hash");
+        var org = Org.Create("Organization without projects");
+        var user = User.Create("organization-manager", "organization-manager@example.test", "hash");
+        _db.Orgs.Add(org);
+        _db.Users.Add(user);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, role));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var (projectId, orgId) = await CurrentProjectLookup.ForUserAsync(
+            _db, user.Id, isAdmin: false, ct: TestContext.Current.CancellationToken);
+
+        Assert.Null(projectId);
+        Assert.Equal(org.Id, orgId);
+    }
+
+    [Fact]
+    public async Task OrganizationMemberWithoutProjectDoesNotReceiveOrganizationTenantScope()
+    {
+        var org = Org.Create("Organization member without project");
+        var user = User.Create("organization-member", "organization-member@example.test", "hash");
         _db.Orgs.Add(org);
         _db.Users.Add(user);
         _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
@@ -41,6 +60,26 @@ public sealed class CurrentProjectLookupTests : IDisposable
             _db, user.Id, isAdmin: false, ct: TestContext.Current.CancellationToken);
 
         Assert.Null(projectId);
+        Assert.Null(orgId);
+    }
+
+    [Fact]
+    public async Task OrganizationMemberWithProjectMembershipGetsItsProjectAndOrganizationScope()
+    {
+        var org = Org.Create("Organization member project scope");
+        var project = Project.Create("Member project", null, org.Id);
+        var user = User.Create("organization-project-member", "organization-project-member@example.test", "hash");
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.Users.Add(user);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var (projectId, orgId) = await CurrentProjectLookup.ForUserAsync(
+            _db, user.Id, isAdmin: false, ct: TestContext.Current.CancellationToken);
+
+        Assert.Equal(project.Id, projectId);
         Assert.Equal(org.Id, orgId);
     }
 
