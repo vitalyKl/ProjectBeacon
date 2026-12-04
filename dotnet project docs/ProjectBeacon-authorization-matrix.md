@@ -143,7 +143,7 @@ Legend for the actor columns:
 | **Reports** | list/get/context-cost = A | generate = A | — | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
 | **Chat** | sessions/parts = H | session = H | prompt/abort = H | — | append-part/idle/usage = **D** (`RequireDevice`) | — | Human for drive; device-only stream ingestion routes are explicitly marked `RequireDevice` |
 | **Device (registration)** | list = H | create = H | — | revoke = H | — | — | Human-only |
-| **Device (commands/runtimes)** | commands = H; runtimes = H | enqueue = H | — | detach = H | heartbeat/claim/complete/config = **D** | — | Device surface is `RequireDevice`; enqueue/attach exclude devices |
+| **Device (commands/runtimes)** | Runtime summary = Human `ProjectRuntime/Read` (Project Member or inherited Org Owner/Admin); diagnostics adds LocalRoot only for device owner or Project/Org Owner/Admin | attach = Human `ProjectRuntime/Read` + device must belong to caller | — | detach = device owner or `Project/Administer` (Project/Org Owner/Admin/System Admin), with project visibility rechecked | heartbeat/claim/complete/config = **D** | — | Device surface is `RequireDevice`; runtime binding remains separate from device ownership; LocalRoot is not exposed to ordinary Project Members |
 | **Model backends** | registry/proxy = H (registry) | upsert = H | bind/unbind/reload = A (no cap) | delete = H | proxy drive | — | `REVIEW REQUIRED`: bind/unbind/reload/proxy have **no capability and no role gate** |
 | **Eval** | — | run = H | — | — | — | — | Human-only (`UserId is null → 401`) |
 | **Work (finish_work)** | — | — | — | — | finish = H | — | `REVIEW REQUIRED`: `finish_work` needs only a human id — no task/project role check |
@@ -363,9 +363,10 @@ Human chat/session routes use `RequireHuman()`. Device ingestion routes use `Req
 | POST | `/v1/commands/{id}/complete` | DeviceEndpoints.cs:20 | Device | — | `RequireDevice`; `DeviceId is null → 401` (:95) | command | |
 | POST | `/v1/devices/{id}/commands` | DeviceEndpoints.cs:21 | Human-only | — | `UserId is null → 401` **and `IsDevice → 401`** (:106) | command | |
 | GET | `/v1/commands/{id}` | DeviceEndpoints.cs:22 | Human-only | — | `UserId is null → 401` (:121) | command | |
-| GET | `/v1/projects/{projectId}/runtimes` | DeviceEndpoints.cs:23 | Human-only | — | `UserId is null → 401` **and `IsDevice → 401`** (:131) | project | |
-| POST | `/v1/projects/{projectId}/runtimes` | DeviceEndpoints.cs:24 | Human-only | — | `UserId is null → 401` **and `IsDevice → 401`** (:141) | project | |
-| DELETE | `/v1/projects/{projectId}/runtimes/{id}` | DeviceEndpoints.cs:25 | Human-only | — | `UserId is null → 401` **and `IsDevice → 401`** (:154) | project | |
+| GET | `/v1/projects/{projectId}/runtimes` | DeviceEndpoints.cs:34 | Human-only | — | `ProjectRuntime/Read`: Project Member or inherited Org Owner/Admin; returns device name/status only | exact projectId | Device actor rejected by route filter. |
+| GET | `/v1/projects/{projectId}/runtimes/{id}/diagnostics` | DeviceEndpoints.cs:35 | Human-only | — | Runtime must match both route projectId and runtimeId; `ProjectRuntime/Read` plus device-owner or `Project/Administer` for LocalRoot | exact projectId + runtime | Ordinary Project Member cannot read another user's local path. |
+| POST | `/v1/projects/{projectId}/runtimes` | DeviceEndpoints.cs:36 | Human-only | — | `ProjectRuntime/Read` and device `UserId == actor.UserId`; Project/Org Owner/Admin can manage bindings but cannot attach another user's device | exact projectId + caller-owned device | Project Member may attach their own workstation. |
+| DELETE | `/v1/projects/{projectId}/runtimes/{id}` | DeviceEndpoints.cs:37 | Human-only | — | Exact project/runtime pair; `ProjectRuntime/Read`, then device owner or `Project/Administer` | exact projectId + runtime | Project/Org Owner/Admin can detach bindings; device owner can manage own binding where project access exists. |
 | GET | `/v1/devices/me/llamaswap-config` | DeviceEndpoints.cs:26 | Device | — | `RequireDevice`; `DeviceId is null → 401` (:174) | device | |
 | GET | `/v1/devices/me/provider-connections` | DeviceEndpoints.cs:27 | Device | — | `RequireDevice`; `DeviceId is null → 401` (:164) | device | |
 
