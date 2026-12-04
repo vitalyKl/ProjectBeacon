@@ -4,6 +4,7 @@ using ProjectBeacon.API;
 
 using Application.Agents;
 using Domain.Enums;
+using Domain.Common;
 using Microsoft.AspNetCore.Mvc;
 using ProjectBeacon.API.Auth;
 
