@@ -38,6 +38,7 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<ChatDock>();
         Assert.Contains("beacon-chat-fab", cut.Markup);
     }
+
     [Fact]
     public async Task ChatPage_SelectsTheRequestedSessionInsteadOfTheNewestOne()
     {
