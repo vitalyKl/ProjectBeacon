@@ -85,8 +85,8 @@ public sealed partial class DeviceHandlerTests
         var summary = Assert.Single(listed.Value!);
         Assert.Equal(device.Id, summary.DeviceId);
         Assert.Equal(device.Name, summary.DeviceName);
-        Assert.False(summary.GetType().GetProperties().Any(property =>
-            string.Equals(property.Name, "LocalRoot", StringComparison.Ordinal)));
+        Assert.DoesNotContain(summary.GetType().GetProperties(), property =>
+            string.Equals(property.Name, "LocalRoot", StringComparison.Ordinal));
 
         var diagnostics = await new GetRuntimeDiagnosticsHandler(Factory()).HandleAsync(
             new GetRuntimeDiagnosticsCommand(new GetRuntimeDiagnosticsRequest(
