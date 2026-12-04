@@ -34,7 +34,7 @@
                 <MudText Typo="Typo.subtitle2">@L["Chat"]</MudText>
                 <MudStack Row="true" Spacing="1">
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateNewChat">@L["ChatNew"]</MudButton>
-                    <MudButton Size="Size.Small" Variant="Variant.Text" Href="/chat">@L["ChatOpenFull"]</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Href="@FullChatHref">@L["ChatOpenFull"]</MudButton>
                     <MudIconButton
                         Size="Size.Small"
                         Icon="@Icons.Material.Filled.Close"
@@ -235,6 +235,10 @@
     }
 
     private string SelectedSessionId => _session?.Id.ToString() ?? string.Empty;
+
+    private string FullChatHref => _session is { } session
+        ? $"/chat?sessionId={session.Id:D}"
+        : "/chat";
 
     private async Task ReloadSessions()
     {
