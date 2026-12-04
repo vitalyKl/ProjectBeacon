@@ -19,6 +19,7 @@ public sealed class TaskVersionImpactHandlerTests : IDisposable
     private readonly BeaconDbContext _db;
     private readonly IDisposable _unscoped;
     private readonly Guid _projectId;
+    private readonly Guid _orgId;
     private readonly Guid _ownerId;
     private readonly Guid _memberId;
     private readonly Guid _taskId;
@@ -34,6 +35,7 @@ public sealed class TaskVersionImpactHandlerTests : IDisposable
         var project = Project.Create("Task Version Impact Project", null, org.Id);
         _db.Projects.Add(project);
         _db.SaveChanges();
+        _orgId = org.Id;
         _projectId = project.Id;
 
         var owner = User.Create("impact-owner", "impact-owner@beacon.local", "hash");
@@ -62,6 +64,12 @@ public sealed class TaskVersionImpactHandlerTests : IDisposable
     private ActorContext HumanActor(Guid userId) =>
         new(ActorType.Human, userId, false, null, null, _projectId, null, ApiTokenCapability.None);
 
+    private ActorContext OrganizationActor(Guid userId) =>
+        new(ActorType.Human, userId, false, null, null, null, _orgId, ApiTokenCapability.None);
+
+    private GetTaskVersionImpactHandler Getter() =>
+        new(HandlerSqlite.Factory(_connection), new AuthorizationService());
+
     private ActorContext ProjectToken(ApiTokenCapability capabilities, Guid? projectId = null) =>
         new(ActorType.ApiToken, null, false, Guid.NewGuid(), null, projectId ?? _projectId, null, capabilities);
 
@@ -88,6 +96,58 @@ public sealed class TaskVersionImpactHandlerTests : IDisposable
 
         Assert.Contains(await _db.AuditEvents.Select(item => item.Action)
             .ToListAsync(TestContext.Current.CancellationToken), action => action == "task.version_impact.declared");
+    }
+
+    [Fact]
+    public async Task OrganizationMemberWithoutProjectMembershipCannotReadOrDeclareImpact()
+    {
+        var organizationMember = User.Create(
+            "impact-org-member", "impact-org-member@beacon.local", "hash");
+        _db.Users.Add(organizationMember);
+        _db.OrgMembers.Add(OrgMember.Create(_orgId, organizationMember.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = OrganizationActor(organizationMember.Id);
+        var read = await Getter().HandleAsync(
+            _taskId, actor, TestContext.Current.CancellationToken);
+        Assert.False(read.Success);
+        Assert.Equal(ErrorKind.Forbidden, read.Kind);
+
+        var write = await Setter().HandleAsync(new SetTaskVersionImpactCommand(
+            _taskId, "major", "Org Member must not write project task metadata.", 1, actor),
+            TestContext.Current.CancellationToken);
+        Assert.False(write.Success);
+        Assert.Equal(ErrorKind.Forbidden, write.Kind);
+
+        var persisted = await _db.Tasks.AsNoTracking()
+            .SingleAsync(task => task.Id == _taskId, TestContext.Current.CancellationToken);
+        Assert.Null(persisted.VersionImpact);
+        Assert.Equal(1, persisted.VersionImpactRevision);
+    }
+
+    [Theory]
+    [InlineData(MemberRole.Owner)]
+    [InlineData(MemberRole.Admin)]
+    public async Task OrganizationOwnerAndAdminInheritProjectTaskVersionImpactAccess(MemberRole role)
+    {
+        var orgManager = User.Create(
+            $"impact-org-{role.ToString().ToLowerInvariant()}",
+            $"impact-org-{role.ToString().ToLowerInvariant()}@beacon.local",
+            "hash");
+        _db.Users.Add(orgManager);
+        _db.OrgMembers.Add(OrgMember.Create(_orgId, orgManager.Id, role));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = OrganizationActor(orgManager.Id);
+        var read = await Getter().HandleAsync(
+            _taskId, actor, TestContext.Current.CancellationToken);
+        Assert.True(read.Success, read.Error);
+
+        var write = await Setter().HandleAsync(new SetTaskVersionImpactCommand(
+            _taskId, "patch", $"Authorized inherited {role} declaration.", 1, actor),
+            TestContext.Current.CancellationToken);
+        Assert.True(write.Success, write.Error);
+        Assert.Equal("patch", write.Value!.Impact);
     }
 
     [Fact]
