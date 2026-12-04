@@ -387,3 +387,17 @@ Current verified follow-ups:
 ### Implementation status
 - This commit documents product contracts only. It does not change schema, auth, billing provider registration, checkout, project deletion behavior, task execution or Workstation commands.
 - Next implementation work: (1) soft-delete/30-day restore/purge lifecycle, (2) task runtime selection for multi-device projects, (3) Personal/Team workspace lifecycle and self-service card subscription, in separate PRs with authorization/RLS and data-lifecycle tests.
+
+
+## 2026-12-05 — recommended Personal-to-Team conversion and seat model
+
+This section makes the approved Personal/Team direction concrete without selecting prices or a payment provider.
+
+- Default self-service onboarding creates one Personal workspace for the admitted solo user, with one owner seat.
+- Inviting the first additional collaborator from Personal requires explicit conversion confirmation with the resulting Team price/seat impact shown before the invitation is created. Conversion happens in place; preserve Workspace/Org ID, Project IDs, tasks, releases and runtime bindings.
+- A Team seat is one distinct active human with effective OrgMember or ProjectMember access. Pending Org and Project invites reserve seats by normalized email. The same person remains one seat across multiple projects, roles and invitations.
+- Invite acceptance atomically turns the existing reservation into an active seat. Org and Project invite paths must serialize capacity checks using the same workspace-level lock. Project invites cannot bypass the Team cap.
+- No free project guest seats in the first commercial release. A guest allowance is a separate explicit pricing/entitlement decision, not an accidental side effect of project-only membership.
+- Workspace subscription/entitlements and the User who pays are separate relationships. Team Owner is the initial billing manager; a dedicated Billing Admin permission can be introduced later.
+- Current invite-only Alpha remains operator-managed. These rules apply only when the future self-service registration/workspace path is deliberately enabled.
+

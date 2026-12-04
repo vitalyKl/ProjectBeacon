@@ -735,3 +735,17 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - [x] Hide Approve/Reopen UI actions from ordinary Project Members and guard dialog entry.
 - [x] Add regression coverage for Member denial, generic token denial, scoped Review token success and Project Owner success.
 - [ ] Define and persist an explicit human reviewer assignment contract before granting approval rights to non-admin Members.
+
+
+### Recommended Personal-to-Team onboarding and seat accounting (approved target; not implemented)
+
+- When self-service is enabled, an admitted solo user automatically receives one Personal workspace with one owner seat. No business registration or operator-created tenant is required.
+- Personal is initially single-seat. When its owner invites a second person, show the price/seat impact and ask for confirmation to convert to Team before creating the invitation. No silent charge and no second tenant.
+- Conversion changes workspace kind in place and preserves Workspace/Org ID, Project IDs, task history, releases, runtime bindings and references. The owner does not have to export/re-import or move projects.
+- A user may retain their Personal workspace while belonging to multiple Team workspaces.
+- Team seat count is the number of distinct active human users with effective access through OrgMember or at least one ProjectMember, plus one reservation for each distinct pending Org/Project invite email. Deduplicate a person across projects/roles and deduplicate pending invitations by normalized email. Existing active access consumes the seat; an invite to another project for the same user does not add another seat.
+- On acceptance, a pending reservation becomes an active seat atomically. Org and Project invite creation/redemption must share a workspace-level capacity lock, otherwise concurrent invitations or Project invites can bypass the limit. Initial policy should not include free project guest seats; add a separate guest allowance only as an explicit product/pricing decision.
+- Subscription and entitlements belong to the workspace. The payer/card reference belongs to a User. Initially the Team Owner may manage billing; later, a separate Billing Admin permission can delegate finance without granting project administration.
+- InviteOnly controls account admission. It must not decide whether an admitted user is allowed to create a Personal workspace. Current invite-only Alpha provisioning remains operator-managed until the self-service path is implemented.
+- Plans, seat prices, trial/grace periods, currency, tax model and payment provider remain undecided.
+

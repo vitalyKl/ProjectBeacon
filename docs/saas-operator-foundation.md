@@ -177,3 +177,16 @@ Not implemented by this foundation:
 - Kubernetes-native pod-log access and centralized external log aggregation. The Docker Compose/VPS OpsAgent + DockerLogProxy deployment path is implemented, but the real VPS socket/network smoke test remains outstanding.
 
 Do not treat a contract interface as a shipped feature. Each later phase must add persistence, DI registration, UI/API entry points, authorization tests, PostgreSQL/RLS tests and operational documentation together.
+
+
+## Recommended self-service onboarding and seat model (approved direction; not implemented)
+
+1. An admitted solo user receives a Personal workspace automatically; it starts with one owner seat.
+2. The first additional collaborator triggers an explicit Personal-to-Team conversion offer. Show the resulting plan/seat cost and require confirmation before creating the invite. Convert the existing workspace in place and preserve all project and history identifiers.
+3. Team seats count distinct active users who can reach the workspace through OrgMember or ProjectMember, plus distinct pending Org/Project invite emails. Deduplicate by user identity/email across projects and roles. A second invitation for an already active user does not create another seat.
+4. Org and Project invite operations share an atomic workspace-capacity reservation. Project invites must not bypass the members entitlement. No free project guest seats in the first release.
+5. The workspace owns the subscription and feature entitlements; a User owns the payer/payment-method relationship. Team Owner manages billing initially; introduce a separate Billing Admin permission if finance delegation becomes necessary.
+6. InviteOnly controls whether an account may register. It does not impose a business-organization requirement or block Personal workspace use after admission.
+
+This is the recommended product behavior, not a current implementation. Prices, plans, grace period, taxes and payment provider remain undecided.
+

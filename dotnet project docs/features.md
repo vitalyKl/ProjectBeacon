@@ -193,3 +193,12 @@ Privileged mutations require operator permissions and current TOTP step-up as co
 - HTTP MCP, hosted agent clone, outbound WSS tunnel and write_handoff.
 
 Do not infer that a capability is shipped merely because a DTO, interface, enum or future contract exists. Check its executable handler, route/tool registration, authorization, persistence, tests and user entry point.
+
+
+## Personal and Team workspace commercial direction (not yet implemented)
+
+- Self-service default: create a single-seat Personal workspace for an admitted solo user.
+- The first additional collaborator requires a confirmed, priced in-place Personal-to-Team conversion; preserve workspace/project identity and data.
+- Team seats count unique active users across OrgMember and ProjectMember access plus distinct pending Org/Project invitations. Invites across projects do not create duplicate seats; project invites cannot bypass capacity.
+- Subscription belongs to the workspace; payer/payment method belong to a user. Current invite-only Alpha and manual invoice behavior remain unchanged until separate implementation PRs.
+
