@@ -3840,7 +3840,19 @@ No Beacon-hosted coding agent.</value>
   <value>Trace ID</value>
 
 </data>
-  <data name="Organization" xml:space="preserve">
+  <data name="LeaveOrganization" xml:space="preserve">
+    <value>Leave organization</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>Leave {0}? You will lose inherited organization access. Any direct project memberships remain unchanged.</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>You left the organization.</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>An organization must retain at least one active owner. The last active owner cannot leave.</value>
+  </data>
+<data name="Organization" xml:space="preserve">
     <value>Organization</value>
   </data>
   <data name="OrganizationManagementLead" xml:space="preserve">
