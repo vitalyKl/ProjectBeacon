@@ -2,11 +2,14 @@ namespace ProjectBeacon.Application.Identity;
 
 using Application.Common;
 using Application.Audit;
+using Application.Auth;
 using Application.Authorization;
 using Domain.Entities.Identity;
 using Domain.Enums;
 using Application.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 /// <summary>
 /// Creates an org and adds the caller as owner. The org-scoped member insert runs on a
 /// separate tenant instance keyed by the new org id so it succeeds for callers that hold
@@ -17,20 +20,36 @@ public class CreateOrgHandler : ICommandHandler<CreateOrgCommand, Result<OrgDto>
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ITenantContext _tenant;
+    private readonly IConfiguration _configuration;
+    private readonly IHostEnvironment _environment;
     private readonly IAuditWriter? _auditWriter;
 
-    public CreateOrgHandler(IBeaconDbFactory dbFactory, ITenantContext tenant, IAuditWriter? auditWriter = null)
+    public CreateOrgHandler(
+        IBeaconDbFactory dbFactory,
+        ITenantContext tenant,
+        IConfiguration configuration,
+        IHostEnvironment environment,
+        IAuditWriter? auditWriter = null)
     {
         _dbFactory = dbFactory;
         _tenant = tenant;
+        _configuration = configuration;
+        _environment = environment;
         _auditWriter = auditWriter;
     }
 
     public async Task<Result<OrgDto>> HandleAsync(CreateOrgCommand command, CancellationToken ct = default)
     {
+        if (LocalAuthOptions.InviteOnly(_configuration, _environment.EnvironmentName))
+            return Result.Failure<OrgDto>(
+                "Organizations are provisioned by the ProjectBeacon platform operator during the SaaS alpha. Contact support to request an organization.",
+                ErrorKind.Forbidden);
+
+        if (!command.Actor.IsHuman || command.Actor.UserId is not { } actorUserId || actorUserId == Guid.Empty)
+            return Result.Forbidden<OrgDto>();
+
         await using var db = _dbFactory.CreateDbContext();
-        if (command.Actor.UserId is { } userId
-            && !await db.Users.AnyAsync(u => u.Id == userId, ct))
+        if (!await db.Users.AnyAsync(u => u.Id == actorUserId, ct))
             return Result.Failure<OrgDto>("User not found.");
 
         var org = Org.Create(command.Request.Name, command.Request.Description);
@@ -40,8 +59,7 @@ public class CreateOrgHandler : ICommandHandler<CreateOrgCommand, Result<OrgDto>
         window.Assign(null, org.Id, _tenant.Unscoped);
         await using var writeDb = _dbFactory.CreateDbContext(window);
         writeDb.Orgs.Add(org);
-        if (command.Actor.UserId is { } ownerId)
-            writeDb.OrgMembers.Add(OrgMember.Create(org.Id, ownerId, MemberRole.Owner));
+        writeDb.OrgMembers.Add(OrgMember.Create(org.Id, actorUserId, MemberRole.Owner));
         if (command.Actor.UserId is not null)
             _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
                 command.Actor, "org.created", "Org", org.Id.ToString(), org.Id, null,
