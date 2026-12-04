@@ -130,7 +130,7 @@ Legend for the actor columns:
 | **Version / public** | A | — | — | — | — | — | `AllowAnonymous` |
 | **Project (meta)** | A (RLS) | A | A (H-manage) | — | — | members/invites/tokens = H-manage | `REVIEW REQUIRED`: any human can **create** a project; single/list project read is RLS-only |
 | **Org (meta)** | A (RLS) | A | A | — | — | invites = H (handler) | `REVIEW REQUIRED`: any authenticated actor can create/update/list orgs (no role gate) |
-| **Project membership** | list = H-manage | add = H-manage | — | remove = H-manage | — | — | Human-only. Roster Read is Project/Administer (project or inherited org Owner/Admin); Owner grants require a Project/Org Owner or system admin. |
+| **Project membership** | list = H-manage | add = H-manage | role change = H-manage (Owner transition = Owner) | remove = H-manage | — | — | Human-only. Roster Read and Member/Admin role changes require Project/Administer (project or inherited org Owner/Admin); any change to/from Owner additionally requires a Project/Org Owner or system admin. The last Owner cannot be demoted. |
 | **Api tokens** | list/get = H-manage | create = H-manage | — | revoke = H-manage | — | — | Human-only (ApiToken forbidden in handler) |
 | **Invites** | list = H | create = H-manage | — | revoke = H-manage | — | — | Human-only |
 | **Task (core CRUD)** | list/get = A / T(TaskRead); single-get = A (no cap) | create = A / T(TaskWrite) | update = A / T(TaskWrite) | delete = A / T(TaskWrite) | — | — | `REVIEW REQUIRED`: **no role check** on any task mutation — any human, or any token with `TaskWrite`, can create/update/delete |

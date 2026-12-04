@@ -3824,72 +3824,6 @@
   <value>跟踪 ID</value>
 
 </data>
-  <data name="LeaveOrganization" xml:space="preserve">
-    <value>退出组织</value>
-  </data>
-<data name="ConfirmLeaveOrganization" xml:space="preserve">
-    <value>确定退出组织“{0}”吗？您将失去继承的组织访问权限，但直接项目成员资格会保留。</value>
-  </data>
-<data name="OrganizationLeft" xml:space="preserve">
-    <value>您已退出该组织。</value>
-  </data>
-<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
-    <value>组织必须至少保留一名有效所有者。最后一名有效所有者不能退出。</value>
-  </data>
-<data name="Organization" xml:space="preserve">
-    <value>组织</value>
-  </data>
-  <data name="OrganizationManagementLead" xml:space="preserve">
-    <value>管理组织资料、成员、邀请和数据导出。只有所有者和管理员可以更改组织设置。</value>
-  </data>
-  <data name="OrganizationProfile" xml:space="preserve">
-    <value>组织资料</value>
-  </data>
-  <data name="OrganizationName" xml:space="preserve">
-    <value>组织名称</value>
-  </data>
-  <data name="OrganizationDescription" xml:space="preserve">
-    <value>描述</value>
-  </data>
-  <data name="SaveOrganization" xml:space="preserve">
-    <value>保存组织</value>
-  </data>
-  <data name="OrganizationMembers" xml:space="preserve">
-    <value>成员</value>
-  </data>
-  <data name="OrganizationInvitations" xml:space="preserve">
-    <value>邀请</value>
-  </data>
-  <data name="NoActiveOrganization" xml:space="preserve">
-    <value>未选择活动组织。请打开该组织中的项目，或联系组织管理员。</value>
-  </data>
-  <data name="OrganizationManagementRestricted" xml:space="preserve">
-    <value>只有组织所有者和管理员可以管理成员、邀请或组织设置。</value>
-  </data>
-  <data name="CreateOrganizationInvite" xml:space="preserve">
-    <value>创建邀请</value>
-  </data>
-  <data name="OrganizationInviteCreated" xml:space="preserve">
-    <value>邀请已创建。请将此链接分享给受邀者。链接仅显示一次。</value>
-  </data>
-  <data name="OrganizationUnavailable" xml:space="preserve">
-    <value>无法加载当前组织。</value>
-  </data>
-  <data name="OrganizationMemberJoinedAt" xml:space="preserve">
-    <value>加入时间</value>
-  </data>
-  <data name="NoPendingInvites" xml:space="preserve">
-    <value>此组织没有待处理的邀请。</value>
-  </data>
-  <data name="ConfirmRemoveOrganizationMember" xml:space="preserve">
-    <value>确定从此组织中移除 {0} 吗？</value>
-  </data>
-  <data name="OrganizationMemberRemoved" xml:space="preserve">
-    <value>已移除组织成员。</value>
-  </data>
-  <data name="OrganizationInviteRevoked" xml:space="preserve">
-    <value>已撤销邀请。</value>
-  </data>
 <data name="OrganizationData" xml:space="preserve"><value>组织数据</value></data>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>下载组织工作区、成员、发票和账单历史记录的快照。导出中不包含凭据和服务提供商标识。</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>下载组织数据包 (ZIP)</value></data>
@@ -3910,5 +3844,78 @@
   </data>
 <data name="SettingsAiChatTab" xml:space="preserve">
     <value>AI 与聊天</value>
+  </data>
+  <data name="ConfirmProjectMemberRoleChange" xml:space="preserve">
+    <value>将 {0} 的项目角色从 {1} 更改为 {2}？</value>
+  </data>
+  <data name="ProjectMemberRoleChanged" xml:space="preserve">
+    <value>项目成员角色已更改。</value>
+  </data>
+
+<data name="LeaveOrganization" xml:space="preserve">
+    <value>退出组织</value>
+  </data>
+<data name="ConfirmLeaveOrganization" xml:space="preserve">
+    <value>确定退出组织“{0}”吗？您将失去继承的组织访问权限，但直接项目成员资格会保留。</value>
+  </data>
+<data name="OrganizationLeft" xml:space="preserve">
+    <value>您已退出该组织。</value>
+  </data>
+<data name="OrganizationLeaveOwnerWarning" xml:space="preserve">
+    <value>组织必须至少保留一名有效所有者。最后一名有效所有者不能退出。</value>
+  </data>
+<data name="Organization" xml:space="preserve">
+    <value>组织</value>
+  </data>
+<data name="OrganizationManagementLead" xml:space="preserve">
+    <value>管理组织资料、成员、邀请和数据导出。只有所有者和管理员可以更改组织设置。</value>
+  </data>
+<data name="OrganizationProfile" xml:space="preserve">
+    <value>组织资料</value>
+  </data>
+<data name="OrganizationName" xml:space="preserve">
+    <value>组织名称</value>
+  </data>
+<data name="OrganizationDescription" xml:space="preserve">
+    <value>描述</value>
+  </data>
+<data name="SaveOrganization" xml:space="preserve">
+    <value>保存组织</value>
+  </data>
+<data name="OrganizationMembers" xml:space="preserve">
+    <value>成员</value>
+  </data>
+<data name="OrganizationInvitations" xml:space="preserve">
+    <value>邀请</value>
+  </data>
+<data name="NoActiveOrganization" xml:space="preserve">
+    <value>未选择活动组织。请打开该组织中的项目，或联系组织管理员。</value>
+  </data>
+<data name="OrganizationManagementRestricted" xml:space="preserve">
+    <value>只有组织所有者和管理员可以管理成员、邀请或组织设置。</value>
+  </data>
+<data name="CreateOrganizationInvite" xml:space="preserve">
+    <value>创建邀请</value>
+  </data>
+<data name="OrganizationInviteCreated" xml:space="preserve">
+    <value>邀请已创建。请将此链接分享给受邀者。链接仅显示一次。</value>
+  </data>
+<data name="OrganizationUnavailable" xml:space="preserve">
+    <value>无法加载当前组织。</value>
+  </data>
+<data name="OrganizationMemberJoinedAt" xml:space="preserve">
+    <value>加入时间</value>
+  </data>
+<data name="NoPendingInvites" xml:space="preserve">
+    <value>此组织没有待处理的邀请。</value>
+  </data>
+<data name="ConfirmRemoveOrganizationMember" xml:space="preserve">
+    <value>确定从此组织中移除 {0} 吗？</value>
+  </data>
+<data name="OrganizationMemberRemoved" xml:space="preserve">
+    <value>已移除组织成员。</value>
+  </data>
+<data name="OrganizationInviteRevoked" xml:space="preserve">
+    <value>已撤销邀请。</value>
   </data>
 </root>

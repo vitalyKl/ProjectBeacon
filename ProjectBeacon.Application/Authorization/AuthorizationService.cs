@@ -115,7 +115,7 @@ public sealed class AuthorizationService : IAuthorizationService
         {
             var role = await GetActorRoleAsync(db, projectId, actor, ct);
             if (role != MemberRole.Owner)
-                return Result.Failure("Only an Owner or system admin can grant Owner role.");
+                return Result.Forbidden("Only an Owner or system admin can grant Owner role.");
         }
 
         return Result.Ok();
