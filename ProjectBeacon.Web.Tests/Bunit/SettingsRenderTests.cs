@@ -137,7 +137,8 @@ public sealed class SettingsRenderTests : BUnitRenderBase
 
         var panel = cut.Find("[data-testid='project-members-panel']");
         Assert.Equal("true", panel.GetAttribute("data-can-grant-owner"));
-        Assert.Single(cut.FindAll("[data-testid='project-member-role']"));
+        Assert.Single(cut.FindAll("[data-testid='project-member-role-editable']"));
+        Assert.Single(cut.FindAll("[data-testid='project-member-role-readonly']"));
     }
 
     [Fact]
@@ -167,7 +168,8 @@ public sealed class SettingsRenderTests : BUnitRenderBase
         var panel = cut.Find("[data-testid='project-members-panel']");
         Assert.Equal("false", panel.GetAttribute("data-can-grant-owner"));
         // The Member row remains editable; the existing Owner row is read-only for an Admin.
-        Assert.Single(cut.FindAll("[data-testid='project-member-role']"));
+        Assert.Single(cut.FindAll("[data-testid='project-member-role-editable']"));
+        Assert.Equal(2, cut.FindAll("[data-testid='project-member-role-readonly']").Count);
     }
 
     [Fact]
