@@ -66,6 +66,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
 
         Assert.Contains("Members", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='organization-leave']"));
         Assert.Single(cut.FindAll("[data-testid='organization-save']"));
         Assert.Single(cut.FindAll("[data-testid='organization-invite-create']"));
         Assert.Equal("false", cut.Find("[data-testid='organization-invites-panel']").GetAttribute("data-can-grant-owner"));
