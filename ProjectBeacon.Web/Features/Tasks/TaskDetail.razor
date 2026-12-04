@@ -13,6 +13,7 @@
 @using ProjectBeacon.Application.Proposals
 @using ProjectBeacon.Application.Projects
 @using ProjectBeacon.Application.Tasks
+@using ProjectBeacon.Application.Persistence
 @using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.Web.Theme
 @using Microsoft.AspNetCore.Components.Authorization
@@ -44,6 +45,8 @@
 @inject CancelPipelineHandler CancelPipeline
 @inject RestartPipelineHandler RestartPipeline
 @inject DeleteTaskHandler DeleteTask
+@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
+@inject IBeaconDbFactory DbFactory
 @inject StartReviewHandler StartReview
 @inject ListTaskStepsHandler ListSteps
 @inject ListTaskPhasesHandler ListPhases
@@ -400,7 +403,8 @@ else
                 <div class="beacon-ops-pad">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1">
                         <MudButton Variant="Variant.Text" OnClick="EditTask">@L["Edit"]</MudButton>
-                        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OnDeleteTask" Disabled="_busy">@L["DeleteTask"]</MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OnDeleteTask" Disabled="_busy"
+                                   data-testid="task-delete" @if="_canDeleteTask">@L["DeleteTask"]</MudButton>
                     </MudStack>
                     <MudSelect T="TaskItemStatus"
                                Value="_status"
@@ -575,6 +579,7 @@ else
     private bool _busy;
     private bool _gitSyncBusy;
     private bool _canManageRepositorySync;
+    private bool _canDeleteTask;
     private bool _gitSyncCommandPending;
     private bool _gitSyncCommandCancellable;
     private string? _pipelineRefreshErrorMessage;
@@ -907,6 +912,7 @@ else
         _taskLoadFailures.RecordSuccess();
         _taskLoadErrorMessage = null;
         _task = result.Value;
+        await ReloadTaskDeletePermissionAsync();
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus)
             ? parsedStatus
             : TaskItemStatus.Todo;
@@ -957,6 +963,7 @@ else
         _taskLoadFailures.RecordSuccess();
         _taskLoadErrorMessage = null;
         _task = result.Value;
+        await ReloadTaskDeletePermissionAsync();
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus) ? parsedStatus : TaskItemStatus.Todo;
         if (_task is not null)
         {
@@ -980,6 +987,19 @@ else
 
             await ReloadTaskProposals();
         }
+    }
+
+    private async Task ReloadTaskDeletePermissionAsync()
+    {
+        _canDeleteTask = false;
+        if (_task is null)
+            return;
+
+        await using var db = DbFactory.CreateDbContext();
+        var permission = await Authorization.CanAsync(
+            db, _actorContext, ResourceType.Task, AuthAction.Delete,
+            projectId: _task.ProjectId, ct: CancellationToken.None);
+        _canDeleteTask = permission.Success;
     }
 
     private async Task ReloadVersionImpactAsync()
@@ -1625,7 +1645,7 @@ else
 
     private async Task OnDeleteTask()
     {
-        if (_busy) return;
+        if (_busy || !_canDeleteTask) return;
         if (!await ConfirmActionAsync(L["DeleteTask"].Value, L["DeleteTaskConfirm"].Value, destructive: true))
             return;
 
