@@ -2876,6 +2876,9 @@
   <data name="GitSyncReasonRuntimeChanged" xml:space="preserve">
     <value>上次 Git 检查成功后，已连接的本地仓库路径发生了变化。当前状态尚未验证；流水线仍会使用配置路径下的检出。运行 Git Status 或同步即可更新此警告。</value>
   </data>
+  <data name="ProjectSettingsDeliveryTab" xml:space="preserve">
+    <value>Git 与发布</value>
+  </data>
   <data name="ProjectGitPolicyTitle" xml:space="preserve">
     <value>Git 合并策略</value>
   </data>

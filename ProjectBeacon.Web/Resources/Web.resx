@@ -3078,6 +3078,9 @@ No Beacon-hosted coding agent.</value>
   <data name="GitSyncReasonRuntimeChanged" xml:space="preserve">
     <value>The attached local repository path changed after the last successful Git check. Its current status is unverified; the pipeline will use this checkout as configured. Run Git status or synchronize to refresh the warning.</value>
   </data>
+  <data name="ProjectSettingsDeliveryTab" xml:space="preserve">
+    <value>Git &amp; releases</value>
+  </data>
   <data name="ProjectGitPolicyTitle" xml:space="preserve">
     <value>Git landing policy</value>
   </data>

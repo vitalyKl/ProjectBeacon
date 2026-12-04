@@ -2866,6 +2866,9 @@
   <data name="GitSyncReasonRuntimeChanged" xml:space="preserve">
     <value>Путь привязанного локального репозитория изменился после последней успешной проверки Git. Текущее состояние не проверено; pipeline продолжит использовать локальную копию по настроенному пути. Повторите Git Status или синхронизацию, чтобы обновить предупреждение.</value>
   </data>
+  <data name="ProjectSettingsDeliveryTab" xml:space="preserve">
+    <value>Git и релизы</value>
+  </data>
   <data name="ProjectGitPolicyTitle" xml:space="preserve">
     <value>Политика Git-посадки</value>
   </data>
