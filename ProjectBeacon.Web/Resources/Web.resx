@@ -3831,4 +3831,7 @@ No Beacon-hosted coding agent.</value>
 <data name="OrganizationData" xml:space="preserve"><value>Organization data</value></data>
 <data name="OrganizationDataExportLead" xml:space="preserve"><value>Download a snapshot of your organization workspace, members, invoices and billing history. Credentials and provider identifiers are excluded.</value></data>
 <data name="DownloadOrganizationExport" xml:space="preserve"><value>Download organization export (ZIP)</value></data>
+  <data name="ContextCompiledBrief" xml:space="preserve">
+    <value>Compiled brief</value>
+  </data>
 </root>
