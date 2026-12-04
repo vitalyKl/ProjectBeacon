@@ -1612,6 +1612,9 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="CurrentOrganizationUnavailable" xml:space="preserve">
     <value>現在の組織ではプロジェクトを作成できなくなりました。</value>
   </data>
+<data name="OrganizationCreationOperatorOnly" xml:space="preserve">
+    <value>組織は ProjectBeacon プラットフォーム運営者によってプロビジョニングされます。プロジェクトを作成するには、Owner または Admin 権限を持つ既存の組織メンバーである必要があります。</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>空ならプロジェクト名を再利用します。</value>
   </data>
