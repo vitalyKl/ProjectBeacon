@@ -1607,6 +1607,15 @@
 <data name="CreateProjectStepFolder" xml:space="preserve">
     <value>Выберите папку на этой машине</value>
   </data>
+<data name="CreateProjectInCurrentOrganization" xml:space="preserve">
+    <value>Создать проект в текущей организации ({0})</value>
+  </data>
+<data name="CreateProjectInCurrentOrganizationHint" xml:space="preserve">
+    <value>Проект будет добавлен в эту организацию. При создании сервер повторно проверит ваши права.</value>
+  </data>
+<data name="CurrentOrganizationUnavailable" xml:space="preserve">
+    <value>Текущая организация больше недоступна для создания проектов.</value>
+  </data>
 <data name="OrgNameHint" xml:space="preserve">
     <value>Оставьте пустым, чтобы взять название проекта.</value>
   </data>
