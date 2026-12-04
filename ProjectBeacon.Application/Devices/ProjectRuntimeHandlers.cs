@@ -15,7 +15,7 @@ using Application.Runtime;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 /// <summary>
-/// Binds a project to a device and local root. A Project/Org Member may attach their own device; Project/Org Owner/Admin may manage bindings but cannot attach another user's device. Root length is capped at 1000 characters.
+/// Binds a project to a device and local root. A Project Member may attach their own device; Project/Org Owner/Admin may manage bindings but cannot attach another user's device. Root length is capped at 1000 characters.
 /// </summary>
 public class AttachRuntimeHandler : ICommandHandler<AttachRuntimeCommand, Result<RuntimeDiagnostics>>
 {
