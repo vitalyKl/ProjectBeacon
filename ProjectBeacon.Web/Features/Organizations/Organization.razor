@@ -6,6 +6,7 @@
 @using ProjectBeacon.Application.Identity
 @using ProjectBeacon.Application.Organizations
 @using ProjectBeacon.Application.Persistence
+@using ProjectBeacon.Application.Identity
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject AuthenticationStateProvider Auth
@@ -19,6 +20,7 @@
 @inject RevokeOrgInviteHandler RevokeInvite
 @inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
 @inject IBeaconDbFactory DbFactory
+@inject ITenantContext Tenant
 @inject IOrganizationDataExportService ExportService
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
@@ -271,12 +273,16 @@ else
         {
             var principal = (await Auth.GetAuthenticationStateAsync()).User;
             _actor = ActorContextFactory.FromPrincipal(principal);
-            if (!_actor.IsHuman || _actor.OrgId is not { } orgId)
+            var activeOrgId = _actor.OrgId ?? Tenant.OrgId;
+            if (!_actor.IsHuman || activeOrgId is not { } orgId || orgId == Guid.Empty)
             {
                 _loadErrorMessage = L["NoActiveOrganization"].Value;
                 return;
             }
 
+            // The active organization can be bound by the authenticated tenant context
+            // even when an older session token does not carry an OrgId claim.
+            _actor = _actor with { OrgId = orgId };
             var orgResult = await GetOrg.HandleAsync(
                 new GetOrgCommand(new GetOrgRequest(orgId), _actor));
             if (!orgResult.Success || orgResult.Value is null)
