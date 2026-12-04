@@ -36,6 +36,47 @@ public sealed class ModelBackendHandlerTests : IDisposable
     private static readonly Guid AccountA = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1");
     private static readonly Guid AccountB = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2");
 
+    private sealed class RecordingLlamaSwapProxy : ILlamaSwapProxy
+    {
+        public int ReloadCalls { get; private set; }
+        public int UnloadCalls { get; private set; }
+
+        public Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default) =>
+            Task.FromResult(new LlamaSwapStatusDto(true, true, null, null, null, null));
+
+        public Task<bool> ReloadAsync(CancellationToken ct = default)
+        {
+            ReloadCalls++;
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> UnloadAsync(CancellationToken ct = default)
+        {
+            UnloadCalls++;
+            return Task.FromResult(true);
+        }
+    }
+
+    private async Task<Guid> SeedMemberAsync(Guid projectId)
+    {
+        using (TenantScope.EnterUnscoped())
+        {
+            var id = Guid.NewGuid();
+            var user = User.Create(
+                "member-" + id.ToString("N"),
+                id.ToString("N") + "@beacon.local",
+                "hash");
+            _db.Users.Add(user);
+            await _db.SaveChangesAsync();
+            _db.ProjectMembers.Add(ProjectMember.Create(projectId, user.Id, MemberRole.Member));
+            await _db.SaveChangesAsync();
+            return user.Id;
+        }
+    }
+
+    private static ActorContext ProjectActor(Guid userId, Guid projectId) =>
+        new(ActorType.Human, userId, false, null, null, projectId, null, ApiTokenCapability.None);
+
     private static async Task<(Guid OrgId, Guid ProjectId)> SeedProjectAsync(BeaconDbContext db, string orgName, string projectName)
     {
         using (TenantScope.EnterUnscoped())
@@ -451,9 +492,57 @@ public sealed class ModelBackendHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Proxy_ReloadAndUnloadRequireProjectAdminister()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "ProxyOrg", "ProxyProject");
+        var ownerId = await SeedOwnerAsync(projectId);
+        var memberId = await SeedMemberAsync(projectId);
+        var proxy = new RecordingLlamaSwapProxy();
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var authorization = new AuthorizationService();
+        var reload = new ReloadProxyHandler(factory, proxy, authorization);
+        var unload = new UnloadProxyHandler(factory, proxy, authorization);
+
+        var memberReload = await reload.HandleAsync(
+            new ReloadProxyCommand(ProjectActor(memberId, projectId), projectId),
+            TestContext.Current.CancellationToken);
+        var memberUnload = await unload.HandleAsync(
+            new UnloadProxyCommand(ProjectActor(memberId, projectId), projectId),
+            TestContext.Current.CancellationToken);
+        Assert.False(memberReload.Success);
+        Assert.Equal(ErrorKind.Forbidden, memberReload.Kind);
+        Assert.False(memberUnload.Success);
+        Assert.Equal(ErrorKind.Forbidden, memberUnload.Kind);
+        Assert.Equal(0, proxy.ReloadCalls);
+        Assert.Equal(0, proxy.UnloadCalls);
+
+        var mismatchedScope = await reload.HandleAsync(
+            new ReloadProxyCommand(ProjectActor(ownerId, projectId), Guid.NewGuid()),
+            TestContext.Current.CancellationToken);
+        Assert.False(mismatchedScope.Success);
+        Assert.Equal(ErrorKind.Forbidden, mismatchedScope.Kind);
+        Assert.Equal(0, proxy.ReloadCalls);
+
+        var ownerReload = await reload.HandleAsync(
+            new ReloadProxyCommand(ProjectActor(ownerId, projectId), projectId),
+            TestContext.Current.CancellationToken);
+        var ownerUnload = await unload.HandleAsync(
+            new UnloadProxyCommand(ProjectActor(ownerId, projectId), projectId),
+            TestContext.Current.CancellationToken);
+        Assert.True(ownerReload.Success, ownerReload.Error);
+        Assert.True(ownerUnload.Success, ownerUnload.Error);
+        Assert.Equal(1, proxy.ReloadCalls);
+        Assert.Equal(1, proxy.UnloadCalls);
+    }
+
+    [Fact]
     public async Task Proxy_Unavailable_DegradesWithoutException()
     {
+        var (_, projectId) = await SeedProjectAsync(_db, "ProxyOfflineOrg", "ProxyOfflineProject");
+        var ownerId = await SeedOwnerAsync(projectId);
         var proxy = new UnavailableLlamaSwapProxy();
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var actor = ProjectActor(ownerId, projectId);
 
         var status = await new GetProxyStatusHandler(proxy).HandleAsync(new GetProxyStatusCommand(), TestContext.Current.CancellationToken);
         Assert.True(status.Success, status.Error);
@@ -461,11 +550,13 @@ public sealed class ModelBackendHandlerTests : IDisposable
         Assert.False(status.Value.Healthy);
         Assert.Equal("llama-swap supervisor is not running.", status.Value.Error);
 
-        var reload = await new ReloadProxyHandler(proxy).HandleAsync(new ReloadProxyCommand(), TestContext.Current.CancellationToken);
+        var reload = await new ReloadProxyHandler(factory, proxy, new AuthorizationService())
+            .HandleAsync(new ReloadProxyCommand(actor, projectId), TestContext.Current.CancellationToken);
         Assert.False(reload.Success);
         Assert.Equal("llama-swap supervisor is not running.", reload.Error);
 
-        var unload = await new UnloadProxyHandler(proxy).HandleAsync(new UnloadProxyCommand(), TestContext.Current.CancellationToken);
+        var unload = await new UnloadProxyHandler(factory, proxy, new AuthorizationService())
+            .HandleAsync(new UnloadProxyCommand(actor, projectId), TestContext.Current.CancellationToken);
         Assert.False(unload.Success);
         Assert.Equal("llama-swap supervisor is not running.", unload.Error);
     }

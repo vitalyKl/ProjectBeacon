@@ -78,14 +78,15 @@ public class DeleteContextNodeHandler
     private readonly IBeaconDbFactory _dbFactory;
     private readonly ContentWriter _contentWriter;
     private readonly IAuditWriter? _auditWriter;
+    private readonly IAuthorizationService _authorization;
 
     public DeleteContextNodeHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter(), null)
+        : this(dbFactory, new ContentWriter(), null, null)
     {
     }
 
     public DeleteContextNodeHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
-        : this(dbFactory, contentWriter, null)
+        : this(dbFactory, contentWriter, null, null)
     {
     }
 
@@ -93,19 +94,33 @@ public class DeleteContextNodeHandler
         IBeaconDbFactory dbFactory,
         ContentWriter contentWriter,
         IAuditWriter? auditWriter)
+        : this(dbFactory, contentWriter, auditWriter, null)
+    {
+    }
+
+    public DeleteContextNodeHandler(
+        IBeaconDbFactory dbFactory,
+        ContentWriter contentWriter,
+        IAuditWriter? auditWriter,
+        IAuthorizationService? authorization)
     {
         _dbFactory = dbFactory;
         _contentWriter = contentWriter;
         _auditWriter = auditWriter;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result> HandleAsync(DeleteContextNodeCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        if (command.Actor is not { IsHuman: true, UserId: not null } actor
-            || !await ProposalProjectAuthorization.CanWriteAsync(
-                db, actor, command.Request.ProjectId, ct))
-            return Result.Forbidden("Project membership is required to delete a context section.");
+        if (command.Actor is not { IsHuman: true, UserId: not null } actor)
+            return Result.Forbidden("Only a human project or organization Owner/Admin can delete an authoritative context section.");
+
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Project, AuthAction.Administer,
+            projectId: command.Request.ProjectId, ct: ct);
+        if (!permission.Success)
+            return Result.Forbidden("Only a project or organization Owner/Admin can delete an authoritative context section.");
 
         var section = await db.ContextSections
             .FirstOrDefaultAsync(s => s.Id == command.Request.NodeId && s.ProjectId == command.Request.ProjectId, ct);
