@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Devices;
 
 using Domain.Common;
 using Application.Agents;
+using Application.Authorization;
 using Application.Auth;
 using Application.Audit;
 using Application.Common;
