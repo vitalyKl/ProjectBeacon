@@ -1438,6 +1438,15 @@
 <data name="InviteSent" xml:space="preserve">
     <value>Приглашение создано. Сохраните ссылку: она показывается один раз.</value>
   </data>
+<data name="RemoveMember" xml:space="preserve">
+    <value>Удалить участника</value>
+  </data>
+<data name="ConfirmRemoveProjectMember" xml:space="preserve">
+    <value>Удалить этого участника из проекта? Он потеряет доступ к задачам и материалам проекта.</value>
+  </data>
+<data name="ProjectMemberRemoved" xml:space="preserve">
+    <value>Участник проекта удалён.</value>
+  </data>
 <data name="RevokeInvite" xml:space="preserve">
     <value>Отозвать</value>
   </data>
