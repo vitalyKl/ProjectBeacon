@@ -403,8 +403,11 @@ else
                 <div class="beacon-ops-pad">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1">
                         <MudButton Variant="Variant.Text" OnClick="EditTask">@L["Edit"]</MudButton>
-                        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OnDeleteTask" Disabled="_busy"
-                                   data-testid="task-delete" @if="_canDeleteTask">@L["DeleteTask"]</MudButton>
+                        @if (_canDeleteTask)
+                        {
+                            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OnDeleteTask" Disabled="_busy"
+                                       data-testid="task-delete">@L["DeleteTask"]</MudButton>
+                        }
                     </MudStack>
                     <MudSelect T="TaskItemStatus"
                                Value="_status"
