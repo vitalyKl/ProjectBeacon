@@ -7,12 +7,13 @@ using Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
 using ProjectBeacon.API.Auth;
 
-/// <summary>User-owned model registry and llama-swap proxy commands.</summary>
+/// <summary>User-owned model registry, project-scoped proxy status, and Owner/Admin proxy commands.</summary>
 public static class ModelEndpoints
 {
     /// <summary>
-    /// The personal model registry and global proxy administration are Human-only.
-    /// Project agent capabilities never grant model configuration or proxy control.
+    /// The personal model registry and project proxy status are Human-only.
+    /// Reload and unload additionally require Project/Administer; project agent capabilities
+    /// never grant model configuration or proxy control.
     /// </summary>
     public static IEndpointRouteBuilder MapModelEndpoints(this IEndpointRouteBuilder app)
     {

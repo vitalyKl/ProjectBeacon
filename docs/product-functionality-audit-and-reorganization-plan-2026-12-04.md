@@ -692,3 +692,12 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - Фактическая parity ролей и настроек между Agents и Workstations — Phase 1.
 
 До выполнения этих проверок новые UI не должны предполагать наличие неподтверждённых backend операций.
+
+
+## 2026-12-04 — Model backend and workstation proxy permissions
+
+- [x] Reconcile Model Backends current-behavior inventory: personal backend/template configuration is user-owned; project role binding is Project/Administer; proxy status is read-only and project-scoped.
+- [x] Align proxy reload/unload with the target matrix: Human Project/Org Owner/Admin only at both Application handler and Agents UI.
+- [x] Ensure a request project id cannot differ from the resolved tenant project.
+- [x] Add regression coverage for Member denial, Owner success, wrong-scope denial and unavailable supervisor behavior.
+- [ ] Decide whether personal model backend/template configuration should remain account-owned or move to the target matrix's Project/Org Owner/Admin boundary; no behavior change made pending product-contract confirmation.
