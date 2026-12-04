@@ -325,9 +325,17 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 ### 6.3 Agents и Workstations
 
-Сейчас Agents содержит user-level tabs, TaskKinds, contextual apply, MCP servers и runtime diagnostics. Workstations содержит регистрацию, inventory, выбранное устройство, настройки, Probe, Daemon Updates и Commands.
+Существующая навигация уже разделяет эти области на самостоятельные маршруты. Внутри `Agents` есть вложенные tabs по scope (user-level / contextual), а в `Workstations` — tabs по workstation settings, Probe, Daemon Updates и Commands. Поэтому добавление ещё одного уровня навигации сейчас не требуется.
 
-Целевая граница — configuration vs machine lifecycle. Общие статусы должны поступать из общего read model или одного сервисного слоя, а не вычисляться независимо в двух компонентах.
+Функции рядом, но их нельзя механически объединять:
+
+- **Agents / Runtime Diagnostics** читает model runtime (LlamaSwap status), показывает загруженную модель и host load, позволяет refresh/reload/unload. Это состояние model execution.
+- **Workstations / Probe** показывает last probe/capabilities конкретной машины, доступность runtime/toolchain и поддерживает install prerequisites. Это состояние workstation/daemon.
+- **Agents / Apply on Device** применяет пользовательскую agent-конфигурацию к выбранному project runtime device.
+- **Project Settings / Project folder** привязывает конкретный проектный каталог к устройству. Это другой объект и другой scope.
+- **Project MCP Servers** — project-level tool configuration. Сейчас он вложен в contextual часть Agents; в перспективе его можно связать с project connections/security, но не смешивать с user provider credentials.
+
+Целевая граница — configuration vs machine lifecycle. Сначала сохранить текущие route/tabs и права; затем, если потребуется, выделять крупные внутренние панели в отдельные компоненты. Общие статусы должны поступать из общего read model или одного сервисного слоя, а не вычисляться независимо в двух компонентах. Не объединять model runtime diagnostics с workstation probe без явного общего контракта и тестов.
 
 ### 6.4 Project Knowledge и legacy review
 
@@ -400,7 +408,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 - [ ] Сохранить role-conditional visibility и все действующие deep links.
 - [ ] Перестроить Project Settings на самостоятельные sections/routes.
 - [ ] Сохранить старые route URLs через redirects/compatibility links.
-- [ ] Декомпозировать Agents UI по user/project/workstation scope.
+- [x] Сверить Agents UI по user/project/workstation scope: текущие nested tabs уже разделяют scopes; новые уровни навигации не нужны.\n- [ ] При необходимости выделять крупные панели Agents/Workstations в компоненты без изменения пользовательской IA и контрактов.
 - [ ] Декомпозировать Workstations UI по device inventory, device detail, diagnostics, updates и command history.
 - [ ] Не менять authorization contracts и persistence в рамках чистой UI decomposition.
 
