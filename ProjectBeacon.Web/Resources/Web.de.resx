@@ -3837,4 +3837,10 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="SettingsAiChatTab" xml:space="preserve">
     <value>KI &amp; Chat</value>
   </data>
+  <data name="ConfirmProjectMemberRoleChange" xml:space="preserve">
+    <value>Die Projektrolle von {0} von {1} in {2} ändern?</value>
+  </data>
+  <data name="ProjectMemberRoleChanged" xml:space="preserve">
+    <value>Die Projektrolle des Projektmitglieds wurde geändert.</value>
+  </data>
 </root>

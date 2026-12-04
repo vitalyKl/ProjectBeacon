@@ -225,6 +225,7 @@ Status: `ENFORCED` — gate present and covered by `CapabilityWallHttpTests` / r
 | GET | `/v1/orgs/{orgId}/projects` | Human only | — | RequireHuman | org | ENFORCED |
 | GET | `/v1/projects` | Human only | — | RequireHuman | projects | ENFORCED |
 | POST | `/v1/projects/{p}/members` | Human only | — | RequireHuman | project | ENFORCED |
+| PUT | `/v1/projects/{p}/members/{userId}/role` | Human only | — | RequireHuman + `ProjectMember/Update`; change to/from Owner also requires `CanAddMemberAsync(Owner)` | project | ENFORCED; Admin may change Member/Admin, Owner/System Admin controls Owner transitions, last Owner cannot be demoted. |
 | DELETE | `/v1/projects/{p}/members/{userId}` | Human only | — | RequireHuman | project | ENFORCED |
 | GET | `/v1/projects/{p}/members` | Human only | — | RequireHuman + `ProjectMember/Read` Application authorization | project | ENFORCED; Project/Org Owner/Admin only |
 | POST | `/v1/projects/{p}/invites` | Human only | — | RequireHuman | project | ENFORCED |

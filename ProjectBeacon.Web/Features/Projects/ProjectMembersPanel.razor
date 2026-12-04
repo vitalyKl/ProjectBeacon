@@ -11,12 +11,13 @@
 @inject ListProjectInvitesHandler ListInvites
 @inject RevokeProjectInviteHandler RevokeInvite
 @inject RemoveProjectMemberHandler RemoveMemberHandler
+@inject ChangeProjectMemberRoleHandler ChangeMemberRoleHandler
 @inject IDialogService Dialogs
 
 @if (_canManageMembers)
 {
     <MudText Typo="Typo.subtitle1" Class="mb-3">@L["Members"]</MudText>
-    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4" data-testid="project-members-panel">
+    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4" data-testid="project-members-panel" data-can-grant-owner="@(CanGrantOwner ? "true" : "false")">
         @if (CanManage)
         {
             <div class="beacon-form" data-testid="project-members-invite-controls">
@@ -61,7 +62,31 @@
                 <RowTemplate>
                     <MudTd DataLabel="@L["Username"]">@context.Login</MudTd>
                     <MudTd DataLabel="@L["Email"]">@context.Email</MudTd>
-                    <MudTd DataLabel="@L["Role"]">@ChromeLabels.Role(L, context.Role)</MudTd>
+                    <MudTd DataLabel="@L["Role"]" data-testid="@(CanManage && context.UserId != UserId && (context.Role != MemberRole.Owner || CanGrantOwner) ? "project-member-role-editable" : "project-member-role-readonly")">
+                        @if (CanManage && context.UserId != UserId
+                            && (context.Role != MemberRole.Owner || CanGrantOwner))
+                        {
+                            <MudSelect T="MemberRole"
+                                       Value="@context.Role"
+                                       ValueChanged="role => ChangeRole(context, role)"
+                                       Label="@L["Role"]"
+                                       Variant="Variant.Outlined"
+                                       Margin="Margin.Dense"
+                                       Disabled="Busy"
+>
+                                <MudSelectItem Value="@MemberRole.Member">@L["RoleMember"]</MudSelectItem>
+                                <MudSelectItem Value="@MemberRole.Admin">@L["RoleAdmin"]</MudSelectItem>
+                                @if (CanGrantOwner)
+                                {
+                                    <MudSelectItem Value="@MemberRole.Owner">@L["RoleOwner"]</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        else
+                        {
+                            @ChromeLabels.Role(L, context.Role)
+                        }
+                    </MudTd>
                     @if (CanManage)
                     {
                         <MudTd>
@@ -229,6 +254,53 @@ else if (_permissionChecked)
             _inviteUrl = created.Value!.Url;
             _inviteEmail = string.Empty;
             Notifications.Add(L["InviteSent"].Value, Severity.Success);
+            await Reload();
+        }
+        finally
+        {
+            await BusyChanged.InvokeAsync(false);
+        }
+    }
+
+    private async Task ChangeRole(ProjectMemberDto member, MemberRole role)
+    {
+        if (!_canManageMembers
+            || !CanManage
+            || ProjectId is not { } projectId
+            || member.UserId == UserId
+            || !Enum.IsDefined(role)
+            || role == member.Role
+            || (!CanGrantOwner && (member.Role == MemberRole.Owner || role == MemberRole.Owner))
+            || Busy)
+            return;
+
+        var displayName = member.Login ?? member.Email ?? member.UserId.ToString("D");
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Confirm"].Value,
+            string.Format(
+                L["ConfirmProjectMemberRoleChange"].Value,
+                displayName,
+                L[$"Role{member.Role}"].Value,
+                L[$"Role{role}"].Value),
+            yesText: L["Save"].Value,
+            cancelText: L["Cancel"].Value);
+        if (confirmed != true)
+            return;
+
+        await BusyChanged.InvokeAsync(true);
+        try
+        {
+            var result = await ChangeMemberRoleHandler.HandleAsync(
+                new ChangeProjectMemberRoleCommand(
+                    new ChangeProjectMemberRoleRequest(projectId, member.UserId, role),
+                    Actor));
+            if (!result.Success)
+            {
+                Notifications.Failure(result, L["Projects"].Value, L["Role"].Value);
+                return;
+            }
+
+            Notifications.Add(L["ProjectMemberRoleChanged"].Value, Severity.Success);
             await Reload();
         }
         finally
