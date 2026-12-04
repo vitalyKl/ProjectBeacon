@@ -52,7 +52,9 @@
             if (!PipelineActivityV1.TryParse(session.ActivityJson, out var snapshot) || snapshot is null)
                 continue;
 
-            foreach (var form in snapshot.Forms.Where(form => !string.IsNullOrWhiteSpace(form.Id)))
+            foreach (var form in snapshot.Forms.Where(form =>
+                !string.IsNullOrWhiteSpace(form.Id)
+                && (session.Status == SessionStatus.WaitingForUser || form.Answer is not null)))
             {
                 var fieldsJson = form.Fields is { ValueKind: JsonValueKind.Array } fields
                     ? fields.GetRawText()
