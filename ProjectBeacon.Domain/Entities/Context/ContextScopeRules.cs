@@ -105,7 +105,7 @@ public static class ContextScopeRules
         if (value.Length == 0)
             return true;
 
-        if (value.StartsWith('/', StringComparison.Ordinal)
+        if (value.StartsWith("/", StringComparison.Ordinal)
             || (value.Length >= 2 && char.IsAsciiLetter(value[0]) && value[1] == ':'))
         {
             error = "Context Path must be relative to its repository.";
