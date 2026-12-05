@@ -75,7 +75,7 @@ public sealed class RunPipelineSessionDispatchTests
                     settingsLoader,
                     providerFactory: (_, _, _) => new StubProvider(
                         model => requestedModel = model,
-                        effort => requestedReasoningEffort = effort),
+                        setReasoningEffort: effort => requestedReasoningEffort = effort),
                     mcpClientFactory: (authorization, _) =>
                     {
                         capturedAuthorization = authorization;
@@ -604,8 +604,8 @@ public sealed class RunPipelineSessionDispatchTests
 
     private sealed class StubProvider(
         Action<string> setModel,
-        Action<string?>? setReasoningEffort = null,
-        string finishReason = "stop") : IChatProvider
+        string finishReason = "stop",
+        Action<string?>? setReasoningEffort = null) : IChatProvider
     {
         public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
             ChatProviderRequest request,
