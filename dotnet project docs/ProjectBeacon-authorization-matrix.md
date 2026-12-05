@@ -128,14 +128,14 @@ Legend for the actor columns:
 |---|---|---|---|---|---|---|---|
 | **Auth (self)** | A (self) | — | A (self) | — | — | bootstrap/recover = break-glass | Human self-service; anon auth surface rate-limited |
 | **Version / public** | A | — | — | — | — | — | `AllowAnonymous` |
-| **Project (meta)** | A (RLS) | A | A (H-manage) | — | — | members/invites/tokens = H-manage | `REVIEW REQUIRED`: any human can **create** a project; single/list project read is RLS-only |
-| **Org (meta)** | A (RLS) | A | A | — | — | invites = H (handler) | `REVIEW REQUIRED`: any authenticated actor can create/update/list orgs (no role gate) |
+| **Project (meta)** | read = Human, tenant/query-filter scoped | create = Human + Org/Administer + project entitlement | update = Human + Project/Administer | delete = Human + current Project/Administer implementation | — | members/invites/tokens = H-manage | Project discovery is limited to direct ProjectMembers and inherited Org Owner/Admin. `GetProjectHandler` redacts `ReviewCheckCommand` unless Project/Administer. Creation is not open to every human. Deletion remains physical when no Release exists and conflicts when Release history exists; approved 30-day owner-only lifecycle is not implemented. |
+| **Org (meta)** | read = Human Org member | create = Human, disabled in InviteOnly Alpha | update = Human + Org/Administer | — | — | invites = H-manage | `CreateOrgHandler` provisions the initial Owner only when InviteOnly is disabled; deployed Alpha provisioning remains operator-managed. Update requires Org Owner/Admin. Ordinary Org Members do not receive project visibility from Org membership alone. |
 | **Project membership** | list = H-manage | add = H-manage | role change = H-manage (Owner transition = Owner) | remove = H-manage | — | — | Human-only. Roster Read and Member/Admin role changes require Project/Administer (project or inherited org Owner/Admin); any change to/from Owner additionally requires a Project/Org Owner or system admin. The last Owner cannot be demoted. |
 | **Api tokens** | list/get = H-manage | create = H-manage | — | revoke = H-manage | — | — | Human-only (ApiToken forbidden in handler) |
 | **Invites** | list = H | create = H-manage | — | revoke = H-manage | — | — | Human-only |
-| **Task (core CRUD)** | list/get = A / T(TaskRead); single-get = A (no cap) | create = A / T(TaskWrite) | update = A / T(TaskWrite) | delete = A / T(TaskWrite) | — | — | `REVIEW REQUIRED`: **no role check** on any task mutation — any human, or any token with `TaskWrite`, can create/update/delete |
-| **Task (status/claim/substage/deps/review/steps/comments)** | steps = A | steps/comments = A (no cap) | status/claim/substage/deps/review-notes = A (no cap) | step = A (no cap) | — | — | `REVIEW REQUIRED`: all task sub-operations have **no capability and no role gate** |
-| **Pipeline** | get = Human project-scoped / T(TaskRead) | start/subtask/review drive = Human project-scoped / T(SessionDrive) | Task execution and session commands = Human project-scoped / T(SessionDrive) | cancel/retry = Human or T(SessionDrive); destructive close = Owner/Admin or T(Admin) per command | verdict = Human Project/Org Owner/Admin or task/session-pinned T(Review) | force-close = Owner/Admin / T(Admin) + worker token policy | Ordinary Members retain task/pipeline drive and read access but cannot approve/reopen; general SessionDrive tokens cannot submit verdicts. No explicit human reviewer assignment is persisted yet, so the assigned-reviewer exception remains an unimplemented product capability. |
+| **Task (core CRUD)** | list/get = Human / T(TaskRead) | create = Human / T(TaskWrite) | update = Human / T(TaskWrite) | delete = Human | — | — | API filters enforce actor type/capability; Application handlers additionally check `Task/Read`, `Task/Create`, `Task/Update` or `Task/Delete`. Project Members can read/create/update tasks; task deletion is restricted by Project Administer. Token access is project-bound. |
+| **Task (status/claim/substage/deps/review/steps/comments)** | steps = Human / T(TaskRead) | status/claim/substage/deps/review-notes = Human / T(TaskWrite); comments = Human | steps = Human / T(TaskWrite) | step toggle/delete = Human | — | — | Application handlers enforce `Task/Update`, `Task/Create` and `TaskStep/Read/Create/Update/Delete`. Project Members may create TaskSteps; TaskStep Update/Delete are Project Administer-only. Comments are Human-only at the route and require Task/Create. |
+| **Pipeline** | read = Human / T(TaskRead) | start, subtask and review drive = Human / T(SessionDrive) | session launch/result/review drive = Human / T(SessionDrive) | cancel/restart = Human / T(SessionDrive) | verdict = Human Project/Org Owner/Admin or exact task/session-pinned T(Review); final approve = Human Project/Org Owner/Admin | force-close = Human or T(Admin), with privileged handler policy | Ordinary Project Members may read and drive task pipeline operations but cannot submit human Approve/Reopen verdicts or final approval. General SessionDrive tokens cannot submit verdicts. No persisted human reviewer assignment exists yet. |
 | **Context / brief** | all nodes/constraints = A | upsert/import/constraints = A | — | node = A | compile/export = A | — | `REVIEW REQUIRED`: **no capability, no role gate** on the whole group |
 | **Decisions** | list/get = A | create = A | accept/deprecate/supersede = A | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
 | **Milestones** | list/get = Human project member or inherited org Owner/Admin | create/update/close/reopen/delete = same membership gate | — | — | — | `RequireHuman` plus explicit project membership in all handlers; project-scoped reads verify the URL ProjectId |
@@ -143,10 +143,10 @@ Legend for the actor columns:
 | **Reports** | list/get/context-cost = A | generate = A | — | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
 | **Chat** | sessions/parts = H | session = H | prompt/abort = H | — | append-part/idle/usage = **D** (`RequireDevice`) | — | Human for drive; device-only stream ingestion routes are explicitly marked `RequireDevice` |
 | **Device (registration)** | list = H | create = H | — | revoke = H | — | — | Human-only |
-| **Device (commands/runtimes)** | Runtime summary = Human `ProjectRuntime/Read` (Project Member or inherited Org Owner/Admin); diagnostics adds LocalRoot only for device owner or Project/Org Owner/Admin | attach = Human `ProjectRuntime/Read` + device must belong to caller | — | detach = device owner or `Project/Administer` (Project/Org Owner/Admin/System Admin), with project visibility rechecked | heartbeat/claim/complete/config = **D** | — | Device surface is `RequireDevice`; runtime binding remains separate from device ownership; LocalRoot is not exposed to ordinary Project Members |
-| **Model backends** | personal registry = H (own account); proxy status = H (project-scoped) | personal backend upsert = H (own account) | binding/unbinding = H-manage (Project/Administer) | personal backend delete = H (own account; only when unbound) | proxy reload/unload = H-manage (Project/Administer) | — | Personal backend/template configuration remains account-owned; project role binding and workstation proxy control require Project/Org Owner/Admin. Members retain read-only project proxy status. |
+| **Device (commands/runtimes)** | Runtime summary = Human `ProjectRuntime/Read` (Project Member or inherited Org Owner/Admin); diagnostics adds LocalRoot only for device owner or Project/Org Owner/Admin | attach = Human `ProjectRuntime/Read` + device must belong to caller | — | detach = `ProjectRuntime/Read` first, then device owner or `Project/Administer` | heartbeat/claim/complete/config = **D** | — | Device surface is `RequireDevice`; runtime binding remains separate from device ownership. The owner-only detach path currently still depends on project read access, so a former member may be unable to revoke their own binding. LocalRoot is not exposed to ordinary Project Members |
+| **Model backends** | personal registry = Human (own account); proxy status = Human-only route, handler returns proxy status without actor/project scope | personal backend upsert = Human (own account) | role binding/unbinding = Human + Project/Administer | personal backend delete = Human (own account; only when unbound) | proxy reload/unload = Human + Project/Administer | — | Personal backend/template configuration remains account-owned. Reload/unload are checked by `ModelProjectScope.CanAdministerProxyAsync`; proxy status has no project/user authorization in its handler and needs a separate tenancy/isolation review. |
 | **Eval** | — | run = H | — | — | — | — | Human-only (`UserId is null → 401`) |
-| **Work (finish_work)** | — | — | — | — | finish = H | — | `REVIEW REQUIRED`: `finish_work` needs only a human id — no task/project role check |
+| **Work (finish_work)** | — | — | — | — | finish = Human / T(TaskWrite) | — | API route requires Human or TaskWrite token; `FinishWorkHandler` checks `Work/Execute` before and after the project lock. Worker completion is a separate internal path authenticated by the WorkerToken. |
 | **Content proposals / policies** | list = H (project member); mine = T(ContextRead, own live Actor) | H (project member) / T(ContextRead, project-bound live Actor) | withdraw = original author only; policy = H-manage | — | accept/reject = H (project member); Decision/Constraint = H-manage | H-manage changes policy | List is human-only; token submission/withdrawal is bound to its active Actor task/subtask/session; RepoPatch is docs-writer-only and applies through a device command after approval. |
 | **Worker** | — | — | — | — | — | — | **Not an HTTP actor.** DB role + unscoped RLS, all projects. `BEACON_WORKER_TOKEN` is only an `ActorId` for finish-work / force-close (constant-time compare), never a bearer. |
 
@@ -193,74 +193,74 @@ Actor-type requirement shorthand (effective, after all three layers):
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
-| POST | `/v1/projects` | ProjectEndpoints.cs:22 | Human-only | — | `RequireHuman`; creator becomes Owner | tenant | |
-| PUT | `/v1/projects/{projectId}` | ProjectEndpoints.cs:23 | Human-manager | — | `RequireHuman`; `CanAsync` Administer (`UpdateProjectHandler`) | project | rename and description |
-| DELETE | `/v1/projects/{projectId}` | ProjectEndpoints.cs:24 | Human-manager | — | `RequireHuman`; `CanAsync` Administer (`DeleteProjectHandler`) | project | removes the project and dependent rows |
-| GET | `/v1/projects/{projectId}` | ProjectEndpoints.cs:25 | Any-auth | — | RLS only | project | `REVIEW REQUIRED`: single-project read has no explicit role/capability gate (RLS-filtered) |
-| GET | `/v1/orgs/{orgId}/projects` | ProjectEndpoints.cs:26 | Any-auth | — | RLS only | org | |
-| GET | `/v1/projects` | ProjectEndpoints.cs:27 | Any-auth | — | RLS only | tenant | `REVIEW REQUIRED`: list-all-projects, no role/capability gate |
-| POST | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs:29 | Human-manager | — | `RequireHuman`; `ProjectAuthorization.AddMember` (forbids ApiToken) | project | |
-| DELETE | `/v1/projects/{projectId}/members/{userId}` | ProjectEndpoints.cs:30 | Human-manager | — | `RequireHuman`; `ProjectAuthorization.RemoveMember` | project | |
-| GET | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs:31 | Human-manager | — | `RequireHuman`; handler checks `ProjectMember/Read` with authenticated `ActorContext` | project | Ordinary Project Members receive Forbidden; roster is limited to Project/Org Owner/Admin. |
-| POST | `/v1/projects/{projectId}/invites` | ProjectEndpoints.cs:32 | Human-manager | — | `RequireHuman`; `CanManageProjectAsync` / `CanManageOrgAsync` | project | |
-| GET | `/v1/projects/{projectId}/invites` | ProjectEndpoints.cs:33 | Human-only | — | `RequireHuman`; `CanManageProjectAsync` | project | |
-| DELETE | `/v1/projects/{projectId}/invites/{inviteId}` | ProjectEndpoints.cs:34 | Human-manager | — | `RequireHuman`; `CanManageProjectAsync` | project | |
-| POST | `/v1/projects/{projectId}/tokens` | ProjectEndpoints.cs:36 | Human-manager | — | `RequireHuman`; `ProjectAuthorization.CreateToken` (forbids ApiToken) | project | |
-| GET | `/v1/projects/{projectId}/tokens` | ProjectEndpoints.cs:37 | Human-manager | — | `RequireHuman`; `CanManageProjectAsync` | project | |
-| GET | `/v1/projects/{projectId}/tokens/{tokenId}` | ProjectEndpoints.cs:38 | Human-manager | — | `RequireHuman`; `CanManageProjectAsync` | project | |
-| DELETE | `/v1/projects/{projectId}/tokens/{tokenId}` | ProjectEndpoints.cs:39 | Human-manager | — | `RequireHuman`; `ProjectAuthorization.RevokeToken` | project | |
-| DELETE | `/v1/tokens/{tokenId}` | ProjectEndpoints.cs:40 | Human-manager | — | `RequireHuman`; `ProjectAuthorization.RevokeToken` (project = `Guid.Empty`) | project | |
-| GET | `/v1/tokens/{tokenId}` | ProjectEndpoints.cs:41 | Human-manager | — | `RequireHuman`; `CanManageProjectAsync` (project = `Guid.Empty`) | project | |
+| POST | `/v1/projects` | ProjectEndpoints.cs | Human-only | — | `CreateProjectHandler`: Org/Administer, project entitlement and persisted user; creator becomes Project Owner | org → project | Not open to every authenticated user. |
+| PUT | `/v1/projects/{projectId}` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` | project | Rename and description. |
+| DELETE | `/v1/projects/{projectId}` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` (`DeleteProjectHandler`) | project | Current implementation physically deletes when no Release row exists and returns Conflict when Release history exists. Approved Org Owner/System Admin-only soft-delete/30-day restore/purge contract is not implemented. |
+| GET | `/v1/projects/{projectId}` | ProjectEndpoints.cs | Human-only | — | Tenant/query-filter scoped `GetProjectHandler`; `ReviewCheckCommand` is returned only to Project/Administer | project | Handler does not itself call `Project/Read`; request tenant scope remains an explicit verification point. |
+| GET | `/v1/orgs/{orgId}/projects` | ProjectEndpoints.cs | Human-only | — | `ListProjectsHandler`: direct ProjectMember or inherited Org Owner/Admin, with requested OrgId filter | org | Ordinary Org Members do not discover projects through Org membership alone. |
+| GET | `/v1/projects` | ProjectEndpoints.cs | Human-only | — | `ListProjectsHandler`: direct ProjectMember or inherited Org Owner/Admin; System Admin uses explicit operator path | tenant | Not a general unfiltered project list. |
+| POST | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs | Human-only | — | `AddProjectMemberHandler`: `CanAddMemberAsync`, duplicate guard | project | Current handler does not call `OrgMemberCapacity`; direct membership can bypass the current member entitlement. |
+| DELETE | `/v1/projects/{projectId}/members/{userId}` | ProjectEndpoints.cs | Human-only | — | `RemoveProjectMemberHandler`: ProjectMember/Delete and Owner-transition rules | project | Removing a ProjectMember does not currently detach their ProjectRuntime. |
+| GET | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs | Human-only | — | `ProjectMember/Read` → Project/Administer | project | Ordinary Project Members receive Forbidden; roster is limited to Project/Org Owner/Admin. |
+| POST | `/v1/projects/{projectId}/invites` | ProjectEndpoints.cs | Human-only | — | `CanAddMemberAsync` / project or org manager checks | project | Pending ProjectInvite does not currently reserve a member seat. |
+| GET | `/v1/projects/{projectId}/invites` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` | project | Owner/Admin only. |
+| DELETE | `/v1/projects/{projectId}/invites/{inviteId}` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` | project | Pending invitations only. |
+| POST | `/v1/projects/{projectId}/tokens` | ProjectEndpoints.cs | Human-only | — | `ProjectAuthorization.CreateToken` | project | Manager check; ApiToken cannot mint a token. |
+| GET | `/v1/projects/{projectId}/tokens` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` | project | Manager-only token inventory. |
+| GET | `/v1/projects/{projectId}/tokens/{tokenId}` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` | project | Manager-only token detail. |
+| DELETE | `/v1/projects/{projectId}/tokens/{tokenId}` | ProjectEndpoints.cs | Human-only | — | `ProjectAuthorization.RevokeToken` | project | Revoke only within authorized project scope. |
 
 ### 4.4 Tasks (`TaskEndpoints.cs`)
 
-All task routes use `RequireAuthorization`. Capability gate where shown; **no role check anywhere in this group**.
+All routes require authentication. The route-level actor/capability filter and Application-level resource check are separate and both apply.
 
-| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
-|---|---|---|---|---|---|---|---|
-| POST | `/v1/projects/{pid}/tasks` | TaskEndpoints.cs:20 | Any-auth | TaskWrite | none | project | `REVIEW REQUIRED`: any human / TaskWrite token can create a task |
-| PUT | `/v1/projects/{pid}/tasks/{tid}` | TaskEndpoints.cs:21 | Any-auth | TaskWrite | none | project | `REVIEW REQUIRED` |
-| PUT | `/v1/tasks/{tid}` | TaskEndpoints.cs:22 | Any-auth | TaskWrite | none | — | `REVIEW REQUIRED` |
-| DELETE | `/v1/projects/{pid}/tasks/{tid}` | TaskEndpoints.cs:23 | Any-auth | TaskWrite | none | project | `REVIEW REQUIRED` |
-| DELETE | `/v1/tasks/{tid}` | TaskEndpoints.cs:24 | Any-auth | TaskWrite | none | — | `REVIEW REQUIRED` |
-| GET | `/v1/projects/{pid}/tasks` | TaskEndpoints.cs:25 | Any-auth | TaskRead | none | project | |
-| GET | `/v1/projects/{pid}/tasks/{tid}` | TaskEndpoints.cs:26 | Any-auth | TaskRead | none | project | |
-| GET | `/v1/projects/{pid}/tasks/{tid}/content-versions` | TaskEndpoints.cs:35 | Human or API token | TaskRead | exact project binding + TaskRead/Admin; task and project IDs are checked by the handler | task/project | Task history read is separate from ContextRead history. |
-| POST | `/v1/projects/{pid}/tasks/{tid}/content-versions/{vid}/restore` | TaskEndpoints.cs:37 | Human-only | — | project membership; handler verifies TaskDescription kind, route task ID, expected revision and project scope | task/project | Restore appends a new Task content revision; API tokens may read history but cannot restore it. |
-| GET | `/v1/tasks/{tid}` | TaskEndpoints.cs:27 | Any-auth | **none** | RLS only | — | `REVIEW REQUIRED`: single-task read has **no capability gate** (siblings do) |
-| PATCH | `/v1/projects/{pid}/tasks/{tid}/status` | TaskEndpoints.cs:28 | Any-auth | TaskWrite | none | project | |
-| PATCH | `/v1/tasks/{tid}/status` | TaskEndpoints.cs:29 | Any-auth | TaskWrite | none | — | |
-| PATCH | `/v1/projects/{pid}/tasks/{tid}/substage` | TaskEndpoints.cs:30 | Any-auth | **none** | none | project | `REVIEW REQUIRED` |
-| PATCH | `/v1/tasks/{tid}/substage` | TaskEndpoints.cs:31 | Any-auth | **none** | none | — | `REVIEW REQUIRED` |
-| PATCH | `/v1/projects/{pid}/tasks/{tid}/claim` | TaskEndpoints.cs:32 | Any-auth | **none** | none | project | `REVIEW REQUIRED` |
-| PATCH | `/v1/tasks/{tid}/claim` | TaskEndpoints.cs:33 | Any-auth | **none** | none | — | `REVIEW REQUIRED` |
-| POST | `/v1/projects/{pid}/tasks/{tid}/comments` | TaskEndpoints.cs:34 | Any-auth | **none** | none | project | `REVIEW REQUIRED` |
-| POST | `/v1/tasks/{tid}/comments` | TaskEndpoints.cs:35 | Any-auth | **none** | none | — | `REVIEW REQUIRED` |
-| PUT | `/v1/projects/{pid}/tasks/{tid}/dependencies` | TaskEndpoints.cs:36 | Any-auth | **none** | none | project | `REVIEW REQUIRED` |
-| PUT | `/v1/tasks/{tid}/dependencies` | TaskEndpoints.cs:37 | Any-auth | **none** | none | — | `REVIEW REQUIRED` |
-| PATCH | `/v1/projects/{pid}/tasks/{tid}/review-notes` | TaskEndpoints.cs:38 | Any-auth | **none** | none | project | `REVIEW REQUIRED` |
-| PATCH | `/v1/tasks/{tid}/review-notes` | TaskEndpoints.cs:39 | Any-auth | **none** | none | — | `REVIEW REQUIRED` |
-| GET | `/v1/tasks/{tid}/steps` | TaskEndpoints.cs:40 | Any-auth | **none** | none | — | `REVIEW REQUIRED` |
-| POST | `/v1/tasks/{tid}/steps` | TaskEndpoints.cs:41 | Any-auth | **none** | none | — | `REVIEW REQUIRED` |
-| PATCH | `/v1/steps/{sid}` | TaskEndpoints.cs:42 | Any-auth | **none** | none | — | `REVIEW REQUIRED` |
-| DELETE | `/v1/steps/{sid}` | TaskEndpoints.cs:43 | Any-auth | **none** | none | — | `REVIEW REQUIRED` |
+| Method | Route | Actor | Cap | Application / handler check | Scope | Notes |
+|---|---|---|---|---|---|---|
+| POST | `/v1/projects/{pid}/tasks` | Human or ApiToken | TaskWrite | `Task/Create` | project | Project Members and project/org managers may create; token is project-bound. |
+| PUT | `/v1/projects/{pid}/tasks/{tid}` | Human or ApiToken | TaskWrite | `Task/Update` | project | Project Members and managers may update. |
+| PUT | `/v1/tasks/{tid}` | Human or ApiToken | TaskWrite | `Task/Update` | task-resolved | Same Application check after resolving the task. |
+| DELETE | `/v1/projects/{pid}/tasks/{tid}` | Human-only | — | `Task/Delete` | project | Delete is Project Administer-only. |
+| DELETE | `/v1/tasks/{tid}` | Human-only | — | `Task/Delete` | task-resolved | Same Application check after resolving the task. |
+| GET | `/v1/projects/{pid}/tasks` | Human or ApiToken | TaskRead | `Task/Read` | project | Token must be bound to the project. |
+| GET | `/v1/projects/{pid}/tasks/{tid}` | Human or ApiToken | TaskRead | `Task/Read` | project | The handler verifies task/project membership. |
+| GET | `/v1/tasks/{tid}` | Human or ApiToken | TaskRead | `Task/Read` | task-resolved | This route has the same TaskRead gate as its project-scoped sibling. |
+| PATCH | `/v1/projects/{pid}/tasks/{tid}/status` | Human or ApiToken | TaskWrite | `Task/Update` | project | |
+| PATCH | `/v1/tasks/{tid}/status` | Human or ApiToken | TaskWrite | `Task/Update` | task-resolved | |
+| PATCH | `/v1/projects/{pid}/tasks/{tid}/substage` | Human or ApiToken | TaskWrite | `Task/Update` | project | |
+| PATCH | `/v1/tasks/{tid}/substage` | Human or ApiToken | TaskWrite | `Task/Update` | task-resolved | |
+| PATCH | `/v1/projects/{pid}/tasks/{tid}/claim` | Human or ApiToken | TaskWrite | `Task/Update` | project | |
+| PATCH | `/v1/tasks/{tid}/claim` | Human or ApiToken | TaskWrite | `Task/Update` | task-resolved | |
+| POST | `/v1/projects/{pid}/tasks/{tid}/comments` | Human-only | — | `Task/Create` | project | Human comment creation; no API-token route. |
+| POST | `/v1/tasks/{tid}/comments` | Human-only | — | `Task/Create` | task-resolved | Same handler check. |
+| PUT | `/v1/projects/{pid}/tasks/{tid}/dependencies` | Human or ApiToken | TaskWrite | `Task/Update` | project | |
+| PUT | `/v1/tasks/{tid}/dependencies` | Human or ApiToken | TaskWrite | `Task/Update` | task-resolved | |
+| PATCH | `/v1/projects/{pid}/tasks/{tid}/review-notes` | Human or ApiToken | TaskWrite | `Task/Update` | project | |
+| PATCH | `/v1/tasks/{tid}/review-notes` | Human or ApiToken | TaskWrite | `Task/Update` | task-resolved | |
+| GET | `/v1/tasks/{tid}/steps` | Human or ApiToken | TaskRead | `TaskStep/Read` | task-resolved | |
+| POST | `/v1/tasks/{tid}/steps` | Human or ApiToken | TaskWrite | `TaskStep/Create` | task-resolved | Project Members may create steps. |
+| PATCH | `/v1/steps/{sid}` | Human-only | — | `TaskStep/Update` | step → task | Project Administer-only; ordinary Project Members are not allowed to toggle. |
+| DELETE | `/v1/steps/{sid}` | Human-only | — | `TaskStep/Delete` | step → task | Project Administer-only. |
+
+Task-step authorization was tightened in merged PR #302. Do not infer the role from the HTTP verb alone: Project Members may create steps, but cannot update or delete them. Task comments remain Human-only at the route. Task deletion is also separately Project Administer-gated in Application.
 
 ### 4.5 Pipeline (`PipelineEndpoints.cs`)
 
-| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
-|---|---|---|---|---|---|---|---|
-| GET | `/v1/tasks/{tid}/pipeline` | PipelineEndpoints.cs:15 | Any-auth | TaskRead | none | task | |
-| POST | `/v1/tasks/{tid}/pipeline/start` | PipelineEndpoints.cs:16 | Any-auth | TaskWrite | none | task | |
-| POST | `/v1/tasks/{tid}/subtasks` | PipelineEndpoints.cs:17 | Any-auth | TaskWrite | none | task | |
-| POST | `/v1/tasks/{tid}/subtasks/{sid}/session` | PipelineEndpoints.cs:18 | Any-auth | TaskWrite | none | task | |
-| POST | `/v1/sessions/{sid}/launch` | PipelineEndpoints.cs:19 | Any-auth | TaskWrite | none | task | |
-| POST | `/v1/tasks/{tid}/subtasks/{sid}/result` | PipelineEndpoints.cs:20 | Any-auth | TaskWrite | none | task | |
-| POST | `/v1/tasks/{tid}/subtasks/{sid}/fail` | PipelineEndpoints.cs:21 | Any-auth | TaskWrite | none | task | |
-| POST | `/v1/tasks/{tid}/pipeline/review/start` | PipelineEndpoints.cs:22 | Any-auth | TaskWrite | none | task | |
-| POST | `/v1/tasks/{tid}/pipeline/verdict` | PipelineEndpoints.cs:23 | Any-auth | TaskWrite | none | task | |
-| POST | `/v1/tasks/{tid}/pipeline/review/check` | PipelineEndpoints.cs:32 | Human + ApiToken | TaskWrite | `RequireHumanOrApiToken(TaskWrite)` + `actor.UserId is null → 401`; Human: body `CheckCommand` required (400/Validation if empty); Token: body must be empty (400/Validation if non-empty), resolves from `Project.ReviewCheckCommand` (409/Conflict if null); `CommandSandbox.SanitizeProjectPayload` strips payload `checkCommand`, `EnqueueCommandHandler` injects `TrustedCheckCommand` only | task | |
-| POST | `/v1/tasks/{tid}/pipeline/approve` | PipelineEndpoints.cs:25 | Any-auth | TaskWrite | none | task | `REVIEW REQUIRED`: pipeline **approval** requires only `TaskWrite` — no reviewer role |
-| POST | `/v1/tasks/{tid}/pipeline/force-close` | PipelineEndpoints.cs:26 | Human-only + token `Admin` | **Admin** | `UserId is null → 401` (:164) | task | `REVIEW REQUIRED`: `force-close` is the only pipeline op requiring the `Admin` cap **and** a human |
+Pipeline drive routes use `RequireHumanOrApiToken(SessionDrive)`; Application handlers additionally bind actions to the task, pipeline stage, and (for Actor/Review tokens) the pinned session/role. Reads use `TaskRead`. Approval and force-close have separate stricter policies.
+
+| Method | Route | Actor | Cap | Application / handler check | Scope | Notes |
+|---|---|---|---|---|---|---|
+| GET | `/v1/tasks/{tid}/pipeline` | Human or ApiToken | TaskRead | `Pipeline/Read` | task | |
+| POST | `/v1/tasks/{tid}/pipeline/start` | Human or ApiToken | SessionDrive | `Pipeline/Execute`; API token must not already be bound to a pipeline role | task | Initial Planner start. |
+| POST | `/v1/tasks/{tid}/subtasks` | Human or ApiToken | SessionDrive | Task/pipeline execution policy | task | |
+| POST | `/v1/tasks/{tid}/subtasks/{sid}/session` | Human or ApiToken | SessionDrive | Task/pipeline execution policy | task/subtask | |
+| POST | `/v1/sessions/{sid}/launch` | Human or ApiToken | SessionDrive | Session must belong to task; Actor/Review token must match pinned role/session | session/task | |
+| POST | `/v1/tasks/{tid}/subtasks/{sid}/result` | Human or ApiToken | SessionDrive | Actor session/task binding | task/subtask/session | |
+| POST | `/v1/tasks/{tid}/subtasks/{sid}/fail` | Human or ApiToken | SessionDrive | Actor session/task binding | task/subtask/session | |
+| POST | `/v1/tasks/{tid}/pipeline/review/start` | Human or ApiToken | SessionDrive | Planner drive authorization; no competing open Planner/Actor sessions | task | |
+| POST | `/v1/tasks/{tid}/pipeline/verdict` | Human or ApiToken | SessionDrive | Human Approve/Reopen requires Project/Org Owner/Admin; token requires exact task/session-pinned Review role | task/review session | Ordinary Members and generic SessionDrive tokens cannot submit verdicts. |
+| POST | `/v1/tasks/{tid}/pipeline/review/check` | Human or ApiToken | SessionDrive | Human supplies a check command; token uses only the project's trusted ReviewCheckCommand; payload command is stripped | task/review run | |
+| POST | `/v1/tasks/{tid}/pipeline/approve` | Human-only | — | `Pipeline/Administer` | task | Final approval/closure requires Project/Org Owner/Admin; this is separate from the review verdict route. |
+| POST | `/v1/tasks/{tid}/pipeline/force-close` | Human or ApiToken | Admin | Privileged handler policy; worker-token path is separate from an HTTP bearer | task | Bypasses the normal review proof; reserve for privileged recovery. |
 
 ### 4.6 Context / brief (`ContextEndpoints.cs`)
 
@@ -372,18 +372,18 @@ Human chat/session routes use `RequireHuman()`. Device ingestion routes use `Req
 
 ### 4.13 Model backends (`ModelEndpoints.cs`)
 
-Capability gate `TaskWrite`/`TaskRead` on the route. Registry/proxy reads are human-only; bind/unbind/reload have **no** role or human gate.
+All model routes are Human-only at the API boundary. Personal backend registry operations are account-owned. Project role binding and proxy reload/unload have additional project authorization.
 
-| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
-|---|---|---|---|---|---|---|---|
-| GET | `/v1/models` | ModelEndpoints.cs:14 | Human-only | TaskRead | `UserId is null → 401` (:28) | user | model registry read |
-| POST | `/v1/models` | ModelEndpoints.cs:15 | Human-only | TaskWrite | `UserId is null → 401` (:39) | user | upsert model backend |
-| DELETE | `/v1/models/{id}` | ModelEndpoints.cs:16 | Human-only | TaskWrite | `UserId is null → 401` (:53) | user | |
-| POST | `/v1/models/bind` | ModelEndpoints.cs:22 | Human + ApiToken | TaskWrite | `RequireHumanOrApiToken`; Application requires Project Administer for humans / TaskWrite for tokens | project | API and direct handler share the same policy |
-| DELETE | `/v1/models/bind/{role}` | ModelEndpoints.cs:23 | Human + ApiToken | TaskWrite | `RequireHumanOrApiToken`; Application requires Project Administer for humans / TaskWrite for tokens | project | API and direct handler share the same policy |
-| GET | `/v1/models/proxy/status` | ModelEndpoints.cs:19 | Any-auth | TaskRead | **none** (handler reads no actor) | project | `REVIEW REQUIRED` |
-| POST | `/v1/models/proxy/reload` | ModelEndpoints.cs:20 | Any-auth | TaskWrite | **none** (handler reads no actor) | project | `REVIEW REQUIRED` |
-| POST | `/v1/models/proxy/unload` | ModelEndpoints.cs:21 | Any-auth | TaskWrite | **none** (handler reads no actor) | project | `REVIEW REQUIRED` |
+| Method | Route | Actor | Cap | Application / handler check | Scope | Notes |
+|---|---|---|---|---|---|---|
+| GET | `/v1/models` | Human-only | — | UserId; own model registry | user | |
+| POST | `/v1/models` | Human-only | — | UserId; upsert own backend | user | |
+| DELETE | `/v1/models/{id}` | Human-only | — | UserId; delete own unbound backend | user | |
+| POST | `/v1/models/bind` | Human-only | — | `Pipeline/Update` / Project Administer | project | The route is Human-only; do not describe it as an API-token TaskWrite route. |
+| DELETE | `/v1/models/bind/{role}` | Human-only | — | `Pipeline/Update` / Project Administer | project | |
+| GET | `/v1/models/proxy/status` | Human-only | — | No actor or project argument reaches `GetProxyStatusHandler`; it returns proxy status directly | server proxy | The route is authenticated, but handler-level tenant/project isolation is not demonstrated by this endpoint. Keep as an explicit review item until the proxy ownership/scope is proven. |
+| POST | `/v1/models/proxy/reload` | Human-only | — | `ModelProjectScope.CanAdministerProxyAsync` → Project/Administer | project header | Project/Org Owner/Admin only. |
+| POST | `/v1/models/proxy/unload` | Human-only | — | `ModelProjectScope.CanAdministerProxyAsync` → Project/Administer | project header | Project/Org Owner/Admin only. |
 
 ### 4.14 Eval (`EvalEndpoints.cs`)
 
@@ -411,11 +411,9 @@ All routes require a Human actor. Organization data is then scoped by the explic
 
 ### 4.16 Work (`WorkEndpoints.cs`)
 
-| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
-|---|---|---|---|---|---|---|---|
-| POST | `/v1/work/finish_work` | WorkEndpoints.cs:15 | Human-only | — | `UserId is null → 401` (:27) | task | `REVIEW REQUIRED`: `finish_work` only needs a human id — **no** task/project role or capability check; completes any task by `TaskId` |
-
----
+| Method | Route | Actor | Cap | Application / handler check | Scope | Notes |
+|---|---|---|---|---|---|---|
+| POST | `/v1/work/finish_work` | Human or ApiToken | TaskWrite | `Work/Execute` before and after acquiring the project lock | task/project | The server-resolved ActorContext is used; request body cannot choose the caller. Token access is project-bound. Internal Worker access uses the separate WorkerToken path. |
 
 ### 4.17 Proposals (`ProposalEndpoints.cs`)
 
@@ -439,21 +437,21 @@ The generic `GET /v1/projects/{projectId}/content-versions` route also performs 
 
 ---
 
-## 5. Inconsistencies found while mapping
+## 5. Reconciled findings and remaining review points
 
-These are places where the three enforcement layers disagree or are applied unevenly. Each is `REVIEW REQUIRED`.
+The initial endpoint inventory contained findings that were valid against an older implementation but are no longer true on the 2026-12-05 `main`. The current-source checks above supersede those older statements:
 
-1. **`GET /v1/tasks/{tid}` has no capability gate** while its in-project sibling `GET /v1/projects/{pid}/tasks/{tid}` requires `TaskRead` (`TaskEndpoints.cs:26` vs `:27`). *Status: REVIEW REQUIRED.*
+- `GET /v1/tasks/{tid}` is Human or TaskRead-token at the route and the handler checks `Task/Read`.
+- Task mutations and sub-operations have route capability/type filters where applicable and Application-level `Task` / `TaskStep` checks. Step creation is available to Project Members; step update/delete are not.
+- Model routes are Human-only. Proxy reload/unload additionally require Project/Administer; role bind/unbind are also manager-authorized.
+- `POST /v1/projects` is Human-only and `CreateProjectHandler` requires Org Owner/Admin or System Admin plus project entitlement. `POST /v1/orgs` is Human-only and denied in InviteOnly Alpha.
+- `finish_work` requires Human or TaskWrite token at the route and checks `Work/Execute` before and after the project lock.
 
-2. **Task sub-operations (status / claim / substage / dependencies / review-notes / steps / comments) have no capability gate at all**, even though task CRUD requires `TaskWrite`. A token with only `TaskRead` can still claim/advance/comment on tasks. *Status: REVIEW REQUIRED.*
+The following points remain open for explicit verification; they are not yet confirmed authorization defects:
 
-3. **Model bind/unbind/reload/proxy routes have no human (`UserId`) gate**, while the model registry read and backend create/delete in the same file do. *Status: REVIEW REQUIRED.*
-
-4. **`POST /v1/projects` and `POST /v1/orgs` accept any authenticated actor** (including api tokens) with no role or capability check, and record `CreatedByUserId = actor.UserId` (null for tokens/devices). *Status: REVIEW REQUIRED.*
-
-5. **`finish_work`** is gated only by a non-null human id; there is no check that the actor is a member of, or manager of, the project containing the target `TaskId`. *Status: REVIEW REQUIRED.*
-
----
+1. **Project metadata read scope.** `GetProjectHandler` relies on the request tenant/query-filter scope rather than calling `Project/Read` directly. Verify how API route/header scope is established and prove that a Human cannot select an unrelated project ID and read its metadata.
+2. **Model proxy status scope.** `GET /v1/models/proxy/status` is Human-only, but the handler receives no Actor or project id and returns the proxy status directly. Verify that the proxy is bound to the caller's own workstation/context in the hosted multi-tenant deployment; otherwise add explicit owner/project scoping.
+3. **Project membership / seat accounting.** `AddProjectMemberHandler` does not call `OrgMemberCapacity`; pending ProjectInvites do not reserve seats; the accepted Personal/Team seat contract is not implemented. See the functional audit journal for the approved model.
 
 ### GitSync route
 
