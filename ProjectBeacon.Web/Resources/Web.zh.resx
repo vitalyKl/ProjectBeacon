@@ -3936,4 +3936,10 @@
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>代理请求</value>
   </data>
+  <data name="PipelineWorkstation" xml:space="preserve">
+    <value>Pipeline 工作站</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>此项目关联了多个在线 native 工作站。请选择用于保存此任务本地工作树的工作站。</value>
+  </data>
 </root>
