@@ -551,7 +551,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.NotEmpty(cut.FindAll("[data-testid='task-pipeline-workstation']"));
-        Assert.Contains("PipelineWorkstationSelectHint", cut.Markup);
+        Assert.Contains("The selected workstation will own this task's persistent worktree.", cut.Markup);
         Assert.True(cut.Find("[data-testid='task-pipeline-start']").HasAttribute("disabled"));
     }
 
