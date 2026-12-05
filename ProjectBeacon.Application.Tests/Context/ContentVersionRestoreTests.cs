@@ -1424,6 +1424,13 @@ public sealed class ContentVersionRestoreTests : IDisposable
         var source = await writer.SaveAsync(
             _db, section, "Human", _actorId.ToString("D"), TestContext.Current.CancellationToken);
         Assert.True(source.Success, source.Error);
+        var sourceVersionId = await _db.ContentVersions
+            .Where(version => version.ProjectId == _projectId
+                && version.TargetId == section.Id
+                && version.TargetKind == ContentTargetKind.ContextSection
+                && version.Revision == source.Value)
+            .Select(version => version.Id)
+            .SingleAsync(TestContext.Current.CancellationToken);
 
         section.Delete();
         var deleted = await writer.SaveAsync(
@@ -1436,7 +1443,7 @@ public sealed class ContentVersionRestoreTests : IDisposable
 
         var result = await CreateRestoreHandler().HandleAsync(
             new RestoreContentVersionCommand(
-                _projectId, source.Value!.Id, deleted.Value!, HumanActor(),
+                _projectId, sourceVersionId, deleted.Value!, HumanActor(),
                 ContentTargetKind.ContextSection, section.Id),
             TestContext.Current.CancellationToken);
 
