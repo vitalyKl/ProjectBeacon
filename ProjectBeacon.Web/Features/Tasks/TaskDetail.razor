@@ -153,6 +153,17 @@ else
             }
         </div>
         <div class="beacon-page-actions">
+            @if (_pipeline?.Preflight?.AvailableWorkstations is { Count: > 1 } availableWorkstations)
+            {
+                <MudSelect T="Guid?" Value="_selectedPipelineDeviceId" ValueChanged="OnPipelineDeviceChanged"
+                           Label="@L["PipelineWorkstation"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                           Disabled="_busy" data-testid="pipeline-workstation-select">
+                    @foreach (var workstation in availableWorkstations)
+                    {
+                        <MudSelectItem Value="@((Guid?)workstation.Id)">@workstation.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            }
             @if (_pipeline is null || _pipeline.Stage is null || _pipeline.Stage == TaskPipelineStage.None)
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
@@ -695,6 +706,7 @@ else
     private List<ContentVersionDto> _taskContentHistory = [];
     private bool _showTaskContentHistory;
     private bool _taskHistoryLoading;
+    private Guid? _selectedPipelineDeviceId;
 
     private List<TaskWorkspaceSectionSummaryDto> _workspaceSections = [];
     private TaskWorkspaceSectionDto? _selectedWorkspace;
@@ -702,8 +714,22 @@ else
     private string _workspaceTitle = string.Empty;
     private string _workspaceAbstract = string.Empty;
     private string _workspaceContent = string.Empty;
-    private bool CanStartPlanner => _pipeline?.CanStart == true
-        && _pipeline.Preflight?.RepositorySyncInProgress != true;
+    private Guid? PipelineDeviceForExecution =>
+        _pipeline?.Preflight?.PipelineDeviceId ?? _selectedPipelineDeviceId;
+
+    private bool CanStartPlanner
+    {
+        get
+        {
+            var preflight = _pipeline?.Preflight;
+            var selectionRequired = preflight?.PipelineWorkstationBlockedReason
+                == "PipelineWorkstationSelectionRequired";
+            var selectedCandidate = _selectedPipelineDeviceId is { } selectedId
+                && preflight?.AvailableWorkstations?.Any(workstation => workstation.Id == selectedId) == true;
+            return (_pipeline?.CanStart == true || selectionRequired && selectedCandidate)
+                && preflight?.RepositorySyncInProgress != true;
+        }
+    }
     private bool CanStartReview => _pipeline?.Preflight is { HasOnlineNativeWorkstation: true, ReviewModelConfigured: true };
     private string ReviewPreflightMessage =>
         !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
@@ -1460,7 +1486,21 @@ else
                 return false;
             }
 
+            var previousDeviceSelection = _selectedPipelineDeviceId;
             _pipeline = result.Value;
+            var availableWorkstations = _pipeline.Preflight?.AvailableWorkstations ?? [];
+            if (availableWorkstations.Count > 1)
+            {
+                _selectedPipelineDeviceId = previousDeviceSelection is { } previousId
+                    && availableWorkstations.Any(workstation => workstation.Id == previousId)
+                        ? previousId
+                        : null;
+            }
+            else
+            {
+                _selectedPipelineDeviceId = _pipeline.Preflight?.PipelineDeviceId;
+            }
+
             _pipelineRefreshFailures.RecordSuccess();
             _pipelineRefreshErrorMessage = null;
             return true;
@@ -1793,6 +1833,15 @@ else
         }
     }
 
+    private void OnPipelineDeviceChanged(Guid? deviceId)
+    {
+        var available = _pipeline?.Preflight?.AvailableWorkstations;
+        _selectedPipelineDeviceId = deviceId is { } selected
+            && available?.Any(workstation => workstation.Id == selected) == true
+                ? selected
+                : null;
+    }
+
     private async Task OnStartPipeline()
     {
         if (_busy) return;
@@ -1804,7 +1853,8 @@ else
                 Notifications.Add(PlannerPreflightMessage, Severity.Warning);
                 return;
             }
-            var result = await StartPipeline.HandleAsync(new StartPipelineCommand(new StartPipelineRequest(TaskId), _actorContext));
+            var result = await StartPipeline.HandleAsync(new StartPipelineCommand(
+                new StartPipelineRequest(TaskId, PipelineDeviceForExecution), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
@@ -1812,7 +1862,7 @@ else
                 return;
             }
             var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
+                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id, PipelineDeviceForExecution), _actorContext));
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
@@ -2218,7 +2268,7 @@ else
                 return;
             }
             var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
+                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id, PipelineDeviceForExecution), _actorContext));
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
@@ -2237,7 +2287,7 @@ else
         _busy = true;
         try
         {
-            var result = await LaunchSession.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id), _actorContext));
+            var result = await LaunchSession.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id, PipelineDeviceForExecution), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
@@ -2267,7 +2317,7 @@ else
             }
 
             var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
+                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id, PipelineDeviceForExecution), _actorContext));
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
@@ -2298,7 +2348,7 @@ else
                 return;
             }
             var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
+                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id, PipelineDeviceForExecution), _actorContext));
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
