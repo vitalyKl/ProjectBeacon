@@ -3,6 +3,7 @@ namespace ProjectBeacon.Application.Identity;
 using System.Data;
 using Application.Audit;
 using Application.Authorization;
+using Application.Devices;
 using Application.Common;
 using Application.Persistence;
 using Domain.Entities.Identity;
@@ -146,7 +147,27 @@ public sealed class ChangeOrgMemberRoleHandler
             member.Id.ToString(),
             request.OrgId,
             null,
-            detailsJson: $$"""{"previousRole":"{{previousRole}}","newRole":"{{request.Role}}"}"""));
+            detailsJson: $"""{"previousRole":"{{previousRole}}","newRole":"{{request.Role}}"}"""));
+
+        await db.SaveChangesAsync(ct);
+
+        if (previousRole is MemberRole.Owner or MemberRole.Admin
+            && request.Role is not (MemberRole.Owner or MemberRole.Admin))
+        {
+            var projectIds = await db.Projects.IgnoreQueryFilters()
+                .Where(project => project.OrgId == request.OrgId)
+                .OrderBy(project => project.Id)
+                .Select(project => project.Id)
+                .ToListAsync(ct);
+            foreach (var projectId in projectIds)
+            {
+                // A direct ProjectMember row still grants access. Only runtimes whose
+                // owner lost both direct and inherited rights are detached.
+                await ProjectRuntimeAccessRevocation.RevokeIfNoEffectiveAccessAsync(
+                    db, projectId, request.UserId, _auditWriter, command.Actor,
+                    "organization-admin-role-revoked", ct);
+            }
+        }
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -286,6 +307,22 @@ public sealed class RemoveOrgMemberHandler : ICommandHandler<RemoveOrgMemberComm
             request.OrgId,
             null,
             detailsJson: System.Text.Json.JsonSerializer.Serialize(new { previousRole = member.Role.ToString() })));
+
+        await db.SaveChangesAsync(ct);
+
+        var projectIds = await db.Projects.IgnoreQueryFilters()
+            .Where(project => project.OrgId == request.OrgId)
+            .OrderBy(project => project.Id)
+            .Select(project => project.Id)
+            .ToListAsync(ct);
+        foreach (var projectId in projectIds)
+        {
+            // Leaving an organization preserves any explicit ProjectMember relationships.
+            // Every other project runtime owned by this user is revoked atomically.
+            await ProjectRuntimeAccessRevocation.RevokeIfNoEffectiveAccessAsync(
+                db, projectId, request.UserId, _auditWriter, command.Actor,
+                "organization-membership-revoked", ct);
+        }
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
