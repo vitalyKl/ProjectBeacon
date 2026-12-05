@@ -2341,7 +2341,7 @@ else
                 Notifications.Add(ReviewPreflightMessage, Severity.Warning);
                 return;
             }
-            var result = await StartReview.HandleAsync(new StartReviewCommand(new StartReviewRequest(TaskId), _actorContext));
+            var result = await StartReview.HandleAsync(new StartReviewCommand(new StartReviewRequest(TaskId, DeviceId: PipelineDeviceForExecution), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
