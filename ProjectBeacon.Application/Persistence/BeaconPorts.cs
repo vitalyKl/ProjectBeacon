@@ -82,6 +82,7 @@ public interface IBeaconDb : IAsyncDisposable
     DbSet<Proposal> Proposals { get; }
 
     Guid? FilterProjectId { get; }
+    IDisposable EnterProjectScope(Guid projectId);
     Guid? FilterOrgId { get; }
     bool FilterUnscoped { get; }
     DatabaseFacade Database { get; }
