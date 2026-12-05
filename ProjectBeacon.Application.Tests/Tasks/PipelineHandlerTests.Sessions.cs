@@ -189,22 +189,32 @@ public sealed partial class PipelineHandlerTests
 
         var profile = BuiltInAgentProfiles.Get("implementer")!;
         var snapshot = JsonSerializer.Serialize(profile with { Effort = snapshotEffort ?? string.Empty });
-        var subtask = Subtask.Create(
-            "Implement the requested change.",
-            task.Id,
-            projectId,
-            allowedPaths: ["src/"],
-            profileKey: profile.Key,
-            profileSnapshotJson: snapshot);
+        var createdSubtask = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(
+                new CreateSubtaskRequest(
+                    task.Id,
+                    "Implement the requested change.",
+                    AllowedPaths: ["src/"],
+                    Profile: profile.Key),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(createdSubtask.Success, createdSubtask.Error);
+        var subtaskId = createdSubtask.Value!.Id;
+
+        // CreateSubtaskHandler owns the Planning -> Executing transition. Replace only
+        // the persisted snapshot afterwards to model legacy and explicit profile snapshots.
         using (TenantScope.EnterUnscoped())
         {
-            _db.Subtasks.Add(subtask);
+            _db.ChangeTracker.Clear();
+            var persistedSubtask = await _db.Subtasks.IgnoreQueryFilters()
+                .SingleAsync(subtask => subtask.Id == subtaskId, TestContext.Current.CancellationToken);
+            _db.Entry(persistedSubtask).Property(subtask => subtask.ProfileSnapshotJson).CurrentValue = snapshot;
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var actor = await new StartActorSessionHandler(factory, spawner)
             .HandleAsync(new StartActorSessionCommand(
-                new StartActorSessionRequest(task.Id, subtask.Id),
+                new StartActorSessionRequest(task.Id, subtaskId),
                 PipelineTestActor.AdminFor(projectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(actor.Success, actor.Error);
