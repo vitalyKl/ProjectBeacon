@@ -14,6 +14,69 @@ using Microsoft.EntityFrameworkCore;
 public sealed partial class PipelineHandlerTests
 {
     [Fact]
+    public async Task StartPipeline_RequiresExplicitSelectionWhenMultipleOnlineWorkstationsExist()
+    {
+        var (projectId, task) = await SeedTaskAsync("Task requires explicit workstation");
+        await AddNativeWorkstationAsync(projectId, "Second online workstation");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+
+        var started = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(
+                new StartPipelineCommand(
+                    new StartPipelineRequest(task.Id),
+                    PipelineTestActor.AdminFor(task.ProjectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(started.Success);
+        Assert.Contains("Select the workstation", started.Error, StringComparison.OrdinalIgnoreCase);
+        using (TenantScope.EnterUnscoped())
+        {
+            var persistedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
+            Assert.Null(persistedTask.PipelineDeviceId);
+            Assert.Null(persistedTask.PipelineStage);
+        }
+    }
+
+    [Fact]
+    public async Task StartPipeline_UsesExplicitWorkstationAndPinsItForLaterLaunch()
+    {
+        var (projectId, task) = await SeedTaskAsync("Task selected workstation");
+        var selectedDevice = await AddNativeWorkstationAsync(projectId, "Chosen workstation");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+
+        var planner = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(
+                new StartPipelineCommand(
+                    new StartPipelineRequest(task.Id, selectedDevice.Id),
+                    PipelineTestActor.AdminFor(task.ProjectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(planner.Success, planner.Error);
+        var launched = await new LaunchSessionHandler(factory)
+            .HandleAsync(
+                new LaunchSessionCommand(
+                    new LaunchSessionRequest(planner.Value!.Id),
+                    PipelineTestActor.AdminFor(task.ProjectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(launched.Success, launched.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var persistedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(selectedDevice.Id, persistedTask.PipelineDeviceId);
+
+            var command = await _db.WorkstationCommands.IgnoreQueryFilters()
+                .SingleAsync(item => item.ProjectId == projectId
+                    && item.Kind == WorkstationCommandKind.RunPipelineSession
+                    && item.Status == WorkstationCommandStatus.Pending,
+                    TestContext.Current.CancellationToken);
+            Assert.Equal(selectedDevice.Id, command.DeviceId);
+        }
+    }
+
+    [Fact]
     public async Task StartPipeline_PinsTaskAndLaterLaunchIgnoresNewerWorkstation()
     {
         var (projectId, task) = await SeedTaskAsync("Pinned task workspace");
@@ -127,7 +190,7 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
-    public async Task LaunchSession_IgnoresCommandRejectedBeforeWorkstationClaimWhenInferringLegacyPin()
+    public async Task LaunchSession_RequiresSelectionWhenRejectedPreClaimCommandLeavesMultipleCandidates()
     {
         var (projectId, task) = await SeedTaskAsync("Legacy task with pre-claim failure");
         await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
@@ -173,20 +236,21 @@ public sealed partial class PipelineHandlerTests
                 new LaunchSessionCommand(new LaunchSessionRequest(session.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
 
-        Assert.True(launched.Success, launched.Error);
+        Assert.False(launched.Success);
+        Assert.Contains("Select the workstation", launched.Error, StringComparison.OrdinalIgnoreCase);
         using (TenantScope.EnterUnscoped())
         {
             var persistedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
-            Assert.Equal(currentNativeDevice.Id, persistedTask.PipelineDeviceId);
-            Assert.NotEqual(originalDeviceId, persistedTask.PipelineDeviceId);
+            Assert.Null(persistedTask.PipelineDeviceId);
+            Assert.NotEqual(originalDeviceId, currentNativeDevice.Id);
 
-            var queued = await _db.WorkstationCommands.IgnoreQueryFilters()
+            var commands = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
                 .Where(command => command.ProjectId == projectId
-                    && command.Kind == WorkstationCommandKind.RunPipelineSession
-                    && command.Status == WorkstationCommandStatus.Pending)
-                .SingleAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(currentNativeDevice.Id, queued.DeviceId);
+                    && command.Kind == WorkstationCommandKind.RunPipelineSession)
+                .ToListAsync(TestContext.Current.CancellationToken);
+            Assert.Single(commands);
+            Assert.Equal(WorkstationCommandStatus.Failed, commands[0].Status);
         }
     }
 
