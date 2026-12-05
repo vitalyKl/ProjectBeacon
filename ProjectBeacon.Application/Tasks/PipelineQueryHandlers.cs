@@ -61,7 +61,10 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
         var state = await PipelineSupport.StateAsync(db, task, ct);
         var preflight = await BuildPreflightAsync(db, task, ct);
         var repositorySyncInProgress = preflight.RepositorySyncInProgress;
-        var workstationBlocked = preflight.PipelineWorkstationBlockedReason is not null;
+        var workstationSelectionRequired =
+            preflight.PipelineWorkstationBlockedReason == "PipelineWorkstationSelectionRequired";
+        var workstationBlocked = preflight.PipelineWorkstationBlockedReason is not null
+            && !workstationSelectionRequired;
         var sessions = state.Sessions.Select(session =>
             session.Status == SessionStatus.Ready && workstationBlocked
                 ? session with
@@ -76,8 +79,9 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
             Sessions = sessions,
             CanStart = state.CanStart && preflight.HasOnlineNativeWorkstation
                 && !repositorySyncInProgress && !workstationBlocked,
-            StartBlockedReason = preflight.PipelineWorkstationBlockedReason
-                ?? (repositorySyncInProgress ? "PipelineRepositorySyncInProgress" : state.StartBlockedReason)
+            StartBlockedReason = state.StartBlockedReason
+                ?? preflight.PipelineWorkstationBlockedReason
+                ?? (repositorySyncInProgress ? "PipelineRepositorySyncInProgress" : null)
         });
     }
 
@@ -133,7 +137,8 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
             repositorySync.InProgress,
             repositorySync.Blocked,
             repositorySync.ReasonCode,
-            workstation.BlockedReason);
+            workstation.BlockedReason,
+            workstation.AvailableWorkstations);
     }
 
 
