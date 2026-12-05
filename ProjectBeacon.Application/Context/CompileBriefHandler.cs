@@ -112,11 +112,9 @@ public class CompileBriefHandler
         var nodes = await db.ContextSections
             .Where(section => section.ProjectId == command.Request.ProjectId)
             .ToListAsync(ct);
-        var applicableNodes = nodes
-            .Where(section => IsApplicable(section, command.Request.RepoId, targetPath, command.Request.TaskId))
-            .ToList();
-        var sections = MergeSections(applicableNodes);
-        var ordered = OrderSections(sections);
+        var sections = ContextSectionSelector.SelectAndOrder(
+            nodes, command.Request.RepoId, targetPath, command.Request.TaskId);
+        var ordered = sections;
 
         var constraints = await db.Constraints
             .Where(c => c.ProjectId == command.Request.ProjectId && c.Status == ConstraintStatus.Active)
@@ -269,98 +267,9 @@ public class CompileBriefHandler
         return null;
     }
 
-    private static bool IsApplicable(
-        ContextSection section,
-        Guid? repoId,
-        string targetPath,
-        Guid? taskId)
-    {
-        if (!ContextScopeRules.TryNormalize(
-                section.ScopeType, section.RepoId, section.TaskId, section.Path,
-                out var sectionPath, out _))
-            return false;
-
-        return section.ScopeType switch
-        {
-            ContextScopeType.Project => true,
-            ContextScopeType.Repo => repoId == section.RepoId,
-            ContextScopeType.Path => repoId == section.RepoId
-                && targetPath.Length > 0
-                && ContextScopeRules.IsPathAtOrBelow(targetPath, sectionPath),
-            ContextScopeType.Task => taskId == section.TaskId,
-            _ => false
-        };
-    }
-
-    private static IList<ContextSection> MergeSections(IList<ContextSection> nodes)
-    {
-        var merged = new List<ContextSection>();
-
-        foreach (var group in nodes.GroupBy(GetLogicalSectionKey, StringComparer.Ordinal))
-        {
-            // A more specific applicable scope replaces the same logical section from
-            // a broader scope: Project < Repo < Path (deepest matching path) < Task.
-            var mostSpecific = group.Max(section => ScopeRank(section.ScopeType));
-            var selected = group.Where(section => ScopeRank(section.ScopeType) == mostSpecific).ToList();
-            if (mostSpecific == ScopeRank(ContextScopeType.Path))
-            {
-                var deepestPath = selected.Max(section => ContextScopeRules.PathDepth(section.Path));
-                selected = selected
-                    .Where(section => ContextScopeRules.PathDepth(section.Path) == deepestPath)
-                    .ToList();
-            }
-            var scopedGroup = selected;
-            // Beacon-authored Native content remains authoritative over imported copies
-            // with the same logical section id.
-            var native = scopedGroup
-                .Where(section => section.Source == ContextSource.Native)
-                .OrderByDescending(section => section.UpdatedAt)
-                .FirstOrDefault();
-            if (native is not null)
-            {
-                merged.Add(native);
-                continue;
-            }
-
-            // Imported files with the same basename are distinct inputs when their
-            // SourcePath differs. Keep one latest revision per source file.
-            foreach (var imported in scopedGroup
-                .Where(section => !string.IsNullOrWhiteSpace(section.SourcePath))
-                .GroupBy(section => section.SourcePath!, StringComparer.Ordinal))
-            {
-                merged.Add(imported
-                    .OrderByDescending(section => section.UpdatedAt)
-                    .First());
-            }
-
-            var legacy = scopedGroup
-                .Where(section => string.IsNullOrWhiteSpace(section.SourcePath))
-                .OrderByDescending(section => section.UpdatedAt)
-                .FirstOrDefault();
-            if (legacy is not null)
-                merged.Add(legacy);
-        }
-
-        return merged;
-    }
-
-    private static int ScopeRank(ContextScopeType scopeType) => scopeType switch
-    {
-        ContextScopeType.Project => 0,
-        ContextScopeType.Repo => 1,
-        ContextScopeType.Path => 2,
-        ContextScopeType.Task => 3,
-        _ => -1
-    };
-
-    private static string GetLogicalSectionKey(ContextSection section) =>
-        section.SectionId == "custom" && !string.IsNullOrEmpty(section.Key)
-            ? $"custom:{section.Key}"
-            : section.SectionId;
-
     private static string GetSectionOutputId(ContextSection section)
     {
-        var logicalKey = GetLogicalSectionKey(section);
+        var logicalKey = ContextSectionSelector.GetLogicalSectionKey(section);
         return section.Source != ContextSource.Native && !string.IsNullOrWhiteSpace(section.SourcePath)
             ? $"{logicalKey}:imported-{ComputeHash(section.SourcePath)[..8]}"
             : logicalKey;
