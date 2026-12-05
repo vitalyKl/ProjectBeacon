@@ -155,6 +155,20 @@ else
         <div class="beacon-page-actions">
             @if (_pipeline is null || _pipeline.Stage is null || _pipeline.Stage == TaskPipelineStage.None)
             {
+                @if (PipelineWorkstationSelectionRequired)
+                {
+                    <MudStack Spacing="1" Class="mb-2" Style="min-width:min(100%, 22rem)" data-testid="pipeline-workstation-selector">
+                        <MudSelect T="Guid?" Value="_selectedPipelineDeviceId" ValueChanged="OnPipelineDeviceChanged"
+                                   Label="@L["PipelineWorkstationSelect"].Value" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                   Disabled="_busy || _pipeline.Preflight?.AvailableWorkstations is null">
+                            @foreach (var workstation in _pipeline.Preflight?.AvailableWorkstations ?? [])
+                            {
+                                <MudSelectItem T="Guid?" Value="@((Guid?)workstation.Id)">@workstation.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["PipelineWorkstationSelectHint"]</MudText>
+                    </MudStack>
+                }
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
                            StartIcon="@Icons.Material.Filled.PlayArrow"
                            OnClick="OnStartPipeline" Disabled="_busy || _gitSyncBusy || _gitSyncCommandPending || _pipeline?.Preflight?.RepositorySyncInProgress == true || !CanStartPlanner"
@@ -702,8 +716,12 @@ else
     private string _workspaceTitle = string.Empty;
     private string _workspaceAbstract = string.Empty;
     private string _workspaceContent = string.Empty;
+    private Guid? _selectedPipelineDeviceId;
+    private bool PipelineWorkstationSelectionRequired =>
+        _pipeline?.Preflight?.PipelineWorkstationBlockedReason == "PipelineWorkstationSelectionRequired";
     private bool CanStartPlanner => _pipeline?.CanStart == true
-        && _pipeline.Preflight?.RepositorySyncInProgress != true;
+        && _pipeline.Preflight?.RepositorySyncInProgress != true
+        && (!PipelineWorkstationSelectionRequired || _selectedPipelineDeviceId is not null);
     private bool CanStartReview => _pipeline?.Preflight is { HasOnlineNativeWorkstation: true, ReviewModelConfigured: true };
     private string ReviewPreflightMessage =>
         !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
@@ -1461,6 +1479,11 @@ else
             }
 
             _pipeline = result.Value;
+            if (!PipelineWorkstationSelectionRequired)
+                _selectedPipelineDeviceId = null;
+            else if (_selectedPipelineDeviceId is { } selectedDeviceId
+                && !(_pipeline.Preflight?.AvailableWorkstations?.Any(workstation => workstation.Id == selectedDeviceId) ?? false))
+                _selectedPipelineDeviceId = null;
             _pipelineRefreshFailures.RecordSuccess();
             _pipelineRefreshErrorMessage = null;
             return true;
@@ -1793,6 +1816,11 @@ else
         }
     }
 
+    private void OnPipelineDeviceChanged(Guid? deviceId)
+    {
+        _selectedPipelineDeviceId = deviceId;
+    }
+
     private async Task OnStartPipeline()
     {
         if (_busy) return;
@@ -1804,7 +1832,9 @@ else
                 Notifications.Add(PlannerPreflightMessage, Severity.Warning);
                 return;
             }
-            var result = await StartPipeline.HandleAsync(new StartPipelineCommand(new StartPipelineRequest(TaskId), _actorContext));
+            var result = await StartPipeline.HandleAsync(new StartPipelineCommand(
+                new StartPipelineRequest(TaskId, PipelineWorkstationSelectionRequired ? _selectedPipelineDeviceId : null),
+                _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
