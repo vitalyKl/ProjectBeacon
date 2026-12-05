@@ -236,7 +236,7 @@ public record RestartPipelineRequest(Guid TaskId);
 public record RestartPipelineCommand(RestartPipelineRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineStateDto>>;
 
 /// <summary>Identifies the task whose pipeline state is requested.</summary>
-public record GetPipelineRequest(Guid TaskId);
+public record GetPipelineRequest(Guid TaskId, Guid? DeviceId = null);
 
 /// <summary>Loads pipeline state for a task.</summary>
 public record GetPipelineCommand(GetPipelineRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineStateDto>>;
