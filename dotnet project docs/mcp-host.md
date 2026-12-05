@@ -109,7 +109,7 @@ Pipeline actions that the task page has and the six database tools do not:
 
 - `pipeline_start` `{ taskId?, deviceId? }` — call `task_pipeline_status` first; when several `availableWorkstations` are returned, choose one and pass its `deviceId`. Existing task workspace owners are fixed and cannot be overridden.
 - `pipeline_start_actor` `{ subtaskId, taskId? }`
-- `pipeline_launch_session` `{ sessionId }`
+- `pipeline_launch_session` `{ sessionId, deviceId? }` — use `deviceId` only for an unpinned legacy session when `task_pipeline_status` lists multiple available workstations; existing task pins cannot be overridden.
 - `pipeline_fail_subtask` `{ subtaskId?, reason, taskId? }` — Actor sessions default to their assigned subtask ID
 - `pipeline_start_review` `{ taskId? }`
 - `pipeline_approve` `{ note?, taskId? }`
