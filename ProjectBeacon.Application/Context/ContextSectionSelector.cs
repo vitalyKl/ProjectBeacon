@@ -33,6 +33,10 @@ internal static class ContextSectionSelector
         string targetPath,
         Guid? taskId)
     {
+        // NeedsReview sections are proposals, not accepted project knowledge.
+        if (section.ReviewState != ContextReviewState.Reviewed)
+            return false;
+
         if (!ContextScopeRules.TryNormalize(
                 section.ScopeType, section.RepoId, section.TaskId, section.Path,
                 out var sectionPath, out _))
