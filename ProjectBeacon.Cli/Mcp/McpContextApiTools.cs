@@ -10,7 +10,7 @@ internal static partial class McpApiTools
     private static IEnumerable<McpTool> ContextTools() =>
     [
         new(McpToolNames.ContextCompile,
-            "Compile project context for an optional repository-relative path and task. A pipeline session is always pinned to BEACON_TASK_ID; a supplied taskId must match. Path requires repoId. The local stdio host can attach tree/changed-scope capsules when its CodeIndex matches the selected target. Handoff capsules are not currently supported.",
+            "Compile project context for an optional repository-relative path and task. A pipeline session is always pinned to BEACON_TASK_ID; a supplied taskId must match. Path requires repoId. In the stdio host, tree/changed-scope capsules default to the local CodeIndex when RepoId is omitted or matches BEACON_PROJECT_ID; disable both for another RepoId. Handoff capsules are not currently supported.",
             () => Props(("taskId", "string", false), ("path", "string", false), ("repoId", "string", false),
                 ("budgetTokens", "integer", false), ("includeChangedScope", "boolean", false),
                 ("includeTreeCapsule", "boolean", false), ("projectId", "string", false)), Compile),
