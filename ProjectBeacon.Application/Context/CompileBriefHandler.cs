@@ -60,6 +60,11 @@ public class CompileBriefHandler
 
     public async Task<Result<CompileBriefResult>> HandleAsync(CompileBriefCommand command, CancellationToken ct = default)
     {
+        if (command.Request.IncludeHandoff)
+            return Result.Failure<CompileBriefResult>(
+                "Handoff capsules are not supported because no authoritative handoff source is available.",
+                ErrorKind.Validation);
+
         if (!ContextScopeRules.TryNormalizeCompileTarget(
                 command.Request.RepoId,
                 command.Request.TaskId,
@@ -160,14 +165,16 @@ public class CompileBriefHandler
             "## Tools for this task\n\n- `context_compile` — compile this brief\n- `claim_task` / `finish_work` — task lifecycle\n- `get_tree` / `search_code` / `get_changed_scope` — code index (when the local daemon is connected)\n- `read_file` / `write_file` / `apply_patch` — Beacon file tools (when the local daemon is connected)",
             true));
 
-        if (!string.IsNullOrWhiteSpace(command.Request.TreeCapsule))
+        if (command.Request.IncludeTreeCapsule
+            && !string.IsNullOrWhiteSpace(command.Request.TreeCapsule))
         {
             var tree = TrimToTokens(command.Request.TreeCapsule, budget);
             if (tree.Length > 0)
                 briefParts.Add(("tree_capsule", "## Tree\n\n" + tree, false));
         }
 
-        if (!string.IsNullOrWhiteSpace(command.Request.ChangedScope))
+        if (command.Request.IncludeChangedScope
+            && !string.IsNullOrWhiteSpace(command.Request.ChangedScope))
         {
             var scope = TrimToTokens(command.Request.ChangedScope, budget);
             if (scope.Length > 0)
