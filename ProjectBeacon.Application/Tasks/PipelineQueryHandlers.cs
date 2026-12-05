@@ -62,9 +62,10 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
         var preflight = await BuildPreflightAsync(db, task, command.Request.DeviceId, ct);
         var repositorySyncInProgress = preflight.RepositorySyncInProgress;
         var selectionRequired = preflight.PipelineWorkstationBlockedReason == "PipelineWorkstationSelectionRequired";
-        var workstationBlocked = preflight.PipelineWorkstationBlockedReason is not null && !selectionRequired;
+        var hasWorkstationBlock = preflight.PipelineWorkstationBlockedReason is not null;
+        var blocksPipelineStart = hasWorkstationBlock && !selectionRequired;
         var sessions = state.Sessions.Select(session =>
-            session.Status == SessionStatus.Ready && workstationBlocked
+            session.Status == SessionStatus.Ready && hasWorkstationBlock
                 ? session with
                 {
                     CanLaunch = false,
@@ -79,8 +80,8 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
             // Keep CanStart true when the only remaining step is choosing one of the
             // listed workstations; StartPipeline still enforces the explicit DeviceId.
             CanStart = state.CanStart && preflight.HasOnlineNativeWorkstation
-                && !repositorySyncInProgress && !workstationBlocked,
-            StartBlockedReason = workstationBlocked
+                && !repositorySyncInProgress && !blocksPipelineStart,
+            StartBlockedReason = blocksPipelineStart
                 ? preflight.PipelineWorkstationBlockedReason
                 : repositorySyncInProgress ? "PipelineRepositorySyncInProgress" : state.StartBlockedReason
         });
