@@ -39,6 +39,15 @@ public class UpsertContextNodeHandler
         if (string.IsNullOrWhiteSpace(command.Request.Title) || string.IsNullOrWhiteSpace(command.Request.BodyMarkdown))
             return Result.Failure<ContextSectionDto>("Title and bodyMarkdown are required.");
 
+        if (!ContextScopeRules.TryNormalize(
+                command.Request.ScopeType,
+                command.Request.RepoId,
+                command.Request.TaskId,
+                command.Request.Path,
+                out var path,
+                out var scopeError))
+            return Result.Failure<ContextSectionDto>(scopeError ?? "Context scope is invalid.");
+
         await using var db = _dbFactory.CreateDbContext();
         if (isDraft)
         {
@@ -56,7 +65,29 @@ public class UpsertContextNodeHandler
                 "Project membership is required to edit reviewed context.");
         }
 
-        var path = command.Request.Path ?? string.Empty;
+        var projectOrgId = await db.Projects
+            .Where(project => project.Id == command.Request.ProjectId)
+            .Select(project => (Guid?)project.OrgId)
+            .FirstOrDefaultAsync(ct);
+        if (projectOrgId is null)
+            return Result.Failure<ContextSectionDto>("Project not found.", ErrorKind.NotFound);
+
+        if (command.Request.RepoId is { } repoId
+            && !await db.Projects.AnyAsync(
+                project => project.Id == repoId && project.OrgId == projectOrgId.Value, ct))
+            return Result.Failure<ContextSectionDto>("Repository project was not found in this organization.", ErrorKind.NotFound);
+
+        if (command.Request.TaskId is { } taskId
+            && !await db.Tasks.AnyAsync(
+                task => task.Id == taskId && task.ProjectId == command.Request.ProjectId, ct))
+            return Result.Failure<ContextSectionDto>("Task was not found in this project.", ErrorKind.NotFound);
+
+        if (isDraft
+            && command.Request.ScopeType == ContextScopeType.Task
+            && (command.Actor is not { IsApiToken: true, PipelineRole: PipelineRole.Actor, PipelineTaskId: { } actorTaskId }
+                || actorTaskId != command.Request.TaskId))
+            return Result.Forbidden<ContextSectionDto>("An Actor may only create a task-scoped context draft for its pinned task.");
+
         var sectionId = command.Request.SectionId
             ?? command.Request.Title.ToLowerInvariant().Replace(" ", "_");
 
