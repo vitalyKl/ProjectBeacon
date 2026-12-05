@@ -3949,4 +3949,16 @@ No Beacon-hosted coding agent.</value>
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Agent requests</value>
   </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>More than one online native workstation is attached. Select the workstation that owns this task's local worktree.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionConflict" xml:space="preserve">
+    <value>The selected workstation conflicts with this task's saved pin or execution history. Automatic migration is disabled.</value>
+  </data>
+  <data name="PipelineWorkstationSelect" xml:space="preserve">
+    <value>Task workstation</value>
+  </data>
+  <data name="PipelineWorkstationSelectHint" xml:space="preserve">
+    <value>Choose the workstation containing this task's local branch and worktree. This choice is saved to the task.</value>
+  </data>
 </root>
