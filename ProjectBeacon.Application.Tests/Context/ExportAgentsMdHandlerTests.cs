@@ -60,6 +60,13 @@ public sealed class ExportAgentsMdHandlerTests : IDisposable
         return repo.Id;
     }
 
+    private void AddReviewed(params ContextSection[] sections)
+    {
+        foreach (var section in sections)
+            section.MarkReviewed(_userId.ToString("D"));
+        _db.ContextSections.AddRange(sections);
+    }
+
     private ExportAgentsMdHandler Handler() =>
         new(HandlerSqlite.Factory(_connection), new AuthorizationService());
 
@@ -69,7 +76,7 @@ public sealed class ExportAgentsMdHandlerTests : IDisposable
         var repoId = CreateRepoProject("Repository");
         var task = TaskItem.Create("Task", _projectId);
         _db.Tasks.Add(task);
-        _db.ContextSections.AddRange(
+        AddReviewed(
             ContextSection.Create("goals", "Goals", "Project guidance", _projectId, ContextScopeType.Project),
             ContextSection.Create("repo", "Repo", "Repository-only guidance", _projectId,
                 ContextScopeType.Repo, repoId: repoId),
@@ -96,7 +103,7 @@ public sealed class ExportAgentsMdHandlerTests : IDisposable
     {
         var selectedRepo = CreateRepoProject("Selected repository");
         var otherRepo = CreateRepoProject("Other repository");
-        _db.ContextSections.AddRange(
+        AddReviewed(
             ContextSection.Create("goals", "Goals", "Shared project guidance", _projectId, ContextScopeType.Project),
             ContextSection.Create("architecture", "Architecture", "Selected repository guidance", _projectId,
                 ContextScopeType.Repo, repoId: selectedRepo),
@@ -123,7 +130,7 @@ public sealed class ExportAgentsMdHandlerTests : IDisposable
     public async Task Export_PathScope_IncludesAncestorsAndDeepestOverrideOnly()
     {
         var repoId = CreateRepoProject("Path repository");
-        _db.ContextSections.AddRange(
+        AddReviewed(
             ContextSection.Create("ownership", "Ownership", "Project ownership", _projectId, ContextScopeType.Project),
             ContextSection.Create("ownership", "Ownership", "Repo ownership", _projectId,
                 ContextScopeType.Repo, repoId: repoId),
@@ -157,7 +164,7 @@ public sealed class ExportAgentsMdHandlerTests : IDisposable
     public async Task Export_UsesSameNativeOverImportedPrecedenceAsCompiler()
     {
         var repoId = CreateRepoProject("Merge repository");
-        _db.ContextSections.AddRange(
+        AddReviewed(
             ContextSection.Create("goals", "Goals", "Imported project guidance", _projectId,
                 ContextScopeType.Project, source: ContextSource.ImportedAgentsMd, sourcePath: "AGENTS.md"),
             ContextSection.Create("goals", "Goals", "Native project guidance", _projectId,
