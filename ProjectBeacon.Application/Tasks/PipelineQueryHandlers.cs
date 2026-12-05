@@ -146,8 +146,7 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
             workstation.AvailableWorkstations.Select(option => new PipelineWorkstationOptionDto(
                 option.DeviceId,
                 option.DeviceName,
-                option.IsOnline,
-                option.LastHeartbeatAt)).ToArray(),
+                option.IsOnline)).ToArray(),
             workstation.IsWorkstationFixed);
     }
 
