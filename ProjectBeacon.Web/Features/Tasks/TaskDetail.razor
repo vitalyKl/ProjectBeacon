@@ -717,6 +717,11 @@ else
     private Guid? PipelineDeviceForExecution =>
         _pipeline?.Preflight?.PipelineDeviceId ?? _selectedPipelineDeviceId;
 
+    private Guid? PipelineDeviceForPreflight =>
+        _pipeline?.Preflight?.PipelineWorkstationPinned == true
+            ? null
+            : _selectedPipelineDeviceId;
+
     private bool CanStartPlanner
     {
         get
@@ -1471,7 +1476,7 @@ else
         try
         {
             var result = await GetPipeline.HandleAsync(
-                new GetPipelineCommand(new GetPipelineRequest(TaskId, _selectedPipelineDeviceId), _actorContext), ct);
+                new GetPipelineCommand(new GetPipelineRequest(TaskId, PipelineDeviceForPreflight), _actorContext), ct);
             if (!result.Success)
             {
                 var errorCode = result.ErrorCode ?? ErrorCodes.For(result.Kind);
