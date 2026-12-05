@@ -162,7 +162,7 @@ else
                     @foreach (var workstation in _pipeline!.Preflight!.AvailableWorkstations!.Where(item => item.IsOnline))
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)workstation.DeviceId)">
-                            @workstation.DeviceName
+                            @WorkstationChoiceLabel(workstation)
                         </MudSelectItem>
                     }
                 </MudSelect>
@@ -729,6 +729,8 @@ else
     private string _workspaceAbstract = string.Empty;
     private string _workspaceContent = string.Empty;
     private Guid? _selectedPipelineDeviceId;
+    private static string WorkstationChoiceLabel(PipelineWorkstationOptionDto workstation) =>
+        $"{workstation.DeviceName} · {workstation.DeviceId.ToString("N")[..8]}";
     private bool CanChoosePipelineDevice
     {
         get
