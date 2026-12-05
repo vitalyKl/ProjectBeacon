@@ -144,7 +144,7 @@ public record FailSubtaskRequest(Guid TaskId, Guid SubtaskId, string Reason, str
 public record FailSubtaskCommand(FailSubtaskRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineStateDto>>;
 
 /// <summary>Identifies the task whose review stage should start.</summary>
-public record StartReviewRequest(Guid TaskId, bool AutoLaunch = false);
+public record StartReviewRequest(Guid TaskId, bool AutoLaunch = false, Guid? DeviceId = null);
 
 /// <summary>Starts the review session for a task.</summary>
 public record StartReviewCommand(StartReviewRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineSessionDto>>;
