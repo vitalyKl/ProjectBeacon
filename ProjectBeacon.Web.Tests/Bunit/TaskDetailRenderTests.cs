@@ -210,6 +210,42 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void TaskDetail_RequiresExplicitWorkstationWhenMultipleNativeDevicesAreOnline()
+    {
+        var task = DbContext.Tasks.First();
+        var project = DbContext.Projects.Single();
+        var user = DbContext.Users.Single();
+        var firstDevice = DbContext.Set<DaemonDevice>().Single();
+        firstDevice.Heartbeat("{}", """{"agentRuntime":"native"}""");
+        DbContext.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, firstDevice.Id, "/workspace/first"));
+
+        var secondDevice = DaemonDevice.Create(
+            "Second native workstation",
+            user.Id,
+            "pipeline-ui-fp-" + Guid.NewGuid().ToString("N"),
+            "pipeline-ui-hash-" + Guid.NewGuid().ToString("N"),
+            "pipeline-ui-token");
+        secondDevice.Heartbeat("{}", """{"agentRuntime":"native"}""");
+        DbContext.DaemonDevices.Add(secondDevice);
+        DbContext.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, secondDevice.Id, "/workspace/second"));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+
+        var selector = cut.Find("[data-testid='pipeline-workstation-select']");
+        Assert.Contains("Second native workstation", selector.TextContent);
+        Assert.Contains(firstDevice.Name, selector.TextContent);
+        Assert.Contains(localizer["PipelineWorkstation"].Value, selector.TextContent);
+        Assert.Contains(localizer["PipelineWorkstationSelectionRequired"].Value, cut.Markup);
+        Assert.True(cut.Find("[data-testid='task-pipeline-start']").HasAttribute("disabled"));
+
+        DbContext.Entry(task).Reload();
+        Assert.Null(task.PipelineDeviceId);
+    }
+
+    [Fact]
     public void TaskDetail_RestoresPendingGitSyncCommandAfterPageReload()
     {
         var task = DbContext.Tasks.First();
