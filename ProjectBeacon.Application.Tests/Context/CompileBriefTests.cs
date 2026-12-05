@@ -526,6 +526,11 @@ public sealed class CompileBriefTests : IDisposable
         Assert.Equal(ErrorKind.Forbidden, denied.Kind);
         Assert.Empty(await _db.ContextRevisions.ToListAsync(TestContext.Current.CancellationToken));
 
+        var contextOnlyBrief = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false),
+            contextOnly), TestContext.Current.CancellationToken);
+        Assert.True(contextOnlyBrief.Success, contextOnlyBrief.Error);
+
         var taskReader = contextOnly with
         {
             Capabilities = ApiTokenCapability.ContextRead | ApiTokenCapability.TaskRead
