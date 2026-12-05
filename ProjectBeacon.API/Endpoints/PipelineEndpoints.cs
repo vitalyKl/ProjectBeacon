@@ -177,7 +177,8 @@ public static class PipelineEndpoints
         if (sessionId != body.SessionId)
             return ProblemResults.Bad("SessionId mismatch.");
 
-        var result = await handler.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(body.SessionId), ctx.GetActor()), ct);
+        var result = await handler.HandleAsync(
+            new LaunchSessionCommand(new LaunchSessionRequest(body.SessionId, body.DeviceId), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
@@ -360,7 +361,7 @@ public static class PipelineEndpoints
     public record PipelineStartBody(Guid TaskId, Guid? DeviceId = null);
 
     /// <summary>JSON body for <c>POST /v1/sessions/{sessionId:guid}/launch</c>. <c>SessionId</c> must match the route.</summary>
-    public record LaunchSessionBody(Guid SessionId);
+    public record LaunchSessionBody(Guid SessionId, Guid? DeviceId = null);
 
     /// <summary>JSON body for <c>POST /v1/tasks/{taskId:guid}/subtasks</c>.</summary>
     public record CreateSubtaskBody(
