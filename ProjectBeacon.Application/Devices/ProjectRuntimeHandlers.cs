@@ -218,11 +218,24 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
             if (runtime is null)
                 return Result.Failure("Runtime not found.");
 
-            var access = await _authorization.CanAsync(
-                db, command.Request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
-                projectId: runtime.ProjectId, ct: ct);
-            if (!access.Success)
-                return Result.Failure("Runtime not found.", ErrorKind.NotFound);
+            var deviceOwnerId = await db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.Id == runtime.DeviceId)
+                .Select(device => (Guid?)device.UserId)
+                .FirstOrDefaultAsync(ct);
+            if (deviceOwnerId is null)
+                return Result.Failure("Runtime not found.");
+
+            // The exact device owner may revoke their own binding even after losing every
+            // project membership. This path reveals no project metadata or local root.
+            var isDeviceOwner = deviceOwnerId == actorUserId;
+            if (!isDeviceOwner)
+            {
+                var access = await _authorization.CanAsync(
+                    db, command.Request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
+                    projectId: runtime.ProjectId, ct: ct);
+                if (!access.Success)
+                    return Result.Failure("Runtime not found.", ErrorKind.NotFound);
+            }
 
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, runtime.ProjectId, ct))
                 return Result.Failure("Runtime not found.");
@@ -241,25 +254,36 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
             if (current is null)
                 return Result.Failure("Runtime not found.");
 
-            var currentAccess = await _authorization.CanAsync(
-                db, command.Request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
-                projectId: current.ProjectId, ct: ct);
-            if (!currentAccess.Success)
-                return Result.Failure("Runtime not found.", ErrorKind.NotFound);
-
-            var deviceOwnerId = await db.DaemonDevices.IgnoreQueryFilters()
+            var currentDeviceOwnerId = await db.DaemonDevices.IgnoreQueryFilters()
                 .Where(device => device.Id == current.DeviceId)
                 .Select(device => (Guid?)device.UserId)
                 .FirstOrDefaultAsync(ct);
-            if (deviceOwnerId is null)
+            if (currentDeviceOwnerId is null)
                 return Result.Failure("Runtime not found.");
 
-            var isDeviceOwner = deviceOwnerId == actorUserId;
-            var manage = await _authorization.CanAsync(
-                db, command.Request.Actor, ResourceType.Project, AuthAction.Administer,
-                projectId: current.ProjectId, ct: ct);
-            if (!isDeviceOwner && !manage.Success)
-                return Result.Forbidden("Only the device owner, a project or organization owner/admin, or a system admin can detach this runtime.");
+            var isCurrentDeviceOwner = currentDeviceOwnerId == actorUserId;
+            if (!isCurrentDeviceOwner)
+            {
+                var currentAccess = await _authorization.CanAsync(
+                    db, command.Request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
+                    projectId: current.ProjectId, ct: ct);
+                if (!currentAccess.Success)
+                    return Result.Failure("Runtime not found.", ErrorKind.NotFound);
+
+                var manage = await _authorization.CanAsync(
+                    db, command.Request.Actor, ResourceType.Project, AuthAction.Administer,
+                    projectId: current.ProjectId, ct: ct);
+                if (!manage.Success)
+                    return Result.Forbidden("Only the device owner, a project or organization owner/admin, or a system admin can detach this runtime.");
+            }
+
+            await ProjectRuntimeMutationGate.CancelPendingRuntimeCommandsAsync(
+                db,
+                current.ProjectId,
+                [current.DeviceId],
+                DateTime.UtcNow,
+                "Project runtime was detached before the command could be claimed.",
+                ct);
 
             var orgId = await db.Projects.IgnoreQueryFilters()
                 .Where(project => project.Id == current.ProjectId)
@@ -412,6 +436,9 @@ internal static class ProjectRuntimeMutationGate
         WorkstationCommandKind.ReleasePrepare
     ];
 
+    private static readonly WorkstationCommandKind[] RuntimeScopedCommands =
+        Enum.GetValues<WorkstationCommandKind>().Where(CommandSandbox.IsProjectKind).ToArray();
+
     public static async Task<bool> TryLockProjectAsync(
         IBeaconDb db,
         Guid projectId,
@@ -422,6 +449,30 @@ internal static class ProjectRuntimeMutationGate
             .ExecuteUpdateAsync(update => update
                 .SetProperty(project => project.Revision, project => project.Revision), ct);
         return locked == 1;
+    }
+
+    public static Task<int> CancelPendingRuntimeCommandsAsync(
+        IBeaconDb db,
+        Guid projectId,
+        IReadOnlyCollection<Guid> deviceIds,
+        DateTime cancelledAtUtc,
+        string reason,
+        CancellationToken ct)
+    {
+        if (deviceIds.Count == 0)
+            return Task.FromResult(0);
+
+        return db.WorkstationCommands.IgnoreQueryFilters()
+            .Where(command => command.ProjectId == projectId
+                && deviceIds.Contains(command.DeviceId)
+                && RuntimeScopedCommands.Contains(command.Kind)
+                && command.Status == WorkstationCommandStatus.Pending)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(command => command.Status, WorkstationCommandStatus.Cancelled)
+                .SetProperty(command => command.PendingSince, (DateTime?)null)
+                .SetProperty(command => command.CompletedAt, cancelledAtUtc)
+                .SetProperty(command => command.LeaseExpiresAt, (DateTime?)null)
+                .SetProperty(command => command.Error, reason), ct);
     }
 
     public static async Task<bool> HasActiveRepositoryOperationAsync(
@@ -448,5 +499,90 @@ internal static class ProjectRuntimeMutationGate
         return await db.ChatSessions.IgnoreQueryFilters().AsNoTracking()
             .AnyAsync(session => session.ProjectId == projectId
                 && session.Status == ChatSessionStatus.Streaming, ct);
+    }
+}
+
+internal static class ProjectRuntimeAccessRevocation
+{
+    public static async Task<bool> RevokeIfNoEffectiveAccessAsync(
+        IBeaconDb db,
+        Guid projectId,
+        Guid userId,
+        IAuditWriter? auditWriter,
+        ActorContext actor,
+        string reasonCode,
+        CancellationToken ct,
+        bool projectLockAlreadyHeld = false)
+    {
+        if (!projectLockAlreadyHeld
+            && !await ProjectRuntimeMutationGate.TryLockProjectAsync(db, projectId, ct))
+            return false;
+
+        var project = await db.Projects.IgnoreQueryFilters()
+            .Where(item => item.Id == projectId)
+            .Select(item => new { item.OrgId })
+            .FirstOrDefaultAsync(ct);
+        if (project is null)
+            return false;
+
+        // This mirrors AuthorizationService.CanUseProject: direct project membership,
+        // inherited Org Owner/Admin, or system-administrator scope preserves access.
+        var isSystemAdmin = await db.Users.IgnoreQueryFilters()
+            .AnyAsync(user => user.Id == userId && user.IsAdmin, ct);
+        if (isSystemAdmin)
+            return true;
+
+        var hasDirectProjectAccess = await db.ProjectMembers.IgnoreQueryFilters()
+            .AnyAsync(member => member.ProjectId == projectId && member.UserId == userId, ct);
+        if (hasDirectProjectAccess)
+            return true;
+
+        var hasInheritedOrgAccess = await db.OrgMembers.IgnoreQueryFilters()
+            .AnyAsync(member => member.OrgId == project.OrgId
+                && member.UserId == userId
+                && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin), ct);
+        if (hasInheritedOrgAccess)
+            return true;
+
+        var deviceIds = await db.DaemonDevices.IgnoreQueryFilters()
+            .Where(device => device.UserId == userId)
+            .Select(device => device.Id)
+            .ToListAsync(ct);
+        if (deviceIds.Count == 0)
+            return true;
+
+        var runtimes = await db.ProjectRuntimes.IgnoreQueryFilters()
+            .Where(runtime => runtime.ProjectId == projectId && deviceIds.Contains(runtime.DeviceId))
+            .ToListAsync(ct);
+        if (runtimes.Count == 0)
+            return true;
+
+        await ProjectRuntimeMutationGate.CancelPendingRuntimeCommandsAsync(
+            db,
+            projectId,
+            runtimes.Select(runtime => runtime.DeviceId).Distinct().ToArray(),
+            DateTime.UtcNow,
+            "Project access was revoked before the command could be claimed.",
+            ct);
+
+        foreach (var runtime in runtimes)
+        {
+            auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                actor,
+                "project.runtime.detached",
+                "ProjectRuntime",
+                runtime.Id.ToString(),
+                project.OrgId,
+                projectId,
+                detailsJson: System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    newState = "Detached",
+                    reasonCode
+                })));
+        }
+
+        // Local directories and worktrees are user-owned; only the Beacon binding is removed.
+        db.ProjectRuntimes.RemoveRange(runtimes);
+        return true;
     }
 }
