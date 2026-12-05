@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Tests;
 
+using System.Text.Json;
 using Application.Authorization;
 using Application.Common;
 using Application.Devices;
@@ -12,7 +13,6 @@ using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using System.Text.Json;
 
 public sealed partial class DeviceHandlerTests
 {
@@ -443,7 +443,7 @@ public sealed partial class DeviceHandlerTests
         var device = await CreateOnlineRuntimeDeviceAsync(seed.OrgAdmin, "runtime-org-admin-direct-member");
         var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
             new AttachRuntimeCommand(new AttachRuntimeRequest(
-                seed.Project.Id, device.Id, seed.OrgAdmin.Id, "/workspace/direct-member", 
+                seed.Project.Id, device.Id, seed.OrgAdmin.Id, "/workspace/direct-member",
                 RuntimeActor(seed.OrgAdmin.Id, seed.Project.Id))),
             TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
