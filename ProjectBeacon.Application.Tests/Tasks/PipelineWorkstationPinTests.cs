@@ -113,6 +113,47 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task StartReviewAutoLaunch_RequiresSelectionBeforeChangingStageOrCreatingSession()
+    {
+        var (projectId, task) = await SeedTaskAsync("Review requires explicit workstation");
+        await AddNativeWorkstationAsync(projectId, "Second review workstation");
+        using (TenantScope.EnterUnscoped())
+        {
+            var persistedTask = await _db.Tasks.IgnoreQueryFilters()
+                .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
+            persistedTask.StartPipeline();
+            persistedTask.EnterExecuting();
+
+            var completedSubtask = Subtask.Create("Finished actor work", task.Id, projectId);
+            completedSubtask.Start();
+            completedSubtask.ReportResult("diff/review", "Actor work is ready for review.");
+            _db.Subtasks.Add(completedSubtask);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var result = await new StartReviewHandler(factory, new FakeSpawner())
+            .HandleAsync(
+                new StartReviewCommand(
+                    new StartReviewRequest(task.Id, AutoLaunch: true),
+                    PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("Multiple online native workstations", result.Error, StringComparison.OrdinalIgnoreCase);
+        using (TenantScope.EnterUnscoped())
+        {
+            var unchanged = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(TaskPipelineStage.Executing, unchanged.PipelineStage);
+            Assert.Null(unchanged.PipelineDeviceId);
+            Assert.Empty(await _db.PipelineSessions.IgnoreQueryFilters()
+                .Where(session => session.TaskId == task.Id && session.Role == PipelineRole.Review)
+                .ToListAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
     public async Task LaunchSession_RequiresExplicitSelectionForUnpinnedLegacyTaskWithMultipleWorkstations()
     {
         var (projectId, task) = await SeedTaskAsync("Unpinned legacy pipeline");
