@@ -86,7 +86,15 @@ public class CreateOrgInviteHandler
         }
 
         var capacity = await OrgMemberCapacity.CheckAsync(
-            db, _entitlements, request.OrgId, now, reservationToConsume: null, ct);
+            db,
+            _dbFactory,
+            _entitlements,
+            request.OrgId,
+            now,
+            requestedEmail: email,
+            orgInvitesToConsume: [],
+            projectInvitesToConsume: [],
+            ct);
         if (!capacity.Success)
             return Result.Failure<InviteCreatedDto>(capacity);
 
@@ -120,6 +128,7 @@ public class CreateProjectInviteHandler
     private readonly IConfiguration? _configuration;
     private readonly TimeProvider _timeProvider;
     private readonly IAuditWriter? _auditWriter;
+    private readonly IEntitlementEvaluator? _entitlements;
 
     public CreateProjectInviteHandler(
         IBeaconDbFactory dbFactory,
@@ -127,7 +136,8 @@ public class CreateProjectInviteHandler
         IAuthorizationService auth,
         IConfiguration? configuration = null,
         TimeProvider? timeProvider = null,
-        IAuditWriter? auditWriter = null)
+        IAuditWriter? auditWriter = null,
+        IEntitlementEvaluator? entitlements = null)
     {
         _dbFactory = dbFactory;
         _email = email;
@@ -135,6 +145,7 @@ public class CreateProjectInviteHandler
         _configuration = configuration;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _auditWriter = auditWriter;
+        _entitlements = entitlements;
     }
 
     public async Task<Result<InviteCreatedDto>> HandleAsync(CreateProjectInviteRequest request, CancellationToken ct = default)
@@ -145,14 +156,18 @@ public class CreateProjectInviteHandler
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         await using var db = _dbFactory.CreateDbContext();
+        var project = await db.Projects.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct);
+        if (project is null)
+            return Result.Failure<InviteCreatedDto>("Project not found.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await EntitlementCapacityLock.AcquireOrganizationAsync(
+            db.Database, transaction, project.OrgId, ct);
+
         var check = await _auth.CanAddMemberAsync(
             db, request.Actor, request.ProjectId, request.Role, ct);
         if (!check.Success)
             return Result.Failure<InviteCreatedDto>(check);
-
-        var project = await db.Projects.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct);
-        if (project is null)
-            return Result.Failure<InviteCreatedDto>("Project not found.");
 
         var pending = await db.ProjectInvites.IgnoreQueryFilters()
             .Where(i => i.ProjectId == request.ProjectId && i.Email == email && i.Status == InviteStatus.Pending)
@@ -175,6 +190,19 @@ public class CreateProjectInviteHandler
                 return Result.Failure<InviteCreatedDto>("Invite already pending.");
         }
 
+        var capacity = await OrgMemberCapacity.CheckAsync(
+            db,
+            _dbFactory,
+            _entitlements,
+            project.OrgId,
+            now,
+            requestedEmail: email,
+            orgInvitesToConsume: [],
+            projectInvitesToConsume: [],
+            ct);
+        if (!capacity.Success)
+            return Result.Failure<InviteCreatedDto>(capacity);
+
         var raw = OpaqueToken.Generate(OpaqueToken.InvitePrefix);
         var invite = ProjectInvite.Create(request.ProjectId, email, request.Role, request.Actor.UserId!.Value, OpaqueToken.Hash(raw), now);
         db.ProjectInvites.Add(invite);
@@ -187,6 +215,7 @@ public class CreateProjectInviteHandler
             project.Id,
             detailsJson: """{"newState":"Pending"}"""));
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         var url = InviteMail.Link(_configuration, raw);
         await InviteMail.TrySendAsync(_email, email, project.Name, url, ct);
@@ -330,7 +359,15 @@ public class AcceptInviteHandler
             if (!alreadyOrgMember)
             {
                 var capacity = await OrgMemberCapacity.CheckAsync(
-                    writeDb, _entitlements, invite.OrgId, now, invite.Id, ct);
+                    writeDb,
+                    _dbFactory,
+                    _entitlements,
+                    invite.OrgId,
+                    now,
+                    requestedEmail: user.Email,
+                    orgInvitesToConsume: [invite.Id],
+                    projectInvitesToConsume: [],
+                    ct);
                 if (!capacity.Success)
                     return capacity;
             }
@@ -435,7 +472,15 @@ public class AcceptInviteHandler
         if (!existingOrgMember)
         {
             var capacity = await OrgMemberCapacity.CheckAsync(
-                projectWriteDb, _entitlements, project.OrgId, now, matchingOrgInvite?.Id, ct);
+                projectWriteDb,
+                _dbFactory,
+                _entitlements,
+                project.OrgId,
+                now,
+                requestedEmail: user.Email,
+                orgInvitesToConsume: matchingOrgInvite is null ? [] : [matchingOrgInvite.Id],
+                projectInvitesToConsume: [projectInvite.Id],
+                ct);
             if (!capacity.Success)
                 return capacity;
         }
@@ -681,31 +726,89 @@ internal static class OrgMemberCapacity
 {
     public static async Task<Result> CheckAsync(
         IBeaconDb db,
+        IBeaconDbFactory dbFactory,
         IEntitlementEvaluator? entitlements,
         Guid orgId,
         DateTime now,
-        Guid? reservationToConsume,
+        string? requestedEmail,
+        IReadOnlyCollection<Guid> orgInvitesToConsume,
+        IReadOnlyCollection<Guid> projectInvitesToConsume,
         CancellationToken ct)
     {
         if (entitlements is null)
             return Result.Ok();
 
-        var members = await db.OrgMembers.IgnoreQueryFilters()
-            .LongCountAsync(member => member.OrgId == orgId, ct);
-        var reservations = db.OrgInvites.IgnoreQueryFilters()
+        var projectIds = await db.Projects.IgnoreQueryFilters()
+            .Where(project => project.OrgId == orgId)
+            .Select(project => project.Id)
+            .ToListAsync(ct);
+
+        var activeUserIds = await db.OrgMembers.IgnoreQueryFilters()
+            .Where(member => member.OrgId == orgId)
+            .Select(member => member.UserId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        var projectInviteEmails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var projectId in projectIds)
+        {
+            var tenant = new TenantContext();
+            tenant.Assign(projectId, orgId, unscoped: false);
+            await using var projectDb = dbFactory.CreateDbContext(tenant);
+
+            var projectMemberIds = await projectDb.ProjectMembers.IgnoreQueryFilters()
+                .Where(member => member.ProjectId == projectId)
+                .Select(member => member.UserId)
+                .Distinct()
+                .ToListAsync(ct);
+            activeUserIds.AddRange(projectMemberIds);
+
+            var pendingProjectInvites = await projectDb.ProjectInvites.IgnoreQueryFilters()
+                .Where(invite => invite.ProjectId == projectId
+                    && invite.Status == InviteStatus.Pending
+                    && invite.ExpiredAt >= now
+                    && !projectInvitesToConsume.Contains(invite.Id))
+                .Select(invite => invite.Email)
+                .ToListAsync(ct);
+            foreach (var email in pendingProjectInvites)
+                projectInviteEmails.Add(NormalizeEmail(email));
+        }
+
+        var uniqueActiveUserIds = activeUserIds.Distinct().ToArray();
+        var activeEmails = await db.Users.IgnoreQueryFilters()
+            .Where(user => uniqueActiveUserIds.Contains(user.Id))
+            .Select(user => user.Email)
+            .ToListAsync(ct);
+        var activeEmailSet = activeEmails.Select(NormalizeEmail)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var pendingOrgEmails = await db.OrgInvites.IgnoreQueryFilters()
             .Where(invite => invite.OrgId == orgId
                 && invite.Status == InviteStatus.Pending
-                && invite.ExpiredAt >= now);
-        if (reservationToConsume is { } consumedId)
-            reservations = reservations.Where(invite => invite.Id != consumedId);
+                && invite.ExpiredAt >= now
+                && !orgInvitesToConsume.Contains(invite.Id))
+            .Select(invite => invite.Email)
+            .ToListAsync(ct);
 
-        var currentUsage = members + await reservations.LongCountAsync(ct);
+        var reservedEmails = pendingOrgEmails
+            .Select(NormalizeEmail)
+            .Concat(projectInviteEmails)
+            .Where(email => email.Length > 0 && !activeEmailSet.Contains(email))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var currentUsage = uniqueActiveUserIds.LongLength + reservedEmails.Count;
+        var normalizedRequestedEmail = NormalizeEmail(requestedEmail);
+        var requestedUnits = normalizedRequestedEmail.Length > 0
+            && (activeEmailSet.Contains(normalizedRequestedEmail) || reservedEmails.Contains(normalizedRequestedEmail))
+                ? 0
+                : 1;
+
         var quota = await entitlements.EvaluateAsync(
             orgId,
             new EntitlementRequirement(
                 EntitlementFeatureKeys.Core,
                 EntitlementLimitKeys.Members,
-                RequestedUnits: 1,
+                RequestedUnits: requestedUnits,
                 CurrentUsage: currentUsage),
             ct);
         if (!quota.Success)
@@ -736,4 +839,7 @@ internal static class OrgMemberCapacity
 
         return Result.Ok();
     }
+
+    private static string NormalizeEmail(string? email) =>
+        email?.Trim().ToLowerInvariant() ?? string.Empty;
 }
