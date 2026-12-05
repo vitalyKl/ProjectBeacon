@@ -67,9 +67,9 @@ public static class PipelineEndpoints
         return result.Success ? Results.Ok(result.Value) : result.FromResult();
     }
 
-    private static async Task<IResult> GetPipeline(Guid taskId, HttpContext ctx, GetPipelineHandler handler, CancellationToken ct)
+    private static async Task<IResult> GetPipeline(Guid taskId, Guid? deviceId, HttpContext ctx, GetPipelineHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(taskId), ctx.GetActor()), ct);
+        var result = await handler.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(taskId, deviceId), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult(404);
@@ -80,7 +80,7 @@ public static class PipelineEndpoints
         if (taskId != body.TaskId)
             return ProblemResults.Bad("TaskId mismatch.");
 
-        var result = await handler.HandleAsync(new StartPipelineCommand(new StartPipelineRequest(body.TaskId), ctx.GetActor()), ct);
+        var result = await handler.HandleAsync(new StartPipelineCommand(new StartPipelineRequest(body.TaskId, body.DeviceId), ctx.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
@@ -357,7 +357,7 @@ public static class PipelineEndpoints
     public record SubtaskCancelBody(Guid TaskId, Guid SubtaskId);
 
     /// <summary>JSON body for pipeline start and review start. <c>TaskId</c> must match the route.</summary>
-    public record PipelineStartBody(Guid TaskId);
+    public record PipelineStartBody(Guid TaskId, Guid? DeviceId = null);
 
     /// <summary>JSON body for <c>POST /v1/sessions/{sessionId:guid}/launch</c>. <c>SessionId</c> must match the route.</summary>
     public record LaunchSessionBody(Guid SessionId);
