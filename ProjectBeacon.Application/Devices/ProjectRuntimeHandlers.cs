@@ -12,8 +12,8 @@ using Domain.Entities.Projects;
 using Domain.Enums;
 using Application.Persistence;
 using Application.Runtime;
-using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 /// <summary>
 /// Binds a project to a device and local root. A Project Member may attach their own device; Project/Org Owner/Admin may manage bindings but cannot attach another user's device. Root length is capped at 1000 characters.
 /// </summary>
