@@ -111,7 +111,7 @@ internal static class ContextSectionSelector
         _ => -1
     };
 
-    private static string GetLogicalSectionKey(ContextSection section) =>
+    public static string GetLogicalSectionKey(ContextSection section) =>
         section.SectionId == "custom" && !string.IsNullOrEmpty(section.Key)
             ? $"custom:{section.Key}"
             : section.SectionId;
