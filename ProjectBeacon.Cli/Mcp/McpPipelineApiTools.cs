@@ -69,6 +69,16 @@ internal static partial class McpApiTools
         if (!TryGuid(args, "sessionId", out var sessionId))
             return new McpToolText(true, "missing or invalid 'sessionId'");
 
+        var body = new JsonObject { ["sessionId"] = sessionId.ToString("D") };
+        var requestedDeviceText = Text(args, "deviceId");
+        if (!string.IsNullOrWhiteSpace(requestedDeviceText))
+        {
+            if (!Guid.TryParse(requestedDeviceText, out var requestedDeviceId) || requestedDeviceId == Guid.Empty)
+                return new McpToolText(true, "invalid 'deviceId'");
+
+            body["deviceId"] = requestedDeviceId.ToString("D");
+        }
+
         // The launch endpoint is session-id scoped, not task-id scoped. Verify membership
         // against the current task before sending the command so a Planner cannot launch
         // an unrelated session in the same project with its short-lived project token.
@@ -91,16 +101,6 @@ internal static partial class McpApiTools
         catch (JsonException)
         {
             return new McpToolText(true, "Could not verify that sessionId belongs to the current pipeline task.");
-        }
-
-        var body = new JsonObject { ["sessionId"] = sessionId.ToString("D") };
-        var requestedDeviceText = Text(args, "deviceId");
-        if (!string.IsNullOrWhiteSpace(requestedDeviceText))
-        {
-            if (!Guid.TryParse(requestedDeviceText, out var requestedDeviceId) || requestedDeviceId == Guid.Empty)
-                return new McpToolText(true, "invalid 'deviceId'");
-
-            body["deviceId"] = requestedDeviceId.ToString("D");
         }
 
         return await SendAsync(api, HttpMethod.Post, $"v1/sessions/{sessionId:D}/launch", body, ct);
