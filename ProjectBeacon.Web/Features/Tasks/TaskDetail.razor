@@ -153,33 +153,34 @@ else
             }
         </div>
         <div class="beacon-page-actions">
-                @if (CanChoosePipelineDevice)
+            @if (CanChoosePipelineDevice)
+            {
+                <MudSelect T="Guid?" Value="_selectedPipelineDeviceId" ValueChanged="OnPipelineDeviceChanged"
+                           Label="@L["PipelineWorkstationChoice"]" Variant="Variant.Outlined"
+                           Margin="Margin.Dense" Dense="true" Clearable="false"
+                           data-testid="task-pipeline-workstation">
+                    @foreach (var workstation in _pipeline!.Preflight!.AvailableWorkstations!.Where(item => item.IsOnline))
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)workstation.DeviceId)">
+                            @workstation.DeviceName
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            else if (_pipeline?.Preflight is { IsWorkstationFixed: true, PipelineDeviceId: not null } fixedPreflight)
+            {
+                var fixedWorkstation = fixedPreflight.AvailableWorkstations?.FirstOrDefault(
+                    item => item.DeviceId == fixedPreflight.PipelineDeviceId);
+                if (fixedWorkstation is not null)
                 {
-                    <MudSelect T="Guid?" Value="_selectedPipelineDeviceId" ValueChanged="OnPipelineDeviceChanged"
-                               Label="@L["PipelineWorkstationChoice"]" Variant="Variant.Outlined"
-                               Margin="Margin.Dense" Dense="true" Clearable="false"
-                               data-testid="task-pipeline-workstation">
-                        @foreach (var workstation in _pipeline!.Preflight!.AvailableWorkstations!.Where(item => item.IsOnline))
-                        {
-                            <MudSelectItem T="Guid?" Value="@((Guid?)workstation.DeviceId)">
-                                @workstation.DeviceName
-                            </MudSelectItem>
-                        }
-                    </MudSelect>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary" data-testid="task-pipeline-workstation-fixed">
+                        @string.Format(L["PipelineWorkstationFixed"].Value, fixedWorkstation.DeviceName)
+                    </MudText>
                 }
+            }
+
             @if (_pipeline is null || _pipeline.Stage is null || _pipeline.Stage == TaskPipelineStage.None)
             {
-                else if (_pipeline?.Preflight is { IsWorkstationFixed: true, PipelineDeviceId: not null } fixedPreflight)
-                {
-                    var fixedWorkstation = fixedPreflight.AvailableWorkstations?.FirstOrDefault(
-                        item => item.DeviceId == fixedPreflight.PipelineDeviceId);
-                    if (fixedWorkstation is not null)
-                    {
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary" data-testid="task-pipeline-workstation-fixed">
-                            @string.Format(L["PipelineWorkstationFixed"].Value, fixedWorkstation.DeviceName)
-                        </MudText>
-                    }
-                }
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
                            StartIcon="@Icons.Material.Filled.PlayArrow"
                            OnClick="OnStartPipeline" Disabled="_busy || _gitSyncBusy || _gitSyncCommandPending || _pipeline?.Preflight?.RepositorySyncInProgress == true || !CanStartPlanner"
