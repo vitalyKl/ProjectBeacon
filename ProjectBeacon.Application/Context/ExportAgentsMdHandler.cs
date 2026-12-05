@@ -73,7 +73,7 @@ public class ExportAgentsMdHandler
         header.Add(string.Empty);
 
         var content = sections.Select(section => $"## {section.Title}\n\n{section.BodyMarkdown}");
-        var markdown = string.Join("\n", header) + string.Join("\n\n", content);
+        var markdown = string.Join("\n", header) + "\n" + string.Join("\n\n", content);
         return Result.Ok(markdown);
     }
 }
