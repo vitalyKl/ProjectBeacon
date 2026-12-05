@@ -84,8 +84,9 @@ public class UpsertContextNodeHandler
 
         if (isDraft
             && command.Request.ScopeType == ContextScopeType.Task
-            && (command.Actor is not { IsApiToken: true, PipelineRole: PipelineRole.Actor, PipelineTaskId: { } actorTaskId }
-                || actorTaskId != command.Request.TaskId))
+            && command.Actor is { IsApiToken: true } draftToken
+            && (draftToken.PipelineRole != PipelineRole.Actor
+                || draftToken.PipelineTaskId != command.Request.TaskId))
             return Result.Forbidden<ContextSectionDto>("An Actor may only create a task-scoped context draft for its pinned task.");
 
         var sectionId = command.Request.SectionId
