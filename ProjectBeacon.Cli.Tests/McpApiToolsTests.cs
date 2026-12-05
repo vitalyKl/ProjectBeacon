@@ -249,6 +249,108 @@ public sealed class McpApiToolsTests
     }
 
     [Fact]
+    public async Task PipelineStart_ForwardsExplicitWorkstationDeviceId()
+    {
+        var taskId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var deviceId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        var env = McpEnvironment.Of(("BEACON_TASK_ID", taskId.ToString("D")));
+        var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
+        var api = new BeaconApiClient(http, env);
+
+        var result = await McpApiTools.CallAsync(
+            McpToolNames.PipelineStart,
+            new JsonObject { ["deviceId"] = deviceId.ToString("D") },
+            api,
+            env);
+
+        Assert.False(result.IsError);
+        var call = Assert.Single(handler.Calls);
+        Assert.Equal("POST", call.Method);
+        Assert.Equal($"/v1/tasks/{taskId:D}/pipeline/start", call.Path);
+        using var body = JsonDocument.Parse(call.Body);
+        Assert.Equal(taskId, body.RootElement.GetProperty("taskId").GetGuid());
+        Assert.Equal(deviceId, body.RootElement.GetProperty("deviceId").GetGuid());
+    }
+
+    [Fact]
+    public async Task PipelineStart_RejectsInvalidWorkstationDeviceIdBeforeHttpRequest()
+    {
+        var taskId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var env = McpEnvironment.Of(("BEACON_TASK_ID", taskId.ToString("D")));
+        var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
+        var api = new BeaconApiClient(http, env);
+
+        var result = await McpApiTools.CallAsync(
+            McpToolNames.PipelineStart,
+            new JsonObject { ["deviceId"] = "not-a-guid" },
+            api,
+            env);
+
+        Assert.True(result.IsError);
+        Assert.Contains("deviceId", result.Text, StringComparison.Ordinal);
+        Assert.Empty(handler.Calls);
+    }
+
+    [Fact]
+    public async Task PipelineLaunch_ForwardsExplicitWorkstationAfterVerifyingSessionMembership()
+    {
+        var taskId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var sessionId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var deviceId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+        var env = McpEnvironment.Of(("BEACON_TASK_ID", taskId.ToString("D")));
+        var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
+        var api = new BeaconApiClient(http, env);
+
+        var result = await McpApiTools.CallAsync(
+            McpToolNames.PipelineLaunchSession,
+            new JsonObject
+            {
+                ["sessionId"] = sessionId.ToString("D"),
+                ["deviceId"] = deviceId.ToString("D")
+            },
+            api,
+            env);
+
+        Assert.False(result.IsError);
+        Assert.Equal(2, handler.Calls.Count);
+        Assert.Contains(handler.Calls, call =>
+            call.Method == "GET" && call.Path == $"/v1/tasks/{taskId:D}/pipeline");
+        var launch = handler.Calls.Single(call => call.Method == "POST");
+        Assert.Equal($"/v1/sessions/{sessionId:D}/launch", launch.Path);
+        using var body = JsonDocument.Parse(launch.Body);
+        Assert.Equal(sessionId, body.RootElement.GetProperty("sessionId").GetGuid());
+        Assert.Equal(deviceId, body.RootElement.GetProperty("deviceId").GetGuid());
+    }
+
+    [Fact]
+    public async Task PipelineLaunch_RejectsInvalidWorkstationBeforeHttpRequest()
+    {
+        var taskId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var sessionId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+        var env = McpEnvironment.Of(("BEACON_TASK_ID", taskId.ToString("D")));
+        var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
+        var api = new BeaconApiClient(http, env);
+
+        var result = await McpApiTools.CallAsync(
+            McpToolNames.PipelineLaunchSession,
+            new JsonObject
+            {
+                ["sessionId"] = sessionId.ToString("D"),
+                ["deviceId"] = "invalid"
+            },
+            api,
+            env);
+
+        Assert.True(result.IsError);
+        Assert.Contains("deviceId", result.Text, StringComparison.Ordinal);
+        Assert.Empty(handler.Calls);
+    }
+
+    [Fact]
     public async Task ToolsList_IncludesControlPlaneTools_AndNoShell()
     {
         var env = McpEnvironment.Of(("BEACON_TASK_ID", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"));
@@ -1016,6 +1118,7 @@ public sealed class McpApiToolsTests
             {
                 "/v1/projects/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/tasks" => """{"id":"dddddddd-dddd-dddd-dddd-dddddddddddd","title":"Created from chat"}""",
                 "/v1/tasks/dddddddd-dddd-dddd-dddd-dddddddddddd/pipeline" => """{"taskId":"dddddddd-dddd-dddd-dddd-dddddddddddd","subtasks":[],"sessions":[],"verdicts":[]}""",
+                "/v1/tasks/11111111-1111-1111-1111-111111111111/pipeline" => """{"taskId":"11111111-1111-1111-1111-111111111111","subtasks":[],"sessions":[{"id":"22222222-2222-2222-2222-222222222222"}],"verdicts":[]}""",
                 "/v1/models" => """{"projectId":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","backends":[],"bindings":[]}""",
                 "/v1/models/proxy/status" => """{"available":false}""",
                 "/v1/projects/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/context/compile" => """{"success":true,"value":{"briefMarkdown":"# Project\n\n## Goals\n\nDone."}}""",
