@@ -107,7 +107,7 @@ Context, decisions, roadmap, labels, reports:
 
 Pipeline actions that the task page has and the six database tools do not:
 
-- `pipeline_start` `{ taskId? }`
+- `pipeline_start` `{ taskId?, deviceId? }` — optional `deviceId` is required when the task has no saved pin/history and multiple online native workstations are attached; get valid choices from `task_pipeline_status`.
 - `pipeline_start_actor` `{ subtaskId, taskId? }`
 - `pipeline_launch_session` `{ sessionId }`
 - `pipeline_fail_subtask` `{ subtaskId?, reason, taskId? }` — Actor sessions default to their assigned subtask ID
