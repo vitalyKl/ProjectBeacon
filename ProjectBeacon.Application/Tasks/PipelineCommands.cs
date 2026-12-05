@@ -73,8 +73,7 @@ public record PipelineStateDto(
 public record PipelineWorkstationOptionDto(
     Guid DeviceId,
     string DeviceName,
-    bool IsOnline,
-    DateTime? LastHeartbeatAt);
+    bool IsOnline);
 
 public record PipelinePreflightDto(
     bool HasNativeWorkstation,
