@@ -147,7 +147,7 @@ public sealed class ChangeOrgMemberRoleHandler
             member.Id.ToString(),
             request.OrgId,
             null,
-            detailsJson: $"""{"previousRole":"{{previousRole}}","newRole":"{{request.Role}}"}"""));
+            detailsJson: System.Text.Json.JsonSerializer.Serialize(new { previousRole = previousRole.ToString(), newRole = request.Role.ToString() })));
 
         await db.SaveChangesAsync(ct);
 
