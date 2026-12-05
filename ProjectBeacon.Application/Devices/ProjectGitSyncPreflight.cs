@@ -333,7 +333,11 @@ internal static class ProjectGitSyncPreflight
         _ => "The task's pinned pipeline workstation is unavailable."
     };
 
-    public static async Task<DaemonDevice?> SelectLatestOnlineDeviceAsync(
+    /// <summary>
+    /// Returns a native workstation only when exactly one eligible runtime is online.
+    /// Ambiguous projects must use an explicit task/device selection instead of heartbeat ordering.
+    /// </summary>
+    public static async Task<DaemonDevice?> SelectUnambiguousOnlineDeviceAsync(
         IBeaconDb db,
         Guid projectId,
         DateTime utcNow,
@@ -350,12 +354,12 @@ internal static class ProjectGitSyncPreflight
         var devices = await db.DaemonDevices.IgnoreQueryFilters()
             .Where(device => deviceIds.Contains(device.Id))
             .ToListAsync(ct);
-
-        return devices
+        var eligible = devices
             .Where(device => device.IsOnline(utcNow) && IsNativeRuntime(device.WorkstationJson))
-            .OrderByDescending(device => device.LastHeartbeatAt)
-            .ThenBy(device => device.Id)
-            .FirstOrDefault();
+            .Take(2)
+            .ToArray();
+
+        return eligible.Length == 1 ? eligible[0] : null;
     }
 
     /// <summary>Matches the pipeline's native-workstation eligibility rule.</summary>
