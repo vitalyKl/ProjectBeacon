@@ -188,6 +188,12 @@ public static partial class McpStdioServer
             return ToolError(id, pathError);
         if (!string.IsNullOrWhiteSpace(path) && repoId is null)
             return ToolError(id, "path requires repoId because Context paths are repository-relative.");
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            if (!TryNormalizeCompilePath(path, out var normalizedPath, out var pathValidationError))
+                return ToolError(id, pathValidationError!);
+            path = normalizedPath;
+        }
 
         var budgetTokens = ReadCompileInt(args, "budgetTokens", out var budgetError);
         if (budgetError is not null)
@@ -223,6 +229,32 @@ public static partial class McpStdioServer
             api,
             CancellationToken.None);
         return result.IsError ? ToolError(id, result.Text) : Result(id, Content(result.Text));
+    }
+
+    private static bool TryNormalizeCompilePath(string path, out string normalizedPath, out string? error)
+    {
+        normalizedPath = string.Empty;
+        error = null;
+        var value = path.Trim().Replace('\\', '/');
+        if (value.Length == 0)
+            return true;
+        if (value.StartsWith("/", StringComparison.Ordinal)
+            || (value.Length >= 2 && char.IsAsciiLetter(value[0]) && value[1] == ':'))
+        {
+            error = "path must be relative to the selected repository.";
+            return false;
+        }
+
+        var segments = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Length == 0
+            || segments.Any(segment => segment is "." or ".." || segment.Any(char.IsControl)))
+        {
+            error = "path contains an invalid path segment.";
+            return false;
+        }
+
+        normalizedPath = string.Join('/', segments);
+        return true;
     }
 
     private static string? ReadCompileString(JsonObject? args, string name, out string? error)
