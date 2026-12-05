@@ -91,6 +91,7 @@ public class BeaconDbContext : DbContext, IBeaconDb
     }
 
     public Guid? FilterProjectId => _tenant?.ProjectId ?? TenantScope.CurrentProjectId;
+    public IDisposable EnterProjectScope(Guid projectId) => TenantScope.EnterProjectScope(projectId);
     public Guid? FilterOrgId => _tenant?.OrgId ?? TenantScope.CurrentOrgId;
     public bool FilterUnscoped => (_tenant?.Unscoped ?? false) || TenantScope.IsUnscoped;
     public bool FilterOrganizationLifecycleAllowsAccess =>

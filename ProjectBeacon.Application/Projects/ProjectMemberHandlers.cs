@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Projects;
 
 using Application.Authorization;
+using Application.Devices;
 using Application.Audit;
 using Application.Common;
 using Domain.Entities.Projects;
@@ -278,6 +279,22 @@ public class RemoveProjectMemberHandler : ICommandHandler<RemoveProjectMemberCom
             project.OrgId,
             project.Id,
             detailsJson: """{"previousState":"Member"}"""));
+        // Persist the membership change inside this transaction before evaluating the
+        // target user's remaining effective scope.
+        await db.SaveChangesAsync(ct);
+
+        var revocationProcessed = await ProjectRuntimeAccessRevocation.RevokeIfNoEffectiveAccessAsync(
+            db,
+            project.Id,
+            command.Request.UserId,
+            _auditWriter,
+            command.Actor,
+            "project-membership-revoked",
+            ct,
+            projectLockAlreadyHeld: true);
+        if (!revocationProcessed)
+            return Result.Failure("Project not found.", ErrorKind.NotFound);
+
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
