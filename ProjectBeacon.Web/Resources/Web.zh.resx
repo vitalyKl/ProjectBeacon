@@ -3936,4 +3936,16 @@
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>代理请求</value>
   </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>已连接多个在线原生工作站。请选择包含此任务本地工作树的工作站。</value>
+  </data>
+  <data name="PipelineWorkstationSelectionConflict" xml:space="preserve">
+    <value>所选工作站与此任务已保存的绑定或执行历史不一致。自动迁移已禁用。</value>
+  </data>
+  <data name="PipelineWorkstationSelect" xml:space="preserve">
+    <value>任务工作站</value>
+  </data>
+  <data name="PipelineWorkstationSelectHint" xml:space="preserve">
+    <value>请选择包含此任务本地分支和工作树的工作站。该选择将保存到任务。</value>
+  </data>
 </root>
