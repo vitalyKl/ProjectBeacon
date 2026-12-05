@@ -3949,4 +3949,16 @@ No Beacon-hosted coding agent.</value>
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Agent requests</value>
   </data>
+  <data name="PipelineWorkstationSelectLabel" xml:space="preserve">
+    <value>Run pipeline on</value>
+  </data>
+  <data name="PipelineWorkstationSelectHint" xml:space="preserve">
+    <value>The selected workstation will own this task's persistent worktree. Changing it later requires an explicit workspace migration.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>Several online native workstations are attached to this project. Select the workstation that will own this task's persistent worktree.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionConflict" xml:space="preserve">
+    <value>This task already has an assigned workstation. Changing its workspace owner requires an explicit migration.</value>
+  </data>
 </root>
