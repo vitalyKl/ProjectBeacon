@@ -728,9 +728,17 @@ else
     private string _workspaceAbstract = string.Empty;
     private string _workspaceContent = string.Empty;
     private Guid? _selectedPipelineDeviceId;
-    private bool CanChoosePipelineDevice =>
-        _pipeline?.Preflight is { IsWorkstationFixed: false, AvailableWorkstations.Count: > 1 }
-        && _pipeline.Preflight.AvailableWorkstations.Count(item => item.IsOnline) > 1;
+    private bool CanChoosePipelineDevice
+    {
+        get
+        {
+            var preflight = _pipeline?.Preflight;
+            var available = preflight?.AvailableWorkstations;
+            return preflight is { IsWorkstationFixed: false }
+                && available is { Count: > 1 }
+                && available.Count(item => item.IsOnline) > 1;
+        }
+    }
     private bool CanStartPlanner => _pipeline?.CanStart == true
         && _pipeline.Preflight?.RepositorySyncInProgress != true
         && (!CanChoosePipelineDevice || _selectedPipelineDeviceId is not null);
@@ -745,7 +753,7 @@ else
                     : L["PipelinePreflightNoRoleModel"].Value;
     private string PlannerPreflightMessage =>
         !string.IsNullOrWhiteSpace(_pipeline?.StartBlockedReason)
-            ? L[_pipeline.StartBlockedReason].Value
+            ? L[_pipeline!.StartBlockedReason!].Value
             : !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
                 ? L[_pipeline!.Preflight!.PipelineWorkstationBlockedReason!].Value
                 : L["PipelinePreflightNoPlannerModel"].Value;
