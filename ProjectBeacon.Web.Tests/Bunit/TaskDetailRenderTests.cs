@@ -524,6 +524,37 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var html = cut.Markup;
         Assert.Contains("task", html);
     }
+
+    [Fact]
+    public void TaskDetail_RequiresExplicitWorkstationWhenMultipleNativeDevicesAreOnline()
+    {
+        var task = DbContext.Tasks.First();
+        var project = DbContext.Projects.Single();
+        var user = DbContext.Users.Single();
+        var firstDevice = DbContext.DaemonDevices.Single();
+        firstDevice.Heartbeat("{}", """{"agentRuntime":"native"}""");
+
+        var secondDevice = DaemonDevice.Create(
+            "native-second",
+            user.Id,
+            "native-second-fingerprint-" + Guid.NewGuid().ToString("N"),
+            "native-second-token-hash-" + Guid.NewGuid().ToString("N"),
+            "bcd_native_second");
+        secondDevice.Heartbeat("{}", """{"agentRuntime":"native"}""");
+        DbContext.DaemonDevices.Add(secondDevice);
+        DbContext.ProjectRuntimes.AddRange(
+            ProjectRuntime.Create(project.Id, firstDevice.Id, "/workspace/first"),
+            ProjectRuntime.Create(project.Id, secondDevice.Id, "/workspace/second"));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+
+        Assert.NotEmpty(cut.FindAll("[data-testid='task-pipeline-workstation']"));
+        Assert.Contains("The selected workstation will own this task's persistent worktree.", cut.Markup);
+        Assert.True(cut.Find("[data-testid='task-pipeline-start']").HasAttribute("disabled"));
+    }
+
     [Fact]
     public async Task TaskDetail_RestoresTaskDescriptionFromHistoryAsANewRevision()
     {

@@ -69,6 +69,9 @@ public record PipelineStateDto(
     PipelinePreflightDto? Preflight = null,
     LandingAttemptDto? LatestLandingAttempt = null);
 
+/// <summary>A native workstation attached to the project and eligible to own a new task workspace.</summary>
+public record PipelineWorkstationOptionDto(Guid DeviceId, string DeviceName, bool Online);
+
 /// <summary>Server-computed availability of the native executor and role models.</summary>
 public record PipelinePreflightDto(
     bool HasNativeWorkstation,
@@ -84,14 +87,16 @@ public record PipelinePreflightDto(
     bool RepositorySyncInProgress = false,
     bool RepositorySyncBlocked = false,
     GitSyncRefusalCode? LastKnownRepositoryReasonCode = null,
-    string? PipelineWorkstationBlockedReason = null);
+    string? PipelineWorkstationBlockedReason = null,
+    bool PipelineDevicePinned = false,
+    IReadOnlyList<PipelineWorkstationOptionDto>? AvailableWorkstations = null);
 
 /// <summary>Finds the most recently active pipeline for the current project.</summary>
 public record GetLivePipelineTaskRequest(Guid ProjectId);
 public record GetLivePipelineTaskCommand(GetLivePipelineTaskRequest Request) : ICommand<Result<Guid?>>;
 
 /// <summary>Identifies the task whose pipeline should start.</summary>
-public record StartPipelineRequest(Guid TaskId);
+public record StartPipelineRequest(Guid TaskId, Guid? DeviceId = null);
 
 /// <summary>Starts the pipeline for a task and returns the created session.</summary>
 public record StartPipelineCommand(StartPipelineRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineSessionDto>>;
@@ -232,7 +237,7 @@ public record RestartPipelineRequest(Guid TaskId);
 public record RestartPipelineCommand(RestartPipelineRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineStateDto>>;
 
 /// <summary>Identifies the task whose pipeline state is requested.</summary>
-public record GetPipelineRequest(Guid TaskId);
+public record GetPipelineRequest(Guid TaskId, Guid? DeviceId = null);
 
 /// <summary>Loads pipeline state for a task.</summary>
 public record GetPipelineCommand(GetPipelineRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineStateDto>>;

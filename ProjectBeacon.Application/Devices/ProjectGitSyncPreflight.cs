@@ -60,19 +60,23 @@ internal static class ProjectGitSyncPreflight
         DaemonDevice? Device,
         bool HasNativeWorkstation,
         bool HasOnlineNativeWorkstation,
-        string? BlockedReason);
+        string? BlockedReason,
+        bool HasFixedOwner = false,
+        IReadOnlyList<DaemonDevice>? NativeDevices = null);
 
     /// <summary>
     /// Resolves the one workstation that owns a task's persistent branch workspace.
     /// A saved pin always wins. Legacy tasks are inferred only when every claimed
     /// pipeline command identifies the same workstation; ambiguous history fails closed.
-    /// This resolver never chooses a replacement workstation when an existing owner is offline.
+    /// A new task auto-selects only when exactly one online native workstation is eligible;
+    /// multiple candidates require an explicit request. Existing owners are never replaced.
     /// </summary>
     public static async Task<PipelineWorkstationResolution> ResolveTaskWorkstationAsync(
         IBeaconDb db,
         TaskItem task,
         DateTime utcNow,
-        CancellationToken ct)
+        CancellationToken ct,
+        Guid? requestedDeviceId = null)
     {
         var runtimes = await db.ProjectRuntimes.IgnoreQueryFilters()
             .Where(runtime => runtime.ProjectId == task.ProjectId)
@@ -85,9 +89,15 @@ internal static class ProjectGitSyncPreflight
                 .ToListAsync(ct);
         var nativeDevices = devices
             .Where(device => IsNativeRuntime(device.WorkstationJson))
-            .ToList();
+            .OrderBy(device => device.Name)
+            .ThenBy(device => device.Id)
+            .ToArray();
+        var onlineNativeDevices = nativeDevices
+            .Where(device => device.IsOnline(utcNow))
+            .ToArray();
 
         Guid? selectedDeviceId = task.PipelineDeviceId;
+        var hasFixedOwner = selectedDeviceId is not null;
         if (selectedDeviceId is null)
         {
             var launchedCommands = await db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
@@ -112,34 +122,69 @@ internal static class ProjectGitSyncPreflight
             {
                 return new PipelineWorkstationResolution(
                     null,
-                    nativeDevices.Count > 0 || historicalDeviceIds.Length > 0,
-                    false,
-                    "PipelineWorkstationHistoryAmbiguous");
+                    nativeDevices.Length > 0 || historicalDeviceIds.Length > 0,
+                    onlineNativeDevices.Length > 0,
+                    "PipelineWorkstationHistoryAmbiguous",
+                    true,
+                    nativeDevices);
             }
 
             if (historicalDeviceIds.Length == 1)
+            {
                 selectedDeviceId = historicalDeviceIds[0];
+                hasFixedOwner = true;
+            }
+        }
+
+        // A persisted pin or single-workstation legacy history owns the task workspace.
+        // A client-supplied selection may never silently migrate that workspace.
+        if (hasFixedOwner && requestedDeviceId is { } requestedPinnedDevice
+            && requestedPinnedDevice != selectedDeviceId)
+        {
+            var pinnedDevice = selectedDeviceId is { } fixedDeviceId
+                ? devices.FirstOrDefault(device => device.Id == fixedDeviceId)
+                : null;
+            return new PipelineWorkstationResolution(
+                pinnedDevice,
+                nativeDevices.Length > 0,
+                pinnedDevice?.IsOnline(utcNow) == true,
+                "PipelineWorkstationSelectionConflict",
+                true,
+                nativeDevices);
         }
 
         if (selectedDeviceId is null)
         {
-            var selected = nativeDevices
-                .Where(device => device.IsOnline(utcNow))
-                .OrderByDescending(device => device.LastHeartbeatAt)
-                .ThenBy(device => device.Id)
-                .FirstOrDefault();
-            if (selected is null)
+            if (requestedDeviceId is { } requested)
+            {
+                selectedDeviceId = requested;
+            }
+            else if (onlineNativeDevices.Length > 1)
             {
                 return new PipelineWorkstationResolution(
                     null,
-                    nativeDevices.Count > 0,
+                    true,
+                    true,
+                    "PipelineWorkstationSelectionRequired",
                     false,
-                    nativeDevices.Count > 0
-                        ? "PipelineNativeWorkstationOffline"
-                        : "PipelineNoNativeWorkstation");
+                    nativeDevices);
             }
-
-            selectedDeviceId = selected.Id;
+            else if (onlineNativeDevices.Length == 1)
+            {
+                selectedDeviceId = onlineNativeDevices[0].Id;
+            }
+            else
+            {
+                return new PipelineWorkstationResolution(
+                    null,
+                    nativeDevices.Length > 0,
+                    false,
+                    nativeDevices.Length > 0
+                        ? "PipelineNativeWorkstationOffline"
+                        : "PipelineNoNativeWorkstation",
+                    false,
+                    nativeDevices);
+            }
         }
 
         var selectedDevice = devices.FirstOrDefault(device => device.Id == selectedDeviceId.Value);
@@ -150,7 +195,9 @@ internal static class ProjectGitSyncPreflight
                 selectedDevice,
                 true,
                 false,
-                "PipelineWorkstationNotAttached");
+                "PipelineWorkstationNotAttached",
+                hasFixedOwner,
+                nativeDevices);
         }
 
         if (selectedDevice is null)
@@ -159,7 +206,9 @@ internal static class ProjectGitSyncPreflight
                 null,
                 true,
                 false,
-                "PipelineWorkstationNotAttached");
+                "PipelineWorkstationNotAttached",
+                hasFixedOwner,
+                nativeDevices);
         }
 
         if (!IsNativeRuntime(selectedDevice.WorkstationJson))
@@ -168,7 +217,9 @@ internal static class ProjectGitSyncPreflight
                 selectedDevice,
                 false,
                 false,
-                "PipelineWorkstationNotNative");
+                "PipelineWorkstationNotNative",
+                hasFixedOwner,
+                nativeDevices);
         }
 
         if (!selectedDevice.IsOnline(utcNow))
@@ -177,10 +228,18 @@ internal static class ProjectGitSyncPreflight
                 selectedDevice,
                 true,
                 false,
-                "PipelineNativeWorkstationOffline");
+                "PipelineNativeWorkstationOffline",
+                hasFixedOwner,
+                nativeDevices);
         }
 
-        return new PipelineWorkstationResolution(selectedDevice, true, true, null);
+        return new PipelineWorkstationResolution(
+            selectedDevice,
+            true,
+            true,
+            null,
+            hasFixedOwner,
+            nativeDevices);
     }
 
     /// <summary>Compare-and-set the immutable task workstation pin inside the caller's transaction.</summary>
@@ -237,6 +296,10 @@ internal static class ProjectGitSyncPreflight
     {
         "PipelineWorkstationHistoryAmbiguous" =>
             "This task has pipeline runs on multiple workstations. Its local task worktree cannot be selected safely; reconcile or migrate the worktree explicitly before continuing.",
+        "PipelineWorkstationSelectionRequired" =>
+            "Several online native workstations are attached to this project. Select the workstation that will own this task's persistent worktree.",
+        "PipelineWorkstationSelectionConflict" =>
+            "This task already has an assigned workstation. Changing its workspace owner requires an explicit migration; automatic rerouting is disabled.",
         "PipelineWorkstationNotAttached" =>
             "The workstation pinned to this task is no longer attached to the project. Reattach it or explicitly migrate the task worktree; automatic rerouting is disabled.",
         "PipelineWorkstationNotNative" =>

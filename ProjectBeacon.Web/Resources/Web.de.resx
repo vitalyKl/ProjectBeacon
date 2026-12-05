@@ -3928,4 +3928,16 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Agentenanfragen</value>
   </data>
+  <data name="PipelineWorkstationSelectLabel" xml:space="preserve">
+    <value>Pipeline auf Arbeitsstation ausführen</value>
+  </data>
+  <data name="PipelineWorkstationSelectHint" xml:space="preserve">
+    <value>Die ausgewählte Arbeitsstation wird Eigentümer des dauerhaften Task-Worktrees. Ein späterer Wechsel erfordert eine explizite Workspace-Migration.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>Diesem Projekt sind mehrere verfügbare native Arbeitsstationen zugeordnet. Wählen Sie die Arbeitsstation für den dauerhaften Worktree dieser Aufgabe.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionConflict" xml:space="preserve">
+    <value>Für diese Aufgabe ist bereits eine Arbeitsstation festgelegt. Ein Wechsel des Workspace-Eigentümers erfordert eine explizite Migration.</value>
+  </data>
 </root>

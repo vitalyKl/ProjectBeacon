@@ -3905,4 +3905,16 @@
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Запросы агентов</value>
   </data>
+  <data name="PipelineWorkstationSelectLabel" xml:space="preserve">
+    <value>Рабочая станция для pipeline</value>
+  </data>
+  <data name="PipelineWorkstationSelectHint" xml:space="preserve">
+    <value>Выбранная станция будет владельцем постоянного рабочего дерева задачи. Последующая смена потребует явной миграции workspace.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>К проекту подключено несколько доступных native-станций. Выберите станцию, которая будет владельцем рабочего дерева этой задачи.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionConflict" xml:space="preserve">
+    <value>Для задачи уже закреплена рабочая станция. Смена владельца workspace требует явной миграции.</value>
+  </data>
 </root>
