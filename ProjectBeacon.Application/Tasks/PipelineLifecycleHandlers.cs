@@ -109,7 +109,7 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
             }
 
             var workstation = await ProjectGitSyncPreflight.ResolveTaskWorkstationAsync(
-                db, task, DateTime.UtcNow, ct);
+                db, task, DateTime.UtcNow, ct, command.Request.DeviceId);
             if (workstation.BlockedReason is not null || workstation.Device is null)
                 return Result.Failure<PipelineSessionDto>(
                     ProjectGitSyncPreflight.WorkstationBlockedMessage(workstation.BlockedReason),
@@ -311,12 +311,18 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
             }
 
             var workstation = await ProjectGitSyncPreflight.ResolveTaskWorkstationAsync(
-                db, task, DateTime.UtcNow, ct);
+                db, task, DateTime.UtcNow, ct, command.Request.DeviceId);
             if (workstation.BlockedReason is not null || workstation.Device is null)
                 return Result.Failure<PipelineSessionDto>(
                     ProjectGitSyncPreflight.WorkstationBlockedMessage(workstation.BlockedReason),
                     ErrorKind.Conflict);
             var selectedDevice = workstation.Device;
+            if (!await ProjectGitSyncPreflight.TryPinTaskWorkstationAsync(
+                    db, task.Id, selectedDevice.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "The task was pinned to a different workstation concurrently. Reload the task before launching this session.",
+                    ErrorKind.Conflict);
+
             if (session.Role == PipelineRole.Actor && session.SubtaskId is { } mcpSubtaskId)
             {
                 var actorGrants = await db.Subtasks.AsNoTracking()
