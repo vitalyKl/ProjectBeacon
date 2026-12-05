@@ -284,7 +284,7 @@ internal static class ProjectGitSyncPreflight
         "PipelineWorkstationSelectionRequired" =>
             "More than one online native workstation is attached to this project. Select the workstation that owns this task's local worktree before starting the pipeline.",
         "PipelineWorkstationSelectionConflict" =>
-            "The requested workstation conflicts with this task's saved pin or execution history. Automatic workstation migration is disabled.";
+            "The requested workstation conflicts with this task's saved pin or execution history. Automatic workstation migration is disabled.",
         "PipelineWorkstationNotAttached" =>
             "The workstation pinned to this task is no longer attached to the project. Reattach it or explicitly migrate the task worktree; automatic rerouting is disabled.",
         "PipelineWorkstationNotNative" =>
