@@ -124,7 +124,7 @@ public record StartActorSessionRequest(Guid TaskId, Guid SubtaskId);
 public record StartActorSessionCommand(StartActorSessionRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineSessionDto>>;
 
 /// <summary>Identifies a pipeline session to launch.</summary>
-public record LaunchSessionRequest(Guid SessionId);
+public record LaunchSessionRequest(Guid SessionId, Guid? DeviceId = null);
 
 /// <summary>Launches an existing pipeline session.</summary>
 public record LaunchSessionCommand(LaunchSessionRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineSessionDto>>;
