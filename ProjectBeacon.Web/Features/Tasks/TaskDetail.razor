@@ -153,8 +153,6 @@ else
             }
         </div>
         <div class="beacon-page-actions">
-            @if (_pipeline is null || _pipeline.Stage is null || _pipeline.Stage == TaskPipelineStage.None)
-            {
                 @if (CanChoosePipelineDevice)
                 {
                     <MudSelect T="Guid?" Value="_selectedPipelineDeviceId" ValueChanged="OnPipelineDeviceChanged"
@@ -169,6 +167,8 @@ else
                         }
                     </MudSelect>
                 }
+            @if (_pipeline is null || _pipeline.Stage is null || _pipeline.Stage == TaskPipelineStage.None)
+            {
                 else if (_pipeline?.Preflight is { IsWorkstationFixed: true, PipelineDeviceId: not null } fixedPreflight)
                 {
                     var fixedWorkstation = fixedPreflight.AvailableWorkstations?.FirstOrDefault(
