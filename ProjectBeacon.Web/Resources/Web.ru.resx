@@ -3905,4 +3905,10 @@
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Запросы агентов</value>
   </data>
+  <data name="PipelineWorkstation" xml:space="preserve">
+    <value>Рабочая станция pipeline</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>К проекту подключено несколько доступных native-станций. Выберите станцию, которой будет принадлежать локальная рабочая копия задачи.</value>
+  </data>
 </root>
