@@ -3936,4 +3936,16 @@
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>代理请求</value>
   </data>
+  <data name="PipelineWorkstationSelectLabel" xml:space="preserve">
+    <value>运行 Pipeline 的工作站</value>
+  </data>
+  <data name="PipelineWorkstationSelectHint" xml:space="preserve">
+    <value>所选工作站将拥有此任务的持久工作树。之后更换工作站需要显式迁移工作区。</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>此项目关联了多个可用的原生工作站。请选择负责此任务持久工作树的工作站。</value>
+  </data>
+  <data name="PipelineWorkstationSelectionConflict" xml:space="preserve">
+    <value>此任务已经固定到一台工作站。更改工作区所有者需要显式迁移。</value>
+  </data>
 </root>
