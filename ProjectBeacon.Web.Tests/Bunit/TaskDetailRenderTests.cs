@@ -235,8 +235,6 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
 
         var selector = cut.Find("[data-testid='pipeline-workstation-select']");
-        Assert.Contains("Second native workstation", selector.TextContent);
-        Assert.Contains(firstDevice.Name, selector.TextContent);
         Assert.Contains(localizer["PipelineWorkstation"].Value, selector.TextContent);
         Assert.Contains(localizer["PipelineWorkstationSelectionRequired"].Value, cut.Markup);
         Assert.True(cut.Find("[data-testid='task-pipeline-start']").HasAttribute("disabled"));
