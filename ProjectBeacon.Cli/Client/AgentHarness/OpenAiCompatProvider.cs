@@ -70,6 +70,8 @@ internal sealed class OpenAiCompatProvider(HttpClient http, string baseUrl, stri
         }
         if (request.Temperature is { } temperature)
             body["temperature"] = temperature;
+        // Do not synthesize a provider default here: null means the model/chat template
+        // chooses its own default, while ordinary chat may still pass its explicit medium setting.
         if (!string.IsNullOrWhiteSpace(request.ReasoningEffort)
             && !string.Equals(request.ReasoningEffort, "default", StringComparison.OrdinalIgnoreCase))
             body["reasoning_effort"] = request.ReasoningEffort;
