@@ -62,7 +62,7 @@ public sealed class OpenAiCompatProviderTests
     {
         var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent("data: [DONE]\\n\\n", Encoding.UTF8, "text/event-stream")
+            Content = new StringContent("data: [DONE]\n\n", Encoding.UTF8, "text/event-stream")
         });
         using var http = new HttpClient(handler);
         var provider = new OpenAiCompatProvider(http, "http://127.0.0.1:8080/v1", null);
