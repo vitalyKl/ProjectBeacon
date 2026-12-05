@@ -219,8 +219,10 @@ public static class PipelineEndpoints
         if (taskId != body.TaskId)
             return ProblemResults.Bad("TaskId mismatch.");
 
-        var result = await handler.HandleAsync(new StartReviewCommand(new StartReviewRequest(body.TaskId,
-                AutoLaunch: string.Equals(context.User.FindFirst("pipeline_role")?.Value, PipelineRole.Planner.ToString(), StringComparison.Ordinal)), context.GetActor()), ct);
+        var result = await handler.HandleAsync(new StartReviewCommand(new StartReviewRequest(
+                body.TaskId,
+                AutoLaunch: string.Equals(context.User.FindFirst("pipeline_role")?.Value, PipelineRole.Planner.ToString(), StringComparison.Ordinal),
+                DeviceId: body.DeviceId), context.GetActor()), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();
