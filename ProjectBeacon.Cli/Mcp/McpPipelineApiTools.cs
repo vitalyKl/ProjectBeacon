@@ -10,12 +10,12 @@ internal static partial class McpApiTools
 {
     private static IEnumerable<McpTool> PipelineTools() =>
     [
-        new(McpToolNames.PipelineStart, "Start the task pipeline. Uses BEACON_TASK_ID when taskId is omitted.",
-            () => Props(("taskId", "string", false)), PipelineStart),
+        new(McpToolNames.PipelineStart, "Start the task pipeline. Uses BEACON_TASK_ID when taskId is omitted. Supply deviceId when the project has multiple online native workstations; the selected device becomes pinned to this task.",
+            () => Props(("taskId", "string", false), ("deviceId", "string", false)), PipelineStart),
         new(McpToolNames.PipelineStartActor, "Start an actor session for a subtask.",
             () => Props(("subtaskId", "string", true), ("taskId", "string", false)), PipelineActor),
-        new(McpToolNames.PipelineLaunchSession, "Launch a pipeline session on the workstation.",
-            () => Props(("sessionId", "string", true)), PipelineLaunch),
+        new(McpToolNames.PipelineLaunchSession, "Launch a pipeline session on the task's pinned workstation. For a legacy task without a pin and multiple online native workstations, supply deviceId to choose and pin one.",
+            () => Props(("sessionId", "string", true), ("deviceId", "string", false)), PipelineLaunch),
         new(McpToolNames.PipelineFailSubtask, "Fail an in-progress subtask. In Actor sessions, subtaskId defaults to the assigned subtask; a supplied ID must match.",
             () => Props(("subtaskId", "string", false), ("reason", "string", true), ("taskId", "string", false)), PipelineFail),
         new(McpToolNames.PipelineStartReview, "Start the review stage after subtask work is complete, or start a fresh review after integrating a conflicted landing.",
@@ -36,7 +36,15 @@ internal static partial class McpApiTools
     {
         if (!TryPipelineTask(env, args, out var taskId, out var error))
             return new McpToolText(true, error);
-        return await SendAsync(api, HttpMethod.Post, $"v1/tasks/{taskId:D}/pipeline/start", new JsonObject { ["taskId"] = taskId.ToString("D") }, ct);
+        var body = new JsonObject { ["taskId"] = taskId.ToString("D") };
+        var requestedDevice = Text(args, "deviceId");
+        if (!string.IsNullOrWhiteSpace(requestedDevice))
+        {
+            if (!Guid.TryParse(requestedDevice, out var deviceId) || deviceId == Guid.Empty)
+                return new McpToolText(true, "invalid 'deviceId'");
+            body["deviceId"] = deviceId.ToString("D");
+        }
+        return await SendAsync(api, HttpMethod.Post, $"v1/tasks/{taskId:D}/pipeline/start", body, ct);
     }
 
     private static async Task<McpToolText> PipelineActor(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
@@ -80,7 +88,15 @@ internal static partial class McpApiTools
             return new McpToolText(true, "Could not verify that sessionId belongs to the current pipeline task.");
         }
 
-        return await SendAsync(api, HttpMethod.Post, $"v1/sessions/{sessionId:D}/launch", new JsonObject { ["sessionId"] = sessionId.ToString("D") }, ct);
+        var body = new JsonObject { ["sessionId"] = sessionId.ToString("D") };
+        var requestedDevice = Text(args, "deviceId");
+        if (!string.IsNullOrWhiteSpace(requestedDevice))
+        {
+            if (!Guid.TryParse(requestedDevice, out var deviceId) || deviceId == Guid.Empty)
+                return new McpToolText(true, "invalid 'deviceId'");
+            body["deviceId"] = deviceId.ToString("D");
+        }
+        return await SendAsync(api, HttpMethod.Post, $"v1/sessions/{sessionId:D}/launch", body, ct);
     }
 
     private static async Task<McpToolText> PipelineFail(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
