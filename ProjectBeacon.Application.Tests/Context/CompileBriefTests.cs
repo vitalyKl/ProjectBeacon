@@ -188,6 +188,16 @@ public sealed class CompileBriefTests : IDisposable
         Assert.True(taskTarget.Success, taskTarget.Error);
         Assert.Contains("Selected task-only context", taskTarget.Value!.BriefMarkdown);
         Assert.DoesNotContain("Other task-only context", taskTarget.Value.BriefMarkdown);
+
+        var selectedTaskNode = await _db.ContextSections.SingleAsync(
+            section => section.SectionId == "task-selected", TestContext.Current.CancellationToken);
+        var otherTaskNode = await _db.ContextSections.SingleAsync(
+            section => section.SectionId == "task-other", TestContext.Current.CancellationToken);
+        var taskRevision = await _db.ContextRevisions.SingleAsync(
+            revision => revision.Id == Guid.Parse(taskTarget.Value.RevisionId),
+            TestContext.Current.CancellationToken);
+        Assert.Contains(selectedTaskNode.Id, taskRevision.SourceNodeIds);
+        Assert.DoesNotContain(otherTaskNode.Id, taskRevision.SourceNodeIds);
     }
 
     [Fact]
@@ -264,6 +274,40 @@ public sealed class CompileBriefTests : IDisposable
         }
 
         Assert.Empty(await _db.ContextSections.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task UpsertContextNode_AcceptsValidRepoPathAndTaskScopes()
+    {
+        var repoId = CreateRepoProject("Valid repository");
+        var task = TaskItem.Create("Valid task", _projectId);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection));
+        var actor = TestActorFactory.MemberFor(_projectId, _userId);
+
+        var repoResult = await handler.HandleAsync(new UpsertContextNodeCommand(
+            new UpsertContextNodeRequest(_projectId, "Repo guidance", "Repository body", null,
+                ContextScopeType.Repo, null, repoId, null, null, ContextSource.Native, null),
+            actor), TestContext.Current.CancellationToken);
+        Assert.True(repoResult.Success, repoResult.Error);
+        Assert.Equal(repoId, repoResult.Value!.RepoId);
+
+        var pathResult = await handler.HandleAsync(new UpsertContextNodeCommand(
+            new UpsertContextNodeRequest(_projectId, "Path guidance", "Path body", null,
+                ContextScopeType.Path, null, repoId, null, @"src\api\", ContextSource.Native, null),
+            actor), TestContext.Current.CancellationToken);
+        Assert.True(pathResult.Success, pathResult.Error);
+        Assert.Equal("src/api", pathResult.Value!.Path);
+        Assert.Equal(repoId, pathResult.Value.RepoId);
+
+        var taskResult = await handler.HandleAsync(new UpsertContextNodeCommand(
+            new UpsertContextNodeRequest(_projectId, "Task guidance", "Task body", null,
+                ContextScopeType.Task, null, null, task.Id, null, ContextSource.Native, null),
+            actor), TestContext.Current.CancellationToken);
+        Assert.True(taskResult.Success, taskResult.Error);
+        Assert.Equal(task.Id, taskResult.Value!.TaskId);
     }
 
     [Fact]
