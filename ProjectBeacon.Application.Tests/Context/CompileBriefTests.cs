@@ -795,6 +795,45 @@ public sealed class CompileBriefTests : IDisposable
     }
 
     [Fact]
+    public async Task CompileBrief_CapsuleFlagsControlOutput_AndUnsupportedHandoffFailsClosed()
+    {
+        var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
+        var actor = TestActorFactory.MemberFor(_projectId, _userId);
+
+        var disabled = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(
+                _projectId, null, null, null, 8000, false, false, false,
+                TreeCapsule: "src/\n  App.cs",
+                ChangedScope: "src/App.cs"), actor), TestContext.Current.CancellationToken);
+
+        Assert.True(disabled.Success, disabled.Error);
+        Assert.DoesNotContain("## Tree", disabled.Value!.BriefMarkdown);
+        Assert.DoesNotContain("## Changed scope", disabled.Value.BriefMarkdown);
+
+        var enabled = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(
+                _projectId, null, null, null, 8000, false, true, true,
+                TreeCapsule: "src/\n  App.cs",
+                ChangedScope: "src/App.cs"), actor), TestContext.Current.CancellationToken);
+
+        Assert.True(enabled.Success, enabled.Error);
+        Assert.Contains("## Tree", enabled.Value!.BriefMarkdown);
+        Assert.Contains("## Changed scope", enabled.Value.BriefMarkdown);
+
+        var revisionsBeforeUnsupported = await _db.ContextRevisions.CountAsync(
+            revision => revision.ProjectId == _projectId, TestContext.Current.CancellationToken);
+        var handoff = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(
+                _projectId, null, null, null, 8000, true, false, false), actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(handoff.Success);
+        Assert.Equal(ErrorKind.Validation, handoff.Kind);
+        Assert.Equal(revisionsBeforeUnsupported, await _db.ContextRevisions.CountAsync(
+            revision => revision.ProjectId == _projectId, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task CompileBrief_UsesClientCapsulesInOneRevision()
     {
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
