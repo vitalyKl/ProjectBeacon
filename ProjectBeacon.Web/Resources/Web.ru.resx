@@ -3905,4 +3905,19 @@
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Запросы агентов</value>
   </data>
+  <data name="Capabilities" xml:space="preserve">
+    <value>Возможности</value>
+  </data>
+  <data name="DetachRuntimeAction" xml:space="preserve">
+    <value>Отвязать</value>
+  </data>
+  <data name="NoProjectRuntimes" xml:space="preserve">
+    <value>К проекту не привязаны рабочие станции.</value>
+  </data>
+  <data name="DetachRuntimeConfirm" xml:space="preserve">
+    <value>Отвязать рабочую станцию «{0}» от проекта? Локальные файлы и рабочие деревья не будут удалены.</value>
+  </data>
+  <data name="RuntimeDetached" xml:space="preserve">
+    <value>Рабочая станция отвязана от проекта.</value>
+  </data>
 </root>

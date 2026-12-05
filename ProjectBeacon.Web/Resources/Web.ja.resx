@@ -3936,4 +3936,19 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>エージェントからのリクエスト</value>
   </data>
+  <data name="Capabilities" xml:space="preserve">
+    <value>機能</value>
+  </data>
+  <data name="DetachRuntimeAction" xml:space="preserve">
+    <value>接続解除</value>
+  </data>
+  <data name="NoProjectRuntimes" xml:space="preserve">
+    <value>このプロジェクトに接続されているワークステーションはありません。</value>
+  </data>
+  <data name="DetachRuntimeConfirm" xml:space="preserve">
+    <value>ワークステーション「{0}」をこのプロジェクトから切断しますか？ローカルファイルとワークツリーは削除されません。</value>
+  </data>
+  <data name="RuntimeDetached" xml:space="preserve">
+    <value>ワークステーションをプロジェクトから切断しました。</value>
+  </data>
 </root>

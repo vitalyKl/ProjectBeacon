@@ -82,6 +82,55 @@ public sealed class SettingsRenderTests : BUnitRenderBase
         Assert.Contains("Only a project Owner or Admin can synchronize this repository.", cut.Markup);
     }
 
+
+    [Fact]
+    public void ProjectManage_ShowsEveryRuntimeAndOwnerDetachActionsWithoutLocalPaths()
+    {
+        var user = DbContext.Users.Single();
+        var project = DbContext.Projects.Single();
+        var firstDevice = DbContext.Set<ProjectBeacon.Domain.Entities.Devices.DaemonDevice>().Single();
+        firstDevice.Rename("runtime-first-device");
+        firstDevice.Heartbeat(probeJson: """{"capabilities":["git-sync-v1"]}""");
+        var secondDevice = ProjectBeacon.Domain.Entities.Devices.DaemonDevice.Create(
+            "runtime-second-device",
+            user.Id,
+            "runtime-second-fingerprint-" + Guid.NewGuid().ToString("N"),
+            "runtime-second-token-hash-" + Guid.NewGuid().ToString("N"),
+            "bcd_second");
+        secondDevice.Heartbeat(probeJson: """{"capabilities":["git-auto-sync-v1"]}""");
+
+        DbContext.DaemonDevices.Add(secondDevice);
+        DbContext.ProjectRuntimes.AddRange(
+            ProjectBeacon.Domain.Entities.Devices.ProjectRuntime.Create(
+                project.Id, firstDevice.Id, "/workspace/first-private-root"),
+            ProjectBeacon.Domain.Entities.Devices.ProjectRuntime.Create(
+                project.Id, secondDevice.Id, "/workspace/second-private-root"));
+        DbContext.SaveChanges();
+
+        var authProvider = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        authProvider.TriggerAuthenticationStateChanged(
+            "tester",
+            Array.Empty<string>(),
+            new[]
+            {
+                new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, user.Id.ToString("D")),
+                new System.Security.Claims.Claim("isAdmin", "false"),
+                new System.Security.Claims.Claim("project_id", project.Id.ToString("D")),
+                new System.Security.Claims.Claim("org_id", project.OrgId.ToString("D"))
+            },
+            "TestAuth");
+
+        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+
+        Assert.Contains("runtime-first-device", cut.Markup);
+        Assert.Contains("runtime-second-device", cut.Markup);
+        var runtimeList = cut.Find("[data-testid='project-runtime-list']");
+        Assert.Equal(2, runtimeList.QuerySelectorAll("tbody tr").Length);
+        Assert.Equal(2, runtimeList.QuerySelectorAll("button").Length);
+        Assert.DoesNotContain("/workspace/first-private-root", runtimeList.InnerHtml);
+        Assert.DoesNotContain("/workspace/second-private-root", runtimeList.InnerHtml);
+    }
+
     [Fact]
     public void ProjectManage_ShowsGitSyncActionsToProjectOwner()
     {

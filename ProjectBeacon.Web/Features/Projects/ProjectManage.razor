@@ -22,6 +22,7 @@
 @inject ListRuntimesHandler ListRuntimes
 @inject GetRuntimeDiagnosticsHandler GetDiagnostics
 @inject AttachRuntimeHandler AttachRuntime
+@inject DetachRuntimeHandler DetachRuntime
 @inject ListMyProjectsHandler MyProjects
 @inject UpdateProjectHandler UpdateProject
 @inject ListContentVersionsHandler ContentVersions
@@ -459,16 +460,49 @@
                     <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ScopeProjectHint"]</MudText>
                     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                         <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">@L["BrowseOnDeviceHint"]</MudText>
-                        @if (_runtimes.Count > 0)
+                        @if (_runtimes.Count == 0)
                         {
-                            @if (_primaryLocalRoot is not null)
-                            {
-                                <MudText Typo="Typo.body2" Class="mb-2">@_runtimes[0].DeviceName: @_primaryLocalRoot</MudText>
-                            }
-                            else
-                            {
-                                <MudText Typo="Typo.body2" Class="mb-2">@_runtimes[0].DeviceName</MudText>
-                            }
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">@L["NoProjectRuntimes"]</MudText>
+                        }
+                        else
+                        {
+                            <MudTable Items="_runtimes" Dense="true" Hover="true" Class="mb-4" data-testid="project-runtime-list">
+                                <HeaderContent>
+                                    <MudTh>@L["RuntimeDevice"]</MudTh>
+                                    <MudTh>@L["Status"]</MudTh>
+                                    <MudTh>@L["Capabilities"]</MudTh>
+                                    <MudTh></MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd DataLabel="@L["RuntimeDevice"]">@context.DeviceName</MudTd>
+                                    <MudTd DataLabel="@L["Status"]">
+                                        <MudChip T="string" Size="Size.Small"
+                                                 Color="@(context.DeviceOnline ? Color.Success : Color.Default)">
+                                            @(context.DeviceOnline ? L["DeviceOnline"].Value : L["DeviceOffline"].Value)
+                                        </MudChip>
+                                    </MudTd>
+                                    <MudTd DataLabel="@L["Capabilities"]">
+                                        @if (context.GitSyncSupported)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["GitSyncTitle"]</MudChip>
+                                        }
+                                        @if (context.AutoSyncSupported)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["ProjectAutoSyncLabel"]</MudChip>
+                                        }
+                                    </MudTd>
+                                    <MudTd>
+                                        @if (CanDetachRuntime(context))
+                                        {
+                                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                                                       Disabled="@(_busy || _runtimeDetachBusy)"
+                                                       OnClick="@(() => DetachProjectRuntime(context))">
+                                                @L["DetachRuntimeAction"]
+                                            </MudButton>
+                                        }
+                                    </MudTd>
+                                </RowTemplate>
+                            </MudTable>
                         }
                         <div class="beacon-form">
                             <MudSelect T="Guid?" @bind-Value="_folderDeviceId" Label="@L["RuntimeDevice"]" Variant="Variant.Outlined" Margin="Margin.Dense">
@@ -506,6 +540,7 @@
     private List<DaemonDeviceDto> _devices = [];
     private List<RuntimeSummary> _runtimes = [];
     private string? _primaryLocalRoot;
+    private bool _runtimeDetachBusy;
     private Guid? _projectId;
     private Guid _userId;
     private bool _isAdmin;
@@ -1490,27 +1525,68 @@
             return;
         }
         _runtimes = listed.Value!.ToList();
-        var current = _runtimes.FirstOrDefault();
+        _folderDeviceId ??= _runtimes
+            .FirstOrDefault(runtime => _devices.Any(device => device.Id == runtime.DeviceId))?.DeviceId
+            ?? _devices.FirstOrDefault(device => device.Online)?.Id
+            ?? _devices.FirstOrDefault()?.Id;
         _primaryLocalRoot = null;
-        if (current is not null)
+        if (_folderDeviceId is { } selectedDeviceId)
         {
-            _folderDeviceId ??= current.DeviceId;
-            var diag = await GetDiagnostics.HandleAsync(new GetRuntimeDiagnosticsCommand(
-                new GetRuntimeDiagnosticsRequest(projectId, current.Id, _actor)));
-            if (diag.Success)
+            var selectedRuntime = _runtimes.FirstOrDefault(runtime => runtime.DeviceId == selectedDeviceId);
+            if (selectedRuntime is not null)
             {
-                _primaryLocalRoot = diag.Value!.LocalRoot;
-                if (string.IsNullOrWhiteSpace(_folderPath))
-                    _folderPath = _primaryLocalRoot;
-            }
-            else
-            {
-                Notifications.Warning(Notifications.FormatFailure(
-                    diag, L["Workstations"].Value, L["Load"].Value,
-                    new { DeviceId = current.DeviceId }));
+                var diag = await GetDiagnostics.HandleAsync(new GetRuntimeDiagnosticsCommand(
+                    new GetRuntimeDiagnosticsRequest(projectId, selectedRuntime.Id, _actor)));
+                if (diag.Success)
+                {
+                    _primaryLocalRoot = diag.Value!.LocalRoot;
+                    if (string.IsNullOrWhiteSpace(_folderPath))
+                        _folderPath = _primaryLocalRoot;
+                }
             }
         }
-        _folderDeviceId ??= _devices.FirstOrDefault(d => d.Online)?.Id ?? _devices.FirstOrDefault()?.Id;
+    }
+
+    private bool CanDetachRuntime(RuntimeSummary runtime) =>
+        _canManageProject || _devices.Any(device => device.Id == runtime.DeviceId);
+
+    private async Task DetachProjectRuntime(RuntimeSummary runtime)
+    {
+        if (_projectId is not { } projectId || _userId == Guid.Empty || !CanDetachRuntime(runtime)
+            || _busy || _runtimeDetachBusy)
+            return;
+
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Confirm"].Value,
+            string.Format(L["DetachRuntimeConfirm"].Value, runtime.DeviceName),
+            yesText: L["DetachRuntimeAction"].Value,
+            cancelText: L["Cancel"].Value);
+        if (confirmed != true || _busy)
+            return;
+
+        _runtimeDetachBusy = true;
+        try
+        {
+            var detached = await DetachRuntime.HandleAsync(new DetachRuntimeCommand(
+                new DetachRuntimeRequest(projectId, runtime.Id, _userId, _actor)));
+            if (!detached.Success)
+            {
+                Notifications.Failure(detached, L["ProjectSettings"].Value, L["DetachRuntimeAction"].Value);
+                return;
+            }
+
+            if (_folderDeviceId == runtime.DeviceId)
+            {
+                _folderPath = string.Empty;
+                _primaryLocalRoot = null;
+            }
+            Notifications.Add(L["RuntimeDetached"].Value, Severity.Success);
+            await ReloadRuntimes();
+        }
+        finally
+        {
+            _runtimeDetachBusy = false;
+        }
     }
 
     private async Task SaveProjectFolder()
