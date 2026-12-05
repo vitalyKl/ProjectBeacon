@@ -32,6 +32,26 @@ public sealed partial class PipelineHandlerTests
         Assert.Equal(
             new[] { firstDeviceId, secondDevice.Id }.OrderBy(id => id),
             preflight.Value.Preflight.AvailableWorkstations!.Select(device => device.Id).OrderBy(id => id));
+        Assert.False(preflight.Value.Preflight.PipelineWorkstationPinned);
+
+        var selectedPreflight = await new GetPipelineHandler(factory)
+            .HandleAsync(new GetPipelineCommand(
+                new GetPipelineRequest(task.Id, secondDevice.Id),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(selectedPreflight.Success, selectedPreflight.Error);
+        Assert.True(selectedPreflight.Value!.CanStart);
+        Assert.Equal(secondDevice.Id, selectedPreflight.Value.Preflight!.PipelineDeviceId);
+        Assert.False(selectedPreflight.Value.Preflight.PipelineWorkstationPinned);
+        Assert.Equal(2, selectedPreflight.Value.Preflight.AvailableWorkstations!.Count);
+        Assert.Equal(secondDevice.Id, selectedPreflight.Value.Preflight.AvailableWorkstations
+            .Single(option => option.Id == secondDevice.Id).Id);
+        using (TenantScope.EnterUnscoped())
+        {
+            var notYetPinned = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
+            Assert.Null(notYetPinned.PipelineDeviceId);
+        }
 
         var handler = new StartPipelineHandler(factory, new FakeSpawner());
         var withoutSelection = await handler.HandleAsync(
@@ -65,6 +85,14 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal(secondDevice.Id, persisted.PipelineDeviceId);
             Assert.NotEqual(firstDeviceId, persisted.PipelineDeviceId);
         }
+
+        var pinnedPreflight = await new GetPipelineHandler(factory)
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(pinnedPreflight.Success, pinnedPreflight.Error);
+        Assert.True(pinnedPreflight.Value!.Preflight!.PipelineWorkstationPinned);
+        Assert.Equal(secondDevice.Id, pinnedPreflight.Value.Preflight.PipelineDeviceId);
+        Assert.Empty(pinnedPreflight.Value.Preflight.AvailableWorkstations!);
 
         var wrongWorkstationLaunch = await new LaunchSessionHandler(factory)
             .HandleAsync(
