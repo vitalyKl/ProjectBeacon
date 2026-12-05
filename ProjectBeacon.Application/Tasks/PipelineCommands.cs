@@ -69,6 +69,9 @@ public record PipelineStateDto(
     PipelinePreflightDto? Preflight = null,
     LandingAttemptDto? LatestLandingAttempt = null);
 
+/// <summary>One online native workstation that can own a task which has no existing workstation binding.</summary>
+public record PipelineWorkstationOptionDto(Guid Id, string Name, DateTime? LastHeartbeatAt);
+
 /// <summary>Server-computed availability of the native executor and role models.</summary>
 public record PipelinePreflightDto(
     bool HasNativeWorkstation,
@@ -84,14 +87,15 @@ public record PipelinePreflightDto(
     bool RepositorySyncInProgress = false,
     bool RepositorySyncBlocked = false,
     GitSyncRefusalCode? LastKnownRepositoryReasonCode = null,
-    string? PipelineWorkstationBlockedReason = null);
+    string? PipelineWorkstationBlockedReason = null,
+    IReadOnlyList<PipelineWorkstationOptionDto>? AvailableWorkstations = null);
 
 /// <summary>Finds the most recently active pipeline for the current project.</summary>
 public record GetLivePipelineTaskRequest(Guid ProjectId);
 public record GetLivePipelineTaskCommand(GetLivePipelineTaskRequest Request) : ICommand<Result<Guid?>>;
 
 /// <summary>Identifies the task whose pipeline should start.</summary>
-public record StartPipelineRequest(Guid TaskId);
+public record StartPipelineRequest(Guid TaskId, Guid? DeviceId = null);
 
 /// <summary>Starts the pipeline for a task and returns the created session.</summary>
 public record StartPipelineCommand(StartPipelineRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineSessionDto>>;
@@ -116,7 +120,7 @@ public record StartActorSessionRequest(Guid TaskId, Guid SubtaskId);
 public record StartActorSessionCommand(StartActorSessionRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineSessionDto>>;
 
 /// <summary>Identifies a pipeline session to launch.</summary>
-public record LaunchSessionRequest(Guid SessionId);
+public record LaunchSessionRequest(Guid SessionId, Guid? DeviceId = null);
 
 /// <summary>Launches an existing pipeline session.</summary>
 public record LaunchSessionCommand(LaunchSessionRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineSessionDto>>;
