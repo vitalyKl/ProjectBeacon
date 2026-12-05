@@ -744,11 +744,11 @@ else
                     ? L["PipelineNativeWorkstationOffline"].Value
                     : L["PipelinePreflightNoRoleModel"].Value;
     private string PlannerPreflightMessage =>
-        !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
-            ? L[_pipeline!.Preflight!.PipelineWorkstationBlockedReason!].Value
-            : string.IsNullOrWhiteSpace(_pipeline?.StartBlockedReason)
-                ? L["PipelinePreflightNoPlannerModel"].Value
-                : L[_pipeline.StartBlockedReason].Value;
+        !string.IsNullOrWhiteSpace(_pipeline?.StartBlockedReason)
+            ? L[_pipeline.StartBlockedReason].Value
+            : !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
+                ? L[_pipeline!.Preflight!.PipelineWorkstationBlockedReason!].Value
+                : L["PipelinePreflightNoPlannerModel"].Value;
     private string? _userId;
     private bool CanManageLanding => _actorContext.IsHuman && _actorContext.UserId is not null;
 
