@@ -7,7 +7,8 @@ using Domain.Enums;
 using Application.Persistence;
 using Microsoft.EntityFrameworkCore;
 /// <summary>
-/// Renders the compiled brief as AGENTS.md markdown.
+/// Exports the reusable Project/Repo/Path Context view as AGENTS.md markdown.
+/// Task-scoped context is excluded, and selection/merge semantics are shared with CompileBrief.
 /// </summary>
 public class ExportAgentsMdHandler
 {
