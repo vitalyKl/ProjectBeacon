@@ -138,7 +138,8 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
             repositorySync.ReasonCode,
             workstation.BlockedReason,
             workstation.AvailableDevices.Select(device => new PipelineWorkstationOptionDto(
-                device.Id, device.Name, device.LastHeartbeatAt)).ToList());
+                device.Id, device.Name, device.LastHeartbeatAt)).ToList(),
+            workstation.IsPinned);
     }
 
 
