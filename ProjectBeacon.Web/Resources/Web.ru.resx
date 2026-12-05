@@ -3905,4 +3905,19 @@
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Запросы агентов</value>
   </data>
+  <data name="PipelineWorkstationChoice" xml:space="preserve">
+    <value>Рабочая станция для задачи</value>
+  </data>
+  <data name="PipelineWorkstationFixed" xml:space="preserve">
+    <value>Рабочая копия задачи закреплена за станцией «{0}». Автоматическое переназначение отключено.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>Доступно несколько native-станций. Выберите ту, на которой находится локальная рабочая копия задачи.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionMismatch" xml:space="preserve">
+    <value>Задача уже закреплена за другой станцией. Для смены владельца сначала явно перенесите её рабочую копию.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
+    <value>Выбрана недопустимая рабочая станция.</value>
+  </data>
 </root>
