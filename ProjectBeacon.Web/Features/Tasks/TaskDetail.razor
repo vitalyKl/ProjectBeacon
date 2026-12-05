@@ -736,9 +736,16 @@ else
         }
     }
     private bool HasPipelineWorkstationSelection =>
-        _pipeline?.Preflight?.PipelineWorkstationBlockedReason != "PipelineWorkstationSelectionRequired"
-        || _selectedPipelineDeviceId is { } selectedDeviceId
-            && _pipeline.Preflight.AvailableWorkstations?.Any(workstation => workstation.Id == selectedDeviceId) == true;
+        _pipeline?.Preflight is
+        {
+            PipelineDeviceId: not null,
+            PipelineWorkstationBlockedReason: null
+        };
+
+    private string PipelineWorkstationMessage =>
+        !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
+            ? L[_pipeline.Preflight.PipelineWorkstationBlockedReason!].Value
+            : L["PipelinePreflightNoNativeWorkstation"].Value;
 
     private bool CanStartReview =>
         HasPipelineWorkstationSelection
@@ -2274,7 +2281,7 @@ else
         if (_busy) return;
         if (!HasPipelineWorkstationSelection)
         {
-            Notifications.Warning(L["PipelineWorkstationSelectionRequired"].Value);
+            Notifications.Warning(PipelineWorkstationMessage);
             return;
         }
         _busy = true;
@@ -2305,7 +2312,7 @@ else
         if (_busy) return;
         if (!HasPipelineWorkstationSelection)
         {
-            Notifications.Warning(L["PipelineWorkstationSelectionRequired"].Value);
+            Notifications.Warning(PipelineWorkstationMessage);
             return;
         }
         _busy = true;
@@ -2331,7 +2338,7 @@ else
         if (_busy) return;
         if (!HasPipelineWorkstationSelection)
         {
-            Notifications.Warning(L["PipelineWorkstationSelectionRequired"].Value);
+            Notifications.Warning(PipelineWorkstationMessage);
             return;
         }
         _busy = true;
@@ -2364,7 +2371,7 @@ else
         if (_busy) return;
         if (!HasPipelineWorkstationSelection)
         {
-            Notifications.Warning(L["PipelineWorkstationSelectionRequired"].Value);
+            Notifications.Warning(PipelineWorkstationMessage);
             return;
         }
         _busy = true;
