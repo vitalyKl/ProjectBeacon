@@ -482,7 +482,7 @@ public class RecordReviewCheckHandler : ICommandHandler<RecordReviewCheckCommand
         // A ReviewCheck reads the same local task branch workspace as the Actor/Review
         // sessions. Never accept a caller-selected workstation that is not the task owner.
         var workstation = await ProjectGitSyncPreflight.ResolveTaskWorkstationAsync(
-            db, task, DateTime.UtcNow, ct);
+            db, task, DateTime.UtcNow, ct, command.Request.DeviceId);
         if (workstation.BlockedReason is not null || workstation.Device is null)
             return Result.Failure<PipelineStateDto>(
                 ProjectGitSyncPreflight.WorkstationBlockedMessage(workstation.BlockedReason),
