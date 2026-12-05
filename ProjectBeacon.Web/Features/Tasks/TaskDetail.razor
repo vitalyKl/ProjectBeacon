@@ -730,7 +730,14 @@ else
                 && preflight?.RepositorySyncInProgress != true;
         }
     }
-    private bool CanStartReview => _pipeline?.Preflight is { HasOnlineNativeWorkstation: true, ReviewModelConfigured: true };
+    private bool HasPipelineWorkstationSelection =>
+        _pipeline?.Preflight?.PipelineWorkstationBlockedReason != "PipelineWorkstationSelectionRequired"
+        || _selectedPipelineDeviceId is { } selectedDeviceId
+            && _pipeline.Preflight.AvailableWorkstations?.Any(workstation => workstation.Id == selectedDeviceId) == true;
+
+    private bool CanStartReview =>
+        HasPipelineWorkstationSelection
+        && _pipeline?.Preflight is { HasOnlineNativeWorkstation: true, ReviewModelConfigured: true };
     private string ReviewPreflightMessage =>
         !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
             ? L[_pipeline!.Preflight!.PipelineWorkstationBlockedReason!].Value
@@ -2260,6 +2267,11 @@ else
     private async Task OnStartActorSession(SubtaskDto subtask)
     {
         if (_busy) return;
+        if (!HasPipelineWorkstationSelection)
+        {
+            Notifications.Warning(L["PipelineWorkstationSelectionRequired"].Value);
+            return;
+        }
         _busy = true;
         try
         {
@@ -2286,6 +2298,11 @@ else
     private async Task OnLaunchSession(PipelineSessionDto session)
     {
         if (_busy) return;
+        if (!HasPipelineWorkstationSelection)
+        {
+            Notifications.Warning(L["PipelineWorkstationSelectionRequired"].Value);
+            return;
+        }
         _busy = true;
         try
         {
@@ -2307,6 +2324,11 @@ else
     private async Task OnRetrySession(PipelineSessionDto previous)
     {
         if (_busy) return;
+        if (!HasPipelineWorkstationSelection)
+        {
+            Notifications.Warning(L["PipelineWorkstationSelectionRequired"].Value);
+            return;
+        }
         _busy = true;
         try
         {
@@ -2335,6 +2357,11 @@ else
     private async Task OnStartReview()
     {
         if (_busy) return;
+        if (!HasPipelineWorkstationSelection)
+        {
+            Notifications.Warning(L["PipelineWorkstationSelectionRequired"].Value);
+            return;
+        }
         _busy = true;
         try
         {
