@@ -155,6 +155,26 @@ else
         <div class="beacon-page-actions">
             @if (_pipeline is null || _pipeline.Stage is null || _pipeline.Stage == TaskPipelineStage.None)
             {
+                @if (_pipeline?.Preflight is { PipelineDevicePinned: false, AvailableWorkstations: { } candidates }
+                    && candidates.Count(option => option.Online) > 1)
+                {
+                    <MudSelect T="Guid?" Value="_selectedPipelineDeviceId"
+                               ValueChanged="OnPipelineWorkstationChanged"
+                               Label="@L["PipelineWorkstationSelectLabel"]"
+                               Variant="Variant.Outlined" Dense="true"
+                               Disabled="@(_busy || _gitSyncBusy || _gitSyncCommandPending)"
+                               data-testid="task-pipeline-workstation">
+                        @foreach (var workstation in candidates)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)workstation.DeviceId)" Disabled="@(!workstation.Online)">
+                                @(workstation.DeviceName) · @(workstation.Online ? L["DeviceOnline"].Value : L["DeviceOffline"].Value)
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudText Typo="Typo.caption" Class="beacon-pipeline-start-hint">
+                        @L["PipelineWorkstationSelectHint"]
+                    </MudText>
+                }
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
                            StartIcon="@Icons.Material.Filled.PlayArrow"
                            OnClick="OnStartPipeline" Disabled="_busy || _gitSyncBusy || _gitSyncCommandPending || _pipeline?.Preflight?.RepositorySyncInProgress == true || !CanStartPlanner"
@@ -702,6 +722,7 @@ else
     private string _workspaceTitle = string.Empty;
     private string _workspaceAbstract = string.Empty;
     private string _workspaceContent = string.Empty;
+    private Guid? _selectedPipelineDeviceId;
     private bool CanStartPlanner => _pipeline?.CanStart == true
         && _pipeline.Preflight?.RepositorySyncInProgress != true;
     private bool CanStartReview => _pipeline?.Preflight is { HasOnlineNativeWorkstation: true, ReviewModelConfigured: true };
@@ -1437,7 +1458,8 @@ else
     {
         try
         {
-            var result = await GetPipeline.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(TaskId), _actorContext), ct);
+            var result = await GetPipeline.HandleAsync(new GetPipelineCommand(
+                new GetPipelineRequest(TaskId, _selectedPipelineDeviceId), _actorContext), ct);
             if (!result.Success)
             {
                 var errorCode = result.ErrorCode ?? ErrorCodes.For(result.Kind);
@@ -1461,6 +1483,22 @@ else
             }
 
             _pipeline = result.Value;
+            var preflight = _pipeline.Preflight;
+            if (preflight?.PipelineDevicePinned == true)
+            {
+                _selectedPipelineDeviceId = preflight.PipelineDeviceId;
+            }
+            else if (preflight?.PipelineDeviceId is { } resolvedDeviceId
+                && preflight.AvailableWorkstations?.Count(option => option.Online) <= 1)
+            {
+                _selectedPipelineDeviceId = resolvedDeviceId;
+            }
+            else if (_selectedPipelineDeviceId is { } selectedDeviceId
+                && preflight?.AvailableWorkstations?.Any(option =>
+                    option.DeviceId == selectedDeviceId && option.Online) != true)
+            {
+                _selectedPipelineDeviceId = null;
+            }
             _pipelineRefreshFailures.RecordSuccess();
             _pipelineRefreshErrorMessage = null;
             return true;
@@ -1793,6 +1831,12 @@ else
         }
     }
 
+    private async Task OnPipelineWorkstationChanged(Guid? deviceId)
+    {
+        _selectedPipelineDeviceId = deviceId;
+        await ReloadPipeline();
+    }
+
     private async Task OnStartPipeline()
     {
         if (_busy) return;
@@ -1804,7 +1848,9 @@ else
                 Notifications.Add(PlannerPreflightMessage, Severity.Warning);
                 return;
             }
-            var result = await StartPipeline.HandleAsync(new StartPipelineCommand(new StartPipelineRequest(TaskId), _actorContext));
+            var requestedDeviceId = _selectedPipelineDeviceId ?? _pipeline?.Preflight?.PipelineDeviceId;
+            var result = await StartPipeline.HandleAsync(new StartPipelineCommand(
+                new StartPipelineRequest(TaskId, requestedDeviceId), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
