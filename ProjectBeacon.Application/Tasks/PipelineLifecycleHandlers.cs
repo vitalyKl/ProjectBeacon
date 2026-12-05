@@ -311,7 +311,7 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
             }
 
             var workstation = await ProjectGitSyncPreflight.ResolveTaskWorkstationAsync(
-                db, task, DateTime.UtcNow, ct);
+                db, task, DateTime.UtcNow, ct, command.Request.DeviceId);
             if (workstation.BlockedReason is not null || workstation.Device is null)
                 return Result.Failure<PipelineSessionDto>(
                     ProjectGitSyncPreflight.WorkstationBlockedMessage(workstation.BlockedReason),
