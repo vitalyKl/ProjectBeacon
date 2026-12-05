@@ -281,6 +281,30 @@ public sealed partial class PipelineHandlerTests
                     && command.Kind == WorkstationCommandKind.RunPipelineSession,
                     TestContext.Current.CancellationToken));
         }
+
+        // A human may explicitly choose the workstation for this not-yet-claimed legacy
+        // session. The successful launch pins the task before it queues any local work.
+        var explicitlyLaunched = await new LaunchSessionHandler(factory)
+            .HandleAsync(
+                new LaunchSessionCommand(
+                    new LaunchSessionRequest(session.Id, secondDevice.Id),
+                    PipelineTestActor.AdminFor(task.ProjectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(explicitlyLaunched.Success, explicitlyLaunched.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var persistedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(secondDevice.Id, persistedTask.PipelineDeviceId);
+
+            var queued = await _db.WorkstationCommands.IgnoreQueryFilters()
+                .Where(command => command.ProjectId == projectId
+                    && command.Kind == WorkstationCommandKind.RunPipelineSession
+                    && command.Status == WorkstationCommandStatus.Pending)
+                .SingleAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(secondDevice.Id, queued.DeviceId);
+        }
     }
 
     [Fact]
