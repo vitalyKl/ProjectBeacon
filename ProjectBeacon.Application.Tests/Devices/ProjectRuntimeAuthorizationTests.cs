@@ -8,6 +8,7 @@ using Application.Projects;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
+using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -323,6 +324,44 @@ public sealed partial class DeviceHandlerTests
         Assert.Equal(claimedCommand.Id, claim.Value!.Id);
         Assert.Equal(WorkstationCommandStatus.Running, claim.Value.Status);
 
+        TaskItem task;
+        Subtask subtask;
+        PipelineSession pipelineSession;
+        WorkstationCommand pendingPipelineCommand;
+        ApiToken runningHarnessToken;
+        ApiToken pendingHarnessToken;
+        using (TenantScope.EnterUnscoped())
+        {
+            task = TaskItem.Create("Pipeline tied to the revoked runtime", seed.Project.Id);
+            task.StartPipeline();
+            task.EnterExecuting();
+            subtask = Subtask.Create("Run the assigned local work.", task.Id, seed.Project.Id);
+            subtask.Start();
+            pipelineSession = PipelineSession.Create(
+                task.Id, seed.Project.Id, PipelineRole.Actor, "Execute the assigned work.", subtask.Id);
+            pipelineSession.Launch();
+            pendingPipelineCommand = WorkstationCommand.Create(
+                device.Id,
+                WorkstationCommandKind.RunPipelineSession,
+                JsonSerializer.Serialize(new { sessionId = pipelineSession.Id }),
+                seed.Project.Id,
+                target.Id);
+            runningHarnessToken = ApiToken.Create(
+                "running-harness", "hash-running-harness", "bcn_run",
+                seed.Project.Id, ApiTokenCapability.TaskRead, null, target.Id,
+                ApiTokenClientKind.Harness, device.Id, claimedCommand.Id);
+            pendingHarnessToken = ApiToken.Create(
+                "pending-harness", "hash-pending-harness", "bcn_pen",
+                seed.Project.Id, ApiTokenCapability.SessionDrive, null, target.Id,
+                ApiTokenClientKind.Harness, device.Id, pendingPipelineCommand.Id);
+            _db.Tasks.Add(task);
+            _db.Subtasks.Add(subtask);
+            _db.PipelineSessions.Add(pipelineSession);
+            _db.WorkstationCommands.Add(pendingPipelineCommand);
+            _db.ApiTokens.AddRange(runningHarnessToken, pendingHarnessToken);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
         var removed = await new RemoveProjectMemberHandler(Factory(), new AuthorizationService())
             .HandleAsync(new RemoveProjectMemberCommand(
                 new RemoveProjectMemberRequest(seed.Project.Id, target.Id),
@@ -343,6 +382,22 @@ public sealed partial class DeviceHandlerTests
             Assert.Equal(WorkstationCommandStatus.Running, claimed.Status);
             Assert.Equal(WorkstationCommandStatus.Cancelled, pending.Status);
             Assert.NotNull(pending.CompletedAt);
+
+            var pipelineCommand = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(command => command.Id == pendingPipelineCommand.Id, TestContext.Current.CancellationToken);
+            var failedSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(session => session.Id == pipelineSession.Id, TestContext.Current.CancellationToken);
+            var failedSubtask = await _db.Subtasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(item => item.Id == subtask.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Cancelled, pipelineCommand.Status);
+            Assert.Equal(SessionStatus.Failed, failedSession.Status);
+            Assert.Equal(SubtaskStatus.Failed, failedSubtask.Status);
+
+            var revokedTokens = await _db.ApiTokens.IgnoreQueryFilters().AsNoTracking()
+                .Where(token => token.Id == runningHarnessToken.Id || token.Id == pendingHarnessToken.Id)
+                .ToListAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(2, revokedTokens.Count);
+            Assert.All(revokedTokens, token => Assert.NotNull(token.RevokedAt));
         }
     }
 
