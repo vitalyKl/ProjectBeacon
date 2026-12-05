@@ -97,7 +97,9 @@ Board, backlog, and task detail:
 
 Context, decisions, roadmap, labels, reports:
 
-- `context_compile` `{ taskId?, path?, repoId?, budgetTokens?, includeChangedScope?, includeTreeCapsule?, includeHandoff?, projectId? }`
+- `context_compile` `{ taskId?, path?, repoId?, budgetTokens?, includeChangedScope?, includeTreeCapsule?, projectId? }`
+
+`context_compile` forwards these arguments to the API. `path` is repository-relative and requires `repoId`. In Planner/Actor/Review sessions, `taskId` must match the pinned `BEACON_TASK_ID`; it cannot switch tasks. Tree/changed-scope capsules default to the local CodeIndex when the selected RepoId is the MCP workspace project (or no RepoId is supplied); set both flags to false for a different RepoId because the local index cannot be verified against that repository. Handoff capsules are not currently supported.
 - `list_context_nodes` / `get_context_node` `{ nodeId }` / `upsert_context_node` / `delete_context_node` `{ nodeId }` / `export_agents_md`
 - `list_constraints` / `create_constraint` `{ body, kind }` / `activate_constraint` / `reject_constraint`
 - `list_decisions` / `record_decision` `{ title, body, context?, consequences? }` / `accept_decision` / `deprecate_decision` / `supersede_decision` `{ decisionId, replacementId }`
