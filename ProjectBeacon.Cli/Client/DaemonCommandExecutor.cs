@@ -415,7 +415,16 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         var prompt = root.TryGetProperty("prompt", out var promptValue) ? promptValue.GetString() : null;
         var model = root.TryGetProperty("model", out var modelValue) ? modelValue.GetString() : null;
         var title = root.TryGetProperty("title", out var titleValue) ? titleValue.GetString() : "ProjectBeacon pipeline";
-        var reasoningEffort = root.TryGetProperty("reasoningEffort", out var effortValue) ? effortValue.GetString() : null;
+        var reasoningEffort = root.TryGetProperty("reasoningEffort", out var effortValue)
+            && effortValue.ValueKind == JsonValueKind.String
+                ? effortValue.GetString()?.Trim().ToLowerInvariant() switch
+                {
+                    "low" => "low",
+                    "high" => "high",
+                    "xhigh" => "xhigh",
+                    _ => null
+                }
+                : null;
         var agentMode = root.TryGetProperty("agentMode", out var modeValue)
             && modeValue.ValueKind == JsonValueKind.String
             && string.Equals(modeValue.GetString(), "plan", StringComparison.OrdinalIgnoreCase)

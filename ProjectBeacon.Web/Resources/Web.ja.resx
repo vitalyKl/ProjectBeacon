@@ -2559,6 +2559,9 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ExecutionProfileEffort" xml:space="preserve">
     <value>推論の強さ</value>
   </data>
+  <data name="ExecutionProfileEffortDefault" xml:space="preserve">
+    <value>モデルの既定値を使用</value>
+  </data>
   <data name="ExecutionProfileTools" xml:space="preserve">
     <value>許可されたツール</value>
   </data>

@@ -2551,6 +2551,9 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ExecutionProfileEffort" xml:space="preserve">
     <value>Reasoning-Aufwand</value>
   </data>
+  <data name="ExecutionProfileEffortDefault" xml:space="preserve">
+    <value>Modellstandard verwenden</value>
+  </data>
   <data name="ExecutionProfileTools" xml:space="preserve">
     <value>Erlaubte Werkzeuge</value>
   </data>

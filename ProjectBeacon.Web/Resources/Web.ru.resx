@@ -2549,6 +2549,9 @@
   <data name="ExecutionProfileEffort" xml:space="preserve">
     <value>Усилие рассуждения</value>
   </data>
+  <data name="ExecutionProfileEffortDefault" xml:space="preserve">
+    <value>По умолчанию модели</value>
+  </data>
   <data name="ExecutionProfileTools" xml:space="preserve">
     <value>Разрешённые инструменты</value>
   </data>
