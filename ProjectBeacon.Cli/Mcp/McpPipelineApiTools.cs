@@ -10,8 +10,9 @@ internal static partial class McpApiTools
 {
     private static IEnumerable<McpTool> PipelineTools() =>
     [
-        new(McpToolNames.PipelineStart, "Start the task pipeline. Uses BEACON_TASK_ID when taskId is omitted.",
-            () => Props(("taskId", "string", false)), PipelineStart),
+        new(McpToolNames.PipelineStart,
+            "Start the task pipeline. Uses BEACON_TASK_ID when taskId is omitted. If task_pipeline_status lists multiple availableWorkstations, pass the selected deviceId; never substitute a different workstation for a task that already has a fixed workspace owner.",
+            () => Props(("taskId", "string", false), ("deviceId", "string", false)), PipelineStart),
         new(McpToolNames.PipelineStartActor, "Start an actor session for a subtask.",
             () => Props(("subtaskId", "string", true), ("taskId", "string", false)), PipelineActor),
         new(McpToolNames.PipelineLaunchSession, "Launch a pipeline session on the workstation.",
@@ -36,7 +37,18 @@ internal static partial class McpApiTools
     {
         if (!TryPipelineTask(env, args, out var taskId, out var error))
             return new McpToolText(true, error);
-        return await SendAsync(api, HttpMethod.Post, $"v1/tasks/{taskId:D}/pipeline/start", new JsonObject { ["taskId"] = taskId.ToString("D") }, ct);
+
+        var body = new JsonObject { ["taskId"] = taskId.ToString("D") };
+        var requestedDeviceText = Text(args, "deviceId");
+        if (!string.IsNullOrWhiteSpace(requestedDeviceText))
+        {
+            if (!Guid.TryParse(requestedDeviceText, out var requestedDeviceId) || requestedDeviceId == Guid.Empty)
+                return new McpToolText(true, "invalid 'deviceId'");
+
+            body["deviceId"] = requestedDeviceId.ToString("D");
+        }
+
+        return await SendAsync(api, HttpMethod.Post, $"v1/tasks/{taskId:D}/pipeline/start", body, ct);
     }
 
     private static async Task<McpToolText> PipelineActor(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
