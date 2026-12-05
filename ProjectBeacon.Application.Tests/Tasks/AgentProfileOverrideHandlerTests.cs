@@ -93,6 +93,35 @@ public sealed class AgentProfileOverrideHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_AcceptsModelDefaultAndXhighEffort()
+    {
+        var basis = BuiltInAgentProfiles.Get("implementer")!;
+        var handler = new SaveAgentProfileOverrideHandler(Factory());
+
+        var defaultEffort = await handler.HandleAsync(new SaveAgentProfileOverrideCommand(
+            new SaveAgentProfileOverrideRequest(
+                _userId, basis.Key, basis.Name, basis.Description, string.Empty,
+                basis.Tools, basis.CommandsEnabled, basis.ReportsDiff, basis.SizeHint, string.Empty)),
+            TestContext.Current.CancellationToken);
+        Assert.True(defaultEffort.Success, defaultEffort.Error);
+        Assert.Equal(string.Empty, defaultEffort.Value!.Effort);
+
+        var xhigh = await handler.HandleAsync(new SaveAgentProfileOverrideCommand(
+            new SaveAgentProfileOverrideRequest(
+                _userId, basis.Key, basis.Name, basis.Description, string.Empty,
+                basis.Tools, basis.CommandsEnabled, basis.ReportsDiff, basis.SizeHint, "xhigh")),
+            TestContext.Current.CancellationToken);
+        Assert.True(xhigh.Success, xhigh.Error);
+        Assert.Equal("xhigh", xhigh.Value!.Effort);
+
+        Domain.Entities.Agents.AgentProfile stored;
+        using (TenantScope.EnterUnscoped())
+            stored = _db.AgentProfiles.Single(profile => profile.UserId == _userId && profile.Key == basis.Key);
+        var effective = BuiltInAgentProfiles.ApplyOverride(basis, stored)!;
+        Assert.Equal("xhigh", effective.Effort);
+    }
+
+    [Fact]
     public async Task OnlyDocsWriterCanEnableAutomaticDocumentationPatchApplication()
     {
         var docs = BuiltInAgentProfiles.Get("docs-writer")!;
