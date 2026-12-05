@@ -244,7 +244,7 @@ public sealed class AuthHttpTests
 
         using var loginResponse = await outsiderClient.PostAsJsonAsync(
             "/v1/auth/login",
-            new { login = "outsider", password = "password1" },
+            new { Login = "outsider", Password = "password1" },
             cancellationToken: TestContext.Current.CancellationToken);
         loginResponse.EnsureSuccessStatusCode();
         var login = await loginResponse.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
