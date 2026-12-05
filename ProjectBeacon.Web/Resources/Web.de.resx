@@ -3928,4 +3928,10 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Agentenanfragen</value>
   </data>
+  <data name="PipelineWorkstation" xml:space="preserve">
+    <value>Pipeline-Arbeitsplatz</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>Diesem Projekt sind mehrere verfügbare native Arbeitsplätze zugeordnet. Wählen Sie den Arbeitsplatz für den lokalen Task-Worktree aus.</value>
+  </data>
 </root>
