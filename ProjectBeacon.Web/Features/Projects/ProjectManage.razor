@@ -1525,8 +1525,9 @@
             return;
         }
         _runtimes = listed.Value!.ToList();
-        _folderDeviceId ??= _runtimes.FirstOrDefault()?.DeviceId
-            ?? _devices.FirstOrDefault(d => d.Online)?.Id
+        _folderDeviceId ??= _runtimes
+            .FirstOrDefault(runtime => _devices.Any(device => device.Id == runtime.DeviceId))?.DeviceId
+            ?? _devices.FirstOrDefault(device => device.Online)?.Id
             ?? _devices.FirstOrDefault()?.Id;
         _primaryLocalRoot = null;
         if (_folderDeviceId is { } selectedDeviceId)
