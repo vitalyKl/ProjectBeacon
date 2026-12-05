@@ -3934,4 +3934,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
     <value>Diesem Projekt sind mehrere verfügbare native Arbeitsplätze zugeordnet. Wählen Sie den Arbeitsplatz für den lokalen Task-Worktree aus.</value>
   </data>
+  <data name="PipelineWorkstationSelectionDoesNotMatchPin" xml:space="preserve">
+    <value>Diese Aufgabe ist bereits an eine andere Workstation gebunden. Der lokale Worktree kann nicht durch die Auswahl eines anderen Geräts verschoben werden.</value>
+  </data>
 </root>
