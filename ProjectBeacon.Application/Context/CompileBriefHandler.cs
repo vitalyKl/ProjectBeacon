@@ -210,7 +210,7 @@ public class CompileBriefHandler
             projectId: command.Request.ProjectId,
             sourceNodeIds: sections.Select(section => section.Id).Distinct().ToList(),
             targetRepoId: command.Request.RepoId?.ToString(),
-            targetPath: command.Request.Path,
+            targetPath: targetPath.Length == 0 ? null : targetPath,
             targetTaskId: command.Request.TaskId?.ToString());
 
         db.ContextRevisions.Add(revision);
