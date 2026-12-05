@@ -60,6 +60,14 @@ public class CompileBriefHandler
 
     public async Task<Result<CompileBriefResult>> HandleAsync(CompileBriefCommand command, CancellationToken ct = default)
     {
+        if (!ContextScopeRules.TryNormalizeCompileTarget(
+                command.Request.RepoId,
+                command.Request.TaskId,
+                command.Request.Path,
+                out var targetPath,
+                out var targetError))
+            return Result.Failure<CompileBriefResult>(targetError ?? "Compile target is invalid.");
+
         await using var db = _dbFactory.CreateDbContext();
         var permission = await _authorization.CanAsync(
             db, command.Actor, ResourceType.Context, AuthAction.Execute,
@@ -71,18 +79,14 @@ public class CompileBriefHandler
             .FirstOrDefaultAsync(p => p.Id == command.Request.ProjectId, ct);
 
         if (project is null)
-            return Result.Failure<CompileBriefResult>("Project not found.");
+            return Result.Failure<CompileBriefResult>("Project not found.", ErrorKind.NotFound);
+
+        if (command.Request.RepoId is { } repoId
+            && !await db.Projects.AnyAsync(
+                candidate => candidate.Id == repoId && candidate.OrgId == project.OrgId, ct))
+            return Result.Failure<CompileBriefResult>("Repository project was not found in this organization.", ErrorKind.NotFound);
 
         var budget = command.Request.BudgetTokens ?? 8000;
-
-        var nodes = await db.ContextSections
-            .Where(s =>
-                s.ProjectId == command.Request.ProjectId &&
-                (command.Request.RepoId == null || s.RepoId == command.Request.RepoId || s.RepoId == null))
-            .ToListAsync(ct);
-
-        var sections = MergeSections(nodes);
-        var ordered = OrderSections(sections);
 
         TaskItem? task = null;
         if (command.Request.TaskId is { } taskId)
@@ -96,7 +100,18 @@ public class CompileBriefHandler
                 return Result.Failure<CompileBriefResult>(taskPermission);
 
             task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == taskId && t.ProjectId == command.Request.ProjectId, ct);
+            if (task is null)
+                return Result.Failure<CompileBriefResult>("Task not found in this project.", ErrorKind.NotFound);
         }
+
+        var nodes = await db.ContextSections
+            .Where(section => section.ProjectId == command.Request.ProjectId)
+            .ToListAsync(ct);
+        var applicableNodes = nodes
+            .Where(section => IsApplicable(section, command.Request.RepoId, targetPath, command.Request.TaskId))
+            .ToList();
+        var sections = MergeSections(applicableNodes);
+        var ordered = OrderSections(sections);
 
         var constraints = await db.Constraints
             .Where(c => c.ProjectId == command.Request.ProjectId && c.Status == ConstraintStatus.Active)
@@ -193,7 +208,7 @@ public class CompileBriefHandler
             briefJson: "",
             tokenEstimate: totalTokens,
             projectId: command.Request.ProjectId,
-            sourceNodeIds: nodes.Select(n => n.Id).ToList(),
+            sourceNodeIds: sections.Select(section => section.Id).Distinct().ToList(),
             targetRepoId: command.Request.RepoId?.ToString(),
             targetPath: command.Request.Path,
             targetTaskId: command.Request.TaskId?.ToString());
@@ -247,15 +262,50 @@ public class CompileBriefHandler
         return null;
     }
 
+    private static bool IsApplicable(
+        ContextSection section,
+        Guid? repoId,
+        string targetPath,
+        Guid? taskId)
+    {
+        if (!ContextScopeRules.TryNormalize(
+                section.ScopeType, section.RepoId, section.TaskId, section.Path,
+                out var sectionPath, out _))
+            return false;
+
+        return section.ScopeType switch
+        {
+            ContextScopeType.Project => true,
+            ContextScopeType.Repo => repoId == section.RepoId,
+            ContextScopeType.Path => repoId == section.RepoId
+                && targetPath.Length > 0
+                && ContextScopeRules.IsPathAtOrBelow(targetPath, sectionPath),
+            ContextScopeType.Task => taskId == section.TaskId,
+            _ => false
+        };
+    }
+
     private static IList<ContextSection> MergeSections(IList<ContextSection> nodes)
     {
         var merged = new List<ContextSection>();
 
         foreach (var group in nodes.GroupBy(GetLogicalSectionKey, StringComparer.Ordinal))
         {
+            // A more specific applicable scope replaces the same logical section from
+            // a broader scope: Project < Repo < Path (deepest matching path) < Task.
+            var mostSpecific = group.Max(section => ScopeRank(section.ScopeType));
+            var selected = group.Where(section => ScopeRank(section.ScopeType) == mostSpecific).ToList();
+            if (mostSpecific == ScopeRank(ContextScopeType.Path))
+            {
+                var deepestPath = selected.Max(section => ContextScopeRules.PathDepth(section.Path));
+                selected = selected
+                    .Where(section => ContextScopeRules.PathDepth(section.Path) == deepestPath)
+                    .ToList();
+            }
+            var scopedGroup = selected;
             // Beacon-authored Native content remains authoritative over imported copies
             // with the same logical section id.
-            var native = group
+            var native = scopedGroup
                 .Where(section => section.Source == ContextSource.Native)
                 .OrderByDescending(section => section.UpdatedAt)
                 .FirstOrDefault();
@@ -267,7 +317,7 @@ public class CompileBriefHandler
 
             // Imported files with the same basename are distinct inputs when their
             // SourcePath differs. Keep one latest revision per source file.
-            foreach (var imported in group
+            foreach (var imported in scopedGroup
                 .Where(section => !string.IsNullOrWhiteSpace(section.SourcePath))
                 .GroupBy(section => section.SourcePath!, StringComparer.Ordinal))
             {
@@ -276,7 +326,7 @@ public class CompileBriefHandler
                     .First());
             }
 
-            var legacy = group
+            var legacy = scopedGroup
                 .Where(section => string.IsNullOrWhiteSpace(section.SourcePath))
                 .OrderByDescending(section => section.UpdatedAt)
                 .FirstOrDefault();
@@ -286,6 +336,15 @@ public class CompileBriefHandler
 
         return merged;
     }
+
+    private static int ScopeRank(ContextScopeType scopeType) => scopeType switch
+    {
+        ContextScopeType.Project => 0,
+        ContextScopeType.Repo => 1,
+        ContextScopeType.Path => 2,
+        ContextScopeType.Task => 3,
+        _ => -1
+    };
 
     private static string GetLogicalSectionKey(ContextSection section) =>
         section.SectionId == "custom" && !string.IsNullOrEmpty(section.Key)
