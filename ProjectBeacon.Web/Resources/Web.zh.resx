@@ -3942,4 +3942,7 @@
   <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
     <value>此项目关联了多个在线 native 工作站。请选择用于保存此任务本地工作树的工作站。</value>
   </data>
+  <data name="PipelineWorkstationSelectionDoesNotMatchPin" xml:space="preserve">
+    <value>此任务已绑定到另一台工作站。不能通过选择其他设备来迁移其本地工作树。</value>
+  </data>
 </root>
