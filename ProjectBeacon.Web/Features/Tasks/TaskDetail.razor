@@ -1489,7 +1489,7 @@ else
                 _selectedPipelineDeviceId = preflight.PipelineDeviceId;
             }
             else if (preflight?.PipelineDeviceId is { } resolvedDeviceId
-                && preflight.AvailableWorkstations?.Count(option => option.Online) <= 1)
+                && (preflight.AvailableWorkstations?.Count(option => option.Online) ?? 0) <= 1)
             {
                 _selectedPipelineDeviceId = resolvedDeviceId;
             }
