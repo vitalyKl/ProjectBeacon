@@ -4,12 +4,15 @@ using System.Security.Claims;
 using Application.Authorization;
 using Application.Persistence;
 using Microsoft.Extensions.DependencyInjection;
+using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Enums;
 using Infrastructure.Data;
 using Infrastructure.Http;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -44,6 +47,105 @@ public sealed class TenantIsolationMiddlewareTests : IDisposable
                 new Claim("device_id", deviceId.ToString()),
                 new Claim("device_owner_id", ownerId.ToString())
             ], ActorContextFactory.DeviceTokenAuthType));
+
+    [Fact]
+    public async Task FormerProjectMember_DeviceOwnerGetsOnlyExactRuntimeDetachScope()
+    {
+        var org = Org.Create("Former member runtime cleanup");
+        var project = Project.Create("Former member project", null, org.Id);
+        var user = User.Create("former-runtime-owner", "former-runtime-owner@example.com", "hash");
+        var device = DaemonDevice.Create(
+            "former-owner-device",
+            user.Id,
+            "fingerprint-" + Guid.NewGuid().ToString("N"),
+            "token-hash-" + Guid.NewGuid().ToString("N"),
+            "token-prefix");
+        var runtime = ProjectRuntime.Create(project.Id, device.Id, "/workspace/former-member");
+        var membership = ProjectMember.Create(project.Id, user.Id, MemberRole.Member);
+
+        _db.Orgs.Add(org);
+        _db.Users.Add(user);
+        _db.Projects.Add(project);
+        _db.DaemonDevices.Add(device);
+        _db.ProjectRuntimes.Add(runtime);
+        _db.ProjectMembers.Add(membership);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        _db.ProjectMembers.Remove(membership);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var tenant = new TenantContext();
+        Guid? scopedProject = null;
+        Guid? scopedOrg = null;
+        var middleware = new TenantIsolationMiddleware(_ =>
+        {
+            scopedProject = TenantScope.CurrentProjectId;
+            scopedOrg = TenantScope.CurrentOrgId;
+            return Task.CompletedTask;
+        });
+        using var provider = new ServiceCollection()
+            .AddScoped<ITenantContext>(_ => tenant)
+            .BuildServiceProvider();
+
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new Claim("isAdmin", "false")
+            ], "Cookies")),
+            RequestServices = provider
+        };
+        http.Request.Method = HttpMethods.Delete;
+        http.Request.RouteValues["projectId"] = project.Id.ToString();
+        http.Request.RouteValues["id"] = runtime.Id.ToString();
+        http.SetEndpoint(new RouteEndpoint(
+            _ => Task.CompletedTask,
+            RoutePatternFactory.Parse("/v1/projects/{projectId:guid}/runtimes/{id:guid}"),
+            0,
+            new EndpointMetadataCollection(),
+            "DetachRuntime"));
+
+        await middleware.InvokeAsync(http, _db);
+
+        Assert.Equal(project.Id, scopedProject);
+        Assert.Equal(org.Id, scopedOrg);
+        Assert.Equal(project.Id, tenant.ProjectId);
+        Assert.Equal(org.Id, tenant.OrgId);
+
+        // The exception is method-and-endpoint specific: a GET to the same template
+        // does not regain visibility or allow the former member to browse project data.
+        var getTenant = new TenantContext();
+        Guid? getProject = null;
+        var getMiddleware = new TenantIsolationMiddleware(_ =>
+        {
+            getProject = TenantScope.CurrentProjectId;
+            return Task.CompletedTask;
+        });
+        using var getProvider = new ServiceCollection()
+            .AddScoped<ITenantContext>(_ => getTenant)
+            .BuildServiceProvider();
+        var get = new DefaultHttpContext
+        {
+            User = http.User,
+            RequestServices = getProvider
+        };
+        get.Request.Method = HttpMethods.Get;
+        get.Request.RouteValues["projectId"] = project.Id.ToString();
+        get.Request.RouteValues["id"] = runtime.Id.ToString();
+        get.SetEndpoint(new RouteEndpoint(
+            _ => Task.CompletedTask,
+            RoutePatternFactory.Parse("/v1/projects/{projectId:guid}/runtimes/{id:guid}"),
+            0,
+            new EndpointMetadataCollection(),
+            "DetachRuntime"));
+
+        await getMiddleware.InvokeAsync(get, _db);
+
+        Assert.Equal(Guid.Empty, getProject);
+        Assert.Equal(Guid.Empty, getTenant.ProjectId);
+        Assert.Equal(Guid.Empty, getTenant.OrgId);
+    }
 
     [Fact]
     public async Task OrganizationOwnerWithoutProjectMembership_ScopesToOrganizationOnly()
