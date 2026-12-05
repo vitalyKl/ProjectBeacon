@@ -134,7 +134,7 @@ Legend for the actor columns:
 | **Api tokens** | list/get = H-manage | create = H-manage | — | revoke = H-manage | — | — | Human-only (ApiToken forbidden in handler) |
 | **Invites** | list = H | create = H-manage | — | revoke = H-manage | — | — | Human-only |
 | **Task (core CRUD)** | list/get = Human / T(TaskRead) | create = Human / T(TaskWrite) | update = Human / T(TaskWrite) | delete = Human | — | — | API filters enforce actor type/capability; Application handlers additionally check `Task/Read`, `Task/Create`, `Task/Update` or `Task/Delete`. Project Members can read/create/update tasks; task deletion is restricted by Project Administer. Token access is project-bound. |
-| **Task (status/claim/substage/deps/review/steps/comments)** | steps = Human / T(TaskRead) | status/claim/substage/deps/review-notes = Human / T(TaskWrite); comments = Human | steps = Human / T(TaskWrite) | step toggle/delete = Human | — | — | Application handlers enforce `Task/Update`, `Task/Create` and `TaskStep/Read/Create/Update/Delete`. Project Members can create/toggle? No: Project Members can create TaskSteps, while TaskStep Update/Delete are Project Administer-only. Comments are Human-only at the route and require Task/Create. |
+| **Task (status/claim/substage/deps/review/steps/comments)** | steps = Human / T(TaskRead) | status/claim/substage/deps/review-notes = Human / T(TaskWrite); comments = Human | steps = Human / T(TaskWrite) | step toggle/delete = Human | — | — | Application handlers enforce `Task/Update`, `Task/Create` and `TaskStep/Read/Create/Update/Delete`. Project Members may create TaskSteps; TaskStep Update/Delete are Project Administer-only. Comments are Human-only at the route and require Task/Create. |
 | **Pipeline** | read = Human / T(TaskRead) | start, subtask and review drive = Human / T(SessionDrive) | session launch/result/review drive = Human / T(SessionDrive) | cancel/restart = Human / T(SessionDrive) | verdict = Human Project/Org Owner/Admin or exact task/session-pinned T(Review); final approve = Human Project/Org Owner/Admin | force-close = Human or T(Admin), with privileged handler policy | Ordinary Project Members may read and drive task pipeline operations but cannot submit human Approve/Reopen verdicts or final approval. General SessionDrive tokens cannot submit verdicts. No persisted human reviewer assignment exists yet. |
 | **Context / brief** | all nodes/constraints = A | upsert/import/constraints = A | — | node = A | compile/export = A | — | `REVIEW REQUIRED`: **no capability, no role gate** on the whole group |
 | **Decisions** | list/get = A | create = A | accept/deprecate/supersede = A | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
@@ -210,7 +210,7 @@ Actor-type requirement shorthand (effective, after all three layers):
 | GET | `/v1/projects/{projectId}/tokens/{tokenId}` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` | project | Manager-only token detail. |
 | DELETE | `/v1/projects/{projectId}/tokens/{tokenId}` | ProjectEndpoints.cs | Human-only | — | `ProjectAuthorization.RevokeToken` | project | Revoke only within authorized project scope. |
 
-### 4.4 Tasks### 4.4 Tasks (`TaskEndpoints.cs`)
+### 4.4 Tasks (`TaskEndpoints.cs`)
 
 All routes require authentication. The route-level actor/capability filter and Application-level resource check are separate and both apply.
 
@@ -243,7 +243,7 @@ All routes require authentication. The route-level actor/capability filter and A
 
 Task-step authorization was tightened in merged PR #302. Do not infer the role from the HTTP verb alone: Project Members may create steps, but cannot update or delete them. Task comments remain Human-only at the route. Task deletion is also separately Project Administer-gated in Application.
 
-### 4.5 Pipeline### 4.5 Pipeline (`PipelineEndpoints.cs`)
+### 4.5 Pipeline (`PipelineEndpoints.cs`)
 
 Pipeline drive routes use `RequireHumanOrApiToken(SessionDrive)`; Application handlers additionally bind actions to the task, pipeline stage, and (for Actor/Review tokens) the pinned session/role. Reads use `TaskRead`. Approval and force-close have separate stricter policies.
 
@@ -262,7 +262,7 @@ Pipeline drive routes use `RequireHumanOrApiToken(SessionDrive)`; Application ha
 | POST | `/v1/tasks/{tid}/pipeline/approve` | Human-only | — | `Pipeline/Administer` | task | Final approval/closure requires Project/Org Owner/Admin; this is separate from the review verdict route. |
 | POST | `/v1/tasks/{tid}/pipeline/force-close` | Human or ApiToken | Admin | Privileged handler policy; worker-token path is separate from an HTTP bearer | task | Bypasses the normal review proof; reserve for privileged recovery. |
 
-### 4.6 Context### 4.6 Context / brief (`ContextEndpoints.cs`)
+### 4.6 Context / brief (`ContextEndpoints.cs`)
 
 **No capability gate, no role gate anywhere in this group** — `RequireAuthorization` + RLS only.
 
@@ -385,7 +385,7 @@ All model routes are Human-only at the API boundary. Personal backend registry o
 | POST | `/v1/models/proxy/reload` | Human-only | — | `ModelProjectScope.CanAdministerProxyAsync` → Project/Administer | project header | Project/Org Owner/Admin only. |
 | POST | `/v1/models/proxy/unload` | Human-only | — | `ModelProjectScope.CanAdministerProxyAsync` → Project/Administer | project header | Project/Org Owner/Admin only. |
 
-### 4.14 Eval### 4.14 Eval (`EvalEndpoints.cs`)
+### 4.14 Eval (`EvalEndpoints.cs`)
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
@@ -415,7 +415,7 @@ All routes require a Human actor. Organization data is then scoped by the explic
 |---|---|---|---|---|---|---|
 | POST | `/v1/work/finish_work` | Human or ApiToken | TaskWrite | `Work/Execute` before and after acquiring the project lock | task/project | The server-resolved ActorContext is used; request body cannot choose the caller. Token access is project-bound. Internal Worker access uses the separate WorkerToken path. |
 
-### 4.17 Proposals### 4.17 Proposals (`ProposalEndpoints.cs`)
+### 4.17 Proposals (`ProposalEndpoints.cs`)
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
@@ -453,7 +453,7 @@ The following points remain open for explicit verification; they are not yet con
 2. **Model proxy status scope.** `GET /v1/models/proxy/status` is Human-only, but the handler receives no Actor or project id and returns the proxy status directly. Verify that the proxy is bound to the caller's own workstation/context in the hosted multi-tenant deployment; otherwise add explicit owner/project scoping.
 3. **Project membership / seat accounting.** `AddProjectMemberHandler` does not call `OrgMemberCapacity`; pending ProjectInvites do not reserve seats; the accepted Personal/Team seat contract is not implemented. See the functional audit journal for the approved model.
 
-### GitSync route### GitSync route
+### GitSync route
 
 `POST /v1/projects/{projectId}/git-sync` and `GET /v1/projects/{projectId}/git-sync/{commandId}` — `RequireHuman`; both handlers require a human actor with project `Administer` permission (Owner/Admin membership or system admin). The POST queues the command to an attached online workstation; the GET reads only a GitSync command bound to that same project. API tokens, devices, workers, and ordinary project non-members are rejected; system administrators retain the explicit bypass. Neither human-facing response discloses the workstation's local filesystem path. Both routes appear in the generated route-policy inventory.
 
