@@ -213,6 +213,56 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task LaunchSession_DoesNotReroutePinnedTaskWhenItsWorkstationIsOffline()
+    {
+        var (projectId, task) = await SeedTaskAsync("Pinned workstation offline");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var planner = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(
+                new StartPipelineCommand(
+                    new StartPipelineRequest(task.Id),
+                    PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
+
+        Guid pinnedDeviceId;
+        using (TenantScope.EnterUnscoped())
+        {
+            pinnedDeviceId = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == projectId)
+                .Select(runtime => runtime.DeviceId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+            var pinnedDevice = await _db.DaemonDevices.IgnoreQueryFilters()
+                .SingleAsync(device => device.Id == pinnedDeviceId, TestContext.Current.CancellationToken);
+            pinnedDevice.Revoke();
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var replacement = await AddNativeWorkstationAsync(projectId, "Online replacement workstation");
+        var launch = await new LaunchSessionHandler(factory)
+            .HandleAsync(
+                new LaunchSessionCommand(
+                    new LaunchSessionRequest(planner.Value!.Id),
+                    PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(launch.Success);
+        Assert.Contains("offline", launch.Error, StringComparison.OrdinalIgnoreCase);
+        using (TenantScope.EnterUnscoped())
+        {
+            var persistedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(pinnedDeviceId, persistedTask.PipelineDeviceId);
+            Assert.NotEqual(replacement.Id, persistedTask.PipelineDeviceId);
+            Assert.Empty(await _db.WorkstationCommands.IgnoreQueryFilters().Where(command =>
+                    command.ProjectId == projectId
+                    && command.Kind == WorkstationCommandKind.RunPipelineSession
+                    && command.Status == WorkstationCommandStatus.Pending)
+                .ToListAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
     public async Task LaunchSession_RequiresSelectionWhenNoClaimedHistoryAndMultipleWorkstationsExist()
     {
         var (projectId, task) = await SeedTaskAsync("Legacy task with pre-claim failure");
