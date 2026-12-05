@@ -59,8 +59,7 @@ internal static class ProjectGitSyncPreflight
     internal sealed record PipelineWorkstationOption(
         Guid DeviceId,
         string DeviceName,
-        bool IsOnline,
-        DateTime? LastHeartbeatAt);
+        bool IsOnline);
 
     internal sealed record PipelineWorkstationResolution(
         DaemonDevice? Device,
@@ -106,8 +105,7 @@ internal static class ProjectGitSyncPreflight
             .Select(device => new PipelineWorkstationOption(
                 device.Id,
                 device.Name,
-                device.IsOnline(utcNow),
-                device.LastHeartbeatAt))
+                device.IsOnline(utcNow)))
             .ToArray();
 
         if (requestedDeviceId == Guid.Empty)
