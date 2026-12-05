@@ -3949,4 +3949,10 @@ No Beacon-hosted coding agent.</value>
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Agent requests</value>
   </data>
+  <data name="PipelineWorkstation" xml:space="preserve">
+    <value>Pipeline workstation</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>Multiple online native workstations are attached. Select the workstation that owns this task's local worktree.</value>
+  </data>
 </root>
