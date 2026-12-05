@@ -4,11 +4,22 @@
 
 ## Product boundary
 
-ProjectBeacon is a hosted, multi-tenant SaaS. The service operator provisions and supports customer organizations from one operator console.
+ProjectBeacon is a hosted, multi-tenant SaaS. The current invite-only Alpha provisions customer organizations through the operator console. The approved long-term product must additionally support self-service Personal workspaces for solo developers and paid Team workspaces; this target does not change current Alpha admission behavior.
 
 Customer self-hosted deployments, self-host licensing, offline activation, and per-installation billing are out of scope. Docker Compose and local PostgreSQL remain development/test infrastructure, not a supported customer deployment model.
 
 The first external release is an operator-managed alpha. Public self-service registration is disabled. A customer receives an organization invitation from the operator, creates the first user through that invitation, and joins the same organization that will later become a paying production customer.
+
+## Approved product direction — Personal and Team workspaces (2026-12-05; not implemented)
+
+ProjectBeacon must support solo developers as first-class paying customers, not only business organizations. Target:
+- **Personal workspace:** an admitted individual can create projects and pay for access with their own card, without a company record or operator-created tenant.
+- **Team workspace:** an authorized owner/admin invites collaborators and manages shared projects/resources.
+- Both workspace types use the same tenant/project/task authorization model. The current `Org` tenant entity is the compatibility base; the Personal/Team distinction is a product/lifecycle concept that still needs implementation.
+- Subscription and entitlement attach to the workspace; payer and payment method attach to a human User. A solo developer pays for their Personal workspace; a Team workspace can designate an authorized payer/billing contact.
+- Registration admission (`InviteOnly`) is separate from the right of an admitted user to create/use a Personal workspace. Current operator-managed Alpha provisioning remains unchanged until a dedicated self-service onboarding PR.
+- Team seat metering must count distinct active users who can access workspace projects through either OrgMember or ProjectMember, plus distinct pending Org/Project invitations, deduplicated by user identity. The current `members` entitlement counts OrgMembers and pending OrgInvites only. `CreateProjectInviteHandler` does not reserve a seat when a project invitation is issued. On redemption, `AcceptInviteHandler` rechecks Org capacity for a recipient who is not already an OrgMember and currently creates `OrgMember(Member)` as well as `ProjectMember`; redemption therefore does not bypass the active Org capacity check, but project-only invitation semantics are not implemented and pending project invitations are not reserved. Separately, `AddProjectMemberHandler` creates ProjectMember without calling `OrgMemberCapacity`, so direct project membership can bypass the current members entitlement. This is an implementation gap, not an accepted billing rule.
+- Pricing, plans, currencies, payment provider, checkout, tax/fiscal invoices, refunds, signed webhook verification and reconciliation are not decided by this record.
 
 ## Lifecycle invariant
 
@@ -166,3 +177,16 @@ Not implemented by this foundation:
 - Kubernetes-native pod-log access and centralized external log aggregation. The Docker Compose/VPS OpsAgent + DockerLogProxy deployment path is implemented, but the real VPS socket/network smoke test remains outstanding.
 
 Do not treat a contract interface as a shipped feature. Each later phase must add persistence, DI registration, UI/API entry points, authorization tests, PostgreSQL/RLS tests and operational documentation together.
+
+
+## Recommended self-service onboarding and seat model (approved direction; not implemented)
+
+1. An admitted solo user receives a Personal workspace automatically; it starts with one owner seat.
+2. The first additional collaborator triggers an explicit Personal-to-Team conversion offer. Show the resulting plan/seat cost and require confirmation before creating the invite. Convert the existing workspace in place and preserve all project and history identifiers.
+3. Team seats count distinct active users who can reach the workspace through OrgMember or ProjectMember, plus distinct pending Org/Project invite emails. Deduplicate by user identity/email across projects and roles. A second invitation for an already active user does not create another seat.
+4. Org and Project invite operations share an atomic workspace-capacity reservation. Project invites must not bypass the members entitlement. No free project guest seats in the first release.
+5. The workspace owns the subscription and feature entitlements; a User owns the payer/payment-method relationship. Team Owner manages billing initially; introduce a separate Billing Admin permission if finance delegation becomes necessary.
+6. InviteOnly controls whether an account may register. It does not impose a business-organization requirement or block Personal workspace use after admission.
+
+This is the recommended product behavior, not a current implementation. Prices, plans, grace period, taxes and payment provider remain undecided.
+

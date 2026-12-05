@@ -83,11 +83,11 @@
 
 ### Next work
 
-1. Finish exact-head CI for PR #274, #281, #282 and #283; do not merge on a partial or older run.
-2. Perform desktop/tablet/mobile browser verification for Project Settings, Decisions, Context and Roadmap, including keyboard, dialog, scroll ownership and screen-keyboard behavior.
-3. Project/Organization Owner invite and roster authorization was merged in PR #289. Label taxonomy write authorization is being completed in PR #294; do not mark as complete until exact-head CI and merge succeed.
-4. Complete route-by-route control visibility audit, then continue Chat consolidation only after parity tests and shared session/controller design; retain Dock context and waiting-task attention.
-5. Keep missing Organization UI/member API, existing-Org project creation, inherited-project discovery, full-text search, notifications and Delivery overview as explicit gaps; do not simulate missing backend capabilities in UI.
+1. PR #274, #281, #282, #284, #285 and #295 completed; their CI snapshots below are historical and do not describe the current open backlog.
+2. Desktop/tablet/mobile browser verification remains open for Project Settings, Decisions, Context, Roadmap, Organization and Task Detail, including keyboard, dialogs, scroll ownership and screen-keyboard behavior.
+3. Owner invitation/roster authorization (#289) and label taxonomy write authorization (#294) are merged.
+4. Customer Organization UI (#301) and Task Agent Requests/Results (#273) are merged; no open PRs existed before the current docs PR #307.
+5. Remaining product work is documented in the 5 December accepted decisions: project soft-delete, multi-workstation executor choice and binding revocation, Personal/Team self-service subscriptions, project-wide search, notifications and delivery overview.
 
 
 ## 2026-12-04 — task route contract follow-up
@@ -106,7 +106,7 @@
 - Gated Backlog and Task Detail Delete controls using `AuthorizationService.CanAsync(Task, Delete)`; retained a UI event guard as well.
 - Added BUnit regression coverage for Backlog task visibility, Project Member vs Owner Delete visibility, Roadmap task/milestone visibility, and Task Detail member Edit / Delete visibility.
 - No backend authorization policy, domain contract, API, database schema, runtime or SaaS changes.
-- PR remains open; it is not treated as merged product functionality.
+- PR #284 was superseded/rebased and its task actor-context and delete-affordance corrections are merged on current main; the original CI snapshot below is historical.
 
 ### Exact-head CI snapshot
 - PR #281 head `dc11728c4259bd2f4e3d3396a04d58beda720538`, run `47278762446`: Linux, Windows and macOS completed successfully.
@@ -131,7 +131,7 @@
 - Updated `ListMyProjectsHandler` to return projects from direct project membership OR an exact Org Owner/Admin membership matching each project's `OrgId`, using the same inheritance predicate as `ListProjectsHandler`.
 - Added tests for both Org Owner and Org Admin, unrelated-Org exclusion, and ordinary Org Member exclusion.
 - No permission policy, tenant/RLS rule, write access, API contract, schema, Control Plane, runtime or SaaS behavior changed.
-- PR remains open; CI was still running at this journal update.
+- PR #285 merged after exact-head CI; inherited Org Owner/Admin project discovery is on current main. This line records the original branch snapshot.
 
 ## 2026-12-04 — membership and Owner-invite authorization follow-up
 
@@ -140,7 +140,7 @@
 - Project Admin may invite Member/Admin, but only a Project Owner, inherited Org Owner, or system administrator may grant Project Owner. Org Admin may invite ordinary Org roles, but only Org Owner or system administrator may grant Org Owner.
 - Both accepting a pending Owner invite while already authenticated and registering a new account with an invite token revalidate the inviter's current enabled account and Owner/system-admin authority. An invite issued before the inviter was demoted is rejected.
 - The strongest applicable role now wins when checking inherited project ownership: an Org Owner's Owner role is not masked by a lower direct ProjectMember role.
-- Project Members UI includes a remove action for users the actor may remove; the server's CanRemoveMemberAsync policy remains the enforcement point. No member-role update workflow is introduced here.
+- Project Members UI includes a remove action for users the actor may remove; the server's CanRemoveMemberAsync policy remains the enforcement point. Role updates were added separately in merged PR #306.
 - The tenant-filter allowlist preserves the current merged ProjectQueries.cs count of 15 and updates only the LoginHandlers, AuthorizationService, and InviteHandlers counts/justifications that changed in this work.
 
 ### Implementation branch
@@ -152,9 +152,8 @@
 - Updates authorization and endpoint documentation to show the enforced contract.
 
 ### CI and merge status
-- The branch has not yet been merged. Treat the policy as implemented in the PR branch, not yet as released functionality.
-- Exact-head CI is required on all three platforms before merge. No local .NET build or browser screenshot is claimed.
-- The separate label taxonomy authorization change is carried by PR #288 and also remains subject to exact-head CI.
+- Owner invite/revalidation and manager-only roster policy were merged in PR #289 after exact-head Linux/Windows/macOS CI. The original implementation branch and CI status above are historical context only.
+- Label taxonomy authorization was replaced by PR #294 (PR #288 was closed as stale/conflicted); PR #294 passed exact-head Linux/Windows/macOS CI and merged.
 
 
 ## 2026-12-04 — label taxonomy write authorization (rebased)
@@ -166,7 +165,7 @@
 - Project Settings passes the authenticated actor and `_canManageProject` permission to ProjectLabelsPanel. Members retain read access; create/edit/delete controls are not rendered without Project Administer.
 - Regression tests cover Project Member denial and Owner success for all mutation paths; bUnit verifies read visibility and mutation affordance visibility. Release-scope delete-conflict coverage remains actor-aware.
 - Authorization matrix, endpoint classification, feature documentation and this audit plan now reflect the implemented policy.
-- No migration, new permission semantics, Control Plane, runtime, task execution or SaaS changes. CI is pending on the rebased PR head.
+- No migration, new permission semantics, Control Plane, runtime, task execution or SaaS changes. PR #294 passed exact-head Linux/Windows/macOS CI and is merged. PR #288 was closed as replaced by #294.
 
 
 ## 2026-12-04 — task checklist permission affordance follow-up (merged PR #302)
@@ -190,15 +189,15 @@
 
 ### 2026-12-04 — stale audit finding reconciliation
 
-The route/code pass reconfirmed that earlier findings closed by PR #281, #282, #285, #289, #294, #297 and #298 are historical, not open implementation gaps. PR #300 also supersedes the earlier Project Settings tabs work carried by the unmerged/closed PR #275.
+The route/code pass reconfirmed that earlier findings closed by PR #281, #282, #285, #289, #294, #295, #297 and #298 are historical, not open implementation gaps. PR #300 also supersedes the earlier Project Settings tabs work carried by the unmerged/closed PR #275.
 
 Current verified follow-ups:
 - Task checklist affordances were aligned in merged PR #302: Members retain Add/Read, while Toggle/Delete require Project/Organization Owner/Admin. Editing one's own checklist items remains a separate authorship-contract decision because TaskStep has no creator identity.
-- Context/Milestone lifecycle and proposal-decision authorization were aligned in merged PR #303. Members can submit proposals but cannot approve/reject protected lifecycle operations; Milestone content-history restore remains member-allowed under PR #283.
+- Context/Milestone lifecycle and proposal-decision authorization were aligned in merged PR #303. Members can submit proposals but cannot approve/reject protected lifecycle operations; Milestone content-history restore remains member-allowed; Roadmap lifecycle controls were delivered by merged PR #295 (PR #283 was superseded by #293, which was itself replaced by #295).
 - Workstation model proxy reload/unload administration is now covered by merged PR #304.
 - Pipeline review verdict authorization is now covered by merged PR #305.
-- Customer Organization UI remains in PR #301, with the Org Member/no-project scope mismatch explicitly recorded rather than widening tenant scope.
-- Project member role change is being introduced by PR #306; exact-head CI must pass before merge.
+- Customer Organization UI merged in PR #301 after exact-head Linux/Windows/macOS CI; browser verification remains open. The Org Member/no-project scope decision is explicit: no broad Org-only context; use a narrow exact-membership endpoint only if a display card is needed.
+- Project member role change merged in PR #306 after exact-head CI passed.
 
 
 ## 2026-12-04 — workstation model proxy administration authorization
@@ -258,7 +257,7 @@ Current verified follow-ups:
 - No SaaS, pipeline execution, runtime or permission-model expansion was introduced.
 
 ### Remaining policy decision
-- Project deletion still uses Project/Administer and physically deletes a project when it has no Release history. The target authorization matrix describes a stricter Org Owner/System Admin lifecycle and retention boundary. Resolve this separately with an explicit retention/ownership contract; this PR does not change it.
+- Current code still uses Project/Administer and physically deletes a project when it has no Release history. The accepted product contract is a 30-calendar-day Beacon soft-delete/restore window, Org Owner/System Admin lifecycle authority, server-side purge after expiry and no workstation filesystem cleanup. Implementation is a separate workstream.
 
 
 ## 2026-12-04 — customer Organization Management UI
@@ -272,7 +271,7 @@ Current verified follow-ups:
 - Added self-service `Leave organization` for Owner/Admin/Member. The Application handler decides whether self-leave is allowed; the last active Owner is rejected, and leaving an Org does not delete direct ProjectMember memberships.
 - Organization navigation is permission-aware: desktop drawer, mobile More and Command Palette only expose the destination to an actor who can read the active Org. Shell state resets the visibility flag on unauthenticated transitions.
 - The Organization page resolves the active Org from the authenticated ActorContext or already-bound tenant context; no client-supplied org id selects another tenant.
-- **Open tenant-scope contract mismatch:** an Org Member who also has a ProjectMember in the active Org can read the profile; an Org Member with no project membership cannot currently establish an Org-only tenant scope. `CurrentProjectLookup.ForUserAsync`, `TenantIsolationMiddleware.ResolveAuthenticatedAsync` and `CircuitTenantRevalidation` intentionally reserve no-project Org-only scope for Org Owner/Admin. The target authorization matrix nevertheless lists Org Members as readers of Organization metadata. PR #301 does not broaden this boundary; resolve it separately with explicit tests proving project data remains fail-closed if Org-only Member scope is introduced.
+- **Accepted tenant-scope boundary:** an Org Member with a direct ProjectMember may read the organization profile in that already-authorized context. An Org Member without project membership does not receive a general Org-only scope; `CurrentProjectLookup.ForUserAsync`, `TenantIsolationMiddleware.ResolveAuthenticatedAsync` and `CircuitTenantRevalidation` intentionally keep that boundary. The target contract is narrowed accordingly. If an organization display card is needed, use a narrow exact-membership/profile query rather than binding the general Web/API tenant context.
 - Added EN/DE/JA/RU/ZH resources and BUnit coverage for Owner/Admin/Member page affordances, self-leave visibility, project-only member denial, and shell navigation.
 - New Org provisioning is intentionally not exposed in customer UI. Invite-only SaaS provisioning remains operator-managed; the page does not introduce global account or Control Plane actions.
 - The earlier exact-head CI on the pre-302715 base passed Linux, Windows and macOS. The branch is being synchronized with the latest main; updated-base exact-head CI and browser verification remain required. No local .NET build or browser screenshot is claimed.
@@ -292,8 +291,15 @@ Current verified follow-ups:
 - `CurrentProjectLookup.ForUserAsync` and `CircuitTenantRevalidation` intentionally deny that scope to ordinary Org Members. The mismatch could make HTTP authorization behave differently from a Blazor circuit and could cause circuit revalidation to discard a scope it had just received.
 - Updated the HTTP fallback so organization-only scope is reserved for Org Owner/Admin; a normal Org Member requires direct ProjectMember membership. Explicit project/organization selectors remain fail-closed.
 - Added regression tests for middleware scope and circuit revalidation for an Org Member with no project. Existing Owner/Admin organization-only tests remain unchanged.
-- The P1 contract gap remains: `AuthorizationService` recognizes Org Member for Org metadata read, but no-project Org Members do not receive a tenant scope. Do not broaden this boundary until EF filters, RLS, API and MCP project access are proven separately.
+- The target contract no longer requires broad Org-only tenant scope for an Org Member without ProjectMember. Keep the existing fail-closed behavior; a future exact-membership display endpoint must not query project lists or project-scoped data.
 - Updated-base CI is required on the resulting PR head; no browser verification is claimed.
+
+## 2026-12-05 — historical PR reconciliation and current baseline
+
+- PR #274 is merged (it introduced the original audit plan); CI snapshots above are historical records only.
+- PR #283 was superseded by #293, then #293 was closed as duplicate of merged PR #295. Roadmap milestone lifecycle gates are therefore attributed to PR #295.
+- PR #288 was replaced by merged PR #294; do not count #288 as an unmerged feature.
+- PR #289, #294, #295, #297–#306, #273 and #301 are merged. Browser verification remains separate from CI.
 
 ## 2026-12-05 — Task Agent Requests, Agent Results and fixed viewport UI
 
@@ -303,7 +309,7 @@ Current verified follow-ups:
 - The current TaskDetail call sites invoked WorkspaceIndexHandler and WorkspaceReadHandler with the default anonymous ActorContext even though both handlers enforce Task/Read. The HTTP endpoints already forwarded the authenticated actor; TaskDetail needed to do the same.
 - The authenticated MainLayout content had no explicit page scroll owner. Task Detail used nested work, side and tab areas but lacked a fixed viewport/inner-scroll contract.
 
-### Applied follow-up — PR #273 branch, selectively rebased on current main
+### Applied follow-up — merged PR #273, selectively rebased on current main
 - Split interactive Pipeline forms into PipelinePendingFormsPanel / Agent Requests; the activity panel remains focused on session state and diagnostic parts.
 - Added Agent Results & Findings for shared Planner/Actor/Review reports and persisted review verdict notes.
 - WorkspaceIndex and WorkspaceRead now receive the authenticated TaskDetail ActorContext, matching the API and Application authorization contract.
@@ -314,8 +320,8 @@ Current verified follow-ups:
 - Added bUnit coverage for Agent Requests, Agent Results workspace reads and session model presentation. Updated resource keys are present in EN/DE/JA/RU/ZH.
 
 ### Verification status
-- The original PR #273 CI was green on its old head, but that result does not cover this current-main merge tree.
-- The rebased branch requires new exact-head CI on Linux, Windows and macOS.
+- PR #273 merged as `e3dc3ff0f5e3aab800ee1ba144cf2a9c2a674701` after exact-head CI run #2353 passed.
+- The merged tree includes the current-main TaskStep gates from #302 and Approve/Reopen permission checks from #305.
 - Browser verification is still required for desktop/tablet/mobile scroll ownership, long task titles, large request forms, tab panels, chat/task focus and printed customer views. No browser screenshot is claimed yet.
 - Older Backlog/Dashboard/Roadmap actor-call-site edits from the original PR are intentionally not carried forward because the current main already includes those fixes.
 
@@ -324,18 +330,82 @@ Current verified follow-ups:
 - PR #301 Customer Organization UI merged as `3b6bfcf0d4f1a98fbadf1828cb3cf0c2aee31612`; updated-base exact-head CI passed on Linux, Windows and macOS. Browser verification remains open.
 - PR #302–#306 are merged. Their authorization and UI fixes are closed implementation work, not open PR backlog.
 - PR #300, not PR #275, is the merged Project Settings grouped-tabs implementation. PR #275 is closed as superseded.
-- PR #273 is the only currently open PR. Its selective rebase includes Agent Requests, Agent Results & Findings, actor-aware workspace reads and fixed-viewport Task Detail layout; exact-head CI is running.
-- The Org Member/no-project tenant-scope contract gap remains open. Do not expand organization-only scope without proving project data isolation at EF/RLS/API/MCP boundaries.
+- PR #273 is merged as `e3dc3ff`; Agent Requests, Agent Results & Findings, actor-aware workspace reads and fixed-viewport Task Detail layout are on main. Browser verification remains open.
+- No PRs were open at the 2026-12-05 audit checkpoint.
 
-## 2026-12-05 — project deletion lifecycle and retention contract review
+## 2026-12-05 — approved project deletion lifecycle and retention contract
 
-### Confirmed mismatch
-- `DELETE /v1/projects/{projectId}` is Human-only at the API boundary, but `DeleteProjectHandler` authorizes `ResourceType.Project + AuthAction.Administer`. The current AuthorizationService grants that action to Project Owner/Admin and inherited Organization Owner/Admin.
-- The handler blocks deletion when any Release row exists. If no Release exists, it deletes task dependencies, Decisions, project Context sections and Constraints, then deletes the Project and relies on configured dependent-row cascades. It stages an audit event, but does not create a soft-deleted state or retention window.
-- The authorization target matrix instead says project lifecycle/retention is reserved for Organization Owner or System Admin and explicitly says no hard delete.
-- The only positive lifecycle regression test observed uses a Project Owner. There is no role matrix proving Project Admin and Org Admin are denied under the target policy.
+### Confirmed current behavior
+- `DELETE /v1/projects/{projectId}` is Human-only at the API boundary, but `DeleteProjectHandler` currently authorizes `ResourceType.Project + AuthAction.Administer`. That grants deletion to Project Owner/Admin and inherited Organization Owner/Admin.
+- The handler blocks deletion if any Release row exists. Otherwise it deletes selected dependent data and the Project row, relying on database cascades for other dependents. It has no soft-deleted state or recovery window.
+- The Project entity has no lifecycle/deletion fields. A Workstation is a separate user-owned device, and a ProjectRuntime is only a server-side (ProjectId, DeviceId, LocalRoot) binding.
 
-### Decision required before implementation
-- Treat this as a high-priority policy/data-retention mismatch, not a confirmed exploitable cross-tenant access defect.
-- Define soft deletion, recovery window, legal hold, export, purge authority and dependent-data retention before changing the handler or UI.
-- Preserve the current Release-history guard; do not broaden hard deletion or infer authority from a Project Admin role.
+### Accepted product contract
+- "Delete project" removes it from the active Beacon workspace; it does not delete any local directory, Git repository, worktree or user file on a PC.
+- The server soft-deletes the project and retains all Beacon project data for **30 calendar days**. During this period the project is hidden from normal lists and all project mutations/execution are blocked; the authorized owner can restore the project and its retained state.
+- Only the **Organization Owner or System Admin** can initiate project deletion/restoration. Project Owner/Admin and Org Admin do not receive lifecycle override merely from `Project/Administer` or `Org/Administer`.
+- Soft-delete is allowed even when Release history exists; release candidates, releases and audit-relevant project state remain available for the recovery window.
+- While deleted, no new project API/device commands or pipeline runs are accepted. No filesystem cleanup command is sent to any workstation. User-owned local folders, worktrees and repositories remain untouched.
+- At or after `DeletedAtUtc + 30 days`, a server-side purge permanently deletes Beacon-held project data and dependent records. Audit/security retention follows its own separate policy and must not preserve project content.
+- Restore reactivates the Beacon project and its retained domain data. Credential and invitation state must be reviewed as part of implementation; deleted projects must not silently accept new work while in Trash.
+
+### Implementation and verification still required
+- Add project lifecycle fields/state, EF query filters, PostgreSQL RLS policy, list/Trash/restore endpoints and UI.
+- Add a scheduled, idempotent purge worker using the exact retention deadline and a concurrency guard.
+- Recheck authorization in Application handlers and ensure tenant filters hide deleted projects from all normal API/Web/MCP paths.
+- Reject pending commands and late device completions; fail closed for task execution while the project is deleted.
+- Tests: soft-delete with and without Release history; Org Owner/System Admin allowed; Project Owner/Admin and Org Admin denied; restore before deadline; reject restore after deadline; purge exactly once; task/API/MCP/workstation operations blocked while deleted; device local root untouched.
+- No product code or migration was changed in this decision update.
+
+
+## 2026-12-05 — approved collaboration, tenant-scope and commercial product direction
+
+### Project invitations and multi-user work
+- **Approved target:** accepting a direct project invitation should create a `ProjectMember` without requiring or creating an `OrgMember`; project membership alone should be sufficient for project-specific access. **Current mismatch:** `AcceptInviteHandler` still creates `OrgMember(Member)` for a recipient who is not already a member of the project's Org, then creates `ProjectMember`. Project-only invitation acceptance is not yet implemented.
+- Project Members can work on tasks and use the normal project workflow within their role. They do not have to own the Project or any Workstation.
+- `DaemonDevice` remains user-owned. `ProjectRuntime` is a separate project/device binding; the owner explicitly attaches their device to a project. Multiple devices can be attached to one project.
+- Once attached, a ProjectRuntime is a project-shared execution resource: any authorized Project Member with Pipeline Execute permission can start a task on it through the existing pinned task/session and workstation command/MCP allowlists. Attachment does not grant unrestricted shell. Device ownership is not transferred; other members do not gain access to its local root, credentials or private workstation settings. If no eligible runtime is attached/online, the user can still work with tasks but pipeline execution must fail clearly with a workstation-required state.
+- Each task has one persistent worktree/execution workstation pin after the first pipeline launch. Different tasks can use different attached devices. A task does not run competing pipelines concurrently on multiple machines.
+- Current code automatically selects the most recently active online native device when a task has no pin, then pins it. With several team workstations this can select the wrong person's machine; add a first-run executor selector (auto-select only when exactly one eligible runtime exists) and an explicit, audited migration flow for already-pinned tasks. Never silently reroute a task when its pinned device is offline.
+- Additional consent/revocation gap: `RemoveProjectMemberHandler` removes only the membership row and leaves the user's ProjectRuntime binding intact. `DetachRuntimeHandler` checks `ProjectRuntime/Read` before it checks whether the caller owns the device, so a user who has lost their last project access may be unable to revoke their own binding. Add a narrow exact-device-owner detach path that does not reveal project data. When the user loses all effective Project/Org access, suspend/detach their project runtime, stop pending commands and block tasks pinned to that device until an authorized user explicitly reassigns them. If the user still has inherited Org Owner/Admin rights, retain those rights but keep their ability to revoke their own binding. No local files or worktrees are deleted.
+
+
+### Org Member without project membership
+- Decision: do not give an ordinary Org Member a broad Org-only tenant context. The current custom EF query filter for `Project` matches all projects by `FilterOrgId` when `FilterProjectId` is null; enabling general org scope would therefore widen project metadata visibility even though `IProjectScoped` entity filters fail closed.
+- A direct project invitation is the mechanism for task/project work. Org membership alone grants no project listing, metadata, tasks, runtime, billing or project-data access.
+- If the UI needs to show an Org Member their organization display name and own membership state, implement a dedicated exact-membership/profile query. Do not bind the general Web circuit/API request to an Org-only tenant context for that purpose.
+
+### Personal and Team workspaces; solo developer subscription
+- Decision: Beacon is not B2B-only. Solo developers are a first-class paying customer group alongside teams.
+- Target model: Personal workspace (one owner by default) and Team workspace (member invitations/collaboration) share the same tenant, project and task authorization model. The current persisted `Org` entity can back both types initially; do not build a parallel project/task model for individuals.
+- A solo user can create projects in a Personal workspace and subscribe with their own card. A Team workspace may have an authorized user as payer/billing contact. Subscription and entitlements attach to the workspace; payer/payment-method ownership is a separate User relationship.
+- Users may belong to multiple Team workspaces while retaining their own Personal workspace. Moving an individual project or its data should not be required just to add teammates; conversion from Personal to Team should preserve workspace/project IDs if that route is chosen.
+- Registration policy (`InviteOnly`) and workspace provisioning are separate decisions. The current operator-managed Alpha behavior remains in place for now; a later self-service path must let an admitted solo user provision/use a Personal workspace without company registration or operator intervention.
+- Current `OrgMemberCapacity` counts OrgMembers plus pending OrgInvites only. `CreateProjectInviteHandler` does not reserve a seat at invitation creation. `AcceptInviteHandler` rechecks capacity for non-OrgMembers and currently creates an OrgMember on acceptance, so redemption is blocked at capacity; it is not accurate to say this redemption bypasses the limit. `AddProjectMemberHandler` directly creates ProjectMember without calling `OrgMemberCapacity`, so direct project membership can bypass the existing member entitlement. A shared, atomic workspace seat reservation is required.
+- Pricing, plans, currencies, card provider, checkout, tax/fiscal invoices, refunds, webhook verification and reconciliation are intentionally undecided and require a separate commercial design.
+
+### Implementation status
+- This commit documents product contracts only. It does not change schema, auth, billing provider registration, checkout, project deletion behavior, task execution or Workstation commands.
+- Next implementation work: (1) soft-delete/30-day restore/purge lifecycle, (2) task runtime selection for multi-device projects, (3) Personal/Team workspace lifecycle and self-service card subscription, in separate PRs with authorization/RLS and data-lifecycle tests.
+
+
+## 2026-12-05 — recommended Personal-to-Team conversion and seat model
+
+This section makes the approved Personal/Team direction concrete without selecting prices or a payment provider.
+
+- Default self-service onboarding creates one Personal workspace for the admitted solo user, with one owner seat.
+- Inviting the first additional collaborator from Personal requires explicit conversion confirmation with the resulting Team price/seat impact shown before the invitation is created. Conversion happens in place; preserve Workspace/Org ID, Project IDs, tasks, releases and runtime bindings.
+- A Team seat is one distinct active human with effective OrgMember or ProjectMember access. Pending Org and Project invites reserve seats by normalized email. The same person remains one seat across multiple projects, roles and invitations.
+- Invite acceptance atomically turns the existing reservation into an active seat. Org and Project invite paths must serialize capacity checks using the same workspace-level lock. Project invites cannot bypass the Team cap.
+- No free project guest seats in the first commercial release. A guest allowance is a separate explicit pricing/entitlement decision, not an accidental side effect of project-only membership.
+- Workspace subscription/entitlements and the User who pays are separate relationships. Team Owner is the initial billing manager; a dedicated Billing Admin permission can be introduced later.
+- Current invite-only Alpha remains operator-managed. These rules apply only when the future self-service registration/workspace path is deliberately enabled.
+
+
+
+### Source verification follow-up — PR #307 review, 2026-12-05
+
+- Verified project deletion directly in `DeleteProjectHandler` and `ProjectLifecycleTests.Delete_RemovesProject`: current behavior is physical deletion if there is no Release row, otherwise Conflict. Authorization is Project/Administer; no lifecycle state, restore route or purge worker exists.
+- Verified project invitation behavior in `AcceptInviteHandler`: a user with no OrgMember receives OrgMember.Member as well as ProjectMember. The accepted project-only invite contract is therefore a future change, not the current behavior.
+- Verified seat accounting in `OrgMemberCapacity`: it counts OrgMembers and pending OrgInvites. Project invitation creation does not reserve; project invite redemption rechecks capacity and adds OrgMember. Direct `AddProjectMemberHandler` does not invoke that capacity helper.
+- Verified runtime consent in `RemoveProjectMemberHandler`, `DetachRuntimeHandler` and `ResolveTaskWorkstationAsync`: membership removal leaves the ProjectRuntime binding in place; detach first requires ProjectRuntime/Read; first task execution chooses the latest-heartbeat online native runtime and pins it. Suspension, owner-only exact binding revocation and first-run selection/migration remain implementation work.

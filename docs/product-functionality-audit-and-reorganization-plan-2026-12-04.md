@@ -1,11 +1,12 @@
 # ProjectBeacon — аудит функциональности и план реорганизации
 
-Дата: 4 декабря 2026  
+Дата исходного аудита: 4 декабря 2026  
+Последнее обновление продуктовых решений: 5 декабря 2026  
 Базовая ветка: main  
-Базовый commit: 7cc2e3d032158930dfbc41a542d537efce4aac53  
+Базовый commit: e3dc3ff0f5e3aab800ee1ba144cf2a9c2a674701  
 Версия: 0.7.6.0  
-Рабочая ветка: audit/product-functionality-ia-2026-12-04  
-Статус: аудит и целевая модель; изменения продуктового кода ещё не выполнялись.
+Рабочая ветка: audit/product-model-decisions-2026-12-05  
+Статус: функциональный аудит; продуктовые решения 5 декабря приняты и задокументированы. Их реализация выделяется в отдельные PR.
 
 ## 1. Резюме
 
@@ -24,7 +25,7 @@
 7. Связать Roadmap, Releases, Version Policy и Git delivery в общий пользовательский сценарий доставки, сохранив текущие доменные границы.
 8. Добавить клиентский организационный контекст: сейчас Control Plane управляет организацией, а клиентские приглашения и участники представлены преимущественно на уровне проекта.
 9. Добавить поиск по содержимому проекта и единый центр событий/уведомлений. Текущая Command Palette — навигация, а не поиск по данным.
-10. Не расширять SaaS billing, платежи и data lifecycle в рамках UI-консолидации: незавершённые коммерческие функции должны учитываться как отдельный продуктовый backlog.
+10. Не сводить продукт к B2B: наряду с Team/Organization workspace поддержать Personal workspace для solo-разработчика и self-service оплату личной картой. Коммерческая реализация (checkout, подписки, webhooks, возвраты, сверка платежей) остаётся отдельным workstream и не смешивается с UI-консолидацией.
 
 Этот документ задаёт целевую модель и порядок изменений. Он не является разрешением на массовый rewrite или удаление существующих контрактов.
 
@@ -55,12 +56,14 @@
 
 ## 3. Продуктовые инварианты, которые нельзя нарушить
 
-- ProjectBeacon остаётся hosted multi-tenant SaaS. Customer self-hosted deployment и self-host licensing не становятся целями этого workstream.
+- ProjectBeacon остаётся hosted multi-tenant SaaS. B2B не является единственной коммерческой моделью: Personal workspace и покупка индивидуальной подписки своей картой входят в целевой hosted-продукт. Customer self-hosted deployment и self-host licensing не становятся целями этого workstream.
 - Control Plane остаётся отдельным операторским контуром на отдельном host. Его маршруты, аутентификация и авторизация не смешиваются с клиентским приложением.
 - Веб-хост не читает пользовательский диск и не запускает пользовательские модели. Локальные файлы, процессы, модели и рабочие деревья принадлежат enrolled workstation и beacon client.
 - NativeAgentRuntime — текущий runtime для локального agent execution. Старые упоминания OpenCode как поддерживаемого runtime не должны влиять на новую структуру интерфейса или документацию.
 - User-level agent configuration не копируется в каждый проект. Проектная конфигурация и применение настроек к конкретной workstation остаются отдельным scope.
-- Project и Organization — разные границы доступа. Проектное членство не является заменой организационного членства.
+- Project и Organization — разные границы доступа. Проектное членство не является заменой организационного членства. **Целевой контракт:** прямое Project invitation создаёт `ProjectMember` независимо от `OrgMember`; пользователь может работать в проекте, не становясь участником всей организации. **Текущая реализация:** `AcceptInviteHandler` дополнительно создаёт `OrgMember(Member)`, если получатель ещё не состоит в Org; project-only invite acceptance остаётся implementation gap.
+- Project membership, workstation ownership и runtime binding независимы. Участник проекта не обязан владеть компьютером; владелец устройства отдельно соглашается подключить его к проекту, после чего авторизованные участники могут использовать этот общий runtime в пределах task/pipeline policy.
+- Solo-разработчик является полноценным целевым пользователем наряду с командами. Целевая модель содержит Personal и Team workspaces; текущая таблица `Orgs` остаётся внутренним tenant-контейнером до отдельной миграции модели.
 - Task pipeline сохраняет серверную оркестрацию, сериализацию Actor-очереди для одной задачи, review verdicts, retry, cancellation и GitLand authorization.
 - Git merge/landing не превращается в локальную кнопку, обходящую server policy, pinned review evidence или workstation boundary.
 - Предложения и legacy review records нельзя удалять без миграции всех существующих review сценариев и сохранения истории.
@@ -169,7 +172,7 @@ Control Plane сюда не включается. Он остаётся отде
 | Global command palette | CommandPalette | RENAME / CLARIFY | Называть Navigate/Commands или явно обозначить навигационное назначение. Не обещать поиск содержимого |
 | Global data search | отсутствует как полноценный сценарий | GAP | Добавить поиск по задачам, проектам, Context, Decisions, Releases и Reports |
 
-Task UI прошёл отдельную компоновочную работу. PR #273 переносит отдельную область Agent Requests, вкладку Agent Results & Findings и fixed-viewport/inner-scroll layout. Перед merge сохранять поверх текущего main все permission gates из PR #302/#305 и actor-aware WorkspaceIndex/WorkspaceRead; старые изменения Backlog/Dashboard/Roadmap не повторять, поскольку их actor call sites уже исправлены. Browser verification fixed viewport и task scroll ownership остаётся обязательной.
+Task UI прошёл отдельную компоновочную работу. PR #273 merged; Agent Requests, Agent Results & Findings, actor-aware WorkspaceIndex/WorkspaceRead и fixed-viewport/inner-scroll layout уже находятся в main. Сохраняются permission gates из #302/#305; browser verification fixed viewport и task scroll ownership остаётся обязательной.
 
 Проверка фактических вызовов Application handlers выявила route-level регрессию: `ListProjectTasksHandler` требует `ActorContext` и проверяет `Task/Read`, но исходные вызовы в `Backlog.razor` и `Roadmap.razor` передавали только request и тем самым использовали пустой actor. В результате оба экрана могли получать Forbidden вместо списка задач, хотя `Board`, `ContextCostReport` и HTTP endpoint передают actor явно. Исправление call sites и member regression tests вынесены в отдельный PR #284.
 
@@ -249,14 +252,16 @@ Delivery не должен дублировать Task Detail. В задаче �
 |---|---|---|---|
 | Project list / project switcher | `ListMyProjectsHandler` includes direct `ProjectMember` plus Owner/Admin membership in the project's owning Org | COMPLETE — PR #285 merged | Organization Owner/Admin can discover every managed project without artificial direct membership; ordinary Org Members still require direct project membership |
 | Project creation | `/projects/new` supports new-Org creation or creation in the active Org after `Org + Administer` | PARTIAL — multi-Org selector gap | The wizard does not enumerate/select other organizations the actor also administers; it only offers the active `ActorContext.OrgId`. Keep new-Org onboarding separate from existing-Org project creation |
-| Project delete/list | Project Settings / `DeleteProjectHandler` | HIGH-PRIORITY POLICY MISMATCH | Current DELETE requires `Project + Administer` (Project/Org Owner/Admin) and hard-deletes the project when no Release row exists. Target matrix reserves project lifecycle/retention for Org Owner/System Admin and forbids hard delete. Define soft-delete, retention, recovery and actor scope before changing code; per-row list actions still need target-project authorization. |
+| Project delete/list | Project Settings / `DeleteProjectHandler` | CONTRACT APPROVED — implementation gap | Delete from Beacon means soft-delete from the hosted workspace only. Organization Owner or System Admin can initiate; project/organization Admin cannot. Keep all Beacon project data for 30 calendar days, allow restore by the authorized Org Owner/System Admin, then purge server-side data. Never remove files, folders, Git repositories or worktrees from a user's PC; never send workstation cleanup commands. Release history remains restorable during the window and does not block soft-delete. |
+- **Verified current mismatch:** `DeleteProjectHandler` still checks `Project/Administer`, hard-deletes project-scoped rows when there is no Release record and returns Conflict when any Release history exists. No recovery state/restore route/30-day purge worker exists yet.
 | Project general settings | Project Settings | KEEP | Оставить |
 | Project Git / Version / Proposal policies | Project Settings | GROUP — merged PR #300 | Вкладки This project, Git & releases, Governance, Project folder и Members используют прежний `/project/settings` route; browser verification scroll/keyboard/locales остаётся открытой |
 | Project members and invites | ProjectMembersPanel; `/v1/projects/{projectId}/members` and `/v1/projects/{projectId}/members/{userId}/role` | KEEP — role management merged PR #306 | Roster, invitations, removals and Member/Admin role changes are available to authorized managers. Owner transitions require Project/Org Owner or system admin; the last active Owner cannot be demoted. |
 | Project member role changes | Members panel and `PUT /v1/projects/{projectId}/members/{userId}/role` | IMPLEMENTED — PR #306 merged | Application authorization, Owner transition guard, audit trail and Member/Admin UI affordances are covered by regression tests. |
+| Multi-user task collaboration / shared workstations | Project invites, ProjectMembersPanel, ProjectRuntime and Task Pipeline | PARTLY IMPLEMENTED — policy clarified | **Target:** a direct project invite grants ProjectMember without requiring/creating OrgMember; current AcceptInviteHandler also provisions OrgMember.Member for invitees without an Org membership, so project-only acceptance is not implemented. Workstation ownership is separate. Multiple user-owned devices may be attached to a project; any authorized member can use an attached shared runtime within Pipeline Execute, pinned task/session scopes and workstation command/MCP allowlists. First-run executor selection and post-pin migration are still missing. |
 | Project labels | ProjectLabelsPanel | KEEP | Оставить на проектном уровне |
 | Organization profile / discovery | `/organization`; `/v1/orgs`, `GET/PUT /v1/orgs/{orgId}` | IMPLEMENTED — PR #301 merged | Customer page is tenant-bound, permission-aware and uses the existing actor-scoped Org handlers; Org Member with no direct ProjectMember still lacks organization-only tenant scope. |
-| Organization members | `/organization`; Org member list/role/remove API | IMPLEMENTED — PR #301 merged | Owner/Admin manage roster and invitations; Org Member read is available only when an authorized active-org tenant scope exists. Owner/last-active-Owner and operator-account guards remain server-enforced. |
+| Organization members | `/organization`; Org member list/role/remove API | IMPLEMENTED — PR #301 merged | Owner/Admin manage roster and invitations. An Org Member without a direct ProjectMember receives no broad tenant context; an optional own-membership/display card must use a narrow exact-membership read. Owner/last-active-Owner and operator-account guards remain server-enforced. |
 | Organization invitations | `/organization`; `POST/GET/DELETE /v1/orgs/{orgId}/invites` | IMPLEMENTED — PR #301 merged | Owner/Admin issue/revoke invitations in the customer UI; server-side Owner-grant and redemption checks remain authoritative. |
 | Organization creation | `/projects/new` → `CreateOrgHandler` or existing-active-Org path → `CreateProjectHandler` | PARTIAL / deployment and selector constraints | New-Org creation is available only when `InviteOnly` is disabled; InviteOnly deployments reserve provisioning for the platform operator. An Org Owner/Admin can create a project inside the active Org. A selector for another Org the same actor administers is not present. |
 | Theme / language / timezone | shell/settings | GROUP | Preferences |
@@ -283,7 +288,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Recent activity | Есть ограниченная активность на Dashboard | GAP для полноценной фильтруемой истории событий проекта |
 | Localization | Есть en/ru/de/ja/zh resource infrastructure | KEEP; проверить hard-coded English на Billing/customer surfaces и длинные переводы |
 | Responsive navigation | Недавняя работа добавила mobile More menu | KEEP; требуется реальная browser verification |
-| Fixed page viewport / nested scroll | MainLayout, TaskDetail and responsive shell CSS; selective implementation in PR #273 | IN PROGRESS — PR #273 | Fixed `100dvh` app shell, page-level scroll owner and bounded Task Detail work/aside/tab regions are under exact-head CI. Browser verification remains required before declaring the cross-cutting contract complete. |
+| Fixed page viewport / nested scroll | MainLayout, TaskDetail and responsive shell CSS | IMPLEMENTED — PR #273 merged | Fixed `100dvh` app shell, page-level scroll owner, Agent Requests and Agent Results; browser verification remains required before declaring the cross-cutting contract visually complete. |
 | Scroll ownership | Не для каждого экрана явно определено, какой контейнер владеет вертикальным/горизонтальным scroll | VERIFY | Для каждой страницы зафиксировать scroll owner и проверить вложенные панели, мобильный visual viewport и клавиатуру |
 | Shared loading/empty/error states | Shared components существуют | KEEP; проверить полноту применения и единообразие |
 | Accessibility | Есть отдельные keyboard/focus improvements | GAP for systematic audit |
@@ -371,14 +376,14 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Operator Support / Billing / Auditor | Наборы прав раздельны: Support — org/users/entitlement/operations/container logs/audit; Billing — org/entitlement/billing; Auditor — read-only + audit export; SystemAdministrator — full current set | Control Plane навигация может группироваться по функциональным областям, но actions должны проверять конкретный permission |
 | Privileged operator action | Для изменений operator roles, entitlements, invoice state, email settings и других указанных операций требуется TOTP elevation; operator-role management доступен SystemAdministrator | Elevation не заменяет базовую permission; кнопка и backend должны учитывать оба условия |
 
-**Historical P1 finding — project Owner invitation role mismatch (closed by PR #289):**
+**Historical P1 finding (pre-PR #289) — project Owner invitation role mismatch, closed by PR #289:**
 
 - `AddProjectMemberHandler` calls `CanAddMemberAsync`; the policy and tests explicitly allow Project Owner/System Admin to grant Owner but reject a Project Admin granting Owner.
 - `CreateProjectInviteHandler` currently checks only `ResourceType.Project + Administer`, then stores the caller-supplied `request.Role`.
 - `AcceptInviteHandler` materializes `ProjectMember` from the saved invite role without re-running the Owner-grant rule.
 - The customer `ProjectMembersPanel` exposes Owner in the role selector to any actor who reaches the invite action.
 
-This creates a potential privilege escalation: a Project Admin may issue an Owner invite and have the invitee become Project Owner after acceptance, bypassing the stricter direct-add policy. The code path is present; exploitability in deployed use and intended product policy still require a dedicated security review. Treat as P1 / authorization-contract mismatch, not as a cosmetic UI issue. Remediation should enforce the same role policy at invite creation and acceptance (including already-pending Owner invites), hide/disable Owner selection for non-Owners, and add tests for Admin vs Owner vs SystemAdmin across direct add, invite create and invite accept.
+At the pre-PR #289 snapshot this was an authorization-contract mismatch: a Project Admin could issue an Owner invite through the generic Project/Administer check, and acceptance did not revalidate the inviter's Owner-grant authority. This was not evidence of cross-tenant data access. **PR #289 closed the finding** by enforcing Owner grants at invite creation and redemption, rechecking pending invites after inviter demotion, hiding Owner selection from Admins, and adding direct-add/invite-create/invite-accept regression tests. Do not treat this as an open P1 or repeat the remediation.
 
 **Historical P1 access-contract mismatch — project member roster visibility (closed by PR #289):**
 
@@ -470,7 +475,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### 6.7 Roadmap, Dashboard, Reports и Operations
 
-**Roadmap milestone permissions:** create, update, close, reopen and delete handlers authorize milestone operations through `ResourceType.Milestone + AuthAction`; the current project policy classifies these mutations as Project Administer. Before the UI fix, Roadmap showed New Milestone, Edit, Close, Reopen and Delete to ordinary Members. PR #283 gates these actions behind the existing Project Administer result. Milestone list, detail, task progress and content history stay readable to Members; history restore remains member-allowed by `RestoreContentVersionHandler` for Milestone targets. Release-management controls remain separately feature-gated and permission-checked.
+**Roadmap milestone permissions:** create, update, close, reopen and delete handlers authorize milestone operations through `ResourceType.Milestone + AuthAction`; the current project policy classifies these mutations as Project Administer. Before the UI fix, Roadmap showed New Milestone, Edit, Close, Reopen and Delete to ordinary Members. Merged PR #295 gates these actions behind the existing Project Administer result. Milestone list, detail, task progress and content history stay readable to Members; history restore remains member-allowed under the current `RestoreContentVersionHandler`. Release-management controls remain separately feature-gated and permission-checked.
 
 - Dashboard — текущее operational state и actionable attention.
 - Reports — сохранённые/сгенерированные аналитические материалы.
@@ -483,21 +488,24 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### P1 — пользовательские пробелы
 
-1. **Organization Management для клиента — IMPLEMENTED, merged PR #301.** `/organization` использует существующие actor-scoped profile/member/invite/export contracts, поддерживает Owner/Admin management, Member read при наличии active-org tenant scope и self-leave с серверской защитой последнего активного Owner. Customer Org provisioning в invite-only SaaS остаётся operator-managed. Desktop/mobile browser verification ещё не выполнена.
-2. **Organization-only scope для Org Member без проекта — CONTRACT GAP.** Target matrix разрешает Org Member читать Org metadata, но `CurrentProjectLookup`, `TenantIsolationMiddleware.ResolveAuthenticatedAsync` и `CircuitTenantRevalidation` не дают обычному Org Member organization-only scope без прямого ProjectMember. Поэтому такой пользователь не получает `org_id` при login, не видит `/organization` и не может прочитать Org profile, хотя `AuthorizationService` поддерживает `Org/Read`. Это отдельное решение о контракте tenant scope; не расширять его без доказательства fail-closed изоляции project data на EF/RLS/API/MCP.
-3. **Project deletion lifecycle and retention — HIGH-PRIORITY POLICY GAP.** Current `DeleteProjectHandler` requires `Project/Administer`, which includes Project/Org Admin, and physically deletes a project and dependent data whenever no Release row exists. The target authorization matrix requires Org Owner/System Admin lifecycle/retention workflow and no hard delete. Agree on soft-delete, retention, restore, legal hold/export and permitted actors before changing the handler. Existing tests only prove Owner success; they do not prove Project Admin/Org Admin denial under the target policy.
-4. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
-5. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
-6. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
-7. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
-8. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
+1. **Organization Management для клиента — IMPLEMENTED, merged PR #301.** `/organization` использует actor-scoped profile/member/invite/export contracts, поддерживает Owner/Admin management, Member read при наличии разрешённого контекста и self-leave с серверской защитой последнего активного Owner. Customer Org provisioning в текущем invite-only Alpha остаётся operator-managed. Desktop/mobile browser verification ещё не выполнена.
+2. **Project invitation и совместная работа — базовый контракт подтверждён; executor UX требует доработки.** **Целевой контракт:** принятие прямого Project invite создаёт `ProjectMember` без автоматического `OrgMember`; владение workstation не является prerequisite для доступа к задачам. **Текущий код:** `AcceptInviteHandler` всё ещё создаёт `OrgMember(Member)` для приглашённого пользователя без членства в Org, поэтому project-only invite acceptance не реализовано. Несколько пользователей могут работать с Board/Backlog/Task Detail, комментариями и workflow в пределах ProjectMember role. ProjectRuntime допускает несколько устройств одного проекта; устройство остаётся user-owned, а binding является явным согласием владельца сделать его доступным как project runtime. Любой авторизованный Project Member может запускать задачи на подключённой станции в рамках Pipeline Execute, server-pinned task/session scopes и существующих workstation command/MCP allowlists; это не выдаёт unrestricted shell или доступ к личным файлам, credentials и настройкам устройства. В текущем коде новый task автоматически выбирает самую недавно активную native workstation и после первого старта навсегда закрепляет её за task. Нужен явный выбор станции при нескольких online runtime и понятный путь явной миграции уже закреплённой task. Дополнительный privacy gap: удаление ProjectMember не удаляет принадлежащие ему ProjectRuntime bindings, а DetachRuntimeHandler требует ProjectRuntime/Read до проверки владельца устройства. Поэтому участник, утративший последний эффективный project access, может потерять возможность отозвать собственное устройство, а его runtime binding остаётся доступен проекту. Требуется узкий owner-authorized detach без общего project read; при потере последнего эффективного доступа binding должен suspend/detach, pending commands прекращаться, pinned tasks блокироваться до явного переназначения. Если у пользователя остаётся inherited Org Owner/Admin доступ, он продолжает иметь соответствующие project rights, но сохраняет право отозвать собственный device binding. Локальные файлы не затрагиваются.
+3. **Org Member без ProjectMember — контракт принят.** Обычный Org Member не наследует доступ к проектам и задачам. Не выдавать ему общий Org-only tenant context: текущий EF-фильтр таблицы `Projects` при одном `OrgId` показывает проекты этой организации, поэтому широкая область была бы слишком permissive. Если понадобится показать название организации и собственную роль, сделать отдельный минимальный endpoint, который читает только точную Org membership/profile запись; не открывать project list, project metadata, tasks, runtime или billing. Целевой сценарий Project-only access должен создавать `ProjectMember` без автоматического `OrgMember`, но текущий `AcceptInviteHandler` всё ещё создаёт `OrgMember(Member)` при принятии Project invite пользователем без членства в Org; этот отдельный project-only invite contract ещё не реализован.
+4. **Удаление проекта — продуктовый контракт принят; реализация не начата.** Удаление означает убрать проект из активного Beacon workspace, а не стереть его с ПК. Soft-delete на 30 календарных дней; восстановление возвращает проект и его Beacon-данные. После истечения срока — серверный purge. Владелец организации или System Admin управляет lifecycle; Project Admin/Org Admin не получают delete override. Ни один этап не удаляет локальные папки/worktrees и не отправляет cleanup-команды на Workstation. Release history не препятствует soft-delete; она сохраняется в период восстановления. API tokens и invites блокируются на период удаления; семантику их восстановления нужно определить при проектировании lifecycle, не активировать их вслепую.
+5. **Personal workspace и B2C self-service — P1 продуктовый gap.** Solo-разработчик должен иметь возможность пользоваться Beacon и оплачивать подписку своей картой без создания компании и без обращения к оператору. Предлагаемая модель: Personal и Team workspace поверх общего tenant-контейнера (в текущей БД — `Org`); subscription/entitlements принадлежат workspace, payer/payment method принадлежат пользователю, который оплачивает. Пользователь может состоять в нескольких Team workspaces и сохранять собственный Personal workspace. Team seat accounting должен считать уникальных пользователей с доступом через OrgMember или ProjectMember и pending Org/Project invitations, не удваивая одного человека с несколькими ролями; текущий `members` quota считает только OrgMembers и pending OrgInvites. `CreateProjectInviteHandler` не резервирует seat при создании приглашения; при его принятии `AcceptInviteHandler` повторно проверяет Org capacity и сейчас добавляет OrgMember.Member, поэтому redemption не обходит активный лимит, но pending Project invites не зарезервированы. Отдельный `AddProjectMemberHandler` создаёт ProjectMember без вызова `OrgMemberCapacity`, поэтому прямое добавление project-only участника действительно может обходить текущий members quota. `InviteOnly` должен управлять регистрацией/допуском аккаунтов, а не быть скрытым B2B-требованием к наличию компании. Alpha/operator onboarding остаётся текущим режимом до отдельной реализации.
+6. **Project-wide search.** Поиск по задачам, описанию/контексту, решениям, релизам и отчётам. Начинать с детерминированного поиска по доступным данным; не требовать RAG/embeddings для первой версии.
+7. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
+8. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
+9. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
+10. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
 
 **Закрытые P1, не возвращать в открытый backlog:**
 
 - **Project hierarchy UX — PR #285 и #286:** project switcher показывает проекты, доступные через inherited Org Owner/Admin scope; wizard позволяет создать проект в текущей организации. Создание новой Org остаётся отдельным сценарием.
 - **Project/Org Owner invite policy и roster access — PR #289:** Owner grants проверяются при выдаче и redemption; roster и member Login/Email доступны только Project/Org Owner/Admin.
 - **Label taxonomy authorization — PR #294:** Application checks защищают Create/Update/Delete/AddPath; Members сохраняют read/match, write-контролы скрыты.
-- **Project member role management — merged PR #306:** отдельный `PUT /v1/projects/{projectId}/members/{userId}/role` и role selector в Members panel; Member/Admin transitions требуют Project/Administer, переходы to/from Owner — Project/Org Owner или system admin. Последнего активного Owner нельзя понизить; тесты покрывают Application authorization, Owner/Admin UI affordances и audit role values.
+- **Project member role management — merged PR #306:** отдельный `PUT /v1/projects/{projectId}/members/{userId}/role` и role selector в Members panel; Member/Admin transitions требуют Project/Administer, переходы to/from Owner — Project/Org Owner или system admin. Последнего активного Owner нельзя понизить.
+- **Task Agent Requests, Agent Results и fixed viewport — merged PR #273:** Agent Requests/Results, actor-aware workspace reads и фиксированный viewport реализованы; остаётся browser verification.
 
 ### P2 — расширение после консолидации
 
@@ -533,7 +541,7 @@ Current implementation has two different authorization/discovery paths:
 
 This is a user-facing hierarchy gap, not a reason to weaken membership checks. The target UX should distinguish **Create a new organization** from **Create a project in an existing organization**, list inherited managed projects only after exact Org Owner/Admin checks, and keep ordinary Org Members limited to projects where they have explicit membership. Tests must cover multiple organizations, mixed direct/inherited roles, inactive lifecycle and project switching.
 
-PR #285 proposes the read-model correction: the `ListMyProjectsHandler` query now mirrors the existing `ListProjectsHandler` predicate (direct project membership OR exact Org Owner/Admin membership for that project's Org). Regression tests cover Org Owner, Org Admin, exclusion of unrelated organization projects, and an ordinary Org Member without project membership. The PR is separate from the audit branch and remains subject to exact-head CI before merge.
+PR #285 merged the read-model correction: `ListMyProjectsHandler` mirrors the existing `ListProjectsHandler` predicate (direct project membership OR exact Org Owner/Admin membership for that project's Org). Regression tests cover Org Owner, Org Admin, exclusion of unrelated organization projects, and an ordinary Org Member without project membership. Exact-head CI passed before merge.
 
 ### 6.8 Account Settings
 
@@ -615,7 +623,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - [x] Определить customer vs operator scope: customer Owner/Admin управляет своей Org; provisioning в invite-only SaaS, global account control и Control Plane остаются operator-only.
 - [x] Реализовать Organization UI поверх существующих подтверждённых контрактов (merged PR #301; exact-head Linux/Windows/macOS CI passed). Browser verification вынесена в Phase 7.
 - [x] Сохранить organization-only tenant scope для Org Owner/Admin пользователей, у которых ещё нет проектов (`CurrentProjectLookup.ForUserAsync`).
-- [ ] Resolve the Org Member/no-project scope mismatch: current tenant resolution intentionally denies organization-only scope to an ordinary Org Member without direct ProjectMember, while the target matrix allows Org metadata read. Any change must explicitly prove project-scoped rows remain inaccessible at EF/RLS/API/MCP boundaries; otherwise narrow the target UI/access contract.
+- [x] Org Member/no-project tenant boundary: do not create a broad Org-only context. The current Project EF filter would expose all projects in an Org when only FilterOrgId is set. If an Org Member later needs a display name/own-membership view, implement a narrow exact-membership endpoint; do not expose project metadata or project-scoped rows.
 
 Критерий выхода: клиентский администратор управляет организацией и её проектной иерархией без обращения к оператору для обычных операций, но не получает platform-operator capabilities.
 
@@ -662,7 +670,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - Параллельное исполнение нескольких Actor для одной задачи.
 - Расширение shell/MCP command capabilities без отдельного security contract.
 - Изменение Git integration semantics, автоматического merge или правил landing.
-- Изменение SaaS product model, billing provider, коммерческих единиц или self-host support.
+- Реализация payment-provider adapter, прайсинга и checkout не входит в UI IA refactor. Однако Personal/Team workspace и solo card-based subscription являются утверждённым product direction и должны быть спроектированы в отдельном commercial workstream. Self-host support по-прежнему не входит в продукт.
 - Изменение Control Plane trust boundary, operator permissions или TOTP step-up.
 - Полный redesign визуального языка или замена MudBlazor.
 - Удаление API/MCP compatibility surface ради упрощения UI.
@@ -728,3 +736,17 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - [x] Hide Approve/Reopen UI actions from ordinary Project Members and guard dialog entry.
 - [x] Add regression coverage for Member denial, generic token denial, scoped Review token success and Project Owner success.
 - [ ] Define and persist an explicit human reviewer assignment contract before granting approval rights to non-admin Members.
+
+
+### Recommended Personal-to-Team onboarding and seat accounting (approved target; not implemented)
+
+- When self-service is enabled, an admitted solo user automatically receives one Personal workspace with one owner seat. No business registration or operator-created tenant is required.
+- Personal is initially single-seat. When its owner invites a second person, show the price/seat impact and ask for confirmation to convert to Team before creating the invitation. No silent charge and no second tenant.
+- Conversion changes workspace kind in place and preserves Workspace/Org ID, Project IDs, task history, releases, runtime bindings and references. The owner does not have to export/re-import or move projects.
+- A user may retain their Personal workspace while belonging to multiple Team workspaces.
+- Team seat count is the number of distinct active human users with effective access through OrgMember or at least one ProjectMember, plus one reservation for each distinct pending Org/Project invite email. Deduplicate a person across projects/roles and deduplicate pending invitations by normalized email. Existing active access consumes the seat; an invite to another project for the same user does not add another seat.
+- On acceptance, a pending reservation becomes an active seat atomically. Org and Project invite creation/redemption must share a workspace-level capacity lock, otherwise concurrent invitations or Project invites can bypass the limit. Initial policy should not include free project guest seats; add a separate guest allowance only as an explicit product/pricing decision.
+- Subscription and entitlements belong to the workspace. The payer/card reference belongs to a User. Initially the Team Owner may manage billing; later, a separate Billing Admin permission can delegate finance without granting project administration.
+- InviteOnly controls account admission. It must not decide whether an admitted user is allowed to create a Personal workspace. Current invite-only Alpha provisioning remains operator-managed until the self-service path is implemented.
+- Plans, seat prices, trial/grace periods, currency, tax model and payment provider remain undecided.
+
