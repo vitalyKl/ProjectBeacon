@@ -7,6 +7,7 @@ using Application.Security;
 using Domain.Entities.Devices;
 using Domain.Entities.Tasks;
 using Domain.Entities.Identity;
+using Domain.Common;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
