@@ -716,8 +716,8 @@ else
     private string _workspaceAbstract = string.Empty;
     private string _workspaceContent = string.Empty;
     private Guid? PipelineDeviceForExecution =>
-        _pipeline?.Preflight?.PipelineWorkstationPinned == true
-            ? _pipeline.Preflight.PipelineDeviceId
+        _pipeline?.Preflight is { PipelineWorkstationPinned: true } preflight
+            ? preflight.PipelineDeviceId
             : _pipelineDeviceExplicitlySelected ? _selectedPipelineDeviceId : null;
 
     private Guid? PipelineDeviceForPreflight =>
@@ -725,19 +725,9 @@ else
             ? null
             : _selectedPipelineDeviceId;
 
-    private bool CanStartPlanner
-    {
-        get
-        {
-            var preflight = _pipeline?.Preflight;
-            var selectionRequired = preflight?.PipelineWorkstationBlockedReason
-                == "PipelineWorkstationSelectionRequired";
-            var selectedCandidate = _selectedPipelineDeviceId is { } selectedId
-                && preflight?.AvailableWorkstations?.Any(workstation => workstation.Id == selectedId) == true;
-            return (_pipeline?.CanStart == true || selectionRequired && selectedCandidate)
-                && preflight?.RepositorySyncInProgress != true;
-        }
-    }
+    private bool CanStartPlanner =>
+        _pipeline?.CanStart == true
+        && _pipeline.Preflight?.RepositorySyncInProgress != true;
     private bool HasPipelineWorkstationSelection =>
         _pipeline?.Preflight is
         {
@@ -747,7 +737,7 @@ else
 
     private string PipelineWorkstationMessage =>
         !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
-            ? L[_pipeline.Preflight.PipelineWorkstationBlockedReason!].Value
+            ? L[_pipeline!.Preflight!.PipelineWorkstationBlockedReason!].Value
             : L["PipelinePreflightNoNativeWorkstation"].Value;
 
     private bool CanStartReview =>
@@ -1521,9 +1511,17 @@ else
             {
                 var selectionStillAvailable = previousDeviceSelection is { } previousId
                     && availableWorkstations.Any(workstation => workstation.Id == previousId);
-                _selectedPipelineDeviceId = selectionStillAvailable ? previousDeviceSelection : null;
-                if (!selectionStillAvailable)
+                var selectionIsRequired = _pipeline.Preflight?.PipelineWorkstationBlockedReason
+                    == "PipelineWorkstationSelectionRequired";
+                if (selectionIsRequired && !_pipelineDeviceExplicitlySelected || !selectionStillAvailable)
+                {
+                    _selectedPipelineDeviceId = null;
                     _pipelineDeviceExplicitlySelected = false;
+                }
+                else
+                {
+                    _selectedPipelineDeviceId = previousDeviceSelection;
+                }
             }
             else
             {
