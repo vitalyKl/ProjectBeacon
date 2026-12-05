@@ -3936,4 +3936,19 @@
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>代理请求</value>
   </data>
+  <data name="Capabilities" xml:space="preserve">
+    <value>功能</value>
+  </data>
+  <data name="DetachRuntimeAction" xml:space="preserve">
+    <value>解除关联</value>
+  </data>
+  <data name="NoProjectRuntimes" xml:space="preserve">
+    <value>此项目尚未关联任何工作站。</value>
+  </data>
+  <data name="DetachRuntimeConfirm" xml:space="preserve">
+    <value>要将工作站“{0}”从此项目解除关联吗？本地文件和工作树不会被删除。</value>
+  </data>
+  <data name="RuntimeDetached" xml:space="preserve">
+    <value>工作站已从项目解除关联。</value>
+  </data>
 </root>
