@@ -124,13 +124,138 @@ public static partial class McpStdioServer
                 ? new JsonObject { ["content"] = blocks.DeepClone() }
                 : Content(text.Text)));
 
-    private static async Task<JsonObject> ContextCompileAsync(JsonNode id, FileWorkspace workspace, CodeIndex index, BeaconApiClient api, McpEnvironment env)
+    private static async Task<JsonObject> ContextCompileAsync(
+        JsonNode id,
+        JsonObject? args,
+        FileWorkspace workspace,
+        CodeIndex index,
+        BeaconApiClient api,
+        McpEnvironment env)
     {
-        if (!TryParseScope(env, out var projectId, out var taskId, out var error))
+        if (!TryParseScope(env, out var projectId, out var environmentTaskId, out var error))
             return ToolError(id, error!);
 
-        var result = await BriefPatcher.PatchCompileAsync(projectId.ToString("D"), taskId?.ToString("D"), index, api, CancellationToken.None);
+        var requestedProjectId = ReadCompileString(args, "projectId", out var projectError);
+        if (projectError is not null)
+            return ToolError(id, projectError);
+        if (!string.IsNullOrWhiteSpace(requestedProjectId)
+            && (!Guid.TryParse(requestedProjectId, out var parsedProjectId) || parsedProjectId != projectId))
+            return ToolError(id, "projectId must match BEACON_PROJECT_ID for the current MCP workspace.");
+
+        var requestedTaskId = ReadCompileString(args, "taskId", out var taskError);
+        if (taskError is not null)
+            return ToolError(id, taskError);
+
+        var role = env.Get("BEACON_PIPELINE_ROLE");
+        var isPipelineSession =
+            string.Equals(role, PipelineRole.Planner.ToString(), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, PipelineRole.Actor.ToString(), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, PipelineRole.Review.ToString(), StringComparison.OrdinalIgnoreCase);
+        Guid? taskId;
+        if (isPipelineSession)
+        {
+            if (environmentTaskId is null)
+                return ToolError(id, "The pipeline session has no valid BEACON_TASK_ID scope.");
+            if (!string.IsNullOrWhiteSpace(requestedTaskId)
+                && (!Guid.TryParse(requestedTaskId, out var requestedId) || requestedId != environmentTaskId.Value))
+                return ToolError(id, "taskId must match BEACON_TASK_ID for the current pipeline session.");
+            taskId = environmentTaskId;
+        }
+        else if (!string.IsNullOrWhiteSpace(requestedTaskId))
+        {
+            if (!Guid.TryParse(requestedTaskId, out var requestedId) || requestedId == Guid.Empty)
+                return ToolError(id, "taskId must be a non-empty GUID.");
+            taskId = requestedId;
+        }
+        else
+        {
+            taskId = environmentTaskId;
+        }
+
+        var requestedRepoId = ReadCompileString(args, "repoId", out var repoError);
+        if (repoError is not null)
+            return ToolError(id, repoError);
+        Guid? repoId = null;
+        if (!string.IsNullOrWhiteSpace(requestedRepoId))
+        {
+            if (!Guid.TryParse(requestedRepoId, out var parsedRepoId) || parsedRepoId == Guid.Empty)
+                return ToolError(id, "repoId must be a non-empty GUID.");
+            repoId = parsedRepoId;
+        }
+
+        var path = ReadCompileString(args, "path", out var pathError);
+        if (pathError is not null)
+            return ToolError(id, pathError);
+        if (!string.IsNullOrWhiteSpace(path) && repoId is null)
+            return ToolError(id, "path requires repoId because Context paths are repository-relative.");
+
+        var budgetTokens = ReadCompileInt(args, "budgetTokens", out var budgetError);
+        if (budgetError is not null)
+            return ToolError(id, budgetError);
+        if (budgetTokens is <= 0)
+            return ToolError(id, "budgetTokens must be greater than zero.");
+
+        var handoff = ReadCompileFlag(args, "includeHandoff", false, out var handoffError);
+        if (handoffError is not null)
+            return ToolError(id, handoffError);
+        if (handoff)
+            return ToolError(id, "includeHandoff is not supported yet; no handoff capsule source is available.");
+
+        var localIndexMatchesTarget = repoId is null || repoId == projectId;
+        var includeTree = ReadCompileFlag(args, "includeTreeCapsule", localIndexMatchesTarget, out var treeError);
+        if (treeError is not null)
+            return ToolError(id, treeError);
+        var includeChanged = ReadCompileFlag(args, "includeChangedScope", localIndexMatchesTarget, out var changedError);
+        if (changedError is not null)
+            return ToolError(id, changedError);
+        if (!localIndexMatchesTarget && (includeTree || includeChanged))
+            return ToolError(id, "The local CodeIndex is bound to this MCP workspace, not the selected RepoId. Set includeTreeCapsule and includeChangedScope to false for a different RepoId.");
+
+        var result = await BriefPatcher.PatchCompileAsync(
+            projectId.ToString("D"),
+            taskId?.ToString("D"),
+            repoId,
+            string.IsNullOrWhiteSpace(path) ? null : path,
+            budgetTokens,
+            includeTree,
+            includeChanged,
+            index,
+            api,
+            CancellationToken.None);
         return result.IsError ? ToolError(id, result.Text) : Result(id, Content(result.Text));
+    }
+
+    private static string? ReadCompileString(JsonObject? args, string name, out string? error)
+    {
+        error = null;
+        if (args is null || !args.TryGetPropertyValue(name, out var node) || node is null)
+            return null;
+        if (node is JsonValue value && value.TryGetValue<string>(out var text))
+            return text;
+        error = $"{name} must be a string.";
+        return null;
+    }
+
+    private static int? ReadCompileInt(JsonObject? args, string name, out string? error)
+    {
+        error = null;
+        if (args is null || !args.TryGetPropertyValue(name, out var node) || node is null)
+            return null;
+        if (node is JsonValue value && value.TryGetValue<int>(out var number))
+            return number;
+        error = $"{name} must be an integer.";
+        return null;
+    }
+
+    private static bool ReadCompileFlag(JsonObject? args, string name, bool defaultValue, out string? error)
+    {
+        error = null;
+        if (args is null || !args.TryGetPropertyValue(name, out var node) || node is null)
+            return defaultValue;
+        if (node is JsonValue value && value.TryGetValue<bool>(out var flag))
+            return flag;
+        error = $"{name} must be a boolean.";
+        return defaultValue;
     }
 
     private static async Task<JsonObject> ModelBindAsync(JsonNode id, JsonObject? args, BeaconApiClient? api, McpEnvironment env)
