@@ -62,7 +62,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
 
         Assert.NotEmpty(cut.FindAll("[data-testid='task-pipeline-workstation']"));
         Assert.Contains("Workstation for this task", cut.Markup);
-        Assert.Contains("PipelineWorkstationSelectionRequired", cut.Markup);
+        Assert.Contains("Several native workstations are available.", cut.Markup);
     }
 
     [Fact]
