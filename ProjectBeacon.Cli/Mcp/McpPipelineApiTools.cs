@@ -18,8 +18,8 @@ internal static partial class McpApiTools
             () => Props(("sessionId", "string", true), ("deviceId", "string", false)), PipelineLaunch),
         new(McpToolNames.PipelineFailSubtask, "Fail an in-progress subtask. In Actor sessions, subtaskId defaults to the assigned subtask; a supplied ID must match.",
             () => Props(("subtaskId", "string", false), ("reason", "string", true), ("taskId", "string", false)), PipelineFail),
-        new(McpToolNames.PipelineStartReview, "Start the review stage after subtask work is complete, or start a fresh review after integrating a conflicted landing.",
-            () => Props(("taskId", "string", false)), PipelineReview),
+        new(McpToolNames.PipelineStartReview, "Start the review stage after subtask work is complete, or start a fresh review after integrating a conflicted landing. Supply deviceId only for an unpinned legacy task with multiple online native workstations.",
+            () => Props(("taskId", "string", false), ("deviceId", "string", false)), PipelineReview),
         new(McpToolNames.PipelineApprove, "Approve the pipeline and close the task.",
             () => Props(("note", "string", false), ("taskId", "string", false)), PipelineApprove),
         new(McpToolNames.PipelineForceClose, "Force-close a pipeline. The API token needs the Admin capability.",
@@ -123,7 +123,15 @@ internal static partial class McpApiTools
     {
         if (!TryPipelineTask(env, args, out var taskId, out var error))
             return new McpToolText(true, error);
-        return await SendAsync(api, HttpMethod.Post, $"v1/tasks/{taskId:D}/pipeline/review/start", new JsonObject { ["taskId"] = taskId.ToString("D") }, ct);
+        var body = new JsonObject { ["taskId"] = taskId.ToString("D") };
+        var requestedDevice = Text(args, "deviceId");
+        if (!string.IsNullOrWhiteSpace(requestedDevice))
+        {
+            if (!Guid.TryParse(requestedDevice, out var deviceId) || deviceId == Guid.Empty)
+                return new McpToolText(true, "invalid 'deviceId'");
+            body["deviceId"] = deviceId.ToString("D");
+        }
+        return await SendAsync(api, HttpMethod.Post, $"v1/tasks/{taskId:D}/pipeline/review/start", body, ct);
     }
 
     private static async Task<McpToolText> PipelineApprove(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
