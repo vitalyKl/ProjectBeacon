@@ -77,7 +77,8 @@ public sealed class TenantIsolationMiddleware
         // binding. Grant the exact project tenant only for this DELETE endpoint, after
         // verifying the authenticated human owns the device behind this exact runtime.
         // This does not grant access to runtime listing, diagnostics, or project content.
-        if (ctx.Request.Method == HttpMethods.Delete
+        if (ctx.User.Identity?.IsAuthenticated == true
+            && ctx.Request.Method == HttpMethods.Delete
             && ctx.GetEndpoint() is RouteEndpoint detachEndpoint
             && string.Equals(
                 detachEndpoint.RoutePattern.RawText,
