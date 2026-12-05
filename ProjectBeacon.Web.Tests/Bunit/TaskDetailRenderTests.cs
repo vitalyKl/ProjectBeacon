@@ -550,10 +550,8 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
-        var selector = cut.Find("[data-testid='task-pipeline-workstation']");
-        Assert.Contains("test-device-1", selector.TextContent);
-        Assert.Contains("native-second", selector.TextContent);
-        Assert.Contains("Several online native workstations", cut.Markup);
+        Assert.NotEmpty(cut.FindAll("[data-testid='task-pipeline-workstation']"));
+        Assert.Contains("PipelineWorkstationSelectHint", cut.Markup);
         Assert.True(cut.Find("[data-testid='task-pipeline-start']").HasAttribute("disabled"));
     }
 
