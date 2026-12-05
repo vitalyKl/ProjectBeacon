@@ -77,6 +77,17 @@ public static class BuiltInAgentProfiles
     public static BuiltInAgentProfile? Get(string? key) =>
         !string.IsNullOrWhiteSpace(key) && ByKey.TryGetValue(key.Trim(), out var profile) ? profile : null;
 
+    /// <summary>
+    /// Resolves an explicitly selected profile effort to the OpenAI-compatible API parameter.
+    /// Semantic or legacy values such as "medium" and "low-medium" are intentionally omitted:
+    /// the provider/model template must retain its own default when no supported level was selected.
+    /// </summary>
+    public static string? ResolveApiReasoningEffort(string? effort)
+    {
+        var normalized = effort?.Trim().ToLowerInvariant();
+        return normalized is "low" or "high" or "xhigh" ? normalized : null;
+    }
+
     public static BuiltInAgentProfile? ApplyOverride(BuiltInAgentProfile? basis, AgentProfile? custom)
     {
         if (basis is null || custom is null)
