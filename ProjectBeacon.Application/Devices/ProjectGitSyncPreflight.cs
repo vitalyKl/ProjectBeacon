@@ -188,8 +188,18 @@ internal static class ProjectGitSyncPreflight
                 []);
         }
 
-        var selectedDevice = devices.FirstOrDefault(device => device.Id == selectedDeviceId!.Value);
-        var isAttached = runtimeDeviceIds.Contains(selectedDeviceId.Value);
+        if (selectedDeviceId is not { } resolvedDeviceId)
+        {
+            return new PipelineWorkstationResolution(
+                null,
+                nativeDevices.Count > 0,
+                onlineNativeDevices.Count > 0,
+                "PipelineNoNativeWorkstation",
+                []);
+        }
+
+        var selectedDevice = devices.FirstOrDefault(device => device.Id == resolvedDeviceId);
+        var isAttached = runtimeDeviceIds.Contains(resolvedDeviceId);
         if (!isAttached || selectedDevice is null)
         {
             return new PipelineWorkstationResolution(
