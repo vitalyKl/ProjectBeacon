@@ -409,3 +409,27 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Verified project invitation behavior in `AcceptInviteHandler`: a user with no OrgMember receives OrgMember.Member as well as ProjectMember. The accepted project-only invite contract is therefore a future change, not the current behavior.
 - Verified seat accounting in `OrgMemberCapacity`: it counts OrgMembers and pending OrgInvites. Project invitation creation does not reserve; project invite redemption rechecks capacity and adds OrgMember. Direct `AddProjectMemberHandler` does not invoke that capacity helper.
 - Verified runtime consent in `RemoveProjectMemberHandler`, `DetachRuntimeHandler` and `ResolveTaskWorkstationAsync`: membership removal leaves the ProjectRuntime binding in place; detach first requires ProjectRuntime/Read; first task execution chooses the latest-heartbeat online native runtime and pins it. Suspension, owner-only exact binding revocation and first-run selection/migration remain implementation work.
+
+
+## 2026-12-05 — executable authorization matrix and runtime UI reconciliation
+
+### Authorization matrix reconciliation
+- Rechecked the current Application handlers and API endpoint filters rather than treating the older route inventory as source of truth.
+- Corrected stale findings for task GET/sub-operations, project/org creation, pipeline permissions, model proxy control and `finish_work`.
+- Task routes now document both layers: route Human/ApiToken capability and Application `Task` / `TaskStep` authorization. Ordinary Project Members can read/create/update tasks and create checklist steps; Project Administer is required for task deletion and checklist-step update/delete.
+- Pipeline drive routes use `SessionDrive`; review verdicts require either a Human Project/Org Owner/Admin or an exact task/session-pinned Review token. Final pipeline approval separately requires a Human with `Pipeline/Administer`.
+- Model bind/unbind are Human-only and manager-authorized. Proxy reload/unload are Human-only and require Project/Administer. Proxy status remains a review item: its route is Human-only, but `GetProxyStatusHandler` receives neither Actor nor project scope and returns proxy status directly.
+- `finish_work` requires Human or TaskWrite ApiToken at the HTTP route and repeats `Work/Execute` authorization before and after the project lock. The old claim that any Human could finish any task was incorrect.
+
+### Runtime UX and revocation findings
+- `ProjectManage.razor` loads all ProjectRuntime summaries but renders only the first runtime and its diagnostics in Project Settings → Project folder. It has no call to `DetachRuntimeHandler`; the DELETE API exists without a corresponding customer UI action.
+- `TaskDetail.razor` starts a pipeline with only TaskId. `PipelinePreflightDto` exposes one resolved PipelineDeviceId, not a selectable list of eligible runtimes. The MCP `pipeline_start` tool likewise accepts only TaskId. A first-run workstation selector therefore needs Application, API, Web and MCP contract changes, not just a Blazor control.
+- On a task's first launch without pin/history, `ResolveTaskWorkstationAsync` currently chooses the latest-heartbeat online native runtime. Existing pins are preserved; legacy tasks with commands claimed by multiple devices fail closed. The missing case is first launch with multiple eligible devices.
+- `RemoveProjectMemberHandler` removes the ProjectMember row but does not revoke/suspend that user's ProjectRuntime or cancel its pending commands. Since command claiming resolves the still-existing runtime root, the binding can remain executable after membership removal.
+- `DetachRuntimeHandler` checks `ProjectRuntime/Read` before checking device ownership. A device owner who has lost their project read access therefore cannot revoke their exact binding through this handler. The API exists; the customer UI does not expose it.
+- Pipeline command cancellation is implemented for pipeline session lifecycle paths. No generic workstation-command stop handshake was found for arbitrary already-running command kinds; cancelling a database row alone must not be presented as proof that a local process has stopped.
+- The accepted target remains: explicit device selection when more than one eligible runtime exists; never silently reroute a pinned task; owner-only exact-binding revocation independent of unrelated project visibility; suspend/revoke access and pending work when effective project access disappears; preserve all local files/worktrees; use an explicit audited migration to move a pinned task.
+
+### Verification status
+- This is a documentation/audit reconciliation only. No Application/API/Web/CLI behavior, schema, migration or authorization policy changed.
+- Build, automated tests and browser checks were not run in this environment. The next implementation PRs must add regression tests for ambiguous first-run selection, former-member device-owner revocation, queued/running command revocation semantics and UI/MCP/API parity.
