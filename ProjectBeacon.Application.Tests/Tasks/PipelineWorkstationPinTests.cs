@@ -29,6 +29,20 @@ public sealed partial class PipelineHandlerTests
 
         Assert.False(started.Success);
         Assert.Contains("Select the workstation", started.Error, StringComparison.OrdinalIgnoreCase);
+
+        var preflight = await new GetPipelineHandler(factory)
+            .HandleAsync(
+                new GetPipelineCommand(
+                    new GetPipelineRequest(task.Id),
+                    PipelineTestActor.AdminFor(task.ProjectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(preflight.Success, preflight.Error);
+        Assert.True(preflight.Value!.CanStart);
+        Assert.Equal("PipelineWorkstationSelectionRequired",
+            preflight.Value.Preflight!.PipelineWorkstationBlockedReason);
+        Assert.Equal(2, preflight.Value.Preflight.AvailableWorkstations!.Count);
+        Assert.All(preflight.Value.Preflight.AvailableWorkstations, workstation => Assert.True(workstation.IsOnline));
+
         using (TenantScope.EnterUnscoped())
         {
             var persistedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
