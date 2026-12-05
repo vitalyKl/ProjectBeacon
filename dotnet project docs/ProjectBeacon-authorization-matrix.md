@@ -136,11 +136,11 @@ Legend for the actor columns:
 | **Task (core CRUD)** | list/get = Human / T(TaskRead) | create = Human / T(TaskWrite) | update = Human / T(TaskWrite) | delete = Human | — | — | API filters enforce actor type/capability; Application handlers additionally check `Task/Read`, `Task/Create`, `Task/Update` or `Task/Delete`. Project Members can read/create/update tasks; task deletion is restricted by Project Administer. Token access is project-bound. |
 | **Task (status/claim/substage/deps/review/steps/comments)** | steps = Human / T(TaskRead) | status/claim/substage/deps/review-notes = Human / T(TaskWrite); comments = Human | steps = Human / T(TaskWrite) | step toggle/delete = Human | — | — | Application handlers enforce `Task/Update`, `Task/Create` and `TaskStep/Read/Create/Update/Delete`. Project Members may create TaskSteps; TaskStep Update/Delete are Project Administer-only. Comments are Human-only at the route and require Task/Create. |
 | **Pipeline** | read = Human / T(TaskRead) | start, subtask and review drive = Human / T(SessionDrive) | session launch/result/review drive = Human / T(SessionDrive) | cancel/restart = Human / T(SessionDrive) | verdict = Human Project/Org Owner/Admin or exact task/session-pinned T(Review); final approve = Human Project/Org Owner/Admin | force-close = Human or T(Admin), with privileged handler policy | Ordinary Project Members may read and drive task pipeline operations but cannot submit human Approve/Reopen verdicts or final approval. General SessionDrive tokens cannot submit verdicts. No persisted human reviewer assignment exists yet. |
-| **Context / brief** | all nodes/constraints = A | upsert/import/constraints = A | — | node = A | compile/export = A | — | `REVIEW REQUIRED`: **no capability, no role gate** on the whole group |
-| **Decisions** | list/get = A | create = A | accept/deprecate/supersede = A | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
+| **Context / brief** | Human project member or inherited Org Owner/Admin; bound T(ContextRead) | Human member upsert/import/proposals; live task-bound Actor may submit drafts/proposals | Human member edits reviewed content; Actor may revise only its own NeedsReview draft | Context node delete = Project/Administer; Decision/Constraint history restore = Project/Administer | Compile/export = ContextRead; task-scoped compile currently also emits Task title/description without checking TaskRead (PR #315 proposes the fix) | Constraint activate/reject = Project/Administer |
+| **Decisions** | Human project member or inherited Org Owner/Admin; bound T(ContextRead) | Human member creates Proposed decision; live task-bound Actor may submit a proposal | Accept/deprecate/supersede = Human Project/Org Owner/Admin | — | — | Project/Org Owner/Admin | Reads are project-bound for tokens. Supersede requires a replacement in the same project; restoring Decision history is Owner/Admin-only. |
 | **Milestones** | list/get = Human project member or inherited org Owner/Admin | create/update/close/reopen/delete = same membership gate | — | — | — | `RequireHuman` plus explicit project membership in all handlers; project-scoped reads verify the URL ProjectId |
 | **Labels** | list/match = Human or TaskRead token (project scope) | create = H-manage | update/path/delete = H-manage | — | — | — | Application handlers require `Label + Create/Update/Delete` (Project Administer); reads remain project-scoped and token reads require `TaskRead` |
-| **Reports** | list/get/context-cost = A | generate = A | — | — | — | — | `REVIEW REQUIRED`: **no capability, no role gate** |
+| **Reports** | Human project member or inherited Org Owner/Admin (HTTP routes are Human-only) | Human project member generates snapshot | — | — | Context-cost report = Human + Task/Read on resolved task | — | Report handlers authorize Report/Read or Report/Create; GET report list currently maps a denied result to HTTP 200/null (PR #315 fixes the endpoint mapping). |
 | **Chat** | sessions/parts = H | session = H | prompt/abort = H | — | append-part/idle/usage = **D** (`RequireDevice`) | — | Human for drive; device-only stream ingestion routes are explicitly marked `RequireDevice` |
 | **Device (registration)** | list = H | create = H | — | revoke = H | — | — | Human-only |
 | **Device (commands/runtimes)** | Runtime summary = Human `ProjectRuntime/Read` (Project Member or inherited Org Owner/Admin); diagnostics adds LocalRoot only for device owner or Project/Org Owner/Admin | attach = Human `ProjectRuntime/Read` + device must belong to caller | — | detach = `ProjectRuntime/Read` first, then device owner or `Project/Administer` | heartbeat/claim/complete/config = **D** | — | Device surface is `RequireDevice`; runtime binding remains separate from device ownership. The owner-only detach path currently still depends on project read access, so a former member may be unable to revoke their own binding. LocalRoot is not exposed to ordinary Project Members |
@@ -264,33 +264,38 @@ Pipeline drive routes use `RequireHumanOrApiToken(SessionDrive)`; Application ha
 
 ### 4.6 Context / brief (`ContextEndpoints.cs`)
 
-**No capability gate, no role gate anywhere in this group** — `RequireAuthorization` + RLS only.
+Context reads are available to Human actors and project-bound ApiTokens with `ContextRead`. Normal content edits and governance transitions are Human-only; the dedicated draft/proposal routes admit only a live task-bound Actor token.
 
-| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
-|---|---|---|---|---|---|---|---|
-| GET | `/v1/projects/{pid}/context/nodes` | ContextEndpoints.cs:14 | Any-auth | none | RLS only | project | `REVIEW REQUIRED` |
-| POST | `/v1/projects/{pid}/context/nodes` | ContextEndpoints.cs:15 | Any-auth | none | none | project | `REVIEW REQUIRED` (upsert/write) |
-| GET | `/v1/projects/{pid}/context/nodes/{nid}` | ContextEndpoints.cs:16 | Any-auth | none | RLS only | project | `REVIEW REQUIRED` |
-| DELETE | `/v1/projects/{pid}/context/nodes/{nid}` | ContextEndpoints.cs:26 | Human-only | — | `RequireHuman`; handler requires project membership or inherited org Owner/Admin | project | Writes a tombstone ContentVersion and `content.deleted` audit event before deleting the section; restore is Human/member-only. |
-| POST | `/v1/projects/{pid}/context/import` | ContextEndpoints.cs:18 | Any-auth | none | none | project | `REVIEW REQUIRED` (file import) |
-| GET | `/v1/projects/{pid}/context/export/agents-md` | ContextEndpoints.cs:19 | Any-auth | none | none | project | `REVIEW REQUIRED` |
-| POST | `/v1/projects/{pid}/context/compile` | ContextEndpoints.cs:20 | Any-auth | none | none | project | `REVIEW REQUIRED` |
-| GET | `/v1/projects/{pid}/constraints` | ContextEndpoints.cs:21 | Any-auth | none | RLS only | project | `REVIEW REQUIRED` |
-| POST | `/v1/projects/{pid}/constraints` | ContextEndpoints.cs:22 | Any-auth | none | none | project | `REVIEW REQUIRED` |
-| POST | `/v1/projects/{pid}/constraints/{cid}/activate` | ContextEndpoints.cs:23 | Any-auth | none | none | project | `REVIEW REQUIRED` |
-| POST | `/v1/projects/{pid}/constraints/{cid}/reject` | ContextEndpoints.cs:24 | Any-auth | none | none | project | `REVIEW REQUIRED` |
+| Method | Route | Actor | Cap | Handler check | Scope | Notes / status |
+|---|---|---|---|---|---|---|
+| GET | `/v1/projects/{pid}/context/nodes` | Human or ApiToken | ContextRead for token | `Context/Read` | project | Lists all ContextSections in the project; currently does not filter by `ScopeType`, `TaskId` or `Path`. |
+| POST | `/v1/projects/{pid}/context/nodes` | Human-only | — | Reviewed-content write authorization | project | Normal human project-member edit path; revision checked and history appended. |
+| POST | `/v1/projects/{pid}/context/drafts` | Human or ApiToken | SessionDrive for token | Additional `PipelineRole.Actor` check; draft writer verifies project and proposal scope | project/task | Actor drafts remain `NeedsReview`; an Actor may update only its own eligible draft. |
+| GET | `/v1/projects/{pid}/context/nodes/{nid}` | Human or ApiToken | ContextRead for token | `Context/Read`; node is resolved by both ProjectId and NodeId | project | Returns the requested project node. |
+| DELETE | `/v1/projects/{pid}/context/nodes/{nid}` | Human-only | — | `Project/Administer` | project | Writes a tombstone ContentVersion and `content.deleted` audit event before deleting the section. |
+| POST | `/v1/projects/{pid}/context/import` | Human-only | — | `Context/Create` | project | Imports request-supplied Markdown; source path uniqueness and content-version concurrency are checked. |
+| GET | `/v1/projects/{pid}/context/export/agents-md` | Human or ApiToken | ContextRead for token | `Context/Read` | project/repo | Export path is read-only. |
+| POST | `/v1/projects/{pid}/context/compile` | Human or ApiToken | ContextRead for token | `Context/Execute` | project/task | **Current gap:** when TaskId is supplied, the compiler adds Task title and Description without a separate `Task/Read` check. PR #315 adds the check. Compiler also ignores the declared scope/capsule flags; see the 2026-12-06 audit entry. |
+| GET | `/v1/projects/{pid}/constraints` and `/constraints/{cid}` | Human or ApiToken | ContextRead for token | `Constraint/Read` | project | Token access is bound to the project. |
+| GET | `/v1/projects/{pid}/content-versions` | Human or ApiToken | ContextRead for token | `Context/Read`; TaskDescription history is explicitly denied to ContextRead-only tokens | project/target | A dedicated task-history route uses TaskRead. |
+| POST | `/v1/projects/{pid}/content-versions/{vid}/restore` | Human-only | — | Project membership; Decision/Constraint history additionally requires `Project/Administer` | project/target | Revision-checked restore; release guards apply to Task and Milestone targets. |
+| POST | `/v1/projects/{pid}/constraints` | Human-only | — | `Constraint/Create` | project | Creates a Proposed constraint; normal Project Members may propose. |
+| POST | `/v1/projects/{pid}/constraints/propose` | Human or ApiToken | SessionDrive for token | Additional `PipelineRole.Actor`; proposal write authorization | project/task | Actor proposal path is task-bound and idempotent for a duplicate Proposed constraint. |
+| POST | `/v1/projects/{pid}/constraints/{cid}/activate` or `/reject` | Human-only | — | `Project/Administer` | project | Governance transition is restricted to project or inherited organization Owner/Admin. |
 
 ### 4.7 Decisions (`DecisionEndpoints.cs`)
 
-**No capability gate, no role gate.**
+Reads are project-scoped and support Human actors plus ApiTokens carrying `ContextRead`. Proposal creation is available to project members and to the live task-bound Actor role. Governance transitions remain Human Owner/Admin operations.
 
-| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
-|---|---|---|---|---|---|---|---|
-| POST | `/v1/projects/{pid}/decisions` | DecisionEndpoints.cs:12 | Any-auth | none | none | project | `REVIEW REQUIRED` |
-| GET | `/v1/projects/{pid}/decisions` | DecisionEndpoints.cs:13 | Any-auth | none | RLS only | project | `REVIEW REQUIRED` |
-| POST | `/v1/projects/{pid}/decisions/{did}/accept` | DecisionEndpoints.cs:14 | Any-auth | none | none | project | `REVIEW REQUIRED` |
-| POST | `/v1/projects/{pid}/decisions/{did}/deprecate` | DecisionEndpoints.cs:15 | Any-auth | none | none | project | `REVIEW REQUIRED` |
-| POST | `/v1/projects/{pid}/decisions/{did}/supersede` | DecisionEndpoints.cs:16 | Any-auth | none | none | project | `REVIEW REQUIRED` |
+| Method | Route | Actor | Cap | Handler check | Scope | Notes / status |
+|---|---|---|---|---|---|---|
+| POST | `/v1/projects/{pid}/decisions` | Human-only | — | `ProposalProjectAuthorization.CanSubmitAsync` | project | Creates a Proposed decision; membership is required, but approval is a separate action. |
+| POST | `/v1/projects/{pid}/decisions/propose` | Human or ApiToken | ContextRead at route; SessionDrive is not the route cap | Additional `PipelineRole.Actor` check; proposal handler verifies project-bound proposal authorization | project/task | Only a live Actor token may use the token path. |
+| GET | `/v1/projects/{pid}/decisions` and `/decisions/{did}` | Human or ApiToken | ContextRead for token | `Decision/Read` | project | Token must be bound to the requested project. |
+| POST | `/v1/projects/{pid}/decisions/{did}/accept` | Human-only | — | `Project/Administer` on the decision's actual owning project | project | Only project or inherited organization Owner/Admin. |
+| POST | `/v1/projects/{pid}/decisions/{did}/deprecate` | Human-only | — | `Project/Administer` on the decision's actual owning project | project | Only project or inherited organization Owner/Admin. |
+| POST | `/v1/projects/{pid}/decisions/{did}/supersede` | Human-only | — | `Project/Administer`; replacement must belong to the same project | project | Domain state transition is validated and persisted as a content revision. |
+| POST | `/v1/projects/{pid}/content-versions/{vid}/restore` | Human-only | — | `Project/Administer` when target kind is Decision | project | See §4.6; this restores historical governance state, not just Markdown. |
 
 ### 4.8 Milestones (`MilestoneEndpoints.cs`)
 
@@ -321,14 +326,14 @@ Pipeline drive routes use `RequireHumanOrApiToken(SessionDrive)`; Application ha
 
 ### 4.10 Reports (`ReportEndpoints.cs`)
 
-**No capability gate, no role gate.**
+All report routes are Human-only. The Application handlers still enforce the resource-level project/task permission; authentication at the HTTP route is not treated as sufficient by itself.
 
-| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
-|---|---|---|---|---|---|---|---|
-| POST | `/v1/projects/{pid}/reports` | ReportEndpoints.cs:13 | Any-auth | none | none | project | `REVIEW REQUIRED` (generate) |
-| GET | `/v1/projects/{pid}/reports` | ReportEndpoints.cs:14 | Any-auth | none | RLS only | project | `REVIEW REQUIRED` |
-| GET | `/v1/projects/{pid}/reports/{rid}` | ReportEndpoints.cs:15 | Any-auth | none | RLS only | project | `REVIEW REQUIRED` |
-| GET | `/v1/reports/context-cost/{tid}` | ReportEndpoints.cs:16 | Any-auth | none | none | task | `REVIEW REQUIRED` |
+| Method | Route | Actor | Cap | Handler check | Scope | Notes / status |
+|---|---|---|---|---|---|---|
+| POST | `/v1/projects/{pid}/reports` | Human-only | — | Human identity plus `Report/Create` | project | Generates a snapshot of project task and milestone state. Creator attribution is taken from the authenticated actor, not request data. |
+| GET | `/v1/projects/{pid}/reports` | Human-only | — | `Report/Read` | project | Non-members are denied by the handler; current endpoint maps the denial to HTTP 200/null. PR #315 corrects the response mapping. |
+| GET | `/v1/projects/{pid}/reports/{rid}` | Human-only | — | `Report/Read` | project/report | The report query is constrained by both ProjectId and ReportId. |
+| GET | `/v1/reports/context-cost/{tid}` | Human-only | — | Resolves task, then requires `Task/Read` | task/project | Returns paired EvalRun context-cost data; no report-wide token capability is granted. |
 
 ### 4.11 Chat (`ChatEndpoints.cs`)
 
