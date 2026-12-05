@@ -3936,4 +3936,10 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>エージェントからのリクエスト</value>
   </data>
+  <data name="PipelineWorkstation" xml:space="preserve">
+    <value>パイプラインのワークステーション</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>このプロジェクトには複数のオンライン native ワークステーションがあります。タスクのローカル作業ツリーを所有するワークステーションを選択してください。</value>
+  </data>
 </root>
