@@ -58,6 +58,36 @@ public sealed class OpenAiCompatProviderTests
     }
 
     [Fact]
+    public async Task OmitsUnspecifiedReasoningEffortAndForwardsXhighUnchanged()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("data: [DONE]\\n\\n", Encoding.UTF8, "text/event-stream")
+        });
+        using var http = new HttpClient(handler);
+        var provider = new OpenAiCompatProvider(http, "http://127.0.0.1:8080/v1", null);
+        var messages = new JsonArray { new JsonObject { ["role"] = "user", ["content"] = "test" } };
+
+        await foreach (var _ in provider.StreamAsync(
+            new ChatProviderRequest("model", messages.DeepClone().AsArray(), new JsonArray()),
+            CancellationToken.None))
+        {
+        }
+
+        var defaultBody = JsonNode.Parse(handler.LastBody!);
+        Assert.False(defaultBody!.AsObject().ContainsKey("reasoning_effort"));
+
+        await foreach (var _ in provider.StreamAsync(
+            new ChatProviderRequest("model", messages.DeepClone().AsArray(), new JsonArray(), ReasoningEffort: "xhigh"),
+            CancellationToken.None))
+        {
+        }
+
+        var explicitBody = JsonNode.Parse(handler.LastBody!);
+        Assert.Equal("xhigh", explicitBody!["reasoning_effort"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task PreservesMultipleToolIndexesAndUnicodeArgumentFragments()
     {
         const string stream = """
