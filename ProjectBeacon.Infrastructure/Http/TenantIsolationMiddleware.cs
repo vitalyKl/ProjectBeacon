@@ -73,6 +73,38 @@ public sealed class TenantIsolationMiddleware
 
         var isAdmin = IsAdmin(ctx);
 
+        // A former project member may still need to remove their own legacy runtime
+        // binding. Grant the exact project tenant only for this DELETE endpoint, after
+        // verifying the authenticated human owns the device behind this exact runtime.
+        // This does not grant access to runtime listing, diagnostics, or project content.
+        if (ctx.Request.Method == HttpMethods.Delete
+            && ctx.GetEndpoint() is RouteEndpoint detachEndpoint
+            && string.Equals(
+                detachEndpoint.RoutePattern.RawText,
+                "/v1/projects/{projectId:guid}/runtimes/{id:guid}",
+                StringComparison.Ordinal)
+            && ActorContextFactory.FromPrincipal(ctx.User) is { IsHuman: true, UserId: { } detachUserId }
+            && FromRoute(ctx, "projectId") is { } detachProjectId
+            && detachProjectId != Guid.Empty
+            && FromRoute(ctx, "id") is { } detachRuntimeId
+            && detachRuntimeId != Guid.Empty)
+        {
+            var runtimeDeviceId = await db.ProjectRuntimes.IgnoreQueryFilters().AsNoTracking()
+                .Where(runtime => runtime.Id == detachRuntimeId && runtime.ProjectId == detachProjectId)
+                .Select(runtime => (Guid?)runtime.DeviceId)
+                .FirstOrDefaultAsync(ctx.RequestAborted);
+            if (runtimeDeviceId is { } deviceId)
+            {
+                var runtimeOwnerId = await db.DaemonDevices.IgnoreQueryFilters().AsNoTracking()
+                    .Where(device => device.Id == deviceId)
+                    .Select(device => (Guid?)device.UserId)
+                    .FirstOrDefaultAsync(ctx.RequestAborted);
+                var detachOrgId = await GetProjectOrgIdAsync(db, detachProjectId);
+                if (runtimeOwnerId == detachUserId && detachOrgId is { } ownerOrgId)
+                    return (detachProjectId, ownerOrgId);
+            }
+        }
+
         // API tokens are bound to a single project: the token's project claim
         // is the scope. Ignore any route/header project override and fail
         // closed if it disagrees with the binding.
