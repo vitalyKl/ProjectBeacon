@@ -1463,7 +1463,8 @@ else
     {
         try
         {
-            var result = await GetPipeline.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(TaskId), _actorContext), ct);
+            var result = await GetPipeline.HandleAsync(
+                new GetPipelineCommand(new GetPipelineRequest(TaskId, _selectedPipelineDeviceId), _actorContext), ct);
             if (!result.Success)
             {
                 var errorCode = result.ErrorCode ?? ErrorCodes.For(result.Kind);
@@ -1833,13 +1834,14 @@ else
         }
     }
 
-    private void OnPipelineDeviceChanged(Guid? deviceId)
+    private async Task OnPipelineDeviceChanged(Guid? deviceId)
     {
         var available = _pipeline?.Preflight?.AvailableWorkstations;
         _selectedPipelineDeviceId = deviceId is { } selected
             && available?.Any(workstation => workstation.Id == selected) == true
                 ? selected
                 : null;
+        await ReloadPipeline();
     }
 
     private async Task OnStartPipeline()
