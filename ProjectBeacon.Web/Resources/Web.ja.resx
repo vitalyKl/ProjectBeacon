@@ -3942,4 +3942,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
     <value>このプロジェクトには複数のオンライン native ワークステーションがあります。タスクのローカル作業ツリーを所有するワークステーションを選択してください。</value>
   </data>
+  <data name="PipelineWorkstationSelectionDoesNotMatchPin" xml:space="preserve">
+    <value>このタスクはすでに別のワークステーションに固定されています。別のデバイスを選択してローカル作業ツリーを移動することはできません。</value>
+  </data>
 </root>
