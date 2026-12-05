@@ -409,3 +409,13 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Verified project invitation behavior in `AcceptInviteHandler`: a user with no OrgMember receives OrgMember.Member as well as ProjectMember. The accepted project-only invite contract is therefore a future change, not the current behavior.
 - Verified seat accounting in `OrgMemberCapacity`: it counts OrgMembers and pending OrgInvites. Project invitation creation does not reserve; project invite redemption rechecks capacity and adds OrgMember. Direct `AddProjectMemberHandler` does not invoke that capacity helper.
 - Verified runtime consent in `RemoveProjectMemberHandler`, `DetachRuntimeHandler` and `ResolveTaskWorkstationAsync`: membership removal leaves the ProjectRuntime binding in place; detach first requires ProjectRuntime/Read; first task execution chooses the latest-heartbeat online native runtime and pins it. Suspension, owner-only exact binding revocation and first-run selection/migration remain implementation work.
+
+
+## 2026-12-05 — Pipeline reasoning-effort dispatch
+
+- Confirmed a separate task-pipeline dispatch path in `LaunchSessionHandler` was converting profile effort values to API values and defaulting every absent/unknown value to `medium`; Planner has no Actor profile and was therefore always assigned `medium`.
+- Actor subtasks retain an immutable `ProfileSnapshotJson`. Existing snapshots may contain semantic/legacy values such as `medium` and `low-medium`; editing the profile affects newly created subtasks, not existing snapshots. Snapshot immutability remains intentional for task reproducibility.
+- Corrected the dispatch contract: only exact explicit `low`, `high` and `xhigh` values become `reasoningEffort`; no selection, legacy semantic values or unknown values omit the property entirely. The workstation provider therefore leaves the model/chat-template default untouched.
+- Profile UI now offers Model default, low, high and xhigh; legacy values display as Model default. The ordinary chat provider remains able to send its own explicit `medium` setting and is not coupled to task profile semantics.
+- Regression tests cover Planner payload omission, Actor payloads from current/legacy snapshots, saving xhigh/model-default values and the OpenAI-compatible HTTP request body.
+- Implementation branch: `fix/pipeline-reasoning-effort-2026-12-05`. CI and review remain required before this finding can be marked closed.
