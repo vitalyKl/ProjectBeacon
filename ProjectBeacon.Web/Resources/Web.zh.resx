@@ -3936,4 +3936,19 @@
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>代理请求</value>
   </data>
+  <data name="PipelineWorkstationChoice" xml:space="preserve">
+    <value>此任务使用的工作站</value>
+  </data>
+  <data name="PipelineWorkstationFixed" xml:space="preserve">
+    <value>此任务的工作区已固定到 {0}，不会自动迁移。</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>有多个可用的原生工作站。请选择包含此任务本地工作区的工作站。</value>
+  </data>
+  <data name="PipelineWorkstationSelectionMismatch" xml:space="preserve">
+    <value>此任务已绑定到另一台工作站。更改工作区归属前，必须显式迁移其工作区。</value>
+  </data>
+  <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
+    <value>所选工作站无效。</value>
+  </data>
 </root>
