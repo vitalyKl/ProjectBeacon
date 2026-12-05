@@ -158,7 +158,7 @@ else
                 @if (_pipeline?.Preflight is { PipelineDevicePinned: false, AvailableWorkstations: { } candidates }
                     && candidates.Count(option => option.Online) > 1)
                 {
-                    <MudSelect T="Guid?" Value="_selectedPipelineDeviceId"
+                    <MudSelect T="Guid?" Value="@_selectedPipelineDeviceId"
                                ValueChanged="OnPipelineWorkstationChanged"
                                Label="@L["PipelineWorkstationSelectLabel"]"
                                Variant="Variant.Outlined" Dense="true"
