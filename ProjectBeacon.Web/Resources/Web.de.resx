@@ -3928,4 +3928,19 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Agentenanfragen</value>
   </data>
+  <data name="PipelineWorkstationChoice" xml:space="preserve">
+    <value>Arbeitsstation für diese Aufgabe</value>
+  </data>
+  <data name="PipelineWorkstationFixed" xml:space="preserve">
+    <value>Der Arbeitsbereich dieser Aufgabe ist an {0} gebunden. Er wird nicht automatisch verschoben.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>Mehrere native Arbeitsstationen sind verfügbar. Wählen Sie die Station mit dem lokalen Arbeitsbereich dieser Aufgabe aus.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionMismatch" xml:space="preserve">
+    <value>Diese Aufgabe ist bereits an eine andere Arbeitsstation gebunden. Migrieren Sie den Arbeitsbereich ausdrücklich, bevor Sie den Besitzer ändern.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
+    <value>Die ausgewählte Arbeitsstation ist ungültig.</value>
+  </data>
 </root>
