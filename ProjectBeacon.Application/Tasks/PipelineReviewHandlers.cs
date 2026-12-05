@@ -61,6 +61,16 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
                 if (!permission.Success)
                     return Result.Failure<PipelineSessionDto>(permission);
 
+                // Resolve the workspace before moving the task into Review or creating a
+                // session. MCP Planner auto-launches Review in one call, so a missing
+                // selection must fail without leaving an unlaunchable Ready session behind.
+                var workstation = await ProjectGitSyncPreflight.ResolveTaskWorkstationAsync(
+                    db, task, DateTime.UtcNow, token, command.Request.DeviceId);
+                if (workstation.BlockedReason is not null || workstation.Device is null)
+                    return Result.Failure<PipelineSessionDto>(
+                        ProjectGitSyncPreflight.WorkstationBlockedMessage(workstation.BlockedReason),
+                        ErrorKind.Conflict);
+
                 // The coordinator supplies a tracked row for ordinary task writers. This
                 // handler uses guarded SQL transitions below, so keep its snapshot detached.
                 db.Entry(task).State = EntityState.Detached;
