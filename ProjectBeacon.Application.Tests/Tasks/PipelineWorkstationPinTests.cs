@@ -127,7 +127,7 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
-    public async Task LaunchSession_IgnoresCommandRejectedBeforeWorkstationClaimWhenInferringLegacyPin()
+    public async Task LaunchSession_DoesNotGuessOwnerWhenOnlyPreClaimFailureExistsAndMultipleWorkstationsAreOnline()
     {
         var (projectId, task) = await SeedTaskAsync("Legacy task with pre-claim failure");
         await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
@@ -173,20 +173,37 @@ public sealed partial class PipelineHandlerTests
                 new LaunchSessionCommand(new LaunchSessionRequest(session.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
 
-        Assert.True(launched.Success, launched.Error);
+        Assert.False(launched.Success);
+        Assert.Equal(ErrorKind.Conflict, launched.Kind);
+        Assert.Contains("Select the workstation", launched.Error, StringComparison.OrdinalIgnoreCase);
+
+        var preflight = await new GetPipelineHandler(factory)
+            .HandleAsync(
+                new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(preflight.Success, preflight.Error);
+        Assert.False(preflight.Value!.CanStart);
+        Assert.Equal("PipelineWorkstationSelectionRequired",
+            preflight.Value.Preflight!.PipelineWorkstationBlockedReason);
+        Assert.Equal(2, preflight.Value.Preflight.AvailableWorkstations!.Count);
+
         using (TenantScope.EnterUnscoped())
         {
             var persistedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
-            Assert.Equal(currentNativeDevice.Id, persistedTask.PipelineDeviceId);
-            Assert.NotEqual(originalDeviceId, persistedTask.PipelineDeviceId);
-
-            var queued = await _db.WorkstationCommands.IgnoreQueryFilters()
-                .Where(command => command.ProjectId == projectId
-                    && command.Kind == WorkstationCommandKind.RunPipelineSession
-                    && command.Status == WorkstationCommandStatus.Pending)
-                .SingleAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(currentNativeDevice.Id, queued.DeviceId);
+            Assert.Null(persistedTask.PipelineDeviceId);
+            Assert.Equal(1, await _db.WorkstationCommands.IgnoreQueryFilters()
+                .CountAsync(command => command.ProjectId == projectId
+                    && command.Kind == WorkstationCommandKind.RunPipelineSession,
+                    TestContext.Current.CancellationToken));
+            Assert.Equal(WorkstationCommandStatus.Failed,
+                await _db.WorkstationCommands.IgnoreQueryFilters()
+                    .Where(command => command.ProjectId == projectId
+                        && command.Kind == WorkstationCommandKind.RunPipelineSession)
+                    .Select(command => command.Status)
+                    .SingleAsync(TestContext.Current.CancellationToken));
+            Assert.NotEqual(Guid.Empty, currentNativeDevice.Id);
+            Assert.NotEqual(Guid.Empty, originalDeviceId);
         }
     }
 
