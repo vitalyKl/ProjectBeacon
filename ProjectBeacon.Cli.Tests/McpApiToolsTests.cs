@@ -395,6 +395,41 @@ public sealed class McpApiToolsTests
     }
 
     [Fact]
+    public async Task ContextCompile_ActorCannotOverridePinnedTask()
+    {
+        var projectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var pinnedTaskId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var otherTaskId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        var env = McpEnvironment.Of(
+            ("BEACON_PROJECT_ID", projectId.ToString("D")),
+            ("BEACON_TASK_ID", pinnedTaskId.ToString("D")),
+            ("BEACON_PIPELINE_ROLE", "Actor"));
+        var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
+        var api = new BeaconApiClient(http, env);
+        var root = TempRoot();
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, $"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"context_compile","arguments":{"taskId":"{{otherTaskId:D}}"}}}""");
+            input.Position = 0;
+            using var output = new MemoryStream();
+            await McpStdioServer.RunAsync(root, input, output, api, env);
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+
+            Assert.Single(frames);
+            Assert.Contains("\"isError\":true", frames[0].ToJsonString(), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(handler.Calls,
+                call => call.Path == $"/v1/projects/{projectId:D}/context/compile");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task CreateTask_BindsNewTaskToCurrentSession_ForPipelineStatus()
     {
         var projectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
