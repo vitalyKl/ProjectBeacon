@@ -36,6 +36,8 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> Compile(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
+        if (args?.ContainsKey("projectId") == true && Text(args, "projectId") is null)
+            return new McpToolText(true, "projectId must be a GUID string.");
         if (!TryProject(env, args, out var projectId, out var error))
             return new McpToolText(true, error);
 
@@ -44,16 +46,23 @@ internal static partial class McpApiTools
             && (!Guid.TryParse(environmentProject, out var boundProjectId) || boundProjectId != projectId))
             return new McpToolText(true, "projectId must match BEACON_PROJECT_ID for the current MCP workspace.");
 
-        if (args?.TryGetPropertyValue("includeHandoff", out var handoffNode) == true
-            && handoffNode is not null
-            && Flag(args, "includeHandoff") == true)
-            return new McpToolText(true, "includeHandoff is not supported yet; no handoff capsule source is available.");
+        if (args is not null && args.TryGetPropertyValue("includeHandoff", out var handoffNode) && handoffNode is not null)
+        {
+            var handoffFlag = Flag(args, "includeHandoff");
+            if (handoffFlag is null)
+                return new McpToolText(true, "includeHandoff must be a boolean.");
+            if (handoffFlag.Value)
+                return new McpToolText(true, "includeHandoff is not supported yet; no handoff capsule source is available.");
+        }
 
         var role = env.Get("BEACON_PIPELINE_ROLE");
         var isPipelineSession =
             string.Equals(role, PipelineRole.Planner.ToString(), StringComparison.OrdinalIgnoreCase)
             || string.Equals(role, PipelineRole.Actor.ToString(), StringComparison.OrdinalIgnoreCase)
             || string.Equals(role, PipelineRole.Review.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        if (args?.ContainsKey("taskId") == true && Text(args, "taskId") is null)
+            return new McpToolText(true, "taskId must be a GUID string.");
 
         var environmentTask = env.Get("BEACON_TASK_ID");
         var requestedTask = Text(args, "taskId");
@@ -74,6 +83,9 @@ internal static partial class McpApiTools
                 && (!Guid.TryParse(taskId, out var parsedTaskId) || parsedTaskId == Guid.Empty))
                 return new McpToolText(true, "taskId must be a non-empty GUID.");
         }
+
+        if (args?.ContainsKey("repoId") == true && Text(args, "repoId") is null)
+            return new McpToolText(true, "repoId must be a GUID string.");
 
         var requestedRepo = Text(args, "repoId");
         Guid? repoId = null;
