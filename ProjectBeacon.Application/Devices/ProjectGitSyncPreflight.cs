@@ -190,7 +190,8 @@ internal static class ProjectGitSyncPreflight
                 nativeDevices.Count > 0,
                 onlineNativeDevices.Count > 0,
                 "PipelineWorkstationSelectionDoesNotMatchPin",
-                []);
+                [],
+                task.PipelineDeviceId is not null || hasHistoricalBinding);
         }
 
         if (selectedDeviceId is not { } resolvedDeviceId)
@@ -200,7 +201,8 @@ internal static class ProjectGitSyncPreflight
                 nativeDevices.Count > 0,
                 onlineNativeDevices.Count > 0,
                 "PipelineNoNativeWorkstation",
-                []);
+                [],
+                false);
         }
 
         var selectedDevice = devices.FirstOrDefault(device => device.Id == resolvedDeviceId);
