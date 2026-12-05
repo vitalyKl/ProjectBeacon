@@ -3905,4 +3905,16 @@
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Запросы агентов</value>
   </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>К проекту подключено несколько доступных native-станций. Выберите станцию, на которой находится локальная рабочая копия этой задачи.</value>
+  </data>
+  <data name="PipelineWorkstationSelectionConflict" xml:space="preserve">
+    <value>Выбранная станция не совпадает с закреплённой за задачей или её историей запусков. Автоматический перенос отключён.</value>
+  </data>
+  <data name="PipelineWorkstationSelect" xml:space="preserve">
+    <value>Рабочая станция задачи</value>
+  </data>
+  <data name="PipelineWorkstationSelectHint" xml:space="preserve">
+    <value>Выберите станцию с локальной веткой и рабочей копией задачи. Выбор будет закреплён за задачей.</value>
+  </data>
 </root>
