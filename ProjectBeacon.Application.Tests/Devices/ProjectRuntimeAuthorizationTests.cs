@@ -362,12 +362,15 @@ public sealed partial class DeviceHandlerTests
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var removed = await new RemoveProjectMemberHandler(Factory(), new AuthorizationService())
-            .HandleAsync(new RemoveProjectMemberCommand(
-                new RemoveProjectMemberRequest(seed.Project.Id, target.Id),
-                RuntimeActor(seed.ProjectOwner.Id, seed.Project.Id)),
-                TestContext.Current.CancellationToken);
-        Assert.True(removed.Success, removed.Error);
+        using (TenantScope.EnterProjectScope(seed.Project.Id))
+        {
+            var removed = await new RemoveProjectMemberHandler(Factory(), new AuthorizationService())
+                .HandleAsync(new RemoveProjectMemberCommand(
+                    new RemoveProjectMemberRequest(seed.Project.Id, target.Id),
+                    RuntimeActor(seed.ProjectOwner.Id, seed.Project.Id)),
+                    TestContext.Current.CancellationToken);
+            Assert.True(removed.Success, removed.Error);
+        }
 
         using (TenantScope.EnterUnscoped())
         {
@@ -413,13 +416,16 @@ public sealed partial class DeviceHandlerTests
             TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
 
-        var demoted = await new ChangeOrgMemberRoleHandler(Factory(), new AuthorizationService())
-            .HandleAsync(new ChangeOrgMemberRoleCommand(
-                new ChangeOrgMemberRoleRequest(seed.Org.Id, seed.OrgAdmin.Id, MemberRole.Member),
-                RuntimeOrgActor(seed.OrgOwner.Id, seed.Org.Id)),
-                TestContext.Current.CancellationToken);
-        Assert.True(demoted.Success, demoted.Error);
-        Assert.Equal(MemberRole.Member, demoted.Value!.Role);
+        using (TenantScope.EnterOrgScope(seed.Org.Id))
+        {
+            var demoted = await new ChangeOrgMemberRoleHandler(Factory(), new AuthorizationService())
+                .HandleAsync(new ChangeOrgMemberRoleCommand(
+                    new ChangeOrgMemberRoleRequest(seed.Org.Id, seed.OrgAdmin.Id, MemberRole.Member),
+                    RuntimeOrgActor(seed.OrgOwner.Id, seed.Org.Id)),
+                    TestContext.Current.CancellationToken);
+            Assert.True(demoted.Success, demoted.Error);
+            Assert.Equal(MemberRole.Member, demoted.Value!.Role);
+        }
 
         using (TenantScope.EnterUnscoped())
         {
@@ -448,12 +454,15 @@ public sealed partial class DeviceHandlerTests
             TestContext.Current.CancellationToken);
         Assert.True(attached.Success, attached.Error);
 
-        var removed = await new RemoveOrgMemberHandler(Factory(), new AuthorizationService())
-            .HandleAsync(new RemoveOrgMemberCommand(
-                new RemoveOrgMemberRequest(seed.Org.Id, seed.OrgAdmin.Id),
-                RuntimeOrgActor(seed.OrgOwner.Id, seed.Org.Id)),
-                TestContext.Current.CancellationToken);
-        Assert.True(removed.Success, removed.Error);
+        using (TenantScope.EnterOrgScope(seed.Org.Id))
+        {
+            var removed = await new RemoveOrgMemberHandler(Factory(), new AuthorizationService())
+                .HandleAsync(new RemoveOrgMemberCommand(
+                    new RemoveOrgMemberRequest(seed.Org.Id, seed.OrgAdmin.Id),
+                    RuntimeOrgActor(seed.OrgOwner.Id, seed.Org.Id)),
+                    TestContext.Current.CancellationToken);
+            Assert.True(removed.Success, removed.Error);
+        }
 
         using (TenantScope.EnterUnscoped())
         {
