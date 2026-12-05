@@ -433,3 +433,29 @@ This section makes the approved Personal/Team direction concrete without selecti
 ### Verification status
 - This is a documentation/audit reconciliation only. No Application/API/Web/CLI behavior, schema, migration or authorization policy changed.
 - Build, automated tests and browser checks were not run in this environment. The next implementation PRs must add regression tests for ambiguous first-run selection, former-member device-owner revocation, queued/running command revocation semantics and UI/MCP/API parity.
+
+
+## 2026-12-06 — Context/brief, Decisions and Reports audit
+
+### Verified access behavior
+- Context nodes, export and brief compilation are not open RLS-only routes. Read routes require Human or a project-bound ApiToken with `ContextRead`, and the Application handlers repeat the matching `Context/Read` or `Context/Execute` check.
+- Normal context upsert/import and constraint creation are Human-only. The dedicated context-draft and constraint-proposal routes allow only the live task-bound `PipelineRole.Actor`; draft content remains NeedsReview. Context node deletion and constraint activation/rejection require Project/Administer.
+- Decisions list/get are Human or project-bound `ContextRead` token. New decisions are proposed by a Human project member; the separate proposal route admits only a live task-bound Actor token. Accept/deprecate/supersede require a Human Project/Org Owner/Admin. Restoring Decision history also requires Project/Administer.
+- Reports routes are Human-only. Generate requires `Report/Create`; list/get require `Report/Read`; context-cost resolves the task and requires `Task/Read`. Report creator attribution is server-derived. The list handler already denies non-members, but `ReportEndpoints.List` discarded the failure and returned HTTP 200/null.
+
+### Confirmed implementation gaps
+- **Task data through ContextRead:** `CompileBriefHandler` authorizes `Context/Execute`, which maps to `ContextRead` for API tokens. When a TaskId is supplied, the compiler adds that task's title and Description to the brief without a separate `Task/Read` check. This contradicts the separate TaskRead boundary used by task-description history. PR #315 adds the extra check and a regression test; its CI is still running.
+- **Scope selection is incomplete:** `ContextScopeType` explicitly defines Project, Repo, Path and Task, and ContextSection stores RepoId, TaskId and Path. However the compiler query filters only by ProjectId and RepoId; it does not apply ScopeType, TaskId or Path. A project/repo compile can therefore include path/task-scoped sections that are unrelated to the requested task/path. The native Context page currently creates Project-scoped sections only. Before fixing this, define path matching (exact path vs ancestor/descendant) and whether Repo scope is inherited by Path/Task scopes, then add tests for all four scopes.
+- **Capsule switches are inert:** `IncludeHandoff`, `IncludeChangedScope` and `IncludeTreeCapsule` are part of the compile request, but the Application handler does not read those flags. ChangedScope and TreeCapsule are included based only on whether their content strings are non-empty; there is no handoff capsule in the request/result assembly. The UI/API contract therefore advertises options that do not control output. Remove the unused switches or implement their documented behavior, including the handoff source.
+- **Report list status mapping:** `ListReportsHandler` returns Forbidden as expected, but the HTTP endpoint unconditionally wrapped `result.Value` in 200 OK. PR #315 changes it to preserve the handler's Result mapping. This was an HTTP contract defect, not a bypass of report data authorization.
+
+### Adjacent workstation-selection PR CI blockers
+- PR #313 and PR #314 both currently fail CI. PR #314's logs show two compile errors in `ProjectBeacon.Cli.Tests/McpApiToolsTests.cs`: `JsonDocument` is used without `using System.Text.Json`. Its tenant-filter allowlist still expects 10 `IgnoreQueryFilters()` calls in `ProjectGitSyncPreflight.cs`, while the branch has 8.
+- PR #314 also has 20 failing Application tests. Several pipeline tests now encounter the new “Several native workstations are available” refusal because their setup does not pin/select a workstation; others still expect Git-sync warning fields that are now null. The test fixtures/contracts need to be updated to the explicit selection behavior rather than weakening the production guard. PR #313 has the same missing import and a substantial subset of the application failures.
+- PR #311/#312 and #313/#314 overlap. Do not merge both members of either pair without first consolidating the branch and resolving CI.
+
+### Next audit actions
+- Specify and test the four-scope compile algorithm (including path ancestry and repo inheritance) before changing selection logic.
+- Remove or implement the inert capsule flags and provide a real handoff data source if that option remains in the contract.
+- Verify API/Web/MCP parity for scope selection and for the ContextRead/TaskRead distinction.
+- Fix workstation-selection test fixtures and branch CI before reviewing the #313/#314 changes for merge.
