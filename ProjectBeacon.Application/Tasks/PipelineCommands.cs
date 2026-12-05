@@ -84,14 +84,18 @@ public record PipelinePreflightDto(
     bool RepositorySyncInProgress = false,
     bool RepositorySyncBlocked = false,
     GitSyncRefusalCode? LastKnownRepositoryReasonCode = null,
-    string? PipelineWorkstationBlockedReason = null);
+    string? PipelineWorkstationBlockedReason = null,
+    IReadOnlyList<PipelineWorkstationOptionDto>? AvailableWorkstations = null);
+
+/// <summary>Online native workstation available for an unpinned task pipeline.</summary>
+public record PipelineWorkstationOptionDto(Guid Id, string Name, bool IsOnline);
 
 /// <summary>Finds the most recently active pipeline for the current project.</summary>
 public record GetLivePipelineTaskRequest(Guid ProjectId);
 public record GetLivePipelineTaskCommand(GetLivePipelineTaskRequest Request) : ICommand<Result<Guid?>>;
 
 /// <summary>Identifies the task whose pipeline should start.</summary>
-public record StartPipelineRequest(Guid TaskId);
+public record StartPipelineRequest(Guid TaskId, Guid? DeviceId = null);
 
 /// <summary>Starts the pipeline for a task and returns the created session.</summary>
 public record StartPipelineCommand(StartPipelineRequest Request, ActorContext Actor = default) : ICommand<Result<PipelineSessionDto>>;
