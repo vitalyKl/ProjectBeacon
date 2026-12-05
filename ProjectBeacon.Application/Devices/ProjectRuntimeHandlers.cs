@@ -451,7 +451,7 @@ internal static class ProjectRuntimeMutationGate
         return locked == 1;
     }
 
-    public static Task<int> CancelPendingRuntimeCommandsAsync(
+    public static async Task<int> CancelPendingRuntimeCommandsAsync(
         IBeaconDb db,
         Guid projectId,
         IReadOnlyCollection<Guid> deviceIds,
@@ -460,19 +460,62 @@ internal static class ProjectRuntimeMutationGate
         CancellationToken ct)
     {
         if (deviceIds.Count == 0)
-            return Task.FromResult(0);
+            return 0;
 
-        return db.WorkstationCommands.IgnoreQueryFilters()
+        var activeCommandIds = await db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+            .Where(command => command.ProjectId == projectId
+                && deviceIds.Contains(command.DeviceId)
+                && RuntimeScopedCommands.Contains(command.Kind)
+                && (command.Status == WorkstationCommandStatus.Pending
+                    || command.Status == WorkstationCommandStatus.Running))
+            .Select(command => command.Id)
+            .ToListAsync(ct);
+
+        // A running local process may outlive access revocation, but it must no longer
+        // authenticate to project APIs with its command-bound harness credential.
+        if (activeCommandIds.Count > 0)
+        {
+            var harnessTokens = await db.ApiTokens.IgnoreQueryFilters()
+                .Where(token => token.ClientKind == ApiTokenClientKind.Harness
+                    && token.CommandId.HasValue
+                    && activeCommandIds.Contains(token.CommandId.Value)
+                    && token.RevokedAt == null)
+                .ToListAsync(ct);
+            foreach (var token in harnessTokens)
+                token.Revoke();
+        }
+
+        var pendingCommands = await db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
             .Where(command => command.ProjectId == projectId
                 && deviceIds.Contains(command.DeviceId)
                 && RuntimeScopedCommands.Contains(command.Kind)
                 && command.Status == WorkstationCommandStatus.Pending)
-            .ExecuteUpdateAsync(update => update
-                .SetProperty(command => command.Status, WorkstationCommandStatus.Cancelled)
-                .SetProperty(command => command.PendingSince, (DateTime?)null)
-                .SetProperty(command => command.CompletedAt, cancelledAtUtc)
-                .SetProperty(command => command.LeaseExpiresAt, (DateTime?)null)
-                .SetProperty(command => command.Error, reason), ct);
+            .ToListAsync(ct);
+
+        var cancelled = 0;
+        foreach (var pending in pendingCommands)
+        {
+            // Keep the terminal transition guarded. A concurrent claim/completion that
+            // advanced the row wins; it is still covered by the token-revocation query above.
+            var updated = await db.WorkstationCommands.IgnoreQueryFilters()
+                .Where(command => command.Id == pending.Id
+                    && command.Status == WorkstationCommandStatus.Pending)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(command => command.Status, WorkstationCommandStatus.Cancelled)
+                    .SetProperty(command => command.PendingSince, (DateTime?)null)
+                    .SetProperty(command => command.CompletedAt, cancelledAtUtc)
+                    .SetProperty(command => command.LeaseExpiresAt, (DateTime?)null)
+                    .SetProperty(command => command.Error, reason), ct);
+            if (updated != 1)
+                continue;
+
+            cancelled++;
+            // Run the same failure-side effects as a normal failed command so pending
+            // pipeline sessions/subtasks, evaluations, reviews and proposals are not stranded.
+            await CommandCompletions.ApplyAsync(db, pending, false, null, reason, ct);
+        }
+
+        return cancelled;
     }
 
     public static async Task<bool> HasActiveRepositoryOperationAsync(
