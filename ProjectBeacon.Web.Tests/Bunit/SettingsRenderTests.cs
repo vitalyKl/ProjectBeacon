@@ -123,6 +123,33 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void ProjectManage_RendersEveryRuntimeAndOwnerDetachActions()
+    {
+        var user = DbContext.Users.Single();
+        var project = DbContext.Projects.Single();
+        var firstDevice = DbContext.Set<ProjectBeacon.Domain.Entities.Devices.DaemonDevice>().Single();
+        var secondDevice = ProjectBeacon.Domain.Entities.Devices.DaemonDevice.Create(
+            "Second workstation",
+            user.Id,
+            "runtime-ui-" + Guid.NewGuid().ToString("N"),
+            "runtime-ui-hash-" + Guid.NewGuid().ToString("N"),
+            "runtime-ui");
+        DbContext.DaemonDevices.Add(secondDevice);
+        DbContext.ProjectRuntimes.AddRange(
+            ProjectBeacon.Domain.Entities.Devices.ProjectRuntime.Create(project.Id, firstDevice.Id, "/workspace/first"),
+            ProjectBeacon.Domain.Entities.Devices.ProjectRuntime.Create(project.Id, secondDevice.Id, "/workspace/second"));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+
+        Assert.Equal(2, cut.FindAll("[data-testid='project-runtime-list'] .mud-paper-outlined").Count);
+        Assert.Equal(2, cut.FindAll("[data-testid^='detach-runtime-']").Count);
+        Assert.Contains("Second workstation", cut.Markup);
+        Assert.Contains("/workspace/first", cut.Markup);
+        Assert.Contains("/workspace/second", cut.Markup);
+    }
+
+    [Fact]
     public void ProjectManage_ConfirmsProjectOwnerCanGrantOwner()
     {
         var project = DbContext.Projects.Single();

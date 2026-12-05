@@ -3949,4 +3949,16 @@ No Beacon-hosted coding agent.</value>
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Agent requests</value>
   </data>
+  <data name="NoProjectWorkstations" xml:space="preserve">
+    <value>No workstations are attached to this project.</value>
+  </data>
+  <data name="DetachRuntime" xml:space="preserve">
+    <value>Detach</value>
+  </data>
+  <data name="ConfirmDetachRuntime" xml:space="preserve">
+    <value>Detach {0} from this project? Local folders and repositories on the workstation will not be deleted.</value>
+  </data>
+  <data name="RuntimeDetached" xml:space="preserve">
+    <value>Workstation detached from this project.</value>
+  </data>
 </root>
