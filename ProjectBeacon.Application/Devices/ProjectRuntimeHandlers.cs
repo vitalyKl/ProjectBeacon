@@ -277,6 +277,11 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
                     return Result.Forbidden("Only the device owner, a project or organization owner/admin, or a system admin can detach this runtime.");
             }
 
+            var lockedRuntime = await ProjectRuntimeMutationGate.LockRuntimeBindingsAsync(
+                db, current.ProjectId, [current.Id], ct);
+            if (lockedRuntime != 1)
+                return Result.Failure("Runtime not found.", ErrorKind.NotFound);
+
             await ProjectRuntimeMutationGate.CancelPendingRuntimeCommandsAsync(
                 db,
                 current.ProjectId,
@@ -451,6 +456,24 @@ internal static class ProjectRuntimeMutationGate
         return locked == 1;
     }
 
+    public static async Task<int> LockRuntimeBindingsAsync(
+        IBeaconDb db,
+        Guid projectId,
+        IReadOnlyCollection<Guid> runtimeIds,
+        CancellationToken ct)
+    {
+        if (runtimeIds.Count == 0)
+            return 0;
+
+        // Harness-token issuance takes the same row lock before storing a new credential.
+        // Lock all exact bindings before revoking tokens so issuance either commits first
+        // (and is then revoked) or observes that the runtime has already been removed.
+        return await db.ProjectRuntimes.IgnoreQueryFilters()
+            .Where(runtime => runtime.ProjectId == projectId && runtimeIds.Contains(runtime.Id))
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(runtime => runtime.LocalRoot, runtime => runtime.LocalRoot), ct);
+    }
+
     public static async Task<int> CancelPendingRuntimeCommandsAsync(
         IBeaconDb db,
         Guid projectId,
@@ -599,6 +622,11 @@ internal static class ProjectRuntimeAccessRevocation
             .ToListAsync(ct);
         if (runtimes.Count == 0)
             return true;
+
+        var lockedRuntimeCount = await ProjectRuntimeMutationGate.LockRuntimeBindingsAsync(
+            db, projectId, runtimes.Select(runtime => runtime.Id).ToArray(), ct);
+        if (lockedRuntimeCount != runtimes.Count)
+            return false;
 
         await ProjectRuntimeMutationGate.CancelPendingRuntimeCommandsAsync(
             db,
