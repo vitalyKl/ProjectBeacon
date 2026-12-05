@@ -61,7 +61,8 @@ internal static class ProjectGitSyncPreflight
         bool HasNativeWorkstation,
         bool HasOnlineNativeWorkstation,
         string? BlockedReason,
-        IReadOnlyList<DaemonDevice> AvailableDevices);
+        IReadOnlyList<DaemonDevice> AvailableDevices,
+        bool IsPinned);
 
     /// <summary>
     /// Resolves the one workstation that owns a task's persistent branch workspace.
@@ -123,7 +124,8 @@ internal static class ProjectGitSyncPreflight
                     nativeDevices.Count > 0 || historicalDeviceIds.Length > 0,
                     onlineNativeDevices.Count > 0,
                     "PipelineWorkstationHistoryAmbiguous",
-                    []);
+                    [],
+                    false);
             }
 
             if (historicalDeviceIds.Length == 1)
@@ -143,7 +145,8 @@ internal static class ProjectGitSyncPreflight
                     nativeDevices.Count > 0,
                     onlineNativeDevices.Count > 0,
                     "PipelineWorkstationSelectionDoesNotMatchPin",
-                    []);
+                    [],
+                    task.PipelineDeviceId is not null || hasHistoricalBinding);
             }
         }
         else if (requestedDeviceId is { } explicitlyRequested)
@@ -159,7 +162,8 @@ internal static class ProjectGitSyncPreflight
                     nativeDevices.Count > 0,
                     true,
                     "PipelineWorkstationSelectionRequired",
-                    onlineNativeDevices);
+                    onlineNativeDevices,
+                    false);
             }
 
             if (onlineNativeDevices.Count == 0)
@@ -171,7 +175,8 @@ internal static class ProjectGitSyncPreflight
                     nativeDevices.Count > 0
                         ? "PipelineNativeWorkstationOffline"
                         : "PipelineNoNativeWorkstation",
-                    []);
+                    [],
+                    false);
             }
 
             selectedDeviceId = onlineNativeDevices[0].Id;
@@ -207,7 +212,8 @@ internal static class ProjectGitSyncPreflight
                 nativeDevices.Count > 0,
                 onlineNativeDevices.Count > 0,
                 "PipelineWorkstationNotAttached",
-                []);
+                [],
+                task.PipelineDeviceId is not null || hasHistoricalBinding);
         }
 
         if (!IsNativeRuntime(selectedDevice.WorkstationJson))
@@ -217,7 +223,8 @@ internal static class ProjectGitSyncPreflight
                 nativeDevices.Count > 0,
                 onlineNativeDevices.Count > 0,
                 "PipelineWorkstationNotNative",
-                []);
+                [],
+                task.PipelineDeviceId is not null || hasHistoricalBinding);
         }
 
         if (!selectedDevice.IsOnline(utcNow))
@@ -227,7 +234,8 @@ internal static class ProjectGitSyncPreflight
                 nativeDevices.Count > 0,
                 false,
                 "PipelineNativeWorkstationOffline",
-                []);
+                [],
+                task.PipelineDeviceId is not null || hasHistoricalBinding);
         }
 
         return new PipelineWorkstationResolution(
@@ -237,7 +245,8 @@ internal static class ProjectGitSyncPreflight
             null,
             canSelectForUnpinnedTask && onlineNativeDevices.Count > 1
                 ? onlineNativeDevices
-                : []);
+                : [],
+            task.PipelineDeviceId is not null || hasHistoricalBinding);
     }
 
     /// <summary>Compare-and-set the immutable task workstation pin inside the caller's transaction.</summary>
