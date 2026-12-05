@@ -3936,4 +3936,19 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>エージェントからのリクエスト</value>
   </data>
+  <data name="PipelineWorkstationChoice" xml:space="preserve">
+    <value>このタスクに使用するワークステーション</value>
+  </data>
+  <data name="PipelineWorkstationFixed" xml:space="preserve">
+    <value>このタスクの作業領域は {0} に固定されています。自動的には移動されません。</value>
+  </data>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>複数のネイティブワークステーションが利用可能です。このタスクのローカル作業領域があるワークステーションを選択してください。</value>
+  </data>
+  <data name="PipelineWorkstationSelectionMismatch" xml:space="preserve">
+    <value>このタスクは既に別のワークステーションに固定されています。所有先を変更する前に作業領域を明示的に移行してください。</value>
+  </data>
+  <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
+    <value>選択したワークステーションは無効です。</value>
+  </data>
 </root>
