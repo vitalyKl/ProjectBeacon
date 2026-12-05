@@ -249,6 +249,51 @@ public sealed class McpApiToolsTests
     }
 
     [Fact]
+    public async Task PipelineStart_ForwardsExplicitWorkstationDeviceId()
+    {
+        var taskId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var deviceId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        var env = McpEnvironment.Of(("BEACON_TASK_ID", taskId.ToString("D")));
+        var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
+        var api = new BeaconApiClient(http, env);
+
+        var result = await McpApiTools.CallAsync(
+            McpToolNames.PipelineStart,
+            new JsonObject { ["deviceId"] = deviceId.ToString("D") },
+            api,
+            env);
+
+        Assert.False(result.IsError);
+        var call = Assert.Single(handler.Calls);
+        Assert.Equal("POST", call.Method);
+        Assert.Equal($"/v1/tasks/{taskId:D}/pipeline/start", call.Path);
+        using var body = JsonDocument.Parse(call.Body);
+        Assert.Equal(taskId, body.RootElement.GetProperty("taskId").GetGuid());
+        Assert.Equal(deviceId, body.RootElement.GetProperty("deviceId").GetGuid());
+    }
+
+    [Fact]
+    public async Task PipelineStart_RejectsInvalidWorkstationDeviceIdBeforeHttpRequest()
+    {
+        var taskId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var env = McpEnvironment.Of(("BEACON_TASK_ID", taskId.ToString("D")));
+        var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
+        var api = new BeaconApiClient(http, env);
+
+        var result = await McpApiTools.CallAsync(
+            McpToolNames.PipelineStart,
+            new JsonObject { ["deviceId"] = "not-a-guid" },
+            api,
+            env);
+
+        Assert.True(result.IsError);
+        Assert.Contains("deviceId", result.Text, StringComparison.Ordinal);
+        Assert.Empty(handler.Calls);
+    }
+
+    [Fact]
     public async Task ToolsList_IncludesControlPlaneTools_AndNoShell()
     {
         var env = McpEnvironment.Of(("BEACON_TASK_ID", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"));
