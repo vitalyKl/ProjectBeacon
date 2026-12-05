@@ -362,6 +362,7 @@ public sealed partial class DeviceHandlerTests
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
+        using (TenantScope.EnterOrgScope(seed.Org.Id))
         using (TenantScope.EnterProjectScope(seed.Project.Id))
         {
             var removed = await new RemoveProjectMemberHandler(Factory(), new AuthorizationService())
