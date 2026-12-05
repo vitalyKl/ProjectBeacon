@@ -9,6 +9,41 @@ using ProjectBeacon.Domain.Common;
 public sealed class McpApiToolsTests
 {
     [Fact]
+    public async Task PipelineStartAndReview_ForwardExplicitWorkstationSelection()
+    {
+        var taskId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var deviceId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        var env = McpEnvironment.Of(("BEACON_TASK_ID", taskId.ToString("D")));
+        var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
+        var api = new BeaconApiClient(http, env);
+
+        var started = await McpApiTools.CallAsync(
+            McpToolNames.PipelineStart,
+            new JsonObject { ["deviceId"] = deviceId.ToString("D") },
+            api,
+            env);
+
+        Assert.False(started.IsError, started.Text);
+        Assert.Contains(handler.Calls, call =>
+            call.Method == "POST"
+            && call.Path == $"/v1/tasks/{taskId:D}/pipeline/start"
+            && call.Body.Contains($"\"deviceId\":\"{deviceId:D}\"", StringComparison.Ordinal));
+
+        var review = await McpApiTools.CallAsync(
+            McpToolNames.PipelineStartReview,
+            new JsonObject { ["deviceId"] = deviceId.ToString("D") },
+            api,
+            env);
+
+        Assert.False(review.IsError, review.Text);
+        Assert.Contains(handler.Calls, call =>
+            call.Method == "POST"
+            && call.Path == $"/v1/tasks/{taskId:D}/pipeline/review/start"
+            && call.Body.Contains($"\"deviceId\":\"{deviceId:D}\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ContentWriteTools_PassExpectedRevisionsToHttpApi()
     {
         var projectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
