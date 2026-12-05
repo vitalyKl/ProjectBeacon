@@ -2559,6 +2559,9 @@
   <data name="ExecutionProfileEffort" xml:space="preserve">
     <value>推理强度</value>
   </data>
+  <data name="ExecutionProfileEffortDefault" xml:space="preserve">
+    <value>使用模型默认值</value>
+  </data>
   <data name="ExecutionProfileTools" xml:space="preserve">
     <value>允许使用的工具</value>
   </data>
