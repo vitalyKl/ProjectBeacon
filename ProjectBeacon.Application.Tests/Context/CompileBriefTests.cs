@@ -151,6 +151,7 @@ public sealed class CompileBriefTests : IDisposable
                 ContextScopeType.Task, taskId: selectedTask.Id),
             ContextSection.Create("task-other", "Other task context", "Other task-only context", _projectId,
                 ContextScopeType.Task, taskId: otherTask.Id));
+        MarkContextSectionsReviewed();
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
@@ -212,6 +213,7 @@ public sealed class CompileBriefTests : IDisposable
             ContextSection.Create("ownership", "Ownership", "Source ownership", _projectId, ContextScopeType.Path, repoId: repoId, path: "src"),
             ContextSection.Create("ownership", "Ownership", "API ownership", _projectId, ContextScopeType.Path, repoId: repoId, path: "src/api"),
             ContextSection.Create("ownership", "Ownership", "Task ownership", _projectId, ContextScopeType.Task, taskId: task.Id));
+        MarkContextSectionsReviewed();
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
@@ -351,6 +353,7 @@ public sealed class CompileBriefTests : IDisposable
             ContextSection.Create(
                 "agents", "AGENTS", "Worker-specific guidance.", _projectId, ContextScopeType.Project,
                 source: ContextSource.ImportedAgentsMd, sourcePath: "services/worker/AGENTS.md"));
+        MarkContextSectionsReviewed();
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var result = await new CompileBriefHandler(HandlerSqlite.Factory(_connection))
@@ -374,6 +377,7 @@ public sealed class CompileBriefTests : IDisposable
             ContextSection.Create(
                 "agents", "AGENTS", "Imported repository guidance.", _projectId, ContextScopeType.Project,
                 source: ContextSource.ImportedAgentsMd, sourcePath: "repo/AGENTS.md"));
+        MarkContextSectionsReviewed();
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var result = await new CompileBriefHandler(HandlerSqlite.Factory(_connection))
@@ -795,6 +799,35 @@ public sealed class CompileBriefTests : IDisposable
     }
 
     [Fact]
+    public async Task CompileBrief_ExcludesNeedsReviewDraftsUntilHumanApproval()
+    {
+        var pendingDraft = ContextSection.Create(
+            "agent_draft", "Agent draft", "Unapproved agent guidance.", _projectId,
+            ContextScopeType.Project, updatedByType: "agent", updatedById: "actor-1");
+        var approvedSection = ContextSection.Create(
+            "approved", "Approved", "Human-approved guidance.", _projectId,
+            ContextScopeType.Project);
+        approvedSection.MarkReviewed(_userId.ToString("D"));
+        _db.ContextSections.AddRange(pendingDraft, approvedSection);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await new CompileBriefHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new CompileBriefCommand(
+                new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false),
+                TestActorFactory.MemberFor(_projectId, _userId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("Human-approved guidance.", result.Value!.BriefMarkdown);
+        Assert.DoesNotContain("Unapproved agent guidance.", result.Value.BriefMarkdown);
+
+        var revision = await _db.ContextRevisions.SingleAsync(
+            item => item.Id == Guid.Parse(result.Value.RevisionId), TestContext.Current.CancellationToken);
+        Assert.Contains(approvedSection.Id, revision.SourceNodeIds);
+        Assert.DoesNotContain(pendingDraft.Id, revision.SourceNodeIds);
+    }
+
+    [Fact]
     public async Task CompileBrief_CapsuleFlagsControlOutput_AndUnsupportedHandoffFailsClosed()
     {
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
@@ -911,6 +944,13 @@ public sealed class CompileBriefTests : IDisposable
         return repo.Id;
     }
 
+    private void MarkContextSectionsReviewed()
+    {
+        foreach (var section in _db.ContextSections.Local.Where(
+            section => section.ReviewState != ContextReviewState.Reviewed))
+            section.MarkReviewed(_userId.ToString("D"));
+    }
+
     private void AddSectionWithScope(
         ContextScopeType scopeType,
         string sectionId,
@@ -931,6 +971,7 @@ public sealed class CompileBriefTests : IDisposable
             repoId: repoId,
             taskId: taskId,
             path: path);
+        section.MarkReviewed(_userId.ToString("D"));
 
         _db.ContextSections.Add(section);
         _db.SaveChanges();
