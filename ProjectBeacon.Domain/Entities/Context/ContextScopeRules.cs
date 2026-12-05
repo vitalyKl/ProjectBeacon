@@ -112,7 +112,7 @@ public static class ContextScopeRules
             return false;
         }
 
-        var segments = value.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var segments = value.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (segments.Length == 0 || segments.Any(segment => segment is "." or ".." || segment.Any(char.IsControl)))
         {
             error = "Context Path contains an invalid path segment.";
