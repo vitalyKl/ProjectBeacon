@@ -591,69 +591,96 @@ internal static class ProjectRuntimeAccessRevocation
         if (project is null)
             return false;
 
-        // This mirrors AuthorizationService.CanUseProject: direct project membership,
-        // inherited Org Owner/Admin, or system-administrator scope preserves access.
-        var isSystemAdmin = await db.Users.IgnoreQueryFilters()
-            .AnyAsync(user => user.Id == userId && user.IsAdmin, ct);
-        if (isSystemAdmin)
-            return true;
-
-        var hasDirectProjectAccess = await db.ProjectMembers.IgnoreQueryFilters()
-            .AnyAsync(member => member.ProjectId == projectId && member.UserId == userId, ct);
-        if (hasDirectProjectAccess)
-            return true;
-
-        var hasInheritedOrgAccess = await db.OrgMembers.IgnoreQueryFilters()
-            .AnyAsync(member => member.OrgId == project.OrgId
-                && member.UserId == userId
-                && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin), ct);
-        if (hasInheritedOrgAccess)
-            return true;
-
-        var deviceIds = await db.DaemonDevices.IgnoreQueryFilters()
-            .Where(device => device.UserId == userId)
-            .Select(device => device.Id)
-            .ToListAsync(ct);
-        if (deviceIds.Count == 0)
-            return true;
-
-        var runtimes = await db.ProjectRuntimes.IgnoreQueryFilters()
-            .Where(runtime => runtime.ProjectId == projectId && deviceIds.Contains(runtime.DeviceId))
-            .ToListAsync(ct);
-        if (runtimes.Count == 0)
-            return true;
-
-        var lockedRuntimeCount = await ProjectRuntimeMutationGate.LockRuntimeBindingsAsync(
-            db, projectId, runtimes.Select(runtime => runtime.Id).ToArray(), ct);
-        if (lockedRuntimeCount != runtimes.Count)
-            return false;
-
-        await ProjectRuntimeMutationGate.CancelPendingRuntimeCommandsAsync(
-            db,
-            projectId,
-            runtimes.Select(runtime => runtime.DeviceId).Distinct().ToArray(),
-            DateTime.UtcNow,
-            "Project access was revoked before the command could be claimed.",
-            ct);
-
-        foreach (var runtime in runtimes)
+        // Org-scoped routes (role change and membership removal) may enter this handler
+        // without a selected project. Project-scoped rows and their RLS policies still
+        // require the exact ProjectId, so temporarily bind that GUC on the existing
+        // transaction/connection while retaining the already-authorized OrgId.
+        var previousProjectScope = db.FilterProjectId;
+        var rebindProjectScope = db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL"
+            && previousProjectScope != projectId;
+        if (rebindProjectScope)
         {
-            auditWriter?.Stage(db, AuditEventFactory.ForActor(
-                actor,
-                "project.runtime.detached",
-                "ProjectRuntime",
-                runtime.Id.ToString(),
-                project.OrgId,
-                projectId,
-                detailsJson: System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    newState = "Detached",
-                    reasonCode
-                })));
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT set_config('app.tenant_project_id', {projectId.ToString()}, false)", ct);
         }
 
-        // Local directories and worktrees are user-owned; only the Beacon binding is removed.
-        db.ProjectRuntimes.RemoveRange(runtimes);
-        return true;
+        try
+        {
+            // This mirrors AuthorizationService.CanUseProject: direct project membership,
+            // inherited Org Owner/Admin, or system-administrator scope preserves access.
+            var isSystemAdmin = await db.Users.IgnoreQueryFilters()
+                .AnyAsync(user => user.Id == userId && user.IsAdmin, ct);
+            if (isSystemAdmin)
+                return true;
+
+            var hasDirectProjectAccess = await db.ProjectMembers.IgnoreQueryFilters()
+                .AnyAsync(member => member.ProjectId == projectId && member.UserId == userId, ct);
+            if (hasDirectProjectAccess)
+                return true;
+
+            var hasInheritedOrgAccess = await db.OrgMembers.IgnoreQueryFilters()
+                .AnyAsync(member => member.OrgId == project.OrgId
+                    && member.UserId == userId
+                    && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin), ct);
+            if (hasInheritedOrgAccess)
+                return true;
+
+            var deviceIds = await db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.UserId == userId)
+                .Select(device => device.Id)
+                .ToListAsync(ct);
+            if (deviceIds.Count == 0)
+                return true;
+
+            var runtimes = await db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == projectId && deviceIds.Contains(runtime.DeviceId))
+                .ToListAsync(ct);
+            if (runtimes.Count == 0)
+                return true;
+
+            var lockedRuntimeCount = await ProjectRuntimeMutationGate.LockRuntimeBindingsAsync(
+                db, projectId, runtimes.Select(runtime => runtime.Id).ToArray(), ct);
+            if (lockedRuntimeCount != runtimes.Count)
+                return false;
+
+            await ProjectRuntimeMutationGate.CancelPendingRuntimeCommandsAsync(
+                db,
+                projectId,
+                runtimes.Select(runtime => runtime.DeviceId).Distinct().ToArray(),
+                DateTime.UtcNow,
+                "Project access was revoked before the command could be claimed.",
+                ct);
+
+            foreach (var runtime in runtimes)
+            {
+                auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                    actor,
+                    "project.runtime.detached",
+                    "ProjectRuntime",
+                    runtime.Id.ToString(),
+                    project.OrgId,
+                    projectId,
+                    detailsJson: System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        newState = "Detached",
+                        reasonCode
+                    })));
+            }
+
+            // Persist while the exact project RLS scope is active; the caller owns the transaction.
+            // Local directories and worktrees are user-owned; only the Beacon binding is removed.
+            db.ProjectRuntimes.RemoveRange(runtimes);
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        finally
+        {
+            if (rebindProjectScope)
+            {
+                var restoreProjectId = previousProjectScope?.ToString() ?? string.Empty;
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT set_config('app.tenant_project_id', {restoreProjectId}, false)", ct);
+            }
+        }
     }
 }
