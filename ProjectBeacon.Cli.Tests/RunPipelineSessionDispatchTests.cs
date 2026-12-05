@@ -14,14 +14,19 @@ using ProjectBeacon.Cli.Client.AgentHarness;
 public sealed class RunPipelineSessionDispatchTests
 {
     [Theory]
-    [InlineData("Planner", false)]
-    [InlineData("Actor", false)]
-    [InlineData("Review", false)]
-    [InlineData("Planner", true)]
-    [InlineData("Actor", true)]
-    [InlineData("Review", true)]
+    [InlineData("Planner", false, "medium", null)]
+    [InlineData("Actor", false, "medium", null)]
+    [InlineData("Review", false, "medium", null)]
+    [InlineData("Planner", true, "medium", null)]
+    [InlineData("Actor", true, "medium", null)]
+    [InlineData("Review", true, "medium", null)]
+    [InlineData("Actor", false, "low", "low")]
+    [InlineData("Actor", false, "high", "high")]
+    [InlineData("Actor", false, "xhigh", "xhigh")]
+    [InlineData("Actor", false, "low-medium", null)]
+    [InlineData("Actor", false, "unsupported-level", null)]
     public async Task RunPipelineSession_ExecutesNativeTurn_WithScopedHarnessAuthorization(
-        string role, bool timeoutFirstProgress)
+        string role, bool timeoutFirstProgress, string reasoningEffort, string? expectedReasoningEffort)
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-dispatch-" + Guid.NewGuid().ToString("N"));
         var projectRoot = Path.Combine(temp, "project");
@@ -40,6 +45,7 @@ public sealed class RunPipelineSessionDispatchTests
             const int generation = 3;
             AgentHarnessAuthorization? capturedAuthorization = null;
             string? requestedModel = null;
+            string? requestedReasoningEffort = null;
             var tokenHandler = new HarnessTokenHandler(
                 projectId, commandId, generation, failFirstProgress: true, timeoutFirstProgress: timeoutFirstProgress);
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
@@ -67,7 +73,9 @@ public sealed class RunPipelineSessionDispatchTests
                     llama,
                     llamaSync,
                     settingsLoader,
-                    providerFactory: (_, _, _) => new StubProvider(model => requestedModel = model),
+                    providerFactory: (_, _, _) => new StubProvider(
+                        model => requestedModel = model,
+                        effort => requestedReasoningEffort = effort),
                     mcpClientFactory: (authorization, _) =>
                     {
                         capturedAuthorization = authorization;
@@ -94,7 +102,7 @@ public sealed class RunPipelineSessionDispatchTests
                 prompt = "Respond with the completion marker.",
                 model = "beacon-local/test-model",
                 contextLimit = 4096,
-                reasoningEffort = "medium"
+                reasoningEffort
             });
 
             var (ok, resultJson, error) = await executor.ExecuteAsync(new WorkstationDaemon.CommandWire
@@ -116,6 +124,7 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.Equal("stop", result.RootElement.GetProperty("finish").GetString());
 
             Assert.Equal("test-model", requestedModel);
+            Assert.Equal(expectedReasoningEffort, requestedReasoningEffort);
             Assert.NotNull(capturedAuthorization);
             Assert.Equal(projectId, capturedAuthorization!.ProjectId);
             Assert.Equal(taskId, capturedAuthorization.TaskId);
@@ -593,7 +602,10 @@ public sealed class RunPipelineSessionDispatchTests
         }
     }
 
-    private sealed class StubProvider(Action<string> setModel, string finishReason = "stop") : IChatProvider
+    private sealed class StubProvider(
+        Action<string> setModel,
+        Action<string?>? setReasoningEffort = null,
+        string finishReason = "stop") : IChatProvider
     {
         public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
             ChatProviderRequest request,
@@ -601,6 +613,7 @@ public sealed class RunPipelineSessionDispatchTests
         {
             ct.ThrowIfCancellationRequested();
             setModel(request.Model);
+            setReasoningEffort?.Invoke(request.ReasoningEffort);
             yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Pipeline agent completed.");
             yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 12, CompletionTokens: 7);
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: finishReason);
