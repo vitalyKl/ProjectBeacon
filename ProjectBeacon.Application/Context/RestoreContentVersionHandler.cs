@@ -179,6 +179,38 @@ public sealed class RestoreContentVersionHandler
                             if (deletion is null)
                                 return MissingTargetFailure();
 
+                            if (!ContextScopeRules.TryNormalize(
+                                    snapshot.ScopeType,
+                                    snapshot.RepoId,
+                                    snapshot.TaskId,
+                                    snapshot.Path,
+                                    out var restoredPath,
+                                    out _))
+                                return Result.Failure<RestoreContentVersionDto>(
+                                    "The historical context scope is invalid and cannot be restored.",
+                                    ErrorKind.Conflict);
+
+                            var projectOrgId = await db.Projects
+                                .Where(project => project.Id == command.ProjectId)
+                                .Select(project => (Guid?)project.OrgId)
+                                .FirstOrDefaultAsync(ct);
+                            if (projectOrgId is null)
+                                return MissingTargetFailure();
+
+                            if (snapshot.RepoId is { } repoId
+                                && !await db.Projects.AnyAsync(
+                                    project => project.Id == repoId && project.OrgId == projectOrgId.Value, ct))
+                                return Result.Failure<RestoreContentVersionDto>(
+                                    "The repository project referenced by this context section no longer exists in the organization.",
+                                    ErrorKind.Conflict);
+
+                            if (snapshot.TaskId is { } taskId
+                                && !await db.Tasks.AnyAsync(
+                                    task => task.Id == taskId && task.ProjectId == command.ProjectId, ct))
+                                return Result.Failure<RestoreContentVersionDto>(
+                                    "The task referenced by this context section no longer exists in the project.",
+                                    ErrorKind.Conflict);
+
                             var sourceKind = snapshot.Source
                                 ?? ReadSnapshotProperty<ContextSource>(deletion.ContentJson, "source")
                                 ?? ContextSource.Native;
@@ -200,7 +232,7 @@ public sealed class RestoreContentVersionHandler
                                 snapshot.ScopeType,
                                 snapshot.RepoId,
                                 snapshot.TaskId,
-                                snapshot.Path,
+                                restoredPath,
                                 sourceKind,
                                 sourcePath,
                                 reviewState,
