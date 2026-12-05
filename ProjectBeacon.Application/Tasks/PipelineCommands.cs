@@ -88,7 +88,8 @@ public record PipelinePreflightDto(
     bool RepositorySyncBlocked = false,
     GitSyncRefusalCode? LastKnownRepositoryReasonCode = null,
     string? PipelineWorkstationBlockedReason = null,
-    IReadOnlyList<PipelineWorkstationOptionDto>? AvailableWorkstations = null);
+    IReadOnlyList<PipelineWorkstationOptionDto>? AvailableWorkstations = null,
+    bool PipelineWorkstationPinned = false);
 
 /// <summary>Finds the most recently active pipeline for the current project.</summary>
 public record GetLivePipelineTaskRequest(Guid ProjectId);
