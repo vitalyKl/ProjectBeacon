@@ -59,7 +59,7 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
             return Result.Failure<PipelineStateDto>(permission);
 
         var state = await PipelineSupport.StateAsync(db, task, ct);
-        var preflight = await BuildPreflightAsync(db, task, ct);
+        var preflight = await BuildPreflightAsync(db, task, ct, command.Request.DeviceId);
         var repositorySyncInProgress = preflight.RepositorySyncInProgress;
         var workstationBlocked = preflight.PipelineWorkstationBlockedReason is not null;
         var sessions = state.Sessions.Select(session =>
@@ -82,10 +82,13 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
     }
 
     private static async Task<PipelinePreflightDto> BuildPreflightAsync(
-        IBeaconDb db, Domain.Entities.Tasks.TaskItem task, CancellationToken ct)
+        IBeaconDb db,
+        Domain.Entities.Tasks.TaskItem task,
+        CancellationToken ct,
+        Guid? requestedDeviceId = null)
     {
         var workstation = await ProjectGitSyncPreflight.ResolveTaskWorkstationAsync(
-            db, task, DateTime.UtcNow, ct);
+            db, task, DateTime.UtcNow, ct, requestedDeviceId);
         var selectedPipelineDevice = workstation.Device;
         var repositorySync = await ProjectGitSyncPreflight.EvaluateAsync(
             db, task.ProjectId, selectedPipelineDevice, ct);
