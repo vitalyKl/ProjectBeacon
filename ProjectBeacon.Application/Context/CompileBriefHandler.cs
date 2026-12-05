@@ -275,33 +275,6 @@ public class CompileBriefHandler
             : logicalKey;
     }
 
-    private static IList<ContextSection> OrderSections(IList<ContextSection> sections)
-    {
-        var priorityOrder = new Dictionary<string, int>
-        {
-            { "pitfalls", 0 },
-            { "conventions", 1 },
-            { "architecture", 2 },
-            { "commands", 3 },
-            { "goals", 4 },
-            { "stack", 5 },
-            { "style", 6 },
-            { "glossary", 7 },
-            { "ownership", 8 }
-        };
-
-        return sections.OrderBy(s =>
-            {
-                if (NeverDropSections.Contains(s.SectionId))
-                    return -1000 + Array.IndexOf(NeverDropSections, s.SectionId);
-
-                return priorityOrder.TryGetValue(s.SectionId, out var prio) ? prio : 1000;
-            })
-            .ThenBy(s => s.SectionId, StringComparer.Ordinal)
-            .ThenBy(s => s.SourcePath ?? string.Empty, StringComparer.Ordinal)
-            .ToList();
-    }
-
     private static string ComputeHash(string text)
     {
         var bytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text));
