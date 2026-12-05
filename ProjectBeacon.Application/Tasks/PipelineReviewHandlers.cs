@@ -49,6 +49,7 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
                 return Result.Failure<PipelineSessionDto>(preflightPermission);
         }
 
+        Guid? resolvedWorkstationId = null;
         var started = await ReleaseScopeMutationCoordinator.ExecuteForTaskAsync(
             _dbFactory,
             command.Request.TaskId,
@@ -70,6 +71,12 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
                     return Result.Failure<PipelineSessionDto>(
                         ProjectGitSyncPreflight.WorkstationBlockedMessage(workstation.BlockedReason),
                         ErrorKind.Conflict);
+                if (!await ProjectGitSyncPreflight.TryPinTaskWorkstationAsync(
+                        db, task.Id, workstation.Device.Id, token))
+                    return Result.Failure<PipelineSessionDto>(
+                        "The task was pinned to a different workstation concurrently. Reload the task before starting Review.",
+                        ErrorKind.Conflict);
+                resolvedWorkstationId = workstation.Device.Id;
 
                 // The coordinator supplies a tracked row for ordinary task writers. This
                 // handler uses guarded SQL transitions below, so keep its snapshot detached.
@@ -222,7 +229,7 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
             return started;
 
         var launched = await new LaunchSessionHandler(_dbFactory)
-            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(started.Value.Id, command.Request.DeviceId), command.Actor), ct);
+            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(started.Value.Id, resolvedWorkstationId), command.Actor), ct);
         // Keep the Ready session as a manual fallback when the workstation is offline
         // or cannot launch. The caller receives the original session and the UI can retry.
         return launched.Success && launched.Value is not null
