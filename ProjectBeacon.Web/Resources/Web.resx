@@ -3955,4 +3955,7 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
     <value>Multiple online native workstations are attached. Select the workstation that owns this task's local worktree.</value>
   </data>
+  <data name="PipelineWorkstationSelectionDoesNotMatchPin" xml:space="preserve">
+    <value>This task is already bound to another workstation. Its local worktree cannot be moved by choosing a different device.</value>
+  </data>
 </root>
