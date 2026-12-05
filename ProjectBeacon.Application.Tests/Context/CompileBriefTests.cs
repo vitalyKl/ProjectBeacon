@@ -506,6 +506,39 @@ public sealed class CompileBriefTests : IDisposable
     }
 
     [Fact]
+    public async Task CompileBrief_ContextReadTokenRequiresTaskReadForTaskScopedBrief()
+    {
+        var task = TaskItem.Create("Private task", _projectId);
+        task.Update(description: "Task description requires TaskRead.");
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
+        var contextOnly = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, null, ApiTokenCapability.ContextRead);
+
+        var denied = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, null, null, task.Id, 8000, false, false, false),
+            contextOnly), TestContext.Current.CancellationToken);
+
+        Assert.False(denied.Success);
+        Assert.Equal(ErrorKind.Forbidden, denied.Kind);
+        Assert.Empty(await _db.ContextRevisions.ToListAsync(TestContext.Current.CancellationToken));
+
+        var taskReader = contextOnly with
+        {
+            Capabilities = ApiTokenCapability.ContextRead | ApiTokenCapability.TaskRead
+        };
+        var allowed = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, null, null, task.Id, 8000, false, false, false),
+            taskReader), TestContext.Current.CancellationToken);
+
+        Assert.True(allowed.Success, allowed.Error);
+        Assert.Contains("Task description requires TaskRead.", allowed.Value!.BriefMarkdown);
+    }
+
+    [Fact]
     public async Task CompileBrief_NeverDropsDoDConstraintAndTaskDescription()
     {
         var dod = Constraint.Create("Definition of Done: tests pass", ConstraintKind.Must, _projectId);
