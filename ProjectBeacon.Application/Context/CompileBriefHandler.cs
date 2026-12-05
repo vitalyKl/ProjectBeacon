@@ -87,6 +87,14 @@ public class CompileBriefHandler
         TaskItem? task = null;
         if (command.Request.TaskId is { } taskId)
         {
+            // ContextRead authorizes compiling project knowledge, but a task-scoped brief
+            // also contains the task title and description. Keep that data behind TaskRead.
+            var taskPermission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Task, AuthAction.Read,
+                projectId: command.Request.ProjectId, ct: ct);
+            if (!taskPermission.Success)
+                return Result.Failure<CompileBriefResult>(taskPermission);
+
             task = await db.Tasks.FirstOrDefaultAsync(t => t.Id == taskId && t.ProjectId == command.Request.ProjectId, ct);
         }
 
