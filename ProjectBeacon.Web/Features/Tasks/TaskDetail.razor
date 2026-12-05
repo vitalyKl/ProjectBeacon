@@ -1854,7 +1854,7 @@ else
                 return;
             }
             var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
+                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id, _selectedPipelineDeviceId), _actorContext));
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
@@ -2288,7 +2288,7 @@ else
         _busy = true;
         try
         {
-            var result = await LaunchSession.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id), _actorContext));
+            var result = await LaunchSession.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id, _selectedPipelineDeviceId), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
