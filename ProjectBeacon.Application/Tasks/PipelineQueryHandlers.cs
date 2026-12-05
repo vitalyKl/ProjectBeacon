@@ -63,8 +63,7 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
         var repositorySyncInProgress = preflight.RepositorySyncInProgress;
         var workstationSelectionRequired =
             preflight.PipelineWorkstationBlockedReason == "PipelineWorkstationSelectionRequired";
-        var workstationBlocked = preflight.PipelineWorkstationBlockedReason is not null
-            && !workstationSelectionRequired;
+        var workstationBlocked = preflight.PipelineWorkstationBlockedReason is not null;
         var sessions = state.Sessions.Select(session =>
             session.Status == SessionStatus.Ready && workstationBlocked
                 ? session with
@@ -78,7 +77,7 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
             Preflight = preflight,
             Sessions = sessions,
             CanStart = state.CanStart && preflight.HasOnlineNativeWorkstation
-                && !repositorySyncInProgress && !workstationBlocked,
+                && !repositorySyncInProgress && (!workstationBlocked || workstationSelectionRequired),
             StartBlockedReason = state.StartBlockedReason
                 ?? preflight.PipelineWorkstationBlockedReason
                 ?? (repositorySyncInProgress ? "PipelineRepositorySyncInProgress" : null)
