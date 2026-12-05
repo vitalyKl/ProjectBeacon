@@ -3911,4 +3911,7 @@
   <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
     <value>К проекту подключено несколько доступных native-станций. Выберите станцию, которой будет принадлежать локальная рабочая копия задачи.</value>
   </data>
+  <data name="PipelineWorkstationSelectionDoesNotMatchPin" xml:space="preserve">
+    <value>Эта задача уже закреплена за другой рабочей станцией. Выбрать другое устройство и перенести локальную рабочую копию таким способом нельзя.</value>
+  </data>
 </root>
