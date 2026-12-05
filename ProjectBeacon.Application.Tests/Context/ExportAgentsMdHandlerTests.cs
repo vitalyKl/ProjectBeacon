@@ -84,6 +84,10 @@ public sealed class ExportAgentsMdHandlerTests : IDisposable
                 ContextScopeType.Path, repoId: repoId, path: "src/api"),
             ContextSection.Create("task", "Task", "Task-only guidance", _projectId,
                 ContextScopeType.Task, taskId: task.Id));
+        var pendingDraft = ContextSection.Create(
+            "pending", "Pending", "Unapproved draft must not be exported.", _projectId,
+            ContextScopeType.Project, updatedByType: "agent", updatedById: "actor-1");
+        _db.ContextSections.Add(pendingDraft);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var result = await Handler().HandleAsync(
@@ -95,6 +99,7 @@ public sealed class ExportAgentsMdHandlerTests : IDisposable
         Assert.DoesNotContain("Repository-only guidance", result.Value);
         Assert.DoesNotContain("Path-only guidance", result.Value);
         Assert.DoesNotContain("Task-only guidance", result.Value);
+        Assert.DoesNotContain("Unapproved draft must not be exported.", result.Value);
         Assert.Contains("scope: project", result.Value);
     }
 
