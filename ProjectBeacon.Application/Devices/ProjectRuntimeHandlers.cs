@@ -611,7 +611,7 @@ internal static class ProjectRuntimeAccessRevocation
             // the EF scope and PostgreSQL RLS GUC so completion handlers see the exact
             // project while access revocation is processed.
             using var projectTenantScope = rebindProjectScope
-                ? TenantScope.EnterProjectScope(projectId)
+                ? db.EnterProjectScope(projectId)
                 : null;
 
             // This mirrors AuthorizationService.CanUseProject: direct project membership,
