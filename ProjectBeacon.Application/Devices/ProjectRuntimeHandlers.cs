@@ -606,6 +606,14 @@ internal static class ProjectRuntimeAccessRevocation
 
         try
         {
+            // EF query filters read the current AsyncLocal scope when the factory-created
+            // context has no explicit ProjectId (the org-only route case). Switch both
+            // the EF scope and PostgreSQL RLS GUC so completion handlers see the exact
+            // project while access revocation is processed.
+            using var projectTenantScope = rebindProjectScope
+                ? TenantScope.EnterProjectScope(projectId)
+                : null;
+
             // This mirrors AuthorizationService.CanUseProject: direct project membership,
             // inherited Org Owner/Admin, or system-administrator scope preserves access.
             var isSystemAdmin = await db.Users.IgnoreQueryFilters()
