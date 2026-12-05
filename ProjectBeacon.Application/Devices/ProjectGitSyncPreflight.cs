@@ -220,7 +220,14 @@ internal static class ProjectGitSyncPreflight
                 []);
         }
 
-        return new PipelineWorkstationResolution(selectedDevice, true, true, null, []);
+        return new PipelineWorkstationResolution(
+            selectedDevice,
+            true,
+            true,
+            null,
+            canSelectForUnpinnedTask && onlineNativeDevices.Count > 1
+                ? onlineNativeDevices
+                : []);
     }
 
     /// <summary>Compare-and-set the immutable task workstation pin inside the caller's transaction.</summary>
