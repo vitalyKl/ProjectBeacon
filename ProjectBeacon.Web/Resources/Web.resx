@@ -2761,6 +2761,9 @@ No Beacon-hosted coding agent.</value>
   <data name="ExecutionProfileEffort" xml:space="preserve">
     <value>Reasoning effort</value>
   </data>
+  <data name="ExecutionProfileEffortDefault" xml:space="preserve">
+    <value>Use model default</value>
+  </data>
   <data name="ExecutionProfileTools" xml:space="preserve">
     <value>Allowed tools</value>
   </data>
