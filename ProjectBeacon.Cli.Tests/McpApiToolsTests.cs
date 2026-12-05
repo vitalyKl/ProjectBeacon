@@ -353,7 +353,7 @@ public sealed class McpApiToolsTests
         {
             using var input = new MemoryStream();
             WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{"status":"Todo"}}}""");
-            WriteFrame(input, """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"context_compile","arguments":{}}}""");
+            WriteFrame(input, """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"context_compile","arguments":{"taskId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","repoId":"cccccccc-cccc-cccc-cccc-cccccccccccc","path":"src/api","budgetTokens":2048,"includeChangedScope":false,"includeTreeCapsule":false}}}""");
             WriteFrame(input, """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"claim_task","arguments":{}}}""");
             WriteFrame(input, """{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"finish_work","arguments":{"result":"done","actorId":"cccccccc-cccc-cccc-cccc-cccccccccccc","review":{"reviewerRun":true,"regressionsFound":1,"regressionsFixed":1}}}}""");
             WriteFrame(input, """{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"model_status","arguments":{}}}""");
@@ -371,6 +371,11 @@ public sealed class McpApiToolsTests
             var compile = handler.Calls.Single(call => call.Path == $"/v1/projects/{projectId:D}/context/compile");
             Assert.Equal("POST", compile.Method);
             Assert.Contains(taskId.ToString("D"), compile.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("\"repoId\":\"cccccccc-cccc-cccc-cccc-cccccccccccc\"", compile.Body, StringComparison.Ordinal);
+            Assert.Contains("\"path\":\"src/api\"", compile.Body, StringComparison.Ordinal);
+            Assert.Contains("\"budgetTokens\":2048", compile.Body, StringComparison.Ordinal);
+            Assert.Contains("\"includeChangedScope\":false", compile.Body, StringComparison.Ordinal);
+            Assert.Contains("\"includeTreeCapsule\":false", compile.Body, StringComparison.Ordinal);
             Assert.Contains("\"includeHandoff\":false", compile.Body, StringComparison.Ordinal);
             Assert.Equal("PATCH", handler.Calls.Single(call => call.Path.EndsWith("/claim", StringComparison.Ordinal)).Method);
             var finish = handler.Calls.Single(call => call.Path == "/v1/work/finish_work");
