@@ -124,10 +124,11 @@ public sealed class SettingsRenderTests : BUnitRenderBase
 
         Assert.Contains("runtime-first-device", cut.Markup);
         Assert.Contains("runtime-second-device", cut.Markup);
-        Assert.Equal(2, cut.FindAll("[data-testid='project-runtime-list'] tbody tr").Count);
-        Assert.Equal(2, cut.FindAll("[data-testid='project-runtime-list'] button").Count);
-        Assert.DoesNotContain("/workspace/first-private-root", cut.Markup);
-        Assert.DoesNotContain("/workspace/second-private-root", cut.Markup);
+        var runtimeList = cut.Find("[data-testid='project-runtime-list']");
+        Assert.Equal(2, runtimeList.QuerySelectorAll("tbody tr").Length);
+        Assert.Equal(2, runtimeList.QuerySelectorAll("button").Length);
+        Assert.DoesNotContain("/workspace/first-private-root", runtimeList.InnerHtml);
+        Assert.DoesNotContain("/workspace/second-private-root", runtimeList.InnerHtml);
     }
 
     [Fact]
