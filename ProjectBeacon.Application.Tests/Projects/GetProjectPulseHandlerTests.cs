@@ -111,7 +111,7 @@ public sealed class GetProjectPulseHandlerTests : IDisposable
         var (alice, project) = await SeedMemberProject("P");
 
         _db.ContextSections.Add(ContextSection.Create(
-            "goals", "Repo goals", "repo body", project.Id, ContextScopeType.Repo));
+            "goals", "Repo goals", "repo body", project.Id, ContextScopeType.Repo, repoId: project.Id));
         _db.ContextSections.Add(ContextSection.Create(
             "goals", "Project goals", "project body", project.Id, ContextScopeType.Project));
         _db.ContextSections.Add(ContextSection.Create(
