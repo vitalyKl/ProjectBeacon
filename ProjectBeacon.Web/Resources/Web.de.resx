@@ -3928,4 +3928,16 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Agentenanfragen</value>
   </data>
+  <data name="NoProjectWorkstations" xml:space="preserve">
+    <value>Diesem Projekt sind keine Arbeitsplätze zugeordnet.</value>
+  </data>
+  <data name="DetachRuntime" xml:space="preserve">
+    <value>Trennen</value>
+  </data>
+  <data name="ConfirmDetachRuntime" xml:space="preserve">
+    <value>„{0}“ von diesem Projekt trennen? Lokale Ordner und Repositorys auf dem Arbeitsplatz werden nicht gelöscht.</value>
+  </data>
+  <data name="RuntimeDetached" xml:space="preserve">
+    <value>Arbeitsplatz vom Projekt getrennt.</value>
+  </data>
 </root>
