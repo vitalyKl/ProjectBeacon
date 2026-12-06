@@ -820,3 +820,23 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Record usage at a well-defined generation/turn boundary with exact provider/model identity, prompt/completion tokens, reported cost/currency or unknown, context limit/utilization, generation duration, source type (Chat/Eval/Pipeline/Review), session/task/project references and observed time. Keep raw transcript/prompt/tool payload out of analytics.
 - Store null when provider/model does not report a metric; do not convert missing cost/token/context data to zero. Distinguish provider-reported cost from estimated cost and define currency normalization before aggregation.
 - Build project-level dashboards only after source semantics align. Chat totals, Eval comparison runs and Pipeline role turns must remain separately filterable/drillable; avoid summing incompatible units or counting a retry as a second independent task completion.
+
+
+## 2026-12-06 — Delivery and Milestone analytics audit
+
+### Confirmed current state
+- Roadmap displays current Milestone state and a live progress bar (Done tasks / all linked tasks), current Release state and the existing candidate/publication/deployment evidence. It does not show historical throughput, lead/cycle time, reopen trend or project delivery trend charts.
+- Saved Reports are manually generated point-in-time board snapshots. ReportSnapshot stores GeneratedAt, open/closed milestone counts, task counts by current Todo/InProgress/Done state and ready/in-flight task ids. It does not store transition events, completed-task cohorts, milestone duration, retry/review-cycle count or PR/check/landing outcome trends. Repeated manual reports can be compared by a person but are not an aggregated trend query.
+- Milestone stores CreatedAt, UpdatedAt and current ClosedAt. Close/Reopen handlers persist ContentVersion snapshots, so prior milestone states are retained in target content history; Reopen clears current ClosedAt. No project analytics handler reconstructs these revisions into time-series or milestone duration metrics.
+- TaskItem stores CreatedAt and current CompletedAt but no StartedAt or status transition history. Returning a Done task to Todo clears CompletedAt; Project AuditEvents do not record ordinary task status changes. Therefore historical completion cohorts, time-in-state and reliable cycle time cannot be recovered from current Task rows alone.
+- Delivery evidence has useful timestamps: LandingAttempt stores CreatedAt/PreviewedAt/ExecutedAt/RevertedAt and check outcomes; RemoteLandingProof stores MergedAtUtc/VerifiedAtUtc; Release stores creation/preparation/publication/deployed timestamps. These provide per-item evidence, but not a unified project trend query; live PR/check observations remain separate and not yet persisted in the customer Delivery read model (see Delivery overview audit).
+
+### Confirmed conclusion
+- P2 Delivery/Milestone analytics is not implemented. Current Roadmap progress is a present-state count, not throughput or performance analytics. Current manual Reports are snapshots, not a trend engine.
+- Some milestone lifecycle revisions and delivery timestamps exist and may support part of the future analysis, but Task status-transition history is insufficient for trustworthy cycle-time/throughput calculations. Do not infer missing start times or treat a cleared CompletedAt as if the former completion never happened.
+
+### Recommended analytics contract
+- Define metrics before charts: task throughput per period; lead time (CreatedAt to first Done) vs cycle time (first InProgress to Done); reopened/recompleted task count; milestone close duration and reopen cycles; PR review/check lead time; GitLand preview/execute/revert outcomes; release candidate to published to deployed duration. Decide whether retries and reopened tasks count as new attempts or new work items.
+- Add append-only state-transition evidence for task status and other metrics whose current state overwrites history. Reuse Milestone ContentVersion history where its snapshots are complete; use LandingAttempt/RemoteLandingProof/Release timestamps for delivery evidence. Include actor/source, previous/new state, occurred-at, and idempotent source identity.
+- Build read-only project aggregates with explicit time windows, denominator/cohort definitions, filters by milestone/release/role/status and drill-down to source records. Preserve unknown/missing data; do not interpolate timestamps.
+- Keep this separate from Task Detail/GitLand and Roadmap release actions. Reuse Delivery's evidence chain and a curated project activity/transition source where useful, but do not expose raw AuditEvents or duplicate workflow controls.
