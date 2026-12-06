@@ -47,6 +47,10 @@ Attachments are stored in PostgreSQL with per-file size, per-task/per-project co
 
 No customer-facing project timeline is implemented. `/admin/audit` is operator-only and `AuditEvent` contains allowlisted security/operator metadata. Task Pipeline activity is a per-session snapshot; Content History is per-object revision history. A future Project/Read-scoped activity view needs its own safe event read model and producers, bounded filters/cursor pagination, actor/type/date filters and explicit retention. It must link to source detail/history rather than expose raw AuditEvents, prompts, tool payloads or content bodies.
 
+## Pipeline and model analytics
+
+Not implemented as a project-wide report. Task Detail shows per-task Pipeline sessions and latest activity/failure, but PipelineSession has no token/cost/context/generation metrics or normalized terminal outcome. Retry creates a new session without an explicit retry lineage/attempt number; Subtask.ReopenCount is only the review reopen counter. ChatSession has separate per-chat usage metrics; EvalRun has tokens/turns/pass-fail for targeted evaluation, and Context Cost Report compares eval pairs for one task. Saved Reports only snapshot task-status and milestone counts. A future analytics view needs explicit Pipeline outcome/retry records and source-attributed usage telemetry; keep Chat/Eval/Pipeline data separate until definitions are compatible, preserve null as unknown, and aggregate without exposing prompts/tool payloads/transcripts.
+
 ## Project-wide search
 
 Not currently implemented. The Ctrl+K CommandPalette is navigation-only; MCP search_code searches local source files, not database content. The approved v1 scope is per-project deterministic search over Tasks, Context sections, Decisions, enabled Releases and authorized Reports, with per-source read checks, review-state visibility, bounded snippets/results and direct navigation targets. No RAG/embeddings or separate index is required initially. Comments, attachments, Workspace sections, proposals, Agent Results and local code remain out of scope until separate provenance/retention rules are defined.
