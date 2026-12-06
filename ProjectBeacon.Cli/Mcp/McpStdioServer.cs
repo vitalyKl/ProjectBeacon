@@ -235,7 +235,7 @@ public static partial class McpStdioServer
                 McpToolNames.SubtaskReportResult => await SubtaskReportResultAsync(id, arguments, api, env),
                 McpToolNames.TaskReviewVerdict => await TaskReviewVerdictAsync(id, arguments, api, env),
                 McpToolNames.TaskPipelineStatus => await TaskPipelineStatusAsync(id, api, env),
-                McpToolNames.ContextCompile => api is not null ? await ContextCompileAsync(id, workspace, index, api, env) : await ApiTextAsync(id, await McpApiTools.CallAsync(name, arguments, api, env)),
+                McpToolNames.ContextCompile => api is not null ? await ContextCompileAsync(id, arguments, workspace, index, api, env) : await ApiTextAsync(id, await McpApiTools.CallAsync(name, arguments, api, env)),
                 _ when McpApiTools.IsApiTool(name) => await ApiTextAsync(id, await McpApiTools.CallAsync(name, arguments, api, env)),
                 _ => ToolError(id, $"Unknown tool: {name}")
             };
