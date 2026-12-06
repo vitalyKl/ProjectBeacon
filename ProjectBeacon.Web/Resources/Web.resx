@@ -4027,4 +4027,7 @@ No Beacon-hosted coding agent.</value>
   <data name="ContextScopeEditorHint" xml:space="preserve">
     <value>When editing, this section's scope and section type stay fixed. Use New section to add content at another scope.</value>
   </data>
+  <data name="ContextUnsavedChangesTitle" xml:space="preserve"><value>Unsaved Context changes</value></data>
+  <data name="ContextUnsavedChangesPrompt" xml:space="preserve"><value>This section has unsaved changes. Discard them and continue?</value></data>
+  <data name="ContextDiscardChanges" xml:space="preserve"><value>Discard changes</value></data>
 </root>
