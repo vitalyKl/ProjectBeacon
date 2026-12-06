@@ -22,7 +22,7 @@ internal static class NativeCommandRunner
         ["function"] = new JsonObject
         {
             ["name"] = "run_command",
-            ["description"] = "Run one executable with an argv array (no shell) in the current isolated project worktree. Returns a structured exit code, duration, bounded output tail, detected error lines, and a runId for reading the full log with run_log. Commands may be blocked by the workstation policy.",
+            ["description"] = "Run one executable with an argv array (no shell) in the current isolated project worktree. This worktree is not an OS sandbox: scripts retain the workstation user's file and network permissions. Returns a structured exit code, duration, bounded output tail, detected error lines, and a runId for reading the full log with run_log. Commands may be blocked by the workstation policy.",
             ["parameters"] = new JsonObject
             {
                 ["type"] = "object",
