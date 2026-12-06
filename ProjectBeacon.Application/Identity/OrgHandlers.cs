@@ -236,7 +236,7 @@ public sealed class ListManagedOrganizationsHandler
 
         if (command.Actor.IsAdmin)
         {
-            var operatorOrganizations = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
+            var operatorOrganizations = await db.Orgs.AsNoTracking()
                 .Where(org => org.LifecycleStatus == OrganizationLifecycleStatus.Active)
                 .OrderBy(org => org.Name)
                 .Select(org => new OrgDto(
