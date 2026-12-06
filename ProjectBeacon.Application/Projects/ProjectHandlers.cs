@@ -347,7 +347,9 @@ public class GetProjectHandler : ICommandHandler<GetProjectCommand, Result<Proje
             db, command.Actor, ResourceType.Project, AuthAction.Read,
             projectId: command.Request.ProjectId, ct: ct);
         if (!read.Success)
-            return Result.Failure<ProjectDto>(read);
+            // Project detail intentionally hides non-members and cross-tenant ids as NotFound.
+            // Keep the handler-level Project/Read check without changing the existing HTTP contract.
+            return Result.Failure<ProjectDto>("Project not found.", ErrorKind.NotFound);
 
         var project = await db.Projects.FindAsync([command.Request.ProjectId], ct);
         if (project is null)
