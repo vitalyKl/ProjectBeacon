@@ -497,3 +497,28 @@ This section makes the approved Personal/Team direction concrete without selecti
 ### Open design details
 - Decide whether search should use a single combined result cap or per-type caps and how empty-query suggestions should behave.
 - Verify the production query plan on realistic tenant/project sizes before adding trigram/full-text indexes. A naive unbounded substring scan across every source is not an acceptable production implementation.
+
+
+## 2026-12-06 — Unified Notifications / Attention audit
+
+### Confirmed current state
+- No persisted user-notification entity, notification query/command, read/unread state or customer notification feed exists in main. The repository tree contains no Notification/Attention entity or feature; the only notification service is the Web UI service below.
+- UiNotificationService / IUiNotificationService is a MudBlazor Snackbar facade. It localizes operation success/failure, logs unexpected failures and emits transient UI messages; it is not a durable notification store and has no recipient, unread, dismissal or delivery semantics.
+- The existing Proposal Inbox is a real workflow surface, not a notification feed. GetProposalInboxSummary counts Pending/Conflicted proposals, Proposed Decisions, Proposed Constraints and NeedsReview Context sections. Inbox renders those items and performs the relevant review actions. Keep this as the place where review is completed.
+- MainLayout's single navigation badge is only the sum of those Inbox counts. It also shows the current live Pipeline task as a link and a fleet online/total status card. Those are independent status affordances, not persisted notifications or actionable event records.
+- MainLayout refreshes the Inbox count on initial BindShell and navigation LocationChanged. There is no durable per-user unread state or event-driven update channel for the attention count in this shell path; counts can remain stale while the user stays on the same page.
+- AuditEvents are operational/security audit records, not user notifications. Exposing them as a feed would mix internal event detail and access policies with customer-facing actions; do not repurpose AuditEvents directly.
+
+### Recommended direction
+- Add a persisted per-user notification/attention record that references an authoritative source (event type + target kind/id + project + safe route), rather than copying the full source payload. Make producer operations idempotent and define recipient resolution per event category.
+- Separate notification state from workflow state: notifications have recipient/read/dismissed state; the source entity remains authoritative. Clicking a review notification navigates to Inbox, where the action is performed. A notification never duplicates Approve/Reject/Execute controls.
+- Define recipient rules and read permissions before enabling categories: Pipeline WaitingForUser should target the session/task's authorized human; proposal/decision/constraint/context review should target project governance/review recipients; runtime/offline and command failures should target the device owner and only the project participants authorized to see the affected task/runtime; delivery status should target the task/release participants permitted to view it.
+- Suggested first categories: action required (Pipeline waiting; proposal/review item), execution attention (command failure, interrupted run), workstation attention (owned device offline/revoked), and delivery attention (PR checks/review or release state). Each must link back to its source screen and recheck source authorization on open.
+- Keep ephemeral Snackbar feedback for the result of the operation currently being performed. Keep the existing Inbox as a specialized review workspace. The new Attention surface should aggregate pointers and statuses, not replace either.
+- Define retention/expiry, deduplication/collapse, per-user read state, mark-read vs dismiss semantics, notification preferences and real-time/poll refresh before choosing schema or transport. Do not treat every AuditEvent or every status change as a notification.
+
+### Open design decisions
+- Is the intended unit one notification per user and source event, or one active attention item per source with updated state?
+- Which project roles receive governance/review attention, and who receives pipeline/runtime/delivery attention when a task has multiple collaborators?
+- Which events are actionable and persistent versus informational/transient only? Define dedupe and expiry to avoid an alert storm.
+- Choose event delivery/update mechanism after the read model is settled; the current snackbar and navigation badge are not substitutes.
