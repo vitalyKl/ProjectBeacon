@@ -1,6 +1,7 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
+using MudBlazor;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Persistence;
 using ProjectBeacon.Application.Projects;
@@ -61,7 +62,7 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void NewProject_ListsOnlyActiveOrganizationsWhereTheUserIsOwnerOrAdmin()
+    public async Task NewProject_ListsOnlyActiveOrganizationsWhereTheUserIsOwnerOrAdmin()
     {
         var user = DbContext.Users.Single();
         var current = DbContext.Orgs.Single();
@@ -80,9 +81,16 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
-        Assert.Contains("Acme", cut.Markup);
-        Assert.Contains("Bravo managed", cut.Markup);
-        Assert.DoesNotContain("Charlie member", cut.Markup);
-        Assert.DoesNotContain("Delta suspended", cut.Markup);
+        var organizationSelect = cut.FindComponent<MudSelect<Guid?>>();
+        var options = cut.FindComponents<MudSelectItem<Guid?>>()
+            .Select(option => option.Instance.Value)
+            .ToHashSet();
+        Assert.Contains(current.Id, options);
+        Assert.Contains(managed.Id, options);
+        Assert.DoesNotContain(memberOnly.Id, options);
+        Assert.DoesNotContain(suspended.Id, options);
+
+        await cut.InvokeAsync(() => organizationSelect.Instance.ValueChanged.InvokeAsync(managed.Id));
+        await cut.WaitForAssertion(() => Assert.Contains("Bravo managed", cut.Markup));
     }
 }
