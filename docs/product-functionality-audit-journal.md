@@ -423,15 +423,15 @@ This section makes the approved Personal/Team direction concrete without selecti
 
 ### Runtime UX and revocation findings — status 2026-12-06
 - **Closed by PR #312 (merged as `84f92788d0ca8facae94e311043c44f8a761d328`):** Project Settings → Project folder now lists every attached ProjectRuntime, online/offline state and available GitSync/AutoSync capabilities; it exposes a confirmed Detach action to project managers and the workstation owner. The list deliberately does not reveal other users' private LocalRoot paths. PR #311 was closed as superseded because its version displayed every runtime's local path.
-- **Workstation selection is implemented in PR #314; exact-head CI is pending:** Pipeline preflight exposes available native workstations and accepts an optional DeviceId; StartPipeline and LaunchSession validate the explicit selection, preserve existing task pins/unique history and refuse silent rerouting. Task Detail and MCP expose the same selection. If several native workstations are eligible, the caller must select one; automatic choice remains only when exactly one is eligible. The latest CI rerun follows fixture/allowlist corrections; merge only after Linux, Windows and macOS all pass.
-- **PR #313 is the earlier overlapping implementation.** Prefer the broader #314 version, which also includes MCP forwarding and legacy unpinned Ready-session launch behavior; close #313 as superseded after #314 is green.
+- **Workstation selection is implemented in clean-main PR #321; its first CI run was cancelled:** Pipeline preflight exposes available native workstations and accepts an optional DeviceId; StartPipeline and LaunchSession validate the explicit selection, preserve existing task pins/unique history and refuse silent rerouting. Task Detail and MCP expose the same selection. If several native workstations are eligible, the caller must select one; automatic choice remains only when exactly one is eligible. PR #321's head `09456770` needs a fresh Linux/Windows/macOS run after PR #323 is merged.
+- PRs #313 and #314 were closed as superseded. PR #321 is the sole clean-main workstation-selection successor; retain its MCP forwarding and legacy unpinned Ready-session launch behavior.
 - **Still open — membership revocation:** `RemoveProjectMemberHandler` removes the ProjectMember row but does not revoke/suspend that user's ProjectRuntime or cancel their pending commands. Since command claiming resolves the still-existing runtime root, the binding can remain executable after membership removal.
 - **Still open — owner detach authorization:** verify whether `DetachRuntimeHandler` permits a workstation owner to revoke their exact binding after losing ProjectRuntime/Read access. The current source audit found the read permission check before the device-owner check; add a backend test for former project members, not only a UI test.
 - Pipeline command cancellation is implemented for pipeline session lifecycle paths. No generic workstation-command stop handshake was found for arbitrary already-running command kinds; cancelling a database row alone must not be presented as proof that a local process has stopped.
 - The accepted target remains: explicit selection when more than one eligible native runtime exists; immutable task pin; owner-only exact-binding revocation; suspend/revoke access and pending work when effective project access disappears; preserve all local files/worktrees; use an explicit audited migration to move a pinned task.
 
 ### Verification status
-- PR #312 passed CI and is merged. PR #314's updated cross-platform run is in progress after correcting test fixtures to explicitly select the intended device and updating the reviewed `IgnoreQueryFilters` allowlist from 10 to the actual 8 call sites.
+- PR #312 passed CI and is merged. The PR #314 code head completed Linux/macOS and Windows test/formatting checks after fixture/allowlist corrections, but was superseded when its base became stale; PR #321 requires a fresh exact-head run.
 - Browser verification of Project Settings and Task Detail is still required. Backend/Application/API/MCP tests for the explicit workstation contract must pass on the exact PR head before merge.
 
 
@@ -456,21 +456,21 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Regression tests cover scope combinations, sibling path boundaries, precedence, source-node isolation, valid/invalid locators, cross-org Repo, cross-project Task, Actor pinning, Human Native creation, draft list/get/compile visibility, re-import review reset, stale-scope restore, and Reports 403.
 
 ### Adjacent Context work
-- **MCP `context_compile` (#316):** argument dispatch, task/repo/path/budget forwarding, workspace binding, Actor task pinning and local CodeIndex capsule constraints are implemented. Exact-head Linux/Windows/macOS CI is green; merge after #323 so the server contract is present.
-- **AGENTS.md export (#320):** a shared selector now applies the same Project/Repo/Path specificity, Native/import merge and Reviewed-only gate to CompileBrief and export. Repo export includes Project fallback; Path export includes Repo plus matching ancestors; Task and NeedsReview are excluded. It is stacked on the earlier #319 branch and must be rebuilt on #323 before CI/merge.
+- **MCP `context_compile` (clean-main successor #327):** argument dispatch, task/repo/path/budget forwarding, workspace binding, Actor task pinning and local CodeIndex capsule constraints are ported from the previously green #316 head. #327 must pass exact-head Linux/Windows/macOS CI after #323 provides the server contract.
+- **AGENTS.md export (clean-main successor #326):** a shared selector applies the same Project/Repo/Path specificity, Native/import merge and Reviewed-only gate to CompileBrief and export. Repo export includes Project fallback; Path export includes Repo plus matching ancestors; Task and NeedsReview are excluded. #326 is rebuilt on #323 and requires exact-head CI.
 - **Remaining Context gaps:** customer UI still creates only Project-scoped sections; Repo/Path/Task controls and NeedsReview/Reviewed status actions are missing. No composite TaskId foreign key exists yet; decide Task deletion/history semantics and migration/backfill before adding it. Deleting a Repo project currently clears RepoId without updating ScopeType/Path; define tombstone/history semantics and never promote Path guidance to project-wide context silently.
 
 ### Workstation/runtime audit status
 - **PR #312 merged** as `84f92788d0ca8facae94e311043c44f8a761d328`: Project Settings lists every runtime, status/capabilities and confirmed detach, without disclosing other users' private LocalRoot paths. PR #311 was closed as superseded because it displayed every runtime's local path.
-- **PR #321** is the clean-main successor to #314. It requires explicit DeviceId when multiple native workstations are eligible, preserves task pins and unique legacy owners, refuses silent rerouting, supports explicit launch of unpinned legacy Ready sessions, and exposes selection through Task Detail and MCP. CI is pending on exact head `6993e97`; the previous #314 head is green but conflicts with merged PR #312.
+- **PR #321** is the clean-main successor to #314. It requires explicit DeviceId when multiple native workstations are eligible, preserves task pins and unique legacy owners, refuses silent rerouting, supports explicit launch of unpinned legacy Ready sessions, and exposes selection through Task Detail and MCP. Its previous CI run was cancelled; a fresh exact-head run is required after PR #323 is merged.
 - **PR #313** is the narrower overlapping implementation; close it as superseded after #321 passes CI.
 - **Still open — membership revocation:** RemoveProjectMemberHandler removes the ProjectMember row but does not revoke/suspend that user's ProjectRuntime or cancel their pending commands; an existing binding may remain executable.
 - **Still open — former-member detach:** DetachRuntimeHandler checks ProjectRuntime/Read before checking device ownership; a former project member may be unable to revoke their own exact runtime after losing read access. Add a backend test for this case.
 - No generic workstation-command stop handshake was found for arbitrary already-running commands; cancelling a DB row alone must not be presented as proof that a local process stopped.
 
 ### Next audit actions
-- Complete and merge PR #323 (Context server contract), then merge #316 (MCP arguments).
-- Rebuild #320 on top of #323, run exact-head CI and merge shared AGENTS export.
+- Complete and merge PR #323 (Context server contract), then merge clean-main successor #327 (MCP arguments).
+- Merge clean-main successor #326 for shared AGENTS export after exact-head CI passes.
 - Complete PR #321 exact-head CI and merge explicit workstation selection; close #313 and #314 as superseded.
 - Add customer Context UI for Repo/Path/Task and review state.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
