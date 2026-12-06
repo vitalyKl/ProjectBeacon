@@ -475,3 +475,25 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
+
+
+## 2026-12-06 — Project-wide search audit
+
+### Confirmed current state
+- No project-wide search handler, API route or user-facing result surface exists in main.
+- The existing Ctrl+K CommandPalette in ProjectBeacon.Web/Shared/CommandPalette.razor filters an in-memory list of localized ShellCommand navigation entries by Label/Group. MainLayout.Commands supplies page links; it does not query domain data.
+- CodeIndex.Search / CodeSearch is a different facility: literal substring search through text files in the local working tree, scoped by optional repository-relative paths and bounded by a match cap. It is exposed through the MCP search_code tool in McpCodeTools; it does not search database records and is not a SaaS project content search.
+- Current domain lists are independent and project-scoped: Tasks (Task/Read), Context (Context/Read), Decisions (Decision/Read), Releases (Task/Read plus Release Management enabled), and Reports (Report/Read). The Reports API route is Human-only. Context list/get exposes NeedsReview only to Human reviewers; non-human ContextRead actors see Reviewed sections only. Release list/get returns no data when Release Management is disabled.
+- Searchable persisted text exists without introducing a second index: Task Title/Description/ReviewNotes; ContextSection Title/BodyMarkdown; Decision Title/Context/DecisionBody/Consequences; Release Name/Description/TargetVersion (and optionally TargetBranch); Report Title/BodyMarkdown. Do not search SnapshotJson, release command/result JSON, secrets, or local filesystem paths.
+
+### Recommended v1 contract
+- Extend the existing Ctrl+K interaction with a project-data results mode rather than creating another navigation surface. Keep existing static navigation commands as a separate group.
+- Add one Human-only, exact-project-scoped search query/endpoint. Apply the relevant authorization for each source (Task/Read, Context/Read, Decision/Read, Report/Read; Releases also require the existing feature-enabled check). Never rely on the current project selection alone and never use IgnoreQueryFilters for the search itself.
+- Search only the selected project. Use a normalized, bounded literal substring query (suggested 2–100 characters), a bounded page/result cap, and deterministic ranking: title prefix, title contains, then body contains; within each tier order by recent update/create time. Return only type, id, title, safe short snippet, status/review state where appropriate, and a route target; do not return full document bodies.
+- Include Human-visible NeedsReview Context drafts with an explicit review-state marker; do not surface them to an Actor/API-token search. Respect the current Reports Human/ReportRead boundary and the ReleaseManagementEnabled gate.
+- Initial sources: Task, ContextSection, Decision, Release, Report. Exclude comments, attachments, task Workspace sections, proposals, generated Agent Results, and source-code files from this first search contract. Those have different retention/provenance or their own local CodeIndex workflow and can be evaluated separately.
+- Implement deterministic DB queries only; no RAG, embedding model, background indexing, or duplicate search store is required for v1. Add exact-project, per-source authorization, review-state, feature-flag, query-bound and result-cap tests.
+
+### Open design details
+- Decide whether search should use a single combined result cap or per-type caps and how empty-query suggestions should behave.
+- Verify the production query plan on realistic tenant/project sizes before adding trigram/full-text indexes. A naive unbounded substring scan across every source is not an acceptable production implementation.
