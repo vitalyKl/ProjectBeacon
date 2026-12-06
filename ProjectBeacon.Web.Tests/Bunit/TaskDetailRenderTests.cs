@@ -35,6 +35,36 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void TaskDetail_ShowsWorkstationChoiceWhenMultipleNativeRuntimesAreOnline()
+    {
+        var task = DbContext.Tasks.First();
+        var project = DbContext.Projects.Single();
+        var user = DbContext.Users.Single();
+        var firstDevice = DbContext.DaemonDevices.Single();
+        firstDevice.Heartbeat("{}", """{"agentRuntime":"native"}""");
+        DbContext.ProjectRuntimes.Add(ProjectRuntime.Create(
+            project.Id, firstDevice.Id, "/workspace/first"));
+
+        var secondDevice = DaemonDevice.Create(
+            "second-native-workstation",
+            user.Id,
+            "second-fingerprint-" + Guid.NewGuid().ToString("N"),
+            "second-token-hash-" + Guid.NewGuid().ToString("N"),
+            "second-token-prefix");
+        secondDevice.Heartbeat("{}", """{"agentRuntime":"native"}""");
+        DbContext.DaemonDevices.Add(secondDevice);
+        DbContext.ProjectRuntimes.Add(ProjectRuntime.Create(
+            project.Id, secondDevice.Id, "/workspace/second"));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+
+        Assert.NotEmpty(cut.FindAll("[data-testid='task-pipeline-workstation']"));
+        Assert.Contains("Workstation for this task", cut.Markup);
+    }
+
+    [Fact]
     public void TaskDetail_ProjectMemberCanEditButCannotSeeTaskDeleteAction()
     {
         var task = DbContext.Tasks.First();
