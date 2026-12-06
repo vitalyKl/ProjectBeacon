@@ -3980,4 +3980,7 @@
   <data name="NotSet" xml:space="preserve">
     <value>Не задано</value>
   </data>
+  <data name="ContextScopeEditorHint" xml:space="preserve">
+    <value>Укажите область применения этого раздела.</value>
+  </data>
 </root>
