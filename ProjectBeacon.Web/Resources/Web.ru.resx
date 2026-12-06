@@ -3920,4 +3920,9 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Выбрана недопустимая рабочая станция.</value>
   </data>
+  <data name="NavWorkspace" xml:space="preserve"><value>Рабочее пространство</value></data>
+  <data name="NavProjectKnowledge" xml:space="preserve"><value>Знания проекта</value></data>
+  <data name="NavDelivery" xml:space="preserve"><value>Доставка</value></data>
+  <data name="NavAiRuntime" xml:space="preserve"><value>ИИ и среда выполнения</value></data>
+  <data name="NavAdministration" xml:space="preserve"><value>Администрирование</value></data>
 </root>
