@@ -232,7 +232,13 @@ public sealed class ListManagedOrganizationsHandler
             || userId == Guid.Empty)
             return Result.Forbidden<IReadOnlyList<OrgDto>>();
 
-        await using var db = _dbFactory.CreateDbContext();
+        // Bind a fresh, narrowly-scoped context rather than inheriting the caller's
+        // selected Org. The only cross-Org visibility is the exact Human's SELECT-only
+        // OrgMember policy; this is not an unscoped database session.
+        var tenant = new TenantContext();
+        tenant.Assign(null, null, unscoped: false);
+        tenant.SetMembershipUserId(userId);
+        await using var db = _dbFactory.CreateDbContext(tenant);
 
         if (command.Actor.IsAdmin)
         {
