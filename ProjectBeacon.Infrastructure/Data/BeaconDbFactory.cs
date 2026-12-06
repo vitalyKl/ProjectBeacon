@@ -48,9 +48,10 @@ public sealed class BeaconDbFactory : IDbContextFactory<BeaconDbContext>, IBeaco
 
         if (!tenant.Unscoped
             && tenant.ProjectId == TenantScope.CurrentProjectId
-            && tenant.OrgId == TenantScope.CurrentOrgId)
+            && tenant.OrgId == TenantScope.CurrentOrgId
+            && tenant.UserId is null)
             return;
 
-        TenantRlsSession.Apply(db, tenant.ProjectId, tenant.OrgId, tenant.Unscoped);
+        TenantRlsSession.Apply(db, tenant.ProjectId, tenant.OrgId, tenant.Unscoped, tenant.UserId);
     }
 }
