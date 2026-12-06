@@ -93,22 +93,22 @@ public sealed class ContextRenderTests : BUnitRenderBase
         cut.FindAll("button").Single(button =>
             button.TextContent.Contains("New section", StringComparison.OrdinalIgnoreCase)).Click();
 
-        await cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(() =>
             Assert.Contains("This section has unsaved changes.", cut.Markup));
         cut.FindAll(".mud-dialog-actions button").Single(button =>
             button.TextContent.Contains("Cancel", StringComparison.OrdinalIgnoreCase)).Click();
 
-        await cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(() =>
             Assert.Equal(ContextScopeType.Task, cut.FindComponents<MudSelect<ContextScopeType>>()[0].Instance.Value));
 
         cut.FindAll("button").Single(button =>
             button.TextContent.Contains("New section", StringComparison.OrdinalIgnoreCase)).Click();
-        await cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(() =>
             Assert.Contains("This section has unsaved changes.", cut.Markup));
         cut.FindAll(".mud-dialog-actions button").Single(button =>
             button.TextContent.Contains("Discard changes", StringComparison.OrdinalIgnoreCase)).Click();
 
-        await cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(() =>
             Assert.Equal(ContextScopeType.Project, cut.FindComponents<MudSelect<ContextScopeType>>()[0].Instance.Value));
     }
 
@@ -137,22 +137,22 @@ public sealed class ContextRenderTests : BUnitRenderBase
 
         cut.FindAll(".beacon-section-row").Single(row =>
             row.TextContent.Contains("Second section", StringComparison.Ordinal)).Click();
-        await cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(() =>
             Assert.Contains("This section has unsaved changes.", cut.Markup));
 
         cut.FindAll(".mud-dialog-actions button").Single(button =>
             button.TextContent.Contains("Cancel", StringComparison.OrdinalIgnoreCase)).Click();
-        await cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(() =>
             Assert.Equal("Unsaved first section", cut.FindComponent<MudTextField<string>>().Instance.Value));
 
         cut.FindAll(".beacon-section-row").Single(row =>
             row.TextContent.Contains("Second section", StringComparison.Ordinal)).Click();
-        await cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(() =>
             Assert.Contains("This section has unsaved changes.", cut.Markup));
         cut.FindAll(".mud-dialog-actions button").Single(button =>
             button.TextContent.Contains("Discard changes", StringComparison.OrdinalIgnoreCase)).Click();
 
-        await cut.WaitForAssertion(() =>
+        cut.WaitForAssertion(() =>
             Assert.Equal("Second section", cut.FindComponent<MudTextField<string>>().Instance.Value));
     }
 
