@@ -4014,4 +4014,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ContextScopeEditorHint" xml:space="preserve">
     <value>編集中はセクションのスコープと種類は固定されます。別のスコープに追加する場合は「新しいセクション」を使用してください。</value>
   </data>
+  <data name="ContextUnsavedChangesTitle" xml:space="preserve"><value>未保存のコンテキスト変更</value></data>
+  <data name="ContextUnsavedChangesPrompt" xml:space="preserve"><value>このセクションには未保存の変更があります。破棄して続行しますか？</value></data>
+  <data name="ContextDiscardChanges" xml:space="preserve"><value>変更を破棄</value></data>
 </root>
