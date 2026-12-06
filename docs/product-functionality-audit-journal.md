@@ -475,3 +475,22 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
+
+
+## 2026-12-06 — Customer shell navigation IA
+
+### Implemented in branch `feat/shell-navigation-ia-2026-12-06`
+- Replaced the old Operate / Intelligence / Planning / Govern grouping with Workspace / Project Knowledge / Delivery / AI & Runtime / Administration in the desktop drawer.
+- Reorganized the mobile More menu into the same five groups. The fixed bottom navigation remains Overview / Tasks / Inbox / Chat; those high-frequency routes are not duplicated in More.
+- Reused the same groups in Ctrl+K Command Palette; the palette remains navigation-only and no data search behavior was added.
+- Preserved all existing routes and conditional visibility: Organization and Billing remain permission-conditional; Pipeline remains visible only when a live Pipeline task exists. Create Project remains available through the existing palette and mobile More route.
+- Added localized group labels for EN/RU/DE/JA/ZH and a visually secondary, non-interactive mobile group-heading style.
+- Added bUnit checks for desktop/mobile group order, key destination reachability and Command Palette grouping. Browser/mobile visual verification remains part of CI/manual follow-up.
+
+### Product IA mapping
+- Workspace: Overview, Tasks, Backlog, conditional live Pipeline.
+- Project Knowledge: Context, Decisions, Inbox.
+- Delivery: Roadmap, Reports.
+- AI & Runtime: Agents, Workstations, Chat, Connections.
+- Administration: Project settings, Create Project, conditional Organization/Billing, Settings.
+- No route, authorization rule, tenant scope or backend/API contract changed.
