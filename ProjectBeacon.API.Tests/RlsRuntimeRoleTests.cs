@@ -107,7 +107,16 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
                     // Child-table rows: comments, dependency pairs (within-tenant and
                     // cross-tenant) and decision-task links, one set per tenant.
                     var user = User.Create("rls-runtime-user", "rls-runtime-user@example.test", "rls-test-password-hash");
-                    seed.Users.Add(user);
+                    var otherUser = User.Create("rls-runtime-other", "rls-runtime-other@example.test", "rls-test-password-hash");
+                    seed.Users.AddRange(user, otherUser);
+                    await seed.SaveChangesAsync();
+
+                    // The same human manages two different organizations; another user's
+                    // membership in Org A must remain hidden in the self-read scope.
+                    seed.OrgMembers.AddRange(
+                        OrgMember.Create(orgA.Id, user.Id, MemberRole.Owner),
+                        OrgMember.Create(orgB.Id, user.Id, MemberRole.Admin),
+                        OrgMember.Create(orgA.Id, otherUser.Id, MemberRole.Member));
                     await seed.SaveChangesAsync();
 
                     // ApiTokens is FORCE-RLS protected. This known token lets the test run the
@@ -250,6 +259,70 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         Assert.True(result.Value?.Allowed == true);
         Assert.Equal(0L, result.Value?.CurrentUsage);
         Assert.Equal(1L, result.Value?.Limit);
+    }
+
+    [Fact]
+    public async Task Rls_RuntimeRole_OrgMemberSelfReadScope_OnlySelectsTheAuthenticatedUsersMemberships()
+    {
+        _postgres.RequirePostgres();
+
+        var tenant = new TenantContext();
+        tenant.Assign(null, null, unscoped: false);
+        var factory = new BeaconDbFactory(NewAppOptions(_appConn), tenant);
+        var handler = new ListManagedOrganizationsForProjectHandler(factory);
+        var actor = new ActorContext(
+            ActorType.Human, _user, false, null, null, null, null, ApiTokenCapability.None);
+
+        var result = await handler.HandleAsync(
+            new ListManagedOrganizationsForProjectCommand(actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Collection(
+            result.Value!,
+            item =>
+            {
+                Assert.Equal(_orgA, item.Id);
+                Assert.Equal("Runtime A Org", item.Name);
+                Assert.Equal(MemberRole.Owner, item.Role);
+            },
+            item =>
+            {
+                Assert.Equal(_orgB, item.Id);
+                Assert.Equal("Runtime B Org", item.Name);
+                Assert.Equal(MemberRole.Admin, item.Role);
+            });
+
+        await using var conn = new NpgsqlConnection(_appConn);
+        await conn.OpenAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await SetUserScopeAsync(conn, _user, "false");
+        try
+        {
+            // RLS allows selecting only the caller's own OrgMembers rows.
+            Assert.Equal(2, await CountTableRowsAsync(conn, "OrgMembers"));
+            Assert.Equal(2, await CountOrgMemberRowsForUserAsync(conn, _user));
+            Assert.Equal(0, await CountOrgMemberRowsForOtherUsersAsync(conn, _user));
+
+            // The self-read policy is SELECT-only. Existing org-scoped write policy
+            // remains the only path for changing membership rows.
+            await using var update = new NpgsqlCommand(
+                "UPDATE \"OrgMembers\" SET \"Role\" = 0 WHERE \"UserId\" = @user", conn);
+            update.Parameters.AddWithValue("@user", _user);
+            Assert.Equal(0, await update.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
+
+            await using var delete = new NpgsqlCommand(
+                "DELETE FROM \"OrgMembers\" WHERE \"UserId\" = @user", conn);
+            delete.Parameters.AddWithValue("@user", _user);
+            Assert.Equal(0, await delete.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            await SetUserScopeAsync(conn, Guid.Empty, "false");
+        }
+
+        // Ordinary current-Org scope still sees the complete roster in that Org.
+        await SetOrgScopeAsync(conn, _orgA, "false");
+        Assert.Equal(2, await CountTableRowsAsync(conn, "OrgMembers"));
     }
 
     [Fact]
@@ -1297,6 +1370,34 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
     {
         await using var command = new NpgsqlCommand("SELECT count(*) FROM \"OrganizationEntitlements\"", conn);
         return Convert.ToInt32(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+    }
+
+    private static async Task SetUserScopeAsync(NpgsqlConnection conn, Guid userId, string unscoped)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT set_config('app.tenant_project_id', '', false)," +
+            "       set_config('app.tenant_org_id', '', false)," +
+            "       set_config('app.tenant_user_id', @user, false)," +
+            "       set_config('app.tenant_unscoped', @unscoped, false)", conn);
+        cmd.Parameters.AddWithValue("@user", userId == Guid.Empty ? "" : userId.ToString());
+        cmd.Parameters.AddWithValue("@unscoped", unscoped);
+        await cmd.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static async Task<int> CountOrgMemberRowsForUserAsync(NpgsqlConnection conn, Guid userId)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT count(*) FROM \"OrgMembers\" WHERE \"UserId\" = @user", conn);
+        cmd.Parameters.AddWithValue("@user", userId);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+    }
+
+    private static async Task<int> CountOrgMemberRowsForOtherUsersAsync(NpgsqlConnection conn, Guid userId)
+    {
+        await using var cmd = new NpgsqlCommand(
+            "SELECT count(*) FROM \"OrgMembers\" WHERE \"UserId\" <> @user", conn);
+        cmd.Parameters.AddWithValue("@user", userId);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
     private static async Task SetOrgScopeAsync(NpgsqlConnection conn, Guid orgId, string unscoped)
