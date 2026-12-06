@@ -32,6 +32,10 @@ public static class CircuitTenantRevalidation
         var actor = ActorContextFactory.FromPrincipal(user);
         if (actor.UserId is null)
             return false;
+        tenant.SetMembershipUserId(actor.IsHuman ? actor.UserId : null);
+        using var membershipUserScope = actor.IsHuman
+            ? TenantScope.EnterMembershipUserScope(actor.UserId.Value)
+            : null;
 
         // The scoped assignment wins over the AsyncLocal captured at handshake time,
         // so read the scoped value first to get the tenant the circuit is actually using.
@@ -96,6 +100,7 @@ public static class CircuitTenantRevalidation
                 if (!tenant.Unscoped)
                 {
                     tenant.Assign(projectId, orgId, unscoped: false);
+                    tenant.SetMembershipUserId(actor.IsHuman ? actor.UserId : null);
                     OrganizationLifecycleStatus? lifecycleStatus = null;
                     if (orgId is { } resolvedOrgId && resolvedOrgId != Guid.Empty)
                     {
