@@ -31,6 +31,16 @@ public sealed class DatabaseAttachmentService : IAttachmentService
     {
     }
 
+    public DatabaseAttachmentService(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(
+            dbFactory,
+            authorization,
+            ReadPositiveLong("ATTACHMENT_PROJECT_QUOTA_BYTES", DefaultProjectQuotaBytes),
+            ReadPositiveInt("ATTACHMENT_MAX_FILES_PER_TASK", DefaultMaxAttachmentsPerTask),
+            ReadPositiveInt("ATTACHMENT_MAX_FILES_PER_PROJECT", DefaultMaxAttachmentsPerProject))
+    {
+    }
+
     public DatabaseAttachmentService(IBeaconDbFactory dbFactory, long projectQuotaBytes, int maxAttachmentsPerTask)
         : this(dbFactory, new AuthorizationService(), projectQuotaBytes, maxAttachmentsPerTask, DefaultMaxAttachmentsPerProject)
     {
@@ -42,8 +52,7 @@ public sealed class DatabaseAttachmentService : IAttachmentService
     {
     }
 
-    // The DI container selects this overload so the same central policy is used by
-    // both HTTP endpoints and Blazor's direct in-process attachment service calls.
+    // Injectable policy overload used by the Web/API service registration.
     public DatabaseAttachmentService(
         IBeaconDbFactory dbFactory,
         IAuthorizationService authorization,
