@@ -3,6 +3,7 @@ namespace ProjectBeacon.Application.Context;
 using Application.Common;
 using Application.Authorization;
 using System.Text.Json;
+using Domain.Entities.Context;
 using Domain.Enums;
 using Application.Persistence;
 using Microsoft.EntityFrameworkCore;
