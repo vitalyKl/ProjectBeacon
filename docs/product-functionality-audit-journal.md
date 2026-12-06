@@ -456,7 +456,7 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Regression tests cover scope combinations, sibling path boundaries, precedence, source-node isolation, valid/invalid locators, cross-org Repo, cross-project Task, Actor pinning, Human Native creation, draft list/get/compile visibility, re-import review reset, stale-scope restore, and Reports 403.
 
 ### Adjacent Context work
-- **MCP `context_compile` (clean-main successor PR #333):** forwards taskId, repoId, path and budgetTokens; preserves workspace binding and BEACON_TASK_ID pinning for Planner/Actor/Review; validates relative paths and gates local CodeIndex capsules to the selected workspace repo. The unsupported handoff option is removed from the MCP schema. Exact-head CI is pending.
+- **MCP `context_compile` is already implemented on main:** `McpSessionTools.ContextCompileAsync` forwards taskId, repoId, path and budgetTokens, preserves workspace/project binding and BEACON_TASK_ID pinning for Planner/Actor/Review, validates relative paths, and gates local CodeIndex capsules to the selected workspace repo. The secondary API-tool route enforces the same task pin and validation. `McpApiToolsTests` covers forwarding and Actor override rejection. The obsolete #333 branch was closed because its stale diff would remove #321's deviceId tests; no new MCP implementation PR is required.
 - **AGENTS.md export (clean-main successor PR #332):** extracts the Project/Repo/Path/Task selector, specificity precedence, Native/import merge and Reviewed-only gate into one selector shared by CompileBrief and export. Repo export includes Project fallback; Path export includes Repo and matching ancestors; Task/NeedsReview are excluded. Exact-head CI is pending.
 - **Remaining Context gaps:** customer UI still creates only Project-scoped sections; Repo/Path/Task controls and NeedsReview/Reviewed status actions are missing. No composite TaskId foreign key exists yet; decide Task deletion/history semantics and migration/backfill before adding it. Deleting a Repo project currently clears RepoId without updating ScopeType/Path; define tombstone/history semantics and never promote Path guidance to project-wide context silently.
 
@@ -468,7 +468,7 @@ This section makes the approved Personal/Team direction concrete without selecti
 - **Running-process limitation:** revoking the harness token blocks further authenticated ProjectBeacon API calls, but an already-running local process may continue using previously opened handles/resources. A generic device-side stop/acknowledgement protocol is still missing; do not claim a Running process has stopped.
 
 ### Next audit actions
-- Complete PR #332 (shared AGENTS export) and PR #333 (MCP argument forwarding) after exact-head CI passes.
+- Complete PR #332 (shared AGENTS export) after exact-head CI passes; MCP argument forwarding is already on main and its docs are reconciled in this PR.
 - Complete PR #330 runtime access revocation after exact-head CI passes.
 - Add customer Context UI for Repo/Path/Task and review state.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
