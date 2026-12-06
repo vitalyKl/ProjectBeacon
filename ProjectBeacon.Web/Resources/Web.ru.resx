@@ -3920,4 +3920,7 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Выбрана недопустимая рабочая станция.</value>
   </data>
+  <data name="ExecutionProfileEffortDefault" xml:space="preserve">
+      <value>По умолчанию модели</value>
+    </data>
 </root>
