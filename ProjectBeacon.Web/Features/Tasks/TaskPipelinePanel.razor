@@ -194,7 +194,13 @@
                     @remoteProof.GitHubRepository #@remoteProof.PullRequestNumber
                 </a>
                 <MudText Typo="Typo.caption">
+                    @L["ExternalMergeProofSourceBranch"]: @remoteProof.SourceBranch
+                </MudText>
+                <MudText Typo="Typo.caption">
                     @L["ExternalMergeProofTarget"]: @remoteProof.TargetBranch
+                </MudText>
+                <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@remoteProof.RemoteBaseSha">
+                    @L["ExternalMergeProofRemoteBaseSha"]: @remoteProof.RemoteBaseSha
                 </MudText>
                 <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@remoteProof.SourceSha">
                     @L["ExternalMergeProofSourceCommit"]: @remoteProof.SourceSha
