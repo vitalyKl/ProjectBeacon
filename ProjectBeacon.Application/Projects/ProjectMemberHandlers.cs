@@ -287,18 +287,24 @@ public class RemoveProjectMemberHandler : ICommandHandler<RemoveProjectMemberCom
         // still grant ProjectRuntime/Read after the direct ProjectMember row is gone.
         await db.SaveChangesAsync(ct);
 
+        var targetUser = await db.Users.IgnoreQueryFilters()
+            .Where(user => user.Id == command.Request.UserId)
+            .Select(user => new { user.IsAdmin, user.DisabledAt })
+            .FirstOrDefaultAsync(ct);
         var targetActor = new ActorContext(
             ActorType.Human,
             command.Request.UserId,
-            false,
+            targetUser is { IsAdmin: true, DisabledAt: null },
             null,
             null,
             project.Id,
             project.OrgId,
             ApiTokenCapability.None);
-        var remainingAccess = await _auth.CanAsync(
-            db, targetActor, ResourceType.ProjectRuntime, AuthAction.Read,
-            projectId: project.Id, ct: ct);
+        var remainingAccess = targetUser is null || targetUser.DisabledAt is not null
+            ? Result.Forbidden()
+            : await _auth.CanAsync(
+                db, targetActor, ResourceType.ProjectRuntime, AuthAction.Read,
+                projectId: project.Id, ct: ct);
 
         if (!remainingAccess.Success)
         {
