@@ -259,8 +259,11 @@ public class RemoveProjectMemberHandler : ICommandHandler<RemoveProjectMemberCom
         if (!auth.Success)
             return Result.Failure(auth);
 
-        var member = await db.ProjectMembers
-            .FirstOrDefaultAsync(m => m.ProjectId == command.Request.ProjectId && m.UserId == command.Request.UserId, ct);
+        // CanRemoveMemberAsync has already authorized this exact ProjectId/UserId pair.
+        // Ignore the caller's row filter only for this exact target membership lookup.
+        var member = await db.ProjectMembers.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(m => m.ProjectId == command.Request.ProjectId
+                && m.UserId == command.Request.UserId, ct);
         if (member is null)
             return Result.Failure("Project member not found.");
 
