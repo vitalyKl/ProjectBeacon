@@ -522,3 +522,25 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Which project roles receive governance/review attention, and who receives pipeline/runtime/delivery attention when a task has multiple collaborators?
 - Which events are actionable and persistent versus informational/transient only? Define dedupe and expiry to avoid an alert storm.
 - Choose event delivery/update mechanism after the read model is settled; the current snackbar and navigation badge are not substitutes.
+
+
+## 2026-12-06 — First-run readiness audit
+
+### Confirmed current state
+- No customer-facing readiness checklist/health aggregator or first-run wizard exists in the Web UI. The first-run walkthrough in ProjectBeacon.Cli is a workstation enrollment/TUI path, not an end-to-end project readiness flow.
+- Workstations page already shows enrolled devices, online/offline and last heartbeat; its Probe tab reports host capabilities (Git/Node/Docker/llama-swap) and runtime health, and the settings tab lets the user choose workstation-level default Models/Projects roots and command/MCP consent. This workstation Projects root is only a default browse root, not proof that the current project is attached to a valid local directory.
+- Project Settings → Project Folder lists ProjectRuntime bindings and device online/capability summaries. AttachRuntime is the actual binding between one project, an enrolled device and a LocalRoot. ListRuntimes intentionally omits LocalRoot; only authorized Owner/Admin diagnostics can return it. A member-facing readiness surface must use a safe presence/status signal and never show the local path.
+- Agents page already exposes user-level Agent Templates and Solo/Pipeline mode, Solo model or Planner/Actor/Review backend bindings, model registry, built-in execution profiles, role instructions and task kinds. It separately shows runtime diagnostics and loaded model status. Settings → Provider Connections stores provider/model/base URL and only a HasApiKey flag for UI; the secret is not returned. A saved connection/key is not proof that the provider/model can complete a request.
+- Project MCP server definitions are project-scoped and have Enabled/secret-presence metadata; workstation settings separately require AllowProjectMcpServers consent, and execution profiles constrain the Actor's allowed tools. The current controls are split across Project MCP settings, workstation settings and Agent execution profile. There is no single evaluator that confirms all layers agree.
+- The first test prompt is an action the user can launch in Chat, not a persisted readiness result. No end-to-end readiness state records whether the test succeeded with the selected project/runtime/provider/profile/MCP grants.
+
+### Recommended non-blocking readiness view
+- Reuse the existing sources and deep links; do not duplicate provider, model, workstation, profile or MCP configuration controls.
+- Show a compact optional checklist scoped to the current project and selected execution mode: (1) workstation enrolled and online; (2) ProjectRuntime attached to this project and online, without exposing LocalRoot; (3) a usable provider/model is selected and verified by a real test request, not merely by HasApiKey; (4) an Agent Template/mode exists and required Solo or Planner/Actor/Review backends are assigned; (5) the selected execution profile and project MCP definitions are enabled consistently with workstation consent and effective tool grants; (6) an explicit test prompt completed successfully.
+- Distinguish Missing / Needs configuration / Not verified / Ready / Temporarily unavailable. Avoid green status when the source data only proves configuration presence, not runtime health.
+- Every item links to the existing owner-authorized page/action. For permissions the current actor cannot manage, show a safe status and who can resolve it; do not reveal provider secrets, private LocalRoot or another user's workstation details.
+- Do not gate app access, Chat, Tasks or ordinary project navigation on checklist completion. Alpha/onboarding policy remains separate from readiness.
+
+### Open design details
+- Define whether readiness is per-user (provider credentials, profile overrides, device owner consent) or shared per-project (ProjectRuntime, project MCP definitions); show the combined status without implying one owner controls every layer.
+- Define test-prompt retention and how to invalidate a previous Ready result when workstation heartbeat, loaded model, provider connection, role binding, task profile or MCP consent changes.
