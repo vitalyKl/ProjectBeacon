@@ -12,6 +12,7 @@ public static class TenantScope
     private static readonly AsyncLocal<Guid?> _currentOrgId = new();
     private static readonly AsyncLocal<Guid?> _currentProjectId = new();
     private static readonly AsyncLocal<bool> _unscoped = new();
+    private static readonly AsyncLocal<Guid?> _membershipUserId = new();
 
     public static Guid? CurrentOrgId
     {
@@ -25,7 +26,22 @@ public static class TenantScope
         internal set => _currentProjectId.Value = value;
     }
 
+    /// <summary>
+    /// Exact authenticated Human identity used only for the SELECT-only OrgMember self-read RLS policy.
+    /// It does not grant writes or expose other members' rows.
+    /// </summary>
+    public static Guid? MembershipUserId => _membershipUserId.Value;
+
     public static bool IsUnscoped => _unscoped.Value;
+
+    public static IDisposable EnterMembershipUserScope(Guid userId)
+    {
+        if (userId == Guid.Empty)
+            throw new ArgumentException("A non-empty user id is required.", nameof(userId));
+        var previous = _membershipUserId.Value;
+        _membershipUserId.Value = userId;
+        return new ScopeReset(() => _membershipUserId.Value = previous);
+    }
 
     // Null FilterProjectId is fail-closed. This flag is the only bypass (bootstrap, tests, migrations).
     public static IDisposable EnterUnscoped()
