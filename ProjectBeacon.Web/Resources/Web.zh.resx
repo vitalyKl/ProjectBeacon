@@ -4011,4 +4011,7 @@
   <data name="NotSet" xml:space="preserve">
     <value>未设置</value>
   </data>
+  <data name="ContextScopeEditorHint" xml:space="preserve">
+    <value>选择此章节的适用范围。</value>
+  </data>
 </root>
