@@ -17,9 +17,6 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject CreateOrgHandler CreateOrg
 @inject CreateProjectHandler CreateProject
-@inject GetOrgHandler GetOrg
-@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
-@inject IBeaconDbFactory DbFactory
 @inject IConfiguration Configuration
 @inject IHostEnvironment HostEnvironment
 @inject AuthenticationStateProvider Auth
@@ -34,38 +31,47 @@
 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-form">
     <MudText Typo="Typo.subtitle2">1. @L["CreateProjectStepNames"]</MudText>
     <MudTextField @bind-Value="_projectName" Label="@L["ProjectName"]" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
-    @if (_organizationCreationAllowed)
+    @if (_canCreateInCurrentOrg)
     {
-        @if (_canCreateInCurrentOrg)
+        <MudCheckBox T="bool" @bind-Value="_createInCurrentOrg"
+                     Label="@OrganizationCreationOptionLabel"
+                     Disabled="@(!_organizationCreationAllowed)"
+                     data-testid="create-project-in-current-org" Class="mt-2" />
+        @if (_createInCurrentOrg && _managedOrganizations.Count > 1)
         {
-            <MudCheckBox T="bool" @bind-Value="_createInCurrentOrg"
-                         Label="@string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName)"
-                         data-testid="create-project-in-current-org" Class="mt-2" />
-            @if (_createInCurrentOrg)
-            {
-                <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1">
-                    @L["CreateProjectInCurrentOrganizationHint"]
-                </MudText>
-            }
+            <MudSelect T="Guid?" Value="_currentOrgId" ValueChanged="OnManagedOrganizationChanged"
+                       Label="@L["Organization"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                       Class="mt-2" data-testid="create-project-org-select">
+                @foreach (var organization in _managedOrganizations)
+                {
+                    <MudSelectItem Value="@((Guid?)organization.Id)">@organization.Name</MudSelectItem>
+                }
+            </MudSelect>
         }
-        @if (!_createInCurrentOrg)
+        @if (_createInCurrentOrg)
         {
-            <MudTextField @bind-Value="_orgName" Label="@L["OrgName"]" Variant="Variant.Outlined"
-                          Margin="Margin.Dense" Class="mt-2" HelperText="@L["OrgNameHint"]" />
+            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1">
+                @L["CreateProjectInCurrentOrganizationHint"]
+            </MudText>
         }
     }
-    else if (_canCreateInCurrentOrg)
+    @if (_organizationCreationAllowed && !_createInCurrentOrg)
     {
-        <MudAlert Severity="Severity.Info" Class="mt-2">
-            @string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName)
-            <MudText Typo="Typo.caption" Class="mt-1">@L["CreateProjectInCurrentOrganizationHint"]</MudText>
-        </MudAlert>
+        <MudTextField @bind-Value="_orgName" Label="@L["OrgName"]" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Class="mt-2" HelperText="@L["OrgNameHint"]" />
     }
-    else
+    @if (!_organizationCreationAllowed && !_canCreateInCurrentOrg)
     {
-        <MudAlert Severity="Severity.Warning" Class="mt-2" data-testid="org-provisioning-required">
-            @L["OrganizationCreationOperatorOnly"]
-        </MudAlert>
+        @if (_managedOrganizationsError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-2">@_managedOrganizationsError</MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-2" data-testid="org-provisioning-required">
+                @L["OrganizationCreationOperatorOnly"]
+            </MudAlert>
+        }
     }
     <MarkdownEditor @bind-Value="_description" Label="@L["Description"]" Lines="5" Class="mt-2" />
 
@@ -122,7 +128,12 @@
     private string _projectName = string.Empty;
     private Guid? _currentOrgId;
     private string _currentOrgName = string.Empty;
+    private List<OrgDto> _managedOrganizations = [];
+    private string? _managedOrganizationsError;
     private bool _canCreateInCurrentOrg;
+    private string OrganizationCreationOptionLabel => _managedOrganizations.Count > 1
+        ? L["CreateProjectInManagedOrganization"].Value
+        : string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName);
     private bool _createInCurrentOrg;
     private bool _organizationCreationAllowed;
     private ActorContext _actorContext = ActorContext.Anonymous;
@@ -148,7 +159,7 @@
             _userId = id;
         if (_userId == Guid.Empty) return;
 
-        await LoadCurrentOrganizationOptionAsync();
+        await LoadManagedOrganizationsAsync();
         if (!_organizationCreationAllowed && _canCreateInCurrentOrg)
             _createInCurrentOrg = true;
 
@@ -169,41 +180,55 @@
             await OnDeviceChanged(online.Id);
     }
 
-    private async Task LoadCurrentOrganizationOptionAsync()
+    private async Task LoadManagedOrganizationsAsync()
     {
         _currentOrgId = null;
         _currentOrgName = string.Empty;
+        _managedOrganizations = [];
+        _managedOrganizationsError = null;
         _canCreateInCurrentOrg = false;
-
-        if (_actorContext.OrgId is not { } orgId || orgId == Guid.Empty)
-            return;
 
         try
         {
-            await using var db = DbFactory.CreateDbContext();
-            var permission = await Authorization.CanAsync(
-                db, _actorContext, ResourceType.Org, AuthAction.Administer,
-                orgId: orgId, ct: CancellationToken.None);
-            if (!permission.Success)
+            var result = await ListManagedOrganizations.HandleAsync(
+                new ListManagedOrganizationsCommand(_actorContext));
+            if (!result.Success || result.Value is null)
+            {
+                _managedOrganizationsError = Notifications.FormatFailure(
+                    result, L["Organization"].Value, L["Load"].Value);
                 return;
+            }
 
-            var organization = await GetOrg.HandleAsync(
-                new GetOrgCommand(new GetOrgRequest(orgId), _actorContext));
-            if (!organization.Success || organization.Value is null)
-                return;
+            _managedOrganizations = result.Value
+                .OrderBy(organization => organization.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            _canCreateInCurrentOrg = _managedOrganizations.Count > 0;
 
-            _currentOrgId = organization.Value.Id;
-            _currentOrgName = organization.Value.Name;
-            _canCreateInCurrentOrg = true;
+            var preferredOrgId = _actorContext.OrgId;
+            var selected = preferredOrgId is { } preferred
+                ? _managedOrganizations.FirstOrDefault(organization => organization.Id == preferred)
+                : null;
+            selected ??= _managedOrganizations.FirstOrDefault();
+            _currentOrgId = selected?.Id;
+            _currentOrgName = selected?.Name ?? string.Empty;
         }
         catch (Exception exception)
         {
             Notifications.ReportException(
                 exception,
-                "CurrentOrganizationCreateOptionUnavailable",
-                "load current organization create permission",
-                new { OrgId = orgId });
+                "ManagedOrganizationsUnavailable",
+                "load organizations the current user can administer",
+                new { UserId = _userId });
+            _managedOrganizationsError = L["ManagedOrganizationsUnavailable"].Value;
         }
+    }
+
+    private Task OnManagedOrganizationChanged(Guid? organizationId)
+    {
+        var selected = _managedOrganizations.FirstOrDefault(organization => organization.Id == organizationId);
+        _currentOrgId = selected?.Id;
+        _currentOrgName = selected?.Name ?? string.Empty;
+        return Task.CompletedTask;
     }
 
     private Task OnPathChanged(string path)
@@ -256,13 +281,15 @@
             Guid targetOrgId;
             if (_createInCurrentOrg)
             {
-                if (!_canCreateInCurrentOrg || _currentOrgId is not { } currentOrgId)
+                var selectedOrganization = _managedOrganizations.FirstOrDefault(
+                    organization => organization.Id == _currentOrgId);
+                if (!_canCreateInCurrentOrg || selectedOrganization is null)
                 {
                     _error = L["CurrentOrganizationUnavailable"].Value;
                     return;
                 }
 
-                targetOrgId = currentOrgId;
+                targetOrgId = selectedOrganization.Id;
             }
             else
             {
