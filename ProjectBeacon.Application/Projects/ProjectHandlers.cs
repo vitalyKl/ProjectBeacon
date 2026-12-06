@@ -422,7 +422,9 @@ public class ListProjectsHandler : ICommandHandler<ListProjectsCommand, Result<I
     }
 }
 /// <summary>
-/// Deletes a project and its dependent rows. Requires project administer. A database conflict returns a failure instead of throwing.
+/// Legacy physical-delete path. Restricted to the owning organization Owner or system admin,
+/// and refused while any project workstation command or agent session is pending/running.
+/// The intended reversible 30-day Project lifecycle is a separate, not-yet-implemented change.
 /// </summary>
 public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result<bool>>
 {
