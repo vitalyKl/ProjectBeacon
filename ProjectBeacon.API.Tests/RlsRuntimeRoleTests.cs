@@ -244,6 +244,35 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
     }
 
     [Fact]
+    public async Task Rls_RuntimeRole_BeaconDbFactoryPropagatesMembershipIdentityFromBoundTenant()
+    {
+        _postgres.RequirePostgres();
+        var ct = TestContext.Current.CancellationToken;
+
+        var humanTenant = new TenantContext();
+        humanTenant.Assign(null, s_orgA, unscoped: false);
+        humanTenant.SetMembershipUserId(s_user);
+        var humanFactory = new BeaconDbFactory(NewAppOptions(_appConn), humanTenant);
+        await using (var humanDb = humanFactory.CreateDbContext())
+        {
+            var visible = await humanDb.OrgMembers.IgnoreQueryFilters().AsNoTracking()
+                .LongCountAsync(member => member.UserId == s_user, ct);
+            Assert.Equal(2L, visible);
+        }
+
+        // A non-Human tenant with the same Org scope does not inherit the previous
+        // Human identity from a pooled connection or the ambient TenantScope.
+        var nonHumanTenant = new TenantContext();
+        nonHumanTenant.Assign(null, s_orgA, unscoped: false);
+        nonHumanTenant.SetMembershipUserId(null);
+        var nonHumanFactory = new BeaconDbFactory(NewAppOptions(_appConn), nonHumanTenant);
+        await using var nonHumanDb = nonHumanFactory.CreateDbContext();
+        var scoped = await nonHumanDb.OrgMembers.IgnoreQueryFilters().AsNoTracking()
+            .LongCountAsync(member => member.UserId == s_user, ct);
+        Assert.Equal(1L, scoped);
+    }
+
+    [Fact]
     public async Task Rls_RuntimeRole_OrganizationEntitlements_AreScopedByOrgAndAllowOperatorScope()
     {
         _postgres.RequirePostgres();
