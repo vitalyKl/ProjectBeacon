@@ -2,12 +2,14 @@ namespace ProjectBeacon.Application.Context;
 
 using Application.Common;
 using Application.Authorization;
-using Domain.Entities.Projects;
+using System.Text.Json;
+using Domain.Entities.Context;
 using Domain.Enums;
 using Application.Persistence;
 using Microsoft.EntityFrameworkCore;
 /// <summary>
-/// Renders the compiled brief as AGENTS.md markdown.
+/// Exports the reusable Project/Repo/Path Context view as AGENTS.md markdown.
+/// Task-scoped context is excluded, and selection/merge semantics are shared with CompileBrief.
 /// </summary>
 public class ExportAgentsMdHandler
 {
@@ -29,18 +31,51 @@ public class ExportAgentsMdHandler
         if (!permission.Success)
             return Result.Failure<string>(permission);
 
-        var sections = await db.ContextSections
-            .Where(s =>
-                s.ProjectId == command.Request.ProjectId &&
-                (command.Request.RepoId == null || s.RepoId == command.Request.RepoId))
-            .OrderBy(s => s.Ordinal)
+        if (!ContextScopeRules.TryNormalizeCompileTarget(
+                command.Request.RepoId, null, command.Request.Path,
+                out var targetPath, out var targetError))
+            return Result.Failure<string>(targetError ?? "Export target is invalid.", ErrorKind.Validation);
+
+        var project = await db.Projects
+            .Where(item => item.Id == command.Request.ProjectId)
+            .Select(item => new { item.Id, item.OrgId })
+            .FirstOrDefaultAsync(ct);
+        if (project is null)
+            return Result.Failure<string>("Project not found.", ErrorKind.NotFound);
+
+        if (command.Request.RepoId is { } repoId
+            && !await db.Projects.AnyAsync(
+                candidate => candidate.Id == repoId && candidate.OrgId == project.OrgId, ct))
+            return Result.Failure<string>(
+                "Repository project was not found in this organization.", ErrorKind.NotFound);
+
+        var nodes = await db.ContextSections
+            .Where(section => section.ProjectId == command.Request.ProjectId)
             .ToListAsync(ct);
+        // Task-scoped context is deliberately excluded from AGENTS.md. This file is
+        // reusable project/repository guidance, not a task-specific prompt.
+        var sections = ContextSectionSelector.SelectAndOrder(
+            nodes, command.Request.RepoId, targetPath, taskId: null);
 
-        var yamlHeader = "---\nmanaged-by: projectbeacon\nrevision: uncompiled\nscope: project\n---\n\n";
+        var scope = targetPath.Length > 0
+            ? "path"
+            : command.Request.RepoId is null ? "project" : "repo";
+        var header = new List<string>
+        {
+            "---",
+            "managed-by: projectbeacon",
+            "revision: uncompiled",
+            $"scope: {scope}"
+        };
+        if (command.Request.RepoId is { } selectedRepoId)
+            header.Add($"repo-id: {JsonSerializer.Serialize(selectedRepoId.ToString("D"))}");
+        if (targetPath.Length > 0)
+            header.Add($"path: {JsonSerializer.Serialize(targetPath)}");
+        header.Add("---");
+        header.Add(string.Empty);
 
-        var content = sections.Select(s => $"## {s.Title}\n\n{s.BodyMarkdown}").ToList();
-
-        var markdown = yamlHeader + string.Join("\n\n", content);
+        var content = sections.Select(section => $"## {section.Title}\n\n{section.BodyMarkdown}");
+        var markdown = string.Join("\n", header) + "\n" + string.Join("\n\n", content);
         return Result.Ok(markdown);
     }
 }
