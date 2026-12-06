@@ -484,11 +484,14 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
                     .Where(decision => decision.ProjectId == command.ProjectId)
                     .ExecuteDeleteAsync(token);
 
-                await db.ContextSections.IgnoreQueryFilters()
-                    .Where(section => section.RepoId == command.ProjectId
-                        && section.ProjectId != command.ProjectId)
-                    .ExecuteUpdateAsync(update => update
-                        .SetProperty(section => section.RepoId, (Guid?)null), token);
+                var hasExternalContextReferences = await db.ContextSections.IgnoreQueryFilters()
+                    .AnyAsync(section => section.RepoId == command.ProjectId
+                        && section.ProjectId != command.ProjectId, token);
+                if (hasExternalContextReferences)
+                    return Result.Failure<bool>(
+                        "This project is used as a repository scope by Context sections in other projects. Reassign or delete those sections before deleting the repository project.",
+                        ErrorKind.Conflict);
+
                 await db.ContextSections.IgnoreQueryFilters()
                     .Where(section => section.ProjectId == command.ProjectId)
                     .ExecuteDeleteAsync(token);
