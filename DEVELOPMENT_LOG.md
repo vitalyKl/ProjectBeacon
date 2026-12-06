@@ -3459,3 +3459,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
 - The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
+
+
+### Context-scoped Task/Repo deletion guards
+
+- Added a Task-scoped Context reference check to `DeleteTaskHandler`; the extra tenant-filter bypass is constrained by the exact `ProjectId` and `TaskId`. The reviewed `docs/ignore-query-filters.allowlist` entry for `TaskLifecycleHandlers.cs` was updated from 6 to 7 with that rationale.
+- Project deletion now refuses to remove a project that is referenced as another project's Repo target, rather than nulling RepoId and leaving invalid Repo/Path scopes. Added regressions for both guarded delete paths.
+- This is an application-level guard. A composite database `RESTRICT` FK and production-data preflight remain follow-up work; no migration was added.
