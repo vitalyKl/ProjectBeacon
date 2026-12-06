@@ -121,6 +121,37 @@ public sealed class CommandExecutionPolicyTests
     }
 
     [Fact]
+    public void TryValidateRejectsPathsThatEscapeThroughAWorktreeSymbolicLink()
+    {
+        var root = CreateProject();
+        var outside = CreateProject();
+        try
+        {
+            var link = Path.Combine(root, "external-link");
+            try
+            {
+                Directory.CreateSymbolicLink(link, outside);
+            }
+            catch (Exception exception) when (exception is UnauthorizedAccessException
+                or PlatformNotSupportedException or IOException)
+            {
+                // Some Windows runners do not grant symbolic-link creation privilege.
+                return;
+            }
+
+            var escapedPath = Path.Combine(link, "outside.csproj");
+            Assert.False(CommandExecutionPolicy.TryValidate(
+                ["dotnet", "test", escapedPath], root, out var error));
+            Assert.Contains("outside", error, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ManifestSourcesMatchOnlyWhenWorktreeHasTheSameBuildInputs()
     {
         var root = CreateProject();
