@@ -539,6 +539,7 @@ public sealed class FinishWorkHandlerTests : IDisposable
         public ChangeTracker ChangeTracker => _inner.ChangeTracker;
 
         public Guid? FilterProjectId => _inner.FilterProjectId;
+        public IDisposable EnterProjectScope(Guid projectId) => _inner.EnterProjectScope(projectId);
         public Guid? FilterOrgId => _inner.FilterOrgId;
         public bool FilterUnscoped => _inner.FilterUnscoped;
 
@@ -626,6 +627,7 @@ public sealed class FinishWorkHandlerTests : IDisposable
         public ChangeTracker ChangeTracker => _inner.ChangeTracker;
 
         public Guid? FilterProjectId => _inner.FilterProjectId;
+        public IDisposable EnterProjectScope(Guid projectId) => _inner.EnterProjectScope(projectId);
         public Guid? FilterOrgId => _inner.FilterOrgId;
         public bool FilterUnscoped => _inner.FilterUnscoped;
 
