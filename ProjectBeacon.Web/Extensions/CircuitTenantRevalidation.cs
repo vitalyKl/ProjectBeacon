@@ -33,9 +33,8 @@ public static class CircuitTenantRevalidation
         if (actor.UserId is null)
             return false;
         tenant.SetMembershipUserId(actor.IsHuman ? actor.UserId : null);
-        using var membershipUserScope = actor.IsHuman
-            ? TenantScope.EnterMembershipUserScope(actor.UserId.Value)
-            : null;
+        using var membershipUserScope = TenantScope.EnterMembershipUserScope(
+            actor.IsHuman ? actor.UserId : null);
 
         // The scoped assignment wins over the AsyncLocal captured at handshake time,
         // so read the scoped value first to get the tenant the circuit is actually using.
