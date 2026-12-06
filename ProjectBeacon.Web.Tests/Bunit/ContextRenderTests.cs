@@ -19,30 +19,36 @@ public sealed class ContextRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public async Task Context_ScopeSelectorShowsOnlyTheRequiredTargetControls()
+    public async Task Context_EditorAndCompileTargetsHaveIndependentScopeSelectors()
     {
         var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Context.Context>();
-        var selector = cut.FindComponent<MudSelect<ContextScopeType>>();
+        var selectors = cut.FindComponents<MudSelect<ContextScopeType>>();
+        Assert.Equal(2, selectors.Count);
 
-        await cut.InvokeAsync(() => selector.Instance.ValueChanged.InvokeAsync(ContextScopeType.Repo));
+        var editorScope = selectors[0];
+        var compileScope = selectors[1];
+
+        await cut.InvokeAsync(() => editorScope.Instance.ValueChanged.InvokeAsync(ContextScopeType.Repo));
         Assert.Contains("context-repo-selector", cut.Markup);
         Assert.DoesNotContain("context-path-input", cut.Markup);
         Assert.DoesNotContain("context-task-selector", cut.Markup);
+        Assert.DoesNotContain("context-compile-repo-selector", cut.Markup);
 
-        await cut.InvokeAsync(() => selector.Instance.ValueChanged.InvokeAsync(ContextScopeType.Path));
-        Assert.Contains("context-repo-selector", cut.Markup);
-        Assert.Contains("context-path-input", cut.Markup);
-        Assert.DoesNotContain("context-task-selector", cut.Markup);
-
-        await cut.InvokeAsync(() => selector.Instance.ValueChanged.InvokeAsync(ContextScopeType.Task));
+        await cut.InvokeAsync(() => editorScope.Instance.ValueChanged.InvokeAsync(ContextScopeType.Task));
+        Assert.Contains("context-task-selector", cut.Markup);
         Assert.DoesNotContain("context-repo-selector", cut.Markup);
-        Assert.DoesNotContain("context-path-input", cut.Markup);
+
+        await cut.InvokeAsync(() => compileScope.Instance.ValueChanged.InvokeAsync(ContextScopeType.Path));
+        Assert.Contains("context-compile-repo-selector", cut.Markup);
+        Assert.Contains("context-compile-path-input", cut.Markup);
+        Assert.DoesNotContain("context-compile-task-selector", cut.Markup);
         Assert.Contains("context-task-selector", cut.Markup);
 
-        await cut.InvokeAsync(() => selector.Instance.ValueChanged.InvokeAsync(ContextScopeType.Project));
-        Assert.DoesNotContain("context-repo-selector", cut.Markup);
-        Assert.DoesNotContain("context-path-input", cut.Markup);
-        Assert.DoesNotContain("context-task-selector", cut.Markup);
+        await cut.InvokeAsync(() => compileScope.Instance.ValueChanged.InvokeAsync(ContextScopeType.Task));
+        Assert.DoesNotContain("context-compile-repo-selector", cut.Markup);
+        Assert.DoesNotContain("context-compile-path-input", cut.Markup);
+        Assert.Contains("context-compile-task-selector", cut.Markup);
+        Assert.Contains("context-task-selector", cut.Markup);
     }
 
     [Fact]
