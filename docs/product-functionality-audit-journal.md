@@ -457,7 +457,7 @@ This section makes the approved Personal/Team direction concrete without selecti
 
 ### Adjacent Context work
 - **MCP `context_compile` (clean-main successor #328):** argument dispatch, task/repo/path/budget forwarding, workspace binding, Actor task pinning and local CodeIndex capsule constraints are ported from the previously green #316 head. #328 is based on current main after #323 and requires exact-head Linux/Windows/macOS CI.
-- **AGENTS.md export (clean-main successor #330):** CompileBrief and ExportAgentsMd will use one shared Project/Repo/Path/Task selector, merge policy and Reviewed-only gate. Repo export includes Project fallback; Path export includes Repo plus matching ancestors; Task and NeedsReview are excluded. #330 is stacked on the current main and requires exact-head CI.
+- **AGENTS.md export (clean-main successor #331):** CompileBrief and ExportAgentsMd will use one shared Project/Repo/Path/Task selector, merge policy and Reviewed-only gate. Repo export includes Project fallback; Path export includes Repo plus matching ancestors; Task and NeedsReview are excluded. #331 is stacked on the current main and requires exact-head CI.
 - **Remaining Context gaps:** customer UI still creates only Project-scoped sections; Repo/Path/Task controls and NeedsReview/Reviewed status actions are missing. No composite TaskId foreign key exists yet; decide Task deletion/history semantics and migration/backfill before adding it. Deleting a Repo project currently clears RepoId without updating ScopeType/Path; define tombstone/history semantics and never promote Path guidance to project-wide context silently.
 
 ### Workstation/runtime audit status
@@ -471,7 +471,7 @@ This section makes the approved Personal/Team direction concrete without selecti
 
 ### Next audit actions
 - PR #323 (Context server contract), #321 (explicit workstation selection), #318 (runtime inventory UI/audit) and #312 are merged.
-- Complete PR #328 (MCP context_compile forwarding) after exact-head CI; then complete #330 (shared CompileBrief/AGENTS export selector).
+- Complete PR #328 (MCP context_compile forwarding) after exact-head CI; then complete #331 (shared CompileBrief/AGENTS export selector).
 - Complete PR #329 (runtime access revocation) after exact-head CI; keep the generic running-command stop/ack handshake as a separate task.
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
