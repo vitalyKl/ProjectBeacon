@@ -30,6 +30,68 @@ public sealed class OrgMemberAuthorizationTests : IDisposable
         _connection.Dispose();
     }
 
+    [Fact]
+    public async Task ListManagedOrganizationsForProject_ReturnsOnlyActiveOwnerAndAdminMemberships()
+    {
+        var ownerOrg = Org.Create("Alpha managed");
+        var adminOrg = Org.Create("Bravo managed");
+        var memberOrg = Org.Create("Member only");
+        var suspendedOrg = Org.Create("Suspended managed");
+        var otherUserOrg = Org.Create("Someone else's org");
+        suspendedOrg.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+
+        var user = User.Create("multi-org-manager", "multi-org-manager@example.test", "hash");
+        var otherUser = User.Create("other-org-manager", "other-org-manager@example.test", "hash");
+        _db.Orgs.AddRange(ownerOrg, adminOrg, memberOrg, suspendedOrg, otherUserOrg);
+        _db.Users.AddRange(user, otherUser);
+        _db.OrgMembers.AddRange(
+            OrgMember.Create(ownerOrg.Id, user.Id, MemberRole.Owner),
+            OrgMember.Create(adminOrg.Id, user.Id, MemberRole.Admin),
+            OrgMember.Create(memberOrg.Id, user.Id, MemberRole.Member),
+            OrgMember.Create(suspendedOrg.Id, user.Id, MemberRole.Owner),
+            OrgMember.Create(otherUserOrg.Id, otherUser.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ListManagedOrganizationsForProjectHandler(HandlerSqlite.Factory(_connection));
+        var result = await handler.HandleAsync(
+            new ListManagedOrganizationsForProjectCommand(Human(user.Id, ownerOrg.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Collection(
+            result.Value!,
+            item =>
+            {
+                Assert.Equal(ownerOrg.Id, item.Id);
+                Assert.Equal("Alpha managed", item.Name);
+                Assert.Equal(MemberRole.Owner, item.Role);
+            },
+            item =>
+            {
+                Assert.Equal(adminOrg.Id, item.Id);
+                Assert.Equal("Bravo managed", item.Name);
+                Assert.Equal(MemberRole.Admin, item.Role);
+            });
+        Assert.DoesNotContain(result.Value!, item => item.Id == memberOrg.Id);
+        Assert.DoesNotContain(result.Value!, item => item.Id == suspendedOrg.Id);
+        Assert.DoesNotContain(result.Value!, item => item.Id == otherUserOrg.Id);
+    }
+
+    [Fact]
+    public async Task ListManagedOrganizationsForProject_RejectsNonHumanActors()
+    {
+        var handler = new ListManagedOrganizationsForProjectHandler(HandlerSqlite.Factory(_connection));
+        var actor = new ActorContext(
+            ActorType.ApiToken, Guid.NewGuid(), false, Guid.NewGuid(), null, null, null, ApiTokenCapability.TaskRead);
+
+        var result = await handler.HandleAsync(
+            new ListManagedOrganizationsForProjectCommand(actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+    }
+
     private IBeaconDbFactory Factory(Guid orgId)
     {
         var tenant = new TenantContext();
