@@ -1,4 +1,5 @@
 using Bunit;
+using MudBlazor;
 using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Persistence;
@@ -56,7 +57,7 @@ public sealed class NewProjectInviteOnlyRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void InviteOnlyPickerIncludesEveryManagedOrganizationButNoMemberOnlyOrganization()
+    public async Task InviteOnlyPickerIncludesEveryManagedOrganizationButNoMemberOnlyOrganization()
     {
         var user = DbContext.Users.Single();
         var current = DbContext.Orgs.Single();
@@ -72,9 +73,16 @@ public sealed class NewProjectInviteOnlyRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
         Assert.Contains("managed-organization-select", cut.Markup);
-        Assert.Contains("Acme", cut.Markup);
-        Assert.Contains("Bravo managed", cut.Markup);
-        Assert.DoesNotContain("Charlie member", cut.Markup);
+        var organizationSelect = cut.FindComponent<MudSelect<Guid?>>();
+        var options = cut.FindComponents<MudSelectItem<Guid?>>()
+            .Select(option => option.Instance.Value)
+            .ToHashSet();
+        Assert.Contains(current.Id, options);
+        Assert.Contains(secondManaged.Id, options);
+        Assert.DoesNotContain(memberOnly.Id, options);
         Assert.DoesNotContain("Create a new organization", cut.Markup);
+
+        await cut.InvokeAsync(() => organizationSelect.Instance.ValueChanged.InvokeAsync(secondManaged.Id));
+        await cut.WaitForAssertion(() => Assert.Contains("Bravo managed", cut.Markup));
     }
 }
