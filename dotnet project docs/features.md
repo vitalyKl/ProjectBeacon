@@ -171,6 +171,10 @@ Customer routes: /roadmap and /reports; task-specific delivery details are in /t
 
 The complete user-facing visibility from task branch through PR/checks/GitLand to release is spread across Task Detail and Roadmap. A unified read-only Delivery overview is not currently present.
 
+The evidence is split: `forge_read` reads live PR/review/check data on the daemon-authorized pinned workstation, but it is agent-session output, not a persisted Web snapshot. `ReviewRun` pins checked source/tree/base/device; `LandingAttempt` records Beacon Preview/Execute/Revert; `RemoteLandingProof` records the verified merged PR URL/number and merge SHA, but `PipelineStateDto` does not expose it. The task closure note contains a textual PR link in ReviewNotes. Roadmap exposes ReleasePrepare PR, candidate/tag/publication and deployed version/SHA; the immutable ReleaseCandidateSnapshot contains task/milestone snapshots and candidate SHAs, but no explicit task RemoteLandingProof-to-candidate mapping.
+
+A future Delivery overview must remain read-only and preserve the existing action boundaries: Task Detail owns task/Review/GitLand actions, Roadmap owns release/publication/deployment actions. It should aggregate task, PR/check, review, landing proof, candidate and deployed SHA with exact source/head SHA matching and explicit freshness; Unknown/Stale must remain visible when remote data cannot be refreshed. Remote PR state must be obtained through the pinned workstation's existing authorized forge_read path (or a bounded read-only daemon refresh built on it), never through browser-supplied URLs or server-held user credentials.
+
 ## Organization, account and customer billing
 
 Customer routes: /settings, /billing, /organization, /projects/new and /project/settings.
