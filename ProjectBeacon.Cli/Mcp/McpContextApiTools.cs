@@ -9,14 +9,14 @@ internal static partial class McpApiTools
 {
     private static IEnumerable<McpTool> ContextTools() =>
     [
-        new(McpToolNames.ContextCompile, "Compile the project brief the same way the Context page does.",
+        new(McpToolNames.ContextCompile,
+            "Compile project context for an optional repository-relative path and task. A pipeline session is always pinned to BEACON_TASK_ID; a supplied taskId must match. Path requires repoId. In the stdio host, tree/changed-scope capsules default to the local CodeIndex when RepoId is omitted or matches BEACON_PROJECT_ID; disable both for another RepoId. Handoff capsules are not currently supported.",
             () => Props(("taskId", "string", false), ("path", "string", false), ("repoId", "string", false),
                 ("budgetTokens", "integer", false), ("includeChangedScope", "boolean", false),
-                ("includeTreeCapsule", "boolean", false), ("includeHandoff", "boolean", false),
-                ("projectId", "string", false)), Compile),
-        new(McpToolNames.ListContextNodes, "List context sections for the project.",
+                ("includeTreeCapsule", "boolean", false), ("projectId", "string", false)), Compile),
+        new(McpToolNames.ListContextNodes, "List Context sections for the project. Non-human ContextRead tokens see only Reviewed sections; NeedsReview drafts remain visible to the Human review inbox.",
             () => Props(("projectId", "string", false)), NodesList),
-        new(McpToolNames.GetContextNode, "Get one context section.",
+        new(McpToolNames.GetContextNode, "Get one Context section. Non-human ContextRead tokens cannot read a NeedsReview draft before Human approval.",
             () => Props(("nodeId", "string", true), ("projectId", "string", false)), NodeGet),
         new(McpToolNames.UpsertContextNode, "Create a context section or update an existing one. When updating, pass expectedRevision from get_context_node or list_context_nodes; stale or missing revisions are rejected. scopeType: Project, Repo, Path, Task. source defaults to Native.",
             () => Props(("title", "string", true), ("bodyMarkdown", "string", true), ("scopeType", "string", true),
@@ -36,21 +36,98 @@ internal static partial class McpApiTools
 
     private static async Task<McpToolText> Compile(JsonObject? args, BeaconApiClient api, McpEnvironment env, CancellationToken ct)
     {
+        if (args?.ContainsKey("projectId") == true && Text(args, "projectId") is null)
+            return new McpToolText(true, "projectId must be a GUID string.");
         if (!TryProject(env, args, out var projectId, out var error))
             return new McpToolText(true, error);
+
+        var environmentProject = env.Get("BEACON_PROJECT_ID");
+        if (!string.IsNullOrWhiteSpace(environmentProject)
+            && (!Guid.TryParse(environmentProject, out var boundProjectId) || boundProjectId != projectId))
+            return new McpToolText(true, "projectId must match BEACON_PROJECT_ID for the current MCP workspace.");
+
+        if (args is not null && args.TryGetPropertyValue("includeHandoff", out var handoffNode) && handoffNode is not null)
+        {
+            var handoffFlag = Flag(args, "includeHandoff");
+            if (handoffFlag is null)
+                return new McpToolText(true, "includeHandoff must be a boolean.");
+            if (handoffFlag.Value)
+                return new McpToolText(true, "includeHandoff is not supported yet; no handoff capsule source is available.");
+        }
+
+        var role = env.Get("BEACON_PIPELINE_ROLE");
+        var isPipelineSession =
+            string.Equals(role, PipelineRole.Planner.ToString(), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, PipelineRole.Actor.ToString(), StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, PipelineRole.Review.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        if (args?.ContainsKey("taskId") == true && Text(args, "taskId") is null)
+            return new McpToolText(true, "taskId must be a GUID string.");
+
+        var environmentTask = env.Get("BEACON_TASK_ID");
+        var requestedTask = Text(args, "taskId");
+        string? taskId;
+        if (isPipelineSession)
+        {
+            if (!Guid.TryParse(environmentTask, out var pinnedTaskId) || pinnedTaskId == Guid.Empty)
+                return new McpToolText(true, "The pipeline session has no valid BEACON_TASK_ID scope.");
+            if (!string.IsNullOrWhiteSpace(requestedTask)
+                && (!Guid.TryParse(requestedTask, out var requestedTaskId) || requestedTaskId != pinnedTaskId))
+                return new McpToolText(true, "taskId must match BEACON_TASK_ID for the current pipeline session.");
+            taskId = pinnedTaskId.ToString("D");
+        }
+        else
+        {
+            taskId = requestedTask ?? environmentTask;
+            if (!string.IsNullOrWhiteSpace(taskId)
+                && (!Guid.TryParse(taskId, out var parsedTaskId) || parsedTaskId == Guid.Empty))
+                return new McpToolText(true, "taskId must be a non-empty GUID.");
+        }
+
+        if (args?.ContainsKey("repoId") == true && Text(args, "repoId") is null)
+            return new McpToolText(true, "repoId must be a GUID string.");
+
+        var requestedRepo = Text(args, "repoId");
+        Guid? repoId = null;
+        if (!string.IsNullOrWhiteSpace(requestedRepo))
+        {
+            if (!Guid.TryParse(requestedRepo, out var parsedRepoId) || parsedRepoId == Guid.Empty)
+                return new McpToolText(true, "repoId must be a non-empty GUID.");
+            repoId = parsedRepoId;
+        }
+
+        var path = Text(args, "path");
+        if (args?.ContainsKey("path") == true && path is null)
+            return new McpToolText(true, "path must be a string.");
+        if (!string.IsNullOrWhiteSpace(path) && repoId is null)
+            return new McpToolText(true, "path requires repoId because Context paths are repository-relative.");
+
+        var budget = IntArg(args, "budgetTokens");
+        if (args?.ContainsKey("budgetTokens") == true && budget is null)
+            return new McpToolText(true, "budgetTokens must be an integer.");
+        if (budget is <= 0)
+            return new McpToolText(true, "budgetTokens must be greater than zero.");
+
+        bool? changedFlag = Flag(args, "includeChangedScope");
+        if (args?.ContainsKey("includeChangedScope") == true && changedFlag is null)
+            return new McpToolText(true, "includeChangedScope must be a boolean.");
+        bool? treeFlag = Flag(args, "includeTreeCapsule");
+        if (args?.ContainsKey("includeTreeCapsule") == true && treeFlag is null)
+            return new McpToolText(true, "includeTreeCapsule must be a boolean.");
+
         var body = new JsonObject
         {
-            ["includeHandoff"] = Flag(args, "includeHandoff") ?? false,
-            ["includeChangedScope"] = Flag(args, "includeChangedScope") ?? false,
-            ["includeTreeCapsule"] = Flag(args, "includeTreeCapsule") ?? false
+            ["includeHandoff"] = false,
+            ["includeChangedScope"] = changedFlag ?? false,
+            ["includeTreeCapsule"] = treeFlag ?? false
         };
-        Put(body, "path", Text(args, "path"));
-        Put(body, "repoId", Text(args, "repoId"));
-        var taskId = Text(args, "taskId") ?? env.Get("BEACON_TASK_ID");
-        Put(body, "taskId", string.IsNullOrWhiteSpace(taskId) ? null : taskId);
-        var budget = IntArg(args, "budgetTokens");
+        Put(body, "path", path);
+        if (repoId is { } selectedRepoId)
+            body["repoId"] = selectedRepoId.ToString("D");
+        Put(body, "taskId", taskId);
         if (budget is not null)
             body["budgetTokens"] = budget.Value;
+
         return await SendAsync(api, HttpMethod.Post, $"v1/projects/{projectId:D}/context/compile", body, ct);
     }
 
