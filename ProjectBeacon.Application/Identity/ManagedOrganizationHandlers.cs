@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Identity;
 
+using Application.Authorization;
 using Application.Common;
 using Application.Persistence;
 using Domain.Enums;
