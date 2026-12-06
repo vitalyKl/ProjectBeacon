@@ -648,3 +648,23 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Enforce exact Project/Read on every query and recheck target authorization on navigation. Org-only or system-audit access must not silently widen project activity visibility.
 - Support bounded time/type/actor/target filters and cursor pagination, with stable ordering by timestamp plus event id. Keep object Content History and Task Pipeline Activity as detailed source views; the activity feed links into them rather than duplicating their contents.
 - Decide event retention, deletion/soft-delete behavior, deduplication and treatment of events after membership revocation before persistence schema is finalized.
+
+
+## 2026-12-06 — Pipeline and model analytics audit
+
+### Confirmed current state
+- **Pipeline session telemetry:** `PipelineSession` persists TaskId/SubtaskId/ProjectId, Role, Status, backend id, LaunchSpec, PromptContext, latest ActivityJson snapshot, LaunchedAt, LastActivityAt, FailureReason and ClosedAt. It has no PromptTokens/CompletionTokens/Cost/ContextLimit/GenerationSeconds fields and no normalized terminal-outcome field distinct from Status.
+- **Terminal-state ambiguity:** the session status enum separates Ready/Active/WaitingForUser/Failed/Closed, but Closed is used by normal completion and cancellation/closure paths. The current model does not persist one stable Success/Cancelled outcome for analytics. ActivityJson is a latest snapshot, not an immutable event history; it is not a safe/reliable substitute for a normalized outcome or usage record.
+- **Retry lineage:** `RetryPipelineSessionHandler` preserves the old Failed/Closed session and creates a fresh PipelineSession with the same Task/Role/Subtask and current backend binding. Neither row has AttemptNumber or RetryOfSessionId, and the task read model does not expose a normalized retry sequence. `Subtask.ReopenCount` counts review reopens only; it is not a technical retry counter.
+- **Task-local presentation:** Task Detail can render the list of PipelineSessions and each session's activity/failure reason. This supports diagnosis for one task, but there is no project-level success rate, failure taxonomy, retry trend or time-bucketed Pipeline report.
+- **Separate telemetry exists:** `ChatSession` stores optional prompt/completion tokens, assistant-message count, total cost, context limit and generation seconds. These metrics belong to workstation ChatSession, not PipelineSession, and the code search found no project-wide analytics aggregation over them.
+- **Evaluation telemetry exists:** `EvalRun` stores prompt/completion tokens, turn count, pass/fail, model/temperature/reasoning effort, start/completion time and bounded check metadata. `ContextCostReportHandler` groups WithBrief/WithoutBrief eval pairs for one Task and reports deltas. This is a targeted evaluation comparison, not a general Pipeline or model analytics dashboard.
+- **Saved Reports are not analytics:** `GenerateReportHandler` snapshots current task status counts (Todo/InProgress/Done), open/closed milestones and ready/in-flight task IDs. It does not report Pipeline success/failure/retries, token/cost usage, generation time or milestone throughput trends.
+
+### Recommended contract
+- Persist a normalized terminal outcome for each Pipeline attempt (Succeeded, Failed, Cancelled, Abandoned/TimedOut) rather than inferring success from Closed or parsing the last ActivityJson blob.
+- Add explicit retry lineage/attempt number so technical retries can be grouped by Task + Role + Subtask while preserving each immutable attempt and its failure evidence.
+- Record usage at the provider/runtime boundary when it is actually available: prompt/completion tokens, context limit/utilization, generation seconds, backend/provider/model identity, and cost with an explicit source/estimate flag and pricing snapshot. Missing usage must remain null/unknown, not zero.
+- Keep ChatSession and EvalRun metrics as separate domains. A Pipeline analytics page may aggregate them only after a stable common metric definition and source identity exist; do not combine eval-only runs with production Pipeline totals.
+- Start with read-only project-scoped summaries and filters: time range, role/model/profile, task type/status, outcome and retry count. Include denominator/sample size and unknown/unreported metrics; keep per-task session details as the drill-down.
+- Use Project/Pipeline read authorization and do not expose raw PromptContext, ActivityJson tool inputs/results, transcripts or failure payloads in aggregate cards. Define retention and privacy rules before long-term metric snapshots are added.
