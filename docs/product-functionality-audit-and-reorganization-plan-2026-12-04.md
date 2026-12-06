@@ -219,7 +219,7 @@ Task UI прошёл отдельную компоновочную работу.
 | MCP stdio tools | CLI / MCP host | KEEP | Сохранить единый API-backed tool surface |
 | HTTP MCP / hosted clone / WSS tunnel | не shipped | DEFER | Не добавлять в текущий план |
 | NativeAgentRuntime | beacon client | KEEP | Единственный runtime; документация должна отражать фактическую архитектуру |
-| Local run_command | Native harness | VERIFY / SECURITY | Проверять по локальной allowlist и текущему trust contract; не превращать в безусловный shell tool |
+| Local run_command / Project MCP | Native harness + project MCP | LIMITED / TRUST BOUNDARY VERIFIED | run_command uses argv validation, blocked executables, read-only Git allowlist, local Ask/Auto policy, manifest-fingerprint approvals, clean child env and detached worktree. Agent Profile CommandsEnabled is monotonic (override can narrow only); Pipeline command execution is Actor-only, Plan mode blocked. Auto skips consent. Neither run_command nor stdio/HTTP Project MCP is an OS sandbox: child scripts/MCP tools retain workstation-user or remote-server capabilities. Project MCP is a separate path gated by project Enabled + workstation master consent + exact local descriptor/runtime fingerprint + Actor AllowedMcpTools; its tools do not pass through run_command's executable/path policy. Keep Ask default and be explicit about Auto/MCP trust; a restricted OS account/container is needed if outside-worktree access must be prevented.
 
 Главный UX-долг: в Agents смешаны user-level настройки и действия над выбранным runtime/project. В Workstations смешаны устройство, его настройки, диагностика, обновления и история команд. Их нужно разделить навигационно и внутри экрана, не размножая одинаковые статусы и кнопки.
 
