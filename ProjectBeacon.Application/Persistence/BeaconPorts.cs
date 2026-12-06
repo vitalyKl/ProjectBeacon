@@ -114,8 +114,10 @@ public interface ITenantContext
     bool Unscoped { get; }
     OrganizationLifecycleStatus? LifecycleStatus { get; }
     bool LifecycleEnforced { get; }
+    Guid? MembershipUserId { get; }
     void Assign(Guid? projectId, Guid? orgId, bool unscoped);
     void SetLifecycleStatus(OrganizationLifecycleStatus? status, bool enforced);
+    void SetMembershipUserId(Guid? userId);
 }
 
 /// <summary>Mutable <see cref="ITenantContext"/> whose <c>Assign</c> replaces the project, org, and unscoped flag.</summary>
@@ -126,6 +128,7 @@ public sealed class TenantContext : ITenantContext
     public bool Unscoped { get; private set; }
     public OrganizationLifecycleStatus? LifecycleStatus { get; private set; }
     public bool LifecycleEnforced { get; private set; }
+    public Guid? MembershipUserId { get; private set; }
 
     public void Assign(Guid? projectId, Guid? orgId, bool unscoped)
     {
@@ -140,5 +143,10 @@ public sealed class TenantContext : ITenantContext
     {
         LifecycleStatus = status;
         LifecycleEnforced = enforced;
+    }
+
+    public void SetMembershipUserId(Guid? userId)
+    {
+        MembershipUserId = userId is { } id && id != Guid.Empty ? id : null;
     }
 }
