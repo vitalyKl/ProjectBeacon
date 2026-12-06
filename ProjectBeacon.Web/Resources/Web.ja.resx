@@ -3991,7 +3991,7 @@ Beacon がホストするコーディングエージェントは置かない。<
     <value>このスコープに必要なリポジトリまたはタスクを選択してください。</value>
   </data>
   <data name="ContextCompileTargetHint" xml:space="preserve">
-    <value>Compile / Export の対象:</value>
+    <value>選択した対象:</value>
   </data>
   <data name="ContextTaskExportUnavailable" xml:space="preserve">
     <value>タスク固有のコンテキストは、再利用可能な AGENTS.md にエクスポートできません。</value>
