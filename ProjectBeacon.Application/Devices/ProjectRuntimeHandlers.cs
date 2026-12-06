@@ -218,11 +218,22 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
             if (runtime is null)
                 return Result.Failure("Runtime not found.");
 
-            var access = await _authorization.CanAsync(
-                db, command.Request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
-                projectId: runtime.ProjectId, ct: ct);
-            if (!access.Success)
+            var initialOwnerId = await db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.Id == runtime.DeviceId)
+                .Select(device => (Guid?)device.UserId)
+                .FirstOrDefaultAsync(ct);
+            if (initialOwnerId is null)
                 return Result.Failure("Runtime not found.", ErrorKind.NotFound);
+
+            var isInitialDeviceOwner = initialOwnerId == actorUserId;
+            if (!isInitialDeviceOwner)
+            {
+                var access = await _authorization.CanAsync(
+                    db, command.Request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
+                    projectId: runtime.ProjectId, ct: ct);
+                if (!access.Success)
+                    return Result.Failure("Runtime not found.", ErrorKind.NotFound);
+            }
 
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, runtime.ProjectId, ct))
                 return Result.Failure("Runtime not found.");
@@ -241,24 +252,27 @@ public class DetachRuntimeHandler : ICommandHandler<DetachRuntimeCommand, Result
             if (current is null)
                 return Result.Failure("Runtime not found.");
 
-            var currentAccess = await _authorization.CanAsync(
-                db, command.Request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
-                projectId: current.ProjectId, ct: ct);
-            if (!currentAccess.Success)
-                return Result.Failure("Runtime not found.", ErrorKind.NotFound);
-
-            var deviceOwnerId = await db.DaemonDevices.IgnoreQueryFilters()
+            var currentOwnerId = await db.DaemonDevices.IgnoreQueryFilters()
                 .Where(device => device.Id == current.DeviceId)
                 .Select(device => (Guid?)device.UserId)
                 .FirstOrDefaultAsync(ct);
-            if (deviceOwnerId is null)
-                return Result.Failure("Runtime not found.");
+            if (currentOwnerId is null)
+                return Result.Failure("Runtime not found.", ErrorKind.NotFound);
 
-            var isDeviceOwner = deviceOwnerId == actorUserId;
+            var isCurrentDeviceOwner = currentOwnerId == actorUserId;
+            if (!isCurrentDeviceOwner)
+            {
+                var currentAccess = await _authorization.CanAsync(
+                    db, command.Request.Actor, ResourceType.ProjectRuntime, AuthAction.Read,
+                    projectId: current.ProjectId, ct: ct);
+                if (!currentAccess.Success)
+                    return Result.Failure("Runtime not found.", ErrorKind.NotFound);
+            }
+
             var manage = await _authorization.CanAsync(
                 db, command.Request.Actor, ResourceType.Project, AuthAction.Administer,
                 projectId: current.ProjectId, ct: ct);
-            if (!isDeviceOwner && !manage.Success)
+            if (!isCurrentDeviceOwner && !manage.Success)
                 return Result.Forbidden("Only the device owner, a project or organization owner/admin, or a system admin can detach this runtime.");
 
             var orgId = await db.Projects.IgnoreQueryFilters()
