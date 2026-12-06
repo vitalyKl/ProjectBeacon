@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 /// <summary>
 /// A safe organization choice for creating a project. No roster or invitation data is returned.
 /// </summary>
-public sealed record ManagedOrganizationOptionDto(Guid Id, string Name, MemberRole Role);
+public sealed record ManagedOrganizationOptionDto(Guid Id, string Name, MemberRole? Role);
 
 /// <summary>Lists active organizations where the current human is an Owner or Admin.</summary>
 public sealed record ListManagedOrganizationsForProjectCommand(ActorContext Actor)
@@ -51,9 +51,27 @@ public sealed class ListManagedOrganizationsForProjectHandler
                 member => member.OrgId,
                 org => org.Id,
                 (member, org) => new ManagedOrganizationOptionDto(org.Id, org.Name, member.Role))
+            .ToListAsync(ct);
+
+        // Preserve the previous active-Org create path for system administrators who
+        // have no explicit OrgMember row. Do not enumerate every organization here:
+        // the customer project-creation page only needs the current Org selection.
+        if (command.Actor.IsAdmin && command.Actor.OrgId is { } currentOrgId && currentOrgId != Guid.Empty)
+        {
+            var currentOrganization = await db.Orgs.AsNoTracking()
+                .Where(org => org.Id == currentOrgId
+                    && org.LifecycleStatus == OrganizationLifecycleStatus.Active)
+                .Select(org => new ManagedOrganizationOptionDto(org.Id, org.Name, null))
+                .SingleOrDefaultAsync(ct);
+            if (currentOrganization is not null
+                && options.All(option => option.Id != currentOrganization.Id))
+                options.Add(currentOrganization);
+        }
+
+        options = options
             .OrderBy(option => option.Name)
             .ThenBy(option => option.Id)
-            .ToListAsync(ct);
+            .ToList();
 
         return Result.Ok<IReadOnlyList<ManagedOrganizationOptionDto>>(options);
     }
