@@ -63,7 +63,7 @@ public sealed class GetProjectHandlerTests : IDisposable
         Assert.True(own.Success, own.Error);
         Assert.Equal(ownProject.Id, own.Value!.Id);
         Assert.False(sibling.Success);
-        Assert.Equal(ErrorKind.Forbidden, sibling.Kind);
+        Assert.Equal(ErrorKind.NotFound, sibling.Kind);
     }
 
     [Fact]
