@@ -99,7 +99,7 @@ public sealed class ContextRenderTests : BUnitRenderBase
             button.TextContent.Contains("Cancel", StringComparison.OrdinalIgnoreCase)).Click();
 
         cut.WaitForAssertion(() =>
-            Assert.Equal(ContextScopeType.Task, cut.FindComponents<MudSelect<ContextScopeType>>()[0].GetState(x => x.Value)));
+            Assert.Equal(ContextScopeType.Task, cut.FindComponents<MudSelect<ContextScopeType>>()[0].Instance.GetState(x => x.Value)));
 
         cut.FindAll("button").Single(button =>
             button.TextContent.Contains("New section", StringComparison.OrdinalIgnoreCase)).Click();
@@ -109,7 +109,7 @@ public sealed class ContextRenderTests : BUnitRenderBase
             button.TextContent.Contains("Discard changes", StringComparison.OrdinalIgnoreCase)).Click();
 
         cut.WaitForAssertion(() =>
-            Assert.Equal(ContextScopeType.Project, cut.FindComponents<MudSelect<ContextScopeType>>()[0].GetState(x => x.Value)));
+            Assert.Equal(ContextScopeType.Project, cut.FindComponents<MudSelect<ContextScopeType>>()[0].Instance.GetState(x => x.Value)));
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class ContextRenderTests : BUnitRenderBase
         cut.FindAll(".mud-dialog-actions button").Single(button =>
             button.TextContent.Contains("Cancel", StringComparison.OrdinalIgnoreCase)).Click();
         cut.WaitForAssertion(() =>
-            Assert.Equal("Unsaved first section", cut.FindComponent<MudTextField<string>>().GetState(x => x.Value)));
+            Assert.Equal("Unsaved first section", cut.FindComponent<MudTextField<string>>().Instance.GetState(x => x.Value)));
 
         cut.FindAll(".beacon-section-row").Single(row =>
             row.TextContent.Contains("Second section", StringComparison.Ordinal)).Click();
@@ -153,7 +153,7 @@ public sealed class ContextRenderTests : BUnitRenderBase
             button.TextContent.Contains("Discard changes", StringComparison.OrdinalIgnoreCase)).Click();
 
         cut.WaitForAssertion(() =>
-            Assert.Equal("Second section", cut.FindComponent<MudTextField<string>>().GetState(x => x.Value)));
+            Assert.Equal("Second section", cut.FindComponent<MudTextField<string>>().Instance.GetState(x => x.Value)));
     }
 
     [Fact]
