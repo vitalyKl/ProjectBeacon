@@ -1,7 +1,6 @@
 namespace ProjectBeacon.Application.Projects;
 
 using Application.Authorization;
-using Application.Devices;
 using Application.Audit;
 using Application.Common;
 using Domain.Entities.Projects;
@@ -260,12 +259,17 @@ public class RemoveProjectMemberHandler : ICommandHandler<RemoveProjectMemberCom
         if (!auth.Success)
             return Result.Failure(auth);
 
-        var member = await db.ProjectMembers
-            .FirstOrDefaultAsync(m => m.ProjectId == command.Request.ProjectId && m.UserId == command.Request.UserId, ct);
+        // CanRemoveMemberAsync has already authorized this exact ProjectId/UserId pair.
+        // Ignore the caller's row filter only for this exact target membership lookup.
+        var member = await db.ProjectMembers.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(m => m.ProjectId == command.Request.ProjectId
+                && m.UserId == command.Request.UserId, ct);
         if (member is null)
             return Result.Failure("Project member not found.");
 
-        var project = await db.Projects
+        // The project row was locked and the exact operation was authorized above.
+        // Resolve only that row independently of the caller's tenant query filter.
+        var project = await db.Projects.IgnoreQueryFilters()
             .FirstOrDefaultAsync(p => p.Id == command.Request.ProjectId, ct);
         if (project is null)
             return Result.Failure("Project not found.");
@@ -279,22 +283,83 @@ public class RemoveProjectMemberHandler : ICommandHandler<RemoveProjectMemberCom
             project.OrgId,
             project.Id,
             detailsJson: """{"previousState":"Member"}"""));
-        // Persist the membership change inside this transaction before evaluating the
-        // target user's remaining effective scope.
+
+        // Persist the membership change inside the transaction before checking the
+        // target user's remaining access. Organization Owner/Admin membership may
+        // still grant ProjectRuntime/Read after the direct ProjectMember row is gone.
         await db.SaveChangesAsync(ct);
 
-        var revocationProcessed = await ProjectRuntimeAccessRevocation.RevokeIfNoEffectiveAccessAsync(
-            db,
-            project.Id,
+        var targetUser = await db.Users.IgnoreQueryFilters()
+            .Where(user => user.Id == command.Request.UserId)
+            .Select(user => new { user.IsAdmin, user.DisabledAt })
+            .FirstOrDefaultAsync(ct);
+        var targetActor = new ActorContext(
+            ActorType.Human,
             command.Request.UserId,
-            _auditWriter,
-            command.Actor,
-            "project-membership-revoked",
-            ct,
-            projectLockAlreadyHeld: true);
-        if (!revocationProcessed)
-            return Result.Failure("Project not found.", ErrorKind.NotFound);
+            targetUser is { IsAdmin: true, DisabledAt: null },
+            null,
+            null,
+            project.Id,
+            project.OrgId,
+            ApiTokenCapability.None);
+        var remainingAccess = targetUser is null || targetUser.DisabledAt is not null
+            ? Result.Forbidden()
+            : await _auth.CanAsync(
+                db, targetActor, ResourceType.ProjectRuntime, AuthAction.Read,
+                projectId: project.Id, ct: ct);
 
+        if (!remainingAccess.Success)
+        {
+            var deviceIds = await db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.UserId == command.Request.UserId)
+                .Select(device => device.Id)
+                .ToListAsync(ct);
+
+            if (deviceIds.Count > 0)
+            {
+                var runtimes = await db.ProjectRuntimes.IgnoreQueryFilters()
+                    .Where(runtime => runtime.ProjectId == project.Id
+                        && deviceIds.Contains(runtime.DeviceId))
+                    .ToListAsync(ct);
+
+                var pendingCommands = await db.WorkstationCommands.IgnoreQueryFilters()
+                    .Where(workstationCommand => workstationCommand.ProjectId == project.Id
+                        && deviceIds.Contains(workstationCommand.DeviceId)
+                        && workstationCommand.Status == WorkstationCommandStatus.Pending)
+                    .ToListAsync(ct);
+
+                var runningCommandCount = await db.WorkstationCommands.IgnoreQueryFilters()
+                    .CountAsync(workstationCommand => workstationCommand.ProjectId == project.Id
+                        && deviceIds.Contains(workstationCommand.DeviceId)
+                        && workstationCommand.Status == WorkstationCommandStatus.Running, ct);
+
+                foreach (var pendingCommand in pendingCommands)
+                    pendingCommand.Cancel();
+
+                db.ProjectRuntimes.RemoveRange(runtimes);
+
+                if (runtimes.Count > 0 || pendingCommands.Count > 0 || runningCommandCount > 0)
+                {
+                    _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                        command.Actor,
+                        "project.runtime.access_revoked",
+                        "ProjectRuntimeAccess",
+                        command.Request.UserId.ToString("D"),
+                        project.OrgId,
+                        project.Id,
+                        detailsJson: System.Text.Json.JsonSerializer.Serialize(new
+                        {
+                            detachedRuntimeCount = runtimes.Count,
+                            cancelledPendingCommandCount = pendingCommands.Count,
+                            runningCommandsLeftUnchanged = runningCommandCount,
+                            reason = "ProjectMembershipRemoved"
+                        })));
+                }
+            }
+        }
+
+        // Running commands are deliberately not marked Cancelled: changing the
+        // database status does not stop a process already executing on a workstation.
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
