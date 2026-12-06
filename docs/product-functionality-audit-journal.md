@@ -592,11 +592,13 @@ This section makes the approved Personal/Team direction concrete without selecti
 - No antivirus/malware scanning, quarantine state or clean/rejected verdict exists before an uploaded file becomes visible/downloadable or available to an agent. Signature and extension checks are file-type controls, not malware detection.
 - No attachment expiry/retention policy, age-based purge worker or user-visible lifecycle exists. Rows have CreatedAt only; normal task/project deletion cascades are not a retention policy.
 - No content hash or content-level deduplication exists. StorageKey is random and uniquely indexed; identical bytes uploaded twice remain two stored payloads and count twice toward quotas.
+- Individual attachment deletion is not implemented. `IAttachmentService` exposes only Upload/List/Read and the API group exposes GET list, POST upload and GET download; `TaskAttachmentsPanel` has no per-file remove action. A user can remove an attachment only indirectly by deleting the containing task (and its cascade), which is not an acceptable substitute for correcting an accidental upload.
 
 ### Follow-up contract
 - Define a scan lifecycle (PendingScan/Clean/Rejected or equivalent) and ensure downloads, previews and Agent reads cannot consume unscanned/quarantined content. Decide whether scanning is local, hosted or a configurable provider; do not mark a file Clean solely from MIME/signature detection.
 - Define retention/expiry by project/workspace policy and task lifecycle, including legal holds, immutable history/export implications and server-side purge behavior.
 - If deduplication is added, scope hashes at least to the authorized project/workspace boundary to avoid cross-tenant content-existence disclosure. Preserve per-attachment ownership/audit metadata when payload bytes are shared.
+- Add an explicit per-attachment delete contract and endpoint/UI only after choosing the authority rule (uploader-only vs task/project managers), whether deletion is soft or physical, and how deletion interacts with task history, agent reads and audit retention. Do not silently use task deletion as the only cleanup action.
 
 
 ## 2026-12-06 — Inbox bulk proposal review verification
