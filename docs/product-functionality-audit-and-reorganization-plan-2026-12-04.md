@@ -160,7 +160,7 @@ Control Plane сюда не включается. Он остаётся отде
 | Comments / Discussion | TaskDiscussionPanel | KEEP + CLARIFY | Оставить для разговорной истории и замечаний участников |
 | Review Notes | TaskReviewNotesPanel | KEEP + CLARIFY | Оставить как структурированные заметки ревью; визуально объяснить разницу с Discussion |
 | Task Workspace | TaskDetail / Task workspace tools | KEEP | Сохранить как артефакты задачи, созданные агентами и людьми |
-| Attachments | TaskAttachmentsPanel | KEEP | Сохранить хранение, лимиты и безопасную выдачу; antivirus, expiry и dedup — отдельные GAP |
+| Attachments | TaskAttachmentsPanel | KEEP — access revalidation hardened in PR | Storage quotas, content sniffing, bounded downloads and secure response headers are implemented. The Web service path now re-checks Task/Read and Task/Update independently of API route filters, including after membership revocation. Remaining gaps: antivirus, per-attachment delete, expiry/retention, dedup and a shared rate limit for direct Web/API upload paths. |
 | Task phases / Task Kinds | Agents / TaskKindEditor и TaskDetail | GROUP | Управление типами задач в AI & Runtime; назначенные фазы остаются видимы в Task Detail |
 | Subtasks | Task Work panel / Pipeline | KEEP | Оставить частью Pipeline задачи; не создавать отдельный независимый backlog подзадач |
 | Pipeline sessions | PipelinePanel / ActivityPanel | KEEP | Сохранить историю Planner/Actor/Review и диагностику в задаче |
@@ -515,6 +515,8 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 - Аналитика delivery и выполнения Milestones.
 - Расширенная project readiness и диагностика MCP/Provider connectivity.
 - Улучшение customer billing experience после определения коммерческой модели.
+
+- **Task attachments lifecycle/security follow-up — PARTIAL.** Storage and content delivery have bounded sizes/quotas and file-type checks, but the Web panel calls `IAttachmentService` directly; service-level authorization is required so an open Blazor circuit cannot outlive ProjectMember access. PR hardens that boundary. Individual attachment deletion, antivirus, expiry/retention, deduplication and one rate-limit policy shared by HTTP and direct Web uploads remain open.
 
 ### Отдельные backend/commercial workstreams
 
