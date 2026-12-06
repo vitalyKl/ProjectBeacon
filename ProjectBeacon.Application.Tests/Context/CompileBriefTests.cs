@@ -825,6 +825,55 @@ public sealed class CompileBriefTests : IDisposable
     }
 
     [Fact]
+    public async Task ContextListAndGet_HideNeedsReviewDraftsFromApiTokensButKeepThemVisibleToHumans()
+    {
+        var pending = ContextSection.Create(
+            "pending", "Pending", "Unapproved draft.", _projectId,
+            ContextScopeType.Project, updatedByType: "agent", updatedById: "actor-1");
+        var reviewed = ContextSection.Create(
+            "reviewed", "Reviewed", "Approved knowledge.", _projectId,
+            ContextScopeType.Project, reviewState: ContextReviewState.Reviewed,
+            updatedByType: "user", updatedById: _userId.ToString("D"));
+        _db.ContextSections.AddRange(pending, reviewed);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var tokenActor = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, _orgId, ApiTokenCapability.ContextRead,
+            PipelineRole: PipelineRole.Actor,
+            PipelineTaskId: Guid.NewGuid());
+
+        var tokenList = await new ListContextNodesHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_projectId), tokenActor),
+                TestContext.Current.CancellationToken);
+        Assert.True(tokenList.Success, tokenList.Error);
+        Assert.Single(tokenList.Value!);
+        Assert.Equal(reviewed.Id, tokenList.Value[0].Id);
+
+        var tokenPendingGet = await new GetContextNodeHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new GetContextNodeCommand(new GetContextNodeRequest(_projectId, pending.Id), tokenActor),
+                TestContext.Current.CancellationToken);
+        Assert.False(tokenPendingGet.Success);
+
+        var tokenReviewedGet = await new GetContextNodeHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new GetContextNodeCommand(new GetContextNodeRequest(_projectId, reviewed.Id), tokenActor),
+                TestContext.Current.CancellationToken);
+        Assert.True(tokenReviewedGet.Success, tokenReviewedGet.Error);
+
+        var human = TestActorFactory.MemberFor(_projectId, _userId);
+        var humanList = await new ListContextNodesHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_projectId), human),
+                TestContext.Current.CancellationToken);
+        Assert.True(humanList.Success, humanList.Error);
+        Assert.Equal(2, humanList.Value!.Count);
+
+        var humanPendingGet = await new GetContextNodeHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new GetContextNodeCommand(new GetContextNodeRequest(_projectId, pending.Id), human),
+                TestContext.Current.CancellationToken);
+        Assert.True(humanPendingGet.Success, humanPendingGet.Error);
+    }
+
+    [Fact]
     public async Task CompileBrief_ExcludesNeedsReviewDraftsUntilHumanApproval()
     {
         var pendingDraft = ContextSection.Create(
