@@ -4024,4 +4024,7 @@ No Beacon-hosted coding agent.</value>
   <data name="NotSet" xml:space="preserve">
     <value>Not set</value>
   </data>
+  <data name="ContextScopeEditorHint" xml:space="preserve">
+    <value>Choose where this section applies.</value>
+  </data>
 </root>
