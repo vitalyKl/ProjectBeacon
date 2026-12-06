@@ -50,6 +50,30 @@ public sealed class CompileBriefTests : IDisposable
     }
 
     [Fact]
+    public async Task UpsertContextNode_HumanNativeCreateIsReviewedAndImmediatelyCompiled()
+    {
+        var actor = TestActorFactory.MemberFor(_projectId, _userId);
+        var created = await new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new UpsertContextNodeCommand(
+                new UpsertContextNodeRequest(
+                    _projectId, "Human guidance", "Approved human-authored guidance.", "human_guidance",
+                    ContextScopeType.Project, null, null, null, null, ContextSource.Native, null),
+                actor), TestContext.Current.CancellationToken);
+
+        Assert.True(created.Success, created.Error);
+        Assert.Equal(ContextReviewState.Reviewed, created.Value!.ReviewState);
+        Assert.Equal(1, created.Value.Revision);
+
+        var compiled = await new CompileBriefHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new CompileBriefCommand(
+                new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false),
+                actor), TestContext.Current.CancellationToken);
+
+        Assert.True(compiled.Success, compiled.Error);
+        Assert.Contains("Approved human-authored guidance.", compiled.Value!.BriefMarkdown);
+    }
+
+    [Fact]
     public async Task CompileBrief_IncludesProjectLevelSection()
     {
         AddSection("goals", "Goals", "Build a great product");
@@ -109,21 +133,238 @@ public sealed class CompileBriefTests : IDisposable
     }
 
     [Fact]
-    public async Task CompileBrief_MergesSections_LastWriterWins()
+    public async Task CompileBrief_MoreSpecificRepoScopeOverridesProjectScope()
     {
-        AddSectionWithScope(ContextScopeType.Project, "goals", "Goals", "Original goals");
-        AddSectionWithScope(ContextScopeType.Repo, "goals", "Goals", "placeholder");
-        var repoNode = _db.ContextSections.Single(s => s.ScopeType == ContextScopeType.Repo);
-        repoNode.Update(bodyMarkdown: "Updated goals from repo node");
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var repoId = CreateRepoProject("Repository");
+        AddSectionWithScope(ContextScopeType.Project, "goals", "Goals", "Project goals");
+        AddSectionWithScope(ContextScopeType.Repo, "goals", "Goals", "Repository goals", repoId: repoId);
 
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
-        var command = new CompileBriefCommand(new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId));
+        var command = new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, repoId, null, null, 8000, false, false, false),
+            TestActorFactory.MemberFor(_projectId, _userId));
 
         var result = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
 
-        Assert.True(result.Success);
-        Assert.Contains("Updated goals from repo node", result.Value!.BriefMarkdown);
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("Repository goals", result.Value!.BriefMarkdown);
+        Assert.DoesNotContain("Project goals", result.Value.BriefMarkdown);
+    }
+
+    [Fact]
+    public async Task CompileBrief_IncludesOnlySelectedRepoAndApplicablePathAndTaskScopes()
+    {
+        var selectedRepoId = CreateRepoProject("Selected repository");
+        var otherRepoId = CreateRepoProject("Other repository");
+        var selectedTask = TaskItem.Create("Selected task", _projectId);
+        var otherTask = TaskItem.Create("Other task", _projectId);
+        _db.Tasks.AddRange(selectedTask, otherTask);
+        _db.ContextSections.AddRange(
+            ContextSection.Create("project", "Project", "Project-level context", _projectId, ContextScopeType.Project),
+            ContextSection.Create("selected-repo", "Selected repo", "Selected repository context", _projectId,
+                ContextScopeType.Repo, repoId: selectedRepoId),
+            ContextSection.Create("other-repo", "Other repo", "Other repository context", _projectId,
+                ContextScopeType.Repo, repoId: otherRepoId),
+            ContextSection.Create("path-parent", "Parent path", "Parent path context", _projectId,
+                ContextScopeType.Path, repoId: selectedRepoId, path: "src"),
+            ContextSection.Create("path-api", "API path", "API path context", _projectId,
+                ContextScopeType.Path, repoId: selectedRepoId, path: "src/api"),
+            ContextSection.Create("path-sibling", "Sibling path", "Sibling path context", _projectId,
+                ContextScopeType.Path, repoId: selectedRepoId, path: "src/api2"),
+            ContextSection.Create("task-selected", "Selected task context", "Selected task-only context", _projectId,
+                ContextScopeType.Task, taskId: selectedTask.Id),
+            ContextSection.Create("task-other", "Other task context", "Other task-only context", _projectId,
+                ContextScopeType.Task, taskId: otherTask.Id));
+        MarkContextSectionsReviewed();
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
+        var actor = TestActorFactory.MemberFor(_projectId, _userId);
+
+        var projectOnly = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false), actor),
+            TestContext.Current.CancellationToken);
+        Assert.True(projectOnly.Success, projectOnly.Error);
+        Assert.Contains("Project-level context", projectOnly.Value!.BriefMarkdown);
+        Assert.DoesNotContain("Selected repository context", projectOnly.Value.BriefMarkdown);
+        Assert.DoesNotContain("Selected task-only context", projectOnly.Value.BriefMarkdown);
+
+        var repoOnly = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, selectedRepoId, null, null, 8000, false, false, false), actor),
+            TestContext.Current.CancellationToken);
+        Assert.True(repoOnly.Success, repoOnly.Error);
+        Assert.Contains("Project-level context", repoOnly.Value!.BriefMarkdown);
+        Assert.Contains("Selected repository context", repoOnly.Value.BriefMarkdown);
+        Assert.DoesNotContain("Other repository context", repoOnly.Value.BriefMarkdown);
+        Assert.DoesNotContain("Parent path context", repoOnly.Value.BriefMarkdown);
+
+        var pathTarget = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, selectedRepoId, "src/api/Controller.cs", null, 8000, false, false, false), actor),
+            TestContext.Current.CancellationToken);
+        Assert.True(pathTarget.Success, pathTarget.Error);
+        Assert.Contains("Parent path context", pathTarget.Value!.BriefMarkdown);
+        Assert.Contains("API path context", pathTarget.Value.BriefMarkdown);
+        Assert.DoesNotContain("Sibling path context", pathTarget.Value.BriefMarkdown);
+        Assert.DoesNotContain("Selected task-only context", pathTarget.Value.BriefMarkdown);
+
+        var taskTarget = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, selectedRepoId, "src/api/Controller.cs", selectedTask.Id, 8000, false, false, false), actor),
+            TestContext.Current.CancellationToken);
+        Assert.True(taskTarget.Success, taskTarget.Error);
+        Assert.Contains("Selected task-only context", taskTarget.Value!.BriefMarkdown);
+        Assert.DoesNotContain("Other task-only context", taskTarget.Value.BriefMarkdown);
+
+        var selectedTaskNode = await _db.ContextSections.SingleAsync(
+            section => section.SectionId == "task-selected", TestContext.Current.CancellationToken);
+        var otherTaskNode = await _db.ContextSections.SingleAsync(
+            section => section.SectionId == "task-other", TestContext.Current.CancellationToken);
+        var taskRevision = await _db.ContextRevisions.SingleAsync(
+            revision => revision.Id == Guid.Parse(taskTarget.Value.RevisionId),
+            TestContext.Current.CancellationToken);
+        Assert.Contains(selectedTaskNode.Id, taskRevision.SourceNodeIds);
+        Assert.DoesNotContain(otherTaskNode.Id, taskRevision.SourceNodeIds);
+    }
+
+    [Fact]
+    public async Task CompileBrief_MostSpecificApplicableScopeWinsForSameSection()
+    {
+        var repoId = CreateRepoProject("Specificity repository");
+        var task = TaskItem.Create("Specificity task", _projectId);
+        _db.Tasks.Add(task);
+        _db.ContextSections.AddRange(
+            ContextSection.Create("ownership", "Ownership", "Project ownership", _projectId, ContextScopeType.Project),
+            ContextSection.Create("ownership", "Ownership", "Repo ownership", _projectId, ContextScopeType.Repo, repoId: repoId),
+            ContextSection.Create("ownership", "Ownership", "Source ownership", _projectId, ContextScopeType.Path, repoId: repoId, path: "src"),
+            ContextSection.Create("ownership", "Ownership", "API ownership", _projectId, ContextScopeType.Path, repoId: repoId, path: "src/api"),
+            ContextSection.Create("ownership", "Ownership", "Task ownership", _projectId, ContextScopeType.Task, taskId: task.Id));
+        MarkContextSectionsReviewed();
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
+        var actor = TestActorFactory.MemberFor(_projectId, _userId);
+
+        var pathResult = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, repoId, "src/api/Controller.cs", null, 8000, false, false, false), actor),
+            TestContext.Current.CancellationToken);
+        Assert.True(pathResult.Success, pathResult.Error);
+        Assert.Contains("API ownership", pathResult.Value!.BriefMarkdown);
+        Assert.DoesNotContain("Repo ownership", pathResult.Value.BriefMarkdown);
+        Assert.DoesNotContain("Source ownership", pathResult.Value.BriefMarkdown);
+        Assert.DoesNotContain("Project ownership", pathResult.Value.BriefMarkdown);
+
+        var taskResult = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, repoId, "src/api/Controller.cs", task.Id, 8000, false, false, false), actor),
+            TestContext.Current.CancellationToken);
+        Assert.True(taskResult.Success, taskResult.Error);
+        Assert.Contains("Task ownership", taskResult.Value!.BriefMarkdown);
+        Assert.DoesNotContain("API ownership", taskResult.Value.BriefMarkdown);
+    }
+
+    [Fact]
+    public async Task CompileBrief_RejectsPathTargetWithoutRepository()
+    {
+        var result = await new CompileBriefHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new CompileBriefCommand(
+                new CompileBriefRequest(_projectId, null, "src/api", null, 8000, false, false, false),
+                TestActorFactory.MemberFor(_projectId, _userId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Validation, result.Kind);
+    }
+
+    [Fact]
+    public async Task UpsertContextNode_RejectsInconsistentScopeLocators()
+    {
+        var handler = new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection));
+        var actor = TestActorFactory.MemberFor(_projectId, _userId);
+        var invalidRequests = new[]
+        {
+            new UpsertContextNodeRequest(_projectId, "Bad project scope", "Body", null,
+                ContextScopeType.Project, null, Guid.NewGuid(), null, null, ContextSource.Native, null),
+            new UpsertContextNodeRequest(_projectId, "Bad repo scope", "Body", null,
+                ContextScopeType.Repo, null, null, null, null, ContextSource.Native, null),
+            new UpsertContextNodeRequest(_projectId, "Bad path scope", "Body", null,
+                ContextScopeType.Path, null, null, null, "src", ContextSource.Native, null),
+            new UpsertContextNodeRequest(_projectId, "Bad task scope", "Body", null,
+                ContextScopeType.Task, null, null, null, null, ContextSource.Native, null)
+        };
+
+        foreach (var request in invalidRequests)
+        {
+            var result = await handler.HandleAsync(
+                new UpsertContextNodeCommand(request, actor),
+                TestContext.Current.CancellationToken);
+            Assert.False(result.Success);
+            Assert.Equal(ErrorKind.Validation, result.Kind);
+        }
+
+        Assert.Empty(await _db.ContextSections.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task UpsertContextNode_AcceptsValidRepoPathAndTaskScopes()
+    {
+        var repoId = CreateRepoProject("Valid repository");
+        var task = TaskItem.Create("Valid task", _projectId);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection));
+        var actor = TestActorFactory.MemberFor(_projectId, _userId);
+
+        var repoResult = await handler.HandleAsync(new UpsertContextNodeCommand(
+            new UpsertContextNodeRequest(_projectId, "Repo guidance", "Repository body", null,
+                ContextScopeType.Repo, null, repoId, null, null, ContextSource.Native, null),
+            actor), TestContext.Current.CancellationToken);
+        Assert.True(repoResult.Success, repoResult.Error);
+        Assert.Equal(repoId, repoResult.Value!.RepoId);
+
+        var pathResult = await handler.HandleAsync(new UpsertContextNodeCommand(
+            new UpsertContextNodeRequest(_projectId, "Path guidance", "Path body", null,
+                ContextScopeType.Path, null, repoId, null, @"src\api\", ContextSource.Native, null),
+            actor), TestContext.Current.CancellationToken);
+        Assert.True(pathResult.Success, pathResult.Error);
+        Assert.Equal("src/api", pathResult.Value!.Path);
+        Assert.Equal(repoId, pathResult.Value.RepoId);
+
+        var taskResult = await handler.HandleAsync(new UpsertContextNodeCommand(
+            new UpsertContextNodeRequest(_projectId, "Task guidance", "Task body", null,
+                ContextScopeType.Task, null, null, task.Id, null, ContextSource.Native, null),
+            actor), TestContext.Current.CancellationToken);
+        Assert.True(taskResult.Success, taskResult.Error);
+        Assert.Equal(task.Id, taskResult.Value!.TaskId);
+    }
+
+    [Fact]
+    public async Task UpsertContextNode_RejectsRepoOutsideOrganizationAndTaskOutsideProject()
+    {
+        var foreignOrg = Org.Create("Foreign Org", null);
+        _db.Orgs.Add(foreignOrg);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var foreignProject = Project.Create("Foreign Project", null, foreignOrg.Id);
+        var sameOrgOtherProject = Project.Create("Other Project", null, _orgId);
+        _db.Projects.AddRange(foreignProject, sameOrgOtherProject);
+        var foreignTask = TaskItem.Create("Foreign task", sameOrgOtherProject.Id);
+        _db.Tasks.Add(foreignTask);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection));
+        var actor = TestActorFactory.MemberFor(_projectId, _userId);
+        var foreignRepo = await handler.HandleAsync(new UpsertContextNodeCommand(
+            new UpsertContextNodeRequest(_projectId, "Foreign repo", "Body", null,
+                ContextScopeType.Repo, null, foreignProject.Id, null, null, ContextSource.Native, null),
+            actor), TestContext.Current.CancellationToken);
+        Assert.False(foreignRepo.Success);
+        Assert.Equal(ErrorKind.NotFound, foreignRepo.Kind);
+
+        var foreignTaskResult = await handler.HandleAsync(new UpsertContextNodeCommand(
+            new UpsertContextNodeRequest(_projectId, "Foreign task", "Body", null,
+                ContextScopeType.Task, null, null, foreignTask.Id, null, ContextSource.Native, null),
+            actor), TestContext.Current.CancellationToken);
+        Assert.False(foreignTaskResult.Success);
+        Assert.Equal(ErrorKind.NotFound, foreignTaskResult.Kind);
+        Assert.Empty(await _db.ContextSections.ToListAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -136,6 +377,7 @@ public sealed class CompileBriefTests : IDisposable
             ContextSection.Create(
                 "agents", "AGENTS", "Worker-specific guidance.", _projectId, ContextScopeType.Project,
                 source: ContextSource.ImportedAgentsMd, sourcePath: "services/worker/AGENTS.md"));
+        MarkContextSectionsReviewed();
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var result = await new CompileBriefHandler(HandlerSqlite.Factory(_connection))
@@ -159,6 +401,7 @@ public sealed class CompileBriefTests : IDisposable
             ContextSection.Create(
                 "agents", "AGENTS", "Imported repository guidance.", _projectId, ContextScopeType.Project,
                 source: ContextSource.ImportedAgentsMd, sourcePath: "repo/AGENTS.md"));
+        MarkContextSectionsReviewed();
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var result = await new CompileBriefHandler(HandlerSqlite.Factory(_connection))
@@ -506,6 +749,44 @@ public sealed class CompileBriefTests : IDisposable
     }
 
     [Fact]
+    public async Task CompileBrief_ContextReadTokenRequiresTaskReadForTaskScopedBrief()
+    {
+        var task = TaskItem.Create("Private task", _projectId);
+        task.Update(description: "Task description requires TaskRead.");
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
+        var contextOnly = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, null, ApiTokenCapability.ContextRead);
+
+        var denied = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, null, null, task.Id, 8000, false, false, false),
+            contextOnly), TestContext.Current.CancellationToken);
+
+        Assert.False(denied.Success);
+        Assert.Equal(ErrorKind.Forbidden, denied.Kind);
+        Assert.Empty(await _db.ContextRevisions.ToListAsync(TestContext.Current.CancellationToken));
+
+        var contextOnlyBrief = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false),
+            contextOnly), TestContext.Current.CancellationToken);
+        Assert.True(contextOnlyBrief.Success, contextOnlyBrief.Error);
+
+        var taskReader = contextOnly with
+        {
+            Capabilities = ApiTokenCapability.ContextRead | ApiTokenCapability.TaskRead
+        };
+        var allowed = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(_projectId, null, null, task.Id, 8000, false, false, false),
+            taskReader), TestContext.Current.CancellationToken);
+
+        Assert.True(allowed.Success, allowed.Error);
+        Assert.Contains("Task description requires TaskRead.", allowed.Value!.BriefMarkdown);
+    }
+
+    [Fact]
     public async Task CompileBrief_NeverDropsDoDConstraintAndTaskDescription()
     {
         var dod = Constraint.Create("Definition of Done: tests pass", ConstraintKind.Must, _projectId);
@@ -529,16 +810,135 @@ public sealed class CompileBriefTests : IDisposable
     }
 
     [Fact]
-    public async Task CompileBrief_IncludesTreeWhenRepoLinked()
+    public async Task CompileBrief_DoesNotIncludeCapsulesWhenDisabledForValidRepo()
     {
+        var repoId = CreateRepoProject("Repository without client capsules");
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
         var result = await handler.HandleAsync(new CompileBriefCommand(
-            new CompileBriefRequest(_projectId, Guid.NewGuid(), null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
+            new CompileBriefRequest(_projectId, repoId, null, null, 8000, false, false, false),
+            TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
-        Assert.True(result.Success);
+        Assert.True(result.Success, result.Error);
         Assert.DoesNotContain("## Tree", result.Value!.BriefMarkdown);
-        Assert.DoesNotContain("## Changed scope", result.Value!.BriefMarkdown);
-        Assert.DoesNotContain("code index is not in this process", result.Value!.BriefMarkdown);
+        Assert.DoesNotContain("## Changed scope", result.Value.BriefMarkdown);
+        Assert.DoesNotContain("code index is not in this process", result.Value.BriefMarkdown);
+    }
+
+    [Fact]
+    public async Task ContextListAndGet_HideNeedsReviewDraftsFromApiTokensButKeepThemVisibleToHumans()
+    {
+        var pending = ContextSection.Create(
+            "pending", "Pending", "Unapproved draft.", _projectId,
+            ContextScopeType.Project, updatedByType: "agent", updatedById: "actor-1");
+        var reviewed = ContextSection.Create(
+            "reviewed", "Reviewed", "Approved knowledge.", _projectId,
+            ContextScopeType.Project, reviewState: ContextReviewState.Reviewed,
+            updatedByType: "user", updatedById: _userId.ToString("D"));
+        _db.ContextSections.AddRange(pending, reviewed);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var tokenActor = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, _orgId, ApiTokenCapability.ContextRead,
+            PipelineRole: PipelineRole.Actor,
+            PipelineTaskId: Guid.NewGuid());
+
+        var tokenList = await new ListContextNodesHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_projectId), tokenActor),
+                TestContext.Current.CancellationToken);
+        Assert.True(tokenList.Success, tokenList.Error);
+        Assert.Single(tokenList.Value!);
+        Assert.Equal(reviewed.Id, tokenList.Value[0].Id);
+
+        var tokenPendingGet = await new GetContextNodeHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new GetContextNodeCommand(new GetContextNodeRequest(_projectId, pending.Id), tokenActor),
+                TestContext.Current.CancellationToken);
+        Assert.False(tokenPendingGet.Success);
+
+        var tokenReviewedGet = await new GetContextNodeHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new GetContextNodeCommand(new GetContextNodeRequest(_projectId, reviewed.Id), tokenActor),
+                TestContext.Current.CancellationToken);
+        Assert.True(tokenReviewedGet.Success, tokenReviewedGet.Error);
+
+        var human = TestActorFactory.MemberFor(_projectId, _userId);
+        var humanList = await new ListContextNodesHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new ListContextNodesCommand(new ListContextNodesRequest(_projectId), human),
+                TestContext.Current.CancellationToken);
+        Assert.True(humanList.Success, humanList.Error);
+        Assert.Equal(2, humanList.Value!.Count);
+
+        var humanPendingGet = await new GetContextNodeHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new GetContextNodeCommand(new GetContextNodeRequest(_projectId, pending.Id), human),
+                TestContext.Current.CancellationToken);
+        Assert.True(humanPendingGet.Success, humanPendingGet.Error);
+    }
+
+    [Fact]
+    public async Task CompileBrief_ExcludesNeedsReviewDraftsUntilHumanApproval()
+    {
+        var pendingDraft = ContextSection.Create(
+            "agent_draft", "Agent draft", "Unapproved agent guidance.", _projectId,
+            ContextScopeType.Project, updatedByType: "agent", updatedById: "actor-1");
+        var approvedSection = ContextSection.Create(
+            "approved", "Approved", "Human-approved guidance.", _projectId,
+            ContextScopeType.Project);
+        approvedSection.MarkReviewed(_userId.ToString("D"));
+        _db.ContextSections.AddRange(pendingDraft, approvedSection);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await new CompileBriefHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new CompileBriefCommand(
+                new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false),
+                TestActorFactory.MemberFor(_projectId, _userId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Contains("Human-approved guidance.", result.Value!.BriefMarkdown);
+        Assert.DoesNotContain("Unapproved agent guidance.", result.Value.BriefMarkdown);
+
+        var revision = await _db.ContextRevisions.SingleAsync(
+            item => item.Id == Guid.Parse(result.Value.RevisionId), TestContext.Current.CancellationToken);
+        Assert.Contains(approvedSection.Id, revision.SourceNodeIds);
+        Assert.DoesNotContain(pendingDraft.Id, revision.SourceNodeIds);
+    }
+
+    [Fact]
+    public async Task CompileBrief_CapsuleFlagsControlOutput_AndUnsupportedHandoffFailsClosed()
+    {
+        var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
+        var actor = TestActorFactory.MemberFor(_projectId, _userId);
+
+        var disabled = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(
+                _projectId, null, null, null, 8000, false, false, false,
+                TreeCapsule: "src/\n  App.cs",
+                ChangedScope: "src/App.cs"), actor), TestContext.Current.CancellationToken);
+
+        Assert.True(disabled.Success, disabled.Error);
+        Assert.DoesNotContain("## Tree", disabled.Value!.BriefMarkdown);
+        Assert.DoesNotContain("## Changed scope", disabled.Value.BriefMarkdown);
+
+        var enabled = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(
+                _projectId, null, null, null, 8000, false, true, true,
+                TreeCapsule: "src/\n  App.cs",
+                ChangedScope: "src/App.cs"), actor), TestContext.Current.CancellationToken);
+
+        Assert.True(enabled.Success, enabled.Error);
+        Assert.Contains("## Tree", enabled.Value!.BriefMarkdown);
+        Assert.Contains("## Changed scope", enabled.Value.BriefMarkdown);
+
+        var revisionsBeforeUnsupported = await _db.ContextRevisions.CountAsync(
+            revision => revision.ProjectId == _projectId, TestContext.Current.CancellationToken);
+        var handoff = await handler.HandleAsync(new CompileBriefCommand(
+            new CompileBriefRequest(
+                _projectId, null, null, null, 8000, true, false, false), actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(handoff.Success);
+        Assert.Equal(ErrorKind.Validation, handoff.Kind);
+        Assert.Equal(revisionsBeforeUnsupported, await _db.ContextRevisions.CountAsync(
+            revision => revision.ProjectId == _projectId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -611,16 +1011,42 @@ public sealed class CompileBriefTests : IDisposable
         AddSectionWithScope(ContextScopeType.Project, sectionId, title, body);
     }
 
-    private void AddSectionWithScope(ContextScopeType scopeType, string sectionId, string title, string body)
+    private Guid CreateRepoProject(string name)
+    {
+        var repo = Project.Create(name, null, _orgId);
+        _db.Projects.Add(repo);
+        _db.SaveChanges();
+        return repo.Id;
+    }
+
+    private void MarkContextSectionsReviewed()
+    {
+        foreach (var section in _db.ContextSections.Local.Where(
+            section => section.ReviewState != ContextReviewState.Reviewed))
+            section.MarkReviewed(_userId.ToString("D"));
+    }
+
+    private void AddSectionWithScope(
+        ContextScopeType scopeType,
+        string sectionId,
+        string title,
+        string body,
+        Guid? repoId = null,
+        Guid? taskId = null,
+        string? path = null)
     {
         var section = ContextSection.Create(
-            sectionId: sectionId ?? title.ToLowerInvariant().Replace(" ", "_"),
+            sectionId: sectionId,
             title: title,
             bodyMarkdown: body,
             projectId: _projectId,
             scopeType: scopeType,
             key: null,
-            ordinal: 0);
+            ordinal: 0,
+            repoId: repoId,
+            taskId: taskId,
+            path: path);
+        section.MarkReviewed(_userId.ToString("D"));
 
         _db.ContextSections.Add(section);
         _db.SaveChanges();
