@@ -353,7 +353,7 @@ public sealed class McpApiToolsTests
         {
             using var input = new MemoryStream();
             WriteFrame(input, """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_tasks","arguments":{"status":"Todo"}}}""");
-            WriteFrame(input, """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"context_compile","arguments":{}}}""");
+            WriteFrame(input, """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"context_compile","arguments":{"taskId":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","repoId":"cccccccc-cccc-cccc-cccc-cccccccccccc","path":"src/api","budgetTokens":2048,"includeChangedScope":false,"includeTreeCapsule":false}}}""");
             WriteFrame(input, """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"claim_task","arguments":{}}}""");
             WriteFrame(input, """{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"finish_work","arguments":{"result":"done","actorId":"cccccccc-cccc-cccc-cccc-cccccccccccc","review":{"reviewerRun":true,"regressionsFound":1,"regressionsFixed":1}}}}""");
             WriteFrame(input, """{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"model_status","arguments":{}}}""");
@@ -371,6 +371,11 @@ public sealed class McpApiToolsTests
             var compile = handler.Calls.Single(call => call.Path == $"/v1/projects/{projectId:D}/context/compile");
             Assert.Equal("POST", compile.Method);
             Assert.Contains(taskId.ToString("D"), compile.Body, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("\"repoId\":\"cccccccc-cccc-cccc-cccc-cccccccccccc\"", compile.Body, StringComparison.Ordinal);
+            Assert.Contains("\"path\":\"src/api\"", compile.Body, StringComparison.Ordinal);
+            Assert.Contains("\"budgetTokens\":2048", compile.Body, StringComparison.Ordinal);
+            Assert.Contains("\"includeChangedScope\":false", compile.Body, StringComparison.Ordinal);
+            Assert.Contains("\"includeTreeCapsule\":false", compile.Body, StringComparison.Ordinal);
             Assert.Contains("\"includeHandoff\":false", compile.Body, StringComparison.Ordinal);
             Assert.Equal("PATCH", handler.Calls.Single(call => call.Path.EndsWith("/claim", StringComparison.Ordinal)).Method);
             var finish = handler.Calls.Single(call => call.Path == "/v1/work/finish_work");
@@ -382,6 +387,51 @@ public sealed class McpApiToolsTests
             Assert.Contains("available", frames[4].ToJsonString(), StringComparison.Ordinal);
             Assert.Contains(handler.Calls, call => call.Method == "GET" && call.Path == $"/v1/tasks/{taskId:D}/pipeline");
             Assert.All(handler.Calls, call => Assert.Equal(projectId.ToString("D"), call.ProjectHeader));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task ContextCompile_ActorCannotOverridePinnedTask()
+    {
+        var projectId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var pinnedTaskId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var otherTaskId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        var env = McpEnvironment.Of(
+            ("BEACON_PROJECT_ID", projectId.ToString("D")),
+            ("BEACON_TASK_ID", pinnedTaskId.ToString("D")),
+            ("BEACON_PIPELINE_ROLE", "Actor"));
+        var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://beacon.test/") };
+        var api = new BeaconApiClient(http, env);
+        var root = TempRoot();
+        try
+        {
+            using var input = new MemoryStream();
+            WriteFrame(input, new JsonObject
+            {
+                ["jsonrpc"] = "2.0",
+                ["id"] = 1,
+                ["method"] = "tools/call",
+                ["params"] = new JsonObject
+                {
+                    ["name"] = "context_compile",
+                    ["arguments"] = new JsonObject { ["taskId"] = otherTaskId.ToString("D") }
+                }
+            }.ToJsonString());
+            input.Position = 0;
+            using var output = new MemoryStream();
+            await McpStdioServer.RunAsync(root, input, output, api, env);
+            output.Position = 0;
+            var frames = await ReadAllFramesAsync(output);
+
+            Assert.Single(frames);
+            Assert.Contains("\"isError\":true", frames[0].ToJsonString(), StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(handler.Calls,
+                call => call.Path == $"/v1/projects/{projectId:D}/context/compile");
         }
         finally
         {
