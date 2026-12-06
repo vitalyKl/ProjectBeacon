@@ -4011,4 +4011,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="NotSet" xml:space="preserve">
     <value>未設定</value>
   </data>
+  <data name="ContextScopeEditorHint" xml:space="preserve">
+    <value>このセクションを適用する範囲を選択してください。</value>
+  </data>
 </root>
