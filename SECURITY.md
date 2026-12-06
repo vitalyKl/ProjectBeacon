@@ -87,7 +87,8 @@ hide another tenant's rows, and both are enforced:
      creation; it exposes no other member's row. The additional policy grants no `INSERT`, `UPDATE`
      or `DELETE`; writes remain governed solely by the existing Org-scoped policy. The handler
      supplies the user id from trusted `ActorContext`, creates a separate user-bound tenant context,
-     and still leaves target-Org authorization to `CreateProjectHandler`. Tables without their own tenant column derive visibility
+     and still leaves target-Org authorization to `CreateProjectHandler`. A System Admin's legacy
+     current-Org option is resolved by the exact `ActorContext.OrgId` and is not an all-Org listing. Tables without their own tenant column derive visibility
      from the parent through `EXISTS` subqueries that are themselves RLS-checked:
      - `TaskComments` — visible while the owning `Task` is in scope;
      - `TaskDependencies` — both linked `Task`s must be in scope (a cross-tenant pair is
