@@ -672,6 +672,22 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Use Project/Pipeline read authorization and do not expose raw PromptContext, ActivityJson tool inputs/results, transcripts or failure payloads in aggregate cards. Define retention and privacy rules before long-term metric snapshots are added.
 
 
+## 2026-12-06 — Milestone and task throughput audit
+
+### Confirmed current state
+- **Milestone lifecycle history is partially available:** CloseMilestoneHandler and ReopenMilestoneHandler use ContentWriter after each actual state change. Milestone ContentVersion snapshots include ClosedAt and a snapshot of linked TaskIds. The existing Roadmap Content History UI can read these revisions. Therefore milestone close/reopen timestamps can be reconstructed from retained versions; the current MilestoneDto still exposes only the current ClosedAt, and there is no project-level aggregation/trend screen.
+- **Task completion history is not available:** TaskItem has only one mutable CompletedAt. ChangeTaskStatusHandler updates current Status and CompletedAt without writing a ContentVersion or a customer task-state event. The TaskDescription ContentWriter snapshot contains only Description and ReviewNotes, not task Status or CompletedAt.
+- **Completion time is intentionally mutable:** transitioning a Done task back to InProgress goes through ResetToTodo and clears CompletedAt; CancelPipeline and ResetPipeline also clear it. A later completion writes a new current timestamp, so earlier completion cycles cannot be derived from the task row.
+- **Current Reports are point-in-time snapshots:** GenerateReportHandler stores current Todo/InProgress/Done counts, open/closed milestone counts and Ready/InFlight task IDs. Repeated reports can compare sampled totals, but cannot recover exact status-transition timestamps, per-task completion cycles, reopen counts or reliable delivery lead time.
+- **Task-to-milestone association is one optional FK:** TaskItem has one nullable MilestoneId and Milestone has one optional ReleaseId. HotfixSourceReleaseId is a separate immutable link. Analytics must respect these explicit links and must not infer release assignment from branch/version.
+
+### Recommended analytics contract
+- Reuse Milestone ContentVersions for milestone close/reopen history, subject to the product's chosen history retention. Do not add a duplicate milestone event store solely to reproduce data already captured in version snapshots.
+- Add an immutable, project-scoped TaskStateTransition record/event for each successful status change, including TaskId, previous/new status, timestamp, actor reference/kind and a stable reason/source (manual status change, pipeline completion, cancel/reset/reopen). Preserve every completion cycle rather than relying on the current CompletedAt value.
+- Define whether reopening after Done begins a new cycle, how pipeline Cancel/Reset and manual status changes affect the cycle, and whether tasks without a milestone/release appear in unassigned delivery metrics.
+- Keep milestone throughput, task throughput/cycle time and Delivery PR/check/landing metrics separate initially; expose denominators, filters and drill-down. Missing history for pre-migration tasks must be marked Unknown/Partial rather than backfilled with guessed dates.
+- A project-level trend view remains read-only. Do not add alternate task status, milestone close, GitLand or Release controls.
+
 ## 2026-12-06 — External Provider/MCP connectivity diagnostics audit
 
 ### Confirmed current state
