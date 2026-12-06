@@ -630,3 +630,21 @@ This section makes the approved Personal/Team direction concrete without selecti
 - OrgInvite and ProjectInvite creation, direct ProjectMember addition and all acceptance paths must use one atomic workspace-capacity reservation. Acceptance converts the exact reservation into access and must not consume or rewrite another invitation. Project-only access remains a ProjectMember grant; it must not create OrgMember as a side effect.
 - The subscription/entitlement belongs to the workspace; payer/payment-method ownership belongs to a User. Payment details must remain provider-hosted; Beacon stores only opaque provider references and masked display metadata, with the appropriate owner/billing authorization.
 - Keep current invite-only/operator-managed Alpha unchanged until a dedicated self-service onboarding and provider integration is explicitly enabled. InviteOnly is account admission policy, not a B2B/company prerequisite for Personal workspace use.
+
+
+## 2026-12-06 — Project activity history audit
+
+### Confirmed current state
+- No customer-facing project-wide activity timeline/query/route exists in main.
+- `/admin/audit` and `GET /v1/admin/audit` are operator-only surfaces. They require `AuditRead` (CSV export separately requires `AuditExport`) and are backed by `IAuditReader` with an `AdminActor`; they are not project-member activity history.
+- `AuditEvent` is explicitly an append-only security/operator event with allowlisted scalar metadata. It intentionally excludes chat/task/context/code content; not every domain state change is guaranteed to emit an AuditEvent. Reusing the table directly for a customer timeline would cross its current audience, retention and data-disclosure contract.
+- `PipelineActivityPanel` is scoped to one Task's PipelineSessions. It renders each session's current durable `ActivityJson` snapshot (including agent text/tool parts and forms) and status/last-activity metadata. It is not a normalized event stream across the project and may contain information that should not be copied into a general activity feed.
+- Content History surfaces are scoped to one content target (Project description, Task description/review notes, Context, Decision, Milestone and similar revisioned targets). They provide version snapshots/restore rather than a cross-resource chronological event log.
+- Therefore the current product has local histories and operator audit, but no filterable project activity history for Project Members/Owners.
+
+### Recommended contract
+- Add a dedicated customer-safe project activity read model, not a direct projection of raw AuditEvents or PipelineActivityJson. Each event should carry project, timestamp, actor reference/kind, stable event type, target kind/id and a compact allowlisted summary/route; content bodies, prompts, diffs, tokens, credentials, IP/User-Agent and local paths must not be copied into the feed.
+- Define the event catalogue and transactional producers for the state changes customers actually need to follow (task lifecycle/assignment, review/governance decisions, Context/Decision/Milestone/Release changes, member/invitation changes, pipeline/landing/deployment status). Do not imply comprehensive coverage until producers are complete.
+- Enforce exact Project/Read on every query and recheck target authorization on navigation. Org-only or system-audit access must not silently widen project activity visibility.
+- Support bounded time/type/actor/target filters and cursor pagination, with stable ordering by timestamp plus event id. Keep object Content History and Task Pipeline Activity as detailed source views; the activity feed links into them rather than duplicating their contents.
+- Decide event retention, deletion/soft-delete behavior, deduplication and treatment of events after membership revocation before persistence schema is finalized.
