@@ -633,6 +633,18 @@
         overscroll-behavior: contain;
     }
 
+    .beacon-mobile-menu-label {
+        display: block;
+        padding: var(--space-2) var(--space-4) var(--space-1);
+        color: var(--color-text-muted);
+        font-size: var(--type-caption);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        line-height: 1.2;
+        text-transform: uppercase;
+        pointer-events: none;
+    }
+
     .beacon-mobile-badge {
         position: absolute;
         top: -2px;
