@@ -56,6 +56,10 @@ caller an admin of any project, and the Worker process does not read it.
 Password hashing is BCrypt in `ProjectBeacon.Infrastructure` (`PasswordHasher`).
 Forgot-password always returns 200 (no account enumeration).
 
+### Organization membership discovery
+
+A verified Human may discover their own active Organization memberships across tenant scopes for project creation. PostgreSQL FORCE RLS permits this through the additional `tenant_org_membership_self_read` policy on `OrgMembers`, which is SELECT-only and matches the exact `app.tenant_membership_user_id` GUC. The existing `tenant_org_isolation` policy remains the only write policy. API tokens and device actors never receive this GUC; it is set only from the authenticated Human identity and is cleared for unscoped operations. Application queries further restrict results to the caller's Owner/Admin memberships. This is not a general organization-list or member-roster permission.
+
 ## Tenant isolation (defense in depth)
 
 Tenant isolation has two independent layers; either one alone would be sufficient to
