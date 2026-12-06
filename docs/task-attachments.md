@@ -31,7 +31,8 @@ Task attachment metadata and file contents are stored in PostgreSQL. The metadat
 
 - Task uploads use `POST /v1/projects/{projectId}/tasks/{taskId}/attachments` with multipart field `file`.
 - Listing and download use the corresponding `GET` routes.
-- Human users and project-bound API tokens are checked by the existing project tenant boundary and TaskRead/TaskWrite capabilities.
+- API routes retain the coarse Human/API-token capability gate. The storage service also re-checks `Task/Read` for list/download and `Task/Update` for upload using the current actor; this second check is required because the Blazor panel calls the service directly rather than passing through the HTTP endpoint filters.
+- Upload re-checks the exact project permission while holding the same project-row lock used by membership-removal flows. A long-lived Blazor circuit therefore cannot continue uploading after its ProjectMember access has been revoked. Unauthorized list/download results are masked as empty/not-found.
 - Downloads require authorization and tenant scope. They default to `Content-Disposition: attachment`; only verified PNG, JPEG, GIF, and WebP payloads can be explicitly requested inline. PDF is never inline.
 - Every download sets `X-Content-Type-Options: nosniff`, a restrictive `Content-Security-Policy: sandbox; default-src 'none'`, private/no-store caching, and a no-referrer policy.
 - The original file name is display metadata only. Payloads are addressed by generated attachment IDs, never by client-supplied paths.
@@ -42,4 +43,4 @@ Attachments are untrusted data, not instructions. Agents can list attachment met
 
 ## Antivirus and lifecycle
 
-ClamAV, attachment expiry, chat's two-phase upload lifecycle, and deduplication are not part of this task-attachment change. The server does not execute uploaded payloads, but file-type checks do not protect an agent from prompt injection contained in text, images, or PDFs.
+There is no per-attachment delete route/UI; metadata and payload are removed only when the parent Task is deleted. ClamAV scanning, attachment expiry/retention, per-attachment deletion, chat's two-phase upload lifecycle, and content deduplication remain separate work. The server does not execute uploaded payloads, but file-type checks do not protect an agent from prompt injection contained in text, images, or PDFs. The current 10-per-IP/minute rate limiter is attached to the HTTP upload route; the Blazor panel calls the storage service directly and therefore does not traverse that endpoint limiter. Service-level concurrency and per-task/project quotas still apply; a unified service-level upload rate limit remains open.
