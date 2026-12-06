@@ -3949,19 +3949,19 @@ No Beacon-hosted coding agent.</value>
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>Agent requests</value>
   </data>
-  <data name="Capabilities" xml:space="preserve">
-    <value>Capabilities</value>
+  <data name="PipelineWorkstationChoice" xml:space="preserve">
+    <value>Workstation for this task</value>
   </data>
-  <data name="DetachRuntimeAction" xml:space="preserve">
-    <value>Detach</value>
+  <data name="PipelineWorkstationFixed" xml:space="preserve">
+    <value>Task workspace is fixed to {0}. It will not be moved automatically.</value>
   </data>
-  <data name="NoProjectRuntimes" xml:space="preserve">
-    <value>No workstations are attached to this project.</value>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>Several native workstations are available. Select the one that contains this task's local worktree.</value>
   </data>
-  <data name="DetachRuntimeConfirm" xml:space="preserve">
-    <value>Detach workstation '{0}' from this project? Local files and worktrees will not be deleted.</value>
+  <data name="PipelineWorkstationSelectionMismatch" xml:space="preserve">
+    <value>This task is already bound to another workstation. Migrate its worktree explicitly before changing the owner.</value>
   </data>
-  <data name="RuntimeDetached" xml:space="preserve">
-    <value>Workstation detached from the project.</value>
+  <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
+    <value>The selected workstation is invalid.</value>
   </data>
 </root>

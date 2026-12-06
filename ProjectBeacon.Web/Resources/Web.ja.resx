@@ -3936,19 +3936,19 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>エージェントからのリクエスト</value>
   </data>
-  <data name="Capabilities" xml:space="preserve">
-    <value>機能</value>
+  <data name="PipelineWorkstationChoice" xml:space="preserve">
+    <value>このタスクに使用するワークステーション</value>
   </data>
-  <data name="DetachRuntimeAction" xml:space="preserve">
-    <value>接続解除</value>
+  <data name="PipelineWorkstationFixed" xml:space="preserve">
+    <value>このタスクの作業領域は {0} に固定されています。自動的には移動されません。</value>
   </data>
-  <data name="NoProjectRuntimes" xml:space="preserve">
-    <value>このプロジェクトに接続されているワークステーションはありません。</value>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>複数のネイティブワークステーションが利用可能です。このタスクのローカル作業領域があるワークステーションを選択してください。</value>
   </data>
-  <data name="DetachRuntimeConfirm" xml:space="preserve">
-    <value>ワークステーション「{0}」をこのプロジェクトから切断しますか？ローカルファイルとワークツリーは削除されません。</value>
+  <data name="PipelineWorkstationSelectionMismatch" xml:space="preserve">
+    <value>このタスクは既に別のワークステーションに固定されています。所有先を変更する前に作業領域を明示的に移行してください。</value>
   </data>
-  <data name="RuntimeDetached" xml:space="preserve">
-    <value>ワークステーションをプロジェクトから切断しました。</value>
+  <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
+    <value>選択したワークステーションは無効です。</value>
   </data>
 </root>

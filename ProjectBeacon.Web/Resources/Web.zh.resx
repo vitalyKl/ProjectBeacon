@@ -3936,19 +3936,19 @@
 <data name="TaskAgentRequests" xml:space="preserve">
     <value>代理请求</value>
   </data>
-  <data name="Capabilities" xml:space="preserve">
-    <value>功能</value>
+  <data name="PipelineWorkstationChoice" xml:space="preserve">
+    <value>此任务使用的工作站</value>
   </data>
-  <data name="DetachRuntimeAction" xml:space="preserve">
-    <value>解除关联</value>
+  <data name="PipelineWorkstationFixed" xml:space="preserve">
+    <value>此任务的工作区已固定到 {0}，不会自动迁移。</value>
   </data>
-  <data name="NoProjectRuntimes" xml:space="preserve">
-    <value>此项目尚未关联任何工作站。</value>
+  <data name="PipelineWorkstationSelectionRequired" xml:space="preserve">
+    <value>有多个可用的原生工作站。请选择包含此任务本地工作区的工作站。</value>
   </data>
-  <data name="DetachRuntimeConfirm" xml:space="preserve">
-    <value>要将工作站“{0}”从此项目解除关联吗？本地文件和工作树不会被删除。</value>
+  <data name="PipelineWorkstationSelectionMismatch" xml:space="preserve">
+    <value>此任务已绑定到另一台工作站。更改工作区归属前，必须显式迁移其工作区。</value>
   </data>
-  <data name="RuntimeDetached" xml:space="preserve">
-    <value>工作站已从项目解除关联。</value>
+  <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
+    <value>所选工作站无效。</value>
   </data>
 </root>

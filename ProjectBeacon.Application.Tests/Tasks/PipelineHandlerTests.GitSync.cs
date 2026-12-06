@@ -23,7 +23,7 @@ public sealed partial class PipelineHandlerTests
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
 
         var result = await new GetPipelineHandler(factory)
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.Equal(device.Id, result.Value!.Preflight!.PipelineDeviceId);
@@ -74,7 +74,7 @@ public sealed partial class PipelineHandlerTests
         }
 
         var result = await new GetPipelineHandler(HandlerSqlite.Factory(_connection, Scope(projectId)))
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.False(result.Value!.Preflight!.RepositorySyncBlocked);
@@ -336,7 +336,7 @@ public sealed partial class PipelineHandlerTests
 
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var result = await new GetPipelineHandler(factory)
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.True(result.Value!.Preflight!.PipelineGitSyncSupported);
@@ -386,7 +386,7 @@ public sealed partial class PipelineHandlerTests
         }
 
         var result = await new GetPipelineHandler(HandlerSqlite.Factory(_connection, Scope(projectId)))
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, selectedDevice.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.Equal(selectedDevice.Id, result.Value!.Preflight!.PipelineDeviceId);
@@ -438,7 +438,7 @@ public sealed partial class PipelineHandlerTests
         }
 
         var result = await new GetPipelineHandler(HandlerSqlite.Factory(_connection, Scope(projectId)))
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, selectedDevice.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.Equal(selectedDevice.Id, result.Value!.Preflight!.PipelineDeviceId);
@@ -465,7 +465,7 @@ public sealed partial class PipelineHandlerTests
         }
 
         var result = await new GetPipelineHandler(HandlerSqlite.Factory(_connection, Scope(projectId)))
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.False(result.Value!.Preflight!.PipelineGitSyncSupported);
@@ -503,7 +503,7 @@ public sealed partial class PipelineHandlerTests
         }
 
         var result = await new GetPipelineHandler(HandlerSqlite.Factory(_connection, Scope(projectId)))
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.False(result.Value!.Preflight!.RepositorySyncBlocked);
@@ -532,7 +532,7 @@ public sealed partial class PipelineHandlerTests
         }
 
         var result = await new GetPipelineHandler(HandlerSqlite.Factory(_connection, Scope(projectId)))
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.False(result.Value!.Preflight!.RepositorySyncBlocked);
@@ -561,7 +561,7 @@ public sealed partial class PipelineHandlerTests
         }
 
         var result = await new GetPipelineHandler(HandlerSqlite.Factory(_connection, Scope(projectId)))
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.False(result.Value!.Preflight!.RepositorySyncBlocked);
@@ -591,7 +591,7 @@ public sealed partial class PipelineHandlerTests
 
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var result = await new GetPipelineHandler(factory)
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.False(result.Value!.Preflight!.PipelineGitSyncSupported);
@@ -622,7 +622,7 @@ public sealed partial class PipelineHandlerTests
 
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var result = await new GetPipelineHandler(factory)
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.False(result.Value!.Preflight!.RepositorySyncBlocked);
@@ -663,7 +663,7 @@ public sealed partial class PipelineHandlerTests
         }
 
         var result = await new GetPipelineHandler(HandlerSqlite.Factory(_connection, Scope(projectId)))
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.False(result.Value!.Preflight!.RepositorySyncBlocked);
@@ -694,7 +694,7 @@ public sealed partial class PipelineHandlerTests
 
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var result = await new GetPipelineHandler(factory)
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.False(result.Value!.Preflight!.RepositorySyncBlocked);
@@ -758,14 +758,14 @@ public sealed partial class PipelineHandlerTests
 
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var preflight = await new GetPipelineHandler(factory)
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, nativeDevice.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(preflight.Success, preflight.Error);
         Assert.Equal(nativeDevice.Id, preflight.Value!.Preflight!.PipelineDeviceId);
         Assert.False(preflight.Value.Preflight.RepositorySyncBlocked);
 
         var launch = await new LaunchSessionHandler(factory)
-            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id, nativeDevice.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(launch.Success, launch.Error);
         using (TenantScope.EnterUnscoped())
@@ -804,7 +804,7 @@ public sealed partial class PipelineHandlerTests
 
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var result = await new GetPipelineHandler(factory)
-            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id, device.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         Assert.False(result.Value!.Preflight!.RepositorySyncBlocked);
