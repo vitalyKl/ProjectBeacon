@@ -267,7 +267,9 @@ public class RemoveProjectMemberHandler : ICommandHandler<RemoveProjectMemberCom
         if (member is null)
             return Result.Failure("Project member not found.");
 
-        var project = await db.Projects
+        // The project row was locked and the exact operation was authorized above.
+        // Resolve only that row independently of the caller's tenant query filter.
+        var project = await db.Projects.IgnoreQueryFilters()
             .FirstOrDefaultAsync(p => p.Id == command.Request.ProjectId, ct);
         if (project is null)
             return Result.Failure("Project not found.");
