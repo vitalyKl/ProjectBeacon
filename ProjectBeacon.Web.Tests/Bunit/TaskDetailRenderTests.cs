@@ -35,6 +35,37 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void TaskDetail_DiscussionShowsSafeAuthorLabelsWithoutExposingMemberEmail()
+    {
+        var task = DbContext.Tasks.First();
+        var project = DbContext.Projects.Single();
+        var currentUser = DbContext.Users.Single();
+        var participant = ProjectBeacon.Domain.Entities.Identity.User.Create(
+            "discussion-participant", "discussion-participant@example.test", "hash");
+        DbContext.Users.Add(participant);
+        DbContext.ProjectMembers.Add(
+            ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(
+                project.Id, participant.Id, MemberRole.Member));
+        DbContext.TaskComments.AddRange(
+            ProjectBeacon.Domain.Entities.Tasks.TaskComment.Create(
+                "A comment from the current user.", task.Id, currentUser.Id),
+            ProjectBeacon.Domain.Entities.Tasks.TaskComment.Create(
+                "A comment from another participant.", task.Id, participant.Id));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+
+        Assert.Contains("A comment from the current user.", cut.Markup);
+        Assert.Contains("A comment from another participant.", cut.Markup);
+        Assert.Contains(localizer["TaskCommentYou"].Value, cut.Markup);
+        Assert.Contains(localizer["TaskCommentParticipant"].Value, cut.Markup);
+        Assert.DoesNotContain(participant.Email, cut.Markup);
+        Assert.DoesNotContain(participant.Login, cut.Markup);
+    }
+
+    [Fact]
     public void TaskDetail_ShowsWorkstationChoiceWhenMultipleNativeRuntimesAreOnline()
     {
         var task = DbContext.Tasks.First();
