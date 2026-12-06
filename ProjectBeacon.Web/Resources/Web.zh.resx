@@ -3951,4 +3951,70 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>所选工作站无效。</value>
   </data>
+  <data name="NewSection" xml:space="preserve">
+    <value>新建章节</value>
+  </data>
+  <data name="EditSection" xml:space="preserve">
+    <value>编辑章节</value>
+  </data>
+  <data name="ContextScope" xml:space="preserve">
+    <value>作用范围</value>
+  </data>
+  <data name="ScopeProject" xml:space="preserve">
+    <value>项目</value>
+  </data>
+  <data name="ScopeRepo" xml:space="preserve">
+    <value>仓库</value>
+  </data>
+  <data name="ScopePath" xml:space="preserve">
+    <value>路径</value>
+  </data>
+  <data name="ScopeTask" xml:space="preserve">
+    <value>任务</value>
+  </data>
+  <data name="ContextRepository" xml:space="preserve">
+    <value>仓库</value>
+  </data>
+  <data name="ContextRepositoryPath" xml:space="preserve">
+    <value>仓库内路径</value>
+  </data>
+  <data name="ContextPathScopeHint" xml:space="preserve">
+    <value>请输入相对于仓库根目录的路径，例如 src/api/Controller.cs。</value>
+  </data>
+  <data name="ContextTask" xml:space="preserve">
+    <value>任务</value>
+  </data>
+  <data name="ContextScopeCompileHint" xml:space="preserve">
+    <value>此作用范围也会用于设置 Compile 和 AGENTS.md 导出的目标。</value>
+  </data>
+  <data name="ContextScopeTargetRequired" xml:space="preserve">
+    <value>请选择此作用范围所需的仓库或任务。</value>
+  </data>
+  <data name="ContextCompileTargetHint" xml:space="preserve">
+    <value>当前目标：</value>
+  </data>
+  <data name="ContextTaskExportUnavailable" xml:space="preserve">
+    <value>任务专属上下文不能导出到可复用的 AGENTS.md。</value>
+  </data>
+  <data name="ContextDraftsAwaitingReview" xml:space="preserve">
+    <value>有待审核的上下文草稿</value>
+  </data>
+  <data name="OpenInbox" xml:space="preserve">
+    <value>打开收件箱</value>
+  </data>
+  <data name="ContextReviewed" xml:space="preserve">
+    <value>已审核</value>
+  </data>
+  <data name="NeedsReview" xml:space="preserve">
+    <value>待审核</value>
+  </data>
+  <data name="NotSet" xml:space="preserve">
+    <value>未设置</value>
+  </data>
+  <data name="ContextScopeEditorHint" xml:space="preserve">
+    <value>编辑时，章节的作用范围和类型保持不变。要在其他范围添加内容，请使用“新建章节”。</value>
+  </data>
+  <data name="ContextUnsavedChangesTitle" xml:space="preserve"><value>未保存的上下文更改</value></data>
+  <data name="ContextUnsavedChangesPrompt" xml:space="preserve"><value>此部分包含未保存的更改。要放弃更改并继续吗？</value></data>
+  <data name="ContextDiscardChanges" xml:space="preserve"><value>放弃更改</value></data>
 </root>

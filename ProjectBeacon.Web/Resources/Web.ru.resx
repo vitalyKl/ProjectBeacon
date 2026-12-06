@@ -3920,4 +3920,70 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Выбрана недопустимая рабочая станция.</value>
   </data>
+  <data name="NewSection" xml:space="preserve">
+    <value>Новый раздел</value>
+  </data>
+  <data name="EditSection" xml:space="preserve">
+    <value>Редактировать раздел</value>
+  </data>
+  <data name="ContextScope" xml:space="preserve">
+    <value>Область действия</value>
+  </data>
+  <data name="ScopeProject" xml:space="preserve">
+    <value>Проект</value>
+  </data>
+  <data name="ScopeRepo" xml:space="preserve">
+    <value>Репозиторий</value>
+  </data>
+  <data name="ScopePath" xml:space="preserve">
+    <value>Путь</value>
+  </data>
+  <data name="ScopeTask" xml:space="preserve">
+    <value>Задача</value>
+  </data>
+  <data name="ContextRepository" xml:space="preserve">
+    <value>Репозиторий</value>
+  </data>
+  <data name="ContextRepositoryPath" xml:space="preserve">
+    <value>Путь в репозитории</value>
+  </data>
+  <data name="ContextPathScopeHint" xml:space="preserve">
+    <value>Укажите путь относительно корня репозитория, например src/api/Controller.cs.</value>
+  </data>
+  <data name="ContextTask" xml:space="preserve">
+    <value>Задача</value>
+  </data>
+  <data name="ContextScopeCompileHint" xml:space="preserve">
+    <value>Эта область также задаёт цель для Compile и экспорта AGENTS.md.</value>
+  </data>
+  <data name="ContextScopeTargetRequired" xml:space="preserve">
+    <value>Выберите репозиторий или задачу, необходимые для этой области.</value>
+  </data>
+  <data name="ContextCompileTargetHint" xml:space="preserve">
+    <value>Выбранная цель:</value>
+  </data>
+  <data name="ContextTaskExportUnavailable" xml:space="preserve">
+    <value>Контекст конкретной задачи нельзя экспортировать в общий AGENTS.md.</value>
+  </data>
+  <data name="ContextDraftsAwaitingReview" xml:space="preserve">
+    <value>Черновики контекста ожидают проверки</value>
+  </data>
+  <data name="OpenInbox" xml:space="preserve">
+    <value>Открыть Inbox</value>
+  </data>
+  <data name="ContextReviewed" xml:space="preserve">
+    <value>Проверено</value>
+  </data>
+  <data name="NeedsReview" xml:space="preserve">
+    <value>Ожидает проверки</value>
+  </data>
+  <data name="NotSet" xml:space="preserve">
+    <value>Не задано</value>
+  </data>
+  <data name="ContextScopeEditorHint" xml:space="preserve">
+    <value>При редактировании область и тип раздела фиксированы. Чтобы добавить содержимое в другой области, используйте «Новый раздел».</value>
+  </data>
+  <data name="ContextUnsavedChangesTitle" xml:space="preserve"><value>Несохранённые изменения контекста</value></data>
+  <data name="ContextUnsavedChangesPrompt" xml:space="preserve"><value>В этом разделе есть несохранённые изменения. Отбросить их и продолжить?</value></data>
+  <data name="ContextDiscardChanges" xml:space="preserve"><value>Отбросить изменения</value></data>
 </root>

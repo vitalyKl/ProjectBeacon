@@ -3943,4 +3943,70 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Die ausgewählte Arbeitsstation ist ungültig.</value>
   </data>
+  <data name="NewSection" xml:space="preserve">
+    <value>Neuer Abschnitt</value>
+  </data>
+  <data name="EditSection" xml:space="preserve">
+    <value>Abschnitt bearbeiten</value>
+  </data>
+  <data name="ContextScope" xml:space="preserve">
+    <value>Geltungsbereich</value>
+  </data>
+  <data name="ScopeProject" xml:space="preserve">
+    <value>Projekt</value>
+  </data>
+  <data name="ScopeRepo" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="ScopePath" xml:space="preserve">
+    <value>Pfad</value>
+  </data>
+  <data name="ScopeTask" xml:space="preserve">
+    <value>Aufgabe</value>
+  </data>
+  <data name="ContextRepository" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="ContextRepositoryPath" xml:space="preserve">
+    <value>Repository-Pfad</value>
+  </data>
+  <data name="ContextPathScopeHint" xml:space="preserve">
+    <value>Verwenden Sie einen relativen Pfad im Repository, z. B. src/api/Controller.cs.</value>
+  </data>
+  <data name="ContextTask" xml:space="preserve">
+    <value>Aufgabe</value>
+  </data>
+  <data name="ContextScopeCompileHint" xml:space="preserve">
+    <value>Dieser Geltungsbereich bestimmt auch das Ziel für Compile und AGENTS.md-Export.</value>
+  </data>
+  <data name="ContextScopeTargetRequired" xml:space="preserve">
+    <value>Wählen Sie das für diesen Geltungsbereich erforderliche Repository oder die Aufgabe aus.</value>
+  </data>
+  <data name="ContextCompileTargetHint" xml:space="preserve">
+    <value>Ausgewähltes Ziel:</value>
+  </data>
+  <data name="ContextTaskExportUnavailable" xml:space="preserve">
+    <value>Aufgabenbezogener Kontext kann nicht in das wiederverwendbare AGENTS.md exportiert werden.</value>
+  </data>
+  <data name="ContextDraftsAwaitingReview" xml:space="preserve">
+    <value>Kontextentwürfe warten auf Prüfung</value>
+  </data>
+  <data name="OpenInbox" xml:space="preserve">
+    <value>Posteingang öffnen</value>
+  </data>
+  <data name="ContextReviewed" xml:space="preserve">
+    <value>Geprüft</value>
+  </data>
+  <data name="NeedsReview" xml:space="preserve">
+    <value>Prüfung erforderlich</value>
+  </data>
+  <data name="NotSet" xml:space="preserve">
+    <value>Nicht festgelegt</value>
+  </data>
+  <data name="ContextScopeEditorHint" xml:space="preserve">
+    <value>Beim Bearbeiten bleiben Geltungsbereich und Abschnittstyp unverändert. Verwenden Sie „Neuer Abschnitt“, um Inhalte in einem anderen Geltungsbereich anzulegen.</value>
+  </data>
+  <data name="ContextUnsavedChangesTitle" xml:space="preserve"><value>Ungespeicherte Context-Änderungen</value></data>
+  <data name="ContextUnsavedChangesPrompt" xml:space="preserve"><value>Dieser Abschnitt enthält ungespeicherte Änderungen. Möchten Sie sie verwerfen und fortfahren?</value></data>
+  <data name="ContextDiscardChanges" xml:space="preserve"><value>Änderungen verwerfen</value></data>
 </root>

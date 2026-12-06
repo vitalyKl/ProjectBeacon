@@ -3951,4 +3951,70 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>選択したワークステーションは無効です。</value>
   </data>
+  <data name="NewSection" xml:space="preserve">
+    <value>新しいセクション</value>
+  </data>
+  <data name="EditSection" xml:space="preserve">
+    <value>セクションを編集</value>
+  </data>
+  <data name="ContextScope" xml:space="preserve">
+    <value>スコープ</value>
+  </data>
+  <data name="ScopeProject" xml:space="preserve">
+    <value>プロジェクト</value>
+  </data>
+  <data name="ScopeRepo" xml:space="preserve">
+    <value>リポジトリ</value>
+  </data>
+  <data name="ScopePath" xml:space="preserve">
+    <value>パス</value>
+  </data>
+  <data name="ScopeTask" xml:space="preserve">
+    <value>タスク</value>
+  </data>
+  <data name="ContextRepository" xml:space="preserve">
+    <value>リポジトリ</value>
+  </data>
+  <data name="ContextRepositoryPath" xml:space="preserve">
+    <value>リポジトリ内のパス</value>
+  </data>
+  <data name="ContextPathScopeHint" xml:space="preserve">
+    <value>src/api/Controller.cs のように、リポジトリ相対パスを入力してください。</value>
+  </data>
+  <data name="ContextTask" xml:space="preserve">
+    <value>タスク</value>
+  </data>
+  <data name="ContextScopeCompileHint" xml:space="preserve">
+    <value>このスコープは Compile と AGENTS.md エクスポートの対象にも使用されます。</value>
+  </data>
+  <data name="ContextScopeTargetRequired" xml:space="preserve">
+    <value>このスコープに必要なリポジトリまたはタスクを選択してください。</value>
+  </data>
+  <data name="ContextCompileTargetHint" xml:space="preserve">
+    <value>選択した対象:</value>
+  </data>
+  <data name="ContextTaskExportUnavailable" xml:space="preserve">
+    <value>タスク固有のコンテキストは、再利用可能な AGENTS.md にエクスポートできません。</value>
+  </data>
+  <data name="ContextDraftsAwaitingReview" xml:space="preserve">
+    <value>レビュー待ちのコンテキスト下書き</value>
+  </data>
+  <data name="OpenInbox" xml:space="preserve">
+    <value>受信トレイを開く</value>
+  </data>
+  <data name="ContextReviewed" xml:space="preserve">
+    <value>レビュー済み</value>
+  </data>
+  <data name="NeedsReview" xml:space="preserve">
+    <value>要レビュー</value>
+  </data>
+  <data name="NotSet" xml:space="preserve">
+    <value>未設定</value>
+  </data>
+  <data name="ContextScopeEditorHint" xml:space="preserve">
+    <value>編集中はセクションのスコープと種類は固定されます。別のスコープに追加する場合は「新しいセクション」を使用してください。</value>
+  </data>
+  <data name="ContextUnsavedChangesTitle" xml:space="preserve"><value>未保存のコンテキスト変更</value></data>
+  <data name="ContextUnsavedChangesPrompt" xml:space="preserve"><value>このセクションには未保存の変更があります。破棄して続行しますか？</value></data>
+  <data name="ContextDiscardChanges" xml:space="preserve"><value>変更を破棄</value></data>
 </root>
