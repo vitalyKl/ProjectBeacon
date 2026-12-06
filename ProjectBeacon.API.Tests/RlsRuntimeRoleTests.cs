@@ -39,7 +39,7 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
     private static string s_adminConn = string.Empty;
     private static string s_appConn = string.Empty;
     private static Guid s_orgA, s_orgB, s_projectA, s_projectB, s_taskA1, s_taskA2, s_taskB;
-    private static Guid s_user, s_commentA, s_commentB, s_depOwn, s_depCross, s_decisionA, s_decisionB;
+    private static Guid s_user, s_otherUser, s_commentA, s_commentB, s_depOwn, s_depCross, s_decisionA, s_decisionB;
     private static string s_apiToken = string.Empty;
 
     private readonly PostgresFixture _postgres;
@@ -107,7 +107,16 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
                     // Child-table rows: comments, dependency pairs (within-tenant and
                     // cross-tenant) and decision-task links, one set per tenant.
                     var user = User.Create("rls-runtime-user", "rls-runtime-user@example.test", "rls-test-password-hash");
-                    seed.Users.Add(user);
+                    var otherUser = User.Create("rls-runtime-other", "rls-runtime-other@example.test", "rls-test-password-hash");
+                    seed.Users.AddRange(user, otherUser);
+                    await seed.SaveChangesAsync();
+
+                    // The authenticated Human has management roles in two separate Orgs.
+                    // Another user's membership in Org A must remain invisible to the self-read policy.
+                    seed.OrgMembers.AddRange(
+                        OrgMember.Create(orgA.Id, user.Id, MemberRole.Owner),
+                        OrgMember.Create(orgB.Id, user.Id, MemberRole.Admin),
+                        OrgMember.Create(orgA.Id, otherUser.Id, MemberRole.Member));
                     await seed.SaveChangesAsync();
 
                     // ApiTokens is FORCE-RLS protected. This known token lets the test run the
@@ -156,6 +165,7 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
                     s_taskA2 = tA2.Id;
                     s_taskB = tB.Id;
                     s_user = user.Id;
+                    s_otherUser = otherUser.Id;
                     s_commentA = commentA.Id;
                     s_commentB = commentB.Id;
                     s_depOwn = depOwn.Id;
@@ -187,6 +197,50 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         _depCross = s_depCross;
         _decisionA = s_decisionA;
         _decisionB = s_decisionB;
+    }
+
+    [Fact]
+    public async Task Rls_RuntimeRole_OrgMemberSelfRead_AllowsOnlyTheExactHumanAcrossOrganizations()
+    {
+        _postgres.RequirePostgres();
+
+        await using var conn = new NpgsqlConnection(_appConn);
+        await conn.OpenAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        // The ambient Org is A, but the explicit SELECT-only self policy also exposes
+        // this exact Human's membership in Org B, allowing a secure managed-org selector.
+        await SetOrgScopeAsync(conn, s_orgA, "false", s_user);
+        await using (var ownRows = new NpgsqlCommand(
+            "SELECT count(*) FROM \"OrgMembers\" WHERE \"UserId\" = @user", conn))
+        {
+            ownRows.Parameters.AddWithValue("user", s_user);
+            Assert.Equal(2L, Convert.ToInt64(await ownRows.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
+        }
+
+        // A different user's Org A membership is not visible through this identity.
+        await using (var otherRows = new NpgsqlCommand(
+            "SELECT count(*) FROM \"OrgMembers\" WHERE \"UserId\" = @user", conn))
+        {
+            otherRows.Parameters.AddWithValue("user", s_otherUser);
+            Assert.Equal(0L, Convert.ToInt64(await otherRows.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
+        }
+
+        // The self-read policy is SELECT-only. Existing tenant_org_isolation remains
+        // the only write policy, so a row in Org B cannot be changed from Org A scope.
+        await using (var update = new NpgsqlCommand(
+            "UPDATE \"OrgMembers\" SET \"Role\" = 'Owner' WHERE \"OrgId\" = @org AND \"UserId\" = @user", conn))
+        {
+            update.Parameters.AddWithValue("org", s_orgB);
+            update.Parameters.AddWithValue("user", s_user);
+            Assert.Equal(0, await update.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
+        }
+
+        // Clearing the Human identity returns the session to the existing single-Org policy.
+        await SetOrgScopeAsync(conn, s_orgA, "false");
+        await using var scopedRows = new NpgsqlCommand(
+            "SELECT count(*) FROM \"OrgMembers\" WHERE \"UserId\" = @user", conn);
+        scopedRows.Parameters.AddWithValue("user", s_user);
+        Assert.Equal(1L, Convert.ToInt64(await scopedRows.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -1299,14 +1353,17 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         return Convert.ToInt32(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
-    private static async Task SetOrgScopeAsync(NpgsqlConnection conn, Guid orgId, string unscoped)
+    private static async Task SetOrgScopeAsync(
+        NpgsqlConnection conn, Guid orgId, string unscoped, Guid? membershipUserId = null)
     {
         await using var command = new NpgsqlCommand(
             "SELECT set_config('app.tenant_project_id', '', false)," +
             "       set_config('app.tenant_org_id', @org, false)," +
-            "       set_config('app.tenant_unscoped', @uns, false)", conn);
+            "       set_config('app.tenant_unscoped', @uns, false)," +
+            "       set_config('app.tenant_membership_user_id', @membership_user, false)", conn);
         command.Parameters.AddWithValue("org", orgId == Guid.Empty ? string.Empty : orgId.ToString());
         command.Parameters.AddWithValue("uns", unscoped);
+        command.Parameters.AddWithValue("membership_user", unscoped == "true" ? string.Empty : membershipUserId?.ToString() ?? string.Empty);
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 
