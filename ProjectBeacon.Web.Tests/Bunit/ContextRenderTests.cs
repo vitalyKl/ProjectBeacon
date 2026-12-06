@@ -70,10 +70,9 @@ public sealed class ContextRenderTests : BUnitRenderBase
         var editorScope = cut.FindComponents<MudSelect<ContextScopeType>>()[0];
         Assert.False(editorScope.Instance.Disabled);
 
-        await cut.InvokeAsync(async () =>
-            await cut.FindAll(".beacon-section-row")
-                .Single(row => row.TextContent.Contains("Repository architecture", StringComparison.Ordinal))
-                .ClickAsync());
+        cut.FindAll(".beacon-section-row")
+            .Single(row => row.TextContent.Contains("Repository architecture", StringComparison.Ordinal))
+            .Click();
 
         editorScope = cut.FindComponents<MudSelect<ContextScopeType>>()[0];
         Assert.True(editorScope.Instance.Disabled);
