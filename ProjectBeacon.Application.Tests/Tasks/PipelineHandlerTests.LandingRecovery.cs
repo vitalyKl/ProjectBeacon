@@ -263,7 +263,7 @@ public sealed partial class PipelineHandlerTests
 
         var (pinnedUser, pinnedDevice) = await SeedOnlineRuntimeAsync(projectId);
         var start = await new StartPipelineHandler(factory, new FakeSpawner())
-            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)),
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id, pinnedDevice.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(start.Success, start.Error);
 
