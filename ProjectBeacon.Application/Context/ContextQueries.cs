@@ -30,9 +30,13 @@ public class ListContextNodesHandler
         if (!permission.Success)
             return Result.Failure<IList<ContextSectionDto>>(permission);
 
-        var sections = await db.ContextSections
-            .Where(s => s.ProjectId == command.Request.ProjectId)
-            .OrderByDescending(s => s.UpdatedAt)
+        var sectionsQuery = db.ContextSections
+            .Where(section => section.ProjectId == command.Request.ProjectId);
+        if (!command.Actor.IsHuman)
+            sectionsQuery = sectionsQuery.Where(section => section.ReviewState == ContextReviewState.Reviewed);
+
+        var sections = await sectionsQuery
+            .OrderByDescending(section => section.UpdatedAt)
             .ToListAsync(ct);
 
         return Result.Ok(sections.MapToDtos());
@@ -61,8 +65,12 @@ public class GetContextNodeHandler
         if (!permission.Success)
             return Result.Failure<ContextSectionDto>(permission);
 
-        var section = await db.ContextSections
-            .FirstOrDefaultAsync(s => s.Id == command.Request.NodeId && s.ProjectId == command.Request.ProjectId, ct);
+        var sectionQuery = db.ContextSections
+            .Where(item => item.Id == command.Request.NodeId && item.ProjectId == command.Request.ProjectId);
+        if (!command.Actor.IsHuman)
+            sectionQuery = sectionQuery.Where(item => item.ReviewState == ContextReviewState.Reviewed);
+
+        var section = await sectionQuery.FirstOrDefaultAsync(ct);
 
         if (section is null)
             return Result.Failure<ContextSectionDto>("Context node not found.");
