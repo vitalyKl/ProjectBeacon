@@ -660,6 +660,7 @@ public sealed class EfOrganizationDataExportService(
                             attachment.ProjectId,
                             attachment.TaskId,
                             attachment.Id,
+                            actor,
                             ct,
                             MaximumAttachmentLength);
                         if (legacy is null)
