@@ -139,7 +139,7 @@ else
                             <MudTextField @bind-Value="_title" Label="@L["Title"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
                             <MudSelect T="ContextScopeType" Value="@_scopeType" ValueChanged="OnScopeTypeChanged"
                                        Label="@L["ContextScope"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                       Class="mt-2" data-testid="context-editor-scope-selector">
+                                       Class="mt-2" Disabled="@(_selectedNode is not null)" data-testid="context-editor-scope-selector">
                                 <MudSelectItem Value="ContextScopeType.Project">@L["ScopeProject"]</MudSelectItem>
                                 <MudSelectItem Value="ContextScopeType.Repo">@L["ScopeRepo"]</MudSelectItem>
                                 <MudSelectItem Value="ContextScopeType.Path">@L["ScopePath"]</MudSelectItem>
@@ -149,7 +149,7 @@ else
                             {
                                 <MudSelect T="Guid?" Value="@_scopeRepoId" ValueChanged="OnRepoChanged"
                                            Label="@L["ContextRepository"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                           Class="mt-2" data-testid="context-repo-selector">
+                                           Class="mt-2" Disabled="@(_selectedNode is not null)" data-testid="context-repo-selector">
                                     @foreach (var repo in _repoOptions)
                                     {
                                         <MudSelectItem T="Guid?" Value="@((Guid?)repo.Id)">@repo.Name</MudSelectItem>
@@ -160,14 +160,14 @@ else
                             {
                                 <MudTextField @bind-Value="_scopePath" Label="@L["ContextRepositoryPath"]"
                                               Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2"
-                                              data-testid="context-path-input" />
+                                              Disabled="@(_selectedNode is not null)" data-testid="context-path-input" />
                                 <MudText Typo="Typo.caption">@L["ContextPathScopeHint"]</MudText>
                             }
                             @if (_scopeType == ContextScopeType.Task)
                             {
                                 <MudSelect T="Guid?" Value="@_scopeTaskId" ValueChanged="OnTaskChanged"
                                            Label="@L["ContextTask"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                           Class="mt-2" data-testid="context-task-selector">
+                                           Class="mt-2" Disabled="@(_selectedNode is not null)" data-testid="context-task-selector">
                                     @foreach (var task in _taskOptions)
                                     {
                                         <MudSelectItem T="Guid?" Value="@((Guid?)task.Id)">@task.Title</MudSelectItem>
@@ -175,7 +175,7 @@ else
                                 </MudSelect>
                             }
                             <MudText Typo="Typo.caption" Class="mt-1">@L["ContextScopeEditorHint"]</MudText>
-                            <MudSelect T="string" @bind-Value="_sectionId" Label="@L["Section"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
+                            <MudSelect T="string" @bind-Value="_sectionId" Label="@L["Section"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" Disabled="@(_selectedNode is not null)">
                                 <MudSelectItem Value="@("goals")">@L["SectionGoals"]</MudSelectItem>
                                 <MudSelectItem Value="@("non_goals")">@L["SectionNonGoals"]</MudSelectItem>
                                 <MudSelectItem Value="@("security")">@L["SectionSecurity"]</MudSelectItem>
