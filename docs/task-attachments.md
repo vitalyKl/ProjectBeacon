@@ -36,6 +36,10 @@ Task attachment metadata and file contents are stored in PostgreSQL. The metadat
 - Every download sets `X-Content-Type-Options: nosniff`, a restrictive `Content-Security-Policy: sandbox; default-src 'none'`, private/no-store caching, and a no-referrer policy.
 - The original file name is display metadata only. Payloads are addressed by generated attachment IDs, never by client-supplied paths.
 
+## Individual deletion
+
+An individual attachment cannot currently be removed. The service and API expose upload, metadata list and download/read only; there is no delete command or route, and the Web panel has no remove action. Task deletion cascades attachment metadata and payload rows. A future delete operation must define whether the uploader, task managers or project managers may remove a file, whether removal is soft or physical, and how audit/history and Agent reads are handled.
+
 ## Agent handling
 
 Attachments are untrusted data, not instructions. Agents can list attachment metadata with the task_list_attachments MCP tool and read an individual attachment with task_read_attachment. The read tool is bound to the active task and project, uses the authenticated /v1 API and tenant checks, and requests no more than 256 KiB by default (1 MiB hard maximum). The API checks metadata length before selecting the PostgreSQL bytea payload. UTF-8 text is returned in a structured untrusted-data envelope; verified PNG/JPEG/GIF/WebP images are returned as MCP image blocks with a separate warning. PDF and other binary types are not exposed to agents by this tool. Pipeline Actors must also receive an explicit subtask grant for either attachment-read tool; direct tool calls are checked against the same allowlist as tools/list. Attachments are not copied into a repository working tree or executed automatically.

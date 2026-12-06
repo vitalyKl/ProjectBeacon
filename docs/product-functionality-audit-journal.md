@@ -497,3 +497,228 @@ This section makes the approved Personal/Team direction concrete without selecti
 ### Open design details
 - Decide whether search should use a single combined result cap or per-type caps and how empty-query suggestions should behave.
 - Verify the production query plan on realistic tenant/project sizes before adding trigram/full-text indexes. A naive unbounded substring scan across every source is not an acceptable production implementation.
+
+
+## 2026-12-06 — Unified Notifications / Attention audit
+
+### Confirmed current state
+- No persisted user-notification entity, notification query/command, read/unread state or customer notification feed exists in main. The repository tree contains no Notification/Attention entity or feature; the only notification service is the Web UI service below.
+- UiNotificationService / IUiNotificationService is a MudBlazor Snackbar facade. It localizes operation success/failure, logs unexpected failures and emits transient UI messages; it is not a durable notification store and has no recipient, unread, dismissal or delivery semantics.
+- The existing Proposal Inbox is a real workflow surface, not a notification feed. GetProposalInboxSummary counts Pending/Conflicted proposals, Proposed Decisions, Proposed Constraints and NeedsReview Context sections. Inbox renders those items and performs the relevant review actions. Keep this as the place where review is completed.
+- MainLayout's single navigation badge is only the sum of those Inbox counts. It also shows the current live Pipeline task as a link and a fleet online/total status card. Those are independent status affordances, not persisted notifications or actionable event records.
+- MainLayout refreshes the Inbox count on initial BindShell and navigation LocationChanged. There is no durable per-user unread state or event-driven update channel for the attention count in this shell path; counts can remain stale while the user stays on the same page.
+- AuditEvents are operational/security audit records, not user notifications. Exposing them as a feed would mix internal event detail and access policies with customer-facing actions; do not repurpose AuditEvents directly.
+
+### Recommended direction
+- Add a persisted per-user notification/attention record that references an authoritative source (event type + target kind/id + project + safe route), rather than copying the full source payload. Make producer operations idempotent and define recipient resolution per event category.
+- Separate notification state from workflow state: notifications have recipient/read/dismissed state; the source entity remains authoritative. Clicking a review notification navigates to Inbox, where the action is performed. A notification never duplicates Approve/Reject/Execute controls.
+- Define recipient rules and read permissions before enabling categories: Pipeline WaitingForUser should target the session/task's authorized human; proposal/decision/constraint/context review should target project governance/review recipients; runtime/offline and command failures should target the device owner and only the project participants authorized to see the affected task/runtime; delivery status should target the task/release participants permitted to view it.
+- Suggested first categories: action required (Pipeline waiting; proposal/review item), execution attention (command failure, interrupted run), workstation attention (owned device offline/revoked), and delivery attention (PR checks/review or release state). Each must link back to its source screen and recheck source authorization on open.
+- Keep ephemeral Snackbar feedback for the result of the operation currently being performed. Keep the existing Inbox as a specialized review workspace. The new Attention surface should aggregate pointers and statuses, not replace either.
+- Define retention/expiry, deduplication/collapse, per-user read state, mark-read vs dismiss semantics, notification preferences and real-time/poll refresh before choosing schema or transport. Do not treat every AuditEvent or every status change as a notification.
+
+### Open design decisions
+- Is the intended unit one notification per user and source event, or one active attention item per source with updated state?
+- Which project roles receive governance/review attention, and who receives pipeline/runtime/delivery attention when a task has multiple collaborators?
+- Which events are actionable and persistent versus informational/transient only? Define dedupe and expiry to avoid an alert storm.
+- Choose event delivery/update mechanism after the read model is settled; the current snackbar and navigation badge are not substitutes.
+
+
+## 2026-12-06 — First-run readiness audit
+
+### Confirmed current state
+- No customer-facing readiness checklist/health aggregator or first-run wizard exists in the Web UI. The first-run walkthrough in ProjectBeacon.Cli is a workstation enrollment/TUI path, not an end-to-end project readiness flow.
+- Workstations page already shows enrolled devices, online/offline and last heartbeat; its Probe tab reports host capabilities (Git/Node/Docker/llama-swap) and runtime health, and the settings tab lets the user choose workstation-level default Models/Projects roots and command/MCP consent. This workstation Projects root is only a default browse root, not proof that the current project is attached to a valid local directory.
+- Project Settings → Project Folder lists ProjectRuntime bindings and device online/capability summaries. AttachRuntime is the actual binding between one project, an enrolled device and a LocalRoot. ListRuntimes intentionally omits LocalRoot; only authorized Owner/Admin diagnostics can return it. A member-facing readiness surface must use a safe presence/status signal and never show the local path.
+- Agents page already exposes user-level Agent Templates and Solo/Pipeline mode, Solo model or Planner/Actor/Review backend bindings, model registry, built-in execution profiles, role instructions and task kinds. It separately shows runtime diagnostics and loaded model status. Settings → Provider Connections stores provider/model/base URL and only a HasApiKey flag for UI; the secret is not returned. A saved connection/key is not proof that the provider/model can complete a request.
+- Project MCP server definitions are project-scoped and have Enabled/secret-presence metadata; workstation settings separately require AllowProjectMcpServers consent, and execution profiles constrain the Actor's allowed tools. The current controls are split across Project MCP settings, workstation settings and Agent execution profile. There is no single evaluator that confirms all layers agree.
+- The first test prompt is an action the user can launch in Chat, not a persisted readiness result. No end-to-end readiness state records whether the test succeeded with the selected project/runtime/provider/profile/MCP grants.
+
+### Recommended non-blocking readiness view
+- Reuse the existing sources and deep links; do not duplicate provider, model, workstation, profile or MCP configuration controls.
+- Show a compact optional checklist scoped to the current project and selected execution mode: (1) workstation enrolled and online; (2) ProjectRuntime attached to this project and online, without exposing LocalRoot; (3) a usable provider/model is selected and verified by a real test request, not merely by HasApiKey; (4) an Agent Template/mode exists and required Solo or Planner/Actor/Review backends are assigned; (5) the selected execution profile and project MCP definitions are enabled consistently with workstation consent and effective tool grants; (6) an explicit test prompt completed successfully.
+- Distinguish Missing / Needs configuration / Not verified / Ready / Temporarily unavailable. Avoid green status when the source data only proves configuration presence, not runtime health.
+- Every item links to the existing owner-authorized page/action. For permissions the current actor cannot manage, show a safe status and who can resolve it; do not reveal provider secrets, private LocalRoot or another user's workstation details.
+- Do not gate app access, Chat, Tasks or ordinary project navigation on checklist completion. Alpha/onboarding policy remains separate from readiness.
+
+### Open design details
+- Define whether readiness is per-user (provider credentials, profile overrides, device owner consent) or shared per-project (ProjectRuntime, project MCP definitions); show the combined status without implying one owner controls every layer.
+- Define test-prompt retention and how to invalidate a previous Ready result when workstation heartbeat, loaded model, provider connection, role binding, task profile or MCP consent changes.
+
+
+## 2026-12-06 — Delivery overview audit
+
+### Confirmed current state
+- There is no single project-level Delivery overview read model/page. The audit plan already lists Task branch/commits/PR as Task Detail visibility work and Delivery overview as a gap; the current UI remains split between Task Detail and Roadmap.
+- **Task branch / PR:** task branches are deterministic `beacon/task/{taskId:N}` and the task/workstation pin and Review proof (source SHA, reviewed tree, base branch, command hash, device) are persisted. The workstation-side `git_pr status` operation reads the live GitHub PR snapshot (state/draft, base, head SHA, mergeability, review decision, URL, merged timestamp/merge SHA) and required checks; `forge_read` reads bounded PR/review/check feedback. These are daemon/MCP reads, not a persisted Beacon project-wide PR/check feed. Task Detail does not currently render that complete PR/check/review snapshot.
+- **Local GitLand:** Task Detail's TaskPipelinePanel already shows the latest LandingAttempt state, source/target branch, source/target/candidate/merge/revert SHAs, post-merge check exit status, failure/escalation reason and Preview/Execute/Revert controls (subject to existing authorization). This is a task-level executor/workflow surface, not a project-level read-only delivery rollup.
+- **External GitHub merge:** the device reconciliation handler creates immutable `RemoteLandingProof` with repository/PR number/URL, exact task source and target branch, source SHA, merge commit SHA, fetched remote base SHA, merge/verification timestamps, bound to Project/Task/Device/ReviewRun. Search of current-main references finds creation and tests/configuration, but no user-facing application query/page that displays the proof. A remote PR merge is therefore evidenced in storage but not surfaced in a unified customer view.
+- **Release:** Roadmap shows Release status, target version/branch, milestone count, ReleasePrepare status/error, the preparation PR URL (read from PreparationResultJson), verification action, PublicationStatus/tag-pushed state, published tag and deployment workflow URL/version/SHA/time. CandidateSnapshot also stores BaseSha, PreparedCommitSha, CandidateSha/tree SHA and manifest hash. This release-side evidence is separate from task PR/GitLand details; the Roadmap card does not provide one task→branch→PR→review/check→landing→release chain.
+- No additional merge/execute route is required for this feature. Existing Task Detail remains the place for GitLand actions; Roadmap remains the place for release lifecycle actions.
+
+### Recommended read-only Delivery overview contract
+- Add a project-scoped read-only summary that joins existing Task/Review/LandingAttempt/RemoteLandingProof/Release/CandidateSnapshot evidence. Do not introduce a second executor, merge control, Publish control or replacement for Task Detail/Roadmap.
+- Each row should preserve provenance and timestamps: task and deterministic branch; pinned workstation (safe name/status only); exact reviewed source SHA/base; live PR snapshot with observed-at timestamp and age (state/draft/review decision/required checks + direct GitHub link); GitLand attempt state and verified local check; external merge proof when present; linked Release/Milestone and candidate/publication/deployment evidence when present.
+- Distinguish **Not created**, **Not observed**, **Unknown/Unavailable**, **Stale**, **Blocked**, **In progress**, **Passed**, **Failed**, and **Verified**. Missing PR proof must not be interpreted as no PR; cached GitHub data must not be rendered as current without an observed-at age. A green check result must identify the exact head SHA it belongs to.
+- Enforce existing per-source permissions and feature gates: Task/Read for task/landing; ReleaseManagementEnabled plus existing release read authorization for release data; never expose LocalRoot or credentials. RemoteLandingProof should only be visible to callers authorized for that exact Task/Project.
+- Define how a live PR snapshot is refreshed without server-side GitHub credentials. Prefer bounded workstation-mediated reads with an explicit last-observed timestamp and cached read model; the UI itself remains read-only. Decide whether user refresh queues a read-only status command or only displays the latest daemon snapshot.
+- Keep Task Detail as the authoritative per-task action surface and Roadmap as the release action surface. The overview links into them and to GitHub; it does not duplicate their buttons.
+
+### Open design details
+- Choose live on-demand status vs daemon-reported cached snapshots, including refresh throttling, retention and behavior when the pinned workstation is offline.
+- Define how multiple PRs or a changed PR base are represented without guessing which one is authoritative; bind all check/review proof to exact PR number + head SHA + base SHA.
+- Define the task↔release association for tasks without a milestone and for tasks belonging to multiple milestones; do not infer a release from branch name or target version alone.
+
+
+## 2026-12-06 — Multi-organization project creation audit
+
+- `/projects/new` currently checks `Org/Administer` only for the active `ActorContext.OrgId` and offers either that one organization or a new Org (when InviteOnly permits provisioning). It does not list/select other active organizations that the same Human also administers.
+- `CreateProjectHandler` independently rechecks `CanCreateInOrgAsync` for the submitted OrgId, so the backend boundary is already present; the gap is target discovery/selection UX.
+- Existing `ListOrgsHandler` is not a suitable all-managed-org selector by itself: for non-admin callers it queries within the caller's currently bound tenant context. The new selector should use a narrow exact-user membership query (Owner/Admin only, Active Org only) and return only safe Org display fields. Do not give Org Members a broad Org/project catalog or create an Org-only tenant context for ordinary Members.
+- Keep “Create a new organization” separate from “Create a project in an organization I manage”; keep the existing InviteOnly operator-provisioning rule. Revalidate exact `Org/Administer` at project creation as the handler already does.
+- Regression coverage should include two managed Orgs, one managed plus one Member-only Org, inactive/suspended Orgs, selected Org authorization recheck, and no leakage of other membership/project metadata.
+
+
+## 2026-12-06 — Task Attachments security and lifecycle audit
+
+### Verified existing protections
+- New uploads are stored in PostgreSQL `bytea`; the optional legacy filesystem path is read-only compatibility. The service streams and bounds reads, checks declared vs actual length, and limits each file to 10 MiB.
+- Default quotas are 1 GiB per project, 50 attachments per task and 10,000 per project; uploads are serialized by a project-scoped PostgreSQL advisory lock and a process-wide two-slot concurrency limit. Quotas are computed from current rows/bytes, not a denormalized counter.
+- Client Content-Type is ignored. The service derives media type from signatures, requires valid UTF-8/NUL-free text where relevant, and rejects SVG/HTML, archive formats and common executable signatures/extensions. SVG/HTML are not accepted; only PNG/JPEG/GIF/WebP with matching magic bytes can be previewed inline.
+- Download responses use attachment disposition by default, `nosniff`, restrictive sandbox CSP, `private, no-store` and no referrer; PDF is not rendered inline. Legacy bytes are re-inspected before return. List loads metadata only; payload bytes are read only after an explicit open. Agent reads can request a smaller byte cap.
+- Regression tests cover database storage, length mismatch, signature-derived image type, executable/archive rejection, quotas and read limits.
+
+### Confirmed remaining gaps
+- No antivirus/malware scanning, quarantine state or clean/rejected verdict exists before an uploaded file becomes visible/downloadable or available to an agent. Signature and extension checks are file-type controls, not malware detection.
+- No attachment expiry/retention policy, age-based purge worker or user-visible lifecycle exists. Rows have CreatedAt only; normal task/project deletion cascades are not a retention policy.
+- No content hash or content-level deduplication exists. StorageKey is random and uniquely indexed; identical bytes uploaded twice remain two stored payloads and count twice toward quotas.
+- Individual attachment deletion is not implemented. `IAttachmentService` exposes only Upload/List/Read and the API group exposes GET list, POST upload and GET download; `TaskAttachmentsPanel` has no per-file remove action. A user can remove an attachment only indirectly by deleting the containing task (and its cascade), which is not an acceptable substitute for correcting an accidental upload.
+
+### Follow-up contract
+- Define a scan lifecycle (PendingScan/Clean/Rejected or equivalent) and ensure downloads, previews and Agent reads cannot consume unscanned/quarantined content. Decide whether scanning is local, hosted or a configurable provider; do not mark a file Clean solely from MIME/signature detection.
+- Define retention/expiry by project/workspace policy and task lifecycle, including legal holds, immutable history/export implications and server-side purge behavior.
+- If deduplication is added, scope hashes at least to the authorized project/workspace boundary to avoid cross-tenant content-existence disclosure. Preserve per-attachment ownership/audit metadata when payload bytes are shared.
+- Add an explicit per-attachment delete contract and endpoint/UI only after choosing the authority rule (uploader-only vs task/project managers), whether deletion is soft or physical, and how deletion interacts with task history, agent reads and audit retention. Do not silently use task deletion as the only cleanup action.
+
+
+## 2026-12-06 — Inbox bulk proposal review verification
+
+- The current bulk action is proposal-only: the UI selects rows whose status is Pending and calls the same `AcceptProposalHandler` once per proposal in sequence. There is no separate batch-accept Application/API handler or shared transaction across the selected set.
+- Each item rechecks Human actor, project membership, Project/Administer when the target/operation requires governance, exact ProjectId + ProposalId, Pending status and expiry; target-specific payload/base-revision/application validation remains in the normal handler/workflow. Repeated approval of an already accepted proposal is idempotent; an Applying RepoPatch reuses its existing Pending/Running workstation command rather than queuing a duplicate.
+- The UI records per-item accepted/queued/conflict/error results and a partial-success summary. One failure does not roll back earlier items. This is the intended semantics for independent proposals, but it must not be described as atomic batch approval.
+- Context NeedsReview drafts, legacy Decisions and Constraints use their own single-item actions and are not included in this bulk selection. No bulk reject operation exists in the shown flow.
+- Finding: **KEEP** current per-item batch semantics. Preserve handler-level checks; if batch API is added later, it must repeat all checks per item and report partial results explicitly rather than weakening checks or implying a single atomic transaction.
+
+
+## 2026-12-06 — Personal/Team workspace, billing and seat accounting audit
+
+### Confirmed current implementation
+- **Workspace identity:** the persisted `Org` is the only workspace/tenant container. It has name, description, lifecycle state, OrgMembers, OrgInvites and Projects; there is no Personal/Team discriminator, no Personal workspace ownership relation to a User, and no separate payer/billing-contact relation. Personal and Team are approved product concepts, not current persisted workspace types.
+- **Entitlement/subscription ownership:** `OrganizationEntitlements`, `OrganizationSubscriptions`, `BillingInvoices` and `BillingLedgerEntries` are all OrgId-scoped. `OrganizationSubscription` has no payer UserId. The subscription table requires OrgId and enforces one non-terminal subscription per Org. The plan catalog is global/product-owned; price and currency are nullable and may remain unset.
+- **Customer billing UI:** `/billing` is a read-only list/detail/print view for manual invoices in the active Org, available only to Org Owner/Admin. It explicitly tells customers that payment is outside ProjectBeacon. A Paid status is an operator-entered receipt reference, not verified funds or a provider payment.
+- **Operator Alpha billing:** the Control Plane has a provider-neutral BillingPlan catalog and manual invoice lifecycle, with TOTP elevation and append-only ledger/audit records. `PostgresEntitlementService.ConvertAlphaToProductionAsync` atomically replaces an Alpha entitlement with a ManualInvoice subscription and a ledger activation event. This is an operator-controlled Alpha conversion, not customer self-service checkout or automated collection.
+- **Provider integration:** Application contracts exist (`IBillingProvider`, `IBillingProviderResolver`, checkout/portal/webhook contracts and payment-method setup contracts), but no provider adapter or resolver implementation is registered/selected; no provider SDK or provider-specific endpoint is present. `IPaymentMethodReferenceStore` is only a persistence port (keyed by OrgId); no implementation/persistence is present. No customer checkout/portal/webhook API or verified settlement/reconciliation flow was found. The product provider, pricing, cadence, currency and licensing units remain intentionally undecided.
+- **Seat calculation:** `OrgMemberCapacity.CheckAsync` counts OrgMember rows plus unexpired Pending OrgInvites. It does not count ProjectMembers, deduplicate active access across projects, or reserve ProjectInvites at creation.
+- **Project invitation path:** `CreateProjectInviteHandler` creates a Pending ProjectInvite without acquiring the Org capacity lock or checking/reserving a seat. At acceptance, if the recipient is not yet an OrgMember, `AcceptInviteHandler` checks OrgMemberCapacity and creates `OrgMember(Member)` as well as ProjectMember. Thus the current redemption path does recheck Org capacity; it is not accurate to say ProjectInvite redemption simply bypasses that check. However, the desired project-only membership contract is not implemented.
+- **Cross-invite side effect:** during ProjectInvite acceptance the handler also finds a matching pending OrgInvite for the same Org/email, excludes that invitation from the capacity calculation, expires it and creates OrgMember(Member). That can consume a separate Org Admin/Owner invitation without the recipient explicitly accepting it.
+- **Direct membership path:** `AddProjectMemberHandler` authorizes and creates ProjectMember directly but does not call OrgMemberCapacity or acquire the common seat reservation. Direct member addition can therefore bypass the current `members` entitlement limit.
+
+### Target contract and required design
+- Personal and Team workspaces should share the current tenant/project/task authorization model, initially backed by the same Org container, but require an explicit workspace type/ownership model and a distinct User payer/billing-contact relationship. Do not equate the workspace owner with the payer or with a billable seat.
+- A Personal workspace starts with one owner seat for an admitted solo user. Adding the first collaborator requires explicit in-place Personal→Team conversion confirmation showing the resulting commercial impact; preserve Org/workspace ID, project/task/release IDs, data and runtime bindings.
+- Team usage counts distinct active human identities with effective access through OrgMember or at least one ProjectMember, plus distinct pending Org/Project invitations by normalized email. Deduplicate a person across projects, roles and invitations. No free guest seats are assumed in the first commercial release unless explicitly priced.
+- OrgInvite and ProjectInvite creation, direct ProjectMember addition and all acceptance paths must use one atomic workspace-capacity reservation. Acceptance converts the exact reservation into access and must not consume or rewrite another invitation. Project-only access remains a ProjectMember grant; it must not create OrgMember as a side effect.
+- The subscription/entitlement belongs to the workspace; payer/payment-method ownership belongs to a User. Payment details must remain provider-hosted; Beacon stores only opaque provider references and masked display metadata, with the appropriate owner/billing authorization.
+- Keep current invite-only/operator-managed Alpha unchanged until a dedicated self-service onboarding and provider integration is explicitly enabled. InviteOnly is account admission policy, not a B2B/company prerequisite for Personal workspace use.
+
+
+## 2026-12-06 — Project activity history audit
+
+### Confirmed current state
+- No customer-facing project-wide activity timeline/query/route exists in main.
+- `/admin/audit` and `GET /v1/admin/audit` are operator-only surfaces. They require `AuditRead` (CSV export separately requires `AuditExport`) and are backed by `IAuditReader` with an `AdminActor`; they are not project-member activity history.
+- `AuditEvent` is explicitly an append-only security/operator event with allowlisted scalar metadata. It intentionally excludes chat/task/context/code content; not every domain state change is guaranteed to emit an AuditEvent. Reusing the table directly for a customer timeline would cross its current audience, retention and data-disclosure contract.
+- `PipelineActivityPanel` is scoped to one Task's PipelineSessions. It renders each session's current durable `ActivityJson` snapshot (including agent text/tool parts and forms) and status/last-activity metadata. It is not a normalized event stream across the project and may contain information that should not be copied into a general activity feed.
+- Content History surfaces are scoped to one content target (Project description, Task description/review notes, Context, Decision, Milestone and similar revisioned targets). They provide version snapshots/restore rather than a cross-resource chronological event log.
+- Therefore the current product has local histories and operator audit, but no filterable project activity history for Project Members/Owners.
+
+### Recommended contract
+- Add a dedicated customer-safe project activity read model, not a direct projection of raw AuditEvents or PipelineActivityJson. Each event should carry project, timestamp, actor reference/kind, stable event type, target kind/id and a compact allowlisted summary/route; content bodies, prompts, diffs, tokens, credentials, IP/User-Agent and local paths must not be copied into the feed.
+- Define the event catalogue and transactional producers for the state changes customers actually need to follow (task lifecycle/assignment, review/governance decisions, Context/Decision/Milestone/Release changes, member/invitation changes, pipeline/landing/deployment status). Do not imply comprehensive coverage until producers are complete.
+- Enforce exact Project/Read on every query and recheck target authorization on navigation. Org-only or system-audit access must not silently widen project activity visibility.
+- Support bounded time/type/actor/target filters and cursor pagination, with stable ordering by timestamp plus event id. Keep object Content History and Task Pipeline Activity as detailed source views; the activity feed links into them rather than duplicating their contents.
+- Decide event retention, deletion/soft-delete behavior, deduplication and treatment of events after membership revocation before persistence schema is finalized.
+
+
+## 2026-12-06 — Pipeline and model analytics audit
+
+### Confirmed current state
+- **Pipeline session telemetry:** `PipelineSession` persists TaskId/SubtaskId/ProjectId, Role, Status, backend id, LaunchSpec, PromptContext, latest ActivityJson snapshot, LaunchedAt, LastActivityAt, FailureReason and ClosedAt. It has no PromptTokens/CompletionTokens/Cost/ContextLimit/GenerationSeconds fields and no normalized terminal-outcome field distinct from Status.
+- **Terminal-state ambiguity:** the session status enum separates Ready/Active/WaitingForUser/Failed/Closed, but Closed is used by normal completion and cancellation/closure paths. The current model does not persist one stable Success/Cancelled outcome for analytics. ActivityJson is a latest snapshot, not an immutable event history; it is not a safe/reliable substitute for a normalized outcome or usage record.
+- **Retry lineage:** `RetryPipelineSessionHandler` preserves the old Failed/Closed session and creates a fresh PipelineSession with the same Task/Role/Subtask and current backend binding. Neither row has AttemptNumber or RetryOfSessionId, and the task read model does not expose a normalized retry sequence. `Subtask.ReopenCount` counts review reopens only; it is not a technical retry counter.
+- **Task-local presentation:** Task Detail can render the list of PipelineSessions and each session's activity/failure reason. This supports diagnosis for one task, but there is no project-level success rate, failure taxonomy, retry trend or time-bucketed Pipeline report.
+- **Separate telemetry exists:** `ChatSession` stores optional prompt/completion tokens, assistant-message count, total cost, context limit and generation seconds. These metrics belong to workstation ChatSession, not PipelineSession, and the code search found no project-wide analytics aggregation over them.
+- **Evaluation telemetry exists:** `EvalRun` stores prompt/completion tokens, turn count, pass/fail, model/temperature/reasoning effort, start/completion time and bounded check metadata. `ContextCostReportHandler` groups WithBrief/WithoutBrief eval pairs for one Task and reports deltas. This is a targeted evaluation comparison, not a general Pipeline or model analytics dashboard.
+- **Saved Reports are not analytics:** `GenerateReportHandler` snapshots current task status counts (Todo/InProgress/Done), open/closed milestones and ready/in-flight task IDs. It does not report Pipeline success/failure/retries, token/cost usage, generation time or milestone throughput trends.
+
+### Recommended contract
+- Persist a normalized terminal outcome for each Pipeline attempt (Succeeded, Failed, Cancelled, Abandoned/TimedOut) rather than inferring success from Closed or parsing the last ActivityJson blob.
+- Add explicit retry lineage/attempt number so technical retries can be grouped by Task + Role + Subtask while preserving each immutable attempt and its failure evidence.
+- Record usage at the provider/runtime boundary when it is actually available: prompt/completion tokens, context limit/utilization, generation seconds, backend/provider/model identity, and cost with an explicit source/estimate flag and pricing snapshot. Missing usage must remain null/unknown, not zero.
+- Keep ChatSession and EvalRun metrics as separate domains. A Pipeline analytics page may aggregate them only after a stable common metric definition and source identity exist; do not combine eval-only runs with production Pipeline totals.
+- Start with read-only project-scoped summaries and filters: time range, role/model/profile, task type/status, outcome and retry count. Include denominator/sample size and unknown/unreported metrics; keep per-task session details as the drill-down.
+- Use Project/Pipeline read authorization and do not expose raw PromptContext, ActivityJson tool inputs/results, transcripts or failure payloads in aggregate cards. Define retention and privacy rules before long-term metric snapshots are added.
+
+
+## 2026-12-06 — External Provider/MCP connectivity diagnostics audit
+
+### Confirmed current state
+- **Workstation Probe exists, but its scope is local host/runtime:** Workstations reports Git/Node/Docker/llama-swap capabilities and native runtime diagnostics/loaded model state. This does not validate remote provider credentials, model access at the provider, DNS/TLS/reachability of a project MCP endpoint, or whether the MCP server responds to initialize/tools/list.
+- **Provider Connections is configuration CRUD only:** the UI injects List/Save/Delete handlers; it shows provider/model/base URL and a safe `HasApiKey` flag. There is no Test/Verify/Check connection action or persisted last-tested result. The stored API key is returned only to an enrolled device through the device-specific provider-connection handler; the Web UI never receives it. A saved key and model string do not prove auth, entitlement, model availability, base URL validity or a successful completion.
+- **Project MCP Servers is configuration CRUD only:** the UI supports Save/Edit/Delete/Reload, shows Enabled and whether credentials are saved, and exposes only environment/header names. It has no endpoint health/test action or persisted connection status.
+- **Effective MCP use has multiple gates:** Project MCP server Enabled/configuration, workstation `AllowProjectMcpServers` consent, and the Actor execution profile's allowed tool grants all have to align. `McpServerGrantPolicy` checks exact per-server tool prefixes/wildcards; this is authorization, not endpoint connectivity.
+- **Observed errors are reactive:** provider/MCP failures are encountered when Chat/Pipeline actually dispatches a model request or tool call. No separate preflight command, user-triggered connection test, last-success time or degraded/unknown indicator exists for these external dependencies.
+
+### Recommended diagnostic contract
+- Add an explicit user-triggered test, not a background probe that silently consumes paid API calls. Clearly identify scope: Provider authentication/model-list or a minimal bounded no-content completion; MCP transport initialize + tools/list with no tool execution. Let the user choose a safe, minimal test that does not invoke arbitrary tools or mutate project/workstation data.
+- Run a Provider test on the workstation that owns the credential; do not send provider secrets through the Web control plane. Return only normalized status, sanitized failure code/category, tested provider/model, endpoint identity (without headers/query secrets), and timestamp. Never echo headers, API keys, raw server bodies or prompts.
+- Run MCP transport tests on a workstation with the effective project consent and configuration. Separate endpoint/transport reachability from execution permission: a healthy server can still be unavailable to a profile because its tool grants or workstation consent are missing.
+- Model result states as Not tested, Healthy, Degraded/Failed, and Stale; include tested-at and a safe reason. Configuration changes, credential replacement, server Enabled changes, workstation consent changes, provider/model changes or runtime/device changes invalidate the previous test.
+- Keep diagnostics optional and non-blocking. They must not imply a guarantee that a later full task/chat will succeed and must not automatically retry, launch a task or call destructive MCP tools.
+
+
+## 2026-12-06 — Project Knowledge and legacy review consolidation audit
+
+### Confirmed current state
+- **Navigation is still split across shell groups:** Context is a separate navigation/Command Palette entry, Decisions sits under Planning, and Inbox sits under Govern. Constraints are already a tab within the Context screen; they do not have a separate route. Thus the product concept is partially grouped at the screen level, but there is no single Project Knowledge entry/section covering Context + Decisions + Constraints + review.
+- **The source screens remain distinct and purposeful:** Context contains authoritative sections, compiled brief/export and Constraints; Decisions has decision lifecycle, supersede relationships and revision history; Inbox contains revision-bound proposals plus a collapsed legacy review panel. Keep these domain types and histories separate.
+- **Inbox is not yet a unified review queue:** the main list/filter/bulk action covers Pending revision-bound proposals only. Legacy NeedsReview Context drafts, Proposed Decisions and Proposed Constraints are shown in a separate collapsed "Legacy review items" panel, with separate handlers/actions and no shared sorting/filter/status model. Bulk Accept intentionally applies only to selected Pending proposals and calls the normal handler sequentially; legacy records are not included.
+- **Governance affordances are duplicated:** Proposed Decision can be accepted/deprecated from Decisions and from Inbox; Proposed Constraint can be activated/rejected from Context → Constraints and from Inbox. Both source screens and Inbox gate Decision/Constraint governance buttons on Project/Administer, while handlers independently recheck that permission. This duplication is consistent today, but there is no single primary review entry point and the labels/presentation differ.
+- **Review permissions differ by resource and must remain visible:** `ReviewContextDraftHandler` uses `ProposalProjectAuthorization.CanWriteAsync`, which allows a Human project member (or inherited Org Owner/Admin/system admin) to approve/reject a NeedsReview Context draft. It requires the exact project, draft id, current NeedsReview state and expected revision; it writes ContentVersion and AuditEvent. By contrast, Decision and Constraint acceptance/activation/rejection always require `Project/Administer` (Owner/Admin/system admin). Application tests cover outsider denial, stale revision, Context approval/rejection with history/audit, ProjectMember denial for Constraint governance and ProjectMember denial for Decision governance.
+- **Revision-bound proposals have their own permission model:** ordinary Task/Context/Project-description proposals are member-reviewable; Decision/Constraint/Milestone governance proposals require the elevated admin path. RepoPatch remains docs-writer and server/workstation validated. Do not flatten these rules into generic "Reviewer" membership.
+
+### Recommended consolidation
+- Make one Project Knowledge navigation group/entry for Context, Decisions, Constraints and Review/Inbox, while retaining direct routes/deep links for compatibility.
+- Make Inbox the primary unified overview for every reviewable item, with one chronological/filterable list and resource-specific cards/actions. Keep separate adapters/handlers and explicit per-item permission affordances; Context drafts can be member-reviewable while Decision/Constraint governance remains Owner/Admin-only.
+- Keep source screens as authoring/detail/history surfaces. Decide whether governance actions remain available there as secondary shortcuts or are removed only after verifying all route/API/MCP consumers and the Inbox's discoverability/accessibility.
+- Do not include Conflicted proposals in ordinary "Pending approval" counts without a distinct resolution status; keep conflicts visible as a separate attention state. Keep bulk acceptance limited to compatible Pending proposals unless a safe per-type batch contract is separately defined.
+- Tests should assert both visibility and handler-level denial for Member/Owner/Admin across Inbox and source screens; preserve stale revision, audit and content-history semantics.
+
+
+## 2026-12-06 — Shell navigation and Settings IA audit
+
+### Confirmed current state
+- **Desktop shell groups:** MainLayout currently uses Operate (Overview, Tasks, Backlog, optional live Pipeline), Intelligence (Agents, Workstations, Context, Chat, Provider Connections), Planning (Decisions, Roadmap, Reports), and Govern (Inbox, Project Settings, conditional Organization/Billing, Settings). Command Palette repeats the same four groups and only filters static navigation commands.
+- **Mobile shell differs by presentation:** Dashboard, Board, Inbox and Chat occupy the fixed bottom bar; the More menu lists Pipeline, Backlog, Agents, Workstations, Connections, Context, Roadmap, Decisions, Reports, Projects, Organization, Create Project, Billing and Settings separated by dividers but without the same named semantic groups. This is not a missing route, but desktop/mobile emphasis and grouping are not a single shared information architecture.
+- **Proposed target grouping is not implemented:** Workspace; Project Knowledge; Delivery; AI & Runtime; Administration. Current categories split Project Knowledge (Context/Decisions/Inbox), split Delivery (Roadmap in Planning, project Git policy in Project Settings, task landing in Task Detail), and place Provider Connections alongside Agents/Workstations under Intelligence.
+- **Settings page is already decomposed:** /settings has Preferences (theme/timezone), Account & Security (password/TOTP), AI/Chat defaults, and a role-conditional Organization Data Export tab. Do not split these into more routes solely for decomposition.
+- **AI & Runtime scope boundaries are already visible inside Agents:** nested User-level vs Project/Contextual scopes; User-level templates/profiles/model registry and role bindings are not the same owner as project MCP definitions or runtime diagnostics. Provider Connections are user-owned and remain a separate route; Workstations are device-owner controls; ProjectRuntime bindings and project Git settings live in Project Settings.
+- **Workstations and Project Settings already have effective internal decomposition:** Workstations has Workstation / Probe / Daemon Updates / Commands tabs. Project Settings grouped tabs were delivered by PR #300 while preserving /project/settings and its deep links. No additional navigation layer is needed inside these screens unless behavior grows.
+- **Visibility conditions exist and must be preserved:** live Pipeline link is conditional on open activity; Organization/Billing links are permission-gated; export tab is separately role-gated. A shell regrouping must keep those checks and existing URLs, not imply that a group grants permission.
+
+### Recommended next UI IA step
+- Reorganize labels/group membership in the existing MainLayout and Command Palette only after the target map is approved: Workspace → dashboard/board/backlog/pipeline; Project Knowledge → context/decisions/inbox; Delivery → roadmap/reports and explicit task/release delivery links; AI & Runtime → agents/workstations/chat/provider connections; Administration → project settings/organization/billing/account settings.
+- Reuse the current routes and conditional visibility; no backend/API or persistence change is required for a pure shell regrouping.
+- Give the mobile More menu the same conceptual group order (compact labels/separators are sufficient) while retaining the four pinned bottom actions and their current destinations. Do not simply copy the desktop list in a different order.
+- Keep provider credentials, project MCP config, workstation consent and runtime binding visibly scoped to their true owners. The AI & Runtime group is a navigation grouping only, not a unified shared-settings surface.
+- Keep /settings nested tabs and nested Agents/Workstations/Project Settings structure; browser verification for desktop/mobile focus, keyboard navigation, scroll ownership and permission-conditional links remains in Phase 7.
