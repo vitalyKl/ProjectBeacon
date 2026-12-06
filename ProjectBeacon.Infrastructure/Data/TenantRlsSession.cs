@@ -13,7 +13,7 @@ public static class TenantRlsSession
             return;
 
         await db.Database.OpenConnectionAsync();
-        Apply(db.Database.GetDbConnection(), projectId, orgId, unscoped);
+        Apply(db.Database.GetDbConnection(), projectId, orgId, unscoped, TenantScope.MembershipUserId);
     }
 
     /// <summary>
@@ -28,7 +28,7 @@ public static class TenantRlsSession
         Apply(db.Database.GetDbConnection(), projectId, orgId, unscoped);
     }
 
-    private static void Apply(DbConnection? connection, Guid? projectId, Guid? orgId, bool unscoped)
+    private static void Apply(DbConnection? connection, Guid? projectId, Guid? orgId, bool unscoped, Guid? membershipUserId)
     {
         if (connection is null)
             return;
@@ -40,7 +40,8 @@ public static class TenantRlsSession
         command.CommandText =
             "SELECT set_config('app.tenant_project_id', @project, false)," +
             "       set_config('app.tenant_org_id', @org, false)," +
-            "       set_config('app.tenant_unscoped', @unscoped, false)";
+            "       set_config('app.tenant_unscoped', @unscoped, false)," +
+            "       set_config('app.tenant_membership_user_id', @membership_user, false)";
         var pProject = command.CreateParameter();
         pProject.ParameterName = "@project";
         pProject.Value = pid;
@@ -53,6 +54,10 @@ public static class TenantRlsSession
         command.Parameters.Add(pProject);
         command.Parameters.Add(pOrg);
         command.Parameters.Add(pUnscoped);
+        var pMembershipUser = command.CreateParameter();
+        pMembershipUser.ParameterName = "@membership_user";
+        pMembershipUser.Value = unscoped ? "" : membershipUserId?.ToString() ?? "";
+        command.Parameters.Add(pMembershipUser);
         command.ExecuteNonQuery();
     }
 }
