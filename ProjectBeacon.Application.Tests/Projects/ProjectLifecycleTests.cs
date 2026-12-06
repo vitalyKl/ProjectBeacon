@@ -9,6 +9,7 @@ using Application.Projects;
 using Application.Tasks;
 using Domain.Entities.Context;
 using Domain.Entities.Identity;
+using Domain.Entities.Projects;
 using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
