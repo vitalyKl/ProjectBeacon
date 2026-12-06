@@ -202,3 +202,8 @@ Do not infer that a capability is shipped merely because a DTO, interface, enum 
 - Team seats count unique active users across OrgMember and ProjectMember access plus distinct pending Org/Project invitations. Invites across projects do not create duplicate seats; project invites cannot bypass capacity.
 - Subscription belongs to the workspace; payer/payment method belong to a user. Current invite-only Alpha and manual invoice behavior remain unchanged until separate implementation PRs.
 
+
+
+## Project creation in managed organizations
+
+The `/projects/new` wizard lets a Human select any active organization where they are an Owner or Admin, not only the active organization. The selector is fed by a user-bound `OrgMembers` self-read RLS policy that reveals only the authenticated user's own membership rows; it does not expose an organization roster. The selected `OrgId` is re-authorized by `CreateProjectHandler` at creation time. Creating a new organization is a separate explicit option and remains unavailable under InviteOnly; ordinary Org Members cannot create projects in an organization without Owner/Admin rights.
