@@ -3951,4 +3951,9 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>選択したワークステーションは無効です。</value>
   </data>
+  <data name="NavWorkspace" xml:space="preserve"><value>ワークスペース</value></data>
+  <data name="NavProjectKnowledge" xml:space="preserve"><value>プロジェクトナレッジ</value></data>
+  <data name="NavDelivery" xml:space="preserve"><value>デリバリー</value></data>
+  <data name="NavAiRuntime" xml:space="preserve"><value>AI とランタイム</value></data>
+  <data name="NavAdministration" xml:space="preserve"><value>管理</value></data>
 </root>
