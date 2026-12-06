@@ -97,8 +97,12 @@ Board, backlog, and task detail:
 
 Context, decisions, roadmap, labels, reports:
 
-- `context_compile` `{ taskId?, path?, repoId?, budgetTokens?, includeChangedScope?, includeTreeCapsule?, includeHandoff?, projectId? }`
+- `context_compile` `{ taskId?, path?, repoId?, budgetTokens?, includeChangedScope?, includeTreeCapsule?, projectId? }`
+
+`context_compile` forwards these arguments to the API. `path` is repository-relative and requires `repoId`. In Planner/Actor/Review sessions, `taskId` must match the pinned `BEACON_TASK_ID`; it cannot switch tasks. Tree/changed-scope capsules default to the local CodeIndex when the selected RepoId is the MCP workspace project (or no RepoId is supplied); set both flags to false for a different RepoId because the local index cannot be verified against that repository. Handoff capsules are not currently supported.
 - `list_context_nodes` / `get_context_node` `{ nodeId }` / `upsert_context_node` / `delete_context_node` `{ nodeId }` / `export_agents_md`
+
+For non-human ContextRead tokens (Planner/Actor/Review), `list_context_nodes` and `get_context_node` expose only `Reviewed` sections; a `NeedsReview` draft is not readable until a Human approves it. Human callers can still inspect pending drafts in the review inbox. Context compile and AGENTS.md export also include only `Reviewed` sections.
 - `list_constraints` / `create_constraint` `{ body, kind }` / `activate_constraint` / `reject_constraint`
 - `list_decisions` / `record_decision` `{ title, body, context?, consequences? }` / `accept_decision` / `deprecate_decision` / `supersede_decision` `{ decisionId, replacementId }`
 - `list_milestones` / `get_milestone` / `create_milestone` / `update_milestone` / `delete_milestone` / `close_milestone` / `reopen_milestone`
@@ -107,9 +111,9 @@ Context, decisions, roadmap, labels, reports:
 
 Pipeline actions that the task page has and the six database tools do not:
 
-- `pipeline_start` `{ taskId?, deviceId? }` — call `task_pipeline_status` first; when several `availableWorkstations` are returned, choose one and pass its `deviceId`. Existing task workspace owners are fixed and cannot be overridden.
+- `pipeline_start` `{ taskId? }`
 - `pipeline_start_actor` `{ subtaskId, taskId? }`
-- `pipeline_launch_session` `{ sessionId, deviceId? }` — use `deviceId` only for an unpinned legacy session when `task_pipeline_status` lists multiple available workstations; existing task pins cannot be overridden.
+- `pipeline_launch_session` `{ sessionId }`
 - `pipeline_fail_subtask` `{ subtaskId?, reason, taskId? }` — Actor sessions default to their assigned subtask ID
 - `pipeline_start_review` `{ taskId? }`
 - `pipeline_approve` `{ note?, taskId? }`
