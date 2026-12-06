@@ -4004,6 +4004,6 @@ Kein von Beacon gehosteter Coding-Agent.</value>
     <value>Nicht festgelegt</value>
   </data>
   <data name="ContextScopeEditorHint" xml:space="preserve">
-    <value>Legen Sie fest, wo dieser Abschnitt gilt.</value>
+    <value>Beim Bearbeiten bleiben Geltungsbereich und Abschnittstyp unverändert. Verwenden Sie „Neuer Abschnitt“, um Inhalte in einem anderen Geltungsbereich anzulegen.</value>
   </data>
 </root>
