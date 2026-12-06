@@ -3983,4 +3983,7 @@
   <data name="ContextScopeEditorHint" xml:space="preserve">
     <value>При редактировании область и тип раздела фиксированы. Чтобы добавить содержимое в другой области, используйте «Новый раздел».</value>
   </data>
+  <data name="ContextUnsavedChangesTitle" xml:space="preserve"><value>Несохранённые изменения контекста</value></data>
+  <data name="ContextUnsavedChangesPrompt" xml:space="preserve"><value>В этом разделе есть несохранённые изменения. Отбросить их и продолжить?</value></data>
+  <data name="ContextDiscardChanges" xml:space="preserve"><value>Отбросить изменения</value></data>
 </root>
