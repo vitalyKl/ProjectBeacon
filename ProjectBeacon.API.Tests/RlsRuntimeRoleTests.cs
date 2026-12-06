@@ -294,6 +294,18 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
                 Assert.Equal(MemberRole.Admin, item.Role);
             });
 
+        // A later normal Org context must not inherit the previous user-only GUC
+        // when Npgsql reuses the pooled connection.
+        var orgTenant = new TenantContext();
+        orgTenant.Assign(Guid.Empty, _orgA, unscoped: false);
+        var orgFactory = new BeaconDbFactory(NewAppOptions(_appConn), orgTenant);
+        await using (var orgDb = orgFactory.CreateDbContext())
+        {
+            var orgRosterCount = await orgDb.OrgMembers.IgnoreQueryFilters()
+                .CountAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(2, orgRosterCount);
+        }
+
         await using var conn = new NpgsqlConnection(_appConn);
         await conn.OpenAsync(cancellationToken: TestContext.Current.CancellationToken);
         await SetUserScopeAsync(conn, _user, "false");
