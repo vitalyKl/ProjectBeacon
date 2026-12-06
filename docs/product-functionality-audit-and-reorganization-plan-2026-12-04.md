@@ -310,12 +310,18 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Sessions | Список, выбор, создание, rename, archive/delete | Выпадающий список, создание и выбор |
 | Prompt lifecycle | Send, abort, retry последнего user prompt | Send, abort; без retry |
 | Model/runtime | Registry, preferred model, статус прокси | Независимо загружает тот же registry/preferred model и runtime status |
-| Live updates | Отдельный `PollAsync` + `ChatEventSignal` | Собственный `PollAsync` + `ChatEventSignal`; polling продолжается и при закрытой панели для waiting tasks/recovery |
+| Live updates | `PollAsync` + `ChatEventSignal` для выбранной сессии | Отдельный `PollAsync`; пока Dock закрыт, обновляет waiting-task badge и восстанавливает initial-load failures, но session/parts fetch выполняет только когда Dock открыт. На `/chat` Dock скрыт, поэтому одновременного polling одной открытой сессии двумя host-компонентами нет |
 | Контекст | Не добавляет автоматически текущий route/task в prompt | Добавляет route label и task title в prompt; передаёт `TaskId` в запрос |
 | Pipeline attention | Не показывает список ожидающих pipeline tasks | Показывает задачи, ожидающие продолжения |
 | Entry point | Полноценная страница и управление историей | Глобальный FAB и компактная панель |
 
-**Вывод:** Dock не является чистым дублем: контекст текущей страницы/задачи и waiting-pipeline attention — самостоятельные полезные сценарии. Излишним является повторное владение полным chat lifecycle: независимые model registry/session loading, send/abort/polling и большая часть model/composer controls.
+Дополнительная проверка текущего контракта:
+- `OpenFullChat` строит `/chat?sessionId=<dock session id>`, поэтому переход открывает ту же `ChatSession`, а не копию разговора. Но `_session` Dock и `_selected` полной страницы — отдельное локальное состояние; общий active-session selection service не найден. Dock не выбирает разговор автоматически при открытии и сохраняет собственный последний выбор.
+- Dock перед отправкой добавляет текущие route/page label и, на Task Detail, `TaskId`; полная страница `/chat` отправляет обычный prompt без такого автоматического route/task context. Это полезная разница, которую нельзя потерять при сокращении Dock.
+- Dock намеренно не предлагает Retry последнего prompt, Rename или Archive/Delete. При Failed/Aborted пользователь должен открыть полную страницу по тому же sessionId, чтобы повторить запрос или управлять историей.
+- Тесты покрывают общий ChatPane (`ChatPaneTests`), базовое отображение FAB (`ChatCircuitScopeTests`) и восстановление Dock polling (`ChatPollRecoveryTests`). Отдельного host-to-host parity test на общий session id, route/task context, смену выбранной сессии и переход Dock → `/chat` не найдено.
+
+**Вывод:** Dock не является чистым дублем: контекст текущей страницы/задачи и waiting-pipeline attention — самостоятельные полезные сценарии; `ChatSession` и `ChatPane` общие. Излишним остаётся дублирование host-level model registry/preferred-model loading, session state, send/abort orchestration и отдельной реализации polling. При этом session polling у Dock приостановлен, когда панель закрыта; остаётся polling waiting tasks/recovery для FAB. Не описывать это как два одновременно работающих poller одной сессии. Dock — урезанный workflow (без retry/rename/archive), но пока всё ещё содержит полноценный session selector, model picker, composer и создание сессии.
 
 Целевая модель:
 
