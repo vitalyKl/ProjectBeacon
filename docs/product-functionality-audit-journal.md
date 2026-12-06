@@ -475,3 +475,18 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
+
+
+## 2026-12-06 — Project creation across managed organizations
+
+### Confirmed gap and implementation
+- The previous `/projects/new` page offered only the active `ActorContext.OrgId`, even when the same Human was an Owner/Admin of multiple organizations. The backend `CreateProjectHandler` already rechecked `Org/Administer` for the exact submitted target; the missing capability was a safe organization discovery/selection surface.
+- Added `ListManagedOrganizationsForProjectHandler`, Human-only and user-bound. It returns only active organizations where the authenticated user has Owner/Admin membership, with safe `Id/Name/Role` fields; Member-only, suspended and other-user organizations are excluded.
+- PostgreSQL `OrgMembers` is protected by OrgId RLS. Added `app.tenant_user_id` plus an additional `FOR SELECT` policy that exposes only the caller's own membership rows. The existing tenant-org policy remains the sole policy governing writes. The handler does not use tenant_unscoped, does not return roster/invite data, and the backend still performs the exact target-org authorization at project creation.
+- Updated `/projects/new` to select any managed active organization, defaulting to the current managed organization where possible. New organization creation is now an explicit separate choice and remains unavailable in InviteOnly; in that mode the user can create only in an existing managed organization.
+- Added handler tests for multiple organizations, Owner/Admin versus Member, suspended organizations and non-Human actors; added a PostgreSQL runtime-role RLS test proving self-only membership visibility and zero effect for UPDATE/DELETE under user-only scope; updated BUnit coverage for normal and InviteOnly picker behavior. Labels localized in EN/RU/DE/JA/ZH.
+
+### Security notes
+- `tenant_user_id` is a narrow read scope, not a general user tenant and not an alternate authorization source. It is set from `ActorContext.UserId` only inside the trusted handler's explicit tenant context.
+- RLS permissive policy composition is intentional: the new self-read policy applies only to SELECT. INSERT/UPDATE/DELETE still require the existing `OrgId` policy. Do not extend the user policy to `FOR ALL`.
+- No billing, seat accounting, Org membership changes, Project membership changes, SaaS control-plane or operator-console behavior is changed.
