@@ -160,7 +160,7 @@ Control Plane сюда не включается. Он остаётся отде
 | Comments / Discussion | TaskDiscussionPanel | KEEP + CLARIFY | Оставить для разговорной истории и замечаний участников |
 | Review Notes | TaskReviewNotesPanel | KEEP + CLARIFY | Оставить как структурированные заметки ревью; визуально объяснить разницу с Discussion |
 | Task Workspace | TaskDetail / Task workspace tools | KEEP | Сохранить как артефакты задачи, созданные агентами и людьми |
-| Attachments | TaskAttachmentsPanel / DatabaseAttachmentService | KEEP — core safeguards implemented; lifecycle GAP | PostgreSQL payload storage, 10 MiB per file, project/task count/byte quotas, two concurrent uploads, signature-derived media type, executable/archive/HTML/SVG rejection, metadata-only list, bounded reads, and safe forced downloads are implemented. Antivirus/quarantine, expiry/retention purge and content-hash dedup are not implemented; define scan/read gates, retention/legal hold and project-scoped dedup semantics before schema work. |
+| Attachments | TaskAttachmentsPanel / DatabaseAttachmentService | KEEP — core safeguards implemented; lifecycle GAP | PostgreSQL payload storage, 10 MiB per file, project/task count/byte quotas, two concurrent uploads, signature-derived media type, executable/archive/HTML/SVG rejection, metadata-only list, bounded reads, and safe forced downloads are implemented. Missing: individual attachment delete API/UI, antivirus/quarantine, expiry/retention purge and content-hash dedup. Define delete authority/soft-vs-hard semantics, scan/read gates, retention/legal hold and project-scoped dedup before schema work. |
 | Task phases / Task Kinds | Agents / TaskKindEditor и TaskDetail | GROUP | Управление типами задач в AI & Runtime; назначенные фазы остаются видимы в Task Detail |
 | Subtasks | Task Work panel / Pipeline | KEEP | Оставить частью Pipeline задачи; не создавать отдельный независимый backlog подзадач |
 | Pipeline sessions | PipelinePanel / ActivityPanel | KEEP | Сохранить историю Planner/Actor/Review и диагностику в задаче |
@@ -524,7 +524,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 - additional product feature gates and usage counters;
 - individual data-subject export, deletion/erasure, retention/purge and correction reporting;
 - Kubernetes-native logs and live production operational verification;
-- attachment antivirus, expiry and deduplication.
+- attachment deletion contract, antivirus/quarantine, expiry/retention and deduplication.
 
 ## 8. План реализации по этапам
 
