@@ -4003,4 +4003,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="NotSet" xml:space="preserve">
     <value>Nicht festgelegt</value>
   </data>
+  <data name="ContextScopeEditorHint" xml:space="preserve">
+    <value>Legen Sie fest, wo dieser Abschnitt gilt.</value>
+  </data>
 </root>
