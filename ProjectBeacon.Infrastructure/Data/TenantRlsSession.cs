@@ -7,25 +7,25 @@ using Microsoft.EntityFrameworkCore;
 /// </summary>
 public static class TenantRlsSession
 {
-    public static async Task ApplyAsync(BeaconDbContext db, Guid? projectId, Guid? orgId, bool unscoped)
+    public static async Task ApplyAsync(BeaconDbContext db, Guid? projectId, Guid? orgId, bool unscoped, Guid? membershipUserId = null)
     {
         if (db.Database.ProviderName != "Npgsql.EntityFrameworkCore.PostgreSQL")
             return;
 
         await db.Database.OpenConnectionAsync();
-        Apply(db.Database.GetDbConnection(), projectId, orgId, unscoped, TenantScope.MembershipUserId);
+        Apply(db.Database.GetDbConnection(), projectId, orgId, unscoped, membershipUserId ?? TenantScope.MembershipUserId);
     }
 
     /// <summary>
     /// Synchronous variant for the context factory, which cannot await.
     /// </summary>
-    public static void Apply(BeaconDbContext db, Guid? projectId, Guid? orgId, bool unscoped)
+    public static void Apply(BeaconDbContext db, Guid? projectId, Guid? orgId, bool unscoped, Guid? membershipUserId = null)
     {
         if (db.Database.ProviderName != "Npgsql.EntityFrameworkCore.PostgreSQL")
             return;
 
         db.Database.OpenConnection();
-        Apply(db.Database.GetDbConnection(), projectId, orgId, unscoped);
+        Apply(db.Database.GetDbConnection(), projectId, orgId, unscoped, membershipUserId ?? TenantScope.MembershipUserId);
     }
 
     private static void Apply(DbConnection? connection, Guid? projectId, Guid? orgId, bool unscoped, Guid? membershipUserId)
