@@ -577,3 +577,23 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Existing `ListOrgsHandler` is not a suitable all-managed-org selector by itself: for non-admin callers it queries within the caller's currently bound tenant context. The new selector should use a narrow exact-user membership query (Owner/Admin only, Active Org only) and return only safe Org display fields. Do not give Org Members a broad Org/project catalog or create an Org-only tenant context for ordinary Members.
 - Keep “Create a new organization” separate from “Create a project in an organization I manage”; keep the existing InviteOnly operator-provisioning rule. Revalidate exact `Org/Administer` at project creation as the handler already does.
 - Regression coverage should include two managed Orgs, one managed plus one Member-only Org, inactive/suspended Orgs, selected Org authorization recheck, and no leakage of other membership/project metadata.
+
+
+## 2026-12-06 — Task Attachments security and lifecycle audit
+
+### Verified existing protections
+- New uploads are stored in PostgreSQL `bytea`; the optional legacy filesystem path is read-only compatibility. The service streams and bounds reads, checks declared vs actual length, and limits each file to 10 MiB.
+- Default quotas are 1 GiB per project, 50 attachments per task and 10,000 per project; uploads are serialized by a project-scoped PostgreSQL advisory lock and a process-wide two-slot concurrency limit. Quotas are computed from current rows/bytes, not a denormalized counter.
+- Client Content-Type is ignored. The service derives media type from signatures, requires valid UTF-8/NUL-free text where relevant, and rejects SVG/HTML, archive formats and common executable signatures/extensions. SVG/HTML are not accepted; only PNG/JPEG/GIF/WebP with matching magic bytes can be previewed inline.
+- Download responses use attachment disposition by default, `nosniff`, restrictive sandbox CSP, `private, no-store` and no referrer; PDF is not rendered inline. Legacy bytes are re-inspected before return. List loads metadata only; payload bytes are read only after an explicit open. Agent reads can request a smaller byte cap.
+- Regression tests cover database storage, length mismatch, signature-derived image type, executable/archive rejection, quotas and read limits.
+
+### Confirmed remaining gaps
+- No antivirus/malware scanning, quarantine state or clean/rejected verdict exists before an uploaded file becomes visible/downloadable or available to an agent. Signature and extension checks are file-type controls, not malware detection.
+- No attachment expiry/retention policy, age-based purge worker or user-visible lifecycle exists. Rows have CreatedAt only; normal task/project deletion cascades are not a retention policy.
+- No content hash or content-level deduplication exists. StorageKey is random and uniquely indexed; identical bytes uploaded twice remain two stored payloads and count twice toward quotas.
+
+### Follow-up contract
+- Define a scan lifecycle (PendingScan/Clean/Rejected or equivalent) and ensure downloads, previews and Agent reads cannot consume unscanned/quarantined content. Decide whether scanning is local, hosted or a configurable provider; do not mark a file Clean solely from MIME/signature detection.
+- Define retention/expiry by project/workspace policy and task lifecycle, including legal holds, immutable history/export implications and server-side purge behavior.
+- If deduplication is added, scope hashes at least to the authorized project/workspace boundary to avoid cross-tenant content-existence disclosure. Preserve per-attachment ownership/audit metadata when payload bytes are shared.
