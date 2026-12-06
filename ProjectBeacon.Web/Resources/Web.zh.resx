@@ -3957,4 +3957,6 @@
   <data name="ExternalMergeProofMergeCommit" xml:space="preserve"><value>GitHub 合并提交</value></data>
   <data name="ExternalMergeProofMergedAt" xml:space="preserve"><value>合并时间</value></data>
   <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>工作站验证时间</value></data>
+  <data name="ExternalMergeProofSourceBranch" xml:space="preserve"><value>源分支</value></data>
+  <data name="ExternalMergeProofRemoteBaseSha" xml:space="preserve"><value>获取的目标提交</value></data>
 </root>
