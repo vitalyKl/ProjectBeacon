@@ -3459,3 +3459,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
 - The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
+
+
+### Task attachment access revalidation
+
+- `IAttachmentService` is used directly from the Blazor Task Detail component, so HTTP endpoint filters alone did not protect list/read/upload calls in a long-lived circuit. `DatabaseAttachmentService` now requires the current actor and checks `Task/Read` for listing/download and `Task/Update` for upload.
+- Upload acquires the project row lock used by membership-removal flows and performs the fresh permission check before inserting metadata/payload. A previously open task view no longer retains attachment access after direct ProjectMember access is revoked.
+- API route capability filters remain in place. Organization export passes its already-authorized Owner/Admin actor when reading legacy filesystem-backed attachments.
+- Regression test uploads a file, revokes the ProjectMember, then verifies list/read/upload are denied while the stored attachment remains intact.
+- This change does not add antivirus scanning, per-attachment delete, expiry, deduplication, or a shared upload rate limiter for direct Web/API paths.
