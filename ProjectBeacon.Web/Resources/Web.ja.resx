@@ -3957,4 +3957,6 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ExternalMergeProofMergeCommit" xml:space="preserve"><value>GitHub マージコミット</value></data>
   <data name="ExternalMergeProofMergedAt" xml:space="preserve"><value>マージ日時</value></data>
   <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>ワークステーション確認日時</value></data>
+  <data name="ExternalMergeProofSourceBranch" xml:space="preserve"><value>ソースブランチ</value></data>
+  <data name="ExternalMergeProofRemoteBaseSha" xml:space="preserve"><value>取得した対象コミット</value></data>
 </root>
