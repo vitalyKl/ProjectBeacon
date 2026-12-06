@@ -25,8 +25,11 @@ public sealed class TenantIsolationMiddleware
         // Only a verified Human identity receives the SELECT-only OrgMember self-read
         // scope. API tokens and device credentials never inherit the issuer/owner user id.
         var requestActor = ActorContextFactory.FromPrincipal(ctx.User);
-        using var membershipUserScope = requestActor is { IsHuman: true, UserId: { } humanUserId }
-            ? TenantScope.EnterMembershipUserScope(humanUserId)
+        var membershipUserId = requestActor is { IsHuman: true, UserId: { } humanUserId }
+            ? humanUserId
+            : (Guid?)null;
+        using var membershipUserScope = membershipUserId is { } scopedUserId
+            ? TenantScope.EnterMembershipUserScope(scopedUserId)
             : null;
 
         Guid? projectId;
@@ -38,6 +41,7 @@ public sealed class TenantIsolationMiddleware
             await TenantRlsSession.ApplyAsync(db, null, null, unscoped: true);
             (projectId, orgId) = await ResolveTenantScopeAsync(ctx, db);
             tenantContext?.Assign(projectId, orgId, unscoped: false);
+            tenantContext?.SetMembershipUserId(membershipUserId);
 
             OrganizationLifecycleStatus? lifecycleStatus = null;
             if (orgId is { } resolvedOrgId && resolvedOrgId != Guid.Empty)
@@ -54,7 +58,8 @@ public sealed class TenantIsolationMiddleware
                 enforced: orgId is { } lifecycleOrgId && lifecycleOrgId != Guid.Empty);
         }
 
-        await TenantRlsSession.ApplyAsync(db, projectId, orgId, unscoped: false);
+        await TenantRlsSession.ApplyAsync(
+            db, projectId, orgId, unscoped: false, membershipUserId);
 
         IDisposable? projectScope = projectId is { } projectPid ? TenantScope.EnterProjectScope(projectPid) : null;
         IDisposable? orgScope = orgId is { } oid ? TenantScope.EnterOrgScope(oid) : null;
