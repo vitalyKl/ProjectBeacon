@@ -63,6 +63,13 @@ public sealed class ImportFilesHandlerTests : IDisposable
         Assert.Equal(1, section.Revision);
         Assert.Equal("Initial guidance.", section.BodyMarkdown);
         Assert.Equal("repo/AGENTS.md", section.SourcePath);
+        Assert.Equal(ContextReviewState.NeedsReview, section.ReviewState);
+
+        section.MarkReviewed(_userId.ToString("D"));
+        var approval = await new ContentWriter().SaveAsync(
+            _db, section, "Human", _userId.ToString("D"), TestContext.Current.CancellationToken);
+        Assert.True(approval.Success, approval.Error);
+        Assert.Equal(ContextReviewState.Reviewed, section.ReviewState);
 
         var updated = await handler.HandleAsync(new ImportFilesCommand(
             _projectId,
@@ -73,8 +80,9 @@ public sealed class ImportFilesHandlerTests : IDisposable
         Assert.Equal(0, updated.Value);
 
         await _db.Entry(section).ReloadAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(2, section.Revision);
+        Assert.Equal(3, section.Revision);
         Assert.Equal("Updated guidance.", section.BodyMarkdown);
+        Assert.Equal(ContextReviewState.NeedsReview, section.ReviewState);
 
         var history = await _db.ContentVersions
             .Where(version => version.ProjectId == _projectId
@@ -82,7 +90,10 @@ public sealed class ImportFilesHandlerTests : IDisposable
                 && version.TargetId == section.Id)
             .OrderBy(version => version.Revision)
             .ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(new[] { 1, 2 }, history.Select(version => version.Revision).ToArray());
+        Assert.Equal(new[] { 1, 2, 3 }, history.Select(version => version.Revision).ToArray());
+        using var updatedSnapshot = System.Text.Json.JsonDocument.Parse(history[^1].ContentJson);
+        Assert.Equal((int)ContextReviewState.NeedsReview,
+            updatedSnapshot.RootElement.GetProperty("reviewState").GetInt32());
     }
 
     [Fact]
