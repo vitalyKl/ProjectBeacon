@@ -532,7 +532,7 @@ internal static class CommandExecutionPolicy
 
             if (ContainsPathOutsideWorktree(argument, workingDirectory))
             {
-                error = "Absolute paths and parent-directory traversal outside the isolated worktree are not allowed. Synchronize the real project from the ProjectBeacon interface; an agent session cannot access the real project directory.";
+                error = "Explicit absolute paths and parent-directory traversal outside the isolated worktree are rejected by run_command. This argv check is not a filesystem sandbox; scripts still run with the workstation user's operating-system permissions.";
                 return false;
             }
         }
