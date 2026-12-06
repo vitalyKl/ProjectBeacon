@@ -494,3 +494,29 @@ This section makes the approved Personal/Team direction concrete without selecti
 - AI & Runtime: Agents, Workstations, Chat, Connections.
 - Administration: Project settings, Create Project, conditional Organization/Billing, Settings.
 - No route, authorization rule, tenant scope or backend/API contract changed.
+
+
+## 2026-12-06 — Project soft-delete lifecycle audit
+
+### Current implementation is physical deletion
+- `Project` has no `DeletedAt`, `PurgeAfter`, lifecycle status, deletion actor or restoration metadata. There is no `RestoreProjectHandler`, retention worker or project purge service. `OrganizationLifecycleStatus` exists for Org only; it is not a Project lifecycle.
+- `DeleteProjectHandler` calls `AuthorizationService.CanAsync(Project, Administer)`, then immediately removes project data and calls `db.Projects.Remove(project)`. Before that it physically deletes TaskDependencies, Decisions, ContextSections and Constraints and clears selected references. EF relationship cascades cover tasks, labels, releases, members, invites and API tokens. This is not a reversible tombstone.
+- The handler explicitly refuses deletion when any Release history exists (`Conflict`). The accepted product contract instead requires a 30-calendar-day soft-delete that retains release history and all Beacon data for restoration; release history must not block tombstoning.
+- The current permission is broader than the accepted lifecycle contract: `Project/Administer` admits Project Owner/Admin and inherited Org Owner/Admin (plus System Admin). The accepted delete/restore authority is Org Owner or System Admin only; Project Owner/Admin and Org Admin must not get a lifecycle override.
+- The delete handler does not send local folder/worktree cleanup commands. The product contract must preserve this guarantee: soft-delete, restore and eventual server-side purge never remove local workstation directories or task worktrees and never dispatch a cleanup command.
+- `TenantScopedQueryFilterConvention` filters project-scoped rows by the bound ProjectId plus active owning-Org lifecycle; there is no Project lifecycle condition. `ListMyProjectsHandler` and current-project discovery use `IgnoreQueryFilters()` in places, and `AuthorizationService.GetProjectOrgIdAsync` also bypasses filters. Adding `DeletedAt` alone would therefore not hide a tombstoned project or prevent reads/actions through already-bound project ids.
+- Physical deletion also cascades project membership, invites and API tokens. For a reversible tombstone, token/invite behavior needs explicit state semantics: block access/redemption during the 30-day window; restoration must not silently reactivate old credentials/invites without a deliberate security decision. Existing runtime bindings, pending/running command rows, RemoteLandingProof, snapshots, audit history and review provenance must be inventoried before defining cascade/retention.
+
+### Required lifecycle design
+- Add a Project lifecycle (`Active`, `SoftDeleted`, `Purging`/`Purged`) with UTC `DeletedAt`, `PurgeAfterUtc` (exactly 30 calendar days), `DeletedByUserId`/actor kind and a concurrency revision. Use one atomic transaction for Active → SoftDeleted and audit event.
+- Implement exact authority checks independent of `Project/Administer`: only a Human Org Owner of the owning Org or System Admin may soft-delete/restore. Org Admin, Project Owner and Project Admin are insufficient. Apply the same gate to restore.
+- Centralize the Active-project check across Application authorization and project discovery. Exclude soft-deleted projects from project switchers, default/current project selection, creation targets, search, task/context/release/report queries and runtime command enqueue. Existing ProjectId-bound APIs/MCP must fail closed even when the caller still has a ProjectMember row or a token.
+- Keep data rows and relationship history intact during the recovery window. Make the tombstone visible only to authorized Org Owner/System Admin lifecycle screens; do not make a deleted project generally readable to members. Define whether administrators can view a bounded restore summary without opening normal project content.
+- On soft-delete, disable/revoke project API tokens immediately; invalidate or mark ProjectInvites unusable; cancel Pending workstation commands and prevent new ones. Running command termination must use the separately specified stop/ack handshake; do not claim a running process stopped based on database/token state alone. Preserve runtime bindings and all local files; no Workstation cleanup.
+- Restore within the window reactivates the Project and its Beacon data but does not automatically re-enable old API tokens or redeem expired invites. Require token reissue and new invites unless a later explicit policy says otherwise. Re-check Org Active state, entitlement and Owner authority before restore.
+- Purge only after `PurgeAfterUtc`, through a retryable Worker with a durable purge state, bounded batches, idempotent audit and failure recovery. Purge all retained Project database data and references, including release snapshots/proofs, but never attempt filesystem cleanup or remote Git actions.
+- Add tests for exact role matrix, 30-day boundary (UTC/calendar semantics), restore, purge idempotency/retry, project-discovery hiding, already-bound API token/MCP denial, Release history retention, active command behavior, RLS/EF filters and the no-local-cleanup invariant.
+
+### Priority and dependencies
+- This is P1 destructive lifecycle work and requires a separate implementation PR with migration, authorization matrix, worker and cross-platform/DB tests. Do not patch the current physical delete handler by only adding a timestamp.
+- It depends on a safe project lifecycle guard in authorization/discovery and the acknowledged stop protocol for already-running workstation work. Keep physical purge separate from the reversible tombstone transition.
