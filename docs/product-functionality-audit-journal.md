@@ -457,8 +457,9 @@ This section makes the approved Personal/Team direction concrete without selecti
 
 ### Adjacent Context work
 - **MCP `context_compile` (#328, merged as `170e280b6f80046f941202bc08ea81f087128e10`):** argument dispatch, task/repo/path/budget forwarding, workspace binding, Actor task pinning and local CodeIndex capsule constraints are implemented. Exact-head Linux/Windows/macOS CI passed.
-- **AGENTS.md export (clean-main successor #331):** CompileBrief and ExportAgentsMd will use one shared Project/Repo/Path/Task selector, merge policy and Reviewed-only gate. Repo export includes Project fallback; Path export includes Repo plus matching ancestors; Task and NeedsReview are excluded. #331 is stacked on the current main and requires exact-head CI.
-- **Remaining Context gaps:** customer UI still creates only Project-scoped sections; Repo/Path/Task controls and NeedsReview/Reviewed status actions are missing. No composite TaskId foreign key exists yet; decide Task deletion/history semantics and migration/backfill before adding it. Deleting a Repo project currently clears RepoId without updating ScopeType/Path; define tombstone/history semantics and never promote Path guidance to project-wide context silently.
+- **AGENTS.md export (closed by PR #331, merged as `8b71123126d1719934ec348f8fc8f2d4d22ff8c5`):** CompileBrief and ExportAgentsMd now share one Project/Repo/Path/Task selector, merge policy and Reviewed-only gate. Repo export includes Project fallback; Path export includes Repo plus matching ancestors; Task and NeedsReview are excluded. Exact-head Linux/Windows/macOS CI passed.
+- **Context UI (PR #332, CI pending):** the Context editor now creates/edits Project/Repo/Path/Task scoped sections, obtains Repo targets only from projects the user can access in the same organization, and Task targets from the current project's authorized task list. The chosen target is also used by Compile and AGENTS.md Export; Task export is disabled. Section rows show both ReviewState and scope metadata. The existing `/inbox` already provides revision-checked Approve/Reject for NeedsReview drafts; Context now shows the pending count and links to that Inbox rather than duplicating review actions.
+- **Remaining Context gaps:** no composite TaskId foreign key exists yet; decide Task deletion/history semantics and migration/backfill before adding it. Deleting a Repo project currently clears RepoId without updating ScopeType/Path; define tombstone/history semantics and never promote Path guidance to project-wide context silently.
 
 ### Workstation/runtime audit status
 - **PR #312 merged** as `84f92788d0ca8facae94e311043c44f8a761d328`: Project Settings lists every runtime, status/capabilities and confirmed detach, without disclosing other users' private LocalRoot paths. PR #311 was closed as superseded because it displayed every runtime's local path.
@@ -471,7 +472,7 @@ This section makes the approved Personal/Team direction concrete without selecti
 
 ### Next audit actions
 - PR #323 (Context server contract), #321 (explicit workstation selection), #318 (runtime inventory UI/audit), #312 (runtime inventory UI) and #330 (effective-access runtime revocation) are merged.
-- Complete PR #331 (shared CompileBrief/AGENTS export selector) after exact-head Linux/Windows/macOS CI.
-- Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
+- Complete PR #332 (Context scope management UI) after exact-head Linux/Windows/macOS CI; approve/reject continues through the existing Inbox.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
+- Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
