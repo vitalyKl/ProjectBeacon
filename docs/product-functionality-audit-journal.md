@@ -435,6 +435,14 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Browser verification of Project Settings and Task Detail is still required. Backend/Application/API/MCP tests for the explicit workstation contract must pass on the exact PR head before merge.
 
 
+## 2026-12-06 — Project metadata detail-read authorization
+
+### Confirmed finding
+- `GetProjectHandler` previously loaded the requested Project through EF query filters and did not call `Project/Read`. The custom `Projects` query filter and PostgreSQL RLS policy are organization-scoped (`OrgId`), while a direct ProjectMember receives both its selected `ProjectId` and owning `OrgId` in the tenant context. The API middleware independently validates the selected project, but the Application handler did not enforce the same project boundary itself.
+- Added an exact `Project/Read` check in `GetProjectHandler` before reading project metadata. This preserves direct ProjectMember access to their own project and inherited Org Owner/Admin access, while denying a Project Member who requests a sibling project in the same organization.
+- Regression tests cover the sibling-project denial under Org tenant scope and the inherited Org Admin read path. The authorization matrix no longer treats request tenant scope as the sole handler-level authorization.
+- This is a read-boundary hardening change only; it does not change project discovery, membership grants, billing or SaaS seat accounting.
+
 ## 2026-12-06 — Context/brief, Decisions and Reports audit
 
 ### Verified access behavior
