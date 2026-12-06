@@ -509,7 +509,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 
 ### P2 — расширение после консолидации
 
-- Фильтруемая история активности проекта.
+- **Фильтруемая история активности проекта — NOT IMPLEMENTED.** Current `/admin/audit` is operator-only (`AuditRead`/`AuditExport`) and `AuditEvent` stores allowlisted security/operator metadata; Task Pipeline activity is per-session `ActivityJson`; Content History is per-target revision history. None is a customer-wide project timeline. Add a dedicated Project/Read-scoped, bounded/cursor-paged event read model with explicit event producers, safe summaries/target links, actor/type/date filters and defined retention; do not expose raw AuditEvents, prompts, tool payloads or content bodies.
 - Отчёты успешности Pipeline, причин failures и повторных запусков.
 - Модельная аналитика: tokens, context utilization, стоимость, generation time.
 - Аналитика delivery и выполнения Milestones.
