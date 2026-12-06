@@ -3920,4 +3920,6 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Выбрана недопустимая рабочая станция.</value>
   </data>
+  <data name="ProjectOrganization" xml:space="preserve"><value>Организация</value></data>
+  <data name="CreateNewOrganization" xml:space="preserve"><value>Создать новую организацию</value></data>
 </root>
