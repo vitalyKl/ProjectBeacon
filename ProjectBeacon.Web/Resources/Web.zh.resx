@@ -4014,4 +4014,7 @@
   <data name="ContextScopeEditorHint" xml:space="preserve">
     <value>编辑时，章节的作用范围和类型保持不变。要在其他范围添加内容，请使用“新建章节”。</value>
   </data>
+  <data name="ContextUnsavedChangesTitle" xml:space="preserve"><value>未保存的上下文更改</value></data>
+  <data name="ContextUnsavedChangesPrompt" xml:space="preserve"><value>此部分包含未保存的更改。要放弃更改并继续吗？</value></data>
+  <data name="ContextDiscardChanges" xml:space="preserve"><value>放弃更改</value></data>
 </root>
