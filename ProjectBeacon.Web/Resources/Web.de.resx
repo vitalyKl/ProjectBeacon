@@ -3943,4 +3943,6 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Die ausgewählte Arbeitsstation ist ungültig.</value>
   </data>
+  <data name="CreateProjectInManagedOrganization" xml:space="preserve"><value>Dieses Projekt in einer von Ihnen verwalteten Organisation erstellen</value></data>
+  <data name="ManagedOrganizationsUnavailable" xml:space="preserve"><value>Die von Ihnen verwalteten Organisationen konnten nicht geladen werden. Aktualisieren Sie die Seite und versuchen Sie es erneut.</value></data>
 </root>
