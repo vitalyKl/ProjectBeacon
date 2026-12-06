@@ -274,6 +274,47 @@ public sealed partial class DeviceHandlerTests
     }
 
     [Fact]
+    public async Task RemoveProjectMember_KeepsRuntimeWhenSystemAdminRetainsEffectiveProjectAccess()
+    {
+        var (owner, project) = await SeedMemberAsync();
+        var systemAdmin = User.Create(
+            "runtime-system-admin", "runtime-system-admin@beacon.local", "hash", isAdmin: true);
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.Users.Add(systemAdmin);
+            _db.ProjectMembers.Add(ProjectMember.Create(
+                project.Id, systemAdmin.Id, MemberRole.Member));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var adminActor = new ActorContext(
+            ActorType.Human, systemAdmin.Id, true, null, null,
+            project.Id, null, ApiTokenCapability.None);
+        var device = await new CreateDeviceHandler(Factory()).HandleAsync(
+            new CreateDeviceCommand(new CreateDeviceRequest(
+                "system-admin-runtime", "fp-" + Guid.NewGuid().ToString("N"), systemAdmin.Id)),
+            TestContext.Current.CancellationToken);
+        Assert.True(device.Success, device.Error);
+        var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
+            new AttachRuntimeCommand(new AttachRuntimeRequest(
+                project.Id, device.Value!.Id, systemAdmin.Id, "/workspace/system-admin", adminActor)),
+            TestContext.Current.CancellationToken);
+        Assert.True(attached.Success, attached.Error);
+
+        var removed = await new RemoveProjectMemberHandler(
+                Factory(), new AuthorizationService())
+            .HandleAsync(new RemoveProjectMemberCommand(
+                new RemoveProjectMemberRequest(project.Id, systemAdmin.Id),
+                RuntimeActor(owner.Id, project.Id)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(removed.Success, removed.Error);
+        _db.ChangeTracker.Clear();
+        Assert.True(await _db.ProjectRuntimes.IgnoreQueryFilters().AnyAsync(
+            runtime => runtime.Id == attached.Value!.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task EnqueueProjectRuntimeCommand_CapturesRootAndBlocksConcurrentRuntimeMutation()
     {
         var (user, project) = await SeedMemberAsync();
