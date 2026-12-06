@@ -34,10 +34,10 @@ public static class TenantScope
 
     public static bool IsUnscoped => _unscoped.Value;
 
-    public static IDisposable EnterMembershipUserScope(Guid userId)
+    public static IDisposable EnterMembershipUserScope(Guid? userId)
     {
         if (userId == Guid.Empty)
-            throw new ArgumentException("A non-empty user id is required.", nameof(userId));
+            throw new ArgumentException("The user id cannot be empty.", nameof(userId));
         var previous = _membershipUserId.Value;
         _membershipUserId.Value = userId;
         return new ScopeReset(() => _membershipUserId.Value = previous);
