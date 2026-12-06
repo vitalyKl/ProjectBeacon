@@ -283,13 +283,13 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
             result.Value!,
             item =>
             {
-                Assert.Equal(_orgA, item.Id);
+                Assert.Equal(s_orgA, item.Id);
                 Assert.Equal("Runtime A Org", item.Name);
                 Assert.Equal(MemberRole.Owner, item.Role);
             },
             item =>
             {
-                Assert.Equal(_orgB, item.Id);
+                Assert.Equal(s_orgB, item.Id);
                 Assert.Equal("Runtime B Org", item.Name);
                 Assert.Equal(MemberRole.Admin, item.Role);
             });
@@ -297,7 +297,7 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         // A later normal Org context must not inherit the previous user-only GUC
         // when Npgsql reuses the pooled connection.
         var orgTenant = new TenantContext();
-        orgTenant.Assign(Guid.Empty, _orgA, unscoped: false);
+        orgTenant.Assign(Guid.Empty, s_orgA, unscoped: false);
         var orgFactory = new BeaconDbFactory(NewAppOptions(_appConn), orgTenant);
         await using (var orgDb = orgFactory.CreateDbContext())
         {
@@ -334,7 +334,7 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         }
 
         // Ordinary current-Org scope still sees the complete roster in that Org.
-        await SetOrgScopeAsync(conn, _orgA, "false");
+        await SetOrgScopeAsync(conn, s_orgA, "false");
         Assert.Equal(2, await CountTableRowsAsync(conn, "OrgMembers"));
     }
 
