@@ -3960,7 +3960,7 @@
     <value>Выберите репозиторий или задачу, необходимые для этой области.</value>
   </data>
   <data name="ContextCompileTargetHint" xml:space="preserve">
-    <value>Цель компиляции и экспорта:</value>
+    <value>Выбранная цель:</value>
   </data>
   <data name="ContextTaskExportUnavailable" xml:space="preserve">
     <value>Контекст конкретной задачи нельзя экспортировать в общий AGENTS.md.</value>
