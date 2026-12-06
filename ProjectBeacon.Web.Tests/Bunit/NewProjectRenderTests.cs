@@ -57,6 +57,33 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public async Task NewProject_ListsOnlyOrganizationsTheUserCanManageAndAllowsSelection()
+    {
+        var user = DbContext.Users.Single();
+        var currentOrg = DbContext.Orgs.Single();
+        var managedOrg = Org.Create("Second managed organization");
+        var memberOrg = Org.Create("Member-only organization");
+        DbContext.Orgs.AddRange(managedOrg, memberOrg);
+        DbContext.OrgMembers.AddRange(
+            OrgMember.Create(currentOrg.Id, user.Id, MemberRole.Owner),
+            OrgMember.Create(managedOrg.Id, user.Id, MemberRole.Admin),
+            OrgMember.Create(memberOrg.Id, user.Id, MemberRole.Member));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Projects.New>();
+
+        Assert.Contains("Create this project in an organization you manage", cut.Markup);
+        Assert.Contains("Acme", cut.Markup);
+        Assert.Contains("Second managed organization", cut.Markup);
+        Assert.DoesNotContain("Member-only organization", cut.Markup);
+
+        var selector = cut.FindComponent<MudBlazor.MudSelect<Guid?>>();
+        await cut.InvokeAsync(() => selector.Instance.ValueChanged.InvokeAsync(managedOrg.Id));
+
+        Assert.Equal(managedOrg.Id, selector.Instance.GetState(state => state.Value));
+    }
+
+    [Fact]
     public async Task NewProject_SelectingCurrentOrganizationHidesNewOrganizationNameField()
     {
         var user = DbContext.Users.Single();
