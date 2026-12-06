@@ -9,9 +9,10 @@ using Microsoft.EntityFrameworkCore;
 /// <summary>
 /// A safe organization choice for creating a project. No roster or invitation data is returned.
 /// </summary>
+/// <summary>Role is null only when a system administrator is selecting the active organization without OrgMember membership.</summary>
 public sealed record ManagedOrganizationOptionDto(Guid Id, string Name, MemberRole? Role);
 
-/// <summary>Lists active organizations where the current human is an Owner or Admin.</summary>
+/// <summary>Lists active organizations the current human can administer.</summary>
 public sealed record ListManagedOrganizationsForProjectCommand(ActorContext Actor)
     : ICommand<Result<IReadOnlyList<ManagedOrganizationOptionDto>>>;
 
