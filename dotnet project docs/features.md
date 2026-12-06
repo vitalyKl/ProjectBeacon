@@ -43,6 +43,10 @@ Board and Backlog are two views of one task domain. They are intentionally not s
 
 Not currently implemented. The Ctrl+K CommandPalette is navigation-only; MCP search_code searches local source files, not database content. The approved v1 scope is per-project deterministic search over Tasks, Context sections, Decisions, enabled Releases and authorized Reports, with per-source read checks, review-state visibility, bounded snippets/results and direct navigation targets. No RAG/embeddings or separate index is required initially. Comments, attachments, Workspace sections, proposals, Agent Results and local code remain out of scope until separate provenance/retention rules are defined.
 
+## Unified Notifications / Attention
+
+Not currently implemented as a durable feed. UiNotificationService provides transient Snackbar feedback; MainLayout shows an Inbox-only count plus separate Pipeline and workstation status indicators. The Inbox remains the workflow surface for proposal/context review. A future Attention feed should store per-user references to authorized source records, preserve read/dismiss state and deduplicate events; it must not expose raw AuditEvents or duplicate source actions.
+
 ## Task pipeline and agent execution
 
 The task pipeline has Planner, Actor and Review roles.
