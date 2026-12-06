@@ -6,7 +6,9 @@ using Application.Entitlements;
 using Application.Identity;
 using Application.Persistence;
 using Application.Projects;
+using Domain.Entities.Context;
 using Domain.Entities.Identity;
+using Domain.Entities.Projects;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -162,6 +164,41 @@ public sealed class ProjectLifecycleTests : IDisposable
             .HandleAsync(new DeleteProjectCommand(projectId, actor), TestContext.Current.CancellationToken);
         Assert.True(deleted.Success, deleted.Error);
         Assert.False(await _db.Projects.IgnoreQueryFilters().AnyAsync(p => p.Id == projectId, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Delete_RejectsRepositoryProjectReferencedByExternalRepoOrPathContext()
+    {
+        var (actor, projectId) = await CreateOwnedProject();
+        var project = await _db.Projects.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == projectId, TestContext.Current.CancellationToken);
+        var repo = Project.Create("Referenced repository", null, project.OrgId);
+        _db.Projects.Add(repo);
+
+        var repoSection = ContextSection.Create(
+            "architecture", "Repository architecture", "Repository-scoped guidance.",
+            projectId, ContextScopeType.Repo, repoId: repo.Id);
+        var pathSection = ContextSection.Create(
+            "conventions", "Source conventions", "Path-scoped guidance.",
+            projectId, ContextScopeType.Path, repoId: repo.Id, path: "src/api");
+        _db.ContextSections.AddRange(repoSection, pathSection);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
+            .HandleAsync(new DeleteProjectCommand(repo.Id, actor), TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.Contains("repository scope", deleted.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == repo.Id, TestContext.Current.CancellationToken));
+
+        var storedSections = await _db.ContextSections.IgnoreQueryFilters()
+            .Where(section => section.ProjectId == projectId)
+            .ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(repo.Id, Assert.Single(storedSections.Where(section => section.ScopeType == ContextScopeType.Repo)).RepoId);
+        Assert.Equal(repo.Id, Assert.Single(storedSections.Where(section => section.ScopeType == ContextScopeType.Path)).RepoId);
+        Assert.Equal("src/api", storedSections.Single(section => section.ScopeType == ContextScopeType.Path).Path);
     }
 
     private async Task<(ActorContext Actor, Guid ProjectId)> CreateOwnedProject(IEntitlementEvaluator? evaluator = null)
