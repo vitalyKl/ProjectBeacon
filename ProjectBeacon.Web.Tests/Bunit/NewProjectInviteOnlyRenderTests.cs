@@ -83,6 +83,6 @@ public sealed class NewProjectInviteOnlyRenderTests : BUnitRenderBase
         Assert.DoesNotContain("Create a new organization", cut.Markup);
 
         await cut.InvokeAsync(() => organizationSelect.Instance.ValueChanged.InvokeAsync(secondManaged.Id));
-        await cut.WaitForAssertion(() => Assert.Contains("Bravo managed", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Bravo managed", cut.Markup));
     }
 }
