@@ -216,6 +216,7 @@ public sealed class DatabaseAttachmentServiceTests : IDisposable
             fixture.Project.Id, fixture.Task.Id, fixture.Actor, followUp,
             "new.txt", "text/plain", followUp.Length, TestContext.Current.CancellationToken);
         Assert.Null(deniedUpload);
+        Assert.Equal(0, followUp.Position); // Rejected before reading payload bytes.
 
         Assert.Single(await _db.TaskAttachments.ToListAsync(TestContext.Current.CancellationToken));
     }
