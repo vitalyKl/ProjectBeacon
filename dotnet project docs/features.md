@@ -16,7 +16,7 @@ Current desktop shell and Command Palette groups are Operate, Intelligence, Plan
 
 ProjectBeacon is a hosted, multi-tenant project operating system for mixed human and local-agent development.
 
-- Current persistence: an Organization (`Org`) owns members, invitations, projects and entitlement/subscription state. Approved target product model (not yet implemented): Personal workspaces for solo developers and Team workspaces for collaboration share this tenant/project/task model; subscription belongs to a workspace and payer/payment method belongs to a User.
+- Current persistence: an Organization (`Org`) is the only workspace/tenant container and owns members, invitations, projects and organization entitlement state. It has no Personal/Team discriminator or payer relation. The approved target product model (not implemented) is Personal workspaces for solo developers and Team workspaces for collaboration; subscription belongs to a workspace and payer/payment method belongs to a User. Deployed InviteOnly alpha blocks customer self-service Org/Personal workspace creation.
 - A Project is the main customer work scope and contains tasks, project knowledge, labels, milestones, releases, project policies and runtime bindings.
 - A user owns agent configuration, model registry, provider connections and enrolled workstations.
 - A workstation is a user-owned machine running beacon client. It owns the working tree, native agent runtime, local model process and workstation-local credentials. A user-owned workstation may be explicitly attached to a project as a shared runtime; this does not transfer device ownership or expose its local root, credentials or private settings to other project members.
@@ -74,6 +74,14 @@ No unified customer readiness checklist exists. Existing inputs are distributed:
 ## External Provider and MCP diagnostics
 
 No separate connection-test/health surface exists. Workstation Probe covers local host dependencies and native runtime. Provider Connections supports config CRUD and safe `HasApiKey` metadata only; Project MCP Servers supports config CRUD and secret-presence metadata only. Effective MCP calls also require project server Enabled, workstation consent and profile tool grants. Failures are currently observed when a real Chat/Pipeline call tries the provider or tool. A future optional diagnostic should perform a bounded, non-destructive provider test on the credential-owning workstation and MCP initialize/tools/list on an authorized workstation, return only sanitized status/reason and tested-at, never echo credentials/raw server content, and invalidate results when relevant settings change.
+
+## Project lifecycle and self-service workspace limits
+
+Project deletion currently performs a physical database deletion for a caller with Project/Administer; Project has no soft-delete/recovery state. It conflicts if Release history exists. The approved 30-day soft-delete/restore/purge contract is not implemented. It does not delete local folders/worktrees or send cleanup commands to workstations.
+
+Personal/Team workspace types and self-service Personal workspace creation are not implemented. In deployed InviteOnly alpha, CreateOrgHandler is operator-only. Customer Billing is manual invoices only and payment takes place outside Beacon; provider-neutral contracts exist, but no billing provider implementation is selected or registered. Checkout, portal, payment-method management, verified webhooks and automatic subscription charging are not live.
+
+These are product/SaaS contracts and must be implemented in separate work after decisions on recovery/retention, workspace ownership, payer/payment method, account admission, provider/pricing and unique seat accounting. Do not mix them into non-SaaS Git/harness work.
 
 ## Unified Notifications / Attention
 
