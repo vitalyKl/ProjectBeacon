@@ -1,0 +1,104 @@
+# Project soft-delete: implementation impact map (2026-12-06)
+
+Status: approved product contract; implementation not started. This document maps the current code paths and the required safe implementation order. It does not change runtime behavior.
+
+## 1. Approved behavior
+
+- Delete removes a project from the active Beacon workspace; it never deletes a user's local folder, Git repository, worktree or files.
+- Keep all Beacon project data for 30 calendar days. During this window the project is hidden from normal lists and all project mutations/execution are blocked; an authorized owner may restore the retained data.
+- Only the Organization Owner or System Admin may delete or restore. Project Owner/Admin and Organization Admin must not inherit this lifecycle privilege from Project/Administer or Org/Administer.
+- Release history does not block soft-delete. Release, CandidateSnapshot and audit-relevant data remain available during the recovery window.
+- At the exact retention deadline, a scheduled idempotent worker purges Beacon-held project data.
+- While deleted, no new project API/device commands or pipeline runs are accepted. No cleanup command is sent to a workstation.
+- Restore must not silently reactivate revoked credentials or pending invitations. Their state needs a deliberate security policy.
+
+## 2. Current implementation facts
+
+### Project and authorization
+
+- `Project` implements `IOrgScoped`, has no deletion/lifecycle fields, and is currently physically removed by `DeleteProjectHandler`.
+- `DeleteProjectHandler` runs under `ReleaseScopeMutationCoordinator`, checks `Project/Administer`, refuses deletion when any Release exists, manually deletes selected rows and then removes Project. Project Owner/Admin and inherited Org Owner/Admin can pass this permission check.
+- `AuthorizationService.CanAsync` centralizes most user-facing resource checks and already resolves project ownership/inherited Org roles. A separate lifecycle permission is required: do not reuse `Project/Administer`.
+- `GetCurrentProjectHandler`, `ListMyProjectsHandler`, `CurrentProjectLookup`, `TenantIsolationMiddleware`, `TenantContextBinder` and Web circuit revalidation all have project lookup paths. Some use `IgnoreQueryFilters`; those paths must explicitly select active projects or be restricted to the Trash/restore flow.
+
+### EF filters and PostgreSQL RLS
+
+- `Project` has a custom EF filter in `BeaconDbContext.OnModelCreating` by OrgId and Organization lifecycle.
+- Other `IProjectScoped` entities use `TenantScopedQueryFilterConvention`, which currently filters by exact ProjectId and organization lifecycle, but not project lifecycle.
+- PostgreSQL uses FORCE RLS and tenant GUCs set by `TenantRlsSession`: `app.tenant_project_id`, `app.tenant_org_id`, `app.tenant_unscoped`.
+- Initial RLS policies are in `20260928192329_EnableRls`; later tables add their own policies in their creation migrations. For example, `LandingAttempts`, `RemoteLandingProofs` and `ReleaseCandidateSnapshots` are protected by separate later migrations. A soft-delete change must update the current policy set via a new migration; do not edit historical migrations.
+- `WorkstationCommands` is a deliberate exception in `RlsRuntimeRoleTests`: it carries optional ProjectId context but is device-scoped and queried by DeviceId. It has no project RLS policy. A deleted project's pending commands therefore remain claimable unless they are actively cancelled or the device claim path is changed.
+- `IgnoreQueryFilters` does not bypass PostgreSQL RLS. Trash/restore/purge need an explicit, narrowly scoped database lifecycle access path; do not use general `TenantScope.EnterUnscoped()` as the routine customer lifecycle mechanism.
+
+### Device commands and late completion
+
+- `ClaimNextCommandHandler` selects `Pending` commands by DeviceId, resolves the project LocalRoot for project commands, then performs a guarded Pending -> Running update. It does not check project lifecycle.
+- `ProjectRuntimeMutationGate.CancelPendingRuntimeCommandsAsync` already cancels Pending project commands and revokes command-bound harness tokens for both Pending and Running commands when a user loses effective workstation access. Its documented behavior is intentional: a local process may outlive access revocation.
+- `CompleteCommandHandler` uses guarded state transitions. If a command has already become Cancelled, a late completion cannot successfully call `Succeed`/apply completion side effects. This is a useful primitive for project deletion, but the project deletion path must actually transition affected commands and reject new completions for a deleted project.
+- Running local processes cannot be guaranteed to stop with token revocation. A generic daemon stop/ack protocol is still a separate open capability. Project soft-delete must not claim to terminate a process that is already executing locally.
+
+### Runtime, releases and external references
+
+- ProjectRuntime is a server-side (ProjectId, DeviceId, LocalRoot) binding. Keep the row and LocalRoot through the recovery window; do not send filesystem cleanup commands.
+- ProjectRuntime mutation uses a project-row lock and checks active repository operations. Soft-delete should acquire the same serialization boundary before changing state and cancelling pending commands.
+- Release records have a Project FK with cascade; CandidateSnapshot has restrictive relationships to Project and Release. Soft-delete must preserve both. Purge requires a deterministic delete order under the project lock.
+- PR #338's guard prevents deleting a project while another project's Repo/Path ContextSection references it, because clearing RepoId would invalidate the scope. Soft-delete retains the referenced project row as a tombstone during the recovery window. The final purge must also define what happens to cross-project RepoId references; never silently promote Repo/Path content to Project scope.
+
+## 3. Required implementation sequence
+
+1. **Lifecycle model and migration**
+   - Add `DeletedAtUtc`, `DeletedByUserId` and an explicit `PurgeAfterUtc` (or an equivalently immutable retention deadline) to Project, with a guarded domain transition Active -> Deleted -> Active.
+   - Make deletion/restoration concurrency-safe using the existing Project revision or a dedicated lifecycle revision. Make repeat delete/restore idempotent or return a precise conflict.
+   - Add a bounded index for due purge discovery. The deadline must be computed once at deletion and use UTC; do not recalculate a moving 30-day window on every worker tick.
+
+2. **Lifecycle authorization**
+   - Add an explicit Application policy for exact Org Owner or System Admin. Project Owner/Admin and Org Admin are denied even if they can administer project settings.
+   - Separate normal Project/Read/Update/Execute checks from lifecycle Trash/Restore checks.
+   - Restore must verify the exact owning Org remains Active and the restore deadline has not elapsed.
+
+3. **EF and RLS isolation**
+   - Add project-active filtering to the Project row and every project-scoped read path; normal EF queries must not return deleted projects or their child data.
+   - Extend current RLS policies in a new migration so that project-scoped rows are not visible through ordinary tenant scope when their parent Project is deleted. Include the later-created LandingAttempt, RemoteLandingProof and ReleaseCandidateSnapshot policies.
+   - Add a narrowly scoped lifecycle GUC/access mode for authorized Trash/Restore/Purge operations, bound to the exact ProjectId and OrgId. A generic unscoped bypass is too broad.
+   - Preserve the deliberate DeviceId-scoped WorkstationCommands model, but make the claim/completion path project-lifecycle-aware and cancel the project's queued work before it can be claimed.
+
+4. **Command and execution quiescence**
+   - Under the same project mutation lock used by runtime/release/pipeline operations, reject new API/device commands, pipeline starts, Chat prompts, GitLand and ReleasePrepare for deleted projects.
+   - Transition all still-Pending project commands to Cancelled (not merely hide them). Revoke command-bound harness tokens for Running commands and ensure a late CompleteCommand cannot persist effects or advance a pipeline after deletion.
+   - Do not assume a running local process has stopped. Record the server-side revocation/cancellation state; local files remain untouched. Any hard stop requires a separately designed daemon stop/ack handshake.
+
+5. **Customer lifecycle surfaces**
+   - Normal project lists, switcher, current-project resolution and project settings must hide deleted projects and clear a now-invalid selected project.
+   - Add an Org Owner Trash list and Restore action; System Admin gets an explicitly scoped operator lifecycle path. Do not expose Trash to Project Admin or Org Admin.
+   - Keep deleted project names/content available only to authorized lifecycle readers during retention; never expose LocalRoot or credentials in Trash summaries.
+
+6. **Purge worker**
+   - Add a scheduled worker analogous to `ExpiredRecordsCleanupService`, but using exact `PurgeAfterUtc`, a per-project lock/concurrency guard, bounded batches and idempotent retries.
+   - Purge must handle Releases/CandidateSnapshots and external RepoId references before deleting Project. Preserve AuditEvent retention policy without preserving project content.
+   - A purge retry must be safe after partial progress; ideally make each project purge one transaction where database size permits.
+
+## 4. Data and security decisions required before migration
+
+- **API tokens and invites:** recommended safe default is revoke all project API tokens and expire pending ProjectInvites on soft-delete; do not reactivate them automatically after restore. A restored project owner can issue new credentials/invitations explicitly.
+- **ProjectRuntime:** preserve bindings/LocalRoot for restoration, but make them unusable while deleted. On restore, they may be shown as online/offline and require explicit revalidation before new project commands.
+- **Running commands:** decide whether all Running command rows are immediately marked Cancelled (late completion rejected) while their local processes are allowed to terminate naturally. The current runtime-revocation helper only cancels Pending commands and revokes harness tokens for Running ones.
+- **Cross-project Repo/Path ContextSection references:** the project row must remain as a tombstone during the retention window. Before final purge, decide whether purge is blocked until references are re-scoped/removed or whether a specific reference-cleanup/tombstone policy is approved. Never broaden the context scope.
+- **Purge failure:** specify whether a project past its deadline remains in Trash with a PurgeFailed status or is hidden from customer Trash while operator diagnostics record failure.
+
+## 5. Mandatory verification matrix
+
+- Org Owner and System Admin can delete/restore; Project Owner/Admin and Org Admin cannot.
+- Delete works with and without Release/CandidateSnapshot history; all records remain recoverable before deadline.
+- Normal project lists, direct GET, Task/Context/Decision/Release/Report APIs, API tokens, MCP and pipeline execution are denied while deleted, including code paths that use `IgnoreQueryFilters`.
+- PostgreSQL runtime-role tests prove both EF filtering and raw RLS isolation for Project and all project-scoped tables; lifecycle access succeeds only for the exact authorized project.
+- Pending commands are Cancelled before another claim; Running command tokens are revoked; late completion cannot mutate pipeline/release/task state.
+- Restore before deadline reactivates retained data without silently restoring tokens/invites; restore at/after deadline is rejected.
+- Purge runs once at the exact deadline, handles Release/CandidateSnapshot and Repo/Path references, is retry-safe, and does not delete or modify any workstation directory/worktree.
+- Concurrency tests cover simultaneous delete/restore, delete vs enqueue/claim, delete vs ReleasePrepare/Publish, and purge vs restore.
+
+## 6. Out of scope
+
+- No SaaS billing, subscription, seat or control-plane changes.
+- No workstation filesystem deletion or cleanup command.
+- No automatic migration of project ownership/membership.
+- No generic daemon process-kill guarantee; stop/ack remains separate.
