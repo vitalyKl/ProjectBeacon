@@ -3951,4 +3951,10 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>選択したワークステーションは無効です。</value>
   </data>
+  <data name="ExternalMergeProofTitle" xml:space="preserve"><value>確認済みの GitHub マージ</value></data>
+  <data name="ExternalMergeProofTarget" xml:space="preserve"><value>対象ブランチ</value></data>
+  <data name="ExternalMergeProofSourceCommit" xml:space="preserve"><value>レビュー済みソースコミット</value></data>
+  <data name="ExternalMergeProofMergeCommit" xml:space="preserve"><value>GitHub マージコミット</value></data>
+  <data name="ExternalMergeProofMergedAt" xml:space="preserve"><value>マージ日時</value></data>
+  <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>ワークステーション確認日時</value></data>
 </root>
