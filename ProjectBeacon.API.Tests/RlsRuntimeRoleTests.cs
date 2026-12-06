@@ -116,7 +116,7 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
                     seed.OrgMembers.AddRange(
                         OrgMember.Create(orgA.Id, user.Id, MemberRole.Owner),
                         OrgMember.Create(orgB.Id, user.Id, MemberRole.Admin),
-                        OrgMember.Create(orgA.Id, otherUser.Id, MemberRole.Member));
+                        OrgMember.Create(orgB.Id, otherUser.Id, MemberRole.Member));
                     await seed.SaveChangesAsync();
 
                     // ApiTokens is FORCE-RLS protected. This known token lets the test run the
@@ -217,7 +217,7 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
             Assert.Equal(2L, Convert.ToInt64(await ownRows.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
         }
 
-        // A different user's Org A membership is not visible through this identity.
+        // Another user's Org B membership is outside the ambient Org and does not match the self-read identity.
         await using (var otherRows = new NpgsqlCommand(
             "SELECT count(*) FROM \"OrgMembers\" WHERE \"UserId\" = @user", conn))
         {
