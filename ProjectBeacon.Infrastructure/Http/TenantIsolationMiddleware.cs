@@ -22,6 +22,13 @@ public sealed class TenantIsolationMiddleware
 
     public async Task InvokeAsync(HttpContext ctx, BeaconDbContext db)
     {
+        // Only a verified Human identity receives the SELECT-only OrgMember self-read
+        // scope. API tokens and device credentials never inherit the issuer/owner user id.
+        var requestActor = ActorContextFactory.FromPrincipal(ctx.User);
+        using var membershipUserScope = requestActor is { IsHuman: true, UserId: { } humanUserId }
+            ? TenantScope.EnterMembershipUserScope(humanUserId)
+            : null;
+
         Guid? projectId;
         Guid? orgId;
         var tenantContext = ctx.RequestServices?.GetService<ITenantContext>();
