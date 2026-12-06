@@ -212,3 +212,60 @@ public class ListOrgsHandler : ICommandHandler<ListOrgsCommand, Result<IList<Org
         return Result.Ok((IList<OrgDto>)orgs);
     }
 }
+
+/// <summary>
+/// Lists active organizations that the Human caller can administer.
+/// Ordinary Org Members are intentionally excluded.
+/// </summary>
+public sealed class ListManagedOrganizationsHandler
+    : ICommandHandler<ListManagedOrganizationsCommand, Result<IReadOnlyList<OrgDto>>>
+{
+    private readonly IBeaconDbFactory _dbFactory;
+
+    public ListManagedOrganizationsHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+
+    public async Task<Result<IReadOnlyList<OrgDto>>> HandleAsync(
+        ListManagedOrganizationsCommand command, CancellationToken ct = default)
+    {
+        if (!command.Actor.IsHuman
+            || command.Actor.UserId is not { } userId
+            || userId == Guid.Empty)
+            return Result.Forbidden<IReadOnlyList<OrgDto>>();
+
+        await using var db = _dbFactory.CreateDbContext();
+
+        if (command.Actor.IsAdmin)
+        {
+            var operatorOrganizations = await db.Orgs.IgnoreQueryFilters().AsNoTracking()
+                .Where(org => org.LifecycleStatus == OrganizationLifecycleStatus.Active)
+                .OrderBy(org => org.Name)
+                .Select(org => new OrgDto(
+                    org.Id, org.Name, org.Description, org.CreatedAt, org.UpdatedAt))
+                .ToListAsync(ct);
+            return Result.Ok<IReadOnlyList<OrgDto>>(operatorOrganizations);
+        }
+
+        // OrgMembers is protected by FORCE RLS. The separate SELECT-only self-read
+        // policy exposes only rows for this exact Human UserId across organizations;
+        // it does not grant INSERT/UPDATE/DELETE or expose other members.
+        var managedOrgIds = await db.OrgMembers.IgnoreQueryFilters().AsNoTracking()
+            .Where(member => member.UserId == userId
+                && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))
+            .Select(member => member.OrgId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        if (managedOrgIds.Count == 0)
+            return Result.Ok<IReadOnlyList<OrgDto>>([]);
+
+        var organizations = await db.Orgs.AsNoTracking()
+            .Where(org => managedOrgIds.Contains(org.Id)
+                && org.LifecycleStatus == OrganizationLifecycleStatus.Active)
+            .OrderBy(org => org.Name)
+            .Select(org => new OrgDto(
+                org.Id, org.Name, org.Description, org.CreatedAt, org.UpdatedAt))
+            .ToListAsync(ct);
+
+        return Result.Ok<IReadOnlyList<OrgDto>>(organizations);
+    }
+}
