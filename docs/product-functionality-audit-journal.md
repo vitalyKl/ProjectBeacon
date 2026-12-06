@@ -597,3 +597,12 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Define a scan lifecycle (PendingScan/Clean/Rejected or equivalent) and ensure downloads, previews and Agent reads cannot consume unscanned/quarantined content. Decide whether scanning is local, hosted or a configurable provider; do not mark a file Clean solely from MIME/signature detection.
 - Define retention/expiry by project/workspace policy and task lifecycle, including legal holds, immutable history/export implications and server-side purge behavior.
 - If deduplication is added, scope hashes at least to the authorized project/workspace boundary to avoid cross-tenant content-existence disclosure. Preserve per-attachment ownership/audit metadata when payload bytes are shared.
+
+
+## 2026-12-06 — Inbox bulk proposal review verification
+
+- The current bulk action is proposal-only: the UI selects rows whose status is Pending and calls the same `AcceptProposalHandler` once per proposal in sequence. There is no separate batch-accept Application/API handler or shared transaction across the selected set.
+- Each item rechecks Human actor, project membership, Project/Administer when the target/operation requires governance, exact ProjectId + ProposalId, Pending status and expiry; target-specific payload/base-revision/application validation remains in the normal handler/workflow. Repeated approval of an already accepted proposal is idempotent; an Applying RepoPatch reuses its existing Pending/Running workstation command rather than queuing a duplicate.
+- The UI records per-item accepted/queued/conflict/error results and a partial-success summary. One failure does not roll back earlier items. This is the intended semantics for independent proposals, but it must not be described as atomic batch approval.
+- Context NeedsReview drafts, legacy Decisions and Constraints use their own single-item actions and are not included in this bulk selection. No bulk reject operation exists in the shown flow.
+- Finding: **KEEP** current per-item batch semantics. Preserve handler-level checks; if batch API is added later, it must repeat all checks per item and report partial results explicitly rather than weakening checks or implying a single atomic transaction.
