@@ -74,13 +74,20 @@ hide another tenant's rows, and both are enforced:
      BYPASSRLS, or unverifiable (never fail-open). In Development it logs a warning.
    - **GUCs.** On every opened Postgres connection,
      `TenantRlsConnectionInterceptor` copies the scope into `set_config` GUCs:
-     `app.tenant_project_id`, `app.tenant_org_id`, `app.tenant_unscoped` (local,
-     per-session).
+     `app.tenant_project_id`, `app.tenant_org_id`, `app.tenant_user_id`, `app.tenant_unscoped` (local,
+     per-session). `tenant_user_id` is normally empty. It is populated only by the managed-organization
+     selector's trusted Human handler, through a separate bound `ITenantContext`, never from request input.
    - **Policies.** Every tenant-scoped table has `ENABLE ROW LEVEL SECURITY` +
-     `FORCE ROW LEVEL SECURITY` and a policy built on `USING
+     `FORCE ROW LEVEL SECURITY` and tenant policies built on `USING
      (current_setting('app.tenant_unscoped', true) = 'true' OR <column> =
      current_setting('app.tenant_*', true))` (migrations `EnableRls` and
-     `EnableRlsChildTables`). Tables without their own tenant column derive visibility
+     `EnableRlsChildTables`). `OrgMembers` additionally has a `FOR SELECT` self-read policy:
+     a non-empty `app.tenant_user_id` can see only rows whose `UserId` matches that exact value.
+     This is used to list a Human's own Owner/Admin memberships across organizations for project
+     creation; it exposes no other member's row. The additional policy grants no `INSERT`, `UPDATE`
+     or `DELETE`; writes remain governed solely by the existing Org-scoped policy. The handler
+     supplies the user id from trusted `ActorContext`, creates a separate user-bound tenant context,
+     and still leaves target-Org authorization to `CreateProjectHandler`. Tables without their own tenant column derive visibility
      from the parent through `EXISTS` subqueries that are themselves RLS-checked:
      - `TaskComments` — visible while the owning `Task` is in scope;
      - `TaskDependencies` — both linked `Task`s must be in scope (a cross-tenant pair is
