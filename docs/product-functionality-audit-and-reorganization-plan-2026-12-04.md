@@ -191,7 +191,7 @@ Task UI прошёл отдельную компоновочную работу.
 | Proposal Inbox | Inbox | KEEP + GROUP | Единый центр reviewable changes |
 | Legacy review records | Inbox | MIGRATE GRADUALLY | Оставить до перевода всех старых сценариев. Не удалять только потому, что появился Proposal |
 | Proposal diff / base revision / conflict | Inbox | KEEP | Сохранить прозрачное сравнение, конфликт revision и человеческое подтверждение |
-| Bulk review | Inbox | VERIFY | Оставлять только при сохранении проверок прав и индивидуальной корректности каждой операции |
+| Bulk review | Inbox (`AcceptSelected`) | KEEP — per-item sequential semantics verified 2026-12-06 | The UI calls the ordinary `AcceptProposalHandler` once per selected Pending proposal; each call repeats Human/project membership/governance/status/expiry/payload checks, and reports accepted/queued/conflict/error per item. Partial successes are intentional; this is not one atomic batch. Legacy Context/Decision/Constraint review is separate and not bulked. |
 | Auto-apply policies | Project Settings | KEEP | Сохранить явную политику с разделением project permission и profile permission |
 | RepoPatch | Proposal Inbox / Git policy | DEFER EXPANSION | Не расширять на произвольный код; текущие ограничения documentation-only сохраняются |
 
