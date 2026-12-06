@@ -29,7 +29,7 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void NewProject_OrganizationOwnerCanChooseCurrentOrganization()
+    public void NewProject_OrganizationOwnerCanChooseManagedOrganization()
     {
         var user = DbContext.Users.Single();
         var org = DbContext.Orgs.Single();
@@ -38,12 +38,16 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
-        Assert.Contains("Create this project in the current organization (Acme)", cut.Markup);
-        Assert.Contains("Organization name", cut.Markup);
+        Assert.Contains("managed-organization-select", cut.Markup);
+        Assert.Contains("Acme", cut.Markup);
+        Assert.Contains("Project organization", cut.Markup);
+        Assert.Contains("Create a new organization", cut.Markup);
+        Assert.DoesNotContain("Organization name", cut.Markup);
+        Assert.False(cut.Find("[data-testid='create-project-submit']").HasAttribute("disabled"));
     }
 
     [Fact]
-    public void NewProject_OrganizationMemberCannotChooseCurrentOrganization()
+    public void NewProject_OrganizationMemberCannotChooseManagedOrganization()
     {
         var user = DbContext.Users.Single();
         var org = DbContext.Orgs.Single();
@@ -52,25 +56,34 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
-        Assert.DoesNotContain("Create this project in the current organization (Acme)", cut.Markup);
+        Assert.DoesNotContain("managed-organization-select", cut.Markup);
+        Assert.DoesNotContain("Acme", cut.Markup);
         Assert.Contains("Organization name", cut.Markup);
     }
 
     [Fact]
-    public async Task NewProject_SelectingCurrentOrganizationHidesNewOrganizationNameField()
+    public void NewProject_ListsOnlyActiveOrganizationsWhereTheUserIsOwnerOrAdmin()
     {
         var user = DbContext.Users.Single();
-        var org = DbContext.Orgs.Single();
-        DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Admin));
+        var current = DbContext.Orgs.Single();
+        var managed = Org.Create("Bravo managed");
+        var memberOnly = Org.Create("Charlie member");
+        var suspended = Org.Create("Delta suspended");
+        suspended.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+
+        DbContext.Orgs.AddRange(managed, memberOnly, suspended);
+        DbContext.OrgMembers.AddRange(
+            OrgMember.Create(current.Id, user.Id, MemberRole.Owner),
+            OrgMember.Create(managed.Id, user.Id, MemberRole.Admin),
+            OrgMember.Create(memberOnly.Id, user.Id, MemberRole.Member),
+            OrgMember.Create(suspended.Id, user.Id, MemberRole.Owner));
         DbContext.SaveChanges();
 
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
-        Assert.Contains("Organization name", cut.Markup);
-        var checkbox = cut.FindComponent<MudBlazor.MudCheckBox<bool>>();
-        await cut.InvokeAsync(() => checkbox.Instance.ValueChanged.InvokeAsync(true));
-
-        Assert.DoesNotContain("Organization name", cut.Markup);
-        Assert.Contains("The project will be added to this organization.", cut.Markup);
+        Assert.Contains("Acme", cut.Markup);
+        Assert.Contains("Bravo managed", cut.Markup);
+        Assert.DoesNotContain("Charlie member", cut.Markup);
+        Assert.DoesNotContain("Delta suspended", cut.Markup);
     }
 }
