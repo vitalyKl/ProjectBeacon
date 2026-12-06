@@ -22,7 +22,7 @@ public sealed class NewProjectInviteOnlyRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void OrganizationOwner_CanCreateProjectOnlyInsideProvisionedOrganization()
+    public void OrganizationOwner_CanChooseAnExistingManagedOrganization()
     {
         var user = DbContext.Users.Single();
         var org = DbContext.Orgs.Single();
@@ -31,15 +31,16 @@ public sealed class NewProjectInviteOnlyRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
-        Assert.Contains("Create this project in the current organization (Acme)", cut.Markup);
-        Assert.Contains("The project will be added to this organization.", cut.Markup);
+        Assert.Contains("managed-organization-select", cut.Markup);
+        Assert.Contains("Acme", cut.Markup);
+        Assert.DoesNotContain("Create a new organization", cut.Markup);
         Assert.DoesNotContain("Organization name", cut.Markup);
         Assert.DoesNotContain("Organizations are provisioned by the ProjectBeacon platform operator", cut.Markup);
         Assert.False(cut.Find("[data-testid='create-project-submit']").HasAttribute("disabled"));
     }
 
     [Fact]
-    public void OrganizationMemberWithoutAdminRights_CannotCreateAProjectOrOrganization()
+    public void OrganizationMemberWithoutAdminRights_CannotChooseAnOrganizationOrCreateOne()
     {
         var user = DbContext.Users.Single();
         var org = DbContext.Orgs.Single();
@@ -48,8 +49,32 @@ public sealed class NewProjectInviteOnlyRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
+        Assert.DoesNotContain("managed-organization-select", cut.Markup);
         Assert.Contains("Organizations are provisioned by the ProjectBeacon platform operator", cut.Markup);
         Assert.DoesNotContain("Organization name", cut.Markup);
         Assert.True(cut.Find("[data-testid='create-project-submit']").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void InviteOnlyPickerIncludesEveryManagedOrganizationButNoMemberOnlyOrganization()
+    {
+        var user = DbContext.Users.Single();
+        var current = DbContext.Orgs.Single();
+        var secondManaged = Org.Create("Bravo managed");
+        var memberOnly = Org.Create("Charlie member");
+        DbContext.Orgs.AddRange(secondManaged, memberOnly);
+        DbContext.OrgMembers.AddRange(
+            OrgMember.Create(current.Id, user.Id, MemberRole.Owner),
+            OrgMember.Create(secondManaged.Id, user.Id, MemberRole.Admin),
+            OrgMember.Create(memberOnly.Id, user.Id, MemberRole.Member));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Projects.New>();
+
+        Assert.Contains("managed-organization-select", cut.Markup);
+        Assert.Contains("Acme", cut.Markup);
+        Assert.Contains("Bravo managed", cut.Markup);
+        Assert.DoesNotContain("Charlie member", cut.Markup);
+        Assert.DoesNotContain("Create a new organization", cut.Markup);
     }
 }
