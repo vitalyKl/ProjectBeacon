@@ -3951,4 +3951,10 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>所选工作站无效。</value>
   </data>
+  <data name="ExternalMergeProofTitle" xml:space="preserve"><value>已验证的 GitHub 合并</value></data>
+  <data name="ExternalMergeProofTarget" xml:space="preserve"><value>目标分支</value></data>
+  <data name="ExternalMergeProofSourceCommit" xml:space="preserve"><value>已审核的源提交</value></data>
+  <data name="ExternalMergeProofMergeCommit" xml:space="preserve"><value>GitHub 合并提交</value></data>
+  <data name="ExternalMergeProofMergedAt" xml:space="preserve"><value>合并时间</value></data>
+  <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>工作站验证时间</value></data>
 </root>
