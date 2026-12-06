@@ -48,8 +48,17 @@ public class ContextSection : Entity, IProjectScoped
         ContextSource source = ContextSource.Native,
         string? sourcePath = null,
         string? updatedByType = null,
-        string? updatedById = null)
+        string? updatedById = null,
+        ContextReviewState reviewState = ContextReviewState.NeedsReview)
     {
+        if (projectId == Guid.Empty)
+            throw new ArgumentException("A project id is required.", nameof(projectId));
+        if (!Enum.IsDefined(reviewState))
+            throw new ArgumentOutOfRangeException(nameof(reviewState));
+        if (!ContextScopeRules.TryNormalize(scopeType, repoId, taskId, path,
+                out var normalizedPath, out var scopeError))
+            throw new ArgumentException(scopeError, nameof(scopeType));
+
         var section = Entity.New<ContextSection>();
         section.SectionId = sectionId;
         section.Key = key ?? string.Empty;
@@ -60,10 +69,10 @@ public class ContextSection : Entity, IProjectScoped
         section.ScopeType = scopeType;
         section.RepoId = repoId;
         section.TaskId = taskId;
-        section.Path = path ?? string.Empty;
+        section.Path = normalizedPath;
         section.Source = source;
         section.SourcePath = sourcePath;
-        section.ReviewState = ContextReviewState.NeedsReview;
+        section.ReviewState = reviewState;
         section.UpdatedByType = updatedByType;
         section.UpdatedById = updatedById;
         section.UpdatedAt = DateTime.UtcNow;
@@ -93,6 +102,9 @@ public class ContextSection : Entity, IProjectScoped
     {
         if (id == Guid.Empty || projectId == Guid.Empty || revision < 1)
             throw new ArgumentException("A section id, project id and positive revision are required.");
+        if (!ContextScopeRules.TryNormalize(scopeType, repoId, taskId, path,
+                out var normalizedPath, out var scopeError))
+            throw new ArgumentException(scopeError, nameof(scopeType));
 
         var section = Entity.New<ContextSection>();
         section.Id = id;
@@ -105,7 +117,7 @@ public class ContextSection : Entity, IProjectScoped
         section.ScopeType = scopeType;
         section.RepoId = repoId;
         section.TaskId = taskId;
-        section.Path = path;
+        section.Path = normalizedPath;
         section.Source = source;
         section.SourcePath = sourcePath;
         section.ReviewState = reviewState;
@@ -191,6 +203,8 @@ public class ContextSection : Entity, IProjectScoped
         SourcePath = sourcePath;
         if (changed)
         {
+            // A changed imported file is new proposed knowledge and must be reviewed again.
+            ReviewState = ContextReviewState.NeedsReview;
             Revision++;
             SectionsText = $"{title} {bodyMarkdown}";
         }
