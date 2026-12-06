@@ -343,9 +343,17 @@ public class GetProjectHandler : ICommandHandler<GetProjectCommand, Result<Proje
     public async Task<Result<ProjectDto>> HandleAsync(GetProjectCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        var read = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Project, AuthAction.Read,
+            projectId: command.Request.ProjectId, ct: ct);
+        if (!read.Success)
+            // Project detail intentionally hides non-members and cross-tenant ids as NotFound.
+            // Keep the handler-level Project/Read check without changing the existing HTTP contract.
+            return Result.Failure<ProjectDto>("Project not found.", ErrorKind.NotFound);
+
         var project = await db.Projects.FindAsync([command.Request.ProjectId], ct);
         if (project is null)
-            return Result.Failure<ProjectDto>("Project not found.");
+            return Result.Failure<ProjectDto>("Project not found.", ErrorKind.NotFound);
 
         // ReviewCheckCommand is a trusted shell command. Project members may read
         // metadata, but only project/org administrators may read this configuration.
