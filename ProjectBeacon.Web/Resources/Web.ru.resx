@@ -3920,4 +3920,6 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Выбрана недопустимая рабочая станция.</value>
   </data>
+  <data name="CreateProjectInManagedOrganization" xml:space="preserve"><value>Создать проект в организации, которой вы управляете</value></data>
+  <data name="ManagedOrganizationsUnavailable" xml:space="preserve"><value>Не удалось загрузить организации, которыми вы управляете. Обновите страницу и повторите попытку.</value></data>
 </root>
