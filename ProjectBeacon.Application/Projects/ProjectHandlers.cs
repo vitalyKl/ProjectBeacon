@@ -509,58 +509,58 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
 
                     // A project is the immutable parent of all release candidates and their
                     // audit history. Do not cascade-delete it while any Release record remains.
-                var hasReleaseHistory = await db.Releases.IgnoreQueryFilters()
-                    .AnyAsync(release => release.ProjectId == command.ProjectId, token);
-                if (hasReleaseHistory)
-                    return Result.Failure<bool>(
-                        "This project contains release history and cannot be permanently deleted.",
-                        ErrorKind.Conflict);
+                    var hasReleaseHistory = await db.Releases.IgnoreQueryFilters()
+                        .AnyAsync(release => release.ProjectId == command.ProjectId, token);
+                    if (hasReleaseHistory)
+                        return Result.Failure<bool>(
+                            "This project contains release history and cannot be permanently deleted.",
+                            ErrorKind.Conflict);
 
-                var taskIds = db.Tasks.IgnoreQueryFilters()
-                    .Where(task => task.ProjectId == command.ProjectId)
-                    .Select(task => task.Id);
-                await db.TaskDependencies.IgnoreQueryFilters()
-                    .Where(dependency => taskIds.Contains(dependency.TaskId)
-                        || taskIds.Contains(dependency.DependentTaskId))
-                    .ExecuteDeleteAsync(token);
+                    var taskIds = db.Tasks.IgnoreQueryFilters()
+                        .Where(task => task.ProjectId == command.ProjectId)
+                        .Select(task => task.Id);
+                    await db.TaskDependencies.IgnoreQueryFilters()
+                        .Where(dependency => taskIds.Contains(dependency.TaskId)
+                            || taskIds.Contains(dependency.DependentTaskId))
+                        .ExecuteDeleteAsync(token);
 
-                await db.Decisions.IgnoreQueryFilters()
-                    .Where(decision => decision.ProjectId == command.ProjectId)
-                    .ExecuteUpdateAsync(update => update
-                        .SetProperty(decision => decision.SupersededById, (Guid?)null), token);
-                await db.Decisions.IgnoreQueryFilters()
-                    .Where(decision => decision.ProjectId == command.ProjectId)
-                    .ExecuteDeleteAsync(token);
+                    await db.Decisions.IgnoreQueryFilters()
+                        .Where(decision => decision.ProjectId == command.ProjectId)
+                        .ExecuteUpdateAsync(update => update
+                            .SetProperty(decision => decision.SupersededById, (Guid?)null), token);
+                    await db.Decisions.IgnoreQueryFilters()
+                        .Where(decision => decision.ProjectId == command.ProjectId)
+                        .ExecuteDeleteAsync(token);
 
-                await db.ContextSections.IgnoreQueryFilters()
-                    .Where(section => section.RepoId == command.ProjectId
-                        && section.ProjectId != command.ProjectId)
-                    .ExecuteUpdateAsync(update => update
-                        .SetProperty(section => section.RepoId, (Guid?)null), token);
-                await db.ContextSections.IgnoreQueryFilters()
-                    .Where(section => section.ProjectId == command.ProjectId)
-                    .ExecuteDeleteAsync(token);
-                await db.Constraints.IgnoreQueryFilters()
-                    .Where(constraint => constraint.ProjectId == command.ProjectId)
-                    .ExecuteDeleteAsync(token);
+                    await db.ContextSections.IgnoreQueryFilters()
+                        .Where(section => section.RepoId == command.ProjectId
+                            && section.ProjectId != command.ProjectId)
+                        .ExecuteUpdateAsync(update => update
+                            .SetProperty(section => section.RepoId, (Guid?)null), token);
+                    await db.ContextSections.IgnoreQueryFilters()
+                        .Where(section => section.ProjectId == command.ProjectId)
+                        .ExecuteDeleteAsync(token);
+                    await db.Constraints.IgnoreQueryFilters()
+                        .Where(constraint => constraint.ProjectId == command.ProjectId)
+                        .ExecuteDeleteAsync(token);
 
-                _auditWriter?.Stage(db, AuditEventFactory.ForActor(
-                    command.Actor,
-                    "project.deleted",
-                    "Project",
-                    project.Id.ToString(),
-                    project.OrgId,
-                    project.Id,
-                    detailsJson: """{"previousState":"Active","newState":"Deleted"}"""));
-                db.Projects.Remove(project);
-                try
-                {
-                    await db.SaveChangesAsync(token);
-                }
-                catch (DbUpdateException)
-                {
-                    return Result.Failure<bool>("Project could not be deleted.");
-                }
+                    _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                        command.Actor,
+                        "project.deleted",
+                        "Project",
+                        project.Id.ToString(),
+                        project.OrgId,
+                        project.Id,
+                        detailsJson: """{"previousState":"Active","newState":"Deleted"}"""));
+                    db.Projects.Remove(project);
+                    try
+                    {
+                        await db.SaveChangesAsync(token);
+                    }
+                    catch (DbUpdateException)
+                    {
+                        return Result.Failure<bool>("Project could not be deleted.");
+                    }
 
                     return Result.Ok(true);
                 }
