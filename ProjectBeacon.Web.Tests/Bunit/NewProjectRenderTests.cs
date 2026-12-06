@@ -91,6 +91,6 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
         Assert.DoesNotContain(suspended.Id, options);
 
         await cut.InvokeAsync(() => organizationSelect.Instance.ValueChanged.InvokeAsync(managed.Id));
-        await cut.WaitForAssertion(() => Assert.Contains("Bravo managed", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Bravo managed", cut.Markup));
     }
 }
