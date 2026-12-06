@@ -421,18 +421,18 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Model bind/unbind are Human-only and manager-authorized. Proxy reload/unload are Human-only and require Project/Administer. Proxy status remains a review item: its route is Human-only, but `GetProxyStatusHandler` receives neither Actor nor project scope and returns proxy status directly.
 - `finish_work` requires Human or TaskWrite ApiToken at the HTTP route and repeats `Work/Execute` authorization before and after the project lock. The old claim that any Human could finish any task was incorrect.
 
-### Runtime UX and revocation findings
-- `ProjectManage.razor` loads all ProjectRuntime summaries but renders only the first runtime and its diagnostics in Project Settings → Project folder. It has no call to `DetachRuntimeHandler`; the DELETE API exists without a corresponding customer UI action.
-- `TaskDetail.razor` starts a pipeline with only TaskId. `PipelinePreflightDto` exposes one resolved PipelineDeviceId, not a selectable list of eligible runtimes. The MCP `pipeline_start` tool likewise accepts only TaskId. A first-run workstation selector therefore needs Application, API, Web and MCP contract changes, not just a Blazor control.
-- On a task's first launch without pin/history, `ResolveTaskWorkstationAsync` currently chooses the latest-heartbeat online native runtime. Existing pins are preserved; legacy tasks with commands claimed by multiple devices fail closed. The missing case is first launch with multiple eligible devices.
-- `RemoveProjectMemberHandler` removes the ProjectMember row but does not revoke/suspend that user's ProjectRuntime or cancel its pending commands. Since command claiming resolves the still-existing runtime root, the binding can remain executable after membership removal.
-- `DetachRuntimeHandler` checks `ProjectRuntime/Read` before checking device ownership. A device owner who has lost their project read access therefore cannot revoke their exact binding through this handler. The API exists; the customer UI does not expose it.
+### Runtime UX and revocation findings — status 2026-12-06
+- **Closed by PR #312 (merged as `84f92788d0ca8facae94e311043c44f8a761d328`):** Project Settings → Project folder now lists every attached ProjectRuntime, online/offline state and available GitSync/AutoSync capabilities; it exposes a confirmed Detach action to project managers and the workstation owner. The list deliberately does not reveal other users' private LocalRoot paths. PR #311 was closed as superseded because its version displayed every runtime's local path.
+- **Workstation selection is implemented in PR #314; exact-head CI is pending:** Pipeline preflight exposes available native workstations and accepts an optional DeviceId; StartPipeline and LaunchSession validate the explicit selection, preserve existing task pins/unique history and refuse silent rerouting. Task Detail and MCP expose the same selection. If several native workstations are eligible, the caller must select one; automatic choice remains only when exactly one is eligible. The latest CI rerun follows fixture/allowlist corrections; merge only after Linux, Windows and macOS all pass.
+- **PR #313 is the earlier overlapping implementation.** Prefer the broader #314 version, which also includes MCP forwarding and legacy unpinned Ready-session launch behavior; close #313 as superseded after #314 is green.
+- **Still open — membership revocation:** `RemoveProjectMemberHandler` removes the ProjectMember row but does not revoke/suspend that user's ProjectRuntime or cancel their pending commands. Since command claiming resolves the still-existing runtime root, the binding can remain executable after membership removal.
+- **Still open — owner detach authorization:** verify whether `DetachRuntimeHandler` permits a workstation owner to revoke their exact binding after losing ProjectRuntime/Read access. The current source audit found the read permission check before the device-owner check; add a backend test for former project members, not only a UI test.
 - Pipeline command cancellation is implemented for pipeline session lifecycle paths. No generic workstation-command stop handshake was found for arbitrary already-running command kinds; cancelling a database row alone must not be presented as proof that a local process has stopped.
-- The accepted target remains: explicit device selection when more than one eligible runtime exists; never silently reroute a pinned task; owner-only exact-binding revocation independent of unrelated project visibility; suspend/revoke access and pending work when effective project access disappears; preserve all local files/worktrees; use an explicit audited migration to move a pinned task.
+- The accepted target remains: explicit selection when more than one eligible native runtime exists; immutable task pin; owner-only exact-binding revocation; suspend/revoke access and pending work when effective project access disappears; preserve all local files/worktrees; use an explicit audited migration to move a pinned task.
 
 ### Verification status
-- This is a documentation/audit reconciliation only. No Application/API/Web/CLI behavior, schema, migration or authorization policy changed.
-- Build, automated tests and browser checks were not run in this environment. The next implementation PRs must add regression tests for ambiguous first-run selection, former-member device-owner revocation, queued/running command revocation semantics and UI/MCP/API parity.
+- PR #312 passed CI and is merged. PR #314's updated cross-platform run is in progress after correcting test fixtures to explicitly select the intended device and updating the reviewed `IgnoreQueryFilters` allowlist from 10 to the actual 8 call sites.
+- Browser verification of Project Settings and Task Detail is still required. Backend/Application/API/MCP tests for the explicit workstation contract must pass on the exact PR head before merge.
 
 
 ## 2026-12-06 — Context/brief, Decisions and Reports audit
@@ -477,13 +477,14 @@ Regression tests cover Project/Repo/Path/Task inclusion, sibling-path boundaries
 - **AGENTS.md Export still has its own selector:** it ignores Path/ScopeType, drops Project-scope fallback for Repo exports and bypasses Native/import merge precedence. It should reuse the scope selector/merge policy, with Task-scoped nodes excluded from general AGENTS.md.
 - **Capsule booleans remain inert:** IncludeHandoff/IncludeChangedScope/IncludeTreeCapsule are not all used to control section inclusion. Either implement their complete semantics (including an actual handoff source) or remove/rename the ineffective options consistently across API, MCP schema and docs.
 
-### Adjacent workstation-selection PR CI blockers
-- PR #313 and PR #314 both currently fail CI. PR #314's logs show two compile errors in `ProjectBeacon.Cli.Tests/McpApiToolsTests.cs`: `JsonDocument` is used without `using System.Text.Json`. Its tenant-filter allowlist still expects 10 `IgnoreQueryFilters()` calls in `ProjectGitSyncPreflight.cs`, while the branch has 8.
-- PR #314 also has 20 failing Application tests. Several pipeline tests now encounter the new “Several native workstations are available” refusal because their setup does not pin/select a workstation; others still expect Git-sync warning fields that are now null. The test fixtures/contracts need to be updated to the explicit selection behavior rather than weakening the production guard. PR #313 has the same missing import and a substantial subset of the application failures.
-- PR #311/#312 and #313/#314 overlap. Do not merge both members of either pair without first consolidating the branch and resolving CI.
+### Workstation-selection CI reconciliation — 2026-12-06
+- The original PR #314 CI identified two missing imports (`System.Text.Json` in CLI tests and the Application common namespace for `ErrorKind`), a stale allowlist count (10 expected vs 8 actual), and 20 Application failures caused by tests creating two eligible native workstations while omitting DeviceId. These are test/fixture issues; the production refusal for ambiguous selection remains intentional.
+- The latest PR #314 head adds the missing imports, changes the reviewed allowlist to 8, passes the selected DeviceId in GitSync preflight tests, pins the task before review-check/landing proof tests, and asserts that a rejected ambiguous launch does not queue work. A new cross-platform CI run is pending.
+- PR #312 is merged; PR #311 is closed as superseded. PR #314 is the preferred workstation-selection implementation; PR #313 is the narrower overlapping implementation and should be closed after #314 passes CI.
 
 ### Next audit actions
-- Specify and test the four-scope compile algorithm (including path ancestry and repo inheritance) before changing selection logic.
-- Remove or implement the inert capsule flags and provide a real handoff data source if that option remains in the contract.
-- Verify API/Web/MCP parity for scope selection and for the ContextRead/TaskRead distinction.
-- Fix workstation-selection test fixtures and branch CI before reviewing the #313/#314 changes for merge.
+- Complete and merge PR #315 (Context scopes/review-state), then #316 (MCP argument forwarding), then refresh and merge #317 (shared Context selector for AGENTS export).
+- Finish PR #314 only after exact-head Linux/Windows/macOS CI is green; then close #313 as superseded.
+- Add customer Context UI for Repo/Path/Task scopes and explicit NeedsReview/Reviewed status/actions.
+- Decide Repo deletion/tombstone semantics and TaskId database integrity strategy before a migration.
+- Resolve former-member workstation access revocation, owner detach authorization and generic running-command cancellation semantics.
