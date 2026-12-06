@@ -245,8 +245,8 @@ public sealed partial class PipelineHandlerTests
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
 
         // Attach both stations before the pipeline creates a persistent task workspace.
-        // The latest eligible station is selected and pinned by StartPipeline; the first
-        // station remains attached but must not be accepted as the review proof producer.
+        // The test explicitly pins the task to the second station; review/landing proof
+        // from the other attached station must be rejected.
         Guid otherDeviceId;
         Guid otherOwnerId;
         using (TenantScope.EnterUnscoped())
