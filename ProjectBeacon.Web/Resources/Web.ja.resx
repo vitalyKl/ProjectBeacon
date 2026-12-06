@@ -3951,4 +3951,6 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>選択したワークステーションは無効です。</value>
   </data>
+  <data name="ProjectOrganization" xml:space="preserve"><value>組織</value></data>
+  <data name="CreateNewOrganization" xml:space="preserve"><value>新しい組織を作成</value></data>
 </root>
