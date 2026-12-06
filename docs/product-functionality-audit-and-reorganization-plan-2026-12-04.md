@@ -510,9 +510,9 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 ### P2 — расширение после консолидации
 
 - **Фильтруемая история активности проекта — NOT IMPLEMENTED.** Current `/admin/audit` is operator-only (`AuditRead`/`AuditExport`) and `AuditEvent` stores allowlisted security/operator metadata; Task Pipeline activity is per-session `ActivityJson`; Content History is per-target revision history. None is a customer-wide project timeline. Add a dedicated Project/Read-scoped, bounded/cursor-paged event read model with explicit event producers, safe summaries/target links, actor/type/date filters and defined retention; do not expose raw AuditEvents, prompts, tool payloads or content bodies.
-- Отчёты успешности Pipeline, причин failures и повторных запусков.
-- Модельная аналитика: tokens, context utilization, стоимость, generation time.
-- Аналитика delivery и выполнения Milestones.
+- **Отчёты Pipeline success/failure/retries — NOT IMPLEMENTED project-wide.** Task Detail shows per-task PipelineSession status/failure/activity, but PipelineSession has no usage metrics or normalized terminal outcome and RetryPipelineSession creates a new row without RetryOfSessionId/attempt number. `Closed` is not a reliable success outcome; `Subtask.ReopenCount` is a review-reopen counter, not a retry count. Add explicit outcome/retry lineage and aggregate read-only project metrics with filters/drill-down.
+- **Модельная аналитика — PARTIAL SOURCE DATA, NO PROJECT AGGREGATE.** ChatSession stores prompt/completion tokens, assistant-message count, cost, context limit and generation seconds; EvalRun stores tokens/turns/pass/fail for eval comparisons. Ordinary PipelineSession has none of these. Keep Chat, Eval and Pipeline usage separate until common definitions/provenance exist; missing values remain unknown, not zero.
+- **Аналитика Delivery/Milestones — PARTIAL STATUS, NO TREND VIEW.** Roadmap exposes current milestone/release statuses and Task Detail exposes per-task GitLand; there is no project-level time-series of milestone throughput, delivery lead time or PR/check/landing outcome. Reuse the read-only Delivery evidence contract; do not add another execution surface.
 - Расширенная project readiness и диагностика MCP/Provider connectivity.
 - Улучшение customer billing experience после определения коммерческой модели.
 
