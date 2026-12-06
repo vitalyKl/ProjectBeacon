@@ -73,6 +73,39 @@ public sealed class TenantIsolationMiddleware
 
         var isAdmin = IsAdmin(ctx);
 
+        // A former project member may still need to remove their own legacy runtime
+        // binding. Grant the exact project tenant only for this DELETE endpoint, after
+        // verifying the authenticated human owns the device behind this exact runtime.
+        // This does not grant access to runtime listing, diagnostics, or project content.
+        if (ctx.User.Identity?.IsAuthenticated == true
+            && ctx.Request.Method == HttpMethods.Delete
+            && ctx.GetEndpoint() is RouteEndpoint detachEndpoint
+            && string.Equals(
+                detachEndpoint.RoutePattern.RawText,
+                "/v1/projects/{projectId:guid}/runtimes/{id:guid}",
+                StringComparison.Ordinal)
+            && ActorContextFactory.FromPrincipal(ctx.User) is { IsHuman: true, UserId: { } detachUserId }
+            && FromRoute(ctx, "projectId") is { } detachProjectId
+            && detachProjectId != Guid.Empty
+            && FromRoute(ctx, "id") is { } detachRuntimeId
+            && detachRuntimeId != Guid.Empty)
+        {
+            var runtimeDeviceId = await db.ProjectRuntimes.IgnoreQueryFilters().AsNoTracking()
+                .Where(runtime => runtime.Id == detachRuntimeId && runtime.ProjectId == detachProjectId)
+                .Select(runtime => (Guid?)runtime.DeviceId)
+                .FirstOrDefaultAsync(ctx.RequestAborted);
+            if (runtimeDeviceId is { } deviceId)
+            {
+                var runtimeOwnerId = await db.DaemonDevices.IgnoreQueryFilters().AsNoTracking()
+                    .Where(device => device.Id == deviceId)
+                    .Select(device => (Guid?)device.UserId)
+                    .FirstOrDefaultAsync(ctx.RequestAborted);
+                var detachOrgId = await GetProjectOrgIdAsync(db, detachProjectId);
+                if (runtimeOwnerId == detachUserId && detachOrgId is { } ownerOrgId)
+                    return (detachProjectId, ownerOrgId);
+            }
+        }
+
         // API tokens are bound to a single project: the token's project claim
         // is the scope. Ignore any route/header project override and fail
         // closed if it disagrees with the binding.
@@ -94,6 +127,13 @@ public sealed class TenantIsolationMiddleware
 
             return (bound, boundOrg);
         }
+
+        // A former project member may clean up only the exact runtime binding owned
+        // by their device. This narrowly scoped DELETE exception allows the handler
+        // to see that one ProjectRuntime row under PostgreSQL RLS; it grants no read,
+        // diagnostics, command, or project-content scope.
+        if (await TryResolveOwnedRuntimeDetachScopeAsync(ctx, db) is { } detachScope)
+            return detachScope;
 
         if (ctx.User.Identity?.IsAuthenticated == true && TryGetUserId(ctx, out var userId))
         {
@@ -253,6 +293,46 @@ public sealed class TenantIsolationMiddleware
         }
 
         return (projectId, orgId);
+    }
+
+    private static async Task<(Guid? ProjectId, Guid? OrgId)?> TryResolveOwnedRuntimeDetachScopeAsync(
+        HttpContext ctx,
+        BeaconDbContext db)
+    {
+        if (!HttpMethods.IsDelete(ctx.Request.Method)
+            || ctx.GetEndpoint() is not RouteEndpoint endpoint
+            || !string.Equals(
+                endpoint.RoutePattern.RawText,
+                "/v1/projects/{projectId:guid}/runtimes/{id:guid}",
+                StringComparison.Ordinal))
+            return null;
+
+        var actor = ActorContextFactory.FromPrincipal(ctx.User);
+        if (!actor.IsHuman || actor.UserId is not { } userId || userId == Guid.Empty)
+            return null;
+
+        var projectId = FromRoute(ctx, "projectId");
+        var runtimeId = FromRoute(ctx, "id");
+        if (projectId is not { } pid || pid == Guid.Empty
+            || runtimeId is not { } rid || rid == Guid.Empty)
+            return null;
+
+        var ownerMatch = await (
+            from runtime in db.ProjectRuntimes.IgnoreQueryFilters().AsNoTracking()
+            join device in db.DaemonDevices.IgnoreQueryFilters().AsNoTracking()
+                on runtime.DeviceId equals device.Id
+            join project in db.Projects.IgnoreQueryFilters().AsNoTracking()
+                on runtime.ProjectId equals project.Id
+            where runtime.Id == rid
+                && runtime.ProjectId == pid
+                && device.UserId == userId
+                && device.RevokedAt == null
+            select (Guid?)project.OrgId)
+            .SingleOrDefaultAsync(ctx.RequestAborted);
+
+        return ownerMatch is { } orgId && orgId != Guid.Empty
+            ? (pid, orgId)
+            : null;
     }
 
     internal static bool IsAdmin(HttpContext ctx)
