@@ -51,13 +51,13 @@ public sealed class DatabaseAttachmentServiceTests : IDisposable
         Assert.Equal(bytes, payload.Content);
 
         var listed = await service.ListTaskAsync(
-            fixture.Project.Id, fixture.Task.Id, TestContext.Current.CancellationToken);
+            fixture.Project.Id, fixture.Task.Id, fixture.Actor, TestContext.Current.CancellationToken);
         var listedAttachment = Assert.Single(listed);
         Assert.Equal(uploaded.Id, listedAttachment.Id);
         Assert.Equal("notes.txt", listedAttachment.FileName);
 
         var downloaded = await service.ReadTaskAsync(
-            fixture.Project.Id, fixture.Task.Id, uploaded.Id, TestContext.Current.CancellationToken);
+            fixture.Project.Id, fixture.Task.Id, uploaded.Id, fixture.Actor, TestContext.Current.CancellationToken);
         Assert.NotNull(downloaded);
         Assert.Equal(bytes, downloaded.Value.Content);
         Assert.Equal("text/plain; charset=utf-8", downloaded.Value.Attachment.ContentType);
@@ -175,12 +175,49 @@ public sealed class DatabaseAttachmentServiceTests : IDisposable
         Assert.NotNull(uploaded);
 
         await Assert.ThrowsAsync<AttachmentReadLimitExceededException>(() => service.ReadTaskAsync(
-            fixture.Project.Id, fixture.Task.Id, uploaded.Id, TestContext.Current.CancellationToken, 4));
+            fixture.Project.Id, fixture.Task.Id, uploaded.Id, fixture.Actor, TestContext.Current.CancellationToken, 4));
 
         var downloaded = await service.ReadTaskAsync(
-            fixture.Project.Id, fixture.Task.Id, uploaded.Id, TestContext.Current.CancellationToken, bytes.Length);
+            fixture.Project.Id, fixture.Task.Id, uploaded.Id, fixture.Actor, TestContext.Current.CancellationToken, bytes.Length);
         Assert.NotNull(downloaded);
         Assert.Equal(bytes, downloaded.Value.Content);
+    }
+
+    [Fact]
+    public async Task RevokedProjectMember_CannotListReadOrUploadUsingAnAlreadyOpenTaskView()
+    {
+        var fixture = await CreateTaskAsync();
+        var service = new DatabaseAttachmentService(fixture.Factory);
+        var bytes = Encoding.UTF8.GetBytes("private attachment");
+        await using var initial = new MemoryStream(bytes);
+        var uploaded = await service.UploadTaskAsync(
+            fixture.Project.Id, fixture.Task.Id, fixture.Actor, initial,
+            "private.txt", "text/plain", bytes.Length, TestContext.Current.CancellationToken);
+        Assert.NotNull(uploaded);
+
+        var membership = await _db.ProjectMembers.SingleAsync(
+            item => item.ProjectId == fixture.Project.Id && item.UserId == fixture.Actor.UserId,
+            TestContext.Current.CancellationToken);
+        _db.ProjectMembers.Remove(membership);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // A Blazor circuit can remain open after membership is revoked. The service must
+        // re-check current membership instead of trusting the circuit's previous tenant scope.
+        var listed = await service.ListTaskAsync(
+            fixture.Project.Id, fixture.Task.Id, fixture.Actor, TestContext.Current.CancellationToken);
+        Assert.Empty(listed);
+
+        var read = await service.ReadTaskAsync(
+            fixture.Project.Id, fixture.Task.Id, uploaded.Id, fixture.Actor, TestContext.Current.CancellationToken);
+        Assert.Null(read);
+
+        await using var followUp = new MemoryStream(Encoding.UTF8.GetBytes("new upload"));
+        var deniedUpload = await service.UploadTaskAsync(
+            fixture.Project.Id, fixture.Task.Id, fixture.Actor, followUp,
+            "new.txt", "text/plain", followUp.Length, TestContext.Current.CancellationToken);
+        Assert.Null(deniedUpload);
+
+        Assert.Single(await _db.TaskAttachments.ToListAsync(TestContext.Current.CancellationToken));
     }
 
     private async Task<AttachmentFixture> CreateTaskAsync()
@@ -190,13 +227,16 @@ public sealed class DatabaseAttachmentServiceTests : IDisposable
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var project = Project.Create("Attachments", null, org.Id);
+        var user = User.Create("attachment-member", "attachment-member@example.test", "hash");
         _db.Projects.Add(project);
+        _db.Users.Add(user);
         var task = TaskItem.Create("Attachment task", project.Id);
         _db.Tasks.Add(task);
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var actor = new ActorContext(
-            ActorType.Human, Guid.NewGuid(), false, null, null, project.Id, org.Id, ApiTokenCapability.None);
+            ActorType.Human, user.Id, false, null, null, project.Id, org.Id, ApiTokenCapability.None);
         return new AttachmentFixture(project, task, actor, HandlerSqlite.Factory(_connection));
     }
 

@@ -174,11 +174,14 @@ internal sealed class FakeAttachmentService : IAttachmentService
         => Task.FromResult<TaskAttachmentDto?>(null);
 
     public Task<IReadOnlyList<TaskAttachmentDto>> ListTaskAsync(
-        Guid projectId, Guid taskId, CancellationToken ct = default)
+        Guid projectId, Guid taskId, ProjectBeacon.Application.Authorization.ActorContext actor,
+        CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<TaskAttachmentDto>>([]);
 
     public Task<(TaskAttachmentDto Attachment, byte[] Content)?> ReadTaskAsync(
-        Guid projectId, Guid taskId, Guid attachmentId, CancellationToken ct = default, long? maxBytes = null)
+        Guid projectId, Guid taskId, Guid attachmentId,
+        ProjectBeacon.Application.Authorization.ActorContext actor,
+        CancellationToken ct = default, long? maxBytes = null)
         => Task.FromResult<(TaskAttachmentDto Attachment, byte[] Content)?>(null);
 }
 
