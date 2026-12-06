@@ -1361,6 +1361,98 @@ public sealed class ContentVersionRestoreTests : IDisposable
         Assert.Equal(4, constraint.Revision);
     }
 
+    [Fact]
+    public async Task RestoreDeletedRepoScopedContext_RejectsDeletedRepositoryTarget()
+    {
+        var orgId = await _db.Projects
+            .Where(project => project.Id == _projectId)
+            .Select(project => project.OrgId)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var repo = Project.Create("Restore repository", null, orgId);
+        _db.Projects.Add(repo);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var section = ContextSection.Create(
+            "repo_guidance", "Repository guidance", "Repo-specific content.",
+            _projectId, ContextScopeType.Repo, repoId: repo.Id);
+        _db.ContextSections.Add(section);
+        var writer = new ContentWriter();
+        var source = await writer.SaveAsync(
+            _db, section, "Human", _actorId.ToString("D"), TestContext.Current.CancellationToken);
+        Assert.True(source.Success, source.Error);
+        var sourceVersionId = await _db.ContentVersions
+            .Where(version => version.ProjectId == _projectId
+                && version.TargetId == section.Id
+                && version.TargetKind == ContentTargetKind.ContextSection
+                && version.Revision == source.Value)
+            .Select(version => version.Id)
+            .SingleAsync(TestContext.Current.CancellationToken);
+
+        section.Delete();
+        var deleted = await writer.SaveAsync(
+            _db, section, "Human", _actorId.ToString("D"),
+            TestContext.Current.CancellationToken, deleted: true);
+        Assert.True(deleted.Success, deleted.Error);
+        _db.ContextSections.Remove(section);
+        _db.Projects.Remove(repo);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await CreateRestoreHandler().HandleAsync(
+            new RestoreContentVersionCommand(
+                _projectId, sourceVersionId, deleted.Value!, HumanActor(),
+                ContentTargetKind.ContextSection, section.Id),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Conflict, result.Kind);
+        Assert.DoesNotContain(await _db.ContextSections.ToListAsync(TestContext.Current.CancellationToken),
+            item => item.Id == section.Id);
+    }
+
+    [Fact]
+    public async Task RestoreDeletedTaskScopedContext_RejectsDeletedTaskTarget()
+    {
+        var task = TaskItem.Create("Restore task", _projectId);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var section = ContextSection.Create(
+            "task_guidance", "Task guidance", "Task-specific content.",
+            _projectId, ContextScopeType.Task, taskId: task.Id);
+        _db.ContextSections.Add(section);
+        var writer = new ContentWriter();
+        var source = await writer.SaveAsync(
+            _db, section, "Human", _actorId.ToString("D"), TestContext.Current.CancellationToken);
+        Assert.True(source.Success, source.Error);
+        var sourceVersionId = await _db.ContentVersions
+            .Where(version => version.ProjectId == _projectId
+                && version.TargetId == section.Id
+                && version.TargetKind == ContentTargetKind.ContextSection
+                && version.Revision == source.Value)
+            .Select(version => version.Id)
+            .SingleAsync(TestContext.Current.CancellationToken);
+
+        section.Delete();
+        var deleted = await writer.SaveAsync(
+            _db, section, "Human", _actorId.ToString("D"),
+            TestContext.Current.CancellationToken, deleted: true);
+        Assert.True(deleted.Success, deleted.Error);
+        _db.ContextSections.Remove(section);
+        _db.Tasks.Remove(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await CreateRestoreHandler().HandleAsync(
+            new RestoreContentVersionCommand(
+                _projectId, sourceVersionId, deleted.Value!, HumanActor(),
+                ContentTargetKind.ContextSection, section.Id),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Conflict, result.Kind);
+        Assert.DoesNotContain(await _db.ContextSections.ToListAsync(TestContext.Current.CancellationToken),
+            item => item.Id == section.Id);
+    }
+
     private RestoreContentVersionHandler CreateRestoreHandler() =>
         new(
             HandlerSqlite.Factory(_connection),
