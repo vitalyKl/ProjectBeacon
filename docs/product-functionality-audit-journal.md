@@ -457,8 +457,10 @@ This section makes the approved Personal/Team direction concrete without selecti
 
 ### Adjacent Context work
 - **MCP `context_compile` (#328, merged as `170e280b6f80046f941202bc08ea81f087128e10`):** argument dispatch, task/repo/path/budget forwarding, workspace binding, Actor task pinning and local CodeIndex capsule constraints are implemented. Exact-head Linux/Windows/macOS CI passed.
-- **AGENTS.md export (clean-main successor #331):** CompileBrief and ExportAgentsMd will use one shared Project/Repo/Path/Task selector, merge policy and Reviewed-only gate. Repo export includes Project fallback; Path export includes Repo plus matching ancestors; Task and NeedsReview are excluded. #331 is stacked on the current main and requires exact-head CI.
-- **Remaining Context gaps:** customer UI still creates only Project-scoped sections; Repo/Path/Task controls and NeedsReview/Reviewed status actions are missing. No composite TaskId foreign key exists yet; decide Task deletion/history semantics and migration/backfill before adding it. Deleting a Repo project currently clears RepoId without updating ScopeType/Path; define tombstone/history semantics and never promote Path guidance to project-wide context silently.
+- **AGENTS.md export (closed by PR #331, merged as `8b71123126d1719934ec348f8fc8f2d4d22ff8c5`):** CompileBrief and ExportAgentsMd share one Project/Repo/Path/Task selector, merge policy and Reviewed-only gate. Repo export includes Project fallback; Path export includes Repo plus matching ancestors; Task and NeedsReview are excluded. Exact-head Linux/Windows/macOS CI passed.
+- **Context UI (PR #336, CI pending):** the Context editor now creates/edits Project/Repo/Path/Task scoped sections, obtains Repo targets only from projects the user can access in the same organization, and Task targets from the current project's authorized task list. Editor scope is separate from Compile/Export target. Existing section scope/identity is fixed in-place; use New section to add content in another scope. Section rows show ReviewState and scope metadata; pending count links to the existing revision-checked Inbox Approve/Reject flow.
+- **Repo lifecycle (PR #337, CI pending):** physical project deletion now returns Conflict when another project's Repo/Path Context section still references that project. It no longer silently clears RepoId, so repository/path guidance remains addressable until a human explicitly reassigns or deletes those sections. No local folders or worktrees are touched.
+- **Remaining Context gap:** no composite TaskId foreign key exists yet. Define Task deletion/history semantics and migration/backfill before adding it; task-specific context must not be silently promoted to Project scope.
 
 ### Workstation/runtime audit status
 - **PR #312 merged** as `84f92788d0ca8facae94e311043c44f8a761d328`: Project Settings lists every runtime, status/capabilities and confirmed detach, without disclosing other users' private LocalRoot paths. PR #311 was closed as superseded because it displayed every runtime's local path.
@@ -471,7 +473,6 @@ This section makes the approved Personal/Team direction concrete without selecti
 
 ### Next audit actions
 - PR #323 (Context server contract), #321 (explicit workstation selection), #318 (runtime inventory UI/audit), #312 (runtime inventory UI) and #330 (effective-access runtime revocation) are merged.
-- Complete PR #331 (shared CompileBrief/AGENTS export selector) after exact-head Linux/Windows/macOS CI.
-- Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
-- Define TaskId FK/backfill and Repo deletion/tombstone policies.
+- Complete PR #336 (Context scope management UI) and PR #337 (Repo reference deletion guard) after exact-head Linux/Windows/macOS CI.
+- Design a backfill-safe composite (ProjectId, TaskId) FK for ContextSections and define Task delete/tombstone behavior before migration.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
