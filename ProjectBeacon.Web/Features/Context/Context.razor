@@ -139,7 +139,7 @@ else
                             <MudTextField @bind-Value="_title" Label="@L["Title"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
                             <MudSelect T="ContextScopeType" Value="@_scopeType" ValueChanged="OnScopeTypeChanged"
                                        Label="@L["ContextScope"]" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                       Class="mt-2" data-testid="context-scope-selector">
+                                       Class="mt-2" data-testid="context-editor-scope-selector">
                                 <MudSelectItem Value="ContextScopeType.Project">@L["ScopeProject"]</MudSelectItem>
                                 <MudSelectItem Value="ContextScopeType.Repo">@L["ScopeRepo"]</MudSelectItem>
                                 <MudSelectItem Value="ContextScopeType.Path">@L["ScopePath"]</MudSelectItem>
@@ -174,7 +174,7 @@ else
                                     }
                                 </MudSelect>
                             }
-                            <MudText Typo="Typo.caption" Class="mt-1">@L["ContextScopeCompileHint"]</MudText>
+                            <MudText Typo="Typo.caption" Class="mt-1">@L["ContextScopeEditorHint"]</MudText>
                             <MudSelect T="string" @bind-Value="_sectionId" Label="@L["Section"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
                                 <MudSelectItem Value="@("goals")">@L["SectionGoals"]</MudSelectItem>
                                 <MudSelectItem Value="@("non_goals")">@L["SectionNonGoals"]</MudSelectItem>
@@ -223,17 +223,62 @@ else
         <MudTabPanel Text="@L["ContextCompiledBrief"]">
             <div data-testid="context-tab-compiled">
                 <div>
-                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="_busy || !CanCompileScope" OnClick="Compile">@L["CompileBrief"]</MudButton>
-    <MudButton Variant="Variant.Outlined" Disabled="_busy || _scopeType == ContextScopeType.Task || !CanSaveScope" OnClick="Export">@L["ExportAgentsMd"]</MudButton>
-</MudStack>
-<MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
-                        <MudText Typo="Typo.caption">@L["ServerCompileNoTree"]</MudText>
-                        <MudText Typo="Typo.caption">@L["ContextCompileTargetHint"] @ScopeTargetSummary</MudText>
-                        @if (_scopeType == ContextScopeType.Task)
+                    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-3">
+                        <MudText Typo="Typo.subtitle2" Class="mb-1">@L["ContextCompileTarget"]</MudText>
+                        <MudSelect T="ContextScopeType" Value="@_compileScopeType" ValueChanged="OnCompileScopeTypeChanged"
+                                   Label="@L["ContextScope"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                   data-testid="context-compile-scope-selector">
+                            <MudSelectItem Value="ContextScopeType.Project">@L["ScopeProject"]</MudSelectItem>
+                            <MudSelectItem Value="ContextScopeType.Repo">@L["ScopeRepo"]</MudSelectItem>
+                            <MudSelectItem Value="ContextScopeType.Path">@L["ScopePath"]</MudSelectItem>
+                            <MudSelectItem Value="ContextScopeType.Task">@L["ScopeTask"]</MudSelectItem>
+                        </MudSelect>
+                        @if (_compileScopeType is ContextScopeType.Repo or ContextScopeType.Path)
+                        {
+                            <MudSelect T="Guid?" Value="@_compileRepoId" ValueChanged="OnCompileRepoChanged"
+                                       Label="@L["ContextRepository"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                       Class="mt-2" data-testid="context-compile-repo-selector">
+                                @foreach (var repo in _repoOptions)
+                                {
+                                    <MudSelectItem T="Guid?" Value="@((Guid?)repo.Id)">@repo.Name</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        @if (_compileScopeType == ContextScopeType.Path)
+                        {
+                            <MudTextField @bind-Value="_compilePath" Label="@L["ContextRepositoryPath"]"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2"
+                                          data-testid="context-compile-path-input" />
+                        }
+                        @if (_compileScopeType == ContextScopeType.Task)
+                        {
+                            <MudSelect T="Guid?" Value="@_compileTaskId" ValueChanged="OnCompileTaskChanged"
+                                       Label="@L["ContextTask"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                       Class="mt-2" data-testid="context-compile-task-selector">
+                                @foreach (var task in _taskOptions)
+                                {
+                                    <MudSelectItem T="Guid?" Value="@((Guid?)task.Id)">@task.Title</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        <MudText Typo="Typo.caption" Class="mt-1">@L["ContextCompileTargetHint"] @CompileTargetSummary</MudText>
+                        @if (_compileScopeType == ContextScopeType.Task)
                         {
                             <MudText Typo="Typo.caption" Color="Color.Warning">@L["ContextTaskExportUnavailable"]</MudText>
                         }
+                        @if (!CanCompileTarget)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Warning">@L["ContextScopeTargetRequired"]</MudText>
+                        }
+                    </MudPaper>
+                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   Disabled="_busy || !CanCompileTarget" OnClick="Compile">@L["CompileBrief"]</MudButton>
+                        <MudButton Variant="Variant.Outlined"
+                                   Disabled="_busy || !CanExportTarget" OnClick="Export">@L["ExportAgentsMd"]</MudButton>
+                    </MudStack>
+<MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
+                        <MudText Typo="Typo.caption">@L["ServerCompileNoTree"]</MudText>
                         <div class="beacon-budget mt-2">
                             <div class="beacon-budget-label">
                                 <span class="mud-typography mud-typography-caption">@L["TokenBudget"]</span>
@@ -367,6 +412,10 @@ else
     private Guid? _scopeRepoId;
     private Guid? _scopeTaskId;
     private string _scopePath = string.Empty;
+    private ContextScopeType _compileScopeType = ContextScopeType.Project;
+    private Guid? _compileRepoId;
+    private Guid? _compileTaskId;
+    private string _compilePath = string.Empty;
     private string _title = string.Empty;
     private string _sectionId = "goals";
     private string _body = string.Empty;
@@ -520,14 +569,14 @@ else
 
     private static string ShortHash(string hash) => hash.Length > 12 ? hash[..12] : hash;
 
-    private Guid? SelectedRepoId =>
-        _scopeType is ContextScopeType.Repo or ContextScopeType.Path ? _scopeRepoId : null;
+    private Guid? CompileRepoId =>
+        _compileScopeType is ContextScopeType.Repo or ContextScopeType.Path ? _compileRepoId : null;
 
-    private Guid? SelectedTaskId =>
-        _scopeType == ContextScopeType.Task ? _scopeTaskId : null;
+    private Guid? CompileTaskId =>
+        _compileScopeType == ContextScopeType.Task ? _compileTaskId : null;
 
-    private string? SelectedPath =>
-        _scopeType == ContextScopeType.Path ? _scopePath.Trim() : null;
+    private string? CompilePath =>
+        _compileScopeType == ContextScopeType.Path ? _compilePath.Trim() : null;
 
     private bool CanSaveScope => _scopeType switch
     {
@@ -538,15 +587,25 @@ else
         _ => false
     };
 
-    private bool CanCompileScope => CanSaveScope;
+    private bool CanCompileTarget => _compileScopeType switch
+    {
+        ContextScopeType.Project => true,
+        ContextScopeType.Repo => _compileRepoId.HasValue,
+        ContextScopeType.Path => _compileRepoId.HasValue && !string.IsNullOrWhiteSpace(_compilePath),
+        ContextScopeType.Task => _compileTaskId.HasValue,
+        _ => false
+    };
 
-    private string ScopeTargetSummary => _scopeType switch
+    private bool CanExportTarget =>
+        CanCompileTarget && _compileScopeType != ContextScopeType.Task;
+
+    private string CompileTargetSummary => _compileScopeType switch
     {
         ContextScopeType.Project => L["ScopeProject"].Value,
-        ContextScopeType.Repo => $"{L["ScopeRepo"].Value}: {RepositoryName(_scopeRepoId)}",
-        ContextScopeType.Path => $"{L["ScopePath"].Value}: {RepositoryName(_scopeRepoId)} / {_scopePath.Trim()}",
-        ContextScopeType.Task => $"{L["ScopeTask"].Value}: {TaskName(_scopeTaskId)}",
-        _ => _scopeType.ToString()
+        ContextScopeType.Repo => $"{L["ScopeRepo"].Value}: {RepositoryName(_compileRepoId)}",
+        ContextScopeType.Path => $"{L["ScopePath"].Value}: {RepositoryName(_compileRepoId)} / {_compilePath.Trim()}",
+        ContextScopeType.Task => $"{L["ScopeTask"].Value}: {TaskName(_compileTaskId)}",
+        _ => _compileScopeType.ToString()
     };
 
     private string ScopeSummary(ContextSectionDto node) => node.ScopeType switch
@@ -631,6 +690,43 @@ else
     private Task OnTaskChanged(Guid? taskId)
     {
         _scopeTaskId = taskId;
+        return Task.CompletedTask;
+    }
+
+    private Task OnCompileScopeTypeChanged(ContextScopeType scopeType)
+    {
+        _compileScopeType = scopeType;
+        switch (scopeType)
+        {
+            case ContextScopeType.Project:
+                _compileRepoId = null;
+                _compileTaskId = null;
+                _compilePath = string.Empty;
+                break;
+            case ContextScopeType.Repo:
+                _compileTaskId = null;
+                _compilePath = string.Empty;
+                break;
+            case ContextScopeType.Path:
+                _compileTaskId = null;
+                break;
+            case ContextScopeType.Task:
+                _compileRepoId = null;
+                _compilePath = string.Empty;
+                break;
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task OnCompileRepoChanged(Guid? repoId)
+    {
+        _compileRepoId = repoId;
+        return Task.CompletedTask;
+    }
+
+    private Task OnCompileTaskChanged(Guid? taskId)
+    {
+        _compileTaskId = taskId;
         return Task.CompletedTask;
     }
 
@@ -798,7 +894,7 @@ else
         if (_project is null) return;
         _busy = true;
         var result = await CompileBrief.HandleAsync(new CompileBriefCommand(
-            new CompileBriefRequest(_project.Id, SelectedRepoId, SelectedPath, SelectedTaskId,
+            new CompileBriefRequest(_project.Id, CompileRepoId, CompilePath, CompileTaskId,
                 _budget, false, false, false), _actor));
         _busy = false;
         if (!result.Success)
@@ -823,18 +919,17 @@ else
     private async Task Export()
     {
         if (_project is null) return;
-        if (_scopeType == ContextScopeType.Task)
+        if (!CanExportTarget)
         {
-            Notifications.Add(L["ContextTaskExportUnavailable"].Value, Severity.Warning);
-            return;
-        }
-        if (!CanSaveScope)
-        {
-            Notifications.Add(L["ContextScopeTargetRequired"].Value, Severity.Warning);
+            Notifications.Add(
+                _compileScopeType == ContextScopeType.Task
+                    ? L["ContextTaskExportUnavailable"].Value
+                    : L["ContextScopeTargetRequired"].Value,
+                Severity.Warning);
             return;
         }
         var result = await ExportAgents.HandleAsync(new ExportAgentsMdCommand(
-            new ExportAgentsMdRequest(_project.Id, SelectedRepoId, SelectedPath), _actor));
+            new ExportAgentsMdRequest(_project.Id, CompileRepoId, CompilePath), _actor));
         if (!result.Success)
         {
             Notifications.Failure(result, L["Context"].Value, L["Export"].Value);
