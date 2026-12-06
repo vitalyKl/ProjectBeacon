@@ -41,7 +41,7 @@ Board and Backlog are two views of one task domain. They are intentionally not s
 
 ## Task Attachments
 
-Attachments are stored in PostgreSQL with per-file size, per-task/per-project count and project byte quotas, bounded concurrent upload, signature-derived content type, rejection of common executable/archive/HTML/SVG types, and safe non-inline downloads (only verified raster images preview inline). Metadata lists do not load payload bytes; reads are bounded. **Not implemented:** antivirus/malware scanning or quarantine, expiry/retention purge, and content-level deduplication. These require explicit scan/read-gating, retention/legal-hold and tenant-scoped hashing policies.
+Attachments are stored in PostgreSQL with per-file size, per-task/per-project count and project byte quotas, bounded concurrent upload, signature-derived content type, rejection of common executable/archive/HTML/SVG types, and safe non-inline downloads (only verified raster images preview inline). Metadata lists do not load payload bytes; reads are bounded. **Not implemented:** per-file delete API/UI, antivirus/malware scanning or quarantine, expiry/retention purge, and content-level deduplication. Individual files currently remain until the containing task is deleted. Define delete authority/retention, scan/read-gating, legal-hold and project-scoped hashing policies before changing the schema.
 
 ## Project-wide search
 
