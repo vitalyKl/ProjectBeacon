@@ -457,7 +457,7 @@ This section makes the approved Personal/Team direction concrete without selecti
 
 ### Adjacent Context work
 - **MCP `context_compile` (clean-main successor #327):** argument dispatch, task/repo/path/budget forwarding, workspace binding, Actor task pinning and local CodeIndex capsule constraints are ported from the previously green #316 head. #327 must pass exact-head Linux/Windows/macOS CI after #323 provides the server contract.
-- **AGENTS.md export (clean-main successor #326):** a shared selector applies the same Project/Repo/Path specificity, Native/import merge and Reviewed-only gate to CompileBrief and export. Repo export includes Project fallback; Path export includes Repo plus matching ancestors; Task and NeedsReview are excluded. #326 is rebuilt on #323 and requires exact-head CI.
+- **AGENTS.md export (clean-main successor #325):** a shared selector applies the same Project/Repo/Path specificity, Native/import merge and Reviewed-only gate to CompileBrief and export. Repo export includes Project fallback; Path export includes Repo plus matching ancestors; Task and NeedsReview are excluded. #325 is rebuilt on #323 and requires exact-head CI.
 - **Remaining Context gaps:** customer UI still creates only Project-scoped sections; Repo/Path/Task controls and NeedsReview/Reviewed status actions are missing. No composite TaskId foreign key exists yet; decide Task deletion/history semantics and migration/backfill before adding it. Deleting a Repo project currently clears RepoId without updating ScopeType/Path; define tombstone/history semantics and never promote Path guidance to project-wide context silently.
 
 ### Workstation/runtime audit status
