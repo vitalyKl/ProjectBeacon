@@ -3951,4 +3951,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>選択したワークステーションは無効です。</value>
   </data>
+  <data name="ExecutionProfileEffortDefault" xml:space="preserve">
+      <value>モデルの既定値を使用</value>
+    </data>
 </root>
