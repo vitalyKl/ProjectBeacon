@@ -8,6 +8,10 @@ Pipeline contract: task-pipeline-local-agents.md.
 Workstation/MCP contract: mcp-host.md and ProjectBeacon.Application/Devices/WorkstationCommandCatalog.cs.  
 SaaS/operator scope and remaining commercial gaps: ../docs/saas-operator-foundation.md.
 
+## Current navigation and target information architecture
+
+Current desktop shell and Command Palette groups are Operate, Intelligence, Planning and Govern; mobile keeps Dashboard/Board/Inbox/Chat pinned and exposes the remaining routes in a flat More menu. The target shell groups are Workspace, Project Knowledge, Delivery, AI & Runtime and Administration. This is a navigation-only consolidation: preserve existing routes and permission conditions. /settings already groups Preferences, Account & Security, AI/Chat defaults and optional Organization Data Export; Agents separates User/Project scopes; Workstations and Project Settings already have nested tabs. Keep provider connections user-owned, MCP project-owned, workstation consent/device settings owner-controlled and ProjectRuntime binding project-scoped.
+
 ## Product model
 
 ProjectBeacon is a hosted, multi-tenant project operating system for mixed human and local-agent development.
