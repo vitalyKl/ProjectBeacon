@@ -16,6 +16,69 @@ using Microsoft.EntityFrameworkCore;
 public sealed partial class PipelineHandlerTests
 {
     [Fact]
+    public async Task GetPipeline_IncludesTypedExternalLandingProofForExactTask()
+    {
+        var (projectId, task) = await SeedTaskAsync("Typed external landing proof");
+        var otherTask = TaskItem.Create("Different task", projectId);
+        Guid deviceId;
+        using (TenantScope.EnterUnscoped())
+        {
+            deviceId = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == projectId)
+                .Select(runtime => runtime.DeviceId)
+                .FirstAsync(TestContext.Current.CancellationToken);
+            _db.Tasks.Add(otherTask);
+            _db.RemoteLandingProofs.Add(RemoteLandingProof.Create(
+                projectId,
+                task.Id,
+                deviceId,
+                Guid.NewGuid(),
+                "owner/repository",
+                42,
+                "https://github.com/owner/repository/pull/42",
+                $"beacon/task/{task.Id:N}",
+                "main",
+                new string('a', 40),
+                new string('b', 40),
+                new string('c', 40),
+                DateTime.UtcNow.AddMinutes(-2),
+                DateTime.UtcNow.AddMinutes(-1)));
+            _db.RemoteLandingProofs.Add(RemoteLandingProof.Create(
+                projectId,
+                otherTask.Id,
+                deviceId,
+                Guid.NewGuid(),
+                "owner/repository",
+                43,
+                "https://github.com/owner/repository/pull/43",
+                $"beacon/task/{otherTask.Id:N}",
+                "main",
+                new string('d', 40),
+                new string('e', 40),
+                new string('f', 40),
+                DateTime.UtcNow.AddMinutes(-2),
+                DateTime.UtcNow.AddMinutes(-1)));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var result = await new GetPipelineHandler(HandlerSqlite.Factory(_connection, Scope(projectId)))
+            .HandleAsync(
+                new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        var proof = Assert.IsType<RemoteLandingProofDto>(result.Value!.RemoteLandingProof);
+        Assert.Equal("owner/repository", proof.GitHubRepository);
+        Assert.Equal(42, proof.PullRequestNumber);
+        Assert.Equal("https://github.com/owner/repository/pull/42", proof.PullRequestUrl);
+        Assert.Equal($"beacon/task/{task.Id:N}", proof.SourceBranch);
+        Assert.Equal("main", proof.TargetBranch);
+        Assert.Equal(new string('a', 40), proof.SourceSha);
+        Assert.Equal(new string('b', 40), proof.MergeCommitSha);
+        Assert.Equal(new string('c', 40), proof.RemoteBaseSha);
+    }
+
+    [Fact]
     public async Task GetPipeline_DoesNotRequireFirstGitSyncBeforeSnapshot()
     {
         var (projectId, task) = await SeedTaskAsync("GitSync preflight");
