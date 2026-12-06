@@ -15,6 +15,7 @@ public sealed class DatabaseAttachmentService : IAttachmentService
     private static readonly SemaphoreSlim UploadSlots = new(2, 2);
 
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
     private readonly string? _legacyRoot;
     private readonly long _projectQuotaBytes;
     private readonly int _maxAttachmentsPerTask;
@@ -23,6 +24,7 @@ public sealed class DatabaseAttachmentService : IAttachmentService
     public DatabaseAttachmentService(IBeaconDbFactory dbFactory)
         : this(
             dbFactory,
+            new AuthorizationService(),
             ReadPositiveLong("ATTACHMENT_PROJECT_QUOTA_BYTES", DefaultProjectQuotaBytes),
             ReadPositiveInt("ATTACHMENT_MAX_FILES_PER_TASK", DefaultMaxAttachmentsPerTask),
             ReadPositiveInt("ATTACHMENT_MAX_FILES_PER_PROJECT", DefaultMaxAttachmentsPerProject))
@@ -30,14 +32,27 @@ public sealed class DatabaseAttachmentService : IAttachmentService
     }
 
     public DatabaseAttachmentService(IBeaconDbFactory dbFactory, long projectQuotaBytes, int maxAttachmentsPerTask)
-        : this(dbFactory, projectQuotaBytes, maxAttachmentsPerTask, DefaultMaxAttachmentsPerProject)
+        : this(dbFactory, new AuthorizationService(), projectQuotaBytes, maxAttachmentsPerTask, DefaultMaxAttachmentsPerProject)
     {
     }
 
     public DatabaseAttachmentService(
         IBeaconDbFactory dbFactory, long projectQuotaBytes, int maxAttachmentsPerTask, int maxAttachmentsPerProject)
+        : this(dbFactory, new AuthorizationService(), projectQuotaBytes, maxAttachmentsPerTask, maxAttachmentsPerProject)
+    {
+    }
+
+    // The DI container selects this overload so the same central policy is used by
+    // both HTTP endpoints and Blazor's direct in-process attachment service calls.
+    public DatabaseAttachmentService(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService authorization,
+        long projectQuotaBytes,
+        int maxAttachmentsPerTask,
+        int maxAttachmentsPerProject)
     {
         ArgumentNullException.ThrowIfNull(dbFactory);
+        ArgumentNullException.ThrowIfNull(authorization);
         if (projectQuotaBytes <= 0)
             throw new ArgumentOutOfRangeException(nameof(projectQuotaBytes));
         if (maxAttachmentsPerTask <= 0)
@@ -46,6 +61,7 @@ public sealed class DatabaseAttachmentService : IAttachmentService
             throw new ArgumentOutOfRangeException(nameof(maxAttachmentsPerProject));
 
         _dbFactory = dbFactory;
+        _authorization = authorization;
         _projectQuotaBytes = projectQuotaBytes;
         _maxAttachmentsPerTask = maxAttachmentsPerTask;
         _maxAttachmentsPerProject = maxAttachmentsPerProject;
@@ -83,6 +99,23 @@ public sealed class DatabaseAttachmentService : IAttachmentService
                 // changed EF's tracked entity states.
                 await using var db = _dbFactory.CreateDbContext();
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+                // Serialize with project-membership removal and runtime/project lifecycle
+                // mutations. Re-check the exact Task/Update grant while holding the same
+                // project row lock so an already-open Blazor circuit cannot keep uploading
+                // after its ProjectMember access has been revoked.
+                var lockedProject = await db.Projects.IgnoreQueryFilters()
+                    .Where(project => project.Id == projectId)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(project => project.Revision, project => project.Revision), ct);
+                if (lockedProject != 1)
+                    return null;
+
+                var permission = await _authorization.CanAsync(
+                    db, actor, ResourceType.Task, AuthAction.Update,
+                    projectId: projectId, ct: ct);
+                if (!permission.Success)
+                    return null;
 
                 if (db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
                 {
@@ -142,9 +175,15 @@ public sealed class DatabaseAttachmentService : IAttachmentService
     }
 
     public async Task<IReadOnlyList<TaskAttachmentDto>> ListTaskAsync(
-        Guid projectId, Guid taskId, CancellationToken ct = default)
+        Guid projectId, Guid taskId, ActorContext actor, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Task, AuthAction.Read,
+            projectId: projectId, ct: ct);
+        if (!permission.Success)
+            return [];
+
         var taskExists = await db.Tasks.AsNoTracking()
             .AnyAsync(item => item.Id == taskId && item.ProjectId == projectId, ct);
         if (!taskExists)
@@ -166,13 +205,20 @@ public sealed class DatabaseAttachmentService : IAttachmentService
     }
 
     public async Task<(TaskAttachmentDto Attachment, byte[] Content)?> ReadTaskAsync(
-        Guid projectId, Guid taskId, Guid attachmentId, CancellationToken ct = default, long? maxBytes = null)
+        Guid projectId, Guid taskId, Guid attachmentId, ActorContext actor,
+        CancellationToken ct = default, long? maxBytes = null)
     {
         var readLimit = Math.Min(maxBytes ?? MaxFileLength, MaxFileLength);
         if (readLimit <= 0)
             throw new ArgumentOutOfRangeException(nameof(maxBytes), "The attachment read limit must be positive.");
 
         await using var db = _dbFactory.CreateDbContext();
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Task, AuthAction.Read,
+            projectId: projectId, ct: ct);
+        if (!permission.Success)
+            return null;
+
         var item = await db.TaskAttachments.AsNoTracking().SingleOrDefaultAsync(
             attachment => attachment.Id == attachmentId
                 && attachment.ProjectId == projectId && attachment.TaskId == taskId, ct);
