@@ -185,6 +185,29 @@
                 @L["PreviewLanding"]
             </MudButton>
         }
+        @if (pipeline.RemoteLandingProof is { } remoteProof)
+        {
+            <MudDivider Class="my-3" />
+            <MudText Typo="Typo.subtitle2">@L["ExternalMergeProofTitle"]</MudText>
+            <MudStack Spacing="1" Class="mt-2">
+                <a href="@remoteProof.PullRequestUrl" target="_blank" rel="noopener noreferrer">
+                    @remoteProof.GitHubRepository #@remoteProof.PullRequestNumber
+                </a>
+                <MudText Typo="Typo.caption">
+                    @L["ExternalMergeProofTarget"]: @remoteProof.TargetBranch
+                </MudText>
+                <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@remoteProof.SourceSha">
+                    @L["ExternalMergeProofSourceCommit"]: @remoteProof.SourceSha
+                </MudText>
+                <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@remoteProof.MergeCommitSha">
+                    @L["ExternalMergeProofMergeCommit"]: @remoteProof.MergeCommitSha
+                </MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    @L["ExternalMergeProofMergedAt"]: <LocalTime Value="remoteProof.MergedAtUtc" Format="g" />
+                    · @L["ExternalMergeProofVerifiedAt"]: <LocalTime Value="remoteProof.VerifiedAtUtc" Format="g" />
+                </MudText>
+            </MudStack>
+        }
     }
 </MudPaper>
 
