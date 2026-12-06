@@ -111,26 +111,33 @@ public interface ITenantContext
 {
     Guid? ProjectId { get; }
     Guid? OrgId { get; }
+    /// <summary>
+    /// Optional identity for the narrowly scoped OrgMembers self-read policy.
+    /// It does not grant access to projects or other organization records.
+    /// </summary>
+    Guid? UserId { get; }
     bool Unscoped { get; }
     OrganizationLifecycleStatus? LifecycleStatus { get; }
     bool LifecycleEnforced { get; }
-    void Assign(Guid? projectId, Guid? orgId, bool unscoped);
+    void Assign(Guid? projectId, Guid? orgId, bool unscoped, Guid? userId = null);
     void SetLifecycleStatus(OrganizationLifecycleStatus? status, bool enforced);
 }
 
-/// <summary>Mutable <see cref="ITenantContext"/> whose <c>Assign</c> replaces the project, org, and unscoped flag.</summary>
+/// <summary>Mutable tenant assignment, including an optional self-membership read scope.</summary>
 public sealed class TenantContext : ITenantContext
 {
     public Guid? ProjectId { get; private set; }
     public Guid? OrgId { get; private set; }
+    public Guid? UserId { get; private set; }
     public bool Unscoped { get; private set; }
     public OrganizationLifecycleStatus? LifecycleStatus { get; private set; }
     public bool LifecycleEnforced { get; private set; }
 
-    public void Assign(Guid? projectId, Guid? orgId, bool unscoped)
+    public void Assign(Guid? projectId, Guid? orgId, bool unscoped, Guid? userId = null)
     {
         ProjectId = projectId;
         OrgId = orgId;
+        UserId = unscoped ? null : userId;
         Unscoped = unscoped;
         LifecycleStatus = null;
         LifecycleEnforced = false;
