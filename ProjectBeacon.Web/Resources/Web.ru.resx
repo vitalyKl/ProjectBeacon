@@ -3926,4 +3926,6 @@
   <data name="ExternalMergeProofMergeCommit" xml:space="preserve"><value>Коммит слияния GitHub</value></data>
   <data name="ExternalMergeProofMergedAt" xml:space="preserve"><value>Слито</value></data>
   <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>Проверено рабочей станцией</value></data>
+  <data name="ExternalMergeProofSourceBranch" xml:space="preserve"><value>Исходная ветка</value></data>
+  <data name="ExternalMergeProofRemoteBaseSha" xml:space="preserve"><value>Полученный коммит целевой ветки</value></data>
 </root>
