@@ -55,7 +55,15 @@ Task Detail's `PipelineActivityPanel` shows session-level diagnostics from one P
 
 ## Pipeline and model analytics
 
-Not implemented as a project-wide report. Task Detail shows per-task Pipeline sessions and latest activity/failure, but PipelineSession has no token/cost/context/generation metrics or normalized terminal outcome. Retry creates a new session without an explicit retry lineage/attempt number; Subtask.ReopenCount is only the review reopen counter. ChatSession has separate per-chat usage metrics; EvalRun has tokens/turns/pass-fail for targeted evaluation, and Context Cost Report compares eval pairs for one task. Saved Reports only snapshot task-status and milestone counts. A future analytics view needs explicit Pipeline outcome/retry records and source-attributed usage telemetry; keep Chat/Eval/Pipeline data separate until definitions are compatible, preserve null as unknown, and aggregate without exposing prompts/tool payloads/transcripts.
+Not implemented as a project-wide report. Task Detail shows per-task Pipeline sessions and latest activity/failure, but the current `PipelineSession` stores no normalized terminal outcome, retry lineage/attempt number, usage tokens, cost, context utilization or generation duration. A retry creates a new row without a parent reference; `Subtask.ReopenCount` counts review reopens, not retries. `Closed` is not a reliable success outcome: it is used after workstation command completion, may coexist with an Actor Subtask being marked Failed when no result was reported, and is also used by privileged ForceClose.
+
+Usage data is only partial and incompatible across sources:
+- `ChatSession` stores aggregate prompt/completion tokens, assistant messages, cost, context limit and generation seconds, but does not persist the provider/model identity on the session; SetUsage overwrites the session snapshot rather than recording each turn.
+- `EvalRun` stores model, prompt/completion tokens, turn count, pass/fail and evaluation configuration, but not cost/context/generation metrics.
+- `PipelineSession` stores ModelBackendId but no usage metrics; `ReviewRun` stores review/check proof, not usage.
+- Context Cost Report compares EvalRun pairs for one task; saved Reports snapshot task/milestone counts only.
+
+A future analytics view needs explicit Pipeline terminal outcomes and retry lineage first, followed by source-attributed immutable usage records with exact provider/model identity and clear reported-vs-estimated cost semantics. Keep Chat/Eval/Pipeline/Review separately filterable until metrics are comparable; missing values stay unknown, not zero. Never aggregate prompts, tool payloads or transcripts.
 
 ## Project Knowledge and review
 
