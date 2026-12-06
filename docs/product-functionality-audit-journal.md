@@ -567,7 +567,7 @@ This section makes the approved Personal/Team direction concrete without selecti
 ### Open design details
 - Choose live on-demand status vs daemon-reported cached snapshots, including refresh throttling, retention and behavior when the pinned workstation is offline.
 - Define how multiple PRs or a changed PR base are represented without guessing which one is authoritative; bind all check/review proof to exact PR number + head SHA + base SHA.
-- Define the task↔release association for tasks without a milestone and for tasks belonging to multiple milestones; do not infer a release from branch name or target version alone.
+- Current relationship is explicit and bounded: `TaskItem` has one nullable `MilestoneId`; `Milestone` has one nullable `ReleaseId`; a Hotfix separately records `HotfixSourceReleaseId`. The remaining case is a task with no milestone linked to a Release and no Hotfix source. Do not infer its release from branch name or target version; a task cannot currently belong to multiple milestones.
 
 
 ## 2026-12-06 — Multi-organization project creation audit
