@@ -3951,4 +3951,6 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>所选工作站无效。</value>
   </data>
+  <data name="TaskCommentYou" xml:space="preserve"><value>你</value></data>
+  <data name="TaskCommentParticipant" xml:space="preserve"><value>参与者</value></data>
 </root>

@@ -471,7 +471,14 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 
 ### 6.6 Task communication surfaces
 
-Discussion, Review Notes, Workspace notes/reports и Proposal rationale — разные по назначению каналы. Agent-authored Planner/Actor/Review reports и persisted review verdict notes теперь агрегируются в Agent Results & Findings; интерактивные вопросы и формы показываются отдельно в Agent Requests, а исходная лента activity остаётся диагностикой сессий. Human Discussion, Review Notes и proposal rationale не смешиваются с agent reports. Общий task activity timeline остаётся отдельной задачей после проверки retention, author identity и access rules; данные и модели не объединять на первом этапе.
+Discussion, Review Notes, Workspace notes/reports, Attachments и Proposal rationale — разные по назначению каналы. Agent-authored Planner/Actor/Review reports и persisted review verdict notes агрегируются в Agent Results & Findings; это derived view тех же immutable `report/*` workspace sections и verdicts, а не второй storage. Интерактивные вопросы и формы показываются отдельно в Agent Requests, исходная лента activity остаётся диагностикой сессий. Human Discussion, Review Notes и proposal rationale не смешиваются с agent reports.
+
+- **Discussion:** human comments; текущий API append-only, UI показывает безопасную метку `You` / `Participant` и локальное время, не раскрывая login/email. Edit/delete не реализованы; доменный `TaskComment.Update` сам по себе не означает утверждённого UX-контракта.
+- **Review Notes:** одно task-level поле с `ContentRevision`, actor-attributed ContentVersion history и restore. Это structured review summary, а не conversation stream.
+- **Task Workspace:** durable keyed sections with create/append/replace. Replace requires the original section author and expected revision; append is cross-author and idempotent. Сейчас Author* остаётся идентичностью создателя секции при последующих append, а Revision не сохраняет предыдущий текст: per-contribution provenance и восстановимая история отсутствуют. До расширения collaboration нужен отдельный immutable append/version model.
+- **Attachments:** самостоятельные metadata/payload records; UI пока показывает их отдельной панелью в Discussion tab.
+- **Proposals:** revision-bound change requests; rationale остаётся частью proposal workflow, не комментарием.
+- Общий task activity timeline остаётся отдельной задачей после проверки retention, author identity и access rules; данные и модели не объединять на первом этапе.
 
 ### 6.7 Roadmap, Dashboard, Reports и Operations
 
@@ -497,7 +504,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 7. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 8. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
 9. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
-10. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
+10. **Ясность task communication — каналы уже разделены; attribution/history gaps подтверждены.** Discussion теперь показывает безопасную метку автора и локальное время. Открыты решения по append-only/edit policy для комментариев и по immutable per-contribution history для cross-author Workspace append; не объединять комментарии, Review Notes, Workspace, Agent Results, Attachments и Proposals в одну сущность или timeline без отдельного retention/access contract.
 
 **Закрытые P1, не возвращать в открытый backlog:**
 

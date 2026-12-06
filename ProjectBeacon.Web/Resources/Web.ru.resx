@@ -3920,4 +3920,6 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Выбрана недопустимая рабочая станция.</value>
   </data>
+  <data name="TaskCommentYou" xml:space="preserve"><value>Вы</value></data>
+  <data name="TaskCommentParticipant" xml:space="preserve"><value>Участник</value></data>
 </root>

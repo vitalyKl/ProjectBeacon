@@ -475,3 +475,20 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
+
+
+## 2026-12-06 — Task communication and provenance audit
+
+### Verified channel contracts
+- **Discussion / TaskComment:** comments are separate human-authored rows with `UserId`, `CreatedAt` and optional `UpdatedAt`. `GetTaskHandler` returns the author id, but the previous UI displayed only comment body and date. The TaskDiscussion panel now displays a localized `You` / `Participant` marker and local date-time in this PR branch, without exposing participant login/email. The HTTP/Application surface currently supports Add only; the domain has an unused `TaskComment.Update` method, but no edit/delete handler or route. Treat comments as append-only until an explicit edit/delete contract is approved.
+- **Review Notes:** one current `TaskItem.ReviewNotes` value, not a comment stream. `AddReviewNotesHandler` requires `Task/Update`, uses `ContentRevision` compare-and-swap and writes a ContentVersion with actor attribution when content changes. Task Detail's Content History displays and restores prior Description/ReviewNotes snapshots. Review Notes remains distinct from Discussion; the workflow also uses it as part of the task completion contract.
+- **Task Workspace notes:** a section is keyed by TaskId + Key and stores current content, revision, created/updated timestamps and one set of author metadata (`AuthorType/Id/Role/ProfileKey/SubtaskId/SessionId`). Create initializes that identity. Replace requires the original section author and an expected revision. Append is intentionally collaborative and idempotent, and any actor with Task/Update can append; it increments Revision/UpdatedAt but does not update the author fields or create an immutable per-append entry. Replace also overwrites prior content without a ContentVersion snapshot. Therefore Revision is a concurrency marker, not a recoverable history, and Author* identifies the section creator rather than every contributor.
+- **Server reports / Agent Results:** `report/*` sections are created by the server, immutable through WorkspaceWrite, and separated by subtask attempt. Agent Results & Findings is a derived view over Planner/Actor/Review workspace reports plus persisted review verdicts; Task Workspace remains the complete section index. The same report can intentionally appear in both views; this is one source of truth, not duplicated report storage. `system/*` is server-reserved.
+- **Proposals:** revision-bound changes with explicit rationale, status, conflict and application metadata. Proposal rationale is not a Discussion comment and should not be folded into the comment stream.
+- **Attachments:** files have separate metadata and payload storage with creator type and timestamp. The UI places a distinct attachments panel below Discussion in the same tab; no semantic data merge was found.
+
+### Follow-up decisions
+- Decide whether comments remain append-only or receive author-bound revisioned edit/delete operations; do not infer an editing contract from the currently unused domain method.
+- Design recoverable Workspace history and per-contribution provenance before extending cross-author append. Options include immutable append entries linked to a section revision or an explicit event/version table; the creator identity must not be presented as the author of every appended block.
+- Keep Discussion, Review Notes, Workspace, Agent Results, Proposals and Attachments as distinct concepts. A combined task activity timeline remains deferred until retention, identity disclosure and access rules are defined.
+- No Workspace history/schema change is included in this PR. This branch only fixes safe author/time presentation for comments.
