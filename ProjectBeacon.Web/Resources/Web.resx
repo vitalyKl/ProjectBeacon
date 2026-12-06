@@ -4004,7 +4004,7 @@ No Beacon-hosted coding agent.</value>
     <value>Select the repository or task required by this scope.</value>
   </data>
   <data name="ContextCompileTargetHint" xml:space="preserve">
-    <value>Compile and export target:</value>
+    <value>Selected target:</value>
   </data>
   <data name="ContextTaskExportUnavailable" xml:space="preserve">
     <value>Task-specific context cannot be exported to reusable AGENTS.md.</value>
