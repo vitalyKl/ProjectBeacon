@@ -16,6 +16,7 @@
 @inject ListMyProjectsHandler AccessibleProjects
 @inject ListProjectTasksHandler ListTasks
 @inject AuthenticationStateProvider Auth
+@inject IDialogService Dialogs
 @inject UpsertContextNodeHandler Upsert
 @inject ListContextNodesHandler ListNodes
 @inject CompileBriefHandler CompileBrief
@@ -87,7 +88,7 @@ else
                                         <MudListItem T="string">
                                             <div>
                                                 <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1">
-                                                    <div role="button" tabindex="0" class="beacon-section-row" @onclick="() => LoadSection(node)" @onkeydown="e => OnSectionKey(e, node)">
+                                                    <div role="button" tabindex="0" class="beacon-section-row" @onclick="() => SelectSection(node)" @onkeydown="e => OnSectionKey(e, node)">
                                                         @ChromeLabels.Section(L, node.SectionId) — @node.Title
                                                     </div>
                                                     <StatusChip Color="@(node.ReviewState == ContextReviewState.Reviewed ? Color.Success : Color.Warning)"
@@ -136,7 +137,7 @@ else
                     <div>
                         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
                             <MudText Typo="Typo.subtitle2" Class="mb-1">@(_selectedNode is null ? L["NewSection"] : L["EditSection"])</MudText>
-                            <MudTextField @bind-Value="_title" Label="@L["Title"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            <MudTextField @bind-Value="_title" Label="@L["Title"]" Variant="Variant.Outlined" Margin="Margin.Dense" data-testid="context-title-input" />
                             <MudSelect T="ContextScopeType" Value="@_scopeType" ValueChanged="OnScopeTypeChanged"
                                        Label="@L["ContextScope"]" Variant="Variant.Outlined" Margin="Margin.Dense"
                                        Class="mt-2" Disabled="@(_selectedNode is not null)" data-testid="context-editor-scope-selector">
@@ -564,7 +565,39 @@ else
     private async Task OnSectionKey(KeyboardEventArgs e, ContextSectionDto node)
     {
         if (e.Key is "Enter" or " ")
-            await LoadSection(node);
+            await SelectSection(node);
+    }
+
+    private bool HasUnsavedSectionChanges => _selectedNode is not null
+        ? !string.Equals(_title, _selectedNode.Title, StringComparison.Ordinal)
+            || !string.Equals(_body, _selectedNode.BodyMarkdown, StringComparison.Ordinal)
+        : !string.IsNullOrWhiteSpace(_title)
+            || !string.IsNullOrWhiteSpace(_body)
+            || !string.Equals(_sectionId, "goals", StringComparison.Ordinal)
+            || _scopeType != ContextScopeType.Project
+            || _scopeRepoId.HasValue
+            || _scopeTaskId.HasValue
+            || !string.IsNullOrWhiteSpace(_scopePath);
+
+    private async Task<bool> ConfirmDiscardSectionChanges()
+    {
+        if (!HasUnsavedSectionChanges)
+            return true;
+
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["ContextUnsavedChangesTitle"].Value,
+            L["ContextUnsavedChangesPrompt"].Value,
+            yesText: L["ContextDiscardChanges"].Value,
+            cancelText: L["Cancel"].Value);
+        return confirmed == true;
+    }
+
+    private async Task SelectSection(ContextSectionDto node)
+    {
+        if (_selectedNode?.Id == node.Id || !await ConfirmDiscardSectionChanges())
+            return;
+
+        await LoadSection(node);
     }
 
     private static string ShortHash(string hash) => hash.Length > 12 ? hash[..12] : hash;
@@ -730,8 +763,11 @@ else
         return Task.CompletedTask;
     }
 
-    private void StartNewSection()
+    private async Task StartNewSection()
     {
+        if (!await ConfirmDiscardSectionChanges())
+            return;
+
         _selectedNode = null;
         _sectionRevision = null;
         _sectionHistory = [];
@@ -808,7 +844,7 @@ else
 
     private async Task RestoreDeletedSection(DeletedContentTargetDto deleted)
     {
-        if (_project is null || _busy)
+        if (_project is null || _busy || !await ConfirmDiscardSectionChanges())
             return;
 
         _busy = true;
@@ -841,7 +877,8 @@ else
 
     private async Task RestoreSectionVersion(ContentVersionDto version)
     {
-        if (_project is null || _selectedNode is null || _sectionRevision is null)
+        if (_project is null || _selectedNode is null || _sectionRevision is null
+            || !await ConfirmDiscardSectionChanges())
             return;
 
         _busy = true;
