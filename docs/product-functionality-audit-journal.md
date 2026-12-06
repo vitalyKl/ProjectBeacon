@@ -568,3 +568,12 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Choose live on-demand status vs daemon-reported cached snapshots, including refresh throttling, retention and behavior when the pinned workstation is offline.
 - Define how multiple PRs or a changed PR base are represented without guessing which one is authoritative; bind all check/review proof to exact PR number + head SHA + base SHA.
 - Define the task↔release association for tasks without a milestone and for tasks belonging to multiple milestones; do not infer a release from branch name or target version alone.
+
+
+## 2026-12-06 — Multi-organization project creation audit
+
+- `/projects/new` currently checks `Org/Administer` only for the active `ActorContext.OrgId` and offers either that one organization or a new Org (when InviteOnly permits provisioning). It does not list/select other active organizations that the same Human also administers.
+- `CreateProjectHandler` independently rechecks `CanCreateInOrgAsync` for the submitted OrgId, so the backend boundary is already present; the gap is target discovery/selection UX.
+- Existing `ListOrgsHandler` is not a suitable all-managed-org selector by itself: for non-admin callers it queries within the caller's currently bound tenant context. The new selector should use a narrow exact-user membership query (Owner/Admin only, Active Org only) and return only safe Org display fields. Do not give Org Members a broad Org/project catalog or create an Org-only tenant context for ordinary Members.
+- Keep “Create a new organization” separate from “Create a project in an organization I manage”; keep the existing InviteOnly operator-provisioning rule. Revalidate exact `Org/Administer` at project creation as the handler already does.
+- Regression coverage should include two managed Orgs, one managed plus one Member-only Org, inactive/suspended Orgs, selected Org authorization recheck, and no leakage of other membership/project metadata.
