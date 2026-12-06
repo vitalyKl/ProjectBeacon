@@ -28,9 +28,7 @@ public sealed class TenantIsolationMiddleware
         var membershipUserId = requestActor is { IsHuman: true, UserId: { } humanUserId }
             ? humanUserId
             : (Guid?)null;
-        using var membershipUserScope = membershipUserId is { } scopedUserId
-            ? TenantScope.EnterMembershipUserScope(scopedUserId)
-            : null;
+        using var membershipUserScope = TenantScope.EnterMembershipUserScope(membershipUserId);
 
         Guid? projectId;
         Guid? orgId;
