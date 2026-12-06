@@ -1,5 +1,6 @@
 using Bunit;
 using ProjectBeacon.Domain.Entities.Context;
+using ProjectBeacon.Domain.Entities.Projects;
 using ProjectBeacon.Domain.Enums;
 using MudBlazor;
 
@@ -49,6 +50,38 @@ public sealed class ContextRenderTests : BUnitRenderBase
         Assert.DoesNotContain("context-compile-path-input", cut.Markup);
         Assert.Contains("context-compile-task-selector", cut.Markup);
         Assert.Contains("context-task-selector", cut.Markup);
+    }
+
+    [Fact]
+    public async Task Context_ExistingSectionKeepsItsScopeFixedUntilNewSectionIsStarted()
+    {
+        var currentProject = DbContext.Projects.Single();
+        var repo = Project.Create("Context scope repository", null, currentProject.OrgId);
+        DbContext.Projects.Add(repo);
+        var section = ContextSection.Create(
+            "architecture", "Repository architecture", "Repository-specific guidance.",
+            currentProject.Id, ContextScopeType.Repo, repoId: repo.Id,
+            reviewState: ContextReviewState.Reviewed,
+            updatedByType: "user", updatedById: DbContext.Users.Single().Id.ToString("D"));
+        DbContext.ContextSections.Add(section);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Context.Context>();
+        var editorScope = cut.FindComponents<MudSelect<ContextScopeType>>()[0];
+        Assert.False(editorScope.Instance.Disabled);
+
+        await cut.InvokeAsync(async () =>
+            await cut.FindAll(".beacon-section-row")
+                .Single(row => row.TextContent.Contains("Repository architecture", StringComparison.Ordinal))
+                .ClickAsync());
+
+        editorScope = cut.FindComponents<MudSelect<ContextScopeType>>()[0];
+        Assert.True(editorScope.Instance.Disabled);
+
+        cut.FindAll("button").Single(button =>
+            button.TextContent.Contains("New section", StringComparison.OrdinalIgnoreCase)).Click();
+        editorScope = cut.FindComponents<MudSelect<ContextScopeType>>()[0];
+        Assert.False(editorScope.Instance.Disabled);
     }
 
     [Fact]
