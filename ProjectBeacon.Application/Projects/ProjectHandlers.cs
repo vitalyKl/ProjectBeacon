@@ -468,6 +468,17 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
                         "This project contains release history and cannot be permanently deleted.",
                         ErrorKind.Conflict);
 
+                // A project may also be used as the repository target of context sections
+                // owned by other projects. Clearing RepoId would leave Repo/Path sections
+                // with an invalid locator (and Path guidance must never become project-wide).
+                var isReferencedAsRepository = await db.ContextSections.IgnoreQueryFilters()
+                    .AnyAsync(section => section.RepoId == command.ProjectId
+                        && section.ProjectId != command.ProjectId, token);
+                if (isReferencedAsRepository)
+                    return Result.Failure<bool>(
+                        "This project is referenced as a repository by another project's context. Re-scope or remove those context sections before deleting it.",
+                        ErrorKind.Conflict);
+
                 var taskIds = db.Tasks.IgnoreQueryFilters()
                     .Where(task => task.ProjectId == command.ProjectId)
                     .Select(task => task.Id);
@@ -484,11 +495,6 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
                     .Where(decision => decision.ProjectId == command.ProjectId)
                     .ExecuteDeleteAsync(token);
 
-                await db.ContextSections.IgnoreQueryFilters()
-                    .Where(section => section.RepoId == command.ProjectId
-                        && section.ProjectId != command.ProjectId)
-                    .ExecuteUpdateAsync(update => update
-                        .SetProperty(section => section.RepoId, (Guid?)null), token);
                 await db.ContextSections.IgnoreQueryFilters()
                     .Where(section => section.ProjectId == command.ProjectId)
                     .ExecuteDeleteAsync(token);

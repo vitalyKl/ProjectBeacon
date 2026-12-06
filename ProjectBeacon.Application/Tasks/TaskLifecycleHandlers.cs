@@ -311,6 +311,15 @@ public class DeleteTaskHandler : ICommandHandler<DeleteTaskCommand, Result>
                 if (!permission.Success)
                     return Result.Failure<bool>(permission);
 
+                // Task-scoped context is project knowledge, not disposable task metadata.
+                // Keep its target alive until the context is explicitly removed or re-scoped.
+                var hasScopedContext = await db.ContextSections.IgnoreQueryFilters()
+                    .AnyAsync(section => section.ProjectId == task.ProjectId && section.TaskId == task.Id, token);
+                if (hasScopedContext)
+                    return Result.Failure<bool>(
+                        "This task is referenced by project context. Re-scope or remove those context sections before deleting the task.",
+                        ErrorKind.Conflict);
+
                 // Deleting a dependency target also removes dependency rows from other tasks.
                 // Those referencing tasks may be inside a frozen Candidate even when the
                 // deleted task itself is not assigned to a release milestone.
