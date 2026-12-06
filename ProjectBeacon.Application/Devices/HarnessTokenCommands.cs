@@ -322,8 +322,37 @@ public sealed class IssueHarnessTokenHandler(
             deviceId,
             work.Id);
 
-        db.ApiTokens.Add(tokenRow);
-        await db.SaveChangesAsync(ct);
+        // Bind token issuance to the exact runtime row. Runtime revocation takes the
+        // same row lock before querying/revoking command credentials, so a concurrent
+        // detach cannot miss a token that is being issued at the same time.
+        var tokenTenant = new TenantContext();
+        tokenTenant.Assign(projectId, null, unscoped: false);
+        await using var tokenDb = dbFactory.CreateDbContext(tokenTenant);
+        var strategy = tokenDb.Database.CreateExecutionStrategy();
+        var persisted = await strategy.ExecuteAsync(async () =>
+        {
+            tokenDb.ChangeTracker.Clear();
+            await using var transaction = await tokenDb.Database.BeginTransactionAsync(ct);
+            var locked = await tokenDb.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == projectId && runtime.DeviceId == deviceId)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(runtime => runtime.LocalRoot, runtime => runtime.LocalRoot), ct);
+            if (locked != 1)
+            {
+                await transaction.RollbackAsync(ct);
+                return false;
+            }
+
+            tokenDb.ApiTokens.Add(tokenRow);
+            await tokenDb.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return true;
+        });
+
+        if (!persisted)
+            return Result.Failure<HarnessTokenDto>(
+                "The workstation is no longer attached to this project. Reconnect the project runtime before requesting an agent credential.",
+                ErrorKind.Forbidden);
 
         return Result.Ok(new HarnessTokenDto(
             rawToken, projectId, work.Id, command.Generation, leaseExpiresAt,

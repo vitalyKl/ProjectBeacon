@@ -586,6 +586,7 @@ public sealed partial class DeviceHandlerTests
                 owner.Id);
             work.Claim(TimeSpan.FromMinutes(10), instanceId);
             db.ChatSessions.Add(chatSession);
+            db.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, deviceId, "/workspace/harness-token"));
             db.WorkstationCommands.Add(work);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             commandId = work.Id;
@@ -614,6 +615,27 @@ public sealed partial class DeviceHandlerTests
         Assert.NotEqual(issued.Value.Token, stored.TokenHash);
         Assert.Equal(Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(issued.Value.Token))), stored.TokenHash);
+
+        // A running command cannot mint a replacement credential after the exact
+        // project/device runtime binding has been detached.
+        await using (var db = Factory().CreateDbContext())
+        {
+            var runtime = await db.ProjectRuntimes.IgnoreQueryFilters()
+                .SingleAsync(row => row.ProjectId == project.Id && row.DeviceId == deviceId,
+                    TestContext.Current.CancellationToken);
+            db.ProjectRuntimes.Remove(runtime);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var afterDetach = await handler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(afterDetach.Success);
+        Assert.Equal(ErrorKind.Forbidden, afterDetach.Kind);
+
+        await using var revokedCheck = Factory().CreateDbContext();
+        var revokedToken = await revokedCheck.ApiTokens.IgnoreQueryFilters()
+            .SingleAsync(token => token.CommandId == commandId, TestContext.Current.CancellationToken);
+        Assert.NotNull(revokedToken.RevokedAt);
     }
 
     [Fact]
@@ -685,6 +707,7 @@ public sealed partial class DeviceHandlerTests
                 owner.Id);
             work.Claim(TimeSpan.FromMinutes(10), instanceId);
             db.ChatSessions.Add(chatSession);
+            db.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, deviceId, "/workspace/harness-token"));
             db.WorkstationCommands.Add(work);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
             commandId = work.Id;
@@ -784,6 +807,7 @@ public sealed partial class DeviceHandlerTests
             await using var db = Factory().CreateDbContext();
             db.Tasks.Add(task);
             db.EvalRuns.Add(run);
+            db.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, deviceId, "/workspace/harness-token"));
             var work = Domain.Entities.Devices.WorkstationCommand.Create(
                 deviceId, WorkstationCommandKind.RunEvalTurn, payload, project.Id, owner.Id);
             work.Claim(TimeSpan.FromMinutes(10), instanceId);
@@ -833,6 +857,7 @@ public sealed partial class DeviceHandlerTests
             await using var db = Factory().CreateDbContext();
             db.Tasks.Add(task);
             db.EvalRuns.Add(run);
+            db.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, deviceId, "/workspace/harness-token"));
             var work = Domain.Entities.Devices.WorkstationCommand.Create(
                 deviceId, WorkstationCommandKind.RunEvalTurn, payload, project.Id, owner.Id);
             work.Claim(TimeSpan.FromMinutes(10), instanceId);
@@ -886,6 +911,7 @@ public sealed partial class DeviceHandlerTests
             await using var db = Factory().CreateDbContext();
             db.Tasks.Add(task);
             db.EvalRuns.Add(run);
+            db.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, deviceId, "/workspace/harness-token"));
             var work = Domain.Entities.Devices.WorkstationCommand.Create(
                 deviceId, WorkstationCommandKind.RunEvalTurn, payload, project.Id, owner.Id);
             work.Claim(TimeSpan.FromMinutes(10), instanceId);
@@ -945,6 +971,7 @@ public sealed partial class DeviceHandlerTests
             db.Tasks.Add(task);
             db.Subtasks.Add(subtask);
             db.PipelineSessions.Add(session);
+            db.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, deviceId, "/workspace/harness-token"));
             var work = Domain.Entities.Devices.WorkstationCommand.Create(
                 deviceId, WorkstationCommandKind.RunPipelineSession, payload, project.Id, owner.Id);
             work.Claim(TimeSpan.FromMinutes(10), instanceId);
@@ -1029,6 +1056,7 @@ public sealed partial class DeviceHandlerTests
             db.Tasks.Add(task);
             db.Subtasks.Add(subtask);
             db.PipelineSessions.Add(session);
+            db.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, deviceId, "/workspace/harness-token"));
             var work = Domain.Entities.Devices.WorkstationCommand.Create(
                 deviceId, WorkstationCommandKind.RunPipelineSession, payload, project.Id, owner.Id);
             work.Claim(TimeSpan.FromMinutes(10), instanceId);
