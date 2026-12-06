@@ -572,9 +572,9 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ### Phase 1 — Navigation and screen decomposition
 
-- [ ] Уточнить основной shell: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration.
-- [ ] Разделить оставшиеся смешанные Settings concerns: Account & Security, Preferences, AI/Chat defaults, Organization Data Export.
-- [ ] Сохранить role-conditional visibility и все действующие deep links.
+- [ ] Уточнить основной shell: target is Workspace, Project Knowledge, Delivery, AI & Runtime, Administration. Current desktop/Command Palette groups remain Operate, Intelligence, Planning, Govern; mobile bottom bar/More menu uses a different flat hierarchy. Reorganize existing links without changing route contracts.
+- [x] Разделить Settings concerns: /settings already has Preferences (theme/timezone), Account & Security (password/TOTP), AI/Chat defaults and a role-conditional Organization Data Export tab. Provider credentials remain a separate user-owned /settings/connections route; Agents/Workstations retain their own User/Project/Device scopes.
+- [ ] Сохранить role-conditional visibility и все действующие deep links during shell regrouping; current Pipeline, Organization, Billing and Organization Data Export visibility is conditional, but full desktop/mobile browser verification is still outstanding.
 - [x] Завершить и влить grouped tabs Project Settings (merged PR #300); сохранить прежний `/project/settings` route и проверить browser behavior без дополнительных routes.
 - [x] Слить permission-affordance PR #281 и governance-action PR #282 после exact-head CI. Browser checks Member/Owner views и locales остаются в Phase 7.
 - [x] Сохранить существующий `/project/settings` route; новый backend/API route не добавлялся.
@@ -582,6 +582,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 - [ ] При необходимости выделять крупные панели Agents/Workstations в компоненты без изменения пользовательской IA и контрактов.
 - [x] Подтвердить текущую Workstations IA: settings, Probe, Daemon Updates, Commands уже разделены tabs; дополнительная навигационная декомпозиция не требуется.
 - [ ] Выносить крупные Workstations panels в отдельные компоненты только при изменении/расширении поведения.
+- [x] Подтвердить, что Settings concerns уже разделены внутри /settings; не создавать отдельные routes без дополнительной причины.
 - [ ] Не менять authorization contracts и persistence в рамках чистой UI decomposition.
 
 Критерий выхода: ни одна существующая функция не потеряна, каждый экран имеет одного владельца scope и понятный primary job.
