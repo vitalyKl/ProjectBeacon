@@ -4025,6 +4025,6 @@ No Beacon-hosted coding agent.</value>
     <value>Not set</value>
   </data>
   <data name="ContextScopeEditorHint" xml:space="preserve">
-    <value>Choose where this section applies.</value>
+    <value>When editing, this section's scope and section type stay fixed. Use New section to add content at another scope.</value>
   </data>
 </root>
