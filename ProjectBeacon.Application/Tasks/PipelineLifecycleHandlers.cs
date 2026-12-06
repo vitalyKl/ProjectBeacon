@@ -396,28 +396,25 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                 : null);
             var agentMode = profile?.Mode == AgentProfileMode.Plan ? "plan" : "build";
             var commandsEnabled = profile?.CommandsEnabled ?? true;
-            var reasoningEffort = profile?.Effort switch
+            var payloadFields = new Dictionary<string, object?>
             {
-                "high" => "high",
-                "low" or "low-medium" => "low",
-                _ => "medium"
+                ["projectId"] = session.ProjectId,
+                ["taskId"] = session.TaskId,
+                ["subtaskId"] = session.SubtaskId,
+                ["sessionId"] = session.Id,
+                ["role"] = session.Role.ToString(),
+                ["title"] = $"{session.Role} · {task.Title}",
+                ["prompt"] = session.PromptContext,
+                ["model"] = model,
+                ["contextLimit"] = backend.ContextSize,
+                ["agentMode"] = agentMode,
+                ["commandsEnabled"] = commandsEnabled,
+                ["reportsDiff"] = profile?.ReportsDiff ?? true
             };
-            var payload = JsonSerializer.Serialize(new
-            {
-                projectId = session.ProjectId,
-                taskId = session.TaskId,
-                subtaskId = session.SubtaskId,
-                sessionId = session.Id,
-                role = session.Role.ToString(),
-                title = $"{session.Role} · {task.Title}",
-                prompt = session.PromptContext,
-                model,
-                contextLimit = backend.ContextSize,
-                reasoningEffort,
-                agentMode,
-                commandsEnabled,
-                reportsDiff = profile?.ReportsDiff ?? true
-            });
+            if (BuiltInAgentProfiles.ResolveApiReasoningEffort(profile?.Effort) is { } reasoningEffort)
+                payloadFields["reasoningEffort"] = reasoningEffort;
+
+            var payload = JsonSerializer.Serialize(payloadFields);
             var pipelineCommand = WorkstationCommand.Create(
                 selectedDevice.Id,
                 WorkstationCommandKind.RunPipelineSession,
