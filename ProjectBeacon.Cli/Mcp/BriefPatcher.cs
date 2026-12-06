@@ -9,32 +9,52 @@ internal static class BriefPatcher
     private static readonly JsonSerializerOptions JsonCompact = new() { WriteIndented = false };
 
     internal static async Task<McpToolText> PatchCompileAsync(
-        string projectId, string? taskId, CodeIndex index, BeaconApiClient api, CancellationToken ct)
+        string projectId,
+        string? taskId,
+        Guid? repoId,
+        string? path,
+        int? budgetTokens,
+        bool includeTreeCapsule,
+        bool includeChangedScope,
+        CodeIndex index,
+        BeaconApiClient api,
+        CancellationToken ct)
     {
         try
         {
             var body = new JsonObject
             {
                 ["includeHandoff"] = false,
-                ["includeChangedScope"] = false,
-                ["includeTreeCapsule"] = false
+                ["includeChangedScope"] = includeChangedScope,
+                ["includeTreeCapsule"] = includeTreeCapsule
             };
-            var prefix = await LabelPrefixAsync(api, projectId, taskId, ct);
-            var prefixes = prefix is null ? null : new[] { prefix };
-            var tree = index.GetTree(prefix);
-            if (tree.Success && tree.Value is not null)
-            {
-                body["includeTreeCapsule"] = true;
-                body["treeCapsule"] = FormatTree(tree.Value);
-            }
-            var changed = index.GetChangedScope(prefixes);
-            if (changed.Success && changed.Value is not null)
-            {
-                body["includeChangedScope"] = true;
-                body["changedScope"] = FormatFileList(changed.Value);
-            }
             if (taskId is not null)
                 body["taskId"] = taskId;
+            if (repoId is { } selectedRepoId)
+                body["repoId"] = selectedRepoId.ToString("D");
+            if (!string.IsNullOrWhiteSpace(path))
+                body["path"] = path;
+            if (budgetTokens is { } budget)
+                body["budgetTokens"] = budget;
+
+            var prefix = !string.IsNullOrWhiteSpace(path)
+                ? path.Replace('\\', '/')
+                : await LabelPrefixAsync(api, projectId, taskId, ct);
+            var prefixes = prefix is null ? null : new[] { prefix };
+
+            if (includeTreeCapsule)
+            {
+                var tree = index.GetTree(prefix);
+                if (tree.Success && tree.Value is not null)
+                    body["treeCapsule"] = FormatTree(tree.Value);
+            }
+
+            if (includeChangedScope)
+            {
+                var changed = index.GetChangedScope(prefixes);
+                if (changed.Success && changed.Value is not null)
+                    body["changedScope"] = FormatFileList(changed.Value);
+            }
 
             var result = await api.SendAsync(HttpMethod.Post, $"v1/projects/{projectId}/context/compile", body, ct);
             if (!result.Ok)
