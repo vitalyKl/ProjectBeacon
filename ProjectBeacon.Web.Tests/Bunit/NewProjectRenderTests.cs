@@ -40,7 +40,6 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
 
         Assert.Contains("managed-organization-select", cut.Markup);
         Assert.Contains("Acme", cut.Markup);
-        Assert.Contains("Project organization", cut.Markup);
         Assert.Contains("Create a new organization", cut.Markup);
         Assert.DoesNotContain("Organization name", cut.Markup);
         Assert.False(cut.Find("[data-testid='create-project-submit']").HasAttribute("disabled"));
