@@ -3459,3 +3459,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
 - The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
+
+
+### Interim safety guards for legacy Project physical deletion
+
+- `DeleteProjectHandler` now requires the owning Org Owner or System Admin; Project Admin/Owner and Org Admin are not sufficient for destructive project deletion.
+- The existing project-row mutation lock is also used to serialize command enqueue. Inside that lock, deletion now returns Conflict while any project-scoped workstation command is Pending/Running or while a Pipeline session / streaming Chat session is Ready, Active or WaitingForUser.
+- Added regressions for Project Admin denial, Org Admin denial, a Running GitSync command and an active Pipeline session. The normal Org Owner deletion path remains covered.
+- This is interim containment only. The handler is still a physical delete, still blocks when Release history exists, and the 30-day recoverable Project lifecycle remains unimplemented. This does not turn a database Cancelled state or token revocation into proof of local process termination; the generic daemon stop/ack protocol is still required for that guarantee.
