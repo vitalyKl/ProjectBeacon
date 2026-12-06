@@ -65,14 +65,49 @@ public sealed class ShellChromeTests : BUnitRenderBase
         Assert.True(fleet >= 0 && prefs > fleet && version > prefs);
         Assert.DoesNotContain("Appearance", markup);
 
-        // Narrow screens hide the sidebar and command trigger; the mobile More menu
-        // must keep every secondary planning/integration destination reachable.
+        var expectedGroups = new[]
+        {
+            "Workspace",
+            "Project knowledge",
+            "Delivery",
+            "AI & Runtime",
+            "Administration"
+        };
+        var desktopGroups = cut.FindAll(".beacon-nav-label")
+            .Select(label => label.TextContent.Trim())
+            .ToArray();
+        Assert.Equal(expectedGroups, desktopGroups);
+
+        // Narrow screens keep the four frequent destinations pinned. More groups every
+        // remaining destination using the same product IA, without duplicating those links.
         Assert.Contains("beacon-mobile-more-trigger", markup);
         Assert.Contains("href=\"/backlog\"", cut.Find(".beacon-nav").InnerHtml);
         Assert.Contains("href=\"/roadmap\"", markup);
         Assert.Contains("href=\"/decisions\"", markup);
         Assert.Contains("href=\"/reports\"", markup);
         Assert.Contains("href=\"/settings/connections\"", markup);
+
+        cut.Find(".beacon-mobile-more-trigger").Click();
+        cut.WaitForAssertion(() =>
+        {
+            var mobileGroups = cut.FindAll(".beacon-mobile-menu-label")
+                .Select(label => label.TextContent.Trim())
+                .ToArray();
+            Assert.Equal(expectedGroups, mobileGroups);
+            Assert.Contains("href=\"/context\"", cut.Markup);
+            Assert.Contains("href=\"/settings/agents\"", cut.Markup);
+            Assert.Contains("href=\"/project/settings\"", cut.Markup);
+        });
+
+        cut.Find(".beacon-command-trigger").Click();
+        cut.WaitForAssertion(() =>
+        {
+            var rows = cut.FindAll(".beacon-command-row");
+            Assert.Contains(rows, row => row.TextContent.Contains("Project knowledge", StringComparison.Ordinal));
+            Assert.Contains(rows, row => row.TextContent.Contains("AI & Runtime", StringComparison.Ordinal));
+            Assert.Contains(rows, row => row.TextContent.Contains("Administration", StringComparison.Ordinal)
+                && row.TextContent.Contains("Create project", StringComparison.OrdinalIgnoreCase));
+        });
 
         Assert.Contains("Language", markup);
         Assert.Contains("Beacon v", markup);
