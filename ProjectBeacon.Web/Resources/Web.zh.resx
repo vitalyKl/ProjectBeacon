@@ -3991,7 +3991,7 @@
     <value>请选择此作用范围所需的仓库或任务。</value>
   </data>
   <data name="ContextCompileTargetHint" xml:space="preserve">
-    <value>Compile / Export 目标：</value>
+    <value>当前目标：</value>
   </data>
   <data name="ContextTaskExportUnavailable" xml:space="preserve">
     <value>任务专属上下文不能导出到可复用的 AGENTS.md。</value>
