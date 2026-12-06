@@ -570,7 +570,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ### Phase 1 — Navigation and screen decomposition
 
-- [ ] Уточнить основной shell: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration.
+- [x] Уточнить основной shell: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration; desktop drawer, mobile More and Ctrl+K now use the same five navigation groups.
 - [ ] Разделить оставшиеся смешанные Settings concerns: Account & Security, Preferences, AI/Chat defaults, Organization Data Export.
 - [ ] Сохранить role-conditional visibility и все действующие deep links.
 - [x] Завершить и влить grouped tabs Project Settings (merged PR #300); сохранить прежний `/project/settings` route и проверить browser behavior без дополнительных routes.
@@ -681,7 +681,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 | Документ | Обнаруженное расхождение | Действие |
 |---|---|---|
-| README.md | Drawer groups не отражают актуальные Planning/Connections/Inbox/Backlog и mobile More navigation | Обновить после утверждения новой IA |
+| README.md | Navigation groups previously used Operate/Intelligence/Planning/Govern | Updated to Workspace / Project Knowledge / Delivery / AI & Runtime / Administration; desktop, mobile More and Ctrl+K are aligned |
 | dotnet project docs/mcp-host.md | Упоминает OpenCodeAgentRuntime и запуск opencode serve, несмотря на фактический NativeAgentRuntime | Исправить как фактический drift в Phase 0 |
 | SECURITY.md | Таблица workstation всё ещё описывает OpenCode config | Исправить в Phase 0 |
 | UI/UX roadmap v1.1 | Ревью от 30 сентября содержит P0-наблюдения, часть которых уже устранена; не отражает полностью UI composition work от 3 декабря | Добавить статус и ссылки на актуальный journal |
