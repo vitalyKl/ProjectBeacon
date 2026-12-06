@@ -50,6 +50,30 @@ public sealed class CompileBriefTests : IDisposable
     }
 
     [Fact]
+    public async Task UpsertContextNode_HumanNativeCreateIsReviewedAndImmediatelyCompiled()
+    {
+        var actor = TestActorFactory.MemberFor(_projectId, _userId);
+        var created = await new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new UpsertContextNodeCommand(
+                new UpsertContextNodeRequest(
+                    _projectId, "Human guidance", "Approved human-authored guidance.", "human_guidance",
+                    ContextScopeType.Project, null, null, null, null, ContextSource.Native, null),
+                actor), TestContext.Current.CancellationToken);
+
+        Assert.True(created.Success, created.Error);
+        Assert.Equal(ContextReviewState.Reviewed, created.Value!.ReviewState);
+        Assert.Equal(1, created.Value.Revision);
+
+        var compiled = await new CompileBriefHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new CompileBriefCommand(
+                new CompileBriefRequest(_projectId, null, null, null, 8000, false, false, false),
+                actor), TestContext.Current.CancellationToken);
+
+        Assert.True(compiled.Success, compiled.Error);
+        Assert.Contains("Approved human-authored guidance.", compiled.Value!.BriefMarkdown);
+    }
+
+    [Fact]
     public async Task CompileBrief_IncludesProjectLevelSection()
     {
         AddSection("goals", "Goals", "Build a great product");
