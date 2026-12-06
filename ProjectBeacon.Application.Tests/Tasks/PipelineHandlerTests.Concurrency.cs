@@ -94,7 +94,7 @@ public sealed partial class PipelineHandlerTests
     [Fact]
     public async Task ReviewCheck_SecondCheck_LosesClaim_NoSecondCommand()
     {
-        var (projectId, task) = await SeedTaskAsync("T");
+        var (projectId, task) = await SeedTaskAsync("T", seedPipelinePrerequisites: false);
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var (user, device) = await SeedOnlineRuntimeAsync(projectId);
         await SeedOpenReviewRunAsync(projectId, task.Id);
