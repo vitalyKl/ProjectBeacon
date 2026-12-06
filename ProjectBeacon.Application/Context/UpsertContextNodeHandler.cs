@@ -173,7 +173,10 @@ public class UpsertContextNodeHandler
                 source: isDraft ? ContextSource.Native : command.Request.Source,
                 sourcePath: command.Request.SourcePath,
                 updatedByType: isDraft ? "agent" : command.Request.Source == ContextSource.Native ? "user" : "system",
-                updatedById: isDraft ? authorId : command.Actor?.UserId?.ToString("D") ?? command.Request.SourcePath);
+                updatedById: isDraft ? authorId : command.Actor?.UserId?.ToString("D") ?? command.Request.SourcePath,
+                reviewState: !isDraft && command.Request.Source == ContextSource.Native
+                    ? ContextReviewState.Reviewed
+                    : ContextReviewState.NeedsReview);
 
             db.ContextSections.Add(section);
             var attribution = isDraft
