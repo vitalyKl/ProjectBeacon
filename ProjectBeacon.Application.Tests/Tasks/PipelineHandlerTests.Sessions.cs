@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Tests;
 
+using System.Text.Json;
 using Application.Common;
 using Application.Devices;
 using Application.Tasks;
@@ -140,6 +141,116 @@ public sealed partial class PipelineHandlerTests
         Assert.True(state.Success, state.Error);
         Assert.Equal(TaskPipelineStage.Closed, state.Value!.Stage);
     }
+    [Fact]
+    public async Task LaunchPlanner_OmitsReasoningEffortAndUsesModelTemplateDefault()
+    {
+        var (projectId, task) = await SeedTaskAsync("Planner reasoning effort defaults");
+        var backendId = await SeedNativeRuntimeAsync(projectId);
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner(backendId);
+
+        var planner = await new StartPipelineHandler(factory, spawner)
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
+
+        var launched = await new LaunchSessionHandler(factory)
+            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(planner.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(launched.Success, launched.Error);
+
+        var payload = await ReadPipelineCommandPayloadAsync(projectId, planner.Value.Id);
+        using var document = JsonDocument.Parse(payload);
+        Assert.False(document.RootElement.TryGetProperty("reasoningEffort", out _));
+    }
+
+    [Theory]
+    [InlineData("low", "low")]
+    [InlineData("high", "high")]
+    [InlineData("xhigh", "xhigh")]
+    [InlineData("medium", null)]
+    [InlineData("low-medium", null)]
+    [InlineData("future-unknown-level", null)]
+    [InlineData(null, null)]
+    public async Task LaunchActor_OnlySendsExplicitSupportedReasoningEffortFromSnapshot(
+        string? snapshotEffort,
+        string? expectedApiEffort)
+    {
+        var (projectId, task) = await SeedTaskAsync("Actor reasoning effort snapshot");
+        var backendId = await SeedNativeRuntimeAsync(projectId);
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner(backendId);
+        var planner = await new StartPipelineHandler(factory, spawner)
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
+
+        await ClosePlannerTurnForTestAsync(task.Id);
+
+        var profile = BuiltInAgentProfiles.Get("implementer")!;
+        var snapshot = JsonSerializer.Serialize(profile with { Effort = snapshotEffort ?? string.Empty });
+        var createdSubtask = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(
+                new CreateSubtaskRequest(
+                    task.Id,
+                    "Implement the requested change.",
+                    AllowedPaths: ["src/"],
+                    Profile: profile.Key),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(createdSubtask.Success, createdSubtask.Error);
+        var subtaskId = createdSubtask.Value!.Id;
+
+        // CreateSubtaskHandler owns the Planning -> Executing transition. Replace only
+        // the persisted snapshot afterwards to model legacy and explicit profile snapshots.
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ChangeTracker.Clear();
+            var persistedSubtask = await _db.Subtasks.IgnoreQueryFilters()
+                .SingleAsync(subtask => subtask.Id == subtaskId, TestContext.Current.CancellationToken);
+            _db.Entry(persistedSubtask).Property(subtask => subtask.ProfileSnapshotJson).CurrentValue = snapshot;
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var actor = await new StartActorSessionHandler(factory, spawner)
+            .HandleAsync(new StartActorSessionCommand(
+                new StartActorSessionRequest(task.Id, subtaskId),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(actor.Success, actor.Error);
+
+        var launched = await new LaunchSessionHandler(factory)
+            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(actor.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(launched.Success, launched.Error);
+
+        var payload = await ReadPipelineCommandPayloadAsync(projectId, actor.Value.Id);
+        using var document = JsonDocument.Parse(payload);
+        var hasReasoningEffort = document.RootElement.TryGetProperty("reasoningEffort", out var reasoningEffort);
+        if (expectedApiEffort is null)
+        {
+            Assert.False(hasReasoningEffort);
+        }
+        else
+        {
+            Assert.True(hasReasoningEffort);
+            Assert.Equal(expectedApiEffort, reasoningEffort.GetString());
+        }
+    }
+
+    private async Task<string> ReadPipelineCommandPayloadAsync(Guid projectId, Guid sessionId)
+    {
+        using (TenantScope.EnterUnscoped())
+        {
+            return await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .Where(command => command.ProjectId == projectId
+                    && command.Kind == WorkstationCommandKind.RunPipelineSession
+                    && command.PayloadJson.Contains(sessionId.ToString()))
+                .Select(command => command.PayloadJson)
+                .SingleAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
     [Fact]
     public async Task Prompts_AreIsolated_PerRole()
     {

@@ -23,7 +23,7 @@ public sealed class AgentProfile : Entity
     public bool CommandsEnabled { get; private set; }
     public bool ReportsDiff { get; private set; }
     public string SizeHint { get; private set; } = string.Empty;
-    public string Effort { get; private set; } = "medium";
+    public string Effort { get; private set; } = string.Empty;
     public string ApplyPolicy { get; private set; } = "Review";
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
