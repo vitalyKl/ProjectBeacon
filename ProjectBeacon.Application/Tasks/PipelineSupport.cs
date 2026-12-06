@@ -248,9 +248,24 @@ internal static class PipelineSupport
             .OrderByDescending(attempt => attempt.CreatedAt)
             .ThenByDescending(attempt => attempt.Id)
             .FirstOrDefaultAsync(ct);
+        var remoteLandingProof = await db.RemoteLandingProofs.AsNoTracking()
+            .Where(proof => proof.ProjectId == task.ProjectId && proof.TaskId == task.Id)
+            .Select(proof => new RemoteLandingProofDto(
+                proof.GitHubRepository,
+                proof.PullRequestNumber,
+                proof.PullRequestUrl,
+                proof.SourceBranch,
+                proof.TargetBranch,
+                proof.SourceSha,
+                proof.MergeCommitSha,
+                proof.RemoteBaseSha,
+                proof.MergedAtUtc,
+                proof.VerifiedAtUtc))
+            .SingleOrDefaultAsync(ct);
         return state with
         {
             LatestLandingAttempt = latestLanding is null ? null : RequestLandingHandler.ToDto(latestLanding),
+            RemoteLandingProof = remoteLandingProof,
             CanStart = startBlockedReason is null,
             StartBlockedReason = startBlockedReason,
             Sessions = sessions.Select(session =>
