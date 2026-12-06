@@ -4012,6 +4012,6 @@
     <value>未设置</value>
   </data>
   <data name="ContextScopeEditorHint" xml:space="preserve">
-    <value>选择此章节的适用范围。</value>
+    <value>编辑时，章节的作用范围和类型保持不变。要在其他范围添加内容，请使用“新建章节”。</value>
   </data>
 </root>
