@@ -3964,4 +3964,6 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>The selected workstation is invalid.</value>
   </data>
+  <data name="CreateProjectInManagedOrganization" xml:space="preserve"><value>Create this project in an organization you manage</value></data>
+  <data name="ManagedOrganizationsUnavailable" xml:space="preserve"><value>Could not load organizations you can manage. Refresh the page and try again.</value></data>
 </root>
