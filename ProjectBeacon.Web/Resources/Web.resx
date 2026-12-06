@@ -3970,4 +3970,6 @@ No Beacon-hosted coding agent.</value>
   <data name="ExternalMergeProofMergeCommit" xml:space="preserve"><value>GitHub merge commit</value></data>
   <data name="ExternalMergeProofMergedAt" xml:space="preserve"><value>Merged</value></data>
   <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>Workstation verified</value></data>
+  <data name="ExternalMergeProofSourceBranch" xml:space="preserve"><value>Source branch</value></data>
+  <data name="ExternalMergeProofRemoteBaseSha" xml:space="preserve"><value>Fetched target commit</value></data>
 </root>
