@@ -3964,4 +3964,64 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>The selected workstation is invalid.</value>
   </data>
+  <data name="NewSection" xml:space="preserve">
+    <value>New section</value>
+  </data>
+  <data name="EditSection" xml:space="preserve">
+    <value>Edit section</value>
+  </data>
+  <data name="ContextScope" xml:space="preserve">
+    <value>Scope</value>
+  </data>
+  <data name="ScopeProject" xml:space="preserve">
+    <value>Project</value>
+  </data>
+  <data name="ScopeRepo" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="ScopePath" xml:space="preserve">
+    <value>Path</value>
+  </data>
+  <data name="ScopeTask" xml:space="preserve">
+    <value>Task</value>
+  </data>
+  <data name="ContextRepository" xml:space="preserve">
+    <value>Repository</value>
+  </data>
+  <data name="ContextRepositoryPath" xml:space="preserve">
+    <value>Repository path</value>
+  </data>
+  <data name="ContextPathScopeHint" xml:space="preserve">
+    <value>Use a repository-relative path, for example src/api/Controller.cs.</value>
+  </data>
+  <data name="ContextTask" xml:space="preserve">
+    <value>Task</value>
+  </data>
+  <data name="ContextScopeCompileHint" xml:space="preserve">
+    <value>This scope also sets the target used by Compile and AGENTS.md export.</value>
+  </data>
+  <data name="ContextScopeTargetRequired" xml:space="preserve">
+    <value>Select the repository or task required by this scope.</value>
+  </data>
+  <data name="ContextCompileTargetHint" xml:space="preserve">
+    <value>Compile and export target:</value>
+  </data>
+  <data name="ContextTaskExportUnavailable" xml:space="preserve">
+    <value>Task-specific context cannot be exported to reusable AGENTS.md.</value>
+  </data>
+  <data name="ContextDraftsAwaitingReview" xml:space="preserve">
+    <value>Context drafts awaiting review</value>
+  </data>
+  <data name="OpenInbox" xml:space="preserve">
+    <value>Open Inbox</value>
+  </data>
+  <data name="ContextReviewed" xml:space="preserve">
+    <value>Reviewed</value>
+  </data>
+  <data name="NeedsReview" xml:space="preserve">
+    <value>Needs review</value>
+  </data>
+  <data name="NotSet" xml:space="preserve">
+    <value>Not set</value>
+  </data>
 </root>
