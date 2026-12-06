@@ -89,6 +89,18 @@ public sealed class DatabaseAttachmentService : IAttachmentService
         if (length is <= 0 or > MaxFileLength)
             throw new AttachmentRejectedException($"Files must be between 1 byte and {MaxFileLength} bytes.");
 
+        // Reject stale/unauthorized callers before reading up to 10 MiB into memory or
+        // consuming an upload slot. The permission is checked again under the project
+        // row lock below to serialize against a concurrent membership revocation.
+        await using (var authorizationDb = _dbFactory.CreateDbContext())
+        {
+            var preflight = await _authorization.CanAsync(
+                authorizationDb, actor, ResourceType.Task, AuthAction.Update,
+                projectId: projectId, ct: ct);
+            if (!preflight.Success)
+                return null;
+        }
+
         if (!await UploadSlots.WaitAsync(0, ct))
             throw new AttachmentConcurrencyLimitException("The server is processing the maximum number of simultaneous uploads.");
 
