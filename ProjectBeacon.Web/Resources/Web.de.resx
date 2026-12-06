@@ -3983,7 +3983,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
     <value>Wählen Sie das für diesen Geltungsbereich erforderliche Repository oder die Aufgabe aus.</value>
   </data>
   <data name="ContextCompileTargetHint" xml:space="preserve">
-    <value>Compile- und Exportziel:</value>
+    <value>Ausgewähltes Ziel:</value>
   </data>
   <data name="ContextTaskExportUnavailable" xml:space="preserve">
     <value>Aufgabenbezogener Kontext kann nicht in das wiederverwendbare AGENTS.md exportiert werden.</value>
