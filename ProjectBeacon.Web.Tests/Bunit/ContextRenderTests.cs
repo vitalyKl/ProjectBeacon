@@ -84,6 +84,79 @@ public sealed class ContextRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public async Task Context_NewSectionConfirmsBeforeDiscardingUnsavedDraft()
+    {
+        var cut = Bunit.RenderComponent<ContextDialogTestHost>();
+        var editorScope = cut.FindComponents<MudSelect<ContextScopeType>>()[0];
+
+        await cut.InvokeAsync(() => editorScope.Instance.ValueChanged.InvokeAsync(ContextScopeType.Task));
+        cut.FindAll("button").Single(button =>
+            button.TextContent.Contains("New section", StringComparison.OrdinalIgnoreCase)).Click();
+
+        await cut.WaitForAssertion(() =>
+            Assert.Contains("This section has unsaved changes.", cut.Markup));
+        cut.FindAll(".mud-dialog-actions button").Single(button =>
+            button.TextContent.Contains("Cancel", StringComparison.OrdinalIgnoreCase)).Click();
+
+        await cut.WaitForAssertion(() =>
+            Assert.Equal(ContextScopeType.Task, cut.FindComponents<MudSelect<ContextScopeType>>()[0].Instance.Value));
+
+        cut.FindAll("button").Single(button =>
+            button.TextContent.Contains("New section", StringComparison.OrdinalIgnoreCase)).Click();
+        await cut.WaitForAssertion(() =>
+            Assert.Contains("This section has unsaved changes.", cut.Markup));
+        cut.FindAll(".mud-dialog-actions button").Single(button =>
+            button.TextContent.Contains("Discard changes", StringComparison.OrdinalIgnoreCase)).Click();
+
+        await cut.WaitForAssertion(() =>
+            Assert.Equal(ContextScopeType.Project, cut.FindComponents<MudSelect<ContextScopeType>>()[0].Instance.Value));
+    }
+
+    [Fact]
+    public async Task Context_ChangingSectionConfirmsBeforeDiscardingUnsavedEdits()
+    {
+        var user = DbContext.Users.Single();
+        var project = DbContext.Projects.Single();
+        var first = ContextSection.Create(
+            "goals", "First section", "First body.", project.Id, ContextScopeType.Project,
+            reviewState: ContextReviewState.Reviewed,
+            updatedByType: "user", updatedById: user.Id.ToString("D"));
+        var second = ContextSection.Create(
+            "architecture", "Second section", "Second body.", project.Id, ContextScopeType.Project,
+            reviewState: ContextReviewState.Reviewed,
+            updatedByType: "user", updatedById: user.Id.ToString("D"));
+        DbContext.ContextSections.AddRange(first, second);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<ContextDialogTestHost>();
+        cut.FindAll(".beacon-section-row").Single(row =>
+            row.TextContent.Contains("First section", StringComparison.Ordinal)).Click();
+
+        var title = cut.FindComponent<MudTextField<string>>();
+        await cut.InvokeAsync(() => title.Instance.ValueChanged.InvokeAsync("Unsaved first section"));
+
+        cut.FindAll(".beacon-section-row").Single(row =>
+            row.TextContent.Contains("Second section", StringComparison.Ordinal)).Click();
+        await cut.WaitForAssertion(() =>
+            Assert.Contains("This section has unsaved changes.", cut.Markup));
+
+        cut.FindAll(".mud-dialog-actions button").Single(button =>
+            button.TextContent.Contains("Cancel", StringComparison.OrdinalIgnoreCase)).Click();
+        await cut.WaitForAssertion(() =>
+            Assert.Equal("Unsaved first section", cut.FindComponent<MudTextField<string>>().Instance.Value));
+
+        cut.FindAll(".beacon-section-row").Single(row =>
+            row.TextContent.Contains("Second section", StringComparison.Ordinal)).Click();
+        await cut.WaitForAssertion(() =>
+            Assert.Contains("This section has unsaved changes.", cut.Markup));
+        cut.FindAll(".mud-dialog-actions button").Single(button =>
+            button.TextContent.Contains("Discard changes", StringComparison.OrdinalIgnoreCase)).Click();
+
+        await cut.WaitForAssertion(() =>
+            Assert.Equal("Second section", cut.FindComponent<MudTextField<string>>().Instance.Value));
+    }
+
+    [Fact]
     public void Context_ListsReviewStateAndLinksPendingDraftsToInbox()
     {
         var userId = DbContext.Users.Select(user => user.Id).Single();
