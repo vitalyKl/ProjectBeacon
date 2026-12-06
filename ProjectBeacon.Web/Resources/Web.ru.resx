@@ -3920,4 +3920,10 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Выбрана недопустимая рабочая станция.</value>
   </data>
+  <data name="ExternalMergeProofTitle" xml:space="preserve"><value>Подтверждённое слияние GitHub</value></data>
+  <data name="ExternalMergeProofTarget" xml:space="preserve"><value>Целевая ветка</value></data>
+  <data name="ExternalMergeProofSourceCommit" xml:space="preserve"><value>Проверенный исходный коммит</value></data>
+  <data name="ExternalMergeProofMergeCommit" xml:space="preserve"><value>Коммит слияния GitHub</value></data>
+  <data name="ExternalMergeProofMergedAt" xml:space="preserve"><value>Слито</value></data>
+  <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>Проверено рабочей станцией</value></data>
 </root>
