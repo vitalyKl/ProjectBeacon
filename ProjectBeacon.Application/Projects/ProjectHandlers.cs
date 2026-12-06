@@ -474,23 +474,41 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
                     return Result.Forbidden<bool>(
                         "Only the organization Owner or a system administrator can delete a project.");
 
-                // The project row lock above serializes this check with runtime command
-                // enqueue. Never remove task/session/runtime data while commands or agent
-                // sessions are still active; the caller must let them finish first.
-                var hasQueuedOrRunningCommands = await db.WorkstationCommands.AsNoTracking()
-                    .AnyAsync(workstationCommand =>
-                        workstationCommand.ProjectId == project.Id
-                        && (workstationCommand.Status == WorkstationCommandStatus.Pending
-                            || workstationCommand.Status == WorkstationCommandStatus.Running), token);
-                var hasActiveWork = await ProjectRuntimeMutationGate.HasActiveRepositoryOperationAsync(
-                    db, project.Id, token);
-                if (hasQueuedOrRunningCommands || hasActiveWork)
-                    return Result.Failure<bool>(
-                        "Project has queued or active workstation work. Let it finish before deleting the project.",
-                        ErrorKind.Conflict);
+                // A Blazor circuit can be bound to a different active project while the
+                // Project Settings list allows deleting another project in the same Org.
+                // Rebind the project RLS GUC for the rest of this transaction; otherwise
+                // project-scoped commands/sessions belonging to the target may be hidden by
+                // the circuit's previous project scope. Org scope remains unchanged.
+                var previousProjectScope = db.FilterProjectId;
+                var rebindProjectScope = db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL"
+                    && previousProjectScope != project.Id;
+                if (rebindProjectScope)
+                    await db.Database.ExecuteSqlInterpolatedAsync(
+                        $"SELECT set_config('app.tenant_project_id', {project.Id.ToString("D")}, false)", token);
 
-                // A project is the immutable parent of all release candidates and their
-                // audit history. Do not cascade-delete it while any Release record remains.
+                try
+                {
+                    using var targetProjectScope = rebindProjectScope
+                        ? db.EnterProjectScope(project.Id)
+                        : null;
+
+                    // The project row lock above serializes this check with runtime command
+                    // enqueue and membership revocation. Ignore EF's stale circuit filter but
+                    // keep the exact ProjectId predicate; PostgreSQL RLS is rebound above.
+                    var hasQueuedOrRunningCommands = await db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                        .AnyAsync(workstationCommand =>
+                            workstationCommand.ProjectId == project.Id
+                            && (workstationCommand.Status == WorkstationCommandStatus.Pending
+                                || workstationCommand.Status == WorkstationCommandStatus.Running), token);
+                    var hasActiveWork = await ProjectRuntimeMutationGate.HasActiveRepositoryOperationAsync(
+                        db, project.Id, token);
+                    if (hasQueuedOrRunningCommands || hasActiveWork)
+                        return Result.Failure<bool>(
+                            "Project has queued or active workstation work. Let it finish before deleting the project.",
+                            ErrorKind.Conflict);
+
+                    // A project is the immutable parent of all release candidates and their
+                    // audit history. Do not cascade-delete it while any Release record remains.
                 var hasReleaseHistory = await db.Releases.IgnoreQueryFilters()
                     .AnyAsync(release => release.ProjectId == command.ProjectId, token);
                 if (hasReleaseHistory)
@@ -544,7 +562,14 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
                     return Result.Failure<bool>("Project could not be deleted.");
                 }
 
-                return Result.Ok(true);
+                    return Result.Ok(true);
+                }
+                finally
+                {
+                    if (rebindProjectScope)
+                        await db.Database.ExecuteSqlInterpolatedAsync(
+                            $"SELECT set_config('app.tenant_project_id', {previousProjectScope?.ToString("D") ?? string.Empty}, false)", token);
+                }
             },
             ct);
     }
