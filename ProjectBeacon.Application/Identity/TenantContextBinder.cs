@@ -20,6 +20,7 @@ public sealed class TenantContextBinder
 
     public async Task BindUserAsync(ActorContext actor, CancellationToken ct = default)
     {
+        _tenant.SetMembershipUserId(actor is { IsHuman: true, UserId: { } humanUserId } ? humanUserId : null);
         if (_tenant.ProjectId is not null || _tenant.Unscoped)
             return;
         if (actor.UserId is null)
