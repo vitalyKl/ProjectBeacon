@@ -43,6 +43,10 @@ Board and Backlog are two views of one task domain. They are intentionally not s
 
 Not currently implemented. The Ctrl+K CommandPalette is navigation-only; MCP search_code searches local source files, not database content. The approved v1 scope is per-project deterministic search over Tasks, Context sections, Decisions, enabled Releases and authorized Reports, with per-source read checks, review-state visibility, bounded snippets/results and direct navigation targets. No RAG/embeddings or separate index is required initially. Comments, attachments, Workspace sections, proposals, Agent Results and local code remain out of scope until separate provenance/retention rules are defined.
 
+## First-run readiness
+
+No unified customer readiness checklist exists. Existing inputs are distributed: Workstations (enrollment, heartbeat, Probe and default roots), Project Settings → Project Folder (project-specific ProjectRuntime binding), Agents (template/mode, model registry, role bindings, execution profiles and runtime diagnostics), Provider Connections (provider/model and safe HasApiKey metadata), Project MCP definitions, workstation MCP consent and profile tool grants. A future checklist should aggregate these sources without duplicating their settings, distinguish configured from runtime-verified, link to the relevant setup pages and remain optional/non-blocking. Never disclose LocalRoot or credentials. A saved provider key alone does not mean a test request succeeds.
+
 ## Unified Notifications / Attention
 
 Not currently implemented as a durable feed. UiNotificationService provides transient Snackbar feedback; MainLayout shows an Inbox-only count plus separate Pipeline and workstation status indicators. The Inbox remains the workflow surface for proposal/context review. A future Attention feed should store per-user references to authorized source records, preserve read/dismiss state and deduplicate events; it must not expose raw AuditEvents or duplicate source actions.
