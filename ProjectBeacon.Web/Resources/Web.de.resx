@@ -4006,4 +4006,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ContextScopeEditorHint" xml:space="preserve">
     <value>Beim Bearbeiten bleiben Geltungsbereich und Abschnittstyp unverändert. Verwenden Sie „Neuer Abschnitt“, um Inhalte in einem anderen Geltungsbereich anzulegen.</value>
   </data>
+  <data name="ContextUnsavedChangesTitle" xml:space="preserve"><value>Ungespeicherte Context-Änderungen</value></data>
+  <data name="ContextUnsavedChangesPrompt" xml:space="preserve"><value>Dieser Abschnitt enthält ungespeicherte Änderungen. Möchten Sie sie verwerfen und fortfahren?</value></data>
+  <data name="ContextDiscardChanges" xml:space="preserve"><value>Änderungen verwerfen</value></data>
 </root>
