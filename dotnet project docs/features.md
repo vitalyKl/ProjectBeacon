@@ -43,6 +43,10 @@ Board and Backlog are two views of one task domain. They are intentionally not s
 
 Attachments are stored in PostgreSQL with per-file size, per-task/per-project count and project byte quotas, bounded concurrent upload, signature-derived content type, rejection of common executable/archive/HTML/SVG types, and safe non-inline downloads (only verified raster images preview inline). Metadata lists do not load payload bytes; reads are bounded. **Not implemented:** per-file delete API/UI, antivirus/malware scanning or quarantine, expiry/retention purge, and content-level deduplication. Individual files currently remain until the containing task is deleted. Define delete authority/retention, scan/read-gating, legal-hold and project-scoped hashing policies before changing the schema.
 
+## Project activity history
+
+No customer-facing project timeline is implemented. `/admin/audit` is operator-only and `AuditEvent` contains allowlisted security/operator metadata. Task Pipeline activity is a per-session snapshot; Content History is per-object revision history. A future Project/Read-scoped activity view needs its own safe event read model and producers, bounded filters/cursor pagination, actor/type/date filters and explicit retention. It must link to source detail/history rather than expose raw AuditEvents, prompts, tool payloads or content bodies.
+
 ## Project-wide search
 
 Not currently implemented. The Ctrl+K CommandPalette is navigation-only; MCP search_code searches local source files, not database content. The approved v1 scope is per-project deterministic search over Tasks, Context sections, Decisions, enabled Releases and authorized Reports, with per-source read checks, review-state visibility, bounded snippets/results and direct navigation targets. No RAG/embeddings or separate index is required initially. Comments, attachments, Workspace sections, proposals, Agent Results and local code remain out of scope until separate provenance/retention rules are defined.
