@@ -65,7 +65,8 @@
             _items.Clear();
             // The list endpoint returns metadata only. Payload bytes are fetched only
             // after the user explicitly opens an attachment.
-            var metadata = await Attachments.ListTaskAsync(Task.ProjectId, Task.Id);
+            var actor = await CurrentActorAsync();
+            var metadata = await Attachments.ListTaskAsync(Task.ProjectId, Task.Id, actor);
             _items.AddRange(metadata.Select(item => new AttachmentView(item)));
             _loadedTaskId = Task.Id;
         }
@@ -79,7 +80,8 @@
         _busy = true;
         try
         {
-            var loaded = await Attachments.ReadTaskAsync(Task.ProjectId, Task.Id, item.Metadata.Id);
+            var actor = await CurrentActorAsync();
+            var loaded = await Attachments.ReadTaskAsync(Task.ProjectId, Task.Id, item.Metadata.Id, actor);
             if (loaded is null) return;
 
             var (details, bytes) = loaded.Value;
@@ -110,7 +112,7 @@
         _busy = true;
         try
         {
-            var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+            var actor = await CurrentActorAsync();
             foreach (var file in args.GetMultipleFiles(20))
             {
                 if (file.Size is <= 0 or > DatabaseAttachmentService.MaxFileLength)
@@ -127,6 +129,9 @@
         finally { _busy = false; }
         await Reload();
     }
+
+    private async Task<ActorContext> CurrentActorAsync() =>
+        ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
 
     private void ReportFailure(Exception exception, string resourceKey, string operation)
     {
