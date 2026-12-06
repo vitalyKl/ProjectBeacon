@@ -3463,7 +3463,7 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 
 ### Project creation across managed organizations
 
-- Replaced the active-Org-only option in `/projects/new` with a picker over active Orgs where the current Human is Owner/Admin. The selected target is still checked by `CreateProjectHandler`; new-Org creation is an explicit separate option and remains disabled under InviteOnly.
+- Replaced the active-Org-only option in `/projects/new` with a picker over active Orgs where the current Human is Owner/Admin. System Admins keep the legacy exact-current-Org path without receiving an all-Org directory. The selected target is still checked by `CreateProjectHandler`; new-Org creation is an explicit separate option and remains disabled under InviteOnly.
 - Added `app.tenant_user_id` as a narrow GUC and `org_members_self_read` FOR SELECT RLS policy to expose only the caller's own OrgMember rows. The existing org policy remains the only write policy. This is not a general user scope and the handler returns only safe organization identity/role metadata.
 - Added Application and PostgreSQL runtime-role RLS tests plus BUnit picker tests; resource labels added for EN/RU/DE/JA/ZH.
 - No membership role mutation, billing, entitlement, seat accounting, control-plane or SaaS behavior changed.
