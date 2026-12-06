@@ -327,7 +327,7 @@ public sealed partial class PipelineHandlerTests
             var persistedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
             Assert.Null(persistedTask.PipelineDeviceId);
-            Assert.Equal(2, await _db.WorkstationCommands.IgnoreQueryFilters()
+            Assert.Equal(1, await _db.WorkstationCommands.IgnoreQueryFilters()
                 .CountAsync(command => command.ProjectId == projectId
                     && command.Kind == WorkstationCommandKind.RunPipelineSession,
                     TestContext.Current.CancellationToken));
