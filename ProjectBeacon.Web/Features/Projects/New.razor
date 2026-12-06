@@ -61,18 +61,15 @@
         <MudTextField @bind-Value="_orgName" Label="@L["OrgName"]" Variant="Variant.Outlined"
                       Margin="Margin.Dense" Class="mt-2" HelperText="@L["OrgNameHint"]" />
     }
-    @if (!_organizationCreationAllowed && !_canCreateInCurrentOrg)
+    @if (_managedOrganizationsError is not null)
     {
-        @if (_managedOrganizationsError is not null)
-        {
-            <MudAlert Severity="Severity.Error" Class="mt-2">@_managedOrganizationsError</MudAlert>
-        }
-        else
-        {
-            <MudAlert Severity="Severity.Warning" Class="mt-2" data-testid="org-provisioning-required">
-                @L["OrganizationCreationOperatorOnly"]
-            </MudAlert>
-        }
+        <MudAlert Severity="Severity.Error" Class="mt-2">@_managedOrganizationsError</MudAlert>
+    }
+    else if (!_organizationCreationAllowed && !_canCreateInCurrentOrg)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mt-2" data-testid="org-provisioning-required">
+            @L["OrganizationCreationOperatorOnly"]
+        </MudAlert>
     }
     <MarkdownEditor @bind-Value="_description" Label="@L["Description"]" Lines="5" Class="mt-2" />
 
