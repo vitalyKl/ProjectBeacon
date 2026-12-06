@@ -55,6 +55,40 @@ public sealed class CreateProjectWizardTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateProject_CanTargetAnotherOrganizationManagedByTheSameUser()
+    {
+        var user = User.Create("multi-org-owner", "multi-org-owner@example.test", "hash");
+        var currentOrg = Org.Create("Current organization");
+        var managedOrg = Org.Create("Second managed organization");
+        _db.Users.Add(user);
+        _db.Orgs.AddRange(currentOrg, managedOrg);
+        _db.OrgMembers.AddRange(
+            OrgMember.Create(currentOrg.Id, user.Id, MemberRole.Owner),
+            OrgMember.Create(managedOrg.Id, user.Id, MemberRole.Admin));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.Human, user.Id, false, null, null, null, currentOrg.Id, ApiTokenCapability.None);
+        var tenant = new TenantContext();
+        tenant.Assign(projectId: null, orgId: currentOrg.Id, unscoped: false);
+
+        var result = await new CreateProjectHandler(
+                HandlerSqlite.Factory(_connection), auth: new AuthorizationService(), tenant)
+            .HandleAsync(
+                new CreateProjectCommand(
+                    new CreateProjectRequest("Second-org project", null, managedOrg.Id),
+                    actor),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(managedOrg.Id, result.Value!.OrgId);
+        Assert.True(await _db.ProjectMembers.AnyAsync(
+            member => member.ProjectId == result.Value.Id && member.UserId == user.Id
+                && member.Role == MemberRole.Owner,
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task CreateOrg_InviteOnlyPolicy_IsEnforcedOutsideTheApiEndpoint()
     {
         var user = User.Create("blocked", "blocked@example.com", "hash");
