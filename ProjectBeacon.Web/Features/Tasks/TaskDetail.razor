@@ -153,6 +153,32 @@ else
             }
         </div>
         <div class="beacon-page-actions">
+            @if (CanChoosePipelineDevice)
+            {
+                <MudSelect T="Guid?" Value="_selectedPipelineDeviceId" ValueChanged="OnPipelineDeviceChanged"
+                           Label="@L["PipelineWorkstationChoice"]" Variant="Variant.Outlined"
+                           Margin="Margin.Dense" Dense="true" Clearable="false"
+                           data-testid="task-pipeline-workstation">
+                    @foreach (var workstation in _pipeline!.Preflight!.AvailableWorkstations!.Where(item => item.IsOnline))
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)workstation.DeviceId)">
+                            @WorkstationChoiceLabel(workstation)
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            else if (_pipeline?.Preflight is { IsWorkstationFixed: true, PipelineDeviceId: not null } fixedPreflight)
+            {
+                var fixedWorkstation = fixedPreflight.AvailableWorkstations?.FirstOrDefault(
+                    item => item.DeviceId == fixedPreflight.PipelineDeviceId);
+                if (fixedWorkstation is not null)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary" data-testid="task-pipeline-workstation-fixed">
+                        @string.Format(L["PipelineWorkstationFixed"].Value, fixedWorkstation.DeviceName)
+                    </MudText>
+                }
+            }
+
             @if (_pipeline is null || _pipeline.Stage is null || _pipeline.Stage == TaskPipelineStage.None)
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
@@ -702,8 +728,23 @@ else
     private string _workspaceTitle = string.Empty;
     private string _workspaceAbstract = string.Empty;
     private string _workspaceContent = string.Empty;
+    private Guid? _selectedPipelineDeviceId;
+    private static string WorkstationChoiceLabel(PipelineWorkstationOptionDto workstation) =>
+        $"{workstation.DeviceName} · {workstation.DeviceId.ToString("N")[..8]}";
+    private bool CanChoosePipelineDevice
+    {
+        get
+        {
+            var preflight = _pipeline?.Preflight;
+            var available = preflight?.AvailableWorkstations;
+            return preflight is { IsWorkstationFixed: false }
+                && available is { Count: > 1 }
+                && available.Count(item => item.IsOnline) > 1;
+        }
+    }
     private bool CanStartPlanner => _pipeline?.CanStart == true
-        && _pipeline.Preflight?.RepositorySyncInProgress != true;
+        && _pipeline.Preflight?.RepositorySyncInProgress != true
+        && (!CanChoosePipelineDevice || _selectedPipelineDeviceId is not null);
     private bool CanStartReview => _pipeline?.Preflight is { HasOnlineNativeWorkstation: true, ReviewModelConfigured: true };
     private string ReviewPreflightMessage =>
         !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
@@ -714,11 +755,11 @@ else
                     ? L["PipelineNativeWorkstationOffline"].Value
                     : L["PipelinePreflightNoRoleModel"].Value;
     private string PlannerPreflightMessage =>
-        !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
-            ? L[_pipeline!.Preflight!.PipelineWorkstationBlockedReason!].Value
-            : string.IsNullOrWhiteSpace(_pipeline?.StartBlockedReason)
-                ? L["PipelinePreflightNoPlannerModel"].Value
-                : L[_pipeline.StartBlockedReason].Value;
+        !string.IsNullOrWhiteSpace(_pipeline?.StartBlockedReason)
+            ? L[_pipeline!.StartBlockedReason!].Value
+            : !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
+                ? L[_pipeline!.Preflight!.PipelineWorkstationBlockedReason!].Value
+                : L["PipelinePreflightNoPlannerModel"].Value;
     private string? _userId;
     private bool CanManageLanding => _actorContext.IsHuman && _actorContext.UserId is not null;
 
@@ -1437,7 +1478,7 @@ else
     {
         try
         {
-            var result = await GetPipeline.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(TaskId), _actorContext), ct);
+            var result = await GetPipeline.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(TaskId, _selectedPipelineDeviceId), _actorContext), ct);
             if (!result.Success)
             {
                 var errorCode = result.ErrorCode ?? ErrorCodes.For(result.Kind);
@@ -1460,7 +1501,17 @@ else
                 return false;
             }
 
-            _pipeline = result.Value;
+            var nextPipeline = result.Value!;
+            var preflight = nextPipeline.Preflight;
+            if (preflight?.IsWorkstationFixed == true)
+                _selectedPipelineDeviceId = preflight.PipelineDeviceId;
+            else if (_selectedPipelineDeviceId is { } selectedDeviceId
+                && preflight?.AvailableWorkstations?.Any(item => item.DeviceId == selectedDeviceId && item.IsOnline) != true)
+                _selectedPipelineDeviceId = null;
+            else if (_selectedPipelineDeviceId is null && preflight?.PipelineDeviceId is { } resolvedDeviceId)
+                _selectedPipelineDeviceId = resolvedDeviceId;
+
+            _pipeline = nextPipeline;
             _pipelineRefreshFailures.RecordSuccess();
             _pipelineRefreshErrorMessage = null;
             return true;
@@ -1804,7 +1855,9 @@ else
                 Notifications.Add(PlannerPreflightMessage, Severity.Warning);
                 return;
             }
-            var result = await StartPipeline.HandleAsync(new StartPipelineCommand(new StartPipelineRequest(TaskId), _actorContext));
+            var requestedDeviceId = _selectedPipelineDeviceId ?? _pipeline?.Preflight?.PipelineDeviceId;
+            var result = await StartPipeline.HandleAsync(new StartPipelineCommand(
+                new StartPipelineRequest(TaskId, requestedDeviceId), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
@@ -1812,7 +1865,7 @@ else
                 return;
             }
             var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
+                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id, _selectedPipelineDeviceId), _actorContext));
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
@@ -1824,6 +1877,15 @@ else
         {
             _busy = false;
         }
+    }
+
+    private async Task OnPipelineDeviceChanged(Guid? deviceId)
+    {
+        if (_busy)
+            return;
+
+        _selectedPipelineDeviceId = deviceId;
+        await ReloadPipeline();
     }
 
     private async Task OnSynchronizeRepository()
@@ -2237,7 +2299,7 @@ else
         _busy = true;
         try
         {
-            var result = await LaunchSession.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id), _actorContext));
+            var result = await LaunchSession.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id, _selectedPipelineDeviceId), _actorContext));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
