@@ -557,6 +557,43 @@ internal static class CommandExecutionPolicy
         return true;
     }
 
+    private static string ResolveExistingPathLinks(string fullPath)
+    {
+        var normalized = Path.GetFullPath(fullPath);
+        var pathRoot = Path.GetPathRoot(normalized);
+        if (string.IsNullOrEmpty(pathRoot))
+            throw new ArgumentException("A fully qualified path is required.", nameof(fullPath));
+
+        var current = pathRoot;
+        var segments = normalized[pathRoot.Length..]
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (var segment in segments)
+        {
+            var candidate = Path.Combine(current, segment);
+            FileSystemInfo info = Directory.Exists(candidate)
+                ? new DirectoryInfo(candidate)
+                : new FileInfo(candidate);
+
+            // Resolve every existing path component, not only the final file. A symlink or
+            // Windows junction inside the worktree must not make an external target look local.
+            if (info.LinkTarget is not null)
+            {
+                var target = info.ResolveLinkTarget(returnFinalTarget: true);
+                if (target is null)
+                    throw new IOException("A symbolic link target could not be resolved.");
+                current = Path.GetFullPath(target.FullName);
+            }
+            else
+            {
+                current = candidate;
+            }
+        }
+
+        return Path.GetFullPath(current);
+    }
+
     private static bool ContainsPathOutsideWorktree(string argument, string workingDirectory)
     {
         var value = argument.Trim().Trim('"');
@@ -610,9 +647,9 @@ internal static class CommandExecutionPolicy
             try
             {
                 var root = FindRepositoryRoot(workingDirectory) ?? workingDirectory;
-                var fullRoot = Path.GetFullPath(root)
+                var fullRoot = ResolveExistingPathLinks(Path.GetFullPath(root))
                     .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                var fullPath = Path.GetFullPath(candidate, workingDirectory)
+                var fullPath = ResolveExistingPathLinks(Path.GetFullPath(candidate, workingDirectory))
                     .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                 var comparison = OperatingSystem.IsWindows()
                     ? StringComparison.OrdinalIgnoreCase
