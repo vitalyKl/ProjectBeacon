@@ -30,9 +30,9 @@ Customer routes: /dashboard, /board, /backlog, /task/{taskId}, /chat.
 - Backlog — tabular/list-oriented view of the same task set, with task creation and project metadata.
 - Task Detail — central task workspace with task description, status and priority, version impact when release management is enabled, steps, phases, subtasks, pipeline sessions, review verdicts, Git landing/sync actions, discussion, review notes, task context and workspace artifacts.
 - Task relationships — dependencies and subtask hierarchy are represented in the task/application contracts.
-- Discussion — human comments on a task.
-- Review Notes — structured review material stored on the task; distinct from ordinary discussion.
-- Task Workspace — durable task sections, agent reports and human notes, read by agents through workspace MCP tools.
+- Discussion — human comments on a task. The current API is append-only; the UI labels the current user's own comments as “You” and other authors as “Participant” without exposing login/email. Comments include local date and time; edit/delete are not currently exposed.
+- Review Notes — one structured task-level review field, distinct from ordinary discussion. Changes use the task content revision and are included in content history/restore.
+- Task Workspace — durable keyed task sections, agent reports and human notes, read by agents through workspace MCP tools. Replace is restricted to the section author and expected revision; append is collaborative and idempotent, but the section's Author* metadata still identifies only the creator and previous text revisions are not recoverable. Server-generated `report/*` sections are immutable; Agent Results is a derived view over these reports and review verdicts.
 - Attachments — task file upload/list/read/download, stored in PostgreSQL with content validation, quotas and scoped agent grants. See task-attachments.md.
 - Task steps — lightweight checklist items within a task.
 - Milestones and labels — task classification and planning metadata.
