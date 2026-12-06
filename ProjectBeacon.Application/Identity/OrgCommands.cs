@@ -35,6 +35,12 @@ public record ListOrgsRequest;
 /// </summary>
 public record ListOrgsCommand(ListOrgsRequest Request, ActorContext Actor) : ICommand<Result<IList<OrgDto>>>;
 /// <summary>
+/// Lists active organizations where the verified Human is an Owner or Admin.
+/// </summary>
+public record ListManagedOrganizationsCommand(ActorContext Actor)
+    : ICommand<Result<IReadOnlyList<OrgDto>>>;
+
+/// <summary>
 /// An org's id, name, description, and timestamps.
 /// </summary>
 public record OrgDto(
