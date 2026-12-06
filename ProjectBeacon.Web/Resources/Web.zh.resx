@@ -3951,4 +3951,9 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>所选工作站无效。</value>
   </data>
+  <data name="NavWorkspace" xml:space="preserve"><value>工作区</value></data>
+  <data name="NavProjectKnowledge" xml:space="preserve"><value>项目知识</value></data>
+  <data name="NavDelivery" xml:space="preserve"><value>交付</value></data>
+  <data name="NavAiRuntime" xml:space="preserve"><value>AI 与运行时</value></data>
+  <data name="NavAdministration" xml:space="preserve"><value>管理</value></data>
 </root>
