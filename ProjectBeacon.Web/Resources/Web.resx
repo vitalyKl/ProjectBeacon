@@ -3964,4 +3964,10 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>The selected workstation is invalid.</value>
   </data>
+  <data name="ExternalMergeProofTitle" xml:space="preserve"><value>Verified GitHub merge</value></data>
+  <data name="ExternalMergeProofTarget" xml:space="preserve"><value>Target branch</value></data>
+  <data name="ExternalMergeProofSourceCommit" xml:space="preserve"><value>Reviewed source commit</value></data>
+  <data name="ExternalMergeProofMergeCommit" xml:space="preserve"><value>GitHub merge commit</value></data>
+  <data name="ExternalMergeProofMergedAt" xml:space="preserve"><value>Merged</value></data>
+  <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>Workstation verified</value></data>
 </root>
