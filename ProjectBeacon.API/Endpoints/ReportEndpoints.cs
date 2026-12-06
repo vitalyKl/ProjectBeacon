@@ -41,7 +41,9 @@ public static class ReportEndpoints
     private static async Task<IResult> List(Guid projectId, HttpContext ctx, ListReportsHandler handler)
     {
         var result = await handler.HandleAsync(new ListReportsRequest(projectId, ctx.GetActor()));
-        return Results.Ok(result.Value);
+        return result.Success
+            ? Results.Ok(result.Value)
+            : result.FromResult();
     }
 
     private static async Task<IResult> Get(Guid projectId, Guid reportId, HttpContext ctx, GetReportHandler handler)

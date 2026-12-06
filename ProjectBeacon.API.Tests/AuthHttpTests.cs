@@ -206,6 +206,58 @@ public sealed class AuthHttpTests
     }
 
     [Fact]
+    public async Task ListReports_NonMemberReceivesForbiddenInsteadOfEmptySuccess()
+    {
+        await using var factory = new AuthApiFactory();
+        var ownerClient = factory.CreateClient();
+        var ownerJwt = await BootstrapJwt(ownerClient);
+        ownerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ownerJwt);
+
+        using var orgResponse = await ownerClient.PostAsJsonAsync(
+            "/v1/orgs",
+            new { name = "Report access" },
+            cancellationToken: TestContext.Current.CancellationToken);
+        orgResponse.EnsureSuccessStatusCode();
+        var org = await orgResponse.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        var orgId = org.GetProperty("id").GetGuid();
+
+        using var projectResponse = await ownerClient.PostAsJsonAsync(
+            "/v1/projects",
+            new { name = "Private reports", orgId },
+            cancellationToken: TestContext.Current.CancellationToken);
+        projectResponse.EnsureSuccessStatusCode();
+        var project = await projectResponse.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        var projectId = project.GetProperty("id").GetGuid();
+
+        using var reportResponse = await ownerClient.PostAsJsonAsync(
+            $"/v1/projects/{projectId:D}/reports",
+            new { },
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, reportResponse.StatusCode);
+
+        var outsiderClient = factory.CreateClient();
+        using var registration = await outsiderClient.PostAsJsonAsync(
+            "/v1/auth/register",
+            new { login = "outsider", email = "outsider@test.com", password = "password1" },
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
+
+        using var loginResponse = await outsiderClient.PostAsJsonAsync(
+            "/v1/auth/login",
+            new { Login = "outsider", Password = "password1" },
+            cancellationToken: TestContext.Current.CancellationToken);
+        loginResponse.EnsureSuccessStatusCode();
+        var login = await loginResponse.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        var outsiderJwt = login.GetProperty("token").GetString();
+        outsiderClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", outsiderJwt);
+
+        using var denied = await outsiderClient.GetAsync(
+            $"/v1/projects/{projectId:D}/reports",
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+    }
+
+    [Fact]
     public async Task Register_Open_CreatesUser()
     {
         await using var factory = new AuthApiFactory();
