@@ -786,16 +786,18 @@ public sealed class CompileBriefTests : IDisposable
     }
 
     [Fact]
-    public async Task CompileBrief_IncludesTreeWhenRepoLinked()
+    public async Task CompileBrief_DoesNotIncludeCapsulesWhenDisabledForValidRepo()
     {
+        var repoId = CreateRepoProject("Repository without client capsules");
         var handler = new CompileBriefHandler(HandlerSqlite.Factory(_connection));
         var result = await handler.HandleAsync(new CompileBriefCommand(
-            new CompileBriefRequest(_projectId, Guid.NewGuid(), null, null, 8000, false, false, false), TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
+            new CompileBriefRequest(_projectId, repoId, null, null, 8000, false, false, false),
+            TestActorFactory.MemberFor(_projectId, _userId)), TestContext.Current.CancellationToken);
 
-        Assert.True(result.Success);
+        Assert.True(result.Success, result.Error);
         Assert.DoesNotContain("## Tree", result.Value!.BriefMarkdown);
-        Assert.DoesNotContain("## Changed scope", result.Value!.BriefMarkdown);
-        Assert.DoesNotContain("code index is not in this process", result.Value!.BriefMarkdown);
+        Assert.DoesNotContain("## Changed scope", result.Value.BriefMarkdown);
+        Assert.DoesNotContain("code index is not in this process", result.Value.BriefMarkdown);
     }
 
     [Fact]
