@@ -1,10 +1,12 @@
 namespace ProjectBeacon.Application.Projects;
 
 using Application.Authorization;
+using Application.Devices;
 using Application.Audit;
 using Application.Entitlements;
 using Application.Common;
 using Application.Releases;
+using Domain.Entities.Devices;
 using Domain.Entities.Projects;
 using Domain.Enums;
 using Application.Persistence;
@@ -458,6 +460,32 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
                     .FirstOrDefaultAsync(item => item.Id == command.ProjectId, token);
                 if (project is null)
                     return Result.Failure<bool>("Project not found.", ErrorKind.NotFound);
+
+                // Physical deletion is stricter than ordinary project administration:
+                // only the owning Org Owner or a system administrator may invoke it.
+                var isOrgOwner = command.Actor.UserId is { } actorUserId
+                    && await db.OrgMembers.AsNoTracking().AnyAsync(member =>
+                        member.OrgId == project.OrgId
+                        && member.UserId == actorUserId
+                        && member.Role == MemberRole.Owner, token);
+                if (!command.Actor.IsAdmin && !isOrgOwner)
+                    return Result.Forbidden<bool>(
+                        "Only the organization Owner or a system administrator can delete a project.");
+
+                // The project row lock above serializes this check with runtime command
+                // enqueue. Never remove task/session/runtime data while commands or agent
+                // sessions are still active; the caller must let them finish first.
+                var hasQueuedOrRunningCommands = await db.WorkstationCommands.AsNoTracking()
+                    .AnyAsync(workstationCommand =>
+                        workstationCommand.ProjectId == project.Id
+                        && (workstationCommand.Status == WorkstationCommandStatus.Pending
+                            || workstationCommand.Status == WorkstationCommandStatus.Running), token);
+                var hasActiveWork = await ProjectRuntimeMutationGate.HasActiveRepositoryOperationAsync(
+                    db, project.Id, token);
+                if (hasQueuedOrRunningCommands || hasActiveWork)
+                    return Result.Failure<bool>(
+                        "Project has queued or active workstation work. Let it finish before deleting the project.",
+                        ErrorKind.Conflict);
 
                 // A project is the immutable parent of all release candidates and their
                 // audit history. Do not cascade-delete it while any Release record remains.
