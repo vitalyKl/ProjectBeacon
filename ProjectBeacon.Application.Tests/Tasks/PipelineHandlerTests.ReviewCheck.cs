@@ -195,9 +195,8 @@ public sealed partial class PipelineHandlerTests
     [Fact]
     public async Task ReviewCheck_Token_ProjectCommand_EnqueuesTrustedCommand()
     {
-        var (projectId, task) = await SeedTaskAsync("T");
+        var (projectId, task) = await SeedTaskAsync("T", seedPipelinePrerequisites: false);
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
-        await Task.Delay(TimeSpan.FromMilliseconds(25), TestContext.Current.CancellationToken);
         var (user, device) = await SeedOnlineRuntimeAsync(projectId);
         var sessionId = await SeedOpenReviewRunAsync(projectId, task.Id);
         await SetReviewCheckCommandAsync(projectId, "dotnet test");
@@ -245,11 +244,17 @@ public sealed partial class PipelineHandlerTests
                 .SingleAsync(TestContext.Current.CancellationToken);
         }
 
-        // Add a second native station after the original one. With no task pin/history,
-        // the resolver chooses the current eligible station; the older attached station
-        // must not be selectable just by supplying its DeviceId in the request.
+        // Add a second native station, then explicitly bind the task to the intended
+        // workspace. A later review check must not substitute the other attached station.
         await Task.Delay(TimeSpan.FromMilliseconds(25), TestContext.Current.CancellationToken);
-        await SeedOnlineRuntimeAsync(projectId);
+        var (_, pinnedDevice) = await SeedOnlineRuntimeAsync(projectId);
+        var pin = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(
+                new StartPipelineCommand(
+                    new StartPipelineRequest(task.Id, pinnedDevice.Id),
+                    PipelineTestActor.AdminFor(task.ProjectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(pin.Success, pin.Error);
         await SeedOpenReviewRunAsync(projectId, task.Id);
         await SetReviewCheckCommandAsync(projectId, "dotnet test");
 
