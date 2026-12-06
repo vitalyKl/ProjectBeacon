@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using ProjectBeacon.Web.Resources;
 using ProjectBeacon.Application.Persistence;
+using ProjectBeacon.Application.Tasks;
 using ProjectBeacon.Domain.Entities.Content;
 using ProjectBeacon.Domain.Entities.Agents;
 using ProjectBeacon.Domain.Entities.Devices;
@@ -32,6 +33,44 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         Assert.Contains("beacon-state", html);
         Assert.Contains("Start task", html);
         Assert.NotEmpty(cut.FindAll("[data-testid='task-delete']"));
+    }
+
+    [Fact]
+    public void TaskPipelinePanel_ShowsTypedExternalGitHubMergeProof()
+    {
+        var task = DbContext.Tasks.First();
+        var proof = new RemoteLandingProofDto(
+            "owner/repository",
+            42,
+            "https://github.com/owner/repository/pull/42",
+            $"beacon/task/{task.Id:N}",
+            "main",
+            new string('a', 40),
+            new string('b', 40),
+            new string('c', 40),
+            DateTime.UtcNow.AddMinutes(-2),
+            DateTime.UtcNow.AddMinutes(-1));
+        var pipeline = new PipelineStateDto(
+            task.Id,
+            task.Title,
+            Domain.Enums.TaskItemStatus.Done,
+            Domain.Enums.TaskPipelineStage.Closed,
+            null,
+            [],
+            [],
+            [],
+            RemoteLandingProof: proof);
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(
+            builder => builder.Add(component => component.Pipeline, pipeline));
+
+        var link = cut.Find("a[href='https://github.com/owner/repository/pull/42']");
+        Assert.Contains("owner/repository #42", link.TextContent);
+        Assert.Equal("_blank", link.GetAttribute("target"));
+        Assert.Equal("noopener noreferrer", link.GetAttribute("rel"));
+        Assert.Contains("Verified GitHub merge", cut.Markup);
+        Assert.Contains(new string('a', 40), cut.Markup);
+        Assert.Contains(new string('b', 40), cut.Markup);
     }
 
     [Fact]
