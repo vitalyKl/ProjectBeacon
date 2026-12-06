@@ -4012,6 +4012,6 @@ Beacon がホストするコーディングエージェントは置かない。<
     <value>未設定</value>
   </data>
   <data name="ContextScopeEditorHint" xml:space="preserve">
-    <value>このセクションを適用する範囲を選択してください。</value>
+    <value>編集中はセクションのスコープと種類は固定されます。別のスコープに追加する場合は「新しいセクション」を使用してください。</value>
   </data>
 </root>
