@@ -107,7 +107,9 @@ public sealed class CommandExecutionPolicyTests
             Assert.True(CommandExecutionPolicy.TryValidate(["dotnet", "test", inside], root, out var insideError), insideError);
             Assert.True(CommandExecutionPolicy.TryValidate(["dotnet", "test", "--project=" + inside], root, out var optionError), optionError);
             Assert.True(CommandExecutionPolicy.TryValidate(["dotnet", "test", "/p:Configuration=Release"], root, out var switchError), switchError);
-            Assert.False(CommandExecutionPolicy.TryValidate(["dotnet", "test", outside], root, out _));
+            Assert.False(CommandExecutionPolicy.TryValidate(["dotnet", "test", outside], root, out var outsideError));
+            Assert.Contains("not a filesystem sandbox", outsideError);
+            Assert.Contains("workstation user's operating-system permissions", outsideError);
             Assert.False(CommandExecutionPolicy.TryValidate(["dotnet", "test", "--project=" + outside], root, out _));
             Assert.False(CommandExecutionPolicy.TryValidate(["dotnet", "test", "--project:" + outside], root, out _));
             Assert.False(CommandExecutionPolicy.TryValidate(["dotnet", "test", "@" + outside], root, out _));
