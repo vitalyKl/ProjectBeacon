@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tests;
 
 using System.Text.Json;
 using Application.Tasks;
+using Application.Common;
 using Application.Devices;
 using Application.Security;
 using Domain.Entities.Devices;
