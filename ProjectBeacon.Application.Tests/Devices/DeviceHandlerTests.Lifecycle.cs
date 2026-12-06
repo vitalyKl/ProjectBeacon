@@ -2,7 +2,9 @@ namespace ProjectBeacon.Application.Tests;
 
 using System.Text.Json;
 using Application.Common;
+using Application.Authorization;
 using Application.Devices;
+using Application.Projects;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
@@ -151,6 +153,165 @@ public sealed partial class DeviceHandlerTests
                 project.Id, attached.Value.Id, owner.Id, RuntimeActor(owner.Id, project.Id))),
             TestContext.Current.CancellationToken);
         Assert.True(ownerDetach.Success, ownerDetach.Error);
+    }
+
+    [Fact]
+    public async Task DetachRuntime_DeviceOwnerCanDetachExactBindingAfterProjectMembershipIsRemoved()
+    {
+        var (owner, member, project) = await SeedOwnerAndMemberAsync();
+        var device = await new CreateDeviceHandler(Factory()).HandleAsync(
+            new CreateDeviceCommand(new CreateDeviceRequest(
+                "former-member-device", "fp-" + Guid.NewGuid().ToString("N"), member.Id)),
+            TestContext.Current.CancellationToken);
+        Assert.True(device.Success, device.Error);
+
+        var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
+            new AttachRuntimeCommand(new AttachRuntimeRequest(
+                project.Id, device.Value!.Id, member.Id, "/workspace/former-member",
+                RuntimeActor(member.Id, project.Id))),
+            TestContext.Current.CancellationToken);
+        Assert.True(attached.Success, attached.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var membership = await _db.ProjectMembers.SingleAsync(
+                item => item.ProjectId == project.Id && item.UserId == member.Id,
+                TestContext.Current.CancellationToken);
+            _db.ProjectMembers.Remove(membership);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        // The user no longer has ProjectRuntime/Read, but still owns this exact device.
+        var detached = await new DetachRuntimeHandler(Factory()).HandleAsync(
+            new DetachRuntimeCommand(new DetachRuntimeRequest(
+                project.Id, attached.Value!.Id, member.Id, RuntimeActor(member.Id, project.Id))),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(detached.Success, detached.Error);
+        _db.ChangeTracker.Clear();
+        Assert.False(await _db.ProjectRuntimes.IgnoreQueryFilters().AnyAsync(
+            runtime => runtime.Id == attached.Value.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task RemoveProjectMember_RevokesRuntimeAndPendingCommandsButLeavesRunningCommandsUnchanged()
+    {
+        var (owner, member, project) = await SeedOwnerAndMemberAsync();
+        var device = await new CreateDeviceHandler(Factory()).HandleAsync(
+            new CreateDeviceCommand(new CreateDeviceRequest(
+                "revoked-member-device", "fp-" + Guid.NewGuid().ToString("N"), member.Id)),
+            TestContext.Current.CancellationToken);
+        Assert.True(device.Success, device.Error);
+
+        var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
+            new AttachRuntimeCommand(new AttachRuntimeRequest(
+                project.Id, device.Value!.Id, member.Id, "/workspace/revoked-member",
+                RuntimeActor(member.Id, project.Id))),
+            TestContext.Current.CancellationToken);
+        Assert.True(attached.Success, attached.Error);
+
+        var pending = WorkstationCommand.Create(
+            device.Value.Id, WorkstationCommandKind.RunPipelineSession, "{}",
+            project.Id, member.Id);
+        var running = WorkstationCommand.Create(
+            device.Value.Id, WorkstationCommandKind.RunPipelineSession, "{}",
+            project.Id, member.Id);
+        running.Claim(TimeSpan.FromMinutes(2), "daemon-instance");
+        _db.WorkstationCommands.AddRange(pending, running);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var removed = await new RemoveProjectMemberHandler(
+                Factory(), new AuthorizationService())
+            .HandleAsync(new RemoveProjectMemberCommand(
+                new RemoveProjectMemberRequest(project.Id, member.Id),
+                RuntimeActor(owner.Id, project.Id)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(removed.Success, removed.Error);
+        _db.ChangeTracker.Clear();
+
+        Assert.False(await _db.ProjectRuntimes.IgnoreQueryFilters().AnyAsync(
+            runtime => runtime.Id == attached.Value!.Id, TestContext.Current.CancellationToken));
+        var pendingAfter = await _db.WorkstationCommands.IgnoreQueryFilters()
+            .SingleAsync(command => command.Id == pending.Id, TestContext.Current.CancellationToken);
+        var runningAfter = await _db.WorkstationCommands.IgnoreQueryFilters()
+            .SingleAsync(command => command.Id == running.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(WorkstationCommandStatus.Cancelled, pendingAfter.Status);
+        Assert.Equal(WorkstationCommandStatus.Running, runningAfter.Status);
+        Assert.NotNull(runningAfter.LeaseExpiresAt);
+    }
+
+    [Fact]
+    public async Task RemoveProjectMember_KeepsRuntimeWhenOrgAdminRetainsEffectiveProjectAccess()
+    {
+        var seed = await SeedOrganizationRuntimeActorsAsync();
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ProjectMembers.Add(ProjectMember.Create(
+                seed.Project.Id, seed.OrgAdmin.Id, MemberRole.Member));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var device = await CreateOnlineRuntimeDeviceAsync(seed.OrgAdmin, "org-admin-runtime");
+        var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
+            new AttachRuntimeCommand(new AttachRuntimeRequest(
+                seed.Project.Id, device.Id, seed.OrgAdmin.Id, "/workspace/org-admin",
+                RuntimeActor(seed.OrgAdmin.Id, seed.Project.Id))),
+            TestContext.Current.CancellationToken);
+        Assert.True(attached.Success, attached.Error);
+
+        var removed = await new RemoveProjectMemberHandler(
+                Factory(), new AuthorizationService())
+            .HandleAsync(new RemoveProjectMemberCommand(
+                new RemoveProjectMemberRequest(seed.Project.Id, seed.OrgAdmin.Id),
+                RuntimeActor(seed.ProjectOwner.Id, seed.Project.Id)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(removed.Success, removed.Error);
+        _db.ChangeTracker.Clear();
+        Assert.True(await _db.ProjectRuntimes.IgnoreQueryFilters().AnyAsync(
+            runtime => runtime.Id == attached.Value!.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task RemoveProjectMember_KeepsRuntimeWhenSystemAdminRetainsEffectiveProjectAccess()
+    {
+        var (owner, project) = await SeedMemberAsync();
+        var systemAdmin = User.Create(
+            "runtime-system-admin", "runtime-system-admin@beacon.local", "hash", isAdmin: true);
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.Users.Add(systemAdmin);
+            _db.ProjectMembers.Add(ProjectMember.Create(
+                project.Id, systemAdmin.Id, MemberRole.Member));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var adminActor = new ActorContext(
+            ActorType.Human, systemAdmin.Id, true, null, null,
+            project.Id, null, ApiTokenCapability.None);
+        var device = await new CreateDeviceHandler(Factory()).HandleAsync(
+            new CreateDeviceCommand(new CreateDeviceRequest(
+                "system-admin-runtime", "fp-" + Guid.NewGuid().ToString("N"), systemAdmin.Id)),
+            TestContext.Current.CancellationToken);
+        Assert.True(device.Success, device.Error);
+        var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
+            new AttachRuntimeCommand(new AttachRuntimeRequest(
+                project.Id, device.Value!.Id, systemAdmin.Id, "/workspace/system-admin", adminActor)),
+            TestContext.Current.CancellationToken);
+        Assert.True(attached.Success, attached.Error);
+
+        var removed = await new RemoveProjectMemberHandler(
+                Factory(), new AuthorizationService())
+            .HandleAsync(new RemoveProjectMemberCommand(
+                new RemoveProjectMemberRequest(project.Id, systemAdmin.Id),
+                RuntimeActor(owner.Id, project.Id)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(removed.Success, removed.Error);
+        _db.ChangeTracker.Clear();
+        Assert.True(await _db.ProjectRuntimes.IgnoreQueryFilters().AnyAsync(
+            runtime => runtime.Id == attached.Value!.Id, TestContext.Current.CancellationToken));
     }
 
     [Fact]
