@@ -78,6 +78,30 @@ public sealed class OrgMemberAuthorizationTests : IDisposable
     }
 
     [Fact]
+    public async Task ListManagedOrganizationsForProject_PreservesSystemAdminAccessToCurrentOrganization()
+    {
+        var org = Org.Create("Current administrator organization");
+        var user = User.Create("platform-admin", "platform-admin@example.test", "hash");
+        _db.Orgs.Add(org);
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.Human, user.Id, true, null, null, null, org.Id, ApiTokenCapability.None);
+        var handler = new ListManagedOrganizationsForProjectHandler(HandlerSqlite.Factory(_connection));
+
+        var result = await handler.HandleAsync(
+            new ListManagedOrganizationsForProjectCommand(actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        var organization = Assert.Single(result.Value!);
+        Assert.Equal(org.Id, organization.Id);
+        Assert.Equal("Current administrator organization", organization.Name);
+        Assert.Null(organization.Role);
+    }
+
+    [Fact]
     public async Task ListManagedOrganizationsForProject_RejectsNonHumanActors()
     {
         var handler = new ListManagedOrganizationsForProjectHandler(HandlerSqlite.Factory(_connection));
