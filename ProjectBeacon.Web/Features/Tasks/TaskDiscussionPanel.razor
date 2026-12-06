@@ -16,8 +16,10 @@
         @foreach (var comment in Task.Comments.OrderBy(c => c.CreatedAt))
         {
             <div class="beacon-task-comment mt-3">
+                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    @CommentAuthor(comment) · <LocalTime Value="comment.CreatedAt" Format="g" />
+                </MudText>
                 <MarkdownView Text="@comment.Content" />
-                <MudText Typo="Typo.caption"><LocalTime Value="comment.CreatedAt" Format="d" /></MudText>
             </div>
         }
     }
@@ -30,6 +32,19 @@
     [Parameter] public EventCallback OnSaved { get; set; }
 
     private string _draft = string.Empty;
+
+    private string CommentAuthor(TaskCommentDto comment) =>
+        comment.UserId == _currentUserId
+            ? L["TaskCommentYou"].Value
+            : L["TaskCommentParticipant"].Value;
+
+    private Guid? _currentUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var principal = (await Auth.GetAuthenticationStateAsync()).User;
+        _currentUserId = ActorContextFactory.FromPrincipal(principal).UserId;
+    }
 
     private async Task Save()
     {
