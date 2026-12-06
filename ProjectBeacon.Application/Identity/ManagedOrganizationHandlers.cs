@@ -36,7 +36,9 @@ public sealed class ListManagedOrganizationsForProjectHandler
             return Result.Forbidden<IReadOnlyList<ManagedOrganizationOptionDto>>();
 
         var userReadScope = new TenantContext();
-        userReadScope.Assign(projectId: null, orgId: null, unscoped: false, userId: userId);
+        // Guid.Empty is the fail-closed sentinel: null would fall back to the circuit's
+        // AsyncLocal tenant in BeaconDbContext's project/org filters.
+        userReadScope.Assign(projectId: Guid.Empty, orgId: Guid.Empty, unscoped: false, userId: userId);
         await using var db = _dbFactory.CreateDbContext(userReadScope);
 
         var options = await db.OrgMembers
