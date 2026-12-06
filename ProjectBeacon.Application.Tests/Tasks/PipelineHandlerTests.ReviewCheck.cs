@@ -279,7 +279,7 @@ public sealed partial class PipelineHandlerTests
         {
             var persistedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
-            Assert.Null(persistedTask.PipelineDeviceId);
+            Assert.Equal(pinnedDevice.Id, persistedTask.PipelineDeviceId);
 
             var reviewRun = await _db.ReviewRuns.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(run => run.TaskId == task.Id, TestContext.Current.CancellationToken);
