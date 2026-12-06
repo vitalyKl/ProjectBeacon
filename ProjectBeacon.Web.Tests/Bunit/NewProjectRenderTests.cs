@@ -73,14 +73,16 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
         Assert.Contains("Create this project in an organization you manage", cut.Markup);
-        Assert.Contains("Acme", cut.Markup);
-        Assert.Contains("Second managed organization", cut.Markup);
-        Assert.DoesNotContain("Member-only organization", cut.Markup);
 
         var selector = cut.FindComponent<MudBlazor.MudSelect<Guid?>>();
-        await cut.InvokeAsync(() => selector.Instance.ValueChanged.InvokeAsync(managedOrg.Id));
+        var options = cut.FindComponents<MudBlazor.MudSelectItem<Guid?>>();
+        var optionIds = options.Select(option => option.Instance.GetState(state => state.Value)).ToList();
+        Assert.Contains((Guid?)currentOrg.Id, optionIds);
+        Assert.Contains((Guid?)managedOrg.Id, optionIds);
+        Assert.DoesNotContain((Guid?)memberOrg.Id, optionIds);
 
-        Assert.Equal(managedOrg.Id, selector.Instance.GetState(state => state.Value));
+        await cut.InvokeAsync(() => selector.Instance.ValueChanged.InvokeAsync(managedOrg.Id));
+        Assert.Equal((Guid?)managedOrg.Id, selector.Instance.GetState(state => state.Value));
     }
 
     [Fact]
