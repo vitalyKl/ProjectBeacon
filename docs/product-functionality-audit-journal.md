@@ -475,3 +475,20 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
+
+
+## 2026-12-06 — Task attachment authorization and lifecycle audit
+
+### Confirmed implementation and finding
+- Task metadata and payload bytes are stored in PostgreSQL (`TaskAttachments` + one-to-one `TaskAttachmentContents.bytea`). Listing selects metadata only; payload bytes are fetched after explicit open. New uploads do not write to the container filesystem. Task deletion cascades remove metadata and payload together.
+- Existing controls include a 10 MiB/file bound (actual bytes are counted; declared length and client MIME are not trusted), two concurrent uploads per app process, transaction-scoped project quota serialization, default 1 GiB project byte quota, 50 files/task, 10,000 files/project, image/PDF signature checks, rejection of SVG/HTML/archive/executable signatures, safe basename handling, same-origin checks for cookie-authenticated HTTP upload, and private/no-store/nosniff/sandbox headers for downloads. Agent reads are bounded and explicitly marked untrusted; attachments are not copied into a working tree or executed.
+- **Authorization gap:** the HTTP group enforces TaskRead/TaskWrite capability filters, but the Web `TaskAttachmentsPanel` injects `IAttachmentService` and calls it directly in-process. Before this PR, `DatabaseAttachmentService` did not accept an actor for list/read and never called `IAuthorizationService` for upload; it only checked that the Task existed under the current tenant query filter. An already-open Blazor circuit can retain a previous project tenant scope after ProjectMember removal, so that scope alone is not proof of current membership.
+- **PR implementation:** the service now requires the current `ActorContext` for list/read/upload and rechecks `Task/Read` for listing/download and `Task/Update` for upload. Upload takes the same project-row lock used by membership removal before rechecking authorization and inserting metadata/payload, so membership revocation and an in-flight upload serialize. API route filters remain in place as a coarse actor/capability boundary; the service is now independently authorized for both API and direct Web use.
+- Added regression coverage: upload an attachment, remove the ProjectMember, then verify the same actor can no longer list, read or upload from the still-open task view. The test asserts the existing stored attachment remains intact.
+
+### Remaining attachment gaps
+- No per-attachment delete route/UI exists. An attachment can only be removed through deleting its parent Task (which cascades metadata and bytes); users cannot retract one accidentally uploaded or sensitive file independently.
+- ClamAV/antivirus scanning, expiry/retention, per-file deletion and deduplication remain explicitly out of scope in the current attachment design.
+- The 10 uploads/client-IP/minute limiter is attached to the HTTP POST endpoint. The Blazor panel bypasses that endpoint and calls the service directly; it still has process concurrency and per-task/project quotas, but there is no shared service-level rate limit across both paths.
+- EF relationships currently enforce `TaskAttachments.TaskId -> Tasks.Id` and `TaskAttachmentContents.TaskAttachmentId -> TaskAttachments.Id` separately. The application service creates matching ProjectIds, while the database does not have composite tenant-consistency FKs for `(ProjectId, TaskId)` or `(ProjectId, TaskAttachmentId)`. Treat composite FK/backfill as defense-in-depth data-integrity work, not as evidence of a current HTTP exploit.
+
