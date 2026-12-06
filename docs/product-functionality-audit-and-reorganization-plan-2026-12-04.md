@@ -467,7 +467,9 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 
 ### 6.5 Project Knowledge и legacy review
 
-Нельзя просто удалить legacy review items из Inbox. Текущий Proposal Inbox показывает и revision-bound proposals, и отдельный legacy review блок. Решение — унифицировать пользовательский обзор и действия, оставив отдельные adapters/handlers для существующих доменных типов до завершения миграции.
+Нельзя просто удалить legacy review items из Inbox. Текущий Proposal Inbox показывает revision-bound Pending proposals в основном списке, а NeedsReview Context drafts и Proposed Decisions/Constraints — в отдельном свёрнутом legacy review блоке. Bulk Accept касается только совместимых Pending proposals; это не общая очередь. При этом governance actions дублируются на source screens: Decisions (Accept/Deprecate) и Context → Constraints (Activate/Reject), а также в Inbox. Эти shortcuts сейчас используют одинаковые Owner/Admin проверки; handlers повторно защищают действия.
+
+Текущая авторизация различается намеренно: Human Project Member может approve/reject `NeedsReview` Context draft через `CanWriteAsync` при точном `ExpectedRevision`, ContentVersion и AuditEvent; Decision/Constraint governance требует `Project/Administer`. Revision-bound Decision/Constraint/Milestone proposals также требуют elevated governance. Объединять можно обзор и navigation, но не права и не сами сущности. Цель: единая Project Knowledge navigation area, единая review overview с resource-specific cards/adapters/actions; source screens остаются authoring/detail/history surfaces. Убирать дублирующие action shortcuts можно только после проверки всех route/API/MCP consumers и сохранения discoverability.
 
 ### 6.6 Task communication surfaces
 
@@ -596,11 +598,11 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ### Phase 3 — Project Knowledge and review consolidation
 
-- [ ] Сгруппировать Context, Decisions, Constraints и Inbox.
-- [ ] Оставить разные типы ресурсов и их права.
-- [ ] Сделать legacy review items узнаваемыми как часть общего review queue.
-- [ ] Сохранить diff, revision checks, conflict state, restore и audit semantics.
-- [ ] Убрать дублирующие entry points только после проверки их consumers и MCP/API use.
+- [ ] Сгруппировать Context, Decisions, Constraints и Inbox в одну Project Knowledge navigation area; current state is partial (Constraints tab already lives inside Context, but Context/Decisions/Inbox remain separate shell groups).
+- [x] Оставить разные типы ресурсов и их права: Context draft review is member-reviewable with exact expected revision; Decision/Constraint governance is Owner/Admin-only.
+- [ ] Сделать legacy review items полноценной частью единого review overview; currently they remain in a separate collapsed Inbox panel outside the Pending proposal list/filter/bulk flow.
+- [x] Сохранить diff, revision checks, conflict state, restore и audit semantics for current per-type workflows; maintain them during consolidation.
+- [ ] Убрать дублирующие entry points только после проверки их consumers и MCP/API use; source-screen actions remain in place today.
 
 Критерий выхода: человек видит всё требующее review в одном месте, но принимает каждое изменение в соответствии с исходным доменным контрактом.
 
