@@ -1,7 +1,9 @@
 namespace ProjectBeacon.Infrastructure.Attachments;
 
+using System.Data;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Persistence;
 using ProjectBeacon.Domain.Entities.Tasks;
@@ -117,6 +119,13 @@ public sealed class DatabaseAttachmentService : IAttachmentService
                 // changed EF's tracked entity states.
                 await using var db = _dbFactory.CreateDbContext();
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+                // Serialize with RemoveProjectMemberHandler and role-change flows. They lock
+                // the same Projects row before changing membership; authorization must be
+                // re-evaluated only after this lock is acquired, otherwise a stale member can
+                // pass the check while revocation is uncommitted and insert after it commits.
+                if (!await LockProjectRowAsync(db, transaction, projectId, ct))
+                    return null;
 
                 if (db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL")
                 {
@@ -247,6 +256,27 @@ public sealed class DatabaseAttachmentService : IAttachmentService
         // Re-inspect legacy rows too: old metadata may contain a client-supplied MIME type.
         var detectedType = AttachmentContentInspector.DetectContentType(item.FileName, bytes);
         return (Map(item, detectedType), bytes);
+    }
+
+    private static async Task<bool> LockProjectRowAsync(
+        IBeaconDb db, IDbContextTransaction transaction, Guid projectId, CancellationToken ct)
+    {
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.Transaction = transaction.GetDbTransaction();
+        var isPostgres = string.Equals(
+            db.Database.ProviderName,
+            "Npgsql.EntityFrameworkCore.PostgreSQL",
+            StringComparison.Ordinal);
+        command.CommandText = isPostgres
+            ? """SELECT "Id" FROM "Projects" WHERE "Id" = @project_id FOR UPDATE"""
+            : """SELECT "Id" FROM "Projects" WHERE "Id" = @project_id""";
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = "@project_id";
+        parameter.DbType = DbType.Guid;
+        parameter.Value = projectId;
+        command.Parameters.Add(parameter);
+        var result = await command.ExecuteScalarAsync(ct);
+        return result is not null && result is not DBNull;
     }
 
     private async Task<bool> HasTaskAccessAsync(
