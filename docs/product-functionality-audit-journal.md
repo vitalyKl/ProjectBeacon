@@ -336,9 +336,10 @@ Current verified follow-ups:
 ## 2026-12-05 — approved project deletion lifecycle and retention contract
 
 ### Confirmed current behavior
-- `DELETE /v1/projects/{projectId}` is Human-only at the API boundary, but `DeleteProjectHandler` currently authorizes `ResourceType.Project + AuthAction.Administer`. That grants deletion to Project Owner/Admin and inherited Organization Owner/Admin.
-- The handler blocks deletion if any Release row exists. Otherwise it deletes selected dependent data and the Project row, relying on database cascades for other dependents. It has no soft-deleted state or recovery window.
-- The Project entity has no lifecycle/deletion fields. A Workstation is a separate user-owned device, and a ProjectRuntime is only a server-side (ProjectId, DeviceId, LocalRoot) binding.
+- `DELETE /v1/projects/{projectId}` is Human-only at the API boundary, but `DeleteProjectHandler` currently authorizes `ResourceType.Project + AuthAction.Administer`. `AuthorizationService.CanManageProjectAsync` allows either Org Owner/Admin or Project Owner/Admin, so the current implementation is broader than the accepted lifecycle contract (Org Owner or System Admin only).
+- The Project entity has no lifecycle/deletion fields. The handler blocks deletion if any Release row exists. Without Releases, it explicitly deletes TaskDependencies, Decisions, ContextSections and Constraints before deleting the Project; FK cascades remove Tasks (and their Comments/Steps/dependencies), Labels, ProjectMembers, ProjectInvites, ApiTokens, ProjectRuntimes and other configured dependents. A hard delete therefore destroys recoverable content and credentials, not just the project shell.
+- ProjectRuntime is only a server-side (ProjectId, DeviceId, LocalRoot) binding; the delete handler does not send local filesystem cleanup commands. However, `WorkstationCommand.ProjectId` is not a Project FK and `WorkstationCommand` is not covered by the project-scoped query filter/RLS table set. The current deletion handler neither cancels Pending commands nor requests acknowledged stop of Running commands. An already queued/running workstation command can therefore outlive the parent Project row; the release mutation coordinator serializes project mutation but does not itself stop that command.
+- Normal EF project-scoped filters only compare `ProjectId` and organization lifecycle; they do not check a Project deletion state. PostgreSQL RLS policies for project-scoped tables compare the `app.tenant_project_id` GUC, and child-table policies check only parent-row existence. They do not test whether the owning Project is deleted. A future `DeletedAtUtc` field alone would not hide retained task/context data from all API/MCP paths; both EF filters and RLS policies must enforce active-project visibility.
 
 ### Accepted product contract
 - "Delete project" removes it from the active Beacon workspace; it does not delete any local directory, Git repository, worktree or user file on a PC.
@@ -350,11 +351,14 @@ Current verified follow-ups:
 - Restore reactivates the Beacon project and its retained domain data. Credential and invitation state must be reviewed as part of implementation; deleted projects must not silently accept new work while in Trash.
 
 ### Implementation and verification still required
-- Add project lifecycle fields/state, EF query filters, PostgreSQL RLS policy, list/Trash/restore endpoints and UI.
-- Add a scheduled, idempotent purge worker using the exact retention deadline and a concurrency guard.
-- Recheck authorization in Application handlers and ensure tenant filters hide deleted projects from all normal API/Web/MCP paths.
-- Reject pending commands and late device completions; fail closed for task execution while the project is deleted.
-- Tests: soft-delete with and without Release history; Org Owner/System Admin allowed; Project Owner/Admin and Org Admin denied; restore before deadline; reject restore after deadline; purge exactly once; task/API/MCP/workstation operations blocked while deleted; device local root untouched.
+- Add lifecycle metadata with an immutable deletion timestamp/actor and an exact purge deadline; use a concurrency guard for delete/restore/purge races. Keep the Project row and all dependent domain rows during the 30-day recovery window.
+- Change authorization from generic `Project/Administer` to an explicit Organization Owner or System Admin lifecycle check. Add Human-only Trash/list/restore endpoints and owner-facing UI; Project Owner/Admin and Org Admin must be denied.
+- Extend the Project query filter and every `IProjectScoped` EF filter to exclude deleted projects, and update PostgreSQL RLS policies so direct project-scoped tables require an active parent Project. Check child-table policies (TaskComments, TaskDependencies, DecisionTasks) through their parent visibility. Do not rely on EF query filters alone.
+- Preserve Releases and candidate snapshots during soft-delete; Release history must not block it. Restore must recover the same project, members, tasks, content history and release evidence.
+- Define reversible credential semantics before implementation: existing Project API tokens must not authenticate while the project is in Trash; pending invites must not be accepted or newly issued. Decide whether tokens are suspended and reactivated on restore or permanently revoked and require reissue. Do not silently restore access to expired/rotated credentials.
+- At soft-delete, prevent new enqueue/claim/execution for the project, immediately cancel Pending workstation commands with completion effects, and request stop/ack for Running commands. The stop/ack protocol is separately unimplemented; do not claim a running process stopped or purge active work based only on token invalidation. Do not delete ProjectRuntime local folders/worktrees or send device cleanup commands.
+- Add a scheduled, idempotent server purge after the exact retention deadline. Purge all Beacon-held project data and dependent records transactionally/batched, including data that lacks direct Project FKs; keep operational/security audit retention under its separate policy without retaining project content.
+- Tests: delete with/without Release history; exact role matrix; restore before deadline and reject restore after; purge exactly once under concurrent workers; project-wide EF/RLS invisibility; API token and invite rejection while deleted; no new enqueue/claim; pending command cancellation and running stop/ack; dependent history restored; local root untouched.
 - No product code or migration was changed in this decision update.
 
 
