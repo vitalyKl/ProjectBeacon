@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Domain.Entities.Agents;
+using Domain.Entities.Evals;
 using Application.Common;
 using Application.Devices;
 using Domain.Entities.Tasks;
@@ -249,11 +250,14 @@ internal static class PipelineSupport
             .ThenByDescending(attempt => attempt.Id)
             .FirstOrDefaultAsync(ct);
 
-        // A task can retain immutable proof after later task transitions. Only attach it
-        // to the current pipeline snapshot when it proves this exact landing attempt.
-        var remoteLandingProof = latestLanding is null
-            ? null
-            : await db.RemoteLandingProofs.AsNoTracking()
+        // A task can retain immutable proof after later task transitions. With a Beacon
+        // LandingAttempt, require exact attempt/review/source identity. AutoSync also permits
+        // a workstation-verified external merge without a Beacon attempt; in that path, only
+        // expose the proof when the closed task still matches its latest approved ReviewRun.
+        RemoteLandingProofDto? remoteLandingProof = null;
+        if (latestLanding is not null)
+        {
+            remoteLandingProof = await db.RemoteLandingProofs.AsNoTracking()
                 .Where(proof => proof.ProjectId == task.ProjectId
                     && proof.TaskId == task.Id
                     && proof.ReviewRunId == latestLanding.ReviewRunId
@@ -270,6 +274,46 @@ internal static class PipelineSupport
                     proof.MergedAtUtc,
                     proof.VerifiedAtUtc))
                 .SingleOrDefaultAsync(ct);
+        }
+        else if (task.Status == TaskItemStatus.Done
+            && task.PipelineStage == TaskPipelineStage.Closed)
+        {
+            var latestReview = await db.ReviewRuns.AsNoTracking()
+                .Where(run => run.ProjectId == task.ProjectId && run.TaskId == task.Id)
+                .OrderByDescending(run => run.StartedAt)
+                .ThenByDescending(run => run.Id)
+                .FirstOrDefaultAsync(ct);
+            var latestVerdict = await db.ReviewVerdicts.AsNoTracking()
+                .Where(verdict => verdict.ProjectId == task.ProjectId && verdict.TaskId == task.Id)
+                .OrderByDescending(verdict => verdict.CreatedAt)
+                .ThenByDescending(verdict => verdict.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (latestReview is not null && latestReview.IsLandingProof()
+                && latestVerdict?.Kind == ReviewVerdictKind.Approve
+                && latestReview.StartedAt >= latestVerdict.CreatedAt)
+            {
+                remoteLandingProof = await db.RemoteLandingProofs.AsNoTracking()
+                    .Where(proof => proof.ProjectId == task.ProjectId
+                        && proof.TaskId == task.Id
+                        && proof.ReviewRunId == latestReview.Id
+                        && proof.SourceSha == latestReview.CheckedSourceSha
+                        && proof.DeviceId == latestReview.CheckedDeviceId
+                        && proof.TargetBranch == latestReview.CheckedBaseBranch)
+                    .Select(proof => new RemoteLandingProofDto(
+                        proof.GitHubRepository,
+                        proof.PullRequestNumber,
+                        proof.PullRequestUrl,
+                        proof.SourceBranch,
+                        proof.TargetBranch,
+                        proof.SourceSha,
+                        proof.MergeCommitSha,
+                        proof.RemoteBaseSha,
+                        proof.MergedAtUtc,
+                        proof.VerifiedAtUtc))
+                    .SingleOrDefaultAsync(ct);
+            }
+        }
         return state with
         {
             LatestLandingAttempt = latestLanding is null ? null : RequestLandingHandler.ToDto(latestLanding),
