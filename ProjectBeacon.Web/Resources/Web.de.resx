@@ -3943,4 +3943,6 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Die ausgewählte Arbeitsstation ist ungültig.</value>
   </data>
+  <data name="TaskAttachmentYou" xml:space="preserve"><value>Sie</value></data>
+  <data name="TaskAttachmentParticipant" xml:space="preserve"><value>Teilnehmer</value></data>
 </root>
