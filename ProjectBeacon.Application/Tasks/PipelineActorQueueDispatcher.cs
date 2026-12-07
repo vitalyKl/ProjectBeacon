@@ -316,9 +316,23 @@ public sealed class PipelineActorQueueDispatcher
 
         // If no native executor is online, the session stays Ready for the human fallback.
         var dispatcherActorForTask = DispatcherActor(task.ProjectId, task.Id);
-        await new LaunchSessionHandler(_dbFactory, secrets: _secrets)
+        var launch = await new LaunchSessionHandler(_dbFactory, secrets: _secrets)
             .HandleAsync(new LaunchSessionCommand(
                 new LaunchSessionRequest(sessionId), dispatcherActorForTask), ct);
+        if (!launch.Success
+            && string.Equals(
+                launch.ErrorCode,
+                ErrorCodes.PipelineModelRuntimeOwnerMismatch,
+                StringComparison.Ordinal))
+        {
+            // LaunchSessionHandler fails the Actor session and subtask atomically and
+            // publishes the failure report. Leave a durable queue-level explanation too.
+            await RecordActorAttentionAsync(
+                taskId,
+                queueHead.Id,
+                "The Actor subtask was failed because its model backend belongs to a different user than the workstation pinned to this task. Rebind the Actor model to a backend owned by the pinned workstation user, then retry the failed subtask.",
+                ct);
+        }
     }
 
     private async Task WakePlannerAsync(
@@ -468,9 +482,20 @@ public sealed class PipelineActorQueueDispatcher
                 return;
 
             var dispatcherActor = DispatcherActor(task.ProjectId, task.Id);
-            await new LaunchSessionHandler(_dbFactory, secrets: _secrets)
+            var launch = await new LaunchSessionHandler(_dbFactory, secrets: _secrets)
                 .HandleAsync(new LaunchSessionCommand(
                     new LaunchSessionRequest(sessionId), dispatcherActor), ct);
+            if (!launch.Success
+                && string.Equals(
+                    launch.ErrorCode,
+                    ErrorCodes.PipelineModelRuntimeOwnerMismatch,
+                    StringComparison.Ordinal))
+            {
+                await RecordAttentionAsync(
+                    taskId,
+                    "The automatic Planner wake was blocked because the Planner model backend belongs to a different user than the workstation pinned to this task. Rebind the Planner model to a backend owned by the pinned workstation user, then retry Planner.",
+                    ct);
+            }
         }
     }
 
@@ -513,6 +538,38 @@ public sealed class PipelineActorQueueDispatcher
             .ExecuteUpdateAsync(update => update
                 .SetProperty(s => s.WakePlannerAfter, false)
                 .SetProperty(s => s.UpdatedAt, DateTime.UtcNow), ct);
+
+    private async Task RecordActorAttentionAsync(
+        Guid taskId, Guid subtaskId, string content, CancellationToken ct)
+    {
+        await using var db = _dbFactory.CreateDbContext();
+        var task = await db.Tasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == taskId, ct);
+        if (task is null)
+            return;
+
+        const string key = "system/actor-status";
+        var existing = await db.TaskWorkspaceSections
+            .FirstOrDefaultAsync(section => section.TaskId == task.Id && section.Key == key, ct);
+        var now = DateTime.UtcNow;
+        if (existing is null)
+        {
+            db.TaskWorkspaceSections.Add(TaskWorkspaceSection.Create(
+                task.Id, task.ProjectId, key, "Actor queue status",
+                "Automatic Actor queue progress and reasons a human decision is needed.",
+                "Notes", content, "Server", null, PipelineRole.Actor.ToString(),
+                authorSubtaskId: subtaskId));
+        }
+        else
+        {
+            await db.TaskWorkspaceSections.Where(section => section.Id == existing.Id)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(section => section.Content, section => section.Content + "\\n\\n" + content)
+                    .SetProperty(section => section.Revision, section => section.Revision + 1)
+                    .SetProperty(section => section.UpdatedAt, now), ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+    }
 
     private async Task RecordAttentionAsync(Guid taskId, string content, CancellationToken ct)
     {
