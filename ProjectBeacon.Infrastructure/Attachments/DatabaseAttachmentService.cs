@@ -15,6 +15,7 @@ public sealed class DatabaseAttachmentService : IAttachmentService
     private static readonly SemaphoreSlim UploadSlots = new(2, 2);
 
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
     private readonly string? _legacyRoot;
     private readonly long _projectQuotaBytes;
     private readonly int _maxAttachmentsPerTask;
@@ -25,19 +26,41 @@ public sealed class DatabaseAttachmentService : IAttachmentService
             dbFactory,
             ReadPositiveLong("ATTACHMENT_PROJECT_QUOTA_BYTES", DefaultProjectQuotaBytes),
             ReadPositiveInt("ATTACHMENT_MAX_FILES_PER_TASK", DefaultMaxAttachmentsPerTask),
-            ReadPositiveInt("ATTACHMENT_MAX_FILES_PER_PROJECT", DefaultMaxAttachmentsPerProject))
+            ReadPositiveInt("ATTACHMENT_MAX_FILES_PER_PROJECT", DefaultMaxAttachmentsPerProject),
+            new AuthorizationService())
+    {
+    }
+
+    public DatabaseAttachmentService(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+        : this(
+            dbFactory,
+            ReadPositiveLong("ATTACHMENT_PROJECT_QUOTA_BYTES", DefaultProjectQuotaBytes),
+            ReadPositiveInt("ATTACHMENT_MAX_FILES_PER_TASK", DefaultMaxAttachmentsPerTask),
+            ReadPositiveInt("ATTACHMENT_MAX_FILES_PER_PROJECT", DefaultMaxAttachmentsPerProject),
+            authorization)
     {
     }
 
     public DatabaseAttachmentService(IBeaconDbFactory dbFactory, long projectQuotaBytes, int maxAttachmentsPerTask)
-        : this(dbFactory, projectQuotaBytes, maxAttachmentsPerTask, DefaultMaxAttachmentsPerProject)
+        : this(dbFactory, projectQuotaBytes, maxAttachmentsPerTask, DefaultMaxAttachmentsPerProject, new AuthorizationService())
     {
     }
 
     public DatabaseAttachmentService(
         IBeaconDbFactory dbFactory, long projectQuotaBytes, int maxAttachmentsPerTask, int maxAttachmentsPerProject)
+        : this(dbFactory, projectQuotaBytes, maxAttachmentsPerTask, maxAttachmentsPerProject, new AuthorizationService())
+    {
+    }
+
+    public DatabaseAttachmentService(
+        IBeaconDbFactory dbFactory,
+        long projectQuotaBytes,
+        int maxAttachmentsPerTask,
+        int maxAttachmentsPerProject,
+        IAuthorizationService authorization)
     {
         ArgumentNullException.ThrowIfNull(dbFactory);
+        ArgumentNullException.ThrowIfNull(authorization);
         if (projectQuotaBytes <= 0)
             throw new ArgumentOutOfRangeException(nameof(projectQuotaBytes));
         if (maxAttachmentsPerTask <= 0)
@@ -46,6 +69,7 @@ public sealed class DatabaseAttachmentService : IAttachmentService
             throw new ArgumentOutOfRangeException(nameof(maxAttachmentsPerProject));
 
         _dbFactory = dbFactory;
+        _authorization = authorization;
         _projectQuotaBytes = projectQuotaBytes;
         _maxAttachmentsPerTask = maxAttachmentsPerTask;
         _maxAttachmentsPerProject = maxAttachmentsPerProject;
@@ -63,6 +87,15 @@ public sealed class DatabaseAttachmentService : IAttachmentService
         ArgumentNullException.ThrowIfNull(content);
         if (length is <= 0 or > MaxFileLength)
             throw new AttachmentRejectedException($"Files must be between 1 byte and {MaxFileLength} bytes.");
+
+        // Authorize before acquiring an upload slot or consuming the caller's stream.
+        // The same check is repeated inside the write transaction to cover membership revocation races.
+        await using (var authorizationDb = _dbFactory.CreateDbContext())
+        {
+            if (!await HasTaskAccessAsync(
+                    authorizationDb, actor, projectId, taskId, AuthAction.Update, ct))
+                return null;
+        }
 
         if (!await UploadSlots.WaitAsync(0, ct))
             throw new AttachmentConcurrencyLimitException("The server is processing the maximum number of simultaneous uploads.");
@@ -93,9 +126,7 @@ public sealed class DatabaseAttachmentService : IAttachmentService
                         $"SELECT pg_advisory_xact_lock(hashtextextended({projectId.ToString("D")}, 0))", ct);
                 }
 
-                var taskExists = await db.Tasks.AsNoTracking()
-                    .AnyAsync(item => item.Id == taskId && item.ProjectId == projectId, ct);
-                if (!taskExists)
+                if (!await HasTaskAccessAsync(db, actor, projectId, taskId, AuthAction.Update, ct))
                     return null;
 
                 var projectAttachmentCount = await db.TaskAttachments.AsNoTracking()
@@ -142,12 +173,10 @@ public sealed class DatabaseAttachmentService : IAttachmentService
     }
 
     public async Task<IReadOnlyList<TaskAttachmentDto>> ListTaskAsync(
-        Guid projectId, Guid taskId, CancellationToken ct = default)
+        Guid projectId, Guid taskId, ActorContext actor, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var taskExists = await db.Tasks.AsNoTracking()
-            .AnyAsync(item => item.Id == taskId && item.ProjectId == projectId, ct);
-        if (!taskExists)
+        if (!await HasTaskAccessAsync(db, actor, projectId, taskId, AuthAction.Read, ct))
             return [];
 
         // Project only metadata. The bytea column is not selected for task lists.
@@ -166,13 +195,17 @@ public sealed class DatabaseAttachmentService : IAttachmentService
     }
 
     public async Task<(TaskAttachmentDto Attachment, byte[] Content)?> ReadTaskAsync(
-        Guid projectId, Guid taskId, Guid attachmentId, CancellationToken ct = default, long? maxBytes = null)
+        Guid projectId, Guid taskId, Guid attachmentId, ActorContext actor,
+        CancellationToken ct = default, long? maxBytes = null)
     {
         var readLimit = Math.Min(maxBytes ?? MaxFileLength, MaxFileLength);
         if (readLimit <= 0)
             throw new ArgumentOutOfRangeException(nameof(maxBytes), "The attachment read limit must be positive.");
 
         await using var db = _dbFactory.CreateDbContext();
+        if (!await HasTaskAccessAsync(db, actor, projectId, taskId, AuthAction.Read, ct))
+            return null;
+
         var item = await db.TaskAttachments.AsNoTracking().SingleOrDefaultAsync(
             attachment => attachment.Id == attachmentId
                 && attachment.ProjectId == projectId && attachment.TaskId == taskId, ct);
@@ -213,6 +246,27 @@ public sealed class DatabaseAttachmentService : IAttachmentService
         // Re-inspect legacy rows too: old metadata may contain a client-supplied MIME type.
         var detectedType = AttachmentContentInspector.DetectContentType(item.FileName, bytes);
         return (Map(item, detectedType), bytes);
+    }
+
+    private async Task<bool> HasTaskAccessAsync(
+        IBeaconDb db,
+        ActorContext actor,
+        Guid projectId,
+        Guid taskId,
+        AuthAction action,
+        CancellationToken ct)
+    {
+        if (projectId == Guid.Empty || taskId == Guid.Empty)
+            return false;
+
+        var taskExists = await db.Tasks.AsNoTracking()
+            .AnyAsync(item => item.Id == taskId && item.ProjectId == projectId, ct);
+        if (!taskExists)
+            return false;
+
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Task, action, projectId: projectId, ct: ct);
+        return permission.Success;
     }
 
     private static async Task<byte[]> ReadBoundedAsync(Stream content, long? declaredLength, CancellationToken ct)
