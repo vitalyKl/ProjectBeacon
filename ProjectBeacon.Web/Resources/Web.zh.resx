@@ -999,6 +999,7 @@
 <data name="RecentActivity" xml:space="preserve">
     <value>最近活动</value>
   </data>
+<data name="RecentTasks" xml:space="preserve"><value>最近的任务</value></data>
 <data name="NoRecentActivity" xml:space="preserve">
     <value>没有最近活动。</value>
   </data>
