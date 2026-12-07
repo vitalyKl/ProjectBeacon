@@ -10,6 +10,48 @@ namespace ProjectBeacon.Web.Tests.Bunit;
 public sealed class TaskPipelinePanelTests : BUnitRenderBase
 {
     [Fact]
+    public void ReviewRunProof_ShowsExactSourceEvidenceWithoutArtifactOrActorDetails()
+    {
+        var taskId = Guid.NewGuid();
+        var sourceSha = new string('a', 40);
+        var treeSha = new string('b', 40);
+        var review = new ReviewRunProofDto(
+            Guid.NewGuid(),
+            ReviewerType.Agent,
+            ReviewRunStatus.Completed,
+            DateTime.UtcNow.AddMinutes(-3),
+            DateTime.UtcNow.AddMinutes(-1),
+            IsCheckProof: true,
+            IsLandingProof: true,
+            sourceSha,
+            treeSha,
+            "main");
+        var pipeline = new PipelineStateDto(
+            taskId,
+            "Review proof task",
+            TaskItemStatus.InProgress,
+            TaskPipelineStage.Approved,
+            null,
+            [],
+            [],
+            [],
+            LatestReviewRun: review);
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(
+            parameters => parameters.Add(component => component.Pipeline, pipeline));
+
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<Web>>();
+        Assert.Contains(localizer["ReviewRunEvidenceTitle"].Value, cut.Markup);
+        Assert.Contains(localizer["ReviewRunLandingProof"].Value, cut.Markup);
+        Assert.Contains(sourceSha, cut.Markup);
+        Assert.Contains(treeSha, cut.Markup);
+        Assert.Contains("main", cut.Markup);
+        Assert.DoesNotContain("local-artifact://", cut.Markup);
+        Assert.DoesNotContain("ReviewerActorId", cut.Markup);
+        Assert.DoesNotContain("CheckCommandHash", cut.Markup);
+    }
+
+    [Fact]
     public void FailedGitHubMerge_ShowsLocalizedFailureReason()
     {
         var taskId = Guid.NewGuid();
