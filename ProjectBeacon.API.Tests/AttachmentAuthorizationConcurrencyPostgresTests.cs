@@ -2,6 +2,7 @@ namespace ProjectBeacon.API.Tests;
 
 using System.Text;
 using Application.Authorization;
+using Application.Persistence;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Entities.Tasks;
@@ -16,6 +17,29 @@ public sealed class AttachmentAuthorizationConcurrencyPostgresTests : IClassFixt
     private readonly PostgresFixture _postgres;
 
     public AttachmentAuthorizationConcurrencyPostgresTests(PostgresFixture postgres) => _postgres = postgres;
+
+    private sealed class TenantAwareFactory(IBeaconDbFactory inner) : IBeaconDbFactory
+    {
+        public IBeaconDb CreateDbContext()
+        {
+            var db = inner.CreateDbContext();
+            if (db is BeaconDbContext context)
+                TenantRlsSession.Apply(
+                    context,
+                    TenantScope.CurrentProjectId,
+                    TenantScope.CurrentOrgId,
+                    TenantScope.IsUnscoped);
+            return db;
+        }
+
+        public IBeaconDb CreateDbContext(ITenantContext tenant)
+        {
+            var db = inner.CreateDbContext(tenant);
+            if (db is BeaconDbContext context)
+                TenantRlsSession.Apply(context, tenant.ProjectId, tenant.OrgId, tenant.Unscoped);
+            return db;
+        }
+    }
 
     [Fact]
     public async Task UploadWaitsForMembershipRevocationAndRechecksTaskUpdateAfterProjectLock()
@@ -74,7 +98,7 @@ public sealed class AttachmentAuthorizationConcurrencyPostgresTests : IClassFixt
             ActorType.Human, memberId, false, null, null, projectId, orgId, ApiTokenCapability.None);
         var bytes = Encoding.UTF8.GetBytes("upload must lose to membership revocation");
         await using var stream = new MemoryStream(bytes);
-        var service = new DatabaseAttachmentService(_postgres.CreateFactory());
+        var service = new DatabaseAttachmentService(new TenantAwareFactory(_postgres.CreateFactory()));
 
         using (TenantScope.EnterOrgScope(orgId))
         using (TenantScope.EnterProjectScope(projectId))
