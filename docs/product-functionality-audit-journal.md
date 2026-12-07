@@ -913,3 +913,34 @@ This section makes the approved Personal/Team direction concrete without selecti
 
 ### Scope
 - This audit changes documentation only. No `PipelineSession`, `Subtask`, `ChatSession`, `EvalRun` schema, command payload, telemetry or UI behavior was changed.
+
+
+## 2026-12-07 — Task status and Milestone trend analytics audit (history-source verification)
+
+### What is already recoverable
+- **Milestone history is revisioned.** `ContentWriter` stores a `ContentVersion` for Milestone with Name, Description, Order, CreatedAt, ClosedAt and the exact linked TaskIds supplied by the mutation handler. Close/Reopen handlers save a new version when `ClosedAt` changes; content updates also save a version and deletion writes a tombstone plus a `content.deleted` audit event. `ContentVersion` carries revision, actor attribution and its own timestamp. Milestone closure/reopen intervals and task membership can therefore be reconstructed from retained versions, subject to the first retained revision and deletion/retention policy.
+- **Task content history is narrower.** `ContentWriter` snapshots TaskItem Description and ReviewNotes only. It does not snapshot Status, SubStage, CompletedAt or a status-transition reason. Restoring TaskDescription content is not a task-workflow state restore.
+- **Saved Reports are point-in-time board counts.** `GenerateReportHandler` snapshots GeneratedAt, current Todo/InProgress/Done counts, open/closed milestone counts and Ready/InFlight task IDs. It does not store transition events, completed-task cohorts, cycle time, reopen count or historical status durations. Comparing manually generated reports is not an authoritative transition history.
+
+### Task status transitions that currently lose history
+- `ChangeTaskStatusHandler` calls `TaskItem.TransitionTo` and writes only the current Status and CompletedAt columns with an optimistic same-row predicate. It does not append a TaskStateTransition, ContentVersion or AuditEvent.
+- `ChangeSubStageHandler` updates the current SubStage (and may set Status=Done and CompletedAt when the sub-stage is Complete); it does not append an immutable transition record.
+- `FinishWorkHandler` may set Done or reset to Todo for failed/error results. It appends a comment for a human actor and, when an AuditWriter is provided, stages a coarse `work.finished` event with the result code; that event does not reliably encode the exact from/to status, cycle ordinal or start/end timestamps. A Task ContentVersion may be written because Description/ReviewNotes changed, but its snapshot omits Status and CompletedAt.
+- Pipeline operations also mutate task state: ClosePipeline can mark Done; CancelPipeline and ResetPipeline return the task to Todo and clear CompletedAt. These are separate mutation paths that a future transition recorder must cover atomically with the state write.
+- `TaskItem` stores CreatedAt and only the current CompletedAt. Done→Todo/InProgress, failed work, pipeline cancellation and pipeline reset can clear the previous CompletedAt. There is no StartedAt or append-only status/sub-stage history. `StateRevision` is a current concurrency token, not a transition ledger.
+
+### Metric consequences
+- **Throughput:** current Done count is a stock measure, not the number of tasks completed in a time window. Reopened and re-completed tasks cannot be counted consistently from the current row.
+- **Cycle time:** task start time (first transition to InProgress) is not recorded. Completion time is only current and can be cleared; historical cycle/lead times are not reliably derivable.
+- **Reopen/rework:** `Subtask.ReopenCount` is only an Actor subtask review-reopen counter; it is not task reopen history or task retry count. Pipeline retry lineage is a separate gap tracked in the Pipeline analytics audit.
+- **Milestone duration:** Milestone ContentVersions preserve ClosedAt snapshots, so closure/reopen intervals are more recoverable than task cycle time. Use those versions rather than duplicating milestone events, and preserve the linked TaskIds captured at each version.
+- **Pre-instrumentation data:** do not backfill invented StartedAt or prior CompletedAt values from current Status, Description notes or manually saved Reports. Mark historical cohorts Partial/Unknown until enough actual transition evidence exists.
+
+### Recommended event contract
+- Add an append-only `TaskStateTransition` (or equivalent) with ProjectId, TaskId, from/to Status, optional from/to SubStage, occurred-at, actor kind/id, source/reason, task StateRevision and a correlation/operation id. Capture every successful transition path: direct status change, sub-stage completion, FinishWork, Pipeline close/cancel/reset and any administrative recovery path.
+- Write the transition in the same transaction/CAS as the state change. Avoid emitting an event for an idempotent no-op or a failed compare-and-swap. Store milestone association as it was at transition time if metrics need historical cohort membership; do not infer it from today's MilestoneId.
+- Define metrics before charts: throughput counts actual transition-to-Done events (with an explicit re-completion policy); cycle time uses first InProgress→Done or each work cycle; lead time uses CreatedAt→Done; reopened cycles are explicit transitions back from Done; milestone lead/active duration uses its close/reopen ContentVersion intervals.
+- Make a read-only time-window report with source drill-down and visible coverage. Keep current board counts in Saved Reports; do not reinterpret them as historical throughput.
+
+### Scope
+- Documentation only. No TaskStateTransition table, migration, event producer, metric query, dashboard or change to status handlers was implemented in this audit.
