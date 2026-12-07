@@ -216,6 +216,63 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
     }
 
     [Fact]
+    public async Task ReloadProxyCommand_UsesProjectScopeForInheritedOrgAdminRuntimeOwner()
+    {
+        Guid projectId;
+        Guid orgId;
+        Guid userId;
+        Guid deviceId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var owner = User.Create("org-runtime-owner", "org-runtime-owner@beacon.local", "hash");
+            var org = Org.Create("Org runtime owner");
+            _db.Users.Add(owner);
+            _db.Orgs.Add(org);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var project = Project.Create("Shared project", null, org.Id);
+            _db.Projects.Add(project);
+            _db.OrgMembers.Add(OrgMember.Create(org.Id, owner.Id, MemberRole.Admin));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            projectId = project.Id;
+            orgId = org.Id;
+            userId = owner.Id;
+
+            var created = await new CreateDeviceHandler(HandlerSqlite.Factory(_connection))
+                .HandleAsync(new CreateDeviceCommand(new CreateDeviceRequest("org-admin-runtime", "fp-org-admin", owner.Id)), TestContext.Current.CancellationToken);
+            deviceId = created.Value!.Id;
+            await new HeartbeatDeviceHandler(HandlerSqlite.Factory(_connection)).HandleAsync(
+                new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId,
+                    """{"llamaSwapStatus":{"available":true,"healthy":true,"loadedModel":"shared-model"}}""", "{}")), TestContext.Current.CancellationToken);
+
+            var attached = await new AttachRuntimeHandler(HandlerSqlite.Factory(_connection))
+                .HandleAsync(new AttachRuntimeCommand(new AttachRuntimeRequest(
+                    project.Id, deviceId, owner.Id, @"A:\work",
+                    TestActorFactory.MemberFor(project.Id, owner.Id))), TestContext.Current.CancellationToken);
+            Assert.True(attached.Success, attached.Error);
+
+            Assert.False(await _db.ProjectMembers.IgnoreQueryFilters()
+                .AnyAsync(member => member.ProjectId == project.Id && member.UserId == owner.Id,
+                    TestContext.Current.CancellationToken));
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, orgId, unscoped: false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var handler = new EnqueueCommandHandler(factory);
+        var queued = await handler.HandleAsync(
+            new EnqueueCommandCommand(new EnqueueCommandRequest(
+                deviceId, userId, WorkstationCommandKind.ReloadProxy, "{}", projectId)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(queued.Success, queued.Error);
+        Assert.Equal(WorkstationCommandKind.ReloadProxy, queued.Value!.Kind);
+        Assert.Equal(projectId, queued.Value.ProjectId);
+        Assert.Equal(deviceId, queued.Value.DeviceId);
+    }
+
+    [Fact]
     public async Task LlamaSwapConfig_FromAttachedBackends()
     {
         Guid deviceId;
