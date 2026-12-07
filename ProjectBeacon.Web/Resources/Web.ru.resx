@@ -3928,4 +3928,18 @@
   <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>Проверено рабочей станцией</value></data>
   <data name="ExternalMergeProofSourceBranch" xml:space="preserve"><value>Исходная ветка</value></data>
   <data name="ExternalMergeProofRemoteBaseSha" xml:space="preserve"><value>Полученный коммит целевой ветки</value></data>
+  <data name="ReviewRunEvidenceTitle" xml:space="preserve"><value>Подтверждение проверки</value></data>
+  <data name="ReviewRunStatusStarted" xml:space="preserve"><value>Запущено</value></data>
+  <data name="ReviewRunStatusCompleted" xml:space="preserve"><value>Завершено</value></data>
+  <data name="ReviewRunStatusFailed" xml:space="preserve"><value>Ошибка</value></data>
+  <data name="ReviewRunReviewerAgent" xml:space="preserve"><value>Агент</value></data>
+  <data name="ReviewRunReviewerHuman" xml:space="preserve"><value>Человек</value></data>
+  <data name="ReviewRunLandingProof" xml:space="preserve"><value>Проверка точного исходного коммита</value></data>
+  <data name="ReviewRunCheckProof" xml:space="preserve"><value>Проверка задачи завершена</value></data>
+  <data name="ReviewRunArtifactOnly" xml:space="preserve"><value>Только артефакт ревью</value></data>
+  <data name="ReviewRunStartedAt" xml:space="preserve"><value>Начато</value></data>
+  <data name="ReviewRunCompletedAt" xml:space="preserve"><value>Завершено</value></data>
+  <data name="ReviewRunTargetBranch" xml:space="preserve"><value>Проверенная целевая ветка</value></data>
+  <data name="ReviewRunSourceSha" xml:space="preserve"><value>Проверенный исходный SHA</value></data>
+  <data name="ReviewRunTreeSha" xml:space="preserve"><value>Проверенный SHA дерева</value></data>
 </root>
