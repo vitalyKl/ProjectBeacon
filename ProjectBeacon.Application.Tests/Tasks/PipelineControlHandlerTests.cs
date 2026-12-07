@@ -92,14 +92,16 @@ public sealed partial class PipelineHandlerTests
 
         using (TenantScope.EnterUnscoped())
         {
-            var commands = await _db.WorkstationCommands
+            // Cancellation updates these rows with ExecuteUpdate in a separate DbContext.
+            // Avoid reusing the stale instances loaded/claimed above when asserting database state.
+            var commands = await _db.WorkstationCommands.AsNoTracking()
                 .Where(command => command.ProjectId == projectId
                     && command.Kind == WorkstationCommandKind.RunPipelineSession)
                 .ToListAsync(TestContext.Current.CancellationToken);
             Assert.Equal(2, commands.Count);
             Assert.All(commands, command => Assert.Equal(WorkstationCommandStatus.Cancelled, command.Status));
 
-            var harnessTokens = await _db.ApiTokens
+            var harnessTokens = await _db.ApiTokens.AsNoTracking()
                 .Where(token => token.ClientKind == ApiTokenClientKind.Harness
                     && token.CommandId != null
                     && activeCommandIds.Contains(token.CommandId.Value))
