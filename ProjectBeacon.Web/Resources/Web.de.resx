@@ -2739,14 +2739,14 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="WorkstationCommand" xml:space="preserve">
     <value>Workstation-Befehl</value>
   </data>
-  <data name="LegacyReviewItems" xml:space="preserve">
-    <value>Bestehende Prüfeinträge</value>
+    <data name="OtherReviewItems" xml:space="preserve">
+    <value>Weitere Prüfeinträge</value>
   </data>
   <data name="NeedsReviewContext" xml:space="preserve">
     <value>Kontextentwürfe zur Prüfung</value>
   </data>
-  <data name="NoLegacyReviewItems" xml:space="preserve">
-    <value>Keine bestehenden Prüfeinträge.</value>
+    <data name="NoOtherReviewItems" xml:space="preserve">
+    <value>Keine weiteren Prüfeinträge.</value>
   </data>
   <data name="ProposedDecisions" xml:space="preserve">
     <value>Vorgeschlagene Entscheidungen</value>
