@@ -250,6 +250,25 @@ internal static class PipelineSupport
             .ThenByDescending(attempt => attempt.Id)
             .FirstOrDefaultAsync(ct);
 
+        var latestReviewRun = await db.ReviewRuns.AsNoTracking()
+            .Where(run => run.ProjectId == task.ProjectId && run.TaskId == task.Id)
+            .OrderByDescending(run => run.StartedAt)
+            .ThenByDescending(run => run.Id)
+            .FirstOrDefaultAsync(ct);
+        var latestReviewRunDto = latestReviewRun is null
+            ? null
+            : new ReviewRunProofDto(
+                latestReviewRun.Id,
+                latestReviewRun.ReviewerType,
+                latestReviewRun.Status,
+                latestReviewRun.StartedAt,
+                latestReviewRun.CompletedAt,
+                latestReviewRun.IsCheckProof(),
+                latestReviewRun.IsLandingProof(),
+                latestReviewRun.CheckedSourceSha,
+                latestReviewRun.CheckedTreeSha,
+                latestReviewRun.CheckedBaseBranch);
+
         // A task can retain immutable proof after later task transitions. With a Beacon
         // LandingAttempt, require exact attempt/review/source identity. AutoSync also permits
         // a workstation-verified external merge without a Beacon attempt; in that path, only
@@ -318,6 +337,7 @@ internal static class PipelineSupport
         {
             LatestLandingAttempt = latestLanding is null ? null : RequestLandingHandler.ToDto(latestLanding),
             RemoteLandingProof = remoteLandingProof,
+            LatestReviewRun = latestReviewRunDto,
             CanStart = startBlockedReason is null,
             StartBlockedReason = startBlockedReason,
             Sessions = sessions.Select(session =>
