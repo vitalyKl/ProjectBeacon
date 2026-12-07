@@ -148,7 +148,7 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
             if (plannerBackendOwnerId is { } backendOwnerId && backendOwnerId != pipelineDevice.UserId)
                 return Result.Failure<PipelineSessionDto>(
                     "The selected workstation belongs to a different user than the configured Planner model backend. Select a workstation owned by the model owner, or bind a model owned by the selected workstation user before starting this task.",
-                    ErrorKind.Conflict);
+                    ErrorCodes.PipelineModelRuntimeOwnerMismatch, ErrorKind.Conflict);
 
             if (!await ProjectGitSyncPreflight.TryPinTaskWorkstationAsync(db, task.Id, pipelineDevice.Id, ct))
                 return Result.Failure<PipelineSessionDto>(
@@ -382,11 +382,6 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                 return Result.Failure<PipelineSessionDto>(
                     "GitSync is still pending or running on the workstation pinned to this task. Wait for it to finish before launching the pipeline session.",
                     ErrorKind.Conflict);
-            if (!await ProjectGitSyncPreflight.TryPinTaskWorkstationAsync(db, task.Id, selectedDevice.Id, ct))
-                return Result.Failure<PipelineSessionDto>(
-                    "The task was pinned to a different workstation concurrently. Reload the task before launching the pipeline session.",
-                    ErrorKind.Conflict);
-
             if (session.ModelBackendId is not { } backendId)
                 return Result.Failure<PipelineSessionDto>("No model backend is configured for this pipeline session.");
             var backend = await db.LocalModelBackends
@@ -394,11 +389,52 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
             if (backend is null)
                 return Result.Failure<PipelineSessionDto>("The configured pipeline model backend was not found.");
             if (backend.UserId != selectedDevice.UserId)
+            {
+                const string mismatchReason =
+                    "The selected workstation is owned by a different user than this session's model backend. " +
+                    "Bind a model owned by the pinned workstation user; provider credentials and local model assets are not shared across users.";
+
+                var failedSession = await db.PipelineSessions
+                    .FirstOrDefaultAsync(row => row.Id == session.Id && row.Status == SessionStatus.Ready, ct);
+                if (failedSession is null)
+                    return Result.Failure<PipelineSessionDto>(
+                        "Session state changed while validating model ownership; reload before retrying.",
+                        ErrorKind.Conflict);
+                failedSession.Fail(mismatchReason);
+
+                if (session.Role == PipelineRole.Actor && session.SubtaskId is { } actorSubtaskId)
+                {
+                    var actorSubtask = await db.Subtasks
+                        .FirstOrDefaultAsync(row => row.Id == actorSubtaskId && row.TaskId == task.Id, ct);
+                    if (actorSubtask is not null
+                        && actorSubtask.Status is not (SubtaskStatus.Done or SubtaskStatus.Failed))
+                    {
+                        actorSubtask.ForceFail(mismatchReason);
+                        var reportAttempt = await db.TaskWorkspaceSections.CountAsync(section =>
+                            section.TaskId == task.Id
+                            && section.AuthorSubtaskId == actorSubtask.Id
+                            && section.Kind == "Report", ct) + 1;
+                        db.TaskWorkspaceSections.Add(TaskWorkspaceReports.Create(
+                            task.Id, task.ProjectId, actorSubtask.Id, reportAttempt,
+                            mismatchReason, null, failedSession.Id, actorSubtask.ProfileKey));
+                    }
+                }
+
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
                 return Result.Failure<PipelineSessionDto>(
-                    "The pinned workstation is owned by a different user than this session's model backend. Bind a model owned by the pinned workstation user; provider credentials and local model assets are not shared across users.",
+                    mismatchReason,
+                    ErrorCodes.PipelineModelRuntimeOwnerMismatch,
                     ErrorKind.Conflict);
+            }
+
             if (backend.ContextSize <= 0)
                 return Result.Failure<PipelineSessionDto>("PipelineContextSizeInvalid");
+
+            if (!await ProjectGitSyncPreflight.TryPinTaskWorkstationAsync(db, task.Id, selectedDevice.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "The task was pinned to a different workstation concurrently. Reload the task before launching the pipeline session.",
+                    ErrorKind.Conflict);
 
             var model = ChatModelSelection.ResolveBackendModelId(
                 backend.BackendType, backend.Name, backend.ProviderModelId);
