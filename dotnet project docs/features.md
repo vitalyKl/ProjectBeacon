@@ -111,6 +111,10 @@ Customer routes: /context, /decisions, /inbox.
 
 Context, Decisions, Constraints and Proposal are related but remain different domain types with distinct authorization and lifecycle rules.
 
+## Inbox review visibility
+
+The Inbox shows Pending/Conflicted proposals as the primary revision-bound workflow and separately groups Context drafts, Proposed Decisions and Proposed Constraints under “Other review items”. That group is counted and opens automatically when actionable items exist. Context draft review remains available to Human Project Members; Decision/Constraint governance actions remain Owner/Admin-only. It shows Context UpdatedAt and Decision/Constraint CreatedAt as local date-times; these are source-specific timestamps, not a unified chronological queue.
+
 ## Roadmap, Git and release delivery
 
 Customer routes: /roadmap and /reports; task-specific delivery details are in /task/{taskId}. Git/version policies are in /project/settings.
