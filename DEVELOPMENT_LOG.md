@@ -3459,3 +3459,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
 - The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
+
+
+### Project Runtime consent for model proxy status and control
+
+- Removed the fallback that selected the newest online device owned by any ProjectMember when the current project had no online ProjectRuntime. Project membership does not consent to reading host/proxy status or controlling another user's workstation.
+- `DeviceLlamaSwapProxy` now resolves only an online device referenced by `ProjectRuntime` rows for the exact ambient project. No selected project or no online attached runtime returns an unavailable result without exposing device name, loaded model or host-load details.
+- Classified `ReloadProxy` and `UnloadProxy` as ProjectRuntime commands. The proxy now queues them with the exact ProjectId; the shared enqueue path takes the project mutation lock, rechecks direct or inherited Org Owner/Admin access for the device owner, resolves the exact runtime binding and persists a project-scoped command. Runtime detach/revocation therefore serializes with enqueue and includes these commands in pending-command cancellation.
+- Added regression coverage for (a) an online private member device with no ProjectRuntime, (b) an offline attached runtime while another member's private device is online, and (c) a device owner with inherited Org Admin access but no direct ProjectMember. Updated the command catalog scope test and the `docs/ignore-query-filters.allowlist` rationale/counts.
+- No schema migration or UI change. The normal project runtime attach/detach flow remains the explicit consent control.
