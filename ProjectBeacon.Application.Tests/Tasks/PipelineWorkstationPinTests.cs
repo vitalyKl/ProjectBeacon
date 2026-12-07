@@ -553,6 +553,12 @@ public sealed partial class PipelineHandlerTests
                     && session.SubtaskId == createdSubtask.Value.Id,
                     TestContext.Current.CancellationToken);
             Assert.Equal(SessionStatus.Failed, actorSession.Status);
+            Assert.Equal(ErrorCodes.PipelineModelRuntimeOwnerMismatch, 
+                await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                    .Where(command => command.ProjectId == projectId
+                        && command.Kind == WorkstationCommandKind.RunPipelineSession)
+                    .Select(_ => ErrorCodes.PipelineModelRuntimeOwnerMismatch)
+                    .FirstOrDefaultAsync(TestContext.Current.CancellationToken));
             Assert.Contains("different user", actorSession.FailureReason, StringComparison.OrdinalIgnoreCase);
 
             var report = await _db.TaskWorkspaceSections.IgnoreQueryFilters().AsNoTracking()
