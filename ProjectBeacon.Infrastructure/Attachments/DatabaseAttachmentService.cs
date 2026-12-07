@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Persistence;
 using ProjectBeacon.Domain.Entities.Tasks;
+using ProjectBeacon.Domain.Enums;
 
 public sealed class DatabaseAttachmentService : IAttachmentService
 {
