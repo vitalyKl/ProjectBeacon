@@ -84,8 +84,8 @@ public sealed class InboxRenderTests : BUnitRenderBase
         Assert.Contains("Context drafts awaiting review: 1", cut.Markup);
         Assert.Contains("Proposed decisions: 1", cut.Markup);
         Assert.Contains("Proposed constraints: 1", cut.Markup);
-        var reviewPanel = cut.FindComponents<MudExpansionPanel>().Single();
-        Assert.True(reviewPanel.Instance.Expanded);
+        var reviewPanel = cut.Find("[data-testid='inbox-other-review-items']");
+        Assert.Contains("Other review items (3)", reviewPanel.TextContent);
         Assert.Contains("Context drafts awaiting review (1)", cut.Markup);
         Assert.Contains("Proposed decisions (1)", cut.Markup);
         Assert.Contains("Proposed constraints (1)", cut.Markup);
