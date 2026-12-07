@@ -479,3 +479,12 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
+
+
+## 2026-12-07 — ProjectRuntime effective-access revocation verification
+
+- Rechecked the runtime membership-removal path against current application code and regression tests. `RemoveProjectMemberHandler` persists the membership removal and calls `ProjectRuntimeAccessRevocation.RevokeIfNoEffectiveAccessAsync` under the project mutation lock.
+- The revocation service preserves a device binding only while the owner retains direct ProjectMember, inherited Organization Owner/Admin or System Admin access. Otherwise it locks the exact runtime binding, cancels Pending project-runtime commands, revokes command-bound tokens and removes the ProjectRuntime row; already claimed work is explicitly not represented as stopped.
+- `DetachRuntimeHandler` checks the authenticated user against the exact runtime device owner before ProjectRuntime/Read. The owner can detach their own legacy binding after losing membership without being given project metadata or LocalRoot.
+- Existing regression tests cover removal, inherited access, pending/claimed command behavior and owner detach of a legacy binding after membership removal. The previous P1 privacy-gap wording was stale and has been corrected; no new runtime change was necessary.
+- Remaining gap: generic daemon stop/ack for a local process already executing after cancellation/revocation. This is a separate command-lifecycle contract.
