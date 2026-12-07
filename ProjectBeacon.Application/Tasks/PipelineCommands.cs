@@ -54,8 +54,9 @@ public record ReviewVerdictDto(
     string Note,
     DateTime CreatedAt);
 
-
-/// <summary>Safe, typed metadata for the latest task review run; local artifact references and actor identifiers are excluded.</summary>
+/// <summary>
+/// Safe, typed metadata for the latest task review run. Local artifact references and actor identifiers are excluded.
+/// </summary>
 public record ReviewRunProofDto(
     Guid Id,
     ReviewerType ReviewerType,
