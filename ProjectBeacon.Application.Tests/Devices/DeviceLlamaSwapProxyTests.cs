@@ -188,7 +188,7 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
 
             var attached = await new AttachRuntimeHandler(HandlerSqlite.Factory(_connection))
                 .HandleAsync(new AttachRuntimeCommand(new AttachRuntimeRequest(
-                    project.Id, attachedDevice.Value!.Id, owner.Id, @"A:\\work",
+                    project.Id, attachedDevice.Value!.Id, owner.Id, @"A:\work",
                     TestActorFactory.MemberFor(project.Id, owner.Id))), TestContext.Current.CancellationToken);
             Assert.True(attached.Success, attached.Error);
         }
