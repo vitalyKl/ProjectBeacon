@@ -54,6 +54,20 @@ public record ReviewVerdictDto(
     string Note,
     DateTime CreatedAt);
 
+
+/// <summary>Safe, typed metadata for the latest task review run; local artifact references and actor identifiers are excluded.</summary>
+public record ReviewRunProofDto(
+    Guid Id,
+    ReviewerType ReviewerType,
+    ReviewRunStatus Status,
+    DateTime StartedAt,
+    DateTime? CompletedAt,
+    bool IsCheckProof,
+    bool IsLandingProof,
+    string? CheckedSourceSha,
+    string? CheckedTreeSha,
+    string? CheckedBaseBranch);
+
 /// <summary>Immutable external GitHub merge evidence for a task's reviewed branch.</summary>
 public record RemoteLandingProofDto(
     string GitHubRepository,
@@ -81,7 +95,8 @@ public record PipelineStateDto(
     string? StartBlockedReason = null,
     PipelinePreflightDto? Preflight = null,
     LandingAttemptDto? LatestLandingAttempt = null,
-    RemoteLandingProofDto? RemoteLandingProof = null);
+    RemoteLandingProofDto? RemoteLandingProof = null,
+    ReviewRunProofDto? LatestReviewRun = null);
 
 /// <summary>Server-computed availability of the native executor and role models.</summary>
 public record PipelineWorkstationOptionDto(
