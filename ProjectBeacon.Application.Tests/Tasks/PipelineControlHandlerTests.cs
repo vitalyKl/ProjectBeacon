@@ -54,9 +54,12 @@ public sealed partial class PipelineHandlerTests
             var runningCommands = await _db.WorkstationCommands
                 .Where(command => command.ProjectId == projectId
                     && command.Kind == WorkstationCommandKind.RunPipelineSession
-                    && command.Status == WorkstationCommandStatus.Running)
+                    && (command.Status == WorkstationCommandStatus.Pending
+                        || command.Status == WorkstationCommandStatus.Running))
                 .ToListAsync(TestContext.Current.CancellationToken);
             Assert.Equal(2, runningCommands.Count);
+            foreach (var command in runningCommands.Where(command => command.Status == WorkstationCommandStatus.Pending))
+                command.Claim(TimeSpan.FromMinutes(5), "pipeline-cancel-test");
             foreach (var command in runningCommands)
             {
                 _db.ApiTokens.Add(ApiToken.Create(
