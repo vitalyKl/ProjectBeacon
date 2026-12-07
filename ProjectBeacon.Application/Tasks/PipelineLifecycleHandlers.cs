@@ -121,6 +121,18 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                 return Result.Failure<PipelineSessionDto>(
                     "GitSync is still pending or running on the workstation pinned to this task. Wait for it to finish before starting the pipeline.",
                     ErrorKind.Conflict);
+
+            // Resolve the Planner backend before making the task's workstation pin permanent.
+            // Provider credentials and local model assets are user-owned by the workstation owner.
+            var plannerBackendOwnerId = await db.LocalModelBackends
+                .Where(backend => backend.Id == spawned.ModelBackendId.Value)
+                .Select(backend => (Guid?)backend.UserId)
+                .FirstOrDefaultAsync(ct);
+            if (plannerBackendOwnerId is { } backendOwnerId && backendOwnerId != pipelineDevice.UserId)
+                return Result.Failure<PipelineSessionDto>(
+                    "The selected workstation belongs to a different user than the configured Planner model backend. Select a workstation owned by the model owner, or bind a model owned by the selected workstation user before starting this task.",
+                    ErrorKind.Conflict);
+
             if (!await ProjectGitSyncPreflight.TryPinTaskWorkstationAsync(db, task.Id, pipelineDevice.Id, ct))
                 return Result.Failure<PipelineSessionDto>(
                     "The task was pinned to a different workstation concurrently. Reload the task before starting the pipeline.",
@@ -381,6 +393,10 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                 .FirstOrDefaultAsync(b => b.Id == backendId, ct);
             if (backend is null)
                 return Result.Failure<PipelineSessionDto>("The configured pipeline model backend was not found.");
+            if (backend.UserId != selectedDevice.UserId)
+                return Result.Failure<PipelineSessionDto>(
+                    "The pinned workstation is owned by a different user than this session's model backend. Bind a model owned by the pinned workstation user; provider credentials and local model assets are not shared across users.",
+                    ErrorKind.Conflict);
             if (backend.ContextSize <= 0)
                 return Result.Failure<PipelineSessionDto>("PipelineContextSizeInvalid");
 
