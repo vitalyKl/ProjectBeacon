@@ -71,6 +71,20 @@ Partially consolidated. Context contains Sections, Compiled Brief and Constraint
 
 Not currently implemented. The Ctrl+K CommandPalette is navigation-only; MCP search_code searches local source files, not database content. The approved v1 scope is per-project deterministic search over Tasks, Context sections, Decisions, enabled Releases and authorized Reports, with per-source read checks, review-state visibility, bounded snippets/results and direct navigation targets. No RAG/embeddings or separate index is required initially. Comments, attachments, Workspace sections, proposals, Agent Results and local code remain out of scope until separate provenance/retention rules are defined.
 
+## Delivery and Milestone analytics
+
+
+
+No project-level throughput, lead-time or cycle-time report exists. Roadmap displays current milestone progress and release state. Saved Reports are manual point-in-time snapshots of current Todo/InProgress/Done task counts, open/closed milestones and ready/in-flight task IDs; they are not historical transition telemetry.
+
+
+
+Milestone history is more complete: Close/Reopen and content updates write revisioned ContentVersion snapshots including ClosedAt and linked TaskIds, so milestone close/reopen intervals can be reconstructed from retained versions. Task content history stores Description/ReviewNotes only, not Status/SubStage/CompletedAt. ChangeTaskStatusHandler and ChangeSubStageHandler update current state without appending a transition event; FinishWork's optional `work.finished` audit event is coarse and its ContentVersion also omits state. Pipeline Close/Cancel/Reset can change task status, and CompletedAt is cleared on rework/cancellation. There is no StartedAt or immutable task-state history.
+
+
+
+A reliable trend view requires an append-only TaskStateTransition written atomically with every successful status/sub-stage change, including source, actor, reason, timestamp and the milestone association at that time. Define throughput, lead time, cycle time and reopened-cycle semantics first; pre-instrumentation history must be marked Partial/Unknown rather than inferred from current rows or old report snapshots. Reuse milestone ContentVersions; do not add a duplicate milestone event store.
+
 ## Delivery overview
 
 Not currently implemented as a unified read-only project view. The task's shared `ReviewRun` pins the exact checked source/tree/base/command/device. After review, delivery branches into either local GitLand `LandingAttempt` (Preview/Execute/Revert and post-merge check evidence) or external GitHub PR flow (`forge_read` live before merge, immutable `RemoteLandingProof` after the pinned workstation verifies the merge). These are alternative routes, not mandatory sequential stages. PR #358 exposes typed external post-merge proof in Task Detail (exact-head Linux/Windows/macOS CI passed, PR remains open); it does not persist live pre-merge checks/reviews or provide project aggregation.
