@@ -3459,3 +3459,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
 - The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
+
+
+### Typed task ReviewRun read model
+
+- Exposed the latest task-scoped ReviewRun as a safe `ReviewRunProofDto` in `PipelineStateDto`, using exact `ProjectId + TaskId` and the normal tenant-filtered query.
+- The DTO contains status, reviewer type, timestamps, exact checked source/tree SHA, checked base branch and computed check/landing-proof flags. It deliberately omits Findings, ArtifactRef/TranscriptRef, ReviewerActorId, CheckedDeviceId and CheckCommandHash.
+- Task Pipeline now shows this proof beside the existing LandingAttempt and external RemoteLandingProof evidence. Added Application and bUnit coverage and EN/RU/DE/JA/ZH resources.
+- No persistence/schema or executor behavior changed; this closes the Task Detail read-model gap only.
