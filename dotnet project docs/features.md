@@ -49,7 +49,7 @@ Attachments are stored in PostgreSQL with per-file size, per-task/per-project co
 
 ## Project activity history
 
-No customer-facing project timeline is implemented. `/admin/audit` is operator-only and `AuditEvent` contains allowlisted security/operator metadata. Task Pipeline activity is a per-session snapshot; Content History is per-object revision history. A future Project/Read-scoped activity view needs its own safe event read model and producers, bounded filters/cursor pagination, actor/type/date filters and explicit retention. It must link to source detail/history rather than expose raw AuditEvents, prompts, tool payloads or content bodies.
+No customer-facing project timeline is implemented. `/admin/audit` is operator-only (`AuditRead`/`AuditExport`). `AuditEvent` is append-only and restricts DetailsJson to allowlisted scalar metadata (max 4 KiB), but producers are selective rather than a complete domain event stream. Dashboard `LastActivity`/`RecentTasks` are approximate (Project.CreatedAt / Task.CompletedAt ?? Task.CreatedAt), not real last activity. Task Pipeline activity is a per-session snapshot; Content History is per-object revision history. A future Project/Read-scoped activity view needs its own safe event read model and producers, bounded filters/cursor pagination, actor/type/date filters and explicit retention. It must link to source detail/history rather than expose raw AuditEvents, IP/UserAgent, prompts, tool payloads or content bodies.
 
 ## Pipeline and model analytics
 
