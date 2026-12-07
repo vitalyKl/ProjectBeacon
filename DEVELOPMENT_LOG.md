@@ -3459,3 +3459,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
 - The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
+
+
+### Revoke command-bound Pipeline credentials on server cancellation
+
+- `PipelineSupport.CancelPipelineCommandsAsync` now explicitly revokes every unrevoked Harness API token bound to the exact matching Pipeline command ids before transitioning Pending/Running commands to terminal Cancelled.
+- The API token middleware already rejects a Harness token once the bound command is no longer Running; the explicit `RevokedAt` transition makes credential invalidation durable and consistent with runtime access revocation, rather than relying only on a later command-state lookup.
+- Added regression coverage that creates Harness tokens for two claimed Pipeline commands, cancels the Pipeline, and verifies both command rows are Cancelled and both tokens have `RevokedAt` set.
+- This does **not** stop a local workstation process. The generic daemon Stop/Ack protocol remains unimplemented; cancellation UI wording must continue to say that an already-running process may continue until it exits.
