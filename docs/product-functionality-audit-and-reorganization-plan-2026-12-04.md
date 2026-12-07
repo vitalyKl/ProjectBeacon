@@ -467,7 +467,7 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 
 ### 6.5 Project Knowledge и legacy review
 
-Нельзя просто удалить legacy review items из Inbox. Текущий Proposal Inbox показывает revision-bound Pending proposals в основном списке, а NeedsReview Context drafts и Proposed Decisions/Constraints — в отдельном свёрнутом legacy review блоке. Bulk Accept касается только совместимых Pending proposals; это не общая очередь. При этом governance actions дублируются на source screens: Decisions (Accept/Deprecate) и Context → Constraints (Activate/Reject), а также в Inbox. Эти shortcuts сейчас используют одинаковые Owner/Admin проверки; handlers повторно защищают действия.
+Нельзя просто удалять отдельные типы review из Inbox. Main proposal list показывает revision-bound proposals; NeedsReview Context drafts и Proposed Decisions/Constraints пока остаются в отдельной группе. Follow-up ветка `fix/inbox-review-visibility-2026-12-07` убирает эффект скрытого legacy-блока: показывает счётчики всех трёх дополнительных типов, раскрывает группу при наличии элементов и использует нейтральную подпись Other review items. При этом это ещё не общая хронологическая очередь: `DecisionDto` и `ConstraintDto` не содержат CreatedAt, фильтры относятся к ProposalDto, а bulk accept — только к Pending proposals. Governance actions дублируются на source screens и в Inbox; их права должны оставаться типоспецифичными.
 
 Текущая авторизация различается намеренно: Human Project Member может approve/reject `NeedsReview` Context draft через `CanWriteAsync` при точном `ExpectedRevision`, ContentVersion и AuditEvent; Decision/Constraint governance требует `Project/Administer`. Revision-bound Decision/Constraint/Milestone proposals также требуют elevated governance. Объединять можно обзор и navigation, но не права и не сами сущности. Цель: единая Project Knowledge navigation area, единая review overview с resource-specific cards/adapters/actions; source screens остаются authoring/detail/history surfaces. Убирать дублирующие action shortcuts можно только после проверки всех route/API/MCP consumers и сохранения discoverability.
 
@@ -572,7 +572,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ### Phase 1 — Navigation and screen decomposition
 
-- [ ] Уточнить основной shell: target is Workspace, Project Knowledge, Delivery, AI & Runtime, Administration. Current desktop/Command Palette groups remain Operate, Intelligence, Planning, Govern; mobile bottom bar/More menu uses a different flat hierarchy. Reorganize existing links without changing route contracts.
+- [x] Уточнить основной shell: target is Workspace, Project Knowledge, Delivery, AI & Runtime, Administration. Implemented in open PR #356 (not yet in main) for desktop drawer, mobile More and Command Palette; mobile bottom bar keeps Overview/Tasks/Inbox/Chat pinned, so Inbox is not duplicated in More. Navigation-only; routes and permissions remain unchanged.
 - [x] Разделить Settings concerns: /settings already has Preferences (theme/timezone), Account & Security (password/TOTP), AI/Chat defaults and a role-conditional Organization Data Export tab. Provider credentials remain a separate user-owned /settings/connections route; Agents/Workstations retain their own User/Project/Device scopes.
 - [ ] Сохранить role-conditional visibility и все действующие deep links during shell regrouping; current Pipeline, Organization, Billing and Organization Data Export visibility is conditional, but full desktop/mobile browser verification is still outstanding.
 - [x] Завершить и влить grouped tabs Project Settings (merged PR #300); сохранить прежний `/project/settings` route и проверить browser behavior без дополнительных routes.
@@ -599,9 +599,9 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ### Phase 3 — Project Knowledge and review consolidation
 
-- [ ] Сгруппировать Context, Decisions, Constraints и Inbox в одну Project Knowledge navigation area; current state is partial (Constraints tab already lives inside Context, but Context/Decisions/Inbox remain separate shell groups).
+- [x] Сгруппировать Context, Decisions, Constraints и Inbox в одну Project Knowledge navigation area; desktop/More/Command Palette grouping is implemented by open PR #356 (not yet merged to main). Constraints remain inside Context; Inbox remains a separately navigable review surface.
 - [x] Оставить разные типы ресурсов и их права: Context draft review is member-reviewable with exact expected revision; Decision/Constraint governance is Owner/Admin-only.
-- [ ] Сделать legacy review items полноценной частью единого review overview; currently they remain in a separate collapsed Inbox panel outside the Pending proposal list/filter/bulk flow.
+- [ ] Завершить единый review overview. Interim visibility improvement in `fix/inbox-review-visibility-2026-12-07` counts and auto-expands the Other review items group, but Context drafts and Proposed Decisions/Constraints remain separate from revision-bound proposals. A truly chronological queue first needs CreatedAt in Decision/Constraint read DTOs (or one dedicated query), common type/status/actor filters and per-resource action adapters; bulk acceptance remains limited to compatible Pending proposals.
 - [x] Сохранить diff, revision checks, conflict state, restore и audit semantics for current per-type workflows; maintain them during consolidation.
 - [ ] Убрать дублирующие entry points только после проверки их consumers и MCP/API use; source-screen actions remain in place today.
 
