@@ -98,6 +98,10 @@ The task pipeline has Planner, Actor and Review roles.
 
 Current detailed contract: task-pipeline-local-agents.md. UI components include TaskPipelinePanel, TaskWorkPanel, TaskSubtaskCard, PipelineActivityPanel, PipelinePendingFormsPanel and PipelineDialog. Task Detail also provides an Agent Results & Findings tab for shared Planner/Actor/Review reports and verdict notes.
 
+## Daemon command cancellation and process acknowledgement
+
+There is no generic stop/ack protocol for workstation commands. Chat has a dedicated `ChatAbort` Control-lane command that cancels the active turn, waits for runtime abort/service shutdown and then completes the abort command. Pipeline cancellation uses exact-generation progress rejection to cancel the local turn and kill/wait child processes, but the server marks the original command Cancelled before receiving any process-exit acknowledgement. The progress endpoint accepts only `UpdateClient`, `RunPipelineSession`, `ChatPrompt` and `ApplyProposalPatch`; only Pipeline has state-aware rejection-to-abort behavior. `RunReviewCheck` can be marked Cancelled while its local process continues; PR #374 adds kill/wait when its local token is actually cancelled, but does not wire server cancellation to that token. Runtime access revocation invalidates Harness credentials and cancels Pending rows, not Running local processes. Lease recovery is a stale-command policy, not proof of process exit. A future unified protocol must be bound to exact CommandId + Generation and persist StopRequested, StopAcknowledged or StopUnconfirmed/Unknown; uncertain side-effecting commands must not be blindly re-queued. See the 2026-12-07 audit journal entry.
+
 ## Chat and native agent runtime
 
 Customer route: /chat. A global ChatDock is also hosted in MainLayout.
