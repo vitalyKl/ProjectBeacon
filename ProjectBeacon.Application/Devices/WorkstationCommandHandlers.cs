@@ -276,6 +276,7 @@ public class ClaimNextCommandHandler : ICommandHandler<ClaimNextCommandCommand, 
                 .Select(d => d.ActiveInstanceId)
                 .FirstOrDefaultAsync(ct);
         }
+
         while (true)
         {
             ct.ThrowIfCancellationRequested();
@@ -310,35 +311,37 @@ public class ClaimNextCommandHandler : ICommandHandler<ClaimNextCommandCommand, 
                 continue;
             }
 
-            string? localRoot = null;
             if (CommandSandbox.IsProjectKind(next.Kind))
             {
-                localRoot = await ProjectRuntimeResolver.ResolveRootAsync(db, next, ct);
-                if (string.IsNullOrWhiteSpace(localRoot))
+                if (next.ProjectId is not { } projectId || projectId == Guid.Empty)
                 {
-                    // Guarded fail: only take effect if the row is still pending.
-                    var now = _timeProvider.GetUtcNow().UtcDateTime;
-                    var updated = await db.WorkstationCommands
-                        .Where(c => c.Id == next.Id && c.Status == WorkstationCommandStatus.Pending)
-                        .ExecuteUpdateAsync(s => s
-                            .SetProperty(c => c.Status, WorkstationCommandStatus.Failed)
-                            .SetProperty(c => c.PendingSince, (DateTime?)null)
-                            .SetProperty(c => c.Error, CommandSandbox.RuntimeRequired)
-                            .SetProperty(c => c.CompletedAt, now)
-                            .SetProperty(c => c.StartedAt, now), ct);
-                    if (updated == 1)
-                        continue;
-                    // 0 rows: another worker already advanced this row; retry the queue.
+                    await FailPendingProjectCommandAsync(
+                        db, next, _timeProvider.GetUtcNow().UtcDateTime, ct);
                     continue;
                 }
+
+                // Device requests are intentionally tenant-fail-closed. A device can own
+                // runtimes in several projects, so the owner's current/default project is
+                // not a safe context for resolving this command's LocalRoot. Bind a fresh
+                // database context to the exact ProjectId persisted on the command.
+                var claimedProjectCommand = await ClaimProjectCommandAsync(
+                    next, projectId, instanceId, ct);
+                if (!claimedProjectCommand.Success)
+                    return claimedProjectCommand;
+                if (claimedProjectCommand.Value is not null)
+                    return claimedProjectCommand;
+
+                // The row was detached, cancelled, or claimed elsewhere; rescan the queue.
+                continue;
             }
 
-            // Guarded claim: succeeds only if the row is still pending. The claim grants the
-            // kind's execution lease and records the claiming process instance.
+            // Non-project commands do not need a ProjectRuntime or project tenant scope.
             var startedAt = _timeProvider.GetUtcNow().UtcDateTime;
             var lease = CommandLease.For(next.Kind);
             var claimed = await db.WorkstationCommands
-                .Where(c => c.Id == next.Id && c.Status == WorkstationCommandStatus.Pending)
+                .Where(c => c.Id == next.Id
+                    && c.DeviceId == command.Request.DeviceId
+                    && c.Status == WorkstationCommandStatus.Pending)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(c => c.Status, WorkstationCommandStatus.Running)
                     .SetProperty(c => c.PendingSince, (DateTime?)null)
@@ -346,14 +349,121 @@ public class ClaimNextCommandHandler : ICommandHandler<ClaimNextCommandCommand, 
                     .SetProperty(c => c.LeaseExpiresAt, startedAt + lease)
                     .SetProperty(c => c.ClaimInstanceId, instanceId), ct);
             if (claimed != 1)
-                continue; // lost the race; the next pending command (if any) is picked up next iteration.
+                continue;
 
             return Result.Ok<WorkstationCommandDto?>(new WorkstationCommandDto(
                 next.Id, next.DeviceId, next.ProjectId, next.RequestedByUserId, next.Kind,
                 WorkstationCommandStatus.Running, next.PayloadJson, next.ResultJson, null,
-                next.CreatedAt, startedAt, null, localRoot, next.Version, next.Attempts + 1));
+                next.CreatedAt, startedAt, null, null, next.Version, next.Attempts + 1));
         }
     }
+
+    private async Task<Result<WorkstationCommandDto?>> ClaimProjectCommandAsync(
+        WorkstationCommand pendingCommand,
+        Guid projectId,
+        string? instanceId,
+        CancellationToken ct)
+    {
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, unscoped: false);
+        await using var db = _dbFactory.CreateDbContext(tenant);
+        var strategy = db.Database.CreateExecutionStrategy();
+
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+            // Lock the exact runtime row before reading LocalRoot. Detach and credential
+            // issuance use this same row lock, so claim cannot return a root that was
+            // concurrently removed or replaced before the command became Running.
+            var runtimeId = await db.ProjectRuntimes.IgnoreQueryFilters().AsNoTracking()
+                .Where(runtime => runtime.ProjectId == projectId
+                    && runtime.DeviceId == pendingCommand.DeviceId)
+                .Select(runtime => (Guid?)runtime.Id)
+                .FirstOrDefaultAsync(ct);
+            if (runtimeId is null)
+            {
+                await FailPendingProjectCommandAsync(
+                    db, pendingCommand, _timeProvider.GetUtcNow().UtcDateTime, ct);
+                await transaction.CommitAsync(ct);
+                return Result.Ok<WorkstationCommandDto?>(null);
+            }
+
+            var locked = await ProjectRuntimeMutationGate.LockRuntimeBindingsAsync(
+                db, projectId, [runtimeId.Value], ct);
+            if (locked != 1)
+            {
+                // A concurrent detach won. Only fail if the command is still Pending;
+                // detach may already have cancelled it while we waited for the runtime row.
+                await FailPendingProjectCommandAsync(
+                    db, pendingCommand, _timeProvider.GetUtcNow().UtcDateTime, ct);
+                await transaction.CommitAsync(ct);
+                return Result.Ok<WorkstationCommandDto?>(null);
+            }
+
+            var current = await db.WorkstationCommands.AsNoTracking()
+                .FirstOrDefaultAsync(command => command.Id == pendingCommand.Id
+                    && command.DeviceId == pendingCommand.DeviceId
+                    && command.ProjectId == projectId
+                    && command.Status == WorkstationCommandStatus.Pending, ct);
+            if (current is null)
+            {
+                await transaction.CommitAsync(ct);
+                return Result.Ok<WorkstationCommandDto?>(null);
+            }
+
+            var localRoot = await ProjectRuntimeResolver.ResolveRootAsync(db, current, ct);
+            if (string.IsNullOrWhiteSpace(localRoot))
+            {
+                await FailPendingProjectCommandAsync(
+                    db, current, _timeProvider.GetUtcNow().UtcDateTime, ct);
+                await transaction.CommitAsync(ct);
+                return Result.Ok<WorkstationCommandDto?>(null);
+            }
+
+            var startedAt = _timeProvider.GetUtcNow().UtcDateTime;
+            var lease = CommandLease.For(current.Kind);
+            var claimed = await db.WorkstationCommands
+                .Where(command => command.Id == current.Id
+                    && command.DeviceId == current.DeviceId
+                    && command.ProjectId == projectId
+                    && command.Status == WorkstationCommandStatus.Pending)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(command => command.Status, WorkstationCommandStatus.Running)
+                    .SetProperty(command => command.PendingSince, (DateTime?)null)
+                    .SetProperty(command => command.StartedAt, startedAt)
+                    .SetProperty(command => command.LeaseExpiresAt, startedAt + lease)
+                    .SetProperty(command => command.ClaimInstanceId, instanceId), ct);
+            if (claimed != 1)
+            {
+                await transaction.CommitAsync(ct);
+                return Result.Ok<WorkstationCommandDto?>(null);
+            }
+
+            await transaction.CommitAsync(ct);
+            return Result.Ok<WorkstationCommandDto?>(new WorkstationCommandDto(
+                current.Id, current.DeviceId, current.ProjectId, current.RequestedByUserId, current.Kind,
+                WorkstationCommandStatus.Running, current.PayloadJson, current.ResultJson, null,
+                current.CreatedAt, startedAt, null, localRoot, current.Version, current.Attempts + 1));
+        });
+    }
+
+    private static Task<int> FailPendingProjectCommandAsync(
+        IBeaconDb db,
+        WorkstationCommand command,
+        DateTime failedAtUtc,
+        CancellationToken ct)
+        => db.WorkstationCommands
+            .Where(item => item.Id == command.Id
+                && item.DeviceId == command.DeviceId
+                && item.Status == WorkstationCommandStatus.Pending)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(item => item.Status, WorkstationCommandStatus.Failed)
+                .SetProperty(item => item.PendingSince, (DateTime?)null)
+                .SetProperty(item => item.Error, CommandSandbox.RuntimeRequired)
+                .SetProperty(item => item.CompletedAt, failedAtUtc)
+                .SetProperty(item => item.StartedAt, failedAtUtc), ct);
 }
 /// <summary>
 /// Marks a device command succeeded or failed. The finish is a guarded
