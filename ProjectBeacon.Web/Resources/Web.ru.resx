@@ -2426,8 +2426,8 @@
   <data name="PipelineRestarted" xml:space="preserve">
     <value>Пайплайн сброшен. Запустите его, чтобы начать новое планирование.</value>
   </data>
-  <data name="WorkCancelled" xml:space="preserve">
-    <value>Работа остановлена.</value>
+  <data name="WorkCancellationRecorded" xml:space="preserve">
+    <value>Отмена зарегистрирована на сервере. Уже запущенный процесс на рабочей станции может продолжать работу до собственного завершения.</value>
   </data>
   <data name="StageCancelled" xml:space="preserve">
     <value>Отменён</value>
