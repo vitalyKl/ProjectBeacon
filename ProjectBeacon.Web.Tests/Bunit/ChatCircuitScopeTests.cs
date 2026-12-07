@@ -87,7 +87,7 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(30)));
 
-        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click());
+        cut.Find(".beacon-chat-fab").Click();
         await cut.WaitForAssertion(() => Assert.Contains("beacon-chat-dock", cut.Markup));
 
         var sessionPicker = cut.FindComponent<MudSelect<string>>();
@@ -95,7 +95,7 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
 
         var openFullChat = cut.FindAll("button").Single(button =>
             button.TextContent.Contains("Open full chat", StringComparison.Ordinal));
-        await cut.InvokeAsync(() => openFullChat.Click());
+        openFullChat.Click();
 
         Assert.EndsWith($"/chat?sessionId={session.Id:D}", navigation.Uri, StringComparison.OrdinalIgnoreCase);
     }
@@ -108,7 +108,7 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
         navigation.NavigateTo($"/task/{task.Id:D}");
 
         var cut = Bunit.RenderComponent<ChatDock>();
-        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click());
+        cut.Find(".beacon-chat-fab").Click();
 
         cut.WaitForAssertion(() =>
             Assert.Contains($"Task Detail: {task.Title}", cut.Markup),
