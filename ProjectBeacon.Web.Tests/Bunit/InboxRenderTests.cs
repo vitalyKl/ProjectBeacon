@@ -143,8 +143,8 @@ public sealed class InboxRenderTests : BUnitRenderBase
         Assert.DoesNotContain(buttons, text => text == "Accept");
         Assert.DoesNotContain(buttons, text => text == "Deprecate");
         Assert.DoesNotContain(buttons, text => text == "Activate");
-        Assert.Equal(2, cut.FindAll("text").Count(element =>
-            element.TextContent.Contains("Only a project or organization Owner/Admin", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(2,
+            cut.Markup.Split("Only a project or organization Owner/Admin", StringSplitOptions.None).Length - 1);
     }
 
     [Fact]
