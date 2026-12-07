@@ -86,7 +86,7 @@
         <MudText Typo="Typo.subtitle2">@L["LandingAttemptTitle"]</MudText>
         @if (pipeline.VerifiedRemoteLanding is { } verifiedLanding)
         {
-            <MudAlert Severity="Severity.Success" Dense="true" Variant="Variant.Outlined" Class="mt-2">
+            <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mt-2">
                 <MudStack Spacing="1">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
                         <MudText Typo="Typo.body2">@L["RemoteLandingProofVerified"]</MudText>
