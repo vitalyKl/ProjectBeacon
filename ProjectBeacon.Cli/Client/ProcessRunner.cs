@@ -88,11 +88,19 @@ public static class ProcessRunner
                     try { process.Kill(entireProcessTree: true); } catch { }
                     await WaitForExitBounded(process, afterKill);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
+                    // A cancelled check must not outlive the isolated worktree it is using.
+                    // Kill the entire child tree and wait for the direct process plus output
+                    // drains before allowing the caller to clean up that worktree.
                     try { process.Kill(entireProcessTree: true); } catch { }
-                    Observe(stdoutTask);
-                    Observe(stderrTask);
+                    try { await process.WaitForExitAsync(CancellationToken.None); } catch { }
+                    try { await Task.WhenAll(stdoutTask, stderrTask); }
+                    catch
+                    {
+                        Observe(stdoutTask);
+                        Observe(stderrTask);
+                    }
                     throw;
                 }
             }
