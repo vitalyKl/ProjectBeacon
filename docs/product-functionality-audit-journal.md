@@ -475,3 +475,10 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
+
+
+### Task cancellation wording — confirmed stop is not yet available
+
+- Task Detail previously displayed “Work cancelled” immediately after `CancelPipelineSessionHandler` / `CancelSubtaskHandler` succeeded. Those handlers close the application session and update queue rows, but a Running workstation command is currently moved directly to terminal `Cancelled` without daemon acknowledgement.
+- Replaced the success snackbar with “Cancellation recorded on the server. An already-running workstation process may continue until it exits.” in EN/RU/DE/JA/ZH. This accurately describes the existing server-side state without implying process termination.
+- This is a wording correction only. The generic per-command stop/ack protocol remains unimplemented; do not treat it as delivered by this UI change.
