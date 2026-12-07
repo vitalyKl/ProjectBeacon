@@ -417,6 +417,8 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                         db.TaskWorkspaceSections.Add(TaskWorkspaceReports.Create(
                             task.Id, task.ProjectId, actorSubtask.Id, reportAttempt,
                             mismatchReason, null, failedSession.Id, actorSubtask.ProfileKey));
+                        await PipelineSupport.StopActorSessionsAndCancelCommandsAsync(
+                            db, task.ProjectId, task.Id, actorSubtask.Id, ct);
                     }
                 }
 
