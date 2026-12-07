@@ -1786,7 +1786,7 @@ else
                 Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
                 return;
             }
-            Notifications.Add(L["WorkCancelled"].Value, Severity.Info);
+            Notifications.Add(L["WorkCancellationRecorded"].Value, Severity.Info);
             await ReloadPipeline();
         }
         finally
@@ -1811,7 +1811,7 @@ else
                 Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
                 return;
             }
-            Notifications.Add(L["WorkCancelled"].Value, Severity.Info);
+            Notifications.Add(L["WorkCancellationRecorded"].Value, Severity.Info);
             await ReloadPipeline();
         }
         finally
