@@ -58,6 +58,8 @@ public sealed class ConstraintHandlerTests : IDisposable
         Assert.True(first.Success, first.Error);
         Assert.True(retry.Success, retry.Error);
         Assert.Equal(first.Value!.Id, retry.Value!.Id);
+        Assert.NotEqual(default, first.Value.CreatedAt);
+        Assert.Equal(first.Value.CreatedAt, retry.Value.CreatedAt);
         Assert.Equal(ConstraintStatus.Proposed, retry.Value.Status);
         Assert.Equal(1, await _db.Constraints.CountAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, await _db.ContentVersions.CountAsync(
@@ -144,16 +146,20 @@ public sealed class ConstraintHandlerTests : IDisposable
         var created = await new CreateConstraintHandler(HandlerSqlite.Factory(_connection)).HandleAsync(
             new CreateConstraintRequest(_projectId, "must ship tests", ConstraintKind.Must, HumanActor()), TestContext.Current.CancellationToken);
         Assert.True(created.Success);
-        Assert.Equal(ConstraintStatus.Proposed, created.Value!.Status);
+        var createdAt = created.Value!.CreatedAt;
+        Assert.NotEqual(default, createdAt);
+        Assert.Equal(ConstraintStatus.Proposed, created.Value.Status);
 
         var activated = await new ActivateConstraintHandler(HandlerSqlite.Factory(_connection), new AuthorizationService()).HandleAsync(created.Value!.Id, HumanActor(), TestContext.Current.CancellationToken);
         Assert.True(activated.Success);
         Assert.Equal(ConstraintStatus.Active, activated.Value!.Status);
+        Assert.Equal(createdAt, activated.Value.CreatedAt);
         Assert.Equal(2, activated.Value.Revision);
 
         var rejected = await new RejectConstraintHandler(HandlerSqlite.Factory(_connection), new AuthorizationService()).HandleAsync(created.Value!.Id, HumanActor(), TestContext.Current.CancellationToken);
         Assert.True(rejected.Success);
         Assert.Equal(ConstraintStatus.Rejected, rejected.Value!.Status);
+        Assert.Equal(createdAt, rejected.Value.CreatedAt);
         Assert.Equal(3, rejected.Value.Revision);
 
         var history = await _db.ContentVersions
