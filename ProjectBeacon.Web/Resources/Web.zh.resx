@@ -1003,6 +1003,7 @@
 <data name="NoRecentActivity" xml:space="preserve">
     <value>没有最近活动。</value>
   </data>
+<data name="NoRecentTasks" xml:space="preserve"><value>暂无最近任务。</value></data>
 <data name="LastActivity" xml:space="preserve">
     <value>最后活动</value>
   </data>
