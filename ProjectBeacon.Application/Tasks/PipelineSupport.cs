@@ -248,20 +248,28 @@ internal static class PipelineSupport
             .OrderByDescending(attempt => attempt.CreatedAt)
             .ThenByDescending(attempt => attempt.Id)
             .FirstOrDefaultAsync(ct);
-        var remoteLandingProof = await db.RemoteLandingProofs.AsNoTracking()
-            .Where(proof => proof.ProjectId == task.ProjectId && proof.TaskId == task.Id)
-            .Select(proof => new RemoteLandingProofDto(
-                proof.GitHubRepository,
-                proof.PullRequestNumber,
-                proof.PullRequestUrl,
-                proof.SourceBranch,
-                proof.TargetBranch,
-                proof.SourceSha,
-                proof.MergeCommitSha,
-                proof.RemoteBaseSha,
-                proof.MergedAtUtc,
-                proof.VerifiedAtUtc))
-            .SingleOrDefaultAsync(ct);
+
+        // A task can retain immutable proof after later task transitions. Only attach it
+        // to the current pipeline snapshot when it proves this exact landing attempt.
+        var remoteLandingProof = latestLanding is null
+            ? null
+            : await db.RemoteLandingProofs.AsNoTracking()
+                .Where(proof => proof.ProjectId == task.ProjectId
+                    && proof.TaskId == task.Id
+                    && proof.ReviewRunId == latestLanding.ReviewRunId
+                    && proof.SourceSha == latestLanding.SourceSha)
+                .Select(proof => new RemoteLandingProofDto(
+                    proof.GitHubRepository,
+                    proof.PullRequestNumber,
+                    proof.PullRequestUrl,
+                    proof.SourceBranch,
+                    proof.TargetBranch,
+                    proof.SourceSha,
+                    proof.MergeCommitSha,
+                    proof.RemoteBaseSha,
+                    proof.MergedAtUtc,
+                    proof.VerifiedAtUtc))
+                .SingleOrDefaultAsync(ct);
         return state with
         {
             LatestLandingAttempt = latestLanding is null ? null : RequestLandingHandler.ToDto(latestLanding),
