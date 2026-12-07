@@ -470,6 +470,7 @@ public sealed partial class PipelineHandlerTests
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Conflict, result.Kind);
+        Assert.Equal(ErrorCodes.PipelineModelRuntimeOwnerMismatch, result.ErrorCode);
         Assert.Contains("different user", result.Error, StringComparison.OrdinalIgnoreCase);
 
         using (TenantScope.EnterUnscoped())
@@ -489,9 +490,9 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
-    public async Task LaunchSession_RejectsBackendOwnedByAnotherUserThanPinnedWorkstation()
+    public async Task AutomaticActorDispatch_FailsIncompatibleSubtaskAndRecordsReasonWithoutQueueingCommand()
     {
-        var (projectId, task) = await SeedTaskAsync("Reject role backend owner mismatch");
+        var (projectId, task) = await SeedTaskAsync("Reject automatic Actor owner mismatch");
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var started = await new StartPipelineHandler(factory, new FakeSpawner())
             .HandleAsync(
@@ -502,24 +503,25 @@ public sealed partial class PipelineHandlerTests
         // Close the original Planner turn while retaining the task's immutable workstation pin.
         await ClosePlannerTurnForTestAsync(task.Id);
 
+        var createdSubtask = await new CreateSubtaskHandler(factory)
+            .HandleAsync(
+                new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "Execute on an incompatible backend")),
+                PipelineTestActor.AdminFor(projectId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(createdSubtask.Success, createdSubtask.Error);
+
         var otherOwner = User.Create(
             "other-role-owner-" + Guid.NewGuid().ToString("N"),
             $"other-role-owner-{Guid.NewGuid():N}@beacon.local",
             "hash");
         var otherBackend = Domain.Entities.Agents.LocalModelBackend.Create(
-            "other-owner-review-model",
+            "other-owner-actor-model",
             ModelBackendType.OpenAiCompatible,
             string.Empty,
             8192,
             0,
             otherOwner.Id,
             providerModelId: "xai/grok-3");
-        var mismatchedSession = PipelineSession.Create(
-            task.Id,
-            projectId,
-            PipelineRole.Planner,
-            "Planner session whose backend owner differs from the pinned runtime owner",
-            modelBackendId: otherBackend.Id);
 
         using (TenantScope.EnterUnscoped())
         {
@@ -527,32 +529,46 @@ public sealed partial class PipelineHandlerTests
             _db.ProjectMembers.Add(
                 Domain.Entities.Projects.ProjectMember.Create(projectId, otherOwner.Id, MemberRole.Member));
             _db.LocalModelBackends.Add(otherBackend);
-            _db.PipelineSessions.Add(mismatchedSession);
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var launch = await new LaunchSessionHandler(factory)
-            .HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(mismatchedSession.Id), PipelineTestActor.AdminFor(projectId)),
-                TestContext.Current.CancellationToken);
-
-        Assert.False(launch.Success);
-        Assert.Equal(ErrorKind.Conflict, launch.Kind);
-        Assert.Contains("different user", launch.Error, StringComparison.OrdinalIgnoreCase);
+        var queue = new PipelineActorQueueDispatcher(factory, new FakeSpawner(otherBackend.Id));
+        await queue.DispatchNextAsync(task.Id, TestContext.Current.CancellationToken);
 
         using (TenantScope.EnterUnscoped())
         {
             var persistedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
             Assert.NotNull(persistedTask.PipelineDeviceId);
-            var persistedSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
-                .SingleAsync(session => session.Id == mismatchedSession.Id, TestContext.Current.CancellationToken);
-            Assert.Equal(SessionStatus.Ready, persistedSession.Status);
-            Assert.Null(persistedSession.LaunchedAt);
+
+            var persistedSubtask = await _db.Subtasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(item => item.Id == createdSubtask.Value!.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(SubtaskStatus.Failed, persistedSubtask.Status);
+            Assert.Contains("different user", persistedSubtask.Summary, StringComparison.OrdinalIgnoreCase);
+
+            var actorSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(session => session.TaskId == task.Id
+                    && session.Role == PipelineRole.Actor
+                    && session.SubtaskId == createdSubtask.Value.Id,
+                    TestContext.Current.CancellationToken);
+            Assert.Equal(SessionStatus.Failed, actorSession.Status);
+            Assert.Contains("different user", actorSession.FailureReason, StringComparison.OrdinalIgnoreCase);
+
+            var report = await _db.TaskWorkspaceSections.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(section => section.TaskId == task.Id
+                    && section.AuthorSubtaskId == createdSubtask.Value.Id
+                    && section.Kind == "Report",
+                    TestContext.Current.CancellationToken);
+            Assert.Contains("different user", report.Content, StringComparison.OrdinalIgnoreCase);
+
+            var attention = await _db.TaskWorkspaceSections.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(section => section.TaskId == task.Id && section.Key == "system/actor-status",
+                    TestContext.Current.CancellationToken);
+            Assert.Contains("different user", attention.Content, StringComparison.OrdinalIgnoreCase);
+
             Assert.Empty(await _db.WorkstationCommands.IgnoreQueryFilters()
                 .Where(command => command.ProjectId == projectId
-                    && command.Kind == WorkstationCommandKind.RunPipelineSession
-                    && command.Status == WorkstationCommandStatus.Pending)
+                    && command.Kind == WorkstationCommandKind.RunPipelineSession)
                 .ToListAsync(TestContext.Current.CancellationToken));
         }
     }
