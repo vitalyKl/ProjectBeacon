@@ -30,6 +30,25 @@ Status: approved product contract; implementation not started. This document map
 - `WorkstationCommands` is a deliberate exception in `RlsRuntimeRoleTests`: it carries optional ProjectId context but is device-scoped and queried by DeviceId. It has no project RLS policy. A deleted project's pending commands therefore remain claimable unless they are actively cancelled or the device claim path is changed.
 - `IgnoreQueryFilters` does not bypass PostgreSQL RLS. Trash/restore/purge need an explicit, narrowly scoped database lifecycle access path; do not use general `TenantScope.EnterUnscoped()` as the routine customer lifecycle mechanism.
 
+### Exhaustive project-scoped data inventory
+
+The current domain tree has 32 entity types implementing `IProjectScoped`. The soft-delete EF/RLS migration and the runtime-role test matrix must cover every table mapped for these types, not just Task/Context/Release:
+
+- **Project membership/runtime and settings (7):** `ProjectMember`, `ProjectInvite`, `ProjectRuntime`, `ApiToken`, `RoleBinding`, `Label`, `LabelPath`.
+- **Tasks and execution (13):** `TaskItem`, `Subtask`, `TaskStep`, `TaskPhase`, `TaskWorkspaceSection`, `PipelineSession`, `ReviewVerdict`, `EvalRun`, `ReviewRun`, `LandingAttempt`, `RemoteLandingProof`, `TaskAttachment`, `TaskAttachmentContent`.
+- **Context and governance (6):** `ContextSection`, `ContextRevision`, `Constraint`, `Decision`, `ContentVersion`, `Proposal`.
+- **Milestone/release/report/chat (6):** `Milestone`, `Release`, `ReleaseCandidateSnapshot`, `Report`, `ChatSession`, `ChatPart`.
+
+Several project-owned dependent tables are intentionally **not** `IProjectScoped` and need explicit parent-based deletion/integrity handling: `TaskComment` and `TaskDependency` are task-owned; `DecisionTask` is decision/task-owned. They must be retained for the 30-day window and purged only with their exact parent project/task/decision, without exposing them through a separate broad tenant scope.
+
+Do not mistake these for project-owned records:
+- `WorkstationCommand` is device-scoped and has an optional `ProjectId` for context; it is deliberately not in the project RLS set. Claim, completion and recovery must be gated by the referenced Project lifecycle, and existing command/history rows need an explicit retention decision rather than a blanket cascade.
+- `AuditEvent` is an operational audit ledger with optional ProjectId/OrgId metadata and no FK. It must follow the audit retention policy, not ordinary project child deletion.
+- `TaskKind` / `TaskKindPhase`, `AgentProfile`, `AgentTemplate`, `AgentProviderConnection` and `LocalModelBackend` are user-owned configuration, not project-owned data. Deleting a project must not erase a user's models, provider credentials or reusable execution templates.
+- `DaemonDevice` and device telemetry are device-owned. A project soft-delete must not revoke unrelated device enrollment or touch local device files. ProjectRuntime remains project-owned and its LocalRoot must not be surfaced to members during Trash/Restore.
+
+The 32-type list is a code inventory, not a substitute for checking physical FK cascade/restrict behavior in each EF configuration and database migration. Generate/maintain the migration coverage test from EF model metadata so a future `IProjectScoped` entity cannot silently miss project-lifecycle RLS. Include later-created FORCE-RLS tables in that test.
+
 ### Explicit active-project lookup paths that must be covered
 
 - `CurrentProjectLookup.ForUserAsync` uses `IgnoreQueryFilters` for preferred-project resolution, direct ProjectMember lookup, inherited Org Owner/Admin project discovery and the System Admin fallback. Each project-producing query must exclude deleted rows before selecting a tenant; otherwise a preferred or oldest project can keep a deleted workspace selected.
@@ -51,7 +70,7 @@ Status: approved product contract; implementation not started. This document map
 - ProjectRuntime is a server-side (ProjectId, DeviceId, LocalRoot) binding. Keep the row and LocalRoot through the recovery window; do not send filesystem cleanup commands.
 - ProjectRuntime mutation uses a project-row lock and checks active repository operations. Soft-delete should acquire the same serialization boundary before changing state and cancelling pending commands.
 - Release records have a Project FK with cascade; CandidateSnapshot has restrictive relationships to Project and Release. Soft-delete must preserve both. Purge requires a deterministic delete order under the project lock.
-- PR #338's guard prevents deleting a project while another project's Repo/Path ContextSection references it, because clearing RepoId would invalidate the scope. Soft-delete retains the referenced project row as a tombstone during the recovery window. The final purge must also define what happens to cross-project RepoId references; never silently promote Repo/Path content to Project scope.
+- PR #366 is the combined interim guard (supersedes #338/#357): physical deletion now requires the owning Org Owner or System Admin, rebinds the exact target ProjectId, blocks Pending/Running commands and active Pipeline/Chat/repository work, preserves Release-history protection, blocks cross-project RepoId Context references, and blocks Task deletion while task-scoped Context exists. Exact-head Linux/Windows/macOS CI passed. This remains physical deletion, not the approved 30-day lifecycle. Soft-delete retains a referenced project as a tombstone during the recovery window. Final purge must define cross-project RepoId reference policy; never silently promote Repo/Path content to Project scope.
 
 ## 3. Required implementation sequence
 
