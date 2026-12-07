@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 /// <summary>
 /// A project constraint and whether it is still proposed.
 /// </summary>
-public record ConstraintDto(Guid Id, string Body, ConstraintKind Kind, ConstraintStatus Status, Guid ProjectId, int Revision = 1);
+public record ConstraintDto(Guid Id, string Body, ConstraintKind Kind, ConstraintStatus Status, Guid ProjectId, int Revision = 1, DateTime CreatedAt = default);
 /// <summary>
 /// Project, body, and kind for a new proposed constraint.
 /// </summary>
@@ -94,7 +94,7 @@ public class CreateConstraintHandler
     }
 
     private static ConstraintDto Map(Constraint c) =>
-        new(c.Id, c.Body, c.Kind, c.Status, c.ProjectId, c.Revision);
+        new(c.Id, c.Body, c.Kind, c.Status, c.ProjectId, c.Revision, c.CreatedAt);
 }
 /// <summary>
 /// Lists constraints for the current project.
@@ -122,7 +122,7 @@ public class ListConstraintsHandler
         var items = await db.Constraints
             .Where(c => c.ProjectId == projectId)
             .OrderByDescending(c => c.CreatedAt)
-            .Select(c => new ConstraintDto(c.Id, c.Body, c.Kind, c.Status, c.ProjectId, c.Revision))
+            .Select(c => new ConstraintDto(c.Id, c.Body, c.Kind, c.Status, c.ProjectId, c.Revision, c.CreatedAt))
             .ToListAsync(ct);
         return Result.Ok((IList<ConstraintDto>)items);
     }
@@ -170,13 +170,13 @@ public class ActivateConstraintHandler
         var previousRevision = constraint.Revision;
         constraint.Activate();
         if (constraint.Revision == previousRevision)
-            return Result.Ok(new ConstraintDto(constraint.Id, constraint.Body, constraint.Kind, constraint.Status, constraint.ProjectId, constraint.Revision));
+            return Result.Ok(new ConstraintDto(constraint.Id, constraint.Body, constraint.Kind, constraint.Status, constraint.ProjectId, constraint.Revision, constraint.CreatedAt));
 
         var attribution = ContentAttribution.FromActor(actor);
         var saved = await _contentWriter.SaveAsync(
             db, constraint, attribution.Type ?? "Human", attribution.Id, ct);
         return saved.Success
-            ? Result.Ok(new ConstraintDto(constraint.Id, constraint.Body, constraint.Kind, constraint.Status, constraint.ProjectId, constraint.Revision))
+            ? Result.Ok(new ConstraintDto(constraint.Id, constraint.Body, constraint.Kind, constraint.Status, constraint.ProjectId, constraint.Revision, constraint.CreatedAt))
             : Result.Failure<ConstraintDto>(saved.Error ?? "Constraint activation conflict.", ErrorKind.Conflict);
     }
 }
@@ -223,13 +223,13 @@ public class RejectConstraintHandler
         var previousRevision = constraint.Revision;
         constraint.Reject();
         if (constraint.Revision == previousRevision)
-            return Result.Ok(new ConstraintDto(constraint.Id, constraint.Body, constraint.Kind, constraint.Status, constraint.ProjectId, constraint.Revision));
+            return Result.Ok(new ConstraintDto(constraint.Id, constraint.Body, constraint.Kind, constraint.Status, constraint.ProjectId, constraint.Revision, constraint.CreatedAt));
 
         var attribution = ContentAttribution.FromActor(actor);
         var saved = await _contentWriter.SaveAsync(
             db, constraint, attribution.Type ?? "Human", attribution.Id, ct);
         return saved.Success
-            ? Result.Ok(new ConstraintDto(constraint.Id, constraint.Body, constraint.Kind, constraint.Status, constraint.ProjectId, constraint.Revision))
+            ? Result.Ok(new ConstraintDto(constraint.Id, constraint.Body, constraint.Kind, constraint.Status, constraint.ProjectId, constraint.Revision, constraint.CreatedAt))
             : Result.Failure<ConstraintDto>(saved.Error ?? "Constraint rejection conflict.", ErrorKind.Conflict);
     }
 }
