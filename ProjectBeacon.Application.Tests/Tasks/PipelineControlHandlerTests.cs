@@ -349,8 +349,9 @@ public sealed partial class PipelineHandlerTests
 
         var restarted = await new RestartPipelineHandler(factory)
             .HandleAsync(
-                new RestartPipelineCommand(new RestartPipelineRequest(task.Id)),
-                PipelineTestActor.HumanAdminFor(projectId),
+                new RestartPipelineCommand(
+                    new RestartPipelineRequest(task.Id),
+                    PipelineTestActor.HumanAdminFor(projectId)),
                 TestContext.Current.CancellationToken);
 
         Assert.False(restarted.Success);
