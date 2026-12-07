@@ -204,18 +204,54 @@ public sealed partial class PipelineHandlerTests
             .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(actor.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.True(launch.Success, launch.Error);
 
+        var cancellationUser = User.Create(
+            "cancel-subtask-actor", $"cancel-subtask-{Guid.NewGuid():N}@beacon.local", "hash");
+        Guid commandId;
+        Guid tokenId;
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.Users.Add(cancellationUser);
+            _db.ProjectMembers.Add(ProjectMember.Create(projectId, cancellationUser.Id, MemberRole.Admin));
+            var command = await _db.WorkstationCommands.AsNoTracking().SingleAsync(
+                row => row.ProjectId == projectId && row.Kind == WorkstationCommandKind.RunPipelineSession,
+                TestContext.Current.CancellationToken);
+            commandId = command.Id;
+            var token = ApiToken.Create(
+                "pipeline-harness",
+                "hash-" + Guid.NewGuid().ToString("N"),
+                "bcn_subtask_test",
+                projectId,
+                ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite,
+                DateTime.UtcNow.AddMinutes(10),
+                cancellationUser.Id,
+                ApiTokenClientKind.Harness,
+                command.DeviceId,
+                command.Id);
+            tokenId = token.Id;
+            _db.ApiTokens.Add(token);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var actorContext = new ActorContext(
+            ActorType.Human, cancellationUser.Id, false, null, null, projectId, null, ApiTokenCapability.None);
         var cancelled = await new CancelSubtaskHandler(factory)
-            .HandleAsync(new CancelSubtaskCommand(new CancelSubtaskRequest(task.Id, subtask.Value.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new CancelSubtaskCommand(new CancelSubtaskRequest(task.Id, subtask.Value.Id), actorContext),
+                TestContext.Current.CancellationToken);
 
         Assert.True(cancelled.Success, cancelled.Error);
         Assert.Equal(SubtaskStatus.Pending, cancelled.Value!.Subtasks.Single().Status);
         Assert.Equal(SessionStatus.Closed, cancelled.Value.Sessions.Single(s => s.Id == actor.Value.Id).Status);
         using (TenantScope.EnterUnscoped())
         {
-            var command = await _db.WorkstationCommands.SingleAsync(
-                row => row.Kind == WorkstationCommandKind.RunPipelineSession,
+            var command = await _db.WorkstationCommands.AsNoTracking().SingleAsync(
+                row => row.Id == commandId,
                 TestContext.Current.CancellationToken);
             Assert.Equal(WorkstationCommandStatus.Cancelled, command.Status);
+
+            var token = await _db.ApiTokens.AsNoTracking().SingleAsync(
+                row => row.Id == tokenId,
+                TestContext.Current.CancellationToken);
+            Assert.NotNull(token.RevokedAt);
         }
     }
 
