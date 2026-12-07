@@ -317,7 +317,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 Дополнительная проверка текущего контракта:
 - `OpenFullChat` строит `/chat?sessionId=<dock session id>`, поэтому переход открывает ту же `ChatSession`, а не копию разговора. Но `_session` Dock и `_selected` полной страницы — отдельное локальное состояние; общий active-session selection service не найден. Dock не выбирает разговор автоматически при открытии и сохраняет собственный последний выбор.
-- Dock перед отправкой добавляет текущие route/page label и, на Task Detail, `TaskId`; полная страница `/chat` отправляет обычный prompt без такого автоматического route/task context. Это полезная разница, которую нельзя потерять при сокращении Dock.
+- Dock перед отправкой добавляет текущие route/page label и, на Task Detail, `TaskId`; полная страница `/chat` отправляет обычный prompt без такого автоматического route/task context. Это полезная разница, которую нельзя потерять при сокращении Dock. Открытая панель показывает `Context: <page/task>`, но отдельного выключателя передачи контекста нет: page label и optional TaskId добавляются автоматически при каждом Send. Нужно решить, достаточно ли видимого chip или требуется opt-out toggle; не менять это молча при консолидации.
 - Dock намеренно не предлагает Retry последнего prompt, Rename или Archive/Delete. При Failed/Aborted пользователь должен открыть полную страницу по тому же sessionId, чтобы повторить запрос или управлять историей.
 - Тесты покрывают общий ChatPane (`ChatPaneTests`), базовое отображение FAB (`ChatCircuitScopeTests`) и восстановление Dock polling (`ChatPollRecoveryTests`). Отдельного host-to-host parity test на общий session id, route/task context, смену выбранной сессии и переход Dock → `/chat` не найдено.
 
@@ -326,7 +326,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 Целевая модель:
 
 - `/chat` — единственное полное рабочее место для сессий, истории, rename/archive, retry и диагностики;
-- Dock остаётся быстрым contextual entry point: открыть/продолжить выбранную сессию, короткий prompt, текущий route/task context, краткий статус и waiting-task links;
+- Dock остаётся быстрым contextual entry point: открыть/продолжить выбранную сессию, короткий prompt, текущий route/task context, краткий статус и waiting-task links; автоматическая передача route/task context должна быть явно обозначена, а необходимость opt-out toggle — согласована;
 - session identity, model selection, streaming state, forms и abort должны иметь один общий источник состояния и один контракт операций;
 - продолжение полной сессии из Dock открывает `/chat` с той же session identity;
 - нельзя удалять page/task context или waiting-task list до появления эквивалентного места в новой компоновке;
