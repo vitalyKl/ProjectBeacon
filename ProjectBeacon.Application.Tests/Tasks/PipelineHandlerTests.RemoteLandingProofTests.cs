@@ -116,9 +116,21 @@ public sealed partial class PipelineHandlerTests
             treeSha,
             deviceId,
             "main");
+
+        var otherTask = TaskItem.Create("Different task in the same project", projectId);
+        var otherReview = ReviewRun.Start(projectId, otherTask.Id, ReviewerType.Human, Guid.NewGuid());
+        otherReview.SetCheckCommandHash(new string('e', 64));
+        otherReview.CompleteCheck(
+            "This later review belongs to another task.",
+            "another-local-artifact://private-review",
+            new string('c', 40),
+            new string('d', 40),
+            deviceId,
+            "release");
         using (TenantScope.EnterUnscoped())
         {
-            _db.ReviewRuns.Add(review);
+            _db.Tasks.Add(otherTask);
+            _db.ReviewRuns.AddRange(review, otherReview);
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
             var persistedTask = await _db.Tasks.SingleAsync(
