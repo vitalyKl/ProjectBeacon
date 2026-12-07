@@ -24,12 +24,12 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
 
     public async Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default)
     {
-        var device = await FindOnlineDeviceAsync(ct);
-        if (device is null)
-            return new LlamaSwapStatusDto(false, false, null, null, null, "Start beacon client to see workstation load.");
-        var parsed = ParseProbe(device.ProbeJson) ?? new LlamaSwapStatusDto(false, false, null, null, null,
-            "Connected device has not reported llama-swap status.");
-        return parsed with { DeviceName = device.Name };
+        var runtime = await FindOnlineRuntimeAsync(ct);
+        if (runtime is null)
+            return new LlamaSwapStatusDto(false, false, null, null, null, "Attach an online workstation to this project to see runtime status.");
+        var parsed = ParseProbe(runtime.Value.Device.ProbeJson) ?? new LlamaSwapStatusDto(false, false, null, null, null,
+            "Connected project runtime has not reported llama-swap status.");
+        return parsed with { DeviceName = runtime.Value.Device.Name };
     }
 
     public Task<bool> ReloadAsync(CancellationToken ct = default) =>
@@ -40,11 +40,12 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
 
     private async Task<bool> SendAsync(WorkstationCommandKind kind, CancellationToken ct)
     {
-        var device = await FindOnlineDeviceAsync(ct);
-        if (device is null)
+        var runtime = await FindOnlineRuntimeAsync(ct);
+        if (runtime is null)
             return false;
+        var device = runtime.Value.Device;
         var queued = await _dispatcher.SendAsync<Result<WorkstationCommandDto>>(
-            new EnqueueCommandCommand(new EnqueueCommandRequest(device.Id, device.UserId, kind, "{}", null)), ct);
+            new EnqueueCommandCommand(new EnqueueCommandRequest(device.Id, device.UserId, kind, "{}", runtime.Value.ProjectId)), ct);
         if (!queued.Success)
             return false;
         for (var i = 0; i < 40; i++)
@@ -62,33 +63,31 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
         return false;
     }
 
-    private async Task<Domain.Entities.Devices.DaemonDevice?> FindOnlineDeviceAsync(CancellationToken ct)
+    private async Task<(Guid ProjectId, Domain.Entities.Devices.DaemonDevice Device)?> FindOnlineRuntimeAsync(
+        CancellationToken ct)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var now = DateTime.UtcNow;
-        if (db.FilterProjectId is { } projectId && projectId != Guid.Empty)
-        {
-            var runtimeIds = await db.ProjectRuntimes.IgnoreQueryFilters()
-                .Where(r => r.ProjectId == projectId)
-                .Select(r => r.DeviceId)
-                .ToListAsync(ct);
-            // Project membership alone is not consent to inspect or control a user's
-            // workstation. Only an explicit ProjectRuntime binding makes a device
-            // available to the project; if all attached runtimes are offline, fail closed.
-            if (runtimeIds.Count > 0)
-            {
-                var runtimeDevices = await db.DaemonDevices.Where(d => runtimeIds.Contains(d.Id)).ToListAsync(ct);
-                var onlineRuntime = runtimeDevices
-                    .Where(d => d.IsOnline(now))
-                    .OrderByDescending(d => d.LastHeartbeatAt)
-                    .FirstOrDefault();
-                if (onlineRuntime is not null)
-                    return onlineRuntime;
-            }
+        if (db.FilterProjectId is not { } projectId || projectId == Guid.Empty)
+            return null;
 
-        }
+        var runtimeIds = await db.ProjectRuntimes.IgnoreQueryFilters()
+            .Where(runtime => runtime.ProjectId == projectId)
+            .Select(runtime => runtime.DeviceId)
+            .ToListAsync(ct);
+        if (runtimeIds.Count == 0)
+            return null;
 
-        return null;
+        // Project membership alone is not consent to inspect or control a user's
+        // workstation. Only an explicit ProjectRuntime binding makes a device
+        // available to the project; if all attached runtimes are offline, fail closed.
+        var runtimeDevices = await db.DaemonDevices
+            .Where(device => runtimeIds.Contains(device.Id))
+            .ToListAsync(ct);
+        var onlineRuntime = runtimeDevices
+            .Where(device => device.IsOnline(DateTime.UtcNow))
+            .OrderByDescending(device => device.LastHeartbeatAt)
+            .FirstOrDefault();
+        return onlineRuntime is null ? null : (projectId, onlineRuntime);
     }
 
     public static LlamaSwapStatusDto? ParseProbe(string probeJson)
