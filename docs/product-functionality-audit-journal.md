@@ -576,13 +576,16 @@ This section makes the approved Personal/Team direction concrete without selecti
 
 ## 2026-12-06 — Multi-organization project creation audit
 
-- `/projects/new` currently checks `Org/Administer` only for the active `ActorContext.OrgId` and offers either that one organization or a new Org (when InviteOnly permits provisioning). It does not list/select other active organizations that the same Human also administers.
-- `CreateProjectHandler` independently rechecks `CanCreateInOrgAsync` for the submitted OrgId, so the per-target creation boundary is already present.
-- **RLS constraint:** `TenantContextBinder` binds one current Project/Org. PostgreSQL RLS on `OrgMembers` and `Orgs` is keyed by that current `OrgId`; `IgnoreQueryFilters()` does not bypass RLS. The only `TenantScope.EnterUnscoped()` bypass is documented for bootstrap/tests/migrations, not ordinary Human requests. A cross-Org selector must not solve discovery by running an unscoped application query for the current user's memberships.
-- The selector therefore needs a separately reviewed narrow security boundary (for example, a dedicated DB projection/function with fixed safe output and an application contract bound to the authenticated actor id) that can return only Active Org `{Id, Name}` rows where that exact Human has Owner/Admin. It must not expose member lists, project catalogs, billing, invite data or Org metadata beyond display fields. Preserve CreateProjectHandler's existing exact Org/Administer recheck at creation.
-- Existing `ListOrgsHandler` is not a suitable all-managed-org selector by itself: for non-admin callers it queries within the caller's currently bound tenant context. The new selector should use a narrow exact-user membership query (Owner/Admin only, Active Org only) and return only safe Org display fields. Do not give Org Members a broad Org/project catalog or create an Org-only tenant context for ordinary Members.
-- Keep “Create a new organization” separate from “Create a project in an organization I manage”; keep the existing InviteOnly operator-provisioning rule. Revalidate exact `Org/Administer` at project creation as the handler already does.
-- Regression coverage should include two managed Orgs, one managed plus one Member-only Org, inactive/suspended Orgs, selected Org authorization recheck, and no leakage of other membership/project metadata.
+### Implementation in open PR #360
+- `/projects/new` now lists active organizations where the authenticated Human is Owner/Admin and allows selection of any of them, defaulting to the current managed Org when possible. Member-only, suspended and unrelated Orgs are excluded.
+- Added `ListManagedOrganizationsForProjectHandler`, which returns only safe `Id/Name/Role` fields for the exact `ActorContext.UserId`. It uses a dedicated user-bound tenant context and a narrow `OrgMembers` self-read policy; the handler does not use tenant_unscoped, expose rosters/invites, or create a general Org-only scope.
+- PostgreSQL `app.tenant_user_id` and `org_members_self_read` allow SELECT only for the authenticated user's own OrgMember rows. The pre-existing Org-scoped policy remains the sole membership write policy. `CreateProjectHandler` still rechecks the exact selected `Org/Administer` before creating the Project/ProjectMember.
+- A System Admin without OrgMember membership sees only the exact active `ActorContext.OrgId` legacy option, not an all-organization directory.
+- Application + PostgreSQL runtime-role RLS + BUnit tests cover multiple organizations, Owner/Admin versus Member, suspended organizations, non-Human actors, self-only SELECT and zero UPDATE/DELETE under user-only scope. Exact-head PR #360 CI passed Linux, Windows and macOS.
+
+### Preserved InviteOnly policy
+- The selector separates creating a project in an existing managed organization from creating a new organization. New-Org creation remains unavailable when `LocalAuthOptions.InviteOnly` is true; this is enforced inside `CreateOrgHandler`, not only hidden in the UI. The test `CreateOrg_InviteOnlyPolicy_IsEnforcedOutsideTheApiEndpoint` proves direct Application invocation is denied and creates neither Org nor Owner membership.
+- InviteOnly is therefore not merely an account-signup restriction in this product: deployed Alpha also reserves organization provisioning to the platform operator. Do not weaken this rule by conflating it with project creation in an existing managed Org.
 
 
 ## 2026-12-06 — Task Attachments security and lifecycle audit
