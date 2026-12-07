@@ -57,7 +57,11 @@ Not implemented as a project-wide report. Task Detail shows per-task Pipeline se
 
 ## Project Knowledge and review
 
-Partially consolidated. Context contains Sections, Compiled Brief and Constraints; Decisions remains a separate route; Inbox is a separate route with revision-bound proposals in its main list and legacy Context/Decision/Constraint review in a collapsed secondary panel. The shell still places Context, Decisions and Inbox in different navigation groups. Review authority is intentionally per resource: Human project members may approve/reject NeedsReview Context drafts with exact expected-revision checks and content/audit history; Decision and Constraint governance requires Project/Org Owner/Admin. A future unified overview should aggregate cards/adapters, not merge entities or weaken permissions; source pages remain authoring/detail/history views until duplicate shortcuts can be safely retired.
+Partially consolidated. Context contains Sections, Compiled Brief and Constraints; Decisions remains a separate route; Inbox is a separate route with revision-bound proposals in its main list and legacy Context/Decision/Constraint review in a secondary panel. Open PR #367 improves discoverability with per-type counts, automatic expansion when actionable legacy items exist, and source-correct local timestamps; it does not create one chronological queue. The shell's target Project Knowledge grouping is implemented by open PR #356, while current main still has the old navigation groups. Review authority is intentionally per resource: Human project members may approve/reject NeedsReview Context drafts with exact expected-revision checks and content/audit history; Decision and Constraint governance requires Project/Org Owner/Admin. A future unified overview should aggregate cards/adapters, not merge entities or weaken permissions; source pages remain authoring/detail/history views until duplicate shortcuts can be safely retired.
+
+## Dashboard Pulse
+
+The project brief must use only exact Project-scope, Reviewed Context sections. Do not fall back to NeedsReview drafts or Repo/Path/Task-scoped guidance when a Project section is empty. This invariant is implemented in open PR #372; exact-head Linux/Windows/macOS CI passed. It is intentionally separate from Context editing/review and task compilation.
 
 ## Project-wide search
 
