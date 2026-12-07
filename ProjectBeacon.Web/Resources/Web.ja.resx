@@ -3959,4 +3959,18 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>ワークステーション確認日時</value></data>
   <data name="ExternalMergeProofSourceBranch" xml:space="preserve"><value>ソースブランチ</value></data>
   <data name="ExternalMergeProofRemoteBaseSha" xml:space="preserve"><value>取得した対象コミット</value></data>
+  <data name="ReviewRunEvidenceTitle" xml:space="preserve"><value>レビュー検証情報</value></data>
+  <data name="ReviewRunStatusStarted" xml:space="preserve"><value>開始</value></data>
+  <data name="ReviewRunStatusCompleted" xml:space="preserve"><value>完了</value></data>
+  <data name="ReviewRunStatusFailed" xml:space="preserve"><value>失敗</value></data>
+  <data name="ReviewRunReviewerAgent" xml:space="preserve"><value>エージェント</value></data>
+  <data name="ReviewRunReviewerHuman" xml:space="preserve"><value>ユーザー</value></data>
+  <data name="ReviewRunLandingProof" xml:space="preserve"><value>正確なソースを検証済み</value></data>
+  <data name="ReviewRunCheckProof" xml:space="preserve"><value>タスクチェック完了</value></data>
+  <data name="ReviewRunArtifactOnly" xml:space="preserve"><value>レビュー成果物のみ</value></data>
+  <data name="ReviewRunStartedAt" xml:space="preserve"><value>開始日時</value></data>
+  <data name="ReviewRunCompletedAt" xml:space="preserve"><value>完了日時</value></data>
+  <data name="ReviewRunTargetBranch" xml:space="preserve"><value>検証済みターゲットブランチ</value></data>
+  <data name="ReviewRunSourceSha" xml:space="preserve"><value>検証済みソース SHA</value></data>
+  <data name="ReviewRunTreeSha" xml:space="preserve"><value>検証済みツリー SHA</value></data>
 </root>
