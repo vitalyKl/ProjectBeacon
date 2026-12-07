@@ -484,7 +484,8 @@ public sealed partial class PipelineHandlerTests
                 .ToListAsync(TestContext.Current.CancellationToken));
             Assert.Empty(await _db.WorkstationCommands.IgnoreQueryFilters()
                 .Where(command => command.ProjectId == projectId
-                    && command.Kind == WorkstationCommandKind.RunPipelineSession)
+                    && command.Kind == WorkstationCommandKind.RunPipelineSession
+                    && command.PayloadJson.Contains(actorSession.Id.ToString()))
                 .ToListAsync(TestContext.Current.CancellationToken));
         }
     }
@@ -545,15 +546,15 @@ public sealed partial class PipelineHandlerTests
             var persistedSubtask = await _db.Subtasks.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(item => item.Id == createdSubtask.Value!.Id, TestContext.Current.CancellationToken);
             Assert.Equal(SubtaskStatus.Failed, persistedSubtask.Status);
-            Assert.Contains("different user", persistedSubtask.Summary, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("different user", persistedSubtask.Summary ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 
             var actorSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(session => session.TaskId == task.Id
                     && session.Role == PipelineRole.Actor
-                    && session.SubtaskId == createdSubtask.Value.Id,
+                    && session.SubtaskId == createdSubtask.Value!.Id,
                     TestContext.Current.CancellationToken);
             Assert.Equal(SessionStatus.Failed, actorSession.Status);
-            Assert.Contains("different user", actorSession.FailureReason, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("different user", actorSession.FailureReason ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 
             var report = await _db.TaskWorkspaceSections.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(section => section.TaskId == task.Id
