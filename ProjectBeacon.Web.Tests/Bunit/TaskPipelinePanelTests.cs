@@ -10,6 +10,43 @@ namespace ProjectBeacon.Web.Tests.Bunit;
 public sealed class TaskPipelinePanelTests : BUnitRenderBase
 {
     [Fact]
+    public void VerifiedRemoteLanding_ShowsExactPullRequestLinkAndVerificationTime()
+    {
+        var taskId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        var pullRequestUrl = "https://github.com/acme/project/pull/42";
+        var verified = new VerifiedRemoteLandingDto(
+            "acme/project",
+            42,
+            pullRequestUrl,
+            "main",
+            new string('a', 40),
+            now.AddMinutes(-2),
+            now);
+        var pipeline = new PipelineStateDto(
+            taskId,
+            "Verified landing task",
+            TaskItemStatus.Done,
+            TaskPipelineStage.Closed,
+            null,
+            [],
+            [],
+            [],
+            VerifiedRemoteLanding: verified);
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(
+            parameters => parameters.Add(component => component.Pipeline, pipeline));
+
+        Assert.Contains("acme/project#42", cut.Markup);
+        Assert.Contains(pullRequestUrl, cut.Markup);
+        Assert.Contains(
+            Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>()
+                ["RemoteLandingProofVerifiedAt"].Value,
+            cut.Markup);
+        Assert.Contains(new string('a', 40), cut.Markup);
+    }
+
+    [Fact]
     public void FailedGitHubMerge_ShowsLocalizedFailureReason()
     {
         var taskId = Guid.NewGuid();
