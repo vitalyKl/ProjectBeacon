@@ -4,6 +4,7 @@ using Bunit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using MudBlazor;
 using TestContext = Bunit.TestContext;
 
 namespace ProjectBeacon.Web.Tests.Bunit;
@@ -69,6 +70,49 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
 
         Assert.Contains("beacon-session-active", requestedRow.GetAttribute("class"));
         Assert.DoesNotContain("beacon-session-active", newerRow.GetAttribute("class"));
+    }
+
+    [Fact]
+    public async Task ChatDock_OpenFullChatContinuesTheSelectedSession()
+    {
+        var project = DbContext.Projects.Single();
+        var device = DbContext.Set<ProjectBeacon.Domain.Entities.Devices.DaemonDevice>().Single();
+        var session = ChatSession.Create(project.Id, device.Id, "Shared session", "/workspace/project");
+        session.SetExternalSessionId("external-shared-session");
+        DbContext.ChatSessions.Add(session);
+        DbContext.SaveChanges();
+
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/dashboard");
+        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(30)));
+
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click());
+        await cut.WaitForAssertion(() => Assert.Contains("beacon-chat-dock", cut.Markup));
+
+        var sessionPicker = cut.FindComponent<MudSelect<string>>();
+        await cut.InvokeAsync(() => sessionPicker.Instance.ValueChanged.InvokeAsync(session.Id.ToString()));
+
+        var openFullChat = cut.FindAll("button").Single(button =>
+            button.TextContent.Contains("Open full chat", StringComparison.Ordinal));
+        await cut.InvokeAsync(() => openFullChat.Click());
+
+        Assert.EndsWith($"/chat?sessionId={session.Id:D}", navigation.Uri, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ChatDock_ShowsTheCurrentTaskAsExplicitWorkspaceContext()
+    {
+        var task = DbContext.Tasks.First();
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/task/{task.Id:D}");
+
+        var cut = Bunit.RenderComponent<ChatDock>();
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click());
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains($"Task Detail: {task.Title}", cut.Markup),
+            TimeSpan.FromSeconds(5));
     }
 
     [Fact]
