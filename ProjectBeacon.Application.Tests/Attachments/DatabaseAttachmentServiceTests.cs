@@ -45,6 +45,15 @@ public sealed class DatabaseAttachmentServiceTests : IDisposable
         Assert.NotNull(uploaded);
         Assert.Equal(bytes.Length, uploaded.Length);
         Assert.Equal("text/plain; charset=utf-8", uploaded.ContentType);
+        Assert.True(uploaded.CreatedByIsCurrentActor);
+
+        var otherUser = User.Create("attachment-reader", "attachment-reader@example.test", "hash");
+        _db.Users.Add(otherUser);
+        _db.ProjectMembers.Add(ProjectMember.Create(fixture.Project.Id, otherUser.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var otherActor = new ActorContext(
+            ActorType.Human, otherUser.Id, false, null, null,
+            fixture.Project.Id, fixture.Project.OrgId, ApiTokenCapability.None);
 
         var payload = await _db.TaskAttachmentContents.AsNoTracking()
             .SingleAsync(item => item.TaskAttachmentId == uploaded.Id, TestContext.Current.CancellationToken);
@@ -55,12 +64,18 @@ public sealed class DatabaseAttachmentServiceTests : IDisposable
         var listedAttachment = Assert.Single(listed);
         Assert.Equal(uploaded.Id, listedAttachment.Id);
         Assert.Equal("notes.txt", listedAttachment.FileName);
+        Assert.True(listedAttachment.CreatedByIsCurrentActor);
+
+        var listedForOtherMember = Assert.Single(await service.ListTaskAsync(
+            fixture.Project.Id, fixture.Task.Id, otherActor, TestContext.Current.CancellationToken));
+        Assert.False(listedForOtherMember.CreatedByIsCurrentActor);
 
         var downloaded = await service.ReadTaskAsync(
             fixture.Project.Id, fixture.Task.Id, uploaded.Id, fixture.Actor, TestContext.Current.CancellationToken);
         Assert.NotNull(downloaded);
         Assert.Equal(bytes, downloaded.Value.Content);
         Assert.Equal("text/plain; charset=utf-8", downloaded.Value.Attachment.ContentType);
+        Assert.True(downloaded.Value.Attachment.CreatedByIsCurrentActor);
     }
 
     [Fact]
@@ -216,6 +231,7 @@ public sealed class DatabaseAttachmentServiceTests : IDisposable
         var tokenVisible = await service.ListTaskAsync(
             fixture.Project.Id, fixture.Task.Id, readOnlyToken, TestContext.Current.CancellationToken);
         Assert.Single(tokenVisible);
+        Assert.False(tokenVisible[0].CreatedByIsCurrentActor);
         await using var tokenUpload = new MemoryStream(Encoding.UTF8.GetBytes("task read is not task write"));
         var deniedTokenUpload = await service.UploadTaskAsync(
             fixture.Project.Id, fixture.Task.Id, readOnlyToken, tokenUpload,
