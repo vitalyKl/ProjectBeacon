@@ -880,3 +880,36 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Choose a dedicated Delivery route versus a read-only section under existing project navigation; do not duplicate Task Detail or Roadmap.
 - Define refresh trigger/cadence, freshness threshold, failure display and behavior when the pinned workstation is offline or PR checks cannot be read.
 - Decide whether the Candidate evidence manifest is added to `SnapshotJson` with schema versioning or as a normalized child table. In either case it must be immutable and match the exact task set/revisions captured by ReleasePrepare.
+
+
+## 2026-12-07 — Pipeline terminal outcomes, retry lineage and model analytics (execution-path verification)
+
+### Pipeline outcome semantics
+- `PipelineSession` is one Planner/Actor/Review turn. It stores role, task/subtask, `ModelBackendId`, status, launch/session identifiers, timestamps, `FailureReason` and one latest bounded `ActivityJson` snapshot. The activity document is replaced as new progress arrives; it is not an immutable event history. There is no normalized terminal outcome or close reason.
+- `SessionStatus` has only Ready, Active, WaitingForUser, Closed and Failed. `Closed` is not equivalent to successful work: it is written when an Actor turn closes after `subtask_report_result`, when a workstation command returns a usable external session id, when a Review turn is replaced, and during cancellation, ForceClose and recovery/normal shutdown paths.
+- The command-completion path has a particularly important distinction: when a RunPipelineSession command completes cleanly but the Actor did not report a subtask result, the session is still set to Closed, then the active subtask is set to Failed with `Actor session ended without reporting a subtask result.` A failed/malformed command instead sets the session to Failed and also fails the Actor subtask. Thus `Closed` alone cannot be counted as a successful Actor turn or completed task.
+- Task/subtask result state and execution-command state are separate evidence. A valid successful Actor result sets the subtask Done and can close its session; a successful process/command exit without that result does not mean the requested work was delivered. Cancellation and privileged ForceClose also close open sessions without a success verdict.
+- `PipelineSession.ActivityJson` is only the latest snapshot. It may aid current Task Detail diagnosis but must not be used to reconstruct complete tool-call history, retries or durable progress events.
+
+### Retry lineage
+- `RetryPipelineSessionHandler` allows retry of a prior Failed or Closed session after rechecking the task's current pipeline stage and role-specific open-session guards. It creates a new row from the prior task/project/role/subtask/prompt context and current spawned backend/launch spec. The old row remains, but the new row has no parent session id, attempt group or ordinal; the parent-child relation is inferred from TaskId/SubtaskId/Role and timestamps.
+- For Actor retries, the handler refuses a Done subtask; a Failed subtask is reset by `Subtask.PrepareRetry()` (Pending, clears Summary and DiffRef, then starts). `PrepareRetry()` does not increment `ReopenCount`.
+- `Subtask.Reopen(note)` is a separate review workflow: it returns Done/Failed to Pending, appends the review fix note and increments `ReopenCount`. `ReopenCount` therefore means explicit review reopens, not technical retry attempts.
+- A durable retry model should add an explicit `RetryOfSessionId` or stable attempt-group id plus `AttemptNumber`, retry reason/source and created-at. Preserve every prior session row and do not repurpose `Subtask.ReopenCount`.
+
+### Model and usage provenance
+- **Pipeline:** `PipelineSession` has `ModelBackendId`, but no prompt/completion tokens, cost, context-limit/peak-utilization or generation duration. It does not snapshot provider/model identity. The referenced `LocalModelBackend` is a mutable user-owned configuration (`Name`, `BackendType`, `ProviderModelId`, context size and launch settings); Pipeline history cannot assume the current backend row describes what actually ran at that historical time.
+- **Chat:** `ChatSession` has nullable cumulative prompt/completion tokens, assistant-message count, total cost, context limit and generation seconds. `ReportChatUsageHandler` accepts device-reported totals and `SetUsage` overwrites the session-level values; the session does not persist provider/model identity and there is no immutable per-turn usage event. These values should be labelled as reported session totals, not assumed to be normalized provider billing records.
+- **Eval:** `EvalRun` stores model label, prompt/completion tokens, turn count, pass/fail and pinned evaluation settings. It has no provider identity, cost, currency, context ceiling/peak or generation duration. Its token columns are required integers; `EvalRunCompletion` reads them through `DevicePayloadReader.ReadInt`, which maps a missing or malformed field to 0. Existing rows therefore cannot reliably distinguish measured zero from unreported usage.
+- **Context Cost Report** compares paired Eval runs for one selected task. It is not a project-wide model-cost report and its Eval values should not be added to Chat or Pipeline totals without compatible source semantics.
+- No common immutable usage ledger exists. A future record should capture source type (Chat/Eval/Pipeline/Review), exact project/task/session/attempt, device, model backend id and immutable provider/model identifiers where available, prompt/completion tokens, context limit and peak utilization, generation duration, reported cost/currency or unknown, pricing revision/source if estimated, and observed-at. Preserve null for unreported values; never infer cost from tokens without a pricing contract.
+- Do not store prompts, transcripts, tool payloads, provider secrets, MCP headers or local paths in analytics. Keep Chat, Eval, Pipeline and Review filterable by their source until definitions and provenance are comparable.
+
+### Recommended implementation order
+1. Define terminal outcome semantics and persist an explicit outcome/close reason before calculating success/failure rates. Preserve the distinction between command completion, Actor result reporting, task completion, cancellation, ForceClose and interruption.
+2. Add immutable retry lineage/attempt numbering while leaving `Subtask.ReopenCount` as review-reopen count.
+3. Introduce source-attributed usage events at the generation/turn boundary and snapshot provider/model identity at that time. Keep unavailable metrics null and distinguish provider-reported cost from estimated cost.
+4. Build read-only project aggregates only after data semantics are stable. Show denominators and unknown/unreported coverage; do not make a retry look like a second completed task.
+
+### Scope
+- This audit changes documentation only. No `PipelineSession`, `Subtask`, `ChatSession`, `EvalRun` schema, command payload, telemetry or UI behavior was changed.
