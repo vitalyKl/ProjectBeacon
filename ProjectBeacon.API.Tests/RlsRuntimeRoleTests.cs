@@ -16,6 +16,7 @@ using ProjectBeacon.API.Auth;
 using ProjectBeacon.Application.Admin;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Billing;
+using ProjectBeacon.Application.Devices;
 using ProjectBeacon.Application.Common;
 using ProjectBeacon.Application.Entitlements;
 using ProjectBeacon.Application.Persistence;
