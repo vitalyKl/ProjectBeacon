@@ -103,8 +103,18 @@ public sealed record DeviceRemoteLandingReconciliationResult(
 public sealed class ReconcileDeviceRemoteLandingHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly ContentWriter _contentWriter;
 
-    public ReconcileDeviceRemoteLandingHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ReconcileDeviceRemoteLandingHandler(IBeaconDbFactory dbFactory)
+        : this(dbFactory, new ContentWriter())
+    {
+    }
+
+    public ReconcileDeviceRemoteLandingHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
+    {
+        _dbFactory = dbFactory;
+        _contentWriter = contentWriter;
+    }
 
     /// <summary>
     /// Records a definitive GitHub async merge failure for the exact queued request.
@@ -774,9 +784,16 @@ public sealed class ReconcileDeviceRemoteLandingHandler
                 $"Target branch: {proof.TargetBranch}\n" +
                 $"Fetched origin/{proof.TargetBranch} at: {proof.RemoteBaseSha}\n" +
                 $"GitHub merged at: {proof.MergedAtUtc:O}; verified by pinned workstation at: {proof.VerifiedAtUtc:O}.";
+            // Human/agent Review Notes are an independent task artifact. Keep them intact;
+            // the immutable RemoteLandingProof is the authoritative typed merge trail.
+            // Only use a generated note when the task has no review summary yet.
+            var reviewNotes = string.IsNullOrWhiteSpace(task.ReviewNotes)
+                ? mergeNote
+                : task.ReviewNotes;
+            var expectedContentRevision = task.ContentRevision;
             try
             {
-                task.ClosePipeline(mergeNote);
+                task.ClosePipeline(reviewNotes);
             }
             catch (InvalidOperationException exception)
             {
@@ -787,6 +804,13 @@ public sealed class ReconcileDeviceRemoteLandingHandler
             {
                 return Result.Failure<DeviceRemoteLandingReconciliationResult>(
                     exception.Message, ErrorKind.Validation);
+            }
+
+            if (task.ContentRevision != expectedContentRevision)
+            {
+                // A generated fallback note is still revisioned content. Persist its
+                // snapshot with device attribution; existing human notes remain untouched.
+                _contentWriter.AddVersion(db, task, "Device", deviceId.ToString("D"));
             }
 
             db.RemoteLandingProofs.Add(proof);
