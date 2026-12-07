@@ -3946,6 +3946,6 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="NavWorkspace" xml:space="preserve"><value>Arbeitsbereich</value></data>
   <data name="NavProjectKnowledge" xml:space="preserve"><value>Projektwissen</value></data>
   <data name="NavDelivery" xml:space="preserve"><value>Bereitstellung</value></data>
-  <data name="NavAiRuntime" xml:space="preserve"><value>KI & Laufzeit</value></data>
+  <data name="NavAiRuntime" xml:space="preserve"><value>KI &amp; Laufzeit</value></data>
   <data name="NavAdministration" xml:space="preserve"><value>Verwaltung</value></data>
 </root>
