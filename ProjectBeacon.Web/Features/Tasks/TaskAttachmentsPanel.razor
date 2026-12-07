@@ -43,7 +43,7 @@
                         @item.Metadata.FileName
                     </MudButton>
                     <MudText Typo="Typo.caption">@FormatSize(item.Metadata.Length)</MudText>
-                    <MudText Typo="Typo.caption">· @item.Metadata.CreatedByType</MudText>
+                    <MudText Typo="Typo.caption">· @CreatedByLabel(item.Metadata)</MudText>
                     <MudText Typo="Typo.caption">· <LocalTime Value="item.Metadata.CreatedAt" Format="g" /></MudText>
                 </div>
             </div>
@@ -171,6 +171,14 @@
     private void ReportFailure(Exception exception, string resourceKey, string operation)
     {
         Notifications.ReportException(exception, resourceKey, $"task attachment {operation}", new { TaskId = Task?.Id, ProjectId = Task?.ProjectId });
+    }
+
+    private string CreatedByLabel(TaskAttachmentDto metadata)
+    {
+        if (!string.Equals(metadata.CreatedByType, nameof(ActorType.Human), StringComparison.Ordinal))
+            return metadata.CreatedByType;
+
+        return L[metadata.CreatedByIsCurrentActor ? "TaskAttachmentYou" : "TaskAttachmentParticipant"].Value;
     }
 
     private static bool IsPreviewableImage(string contentType) =>
