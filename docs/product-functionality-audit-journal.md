@@ -867,3 +867,23 @@ This section makes the approved Personal/Team direction concrete without selecti
 - **Completion timestamps lose historical cycles.** Done sets CompletedAt; transitioning Done→InProgress uses ResetToTodo and clears it. CancelPipeline and ResetPipeline also clear it. A later Done overwrites the single timestamp. Consequently, multiple completion/reopen cycles, prior completion times and task cycle-time trends cannot be reconstructed for historical tasks.
 - **Reports remain snapshots.** GenerateReportHandler records board counts and task id lists at the generation time. It does not record future status transitions.
 - Follow-up: add an immutable TaskStateTransition record for each successful status change, including FromStatus/ToStatus, actor, UTC timestamp, reason/source workflow and safe idempotency/concurrency reference. Define how pipeline Close, Review Reopen, Cancel, Restart, Work finish and manual status changes are represented. Build project analytics only from transition records, marking pre-migration history Unknown/Partial; reuse Milestone ContentVersions as the existing milestone history source.
+
+
+## 2026-12-07 — Chat / ChatDock consolidation follow-up
+
+### Reconfirmed host responsibilities
+- `/chat` and global `ChatDock` share `ChatPane`, but `ChatPane` is presentation only. Each host independently loads the model registry/preferred model, owns session/parts/model/draft state, sends prompts, aborts work and runs its own polling loop.
+- `/chat` is the full workspace: session list, create/select, rename/archive, model selection, Plan/Act, reasoning effort, interactive forms/tool output, retry, abort and usage/context display.
+- Dock has two distinct capabilities worth keeping: current-page/task context injection and Waiting Pipeline task links. It can select/create a conversation, show a model selector/composer, send and abort. It intentionally lacks full history management and retry, but still exposes a large part of the full workflow and separately owns most of the same state/poll logic.
+- The task context is derived from the current route via an actor-authorized `GetTaskHandler` call. Dock's prompt includes a bounded page/route label and passes the exact `TaskId` to `SendChatPromptRequest`; the Application handler verifies that Task belongs to the ChatSession's Project.
+
+### New continuity and polling gaps confirmed
+- `ChatDock.OpenFullChat` navigates to `/chat?sessionId=...` only. `Chat.razor` accepts `sessionId` but has no task-context parameter, and its Send handler does not pass `TaskId`. Therefore opening the full workspace from a Task page preserves the ChatSession identity and existing message history, but loses the current Task context for subsequent prompts. Preserve the context as an explicit task id (not a client-supplied title/body), then re-resolve it through the authorized task handler in `/chat` before using it.
+- `MainLayout` always hosts `ChatDock`. Dock sets `_visible = false` on `/chat`, but `OnInitializedAsync` still starts `PollAsync`, whose loop calls `ReloadWaitingTasks` before testing `_open` or `_visible`. Thus the hidden Dock continues a Waiting Pipeline task query on the full Chat route. Pause Dock-only polling while the host is hidden and refresh on return; retain the waiting-task badge while Dock is actually available.
+- Existing tests cover ChatPage/Dock rendering, Dock hide-on-`/chat`, shared ChatPane behavior and transient poll recovery. There is no test covering Task context preservation across Dock → full Chat, no test asserting the same TaskId reaches prompts from both hosts, and no test proving hidden Dock stops its waiting-task poll.
+
+### Phase 2 acceptance updates
+- Extract a shared Chat controller/state boundary before removing host features; `ChatPane` alone does not remove duplicated lifecycle/polling logic.
+- Keep `/chat` as the sole full workflow. Reduce Dock to an active-session quick prompt, abort, safe task/page context, compact state and Waiting Pipeline links; move session history, rename/archive, retry and full diagnostics to `/chat`.
+- Preserve the exact ChatSessionId during handoff and preserve/re-authorize Task context. Add regression tests for handoff, same-session continuation, TaskId propagation, abort, pending forms/tool output and hidden Dock polling.
+- Ensure only one active poll/controller owns a session at a time; the hidden Dock must not poll while `/chat` is active. Do not merge ChatSession with PipelineSession or alter task Pipeline semantics.
