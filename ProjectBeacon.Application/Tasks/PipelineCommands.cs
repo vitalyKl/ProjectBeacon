@@ -55,6 +55,15 @@ public record ReviewVerdictDto(
     DateTime CreatedAt);
 
 /// <summary>Task pipeline snapshot: stage, subtasks, sessions, and verdicts.</summary>
+public record VerifiedRemoteLandingDto(
+    string GitHubRepository,
+    int PullRequestNumber,
+    string PullRequestUrl,
+    string TargetBranch,
+    string MergeCommitSha,
+    DateTime MergedAtUtc,
+    DateTime VerifiedAtUtc);
+
 public record PipelineStateDto(
     Guid TaskId,
     string Title,
@@ -67,7 +76,8 @@ public record PipelineStateDto(
     bool CanStart = false,
     string? StartBlockedReason = null,
     PipelinePreflightDto? Preflight = null,
-    LandingAttemptDto? LatestLandingAttempt = null);
+    LandingAttemptDto? LatestLandingAttempt = null,
+    VerifiedRemoteLandingDto? VerifiedRemoteLanding = null);
 
 /// <summary>Server-computed availability of the native executor and role models.</summary>
 public record PipelineWorkstationOptionDto(
