@@ -3465,5 +3465,5 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 
 - `PipelineSupport.CancelPipelineCommandsAsync` now explicitly revokes every unrevoked Harness API token bound to the exact matching Pipeline command ids before transitioning Pending/Running commands to terminal Cancelled.
 - The API token middleware already rejects a Harness token once the bound command is no longer Running; the explicit `RevokedAt` transition makes credential invalidation durable and consistent with runtime access revocation, rather than relying only on a later command-state lookup.
-- Added regression coverage that creates Harness tokens for two claimed Pipeline commands, cancels the Pipeline, and verifies both command rows are Cancelled and both tokens have `RevokedAt` set.
+- Added regression coverage for both cancellation entry points: canceling a full Pipeline with two claimed session commands, and canceling one Actor subtask with its command-bound Harness token. Both tests verify terminal command state and persisted `RevokedAt` from no-tracking database reads.
 - This does **not** stop a local workstation process. The generic daemon Stop/Ack protocol remains unimplemented; cancellation UI wording must continue to say that an already-running process may continue until it exits.
