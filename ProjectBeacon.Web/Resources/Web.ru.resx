@@ -996,6 +996,7 @@
 <data name="RecentActivity" xml:space="preserve">
     <value>Недавняя активность</value>
   </data>
+<data name="RecentTasks" xml:space="preserve"><value>Недавние задачи</value></data>
 <data name="NoRecentActivity" xml:space="preserve">
     <value>Недавней активности нет.</value>
   </data>
