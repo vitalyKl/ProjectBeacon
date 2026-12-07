@@ -124,6 +124,23 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
 
             // Resolve the Planner backend before making the task's workstation pin permanent.
             // Provider credentials and local model assets are user-owned by the workstation owner.
+            SpawnedSession spawned;
+            try
+            {
+                spawned = await _spawner.SpawnAsync(
+                    db, task.ProjectId, PipelineRole.Planner, task.Id, ct);
+                if (spawned.ModelBackendId is null)
+                    return Result.Failure<PipelineSessionDto>(
+                        "The Planner model could not be resolved. Check the project's Planner model binding.",
+                        ErrorKind.Conflict);
+            }
+            catch (Exception exception)
+            {
+                if (exception is OperationCanceledException && ct.IsCancellationRequested)
+                    throw;
+                return Result.Failure<PipelineSessionDto>(exception.Message, ErrorCodes.InternalError);
+            }
+
             var plannerBackendOwnerId = await db.LocalModelBackends
                 .Where(backend => backend.Id == spawned.ModelBackendId.Value)
                 .Select(backend => (Guid?)backend.UserId)
@@ -161,23 +178,6 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
             if (transition != GuardedTransitionResult.Applied)
                 return Result.Failure<PipelineSessionDto>(
                     "Pipeline state changed while starting; retry.", ErrorKind.Conflict);
-
-            SpawnedSession spawned;
-            try
-            {
-                spawned = await _spawner.SpawnAsync(
-                    db, task.ProjectId, PipelineRole.Planner, task.Id, ct);
-                if (spawned.ModelBackendId is null)
-                    return Result.Failure<PipelineSessionDto>(
-                        "The Planner model could not be resolved. Check the project's Planner model binding.",
-                        ErrorKind.Conflict);
-            }
-            catch (Exception exception)
-            {
-                if (exception is OperationCanceledException && ct.IsCancellationRequested)
-                    throw;
-                return Result.Failure<PipelineSessionDto>(exception.Message, ErrorCodes.InternalError);
-            }
 
             var projectName = await PipelineSupport.ProjectNameAsync(db, task.ProjectId, ct);
             var profileInstructions = await PipelineSupport.RoleInstructionsAsync(
