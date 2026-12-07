@@ -2425,8 +2425,8 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="StageCancelled" xml:space="preserve">
     <value>Abgebrochen</value>
   </data>
-  <data name="WorkCancelled" xml:space="preserve">
-    <value>Arbeit abgebrochen.</value>
+  <data name="WorkCancellationRecorded" xml:space="preserve">
+    <value>Der Abbruch wurde auf dem Server erfasst. Ein bereits laufender Workstation-Prozess kann bis zu seinem eigenen Ende weiterlaufen.</value>
   </data>
   <data name="ChatInputTokens" xml:space="preserve">
     <value>Eingabekontext</value>
