@@ -1084,6 +1084,7 @@
 <data name="RecentActivity" xml:space="preserve">
     <value>Recent activity</value>
   </data>
+<data name="RecentTasks" xml:space="preserve"><value>Recent tasks</value></data>
 <data name="NoRecentActivity" xml:space="preserve">
     <value>No recent activity.</value>
   </data>
