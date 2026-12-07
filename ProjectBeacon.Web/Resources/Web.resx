@@ -3972,4 +3972,18 @@ No Beacon-hosted coding agent.</value>
   <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>Workstation verified</value></data>
   <data name="ExternalMergeProofSourceBranch" xml:space="preserve"><value>Source branch</value></data>
   <data name="ExternalMergeProofRemoteBaseSha" xml:space="preserve"><value>Fetched target commit</value></data>
+  <data name="ReviewRunEvidenceTitle" xml:space="preserve"><value>Review check evidence</value></data>
+  <data name="ReviewRunStatusStarted" xml:space="preserve"><value>Started</value></data>
+  <data name="ReviewRunStatusCompleted" xml:space="preserve"><value>Completed</value></data>
+  <data name="ReviewRunStatusFailed" xml:space="preserve"><value>Failed</value></data>
+  <data name="ReviewRunReviewerAgent" xml:space="preserve"><value>Agent</value></data>
+  <data name="ReviewRunReviewerHuman" xml:space="preserve"><value>Human</value></data>
+  <data name="ReviewRunLandingProof" xml:space="preserve"><value>Exact-source landing proof</value></data>
+  <data name="ReviewRunCheckProof" xml:space="preserve"><value>Completed task check</value></data>
+  <data name="ReviewRunArtifactOnly" xml:space="preserve"><value>Review artifact only</value></data>
+  <data name="ReviewRunStartedAt" xml:space="preserve"><value>Started</value></data>
+  <data name="ReviewRunCompletedAt" xml:space="preserve"><value>Completed</value></data>
+  <data name="ReviewRunTargetBranch" xml:space="preserve"><value>Checked target branch</value></data>
+  <data name="ReviewRunSourceSha" xml:space="preserve"><value>Checked source SHA</value></data>
+  <data name="ReviewRunTreeSha" xml:space="preserve"><value>Checked tree SHA</value></data>
 </root>
