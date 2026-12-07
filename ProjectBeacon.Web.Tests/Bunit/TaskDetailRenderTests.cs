@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using ProjectBeacon.Web.Resources;
+using ProjectBeacon.Infrastructure.Attachments;
 using ProjectBeacon.Application.Persistence;
 using ProjectBeacon.Domain.Entities.Content;
 using ProjectBeacon.Domain.Entities.Agents;
@@ -32,6 +33,31 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         Assert.Contains("beacon-state", html);
         Assert.Contains("Start task", html);
         Assert.NotEmpty(cut.FindAll("[data-testid='task-delete']"));
+    }
+
+    [Fact]
+    public void TaskDetail_ShowsCallerRelativeAttachmentAttributionWithoutExposingUploaderIdentity()
+    {
+        var task = DbContext.Tasks.First();
+        var fakeAttachments = Bunit.Services.GetRequiredService<IAttachmentService>() as FakeAttachmentService;
+        Assert.NotNull(fakeAttachments);
+
+        fakeAttachments.Items =
+        [
+            new TaskAttachmentDto(Guid.NewGuid(), task.Id, "mine.txt", "text/plain", 10, DateTime.UtcNow, "Human", true),
+            new TaskAttachmentDto(Guid.NewGuid(), task.Id, "teammate.txt", "text/plain", 12, DateTime.UtcNow, "Human", false)
+        ];
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+
+        Assert.Contains("mine.txt", cut.Markup);
+        Assert.Contains("teammate.txt", cut.Markup);
+        Assert.Contains(localizer["TaskAttachmentYou"].Value, cut.Markup);
+        Assert.Contains(localizer["TaskAttachmentParticipant"].Value, cut.Markup);
+        Assert.DoesNotContain("CreatedById", cut.Markup);
+        Assert.DoesNotContain("attachment-user@example.test", cut.Markup);
     }
 
     [Fact]
