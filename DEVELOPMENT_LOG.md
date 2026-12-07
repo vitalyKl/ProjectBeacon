@@ -3459,3 +3459,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
 - The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
+
+
+### Prevent restarting a completed task with immutable GitHub merge proof
+
+- `RestartPipelineHandler` now mirrors Task Detail's completed-task guard: a Task with `Status.Done` or `PipelineStage.Closed` returns Conflict instead of resetting to Todo/null pipeline state.
+- This preserves the immutable, unique-per-task `RemoteLandingProof` as evidence for that completed delivery. Previously, a direct authorized API call could reset the task while leaving the old proof visible; a second successful proof would then be rejected by the unique ProjectId+TaskId index.
+- Regression coverage records a valid-shaped proof for a completed task and verifies that the restart attempt is rejected while task status, closed stage, CompletedAt and proof row remain unchanged. No schema migration or proof deletion/update is introduced.
