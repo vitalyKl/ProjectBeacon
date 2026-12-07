@@ -3468,3 +3468,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Classified `ReloadProxy` and `UnloadProxy` as ProjectRuntime commands. The proxy now queues them with the exact ProjectId; the shared enqueue path takes the project mutation lock, rechecks direct or inherited Org Owner/Admin access for the device owner, resolves the exact runtime binding and persists a project-scoped command. Runtime detach/revocation therefore serializes with enqueue and includes these commands in pending-command cancellation.
 - Added regression coverage for (a) an online private member device with no ProjectRuntime, (b) an offline attached runtime while another member's private device is online, and (c) a device owner with inherited Org Admin access but no direct ProjectMember. Updated the command catalog scope test and the `docs/ignore-query-filters.allowlist` rationale/counts.
 - No schema migration or UI change. The normal project runtime attach/detach flow remains the explicit consent control.
+
+
+### Explicit workstation target for project runtime diagnostics
+
+- Added target-aware `ILlamaSwapProxy` operations and optional `deviceId` parameters for proxy status, reload and unload. Existing proxy implementations retain backward-compatible no-target behavior; unsupported explicit selection fails closed.
+- `DeviceLlamaSwapProxy` resolves a requested device only through a `ProjectRuntime` row for the exact ambient project and verifies that the attached device is online. Without a requested DeviceId it auto-selects only when exactly one attached runtime is online; multiple online runtimes return an explicit-selection message. It never falls back to another ProjectMember's unattached device.
+- Agents → Runtime Diagnostics now has its own workstation selector, independent of the existing Apply on device selector. A sole online runtime is selected automatically; with multiple online runtimes the page requires an explicit selection. Offline choices are disabled. The exact DeviceId is passed through status/reload/unload handlers and API query parameters.
+- Regression tests cover multiple attached online runtimes, no-target fail-closed behavior, explicit per-device status selection, rejection of an unattached DeviceId, no command enqueue without a selected target, and handler forwarding of the selected DeviceId. UI labels are localized in EN/RU/DE/JA/ZH.
+- This branch is stacked on PR #365 (explicit ProjectRuntime consent). No schema migration, new workstation permission, project binding change or SaaS/control-plane change.
