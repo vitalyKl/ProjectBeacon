@@ -20,7 +20,8 @@ public record DecisionDto(
     DecisionStatus Status,
     Guid ProjectId,
     Guid? SupersededById = null,
-    int Revision = 1);
+    int Revision = 1,
+    DateTime CreatedAt = default);
 /// <summary>
 /// Project, title, context, body, and optional consequences for a proposed decision.
 /// </summary>
@@ -103,7 +104,7 @@ public class CreateDecisionHandler
     }
 
     private static DecisionDto Map(Decision d) =>
-        new(d.Id, d.Title, d.Context, d.DecisionBody, d.Consequences, d.Status, d.ProjectId, d.SupersededById, d.Revision);
+        new(d.Id, d.Title, d.Context, d.DecisionBody, d.Consequences, d.Status, d.ProjectId, d.SupersededById, d.Revision, d.CreatedAt);
 }
 /// <summary>
 /// Lists decisions for the project.
@@ -134,7 +135,7 @@ public class ListDecisionsHandler
         var items = await db.Decisions
             .Where(d => d.ProjectId == projectId)
             .OrderByDescending(d => d.CreatedAt)
-            .Select(d => new DecisionDto(d.Id, d.Title, d.Context, d.DecisionBody, d.Consequences, d.Status, d.ProjectId, d.SupersededById, d.Revision))
+            .Select(d => new DecisionDto(d.Id, d.Title, d.Context, d.DecisionBody, d.Consequences, d.Status, d.ProjectId, d.SupersededById, d.Revision, d.CreatedAt))
             .ToListAsync(ct);
         return Result.Ok((IList<DecisionDto>)items);
     }
@@ -184,7 +185,7 @@ public class AcceptDecisionHandler
         if (decision.Revision == previousRevision)
             return Result.Ok(new DecisionDto(
                 decision.Id, decision.Title, decision.Context, decision.DecisionBody,
-                decision.Consequences, decision.Status, decision.ProjectId, decision.SupersededById, decision.Revision));
+                decision.Consequences, decision.Status, decision.ProjectId, decision.SupersededById, decision.Revision, decision.CreatedAt));
 
         var attribution = ContentAttribution.FromActor(actor);
         var saved = await _contentWriter.SaveAsync(
@@ -192,7 +193,7 @@ public class AcceptDecisionHandler
         return saved.Success
             ? Result.Ok(new DecisionDto(
                 decision.Id, decision.Title, decision.Context, decision.DecisionBody,
-                decision.Consequences, decision.Status, decision.ProjectId, decision.SupersededById, decision.Revision))
+                decision.Consequences, decision.Status, decision.ProjectId, decision.SupersededById, decision.Revision, decision.CreatedAt))
             : Result.Failure<DecisionDto>(saved.Error ?? "Decision content conflict.", ErrorKind.Conflict);
     }
 }
@@ -250,7 +251,7 @@ public class DeprecateDecisionHandler
     }
 
     private static DecisionDto Map(Decision d) =>
-        new(d.Id, d.Title, d.Context, d.DecisionBody, d.Consequences, d.Status, d.ProjectId, d.SupersededById, d.Revision);
+        new(d.Id, d.Title, d.Context, d.DecisionBody, d.Consequences, d.Status, d.ProjectId, d.SupersededById, d.Revision, d.CreatedAt);
 }
 /// <summary>
 /// Supersedes an accepted decision with a different one. The domain rejects a decision that is not accepted.
@@ -313,7 +314,7 @@ public class SupersedeDecisionHandler
         return saved.Success
             ? Result.Ok(new DecisionDto(
                 decision.Id, decision.Title, decision.Context, decision.DecisionBody,
-                decision.Consequences, decision.Status, decision.ProjectId, decision.SupersededById, decision.Revision))
+                decision.Consequences, decision.Status, decision.ProjectId, decision.SupersededById, decision.Revision, decision.CreatedAt))
             : Result.Failure<DecisionDto>(saved.Error ?? "Decision supersession conflict.", ErrorKind.Conflict);
     }
 }
