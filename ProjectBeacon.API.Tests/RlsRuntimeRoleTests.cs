@@ -713,6 +713,19 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
                 seed.WorkstationCommands.AddRange(firstCommand, secondCommand);
                 await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
 
+                var firstCreatedAt = DateTime.UtcNow.AddMinutes(-2);
+                var secondCreatedAt = DateTime.UtcNow.AddMinutes(-1);
+                await seed.WorkstationCommands
+                    .Where(command => command.Id == firstCommand.Id)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(command => command.CreatedAt, firstCreatedAt),
+                        TestContext.Current.CancellationToken);
+                await seed.WorkstationCommands
+                    .Where(command => command.Id == secondCommand.Id)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(command => command.CreatedAt, secondCreatedAt),
+                        TestContext.Current.CancellationToken);
+
                 deviceId = device.Id;
                 firstCommandId = firstCommand.Id;
                 secondCommandId = secondCommand.Id;
