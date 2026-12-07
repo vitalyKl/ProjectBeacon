@@ -999,6 +999,7 @@
 <data name="RecentActivity" xml:space="preserve">
     <value>最近の活動</value>
   </data>
+<data name="RecentTasks" xml:space="preserve"><value>最近のタスク</value></data>
 <data name="NoRecentActivity" xml:space="preserve">
     <value>最近の活動はありません。</value>
   </data>
