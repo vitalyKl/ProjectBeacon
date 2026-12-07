@@ -3920,4 +3920,6 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Выбрана недопустимая рабочая станция.</value>
   </data>
+  <data name="RemoteLandingProofVerified" xml:space="preserve"><value>Слияние GitHub подтверждено</value></data>
+  <data name="RemoteLandingProofVerifiedAt" xml:space="preserve"><value>Время проверки удалённого слияния</value></data>
 </root>
