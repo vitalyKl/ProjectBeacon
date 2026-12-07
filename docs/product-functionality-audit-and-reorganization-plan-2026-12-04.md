@@ -724,7 +724,8 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ## 2026-12-04 — Model backend and workstation proxy permissions
 
-- [x] Reconcile Model Backends current-behavior inventory: personal backend/template configuration is user-owned; project role binding is Project/Administer; proxy status is read-only and project-scoped.
+- [x] Reconcile Model Backends current-behavior inventory and proxy privacy boundary: personal backend/template configuration is user-owned; project role binding is Project/Administer; proxy status/control use only an explicitly attached ProjectRuntime (PR #365; exact-head Linux/Windows/macOS CI passed). No fallback to a member's private workstation remains.
+- [ ] Make Runtime Diagnostics proxy target explicit when a project has multiple online ProjectRuntimes. Today the proxy automatically selects the online attached device with the newest heartbeat; the Agents `_runtimeDeviceId` selector controls backend Apply-on-device only, not status/Reload/Unload. Require explicit selection when more than one runtime is eligible; preserve ProjectRuntime consent and project mutation serialization.
 - [x] Align proxy reload/unload with the target matrix: Human Project/Org Owner/Admin only at both Application handler and Agents UI.
 - [x] Ensure a request project id cannot differ from the resolved tenant project.
 - [x] Add regression coverage for Member denial, Owner success, wrong-scope denial and unavailable supervisor behavior.
