@@ -2433,8 +2433,8 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="StageCancelled" xml:space="preserve">
     <value>キャンセル済み</value>
   </data>
-  <data name="WorkCancelled" xml:space="preserve">
-    <value>作業をキャンセルしました。</value>
+  <data name="WorkCancellationRecorded" xml:space="preserve">
+    <value>キャンセル要求はサーバーに記録されました。実行中のワークステーションプロセスは、終了するまで動作を続ける場合があります。</value>
   </data>
   <data name="ChatInputTokens" xml:space="preserve">
     <value>入力コンテキスト</value>
