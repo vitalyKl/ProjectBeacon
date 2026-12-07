@@ -3943,4 +3943,10 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Die ausgewählte Arbeitsstation ist ungültig.</value>
   </data>
+  <data name="RuntimeDiagnosticsTarget" xml:space="preserve"><value>Arbeitsstation</value></data>
+  <data name="RuntimeDiagnosticsTargetHint" xml:space="preserve"><value>Wählen Sie die mit diesem Projekt verbundene Arbeitsstation für Status und Steuerung aus.</value></data>
+  <data name="SelectRuntime" xml:space="preserve"><value>Arbeitsstation auswählen</value></data>
+  <data name="RuntimeDiagnosticsChooseTarget" xml:space="preserve"><value>Mehrere verbundene Arbeitsstationen sind online. Wählen Sie eine aus, bevor Sie den Status aktualisieren oder einen Befehl senden.</value></data>
+  <data name="RuntimeDiagnosticsNoOnlineRuntime" xml:space="preserve"><value>Keine mit diesem Projekt verbundene Arbeitsstation ist online. Starten Sie eine oder verbinden Sie eine in den Projekteinstellungen.</value></data>
+  <data name="RuntimeDiagnosticsNoProjectRuntime" xml:space="preserve"><value>Diesem Projekt ist keine Arbeitsstation zugeordnet. Verbinden Sie eine unter Projekteinstellungen → Projektordner.</value></data>
 </root>
