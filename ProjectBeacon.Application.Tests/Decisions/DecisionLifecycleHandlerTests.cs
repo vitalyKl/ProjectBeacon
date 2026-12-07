@@ -145,6 +145,12 @@ public sealed class DecisionLifecycleHandlerTests : IDisposable
         var listedDecision = Assert.Single(tokenAllowed.Value!);
         Assert.NotEqual(default, listedDecision.CreatedAt);
         Assert.Equal(created.Value!.CreatedAt, listedDecision.CreatedAt);
+
+        var fetchedDecision = await new GetDecisionHandler(
+                HandlerSqlite.Factory(_connection), new AuthorizationService())
+            .HandleAsync(_projectId, created.Value.Id, contextReadToken, TestContext.Current.CancellationToken);
+        Assert.True(fetchedDecision.Success, fetchedDecision.Error);
+        Assert.Equal(created.Value.CreatedAt, fetchedDecision.Value!.CreatedAt);
     }
 
     [Fact]
