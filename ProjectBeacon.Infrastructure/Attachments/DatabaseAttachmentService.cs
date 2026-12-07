@@ -173,7 +173,7 @@ public sealed class DatabaseAttachmentService : IAttachmentService
                 db.TaskAttachmentContents.Add(payload);
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
-                return Map(attachment);
+                return Map(attachment, actor);
             });
         }
         finally
@@ -189,7 +189,9 @@ public sealed class DatabaseAttachmentService : IAttachmentService
         if (!await HasTaskAccessAsync(db, actor, projectId, taskId, AuthAction.Read, ct))
             return [];
 
-        // Project only metadata. The bytea column is not selected for task lists.
+        // Project only metadata. The bytea column and creator identity are never selected for task lists.
+        var actorType = actor.Type.ToString();
+        var actorId = actor.UserId ?? actor.TokenId ?? actor.DeviceId;
         return await db.TaskAttachments.AsNoTracking()
             .Where(item => item.ProjectId == projectId && item.TaskId == taskId)
             .OrderBy(item => item.CreatedAt)
@@ -200,7 +202,8 @@ public sealed class DatabaseAttachmentService : IAttachmentService
                 item.ContentType,
                 item.Length,
                 item.CreatedAt,
-                item.CreatedByType))
+                item.CreatedByType,
+                item.CreatedByType == actorType && actorId.HasValue && item.CreatedById == actorId))
             .ToListAsync(ct);
     }
 
@@ -255,7 +258,7 @@ public sealed class DatabaseAttachmentService : IAttachmentService
 
         // Re-inspect legacy rows too: old metadata may contain a client-supplied MIME type.
         var detectedType = AttachmentContentInspector.DetectContentType(item.FileName, bytes);
-        return (Map(item, detectedType), bytes);
+        return (Map(item, detectedType, actor), bytes);
     }
 
     private static async Task<bool> LockProjectRowAsync(
@@ -381,11 +384,19 @@ public sealed class DatabaseAttachmentService : IAttachmentService
     private static int ReadPositiveInt(string name, int fallback) =>
         int.TryParse(Environment.GetEnvironmentVariable(name), out var value) && value > 0 ? value : fallback;
 
-    private static TaskAttachmentDto Map(TaskAttachment item) =>
-        Map(item, item.ContentType);
+    private static TaskAttachmentDto Map(TaskAttachment item, ActorContext actor) =>
+        Map(item, item.ContentType, actor);
 
-    private static TaskAttachmentDto Map(TaskAttachment item, string contentType) =>
-        new(item.Id, item.TaskId, item.FileName, contentType, item.Length, item.CreatedAt, item.CreatedByType);
+    private static TaskAttachmentDto Map(TaskAttachment item, string contentType, ActorContext actor)
+    {
+        var actorId = actor.UserId ?? actor.TokenId ?? actor.DeviceId;
+        var isCurrentActor = actorId.HasValue
+            && string.Equals(item.CreatedByType, actor.Type.ToString(), StringComparison.Ordinal)
+            && item.CreatedById == actorId;
+        return new TaskAttachmentDto(
+            item.Id, item.TaskId, item.FileName, contentType, item.Length,
+            item.CreatedAt, item.CreatedByType, isCurrentActor);
+    }
 }
 
 internal static class AttachmentContentInspector
