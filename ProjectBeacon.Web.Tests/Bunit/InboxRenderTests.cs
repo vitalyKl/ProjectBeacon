@@ -93,6 +93,16 @@ public sealed class InboxRenderTests : BUnitRenderBase
         Assert.Contains("Legacy proposed decision", cut.Markup);
         Assert.Contains("Never commit credentials.", cut.Markup);
 
+        var contextTime = cut.Find("[data-testid='inbox-context-updated-at']")
+            .QuerySelector("time[data-local-time]");
+        var decisionTime = cut.Find("[data-testid='inbox-decision-created-at']")
+            .QuerySelector("time[data-local-time]");
+        var constraintTime = cut.Find("[data-testid='inbox-constraint-created-at']")
+            .QuerySelector("time[data-local-time]");
+        Assert.NotNull(contextTime?.GetAttribute("datetime"));
+        Assert.NotNull(decisionTime?.GetAttribute("datetime"));
+        Assert.NotNull(constraintTime?.GetAttribute("datetime"));
+
         var buttons = cut.FindAll("button")
             .Select(button => button.TextContent.Trim())
             .ToArray();
