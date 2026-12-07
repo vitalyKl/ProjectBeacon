@@ -475,3 +475,15 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
+
+
+## 2026-12-07 — Dashboard Project Pulse Context selection
+
+### Confirmed issue
+- `GetProjectPulseHandler` is the Dashboard's project brief source. Before this fix it queried `ContextSections` for `goals` and `definition_of_done` with `IgnoreQueryFilters`, then `PickBrief` selected the first non-empty row by `ScopeType`, `ReviewState` and `UpdatedAt`.
+- It did not require `ContextReviewState.Reviewed` and did not restrict `ScopeType.Project`. Consequently a `NeedsReview` Project draft could be shown in the project-wide dashboard brief; when no non-empty Project row existed, Repo/Path/Task-scoped guidance could be promoted into the project-level summary. The existing pulse tests had been creating default `NeedsReview` sections and expecting them to appear, so the behavior was explicitly covered as if it were correct.
+
+### Correction in PR branch
+- The pulse source query and `PickBrief` now require exact `ScopeType.Project` and `ReviewState.Reviewed`. The dashboard brief is not a review surface and has no Repo/Path/Task target, so narrower scopes and drafts remain in Context/Inbox rather than becoming project-wide summary text.
+- Existing positive tests now seed Reviewed Project sections. A regression test seeds a NeedsReview Project section plus Reviewed Repo/Path/Task sections and asserts that none enter the Dashboard brief.
+- This changes only the brief's content selection. Task counts, milestone/session metrics, Context authoring and review workflow remain unchanged.
