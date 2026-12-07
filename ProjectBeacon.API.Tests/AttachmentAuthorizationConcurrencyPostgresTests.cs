@@ -1,5 +1,6 @@
 namespace ProjectBeacon.API.Tests;
 
+using System.Text;
 using Application.Authorization;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
