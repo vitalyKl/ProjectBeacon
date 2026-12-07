@@ -53,7 +53,15 @@ No customer-facing project timeline is implemented. `/admin/audit` is operator-o
 
 ## Pipeline and model analytics
 
-Not implemented as a project-wide report. Task Detail shows per-task Pipeline sessions and latest activity/failure, but PipelineSession has no token/cost/context/generation metrics or normalized terminal outcome. Retry creates a new session without an explicit retry lineage/attempt number; Subtask.ReopenCount is only the review reopen counter. ChatSession has separate per-chat usage metrics; EvalRun has tokens/turns/pass-fail for targeted evaluation, and Context Cost Report compares eval pairs for one task. Saved Reports only snapshot task-status and milestone counts. A future analytics view needs explicit Pipeline outcome/retry records and source-attributed usage telemetry; keep Chat/Eval/Pipeline data separate until definitions are compatible, preserve null as unknown, and aggregate without exposing prompts/tool payloads/transcripts.
+No project-wide outcome/retry or model-usage report is implemented. Task Detail shows per-task Pipeline sessions and latest activity/failure, but the underlying data is not sufficient for reliable success rates or cost analytics.
+
+- `PipelineSession` records one Planner/Actor/Review turn, its `ModelBackendId`, status, timestamps, failure reason and one mutable latest ActivityJson snapshot. It has no normalized terminal outcome, close reason, retry parent/ordinal or token/cost/context/generation metrics.
+- `Closed` is ambiguous: an Actor may report a result and close successfully, but a clean workstation command can also close the session without `subtask_report_result` while the subtask is marked Failed. Cancellation, ForceClose and recovery paths also close sessions. Do not count `Closed` as success.
+- Retry creates a new session row without `RetryOfSessionId` or attempt number. `Subtask.ReopenCount` counts explicit review reopens; `PrepareRetry` is a technical retry path and does not increment that counter.
+- `ChatSession` stores nullable cumulative device-reported usage totals, but no provider/model identity or immutable per-turn events. `EvalRun` stores a model label and token/turn/pass-fail metadata but no provider/cost/context/generation; missing token fields currently become zero through `ReadInt`. Ordinary Pipeline sessions have neither usage nor an immutable provider/model snapshot.
+- Context Cost Report compares paired Eval runs for one selected task; it is not a project-wide usage report. Chat, Eval, Pipeline and Review must remain separately attributable until their semantics are compatible.
+
+Before analytics, add explicit terminal outcomes and close reasons, immutable retry lineage, and source-attributed usage events with exact model/provider provenance. Preserve unreported values as null, distinguish reported vs estimated costs/currency, and never store prompts, transcripts, tool payloads or credentials in analytics. Aggregate only after the source contracts are stable.
 
 ## Project Knowledge and review
 
