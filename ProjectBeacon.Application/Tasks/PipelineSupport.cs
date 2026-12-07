@@ -248,9 +248,31 @@ internal static class PipelineSupport
             .OrderByDescending(attempt => attempt.CreatedAt)
             .ThenByDescending(attempt => attempt.Id)
             .FirstOrDefaultAsync(ct);
+
+        // A PR URL is shown only when the immutable workstation proof belongs to
+        // this exact latest landing attempt (same review run and source commit).
+        // Live PR checks/reviews remain external forge_read data, not inferred here.
+        var verifiedRemoteLanding = latestLanding is null
+            ? null
+            : await db.RemoteLandingProofs.AsNoTracking()
+                .Where(proof => proof.ProjectId == task.ProjectId
+                    && proof.TaskId == task.Id
+                    && proof.ReviewRunId == latestLanding.ReviewRunId
+                    && proof.SourceSha == latestLanding.SourceSha)
+                .Select(proof => new VerifiedRemoteLandingDto(
+                    proof.GitHubRepository,
+                    proof.PullRequestNumber,
+                    proof.PullRequestUrl,
+                    proof.TargetBranch,
+                    proof.MergeCommitSha,
+                    proof.MergedAtUtc,
+                    proof.VerifiedAtUtc))
+                .FirstOrDefaultAsync(ct);
+
         return state with
         {
             LatestLandingAttempt = latestLanding is null ? null : RequestLandingHandler.ToDto(latestLanding),
+            VerifiedRemoteLanding = verifiedRemoteLanding,
             CanStart = startBlockedReason is null,
             StartBlockedReason = startBlockedReason,
             Sessions = sessions.Select(session =>
