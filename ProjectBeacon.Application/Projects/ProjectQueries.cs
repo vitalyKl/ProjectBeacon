@@ -131,7 +131,8 @@ public record ProjectSummaryDto(
     int Done,
     DateTime LastActivity);
 /// <summary>
-/// A task row for the recent-activity list.
+/// A recent task with the known date source. ActivityAt is either CreatedAt or CompletedAt;
+/// it is not a last-modified timestamp and must not be presented as a complete activity history.
 /// </summary>
 public record RecentTaskDto(
     Guid Id,
@@ -139,7 +140,8 @@ public record RecentTaskDto(
     TaskItemStatus Status,
     Guid ProjectId,
     string ProjectName,
-    DateTime ActivityAt);
+    DateTime ActivityAt,
+    bool IsCompletionTimestamp);
 /// <summary>
 /// The caller's projects, totals, and recent tasks.
 /// </summary>
@@ -222,7 +224,8 @@ public class ListMyProjectsHandler
                 t.Status,
                 t.ProjectId,
                 names.TryGetValue(t.ProjectId, out var name) ? name : string.Empty,
-                t.CompletedAt ?? t.CreatedAt))
+                t.CompletedAt ?? t.CreatedAt,
+                t.CompletedAt.HasValue))
             .OrderByDescending(r => r.ActivityAt)
             .Take(RecentLimit)
             .ToList();
@@ -287,7 +290,8 @@ public class GetProjectOverviewHandler
                 t.Status,
                 t.ProjectId,
                 project.Name,
-                t.CompletedAt ?? t.CreatedAt))
+                t.CompletedAt ?? t.CreatedAt,
+                t.CompletedAt.HasValue))
             .OrderByDescending(t => t.ActivityAt)
             .Take(RecentLimit)
             .ToList();
