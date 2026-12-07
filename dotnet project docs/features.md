@@ -100,7 +100,7 @@ The Agent UI still combines several distinct scopes (user configuration, project
 
 Customer routes: /context, /decisions, /inbox.
 
-- Context contains project context sections, version history, restore, deleted-content recovery and AGENTS.md export.
+- Context contains project context sections, version history, restore, deleted-content recovery and AGENTS.md export. Dashboard Project Pulse shows only Reviewed Project-scoped Goals/Definition of Done sections; Repo/Path/Task guidance and NeedsReview drafts are not promoted into the project-wide brief.
 - Project Description is a revisioned project-level target and is edited through Project Settings.
 - Constraints represent project rules and have lifecycle actions such as activation/rejection and revision history.
 - Decisions support creation, acceptance, deprecation, superseding and revision history.
