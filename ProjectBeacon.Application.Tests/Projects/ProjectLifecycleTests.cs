@@ -8,6 +8,7 @@ using Application.Persistence;
 using Application.Projects;
 using Application.Tasks;
 using Domain.Entities.Context;
+using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Entities.Tasks;
@@ -159,13 +160,144 @@ public sealed class ProjectLifecycleTests : IDisposable
     }
 
     [Fact]
-    public async Task Delete_RemovesProject()
+    public async Task Delete_ProjectAdminWithoutOrgOwnershipIsForbidden()
+    {
+        var (_, projectId) = await CreateOwnedProject();
+        var orgId = await _db.Projects.IgnoreQueryFilters()
+            .Where(project => project.Id == projectId)
+            .Select(project => project.OrgId)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var projectAdmin = User.Create("project-admin", "project-admin@example.test", "hash");
+        _db.Users.Add(projectAdmin);
+        _db.ProjectMembers.Add(ProjectMember.Create(projectId, projectAdmin.Id, MemberRole.Admin));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.Human, projectAdmin.Id, false, null, null, null, orgId, ApiTokenCapability.None);
+        var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
+            .HandleAsync(
+                new DeleteProjectCommand(projectId, actor),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Forbidden, deleted.Kind);
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(project => project.Id == projectId, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Delete_OrgAdminWithoutOrgOwnershipIsForbidden()
+    {
+        var (_, projectId) = await CreateOwnedProject();
+        var orgId = await _db.Projects.IgnoreQueryFilters()
+            .Where(project => project.Id == projectId)
+            .Select(project => project.OrgId)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var orgAdmin = User.Create("org-admin", "org-admin@example.test", "hash");
+        _db.Users.Add(orgAdmin);
+        _db.OrgMembers.Add(OrgMember.Create(orgId, orgAdmin.Id, MemberRole.Admin));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.Human, orgAdmin.Id, false, null, null, null, orgId, ApiTokenCapability.None);
+        var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
+            .HandleAsync(
+                new DeleteProjectCommand(projectId, actor),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Forbidden, deleted.Kind);
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(project => project.Id == projectId, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Delete_RunningWorkstationCommandReturnsConflict()
     {
         var (actor, projectId) = await CreateOwnedProject();
+        var device = DaemonDevice.Create(
+            "Owner workstation", actor.UserId!.Value, "fingerprint", "token-hash", "token-prefix");
+        var command = WorkstationCommand.Create(
+            device.Id, WorkstationCommandKind.GitSync, "{}", projectId, actor.UserId);
+        command.Claim(TimeSpan.FromMinutes(15), "daemon-instance");
+        _db.DaemonDevices.Add(device);
+        _db.WorkstationCommands.Add(command);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
         var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
-            .HandleAsync(new DeleteProjectCommand(projectId, actor), TestContext.Current.CancellationToken);
-        Assert.True(deleted.Success, deleted.Error);
-        Assert.False(await _db.Projects.IgnoreQueryFilters().AnyAsync(p => p.Id == projectId, TestContext.Current.CancellationToken));
+            .HandleAsync(
+                new DeleteProjectCommand(projectId, actor),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.Equal(WorkstationCommandStatus.Running, (await _db.WorkstationCommands
+            .SingleAsync(item => item.Id == command.Id, TestContext.Current.CancellationToken)).Status);
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(project => project.Id == projectId, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Delete_TargetProjectWithRunningCommand_UsesTargetProjectScopeWhenCircuitIsBoundElsewhere()
+    {
+        var (actor, activeProjectId) = await CreateOwnedProject();
+        var orgId = await _db.Projects.IgnoreQueryFilters()
+            .Where(project => project.Id == activeProjectId)
+            .Select(project => project.OrgId)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var targetProject = Project.Create("Second project in same organization", null, orgId);
+        var device = DaemonDevice.Create(
+            "Owner workstation", actor.UserId!.Value, "fingerprint-target", "token-hash-target", "token-prefix-target");
+        var command = WorkstationCommand.Create(
+            device.Id, WorkstationCommandKind.GitSync, "{}", targetProject.Id, actor.UserId);
+        command.Claim(TimeSpan.FromMinutes(15), "daemon-instance");
+        _db.Projects.Add(targetProject);
+        _db.DaemonDevices.Add(device);
+        _db.WorkstationCommands.Add(command);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var staleCircuitTenant = new TenantContext();
+        staleCircuitTenant.Assign(activeProjectId, orgId, unscoped: false);
+        using var activeProjectScope = TenantScope.EnterProjectScope(activeProjectId);
+        using var activeOrgScope = TenantScope.EnterOrgScope(orgId);
+
+        var deleted = await new DeleteProjectHandler(
+                HandlerSqlite.Factory(_connection, staleCircuitTenant), _auth)
+            .HandleAsync(
+                new DeleteProjectCommand(targetProject.Id, actor),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.Equal(WorkstationCommandStatus.Running, (await _db.WorkstationCommands.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == command.Id, TestContext.Current.CancellationToken)).Status);
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(project => project.Id == targetProject.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Delete_ActivePipelineSessionReturnsConflict()
+    {
+        var (actor, projectId) = await CreateOwnedProject();
+        var task = TaskItem.Create("Active pipeline task", projectId);
+        var session = PipelineSession.Create(
+            task.Id, projectId, PipelineRole.Actor, "Active pipeline context.");
+        session.Launch("external-session");
+        _db.Tasks.Add(task);
+        _db.PipelineSessions.Add(session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
+            .HandleAsync(
+                new DeleteProjectCommand(projectId, actor),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.Equal(SessionStatus.Active, (await _db.PipelineSessions
+            .SingleAsync(item => item.Id == session.Id, TestContext.Current.CancellationToken)).Status);
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(project => project.Id == projectId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -239,6 +371,16 @@ public sealed class ProjectLifecycleTests : IDisposable
             .SingleAsync(item => item.Id == section.Id, TestContext.Current.CancellationToken);
         Assert.Equal(task.Id, preserved.TaskId);
         Assert.Equal(ContextScopeType.Task, preserved.ScopeType);
+    }
+
+    [Fact]
+    public async Task Delete_RemovesProject()
+    {
+        var (actor, projectId) = await CreateOwnedProject();
+        var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
+            .HandleAsync(new DeleteProjectCommand(projectId, actor), TestContext.Current.CancellationToken);
+        Assert.True(deleted.Success, deleted.Error);
+        Assert.False(await _db.Projects.IgnoreQueryFilters().AnyAsync(p => p.Id == projectId, TestContext.Current.CancellationToken));
     }
 
     private async Task<(ActorContext Actor, Guid ProjectId)> CreateOwnedProject(IEntitlementEvaluator? evaluator = null)
