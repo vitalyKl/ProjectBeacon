@@ -846,3 +846,12 @@ This section makes the approved Personal/Team direction concrete without selecti
 
 ### Scope
 - No migration endpoint, schema, worker protocol or UI is implemented by this audit entry. The current immutable pin behavior is deliberate data-loss protection, not an ordinary preference that can be changed in place.
+
+
+## 2026-12-07 — Pipeline analytics source-data clarification
+
+- Rechecked the Pipeline session model, completion path, command envelope and retry handler. `PipelineSession` has no typed usage metrics or normalized outcome/attempt lineage. `PipelineActivityV1` is a versioned latest activity snapshot (state/activity/parts/forms); it does not define normalized token/cost/context/time fields.
+- Successful `RunPipelineSession` execution does return `promptTokens`, `completionTokens` and `assistantMessages` in the workstation command `ResultJson`. `WorkstationCommand.Succeed` persists that result JSON, but `PipelineSessionCompletion` currently only consumes the external session id and commit SHA; it does not map usage into a Pipeline usage record/DTO. This is raw command evidence, not yet a stable normalized analytics contract. Failed/interrupted turns may not have a complete usage payload. No cost, context limit or generation seconds are included in this result object.
+- Distinguish three counters: `WorkstationCommand.Attempts` is the lease recovery re-queue count for one command; `RetryPipelineSessionHandler` creates a new PipelineSession row without parent/attempt lineage; `Subtask.ReopenCount` increments for review reopens. None is a substitute for the others.
+- `SessionStatus.Closed` is reached by normal completion and by approval/cancellation/force-close/recovery paths; `Failed` covers confirmed command/session failures. A normalized terminal outcome/close reason is needed before computing success/failure rates.
+- Updated the P2 roadmap wording to preserve the available raw telemetry while keeping absent values unknown. No runtime or schema change in this audit pass.
