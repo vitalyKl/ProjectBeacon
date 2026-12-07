@@ -505,9 +505,10 @@ public sealed partial class PipelineHandlerTests
 
         var createdSubtask = await new CreateSubtaskHandler(factory)
             .HandleAsync(
-                new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "Execute on an incompatible backend")),
-                PipelineTestActor.AdminFor(projectId)),
-            TestContext.Current.CancellationToken);
+                new CreateSubtaskCommand(
+                    new CreateSubtaskRequest(task.Id, "Execute on an incompatible backend"),
+                    PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
         Assert.True(createdSubtask.Success, createdSubtask.Error);
 
         var otherOwner = User.Create(
