@@ -29,7 +29,7 @@ public sealed class GetConstraintHandler
 
         var constraint = await db.Constraints.AsNoTracking()
             .Where(item => item.ProjectId == projectId && item.Id == constraintId)
-            .Select(item => new ConstraintDto(item.Id, item.Body, item.Kind, item.Status, item.ProjectId, item.Revision))
+            .Select(item => new ConstraintDto(item.Id, item.Body, item.Kind, item.Status, item.ProjectId, item.Revision, item.CreatedAt))
             .FirstOrDefaultAsync(ct);
         return constraint is null
             ? Result.Failure<ConstraintDto>("Constraint not found.", ErrorKind.NotFound)
