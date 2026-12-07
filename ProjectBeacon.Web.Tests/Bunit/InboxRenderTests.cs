@@ -104,6 +104,50 @@ public sealed class InboxRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void Inbox_ProjectMember_CanReviewContextDraftButCannotPerformGovernanceActions()
+    {
+        var (_, projectId) = AuthenticateAsProjectOwner();
+        var membership = DbContext.ProjectMembers.Single();
+        membership.ChangeRole(MemberRole.Member);
+
+        var decision = Decision.Create(
+            "Proposed governance decision",
+            "Context for governance decision",
+            "Adopt the revised architecture.",
+            projectId);
+        var constraint = Constraint.Create(
+            "Never commit credentials.",
+            ConstraintKind.Must,
+            projectId);
+        var context = ContextSection.Create(
+            "member-review-guidance",
+            "Member reviewable guidance",
+            "A human project member may review this draft.",
+            projectId,
+            ContextScopeType.Project,
+            updatedByType: "agent",
+            updatedById: "review-agent");
+
+        DbContext.Decisions.Add(decision);
+        DbContext.Constraints.Add(constraint);
+        DbContext.ContextSections.Add(context);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+
+        var buttons = cut.FindAll("button")
+            .Select(button => button.TextContent.Trim())
+            .ToArray();
+        Assert.Contains(buttons, text => text == "Approve");
+        Assert.Contains(buttons, text => text == "Reject");
+        Assert.DoesNotContain(buttons, text => text == "Accept");
+        Assert.DoesNotContain(buttons, text => text == "Deprecate");
+        Assert.DoesNotContain(buttons, text => text == "Activate");
+        Assert.Equal(2, cut.FindAll("text").Count(element =>
+            element.TextContent.Contains("Only a project or organization Owner/Admin", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Fact]
     public void Inbox_ShowsAgentAuthorModel()
     {
         var (userId, projectId) = AuthenticateAsProjectOwner();
