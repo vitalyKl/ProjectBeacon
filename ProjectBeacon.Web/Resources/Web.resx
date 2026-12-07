@@ -3964,4 +3964,10 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>The selected workstation is invalid.</value>
   </data>
+  <data name="RuntimeDiagnosticsTarget" xml:space="preserve"><value>Workstation</value></data>
+  <data name="RuntimeDiagnosticsTargetHint" xml:space="preserve"><value>Choose the project-attached workstation whose runtime status or controls you want to use.</value></data>
+  <data name="SelectRuntime" xml:space="preserve"><value>Select a workstation</value></data>
+  <data name="RuntimeDiagnosticsChooseTarget" xml:space="preserve"><value>Multiple attached workstations are online. Select one before refreshing status or sending controls.</value></data>
+  <data name="RuntimeDiagnosticsNoOnlineRuntime" xml:space="preserve"><value>No attached project workstation is online. Start one or attach an online workstation in Project Settings.</value></data>
+  <data name="RuntimeDiagnosticsNoProjectRuntime" xml:space="preserve"><value>No workstation is attached to this project. Attach one in Project Settings → Project Folder.</value></data>
 </root>
