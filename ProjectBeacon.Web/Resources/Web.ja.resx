@@ -2747,14 +2747,14 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="WorkstationCommand" xml:space="preserve">
     <value>ワークステーションコマンド</value>
   </data>
-  <data name="LegacyReviewItems" xml:space="preserve">
-    <value>既存のレビュー項目</value>
+    <data name="OtherReviewItems" xml:space="preserve">
+    <value>その他のレビュー項目</value>
   </data>
   <data name="NeedsReviewContext" xml:space="preserve">
     <value>レビュー待ちのコンテキスト下書き</value>
   </data>
-  <data name="NoLegacyReviewItems" xml:space="preserve">
-    <value>既存のレビュー項目はありません。</value>
+    <data name="NoOtherReviewItems" xml:space="preserve">
+    <value>その他のレビュー項目はありません。</value>
   </data>
   <data name="ProposedDecisions" xml:space="preserve">
     <value>提案された Decision</value>
