@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Domain.Entities.Billing;
 using Domain.Entities.Context;
+using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Entities.Tasks;
@@ -676,6 +677,75 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
             Assert.Equal(2, tasks.Count);
             Assert.DoesNotContain(tasks, task => task.Id == _taskB);
         }
+    }
+
+    [Fact]
+    public async Task DeviceClaim_ResolvesEachProjectRuntimeUnderExactRlsScope()
+    {
+        _postgres.RequirePostgres();
+
+        var deviceId = Guid.Empty;
+        var firstCommandId = Guid.Empty;
+        var secondCommandId = Guid.Empty;
+        var suffix = Guid.NewGuid().ToString("N");
+        const string firstRoot = "/runtime/project-a";
+        const string secondRoot = "/runtime/project-b";
+
+        await using (var seed = new BeaconDbContext(NewAppOptions(_appConn)))
+        {
+            using (TenantScope.EnterUnscoped())
+            {
+                var device = DaemonDevice.Create(
+                    $"claim-rls-{suffix}",
+                    _user,
+                    $"claim-fingerprint-{suffix}",
+                    $"claim-token-hash-{suffix}",
+                    "bcd_" + suffix[..8]);
+                var firstRuntime = ProjectRuntime.Create(_projectA, device.Id, firstRoot);
+                var secondRuntime = ProjectRuntime.Create(_projectB, device.Id, secondRoot);
+                var firstCommand = WorkstationCommand.Create(
+                    device.Id, WorkstationCommandKind.InitProject, "{}", _projectA, _user);
+                var secondCommand = WorkstationCommand.Create(
+                    device.Id, WorkstationCommandKind.InitProject, "{}", _projectB, _user);
+
+                seed.DaemonDevices.Add(device);
+                seed.ProjectRuntimes.AddRange(firstRuntime, secondRuntime);
+                seed.WorkstationCommands.AddRange(firstCommand, secondCommand);
+                await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+                deviceId = device.Id;
+                firstCommandId = firstCommand.Id;
+                secondCommandId = secondCommand.Id;
+            }
+        }
+
+        // A device request has no selected project. Model the fail-closed scope applied
+        // by TenantIsolationMiddleware for a device actor; the claim handler must bind
+        // each project command to the exact ProjectId persisted on that command.
+        var deviceTenant = new TenantContext();
+        deviceTenant.Assign(Guid.Empty, Guid.Empty, unscoped: false);
+        var factory = new BeaconDbFactory(NewAppOptions(_appConn), deviceTenant);
+        var handler = new ClaimNextCommandHandler(factory);
+
+        var first = await handler.HandleAsync(
+            new ClaimNextCommandCommand(new ClaimNextCommandRequest(deviceId, TimeSpan.Zero)),
+            TestContext.Current.CancellationToken);
+        Assert.True(first.Success, first.Error);
+        Assert.NotNull(first.Value);
+        Assert.Equal(firstCommandId, first.Value!.Id);
+        Assert.Equal(_projectA, first.Value.ProjectId);
+        Assert.Equal(firstRoot, first.Value.LocalRoot);
+        Assert.Equal(WorkstationCommandStatus.Running, first.Value.Status);
+
+        var second = await handler.HandleAsync(
+            new ClaimNextCommandCommand(new ClaimNextCommandRequest(deviceId, TimeSpan.Zero)),
+            TestContext.Current.CancellationToken);
+        Assert.True(second.Success, second.Error);
+        Assert.NotNull(second.Value);
+        Assert.Equal(secondCommandId, second.Value!.Id);
+        Assert.Equal(_projectB, second.Value.ProjectId);
+        Assert.Equal(secondRoot, second.Value.LocalRoot);
+        Assert.Equal(WorkstationCommandStatus.Running, second.Value.Status);
     }
 
     [Fact]
