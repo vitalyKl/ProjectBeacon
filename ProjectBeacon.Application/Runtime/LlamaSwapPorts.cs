@@ -34,8 +34,29 @@ public record LlamaSwapStatusDto(
 public interface ILlamaSwapProxy
 {
     Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Reads one explicitly selected project runtime. Proxies that do not support
+    /// workstation selection fail closed when a device is requested.
+    /// </summary>
+    Task<LlamaSwapStatusDto> GetStatusAsync(Guid? deviceId, CancellationToken ct = default) =>
+        deviceId is null
+            ? GetStatusAsync(ct)
+            : Task.FromResult(new LlamaSwapStatusDto(
+                false, false, null, null, null,
+                "This runtime proxy does not support selecting a workstation."));
+
     Task<bool> ReloadAsync(CancellationToken ct = default);
+
+    /// <summary>Reloads only the requested project runtime; unsupported proxies fail closed.</summary>
+    Task<bool> ReloadAsync(Guid? deviceId, CancellationToken ct = default) =>
+        deviceId is null ? ReloadAsync(ct) : Task.FromResult(false);
+
     Task<bool> UnloadAsync(CancellationToken ct = default);
+
+    /// <summary>Unloads only the requested project runtime; unsupported proxies fail closed.</summary>
+    Task<bool> UnloadAsync(Guid? deviceId, CancellationToken ct = default) =>
+        deviceId is null ? UnloadAsync(ct) : Task.FromResult(false);
 }
 
 /// <summary>Proxy used when the supervisor is not running. Status is unavailable and reload and unload return false.</summary>
