@@ -84,6 +84,25 @@
 
         <MudDivider Class="my-3" />
         <MudText Typo="Typo.subtitle2">@L["LandingAttemptTitle"]</MudText>
+        @if (pipeline.VerifiedRemoteLanding is { } verifiedLanding)
+        {
+            <MudAlert Severity="Severity.Success" Dense="true" Variant="Variant.Outlined" Class="mt-2">
+                <MudStack Spacing="1">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                        <MudText Typo="Typo.body2">@L["RemoteLandingProofVerified"]</MudText>
+                        <MudLink Href="@verifiedLanding.PullRequestUrl" Target="_blank">
+                            @($"{verifiedLanding.GitHubRepository}#{verifiedLanding.PullRequestNumber}")
+                        </MudLink>
+                    </MudStack>
+                    <MudText Typo="Typo.caption">
+                        @L["RemoteLandingProofVerifiedAt"] · <LocalTime Value="verifiedLanding.VerifiedAtUtc" Format="g" />
+                    </MudText>
+                    <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@verifiedLanding.MergeCommitSha">
+                        @L["LandingMergeCommit"]: @verifiedLanding.MergeCommitSha
+                    </MudText>
+                </MudStack>
+            </MudAlert>
+        }
         @if (pipeline.LatestLandingAttempt is { } landing)
         {
             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mt-2">
