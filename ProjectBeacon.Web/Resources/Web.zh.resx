@@ -3951,4 +3951,10 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>所选工作站无效。</value>
   </data>
+  <data name="RuntimeDiagnosticsTarget" xml:space="preserve"><value>工作站</value></data>
+  <data name="RuntimeDiagnosticsTargetHint" xml:space="preserve"><value>选择已连接到此项目、用于查看运行状态或执行控制的工作站。</value></data>
+  <data name="SelectRuntime" xml:space="preserve"><value>选择工作站</value></data>
+  <data name="RuntimeDiagnosticsChooseTarget" xml:space="preserve"><value>有多个已连接的工作站处于在线状态。请先选择一个，再刷新状态或发送控制命令。</value></data>
+  <data name="RuntimeDiagnosticsNoOnlineRuntime" xml:space="preserve"><value>没有已连接到此项目的在线工作站。请启动工作站，或在项目设置中连接一台在线工作站。</value></data>
+  <data name="RuntimeDiagnosticsNoProjectRuntime" xml:space="preserve"><value>此项目尚未连接工作站。请在项目设置 → 项目文件夹中连接。</value></data>
 </root>
