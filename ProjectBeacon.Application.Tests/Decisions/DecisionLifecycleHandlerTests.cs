@@ -59,6 +59,8 @@ public sealed class DecisionLifecycleHandlerTests : IDisposable
         Assert.True(first.Success, first.Error);
         Assert.True(retry.Success, retry.Error);
         Assert.Equal(first.Value!.Id, retry.Value!.Id);
+        Assert.NotEqual(default, first.Value.CreatedAt);
+        Assert.Equal(first.Value.CreatedAt, retry.Value.CreatedAt);
         Assert.Equal(DecisionStatus.Proposed, retry.Value.Status);
         Assert.Equal(1, await _db.Decisions.CountAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, await _db.ContentVersions.CountAsync(
@@ -140,7 +142,15 @@ public sealed class DecisionLifecycleHandlerTests : IDisposable
         var tokenAllowed = await handler.HandleAsync(
             _projectId, contextReadToken, TestContext.Current.CancellationToken);
         Assert.True(tokenAllowed.Success, tokenAllowed.Error);
-        Assert.Single(tokenAllowed.Value!);
+        var listedDecision = Assert.Single(tokenAllowed.Value!);
+        Assert.NotEqual(default, listedDecision.CreatedAt);
+        Assert.Equal(created.Value!.CreatedAt, listedDecision.CreatedAt);
+
+        var fetchedDecision = await new GetDecisionHandler(
+                HandlerSqlite.Factory(_connection), new AuthorizationService())
+            .HandleAsync(_projectId, created.Value.Id, contextReadToken, TestContext.Current.CancellationToken);
+        Assert.True(fetchedDecision.Success, fetchedDecision.Error);
+        Assert.Equal(created.Value.CreatedAt, fetchedDecision.Value!.CreatedAt);
     }
 
     [Fact]
