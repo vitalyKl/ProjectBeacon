@@ -1003,6 +1003,7 @@
 <data name="NoRecentActivity" xml:space="preserve">
     <value>最近の活動はありません。</value>
   </data>
+<data name="NoRecentTasks" xml:space="preserve"><value>最近のタスクはありません。</value></data>
 <data name="LastActivity" xml:space="preserve">
     <value>最終活動</value>
   </data>
