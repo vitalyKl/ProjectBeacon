@@ -40,7 +40,7 @@ public sealed class TaskPipelinePanelTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(
             parameters => parameters.Add(component => component.Pipeline, pipeline));
 
-        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<Web>>();
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
         Assert.Contains(localizer["ReviewRunEvidenceTitle"].Value, cut.Markup);
         Assert.Contains(localizer["ReviewRunLandingProof"].Value, cut.Markup);
         Assert.Contains(sourceSha, cut.Markup);
