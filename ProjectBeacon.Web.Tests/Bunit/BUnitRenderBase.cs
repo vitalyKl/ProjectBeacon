@@ -168,6 +168,8 @@ public sealed class FakeEmailSender : IEmailSender
 
 internal sealed class FakeAttachmentService : IAttachmentService
 {
+    public IReadOnlyList<TaskAttachmentDto> Items { get; set; } = [];
+
     public Task<TaskAttachmentDto?> UploadTaskAsync(
         Guid projectId, Guid taskId, ProjectBeacon.Application.Authorization.ActorContext actor,
         Stream content, string fileName, string? contentType, long? length, CancellationToken ct = default)
@@ -176,7 +178,7 @@ internal sealed class FakeAttachmentService : IAttachmentService
     public Task<IReadOnlyList<TaskAttachmentDto>> ListTaskAsync(
         Guid projectId, Guid taskId, ProjectBeacon.Application.Authorization.ActorContext actor,
         CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<TaskAttachmentDto>>([]);
+        => Task.FromResult(Items.Where(item => item.TaskId == taskId).ToArray() as IReadOnlyList<TaskAttachmentDto>);
 
     public Task<(TaskAttachmentDto Attachment, byte[] Content)?> ReadTaskAsync(
         Guid projectId, Guid taskId, Guid attachmentId,
