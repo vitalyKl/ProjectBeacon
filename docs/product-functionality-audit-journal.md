@@ -475,3 +475,10 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
+
+
+## 2026-12-07 — Inbox review discoverability and source timestamps
+
+- The Inbox's separate Context/Decision/Constraint review panel is now labeled `Other review items`, counted in the page-level status strip and automatically expanded when it contains actionable records. Context drafts remain Human ProjectMember-reviewable; Decision/Constraint governance actions remain Owner/Admin-only.
+- The panel displays source-correct local timestamps: `ContextSection.UpdatedAt` for mutable Context drafts and immutable `Decision.CreatedAt` / `Constraint.CreatedAt` for proposed governance records. Decision/Constraint CreatedAt is included in list/get/propose/status-transition DTOs. Proposal timestamps remain their own CreatedAt.
+- This improves visibility and recency cues but deliberately does not claim one cross-resource chronological queue. A shared queue still needs a single authorized read contract, filters/paging, and action adapters across distinct source workflows.
