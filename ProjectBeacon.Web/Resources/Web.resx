@@ -3964,6 +3964,6 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>The selected workstation is invalid.</value>
   </data>
-  <data name="RemoteLandingProofVerified" xml:space="preserve"><value>Verified GitHub merge</value></data>
-  <data name="RemoteLandingProofVerifiedAt" xml:space="preserve"><value>Remote merge verified</value></data>
+  <data name="RemoteLandingProofVerified" xml:space="preserve"><value>Verified remote PR evidence</value></data>
+  <data name="RemoteLandingProofVerifiedAt" xml:space="preserve"><value>PR merge verified at</value></data>
 </root>
