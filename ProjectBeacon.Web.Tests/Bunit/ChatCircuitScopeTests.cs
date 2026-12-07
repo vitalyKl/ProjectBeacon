@@ -88,7 +88,7 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(30)));
 
         cut.Find(".beacon-chat-fab").Click();
-        await cut.WaitForAssertion(() => Assert.Contains("beacon-chat-dock", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("beacon-chat-dock", cut.Markup));
 
         var sessionPicker = cut.FindComponent<MudSelect<string>>();
         await cut.InvokeAsync(() => sessionPicker.Instance.ValueChanged.InvokeAsync(session.Id.ToString()));
