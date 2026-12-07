@@ -91,6 +91,62 @@ public sealed partial class PipelineHandlerTests
         }
     }
 
+
+    [Fact]
+    public async Task PipelineState_ProjectsLatestTypedReviewProofWithoutPrivateArtifactMetadata()
+    {
+        var (projectId, task) = await SeedTaskAsync("Typed review evidence");
+        Guid deviceId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var runtime = await _db.ProjectRuntimes.SingleAsync(
+                item => item.ProjectId == projectId,
+                TestContext.Current.CancellationToken);
+            deviceId = runtime.DeviceId;
+        }
+
+        var sourceSha = new string('a', 40);
+        var treeSha = new string('b', 40);
+        var review = ReviewRun.Start(projectId, task.Id, ReviewerType.Agent, Guid.NewGuid());
+        review.SetCheckCommandHash(new string('f', 64));
+        review.CompleteCheck(
+            "Private findings must not be copied into the read DTO.",
+            "local-artifact://private-review-transcript",
+            sourceSha,
+            treeSha,
+            deviceId,
+            "main");
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ReviewRuns.Add(review);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var persistedTask = await _db.Tasks.SingleAsync(
+                item => item.Id == task.Id,
+                TestContext.Current.CancellationToken);
+            var state = await PipelineSupport.StateAsync(
+                _db,
+                persistedTask,
+                TestContext.Current.CancellationToken);
+
+            var dto = Assert.IsType<ReviewRunProofDto>(state.LatestReviewRun);
+            Assert.Equal(review.Id, dto.Id);
+            Assert.Equal(ReviewerType.Agent, dto.ReviewerType);
+            Assert.Equal(ReviewRunStatus.Completed, dto.Status);
+            Assert.True(dto.IsCheckProof);
+            Assert.True(dto.IsLandingProof);
+            Assert.Equal(sourceSha, dto.CheckedSourceSha);
+            Assert.Equal(treeSha, dto.CheckedTreeSha);
+            Assert.Equal("main", dto.CheckedBaseBranch);
+            Assert.Equal(review.StartedAt, dto.StartedAt);
+            Assert.Equal(review.CompletedAt, dto.CompletedAt);
+            Assert.DoesNotContain("Artifact", typeof(ReviewRunProofDto).GetProperties().Select(p => p.Name));
+            Assert.DoesNotContain("Findings", typeof(ReviewRunProofDto).GetProperties().Select(p => p.Name));
+            Assert.DoesNotContain("ReviewerActorId", typeof(ReviewRunProofDto).GetProperties().Select(p => p.Name));
+            Assert.DoesNotContain("CheckCommandHash", typeof(ReviewRunProofDto).GetProperties().Select(p => p.Name));
+        }
+    }
+
     [Fact]
     public async Task PipelineState_ProjectsRemoteProofForLatestApprovedReviewWithoutLandingAttempt()
     {
