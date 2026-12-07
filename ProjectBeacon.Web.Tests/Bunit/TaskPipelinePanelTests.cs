@@ -21,8 +21,8 @@ public sealed class TaskPipelinePanelTests : BUnitRenderBase
             ReviewRunStatus.Completed,
             DateTime.UtcNow.AddMinutes(-3),
             DateTime.UtcNow.AddMinutes(-1),
-            IsCheckProof: true,
-            IsLandingProof: true,
+            true,
+            true,
             sourceSha,
             treeSha,
             "main");
