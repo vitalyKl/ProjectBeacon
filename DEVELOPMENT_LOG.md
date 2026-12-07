@@ -3461,8 +3461,18 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
 
 
-### Context-scoped Task/Repo deletion guards
+### Interim safety guards for legacy Project physical deletion
 
-- Added a Task-scoped Context reference check to `DeleteTaskHandler`; the extra tenant-filter bypass is constrained by the exact `ProjectId` and `TaskId`. The reviewed `docs/ignore-query-filters.allowlist` entry for `TaskLifecycleHandlers.cs` was updated from 6 to 7 with that rationale.
-- Project deletion now refuses to remove a project that is referenced as another project's Repo target, rather than nulling RepoId and leaving invalid Repo/Path scopes. Added regressions for both guarded delete paths.
-- This is an application-level guard. A composite database `RESTRICT` FK and production-data preflight remain follow-up work; no migration was added.
+- `DeleteProjectHandler` now requires the owning Org Owner or System Admin; Project Admin/Owner and Org Admin are not sufficient for destructive project deletion.
+- The existing project-row mutation lock is also used to serialize command enqueue. Inside that lock, deletion now returns Conflict while any project-scoped workstation command is Pending/Running or while a Pipeline session / streaming Chat session is Ready, Active or WaitingForUser.
+- Added regressions for Project Admin denial, Org Admin denial, a Running GitSync command and an active Pipeline session. The normal Org Owner deletion path remains covered.
+- This is interim containment only. The handler is still a physical delete, still blocks when Release history exists, and the 30-day recoverable Project lifecycle remains unimplemented. This does not turn a database Cancelled state or token revocation into proof of local process termination; the generic daemon stop/ack protocol is still required for that guarantee.
+
+
+### Context reference protection in Project/Task deletion
+
+- Merged into the legacy Project deletion guard branch before retargeting its PR: project deletion now returns Conflict when any ContextSection owned by another project references the target as RepoId. It no longer clears RepoId and leaves Repo/Path scope metadata pointing at a deleted repository project.
+- Added Task-scoped Context protection to DeleteTaskHandler; deletion returns Conflict while a section in the same project references the task.
+- Combined with the Org Owner/system-admin-only physical delete guard, target-project RLS rebinding, pending/running command check and active-work check. The project deletion branch preserves Release history protection and never silently widens or invalidates Context scope.
+- Regression tests now cover unauthorized Project/Org Admin deletion, queued/running work, active Pipeline, Repo-scoped Context references, Task-scoped Context references and successful Org Owner deletion.
+- This remains application-level protection. Composite database RESTRICT foreign keys and production-data preflight for historical orphan TaskId/RepoId values remain follow-up work; no schema migration is included.
