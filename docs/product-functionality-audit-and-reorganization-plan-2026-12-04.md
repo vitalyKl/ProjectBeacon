@@ -315,7 +315,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Pipeline attention | Не показывает список ожидающих pipeline tasks | Показывает задачи, ожидающие продолжения |
 | Entry point | Полноценная страница и управление историей | Глобальный FAB и компактная панель |
 
-**Вывод:** Dock не является чистым дублем: контекст текущей страницы/задачи и waiting-pipeline attention — самостоятельные полезные сценарии. Излишним является повторное владение полным chat lifecycle: независимые model registry/session loading, send/abort/polling и большая часть model/composer controls.
+**Вывод:** Dock не является чистым дублем: контекст текущей страницы/задачи и waiting-pipeline attention — самостоятельные полезные сценарии. Излишним является повторное владение полным chat lifecycle: независимые model registry/session loading, send/abort/polling и большая часть model/composer controls. Follow-up verification (07.12.2026) found two additional gaps: (1) `OpenFullChat` passes only `sessionId`; `/chat` does not accept or resend the current `TaskId`, so Task context is lost for prompts after Dock → full Chat navigation; (2) Dock's `PollAsync` calls `ReloadWaitingTasks` before checking `_visible`, so it keeps querying while hidden on `/chat`. Existing tests cover Dock visibility and transient poll recovery but not task-context handoff or stopping hidden polling.
 
 Целевая модель:
 
@@ -591,8 +591,11 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 - [x] Описать parity matrix /chat vs ChatDock (код проверен 04.12.2026).
 - [ ] Ограничить Dock quick-access сценарием после parity tests и извлечения общего controller/state.
-- [ ] Сохранить session identity и возможность продолжить сессию в /chat.
+- [ ] Сохранить session identity при Dock → `/chat` handoff и явно сохранить/повторно авторизовать текущий Task context; `sessionId` alone is not sufficient.
 - [ ] Не потерять abort, retry, pending forms, Plan/Act, reasoning effort, tool outputs и usage в полном Chat.
+- [ ] Extract one shared Chat controller/state owner; `ChatPane` alone is only presentation and does not consolidate host polling/send/session state.
+- [ ] Stop Dock waiting-task polling while Dock is hidden (including on `/chat`); refresh the waiting badge when the Dock becomes available again.
+- [ ] Add regression tests for TaskId propagation and handoff, same-session continuation, abort/forms/tool output, and no Dock background polling while hidden.
 - [ ] Проверить mobile Chat, visual viewport и экранную клавиатуру.
 
 Критерий выхода: один полный Chat workflow; Dock не является вторым полным приложением.
