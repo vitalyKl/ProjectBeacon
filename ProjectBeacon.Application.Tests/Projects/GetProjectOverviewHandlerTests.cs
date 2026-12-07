@@ -47,7 +47,10 @@ public sealed class GetProjectOverviewHandlerTests : IDisposable
         var todo = TaskItem.Create("todo", project.Id);
         var inProgress = TaskItem.Create("progress", project.Id);
         inProgress.MoveToNextStatus();
-        _db.Tasks.AddRange(todo, inProgress);
+        var completed = TaskItem.Create("completed", project.Id);
+        completed.MoveToNextStatus();
+        completed.MoveToSubStage(TaskSubStage.Complete);
+        _db.Tasks.AddRange(todo, inProgress, completed);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var handler = new GetProjectOverviewHandler(HandlerSqlite.Factory(_connection));
@@ -58,12 +61,23 @@ public sealed class GetProjectOverviewHandlerTests : IDisposable
         var dto = result.Value!;
         Assert.Equal(project.Id, dto.Id);
         Assert.Equal("Mine", dto.Name);
-        Assert.Equal(2, dto.TotalTasks);
+        Assert.Equal(3, dto.TotalTasks);
         Assert.Equal(1, dto.Todo);
         Assert.Equal(1, dto.InProgress);
-        Assert.Equal(0, dto.Done);
-        Assert.Equal(2, dto.RecentTasks.Count);
+        Assert.Equal(1, dto.Done);
+        Assert.Equal(3, dto.RecentTasks.Count);
         Assert.All(dto.RecentTasks, t => Assert.Equal(project.Id, t.ProjectId));
+        Assert.False(Assert.Single(dto.RecentTasks, t => t.Id == todo.Id).IsCompletionTimestamp);
+        Assert.False(Assert.Single(dto.RecentTasks, t => t.Id == inProgress.Id).IsCompletionTimestamp);
+        Assert.True(Assert.Single(dto.RecentTasks, t => t.Id == completed.Id).IsCompletionTimestamp);
+
+        // The dashboard obtains the same DTO through ListMyProjectsHandler; preserve the
+        // distinction there as well, not only in the project overview query.
+        var list = await new ListMyProjectsHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(alice.Id, isAdmin: false, ct: TestContext.Current.CancellationToken);
+        Assert.True(list.Success, list.Error);
+        Assert.True(Assert.Single(list.Value!.RecentTasks, t => t.Id == completed.Id).IsCompletionTimestamp);
+        Assert.False(Assert.Single(list.Value.RecentTasks, t => t.Id == todo.Id).IsCompletionTimestamp);
     }
 
     [Fact]
