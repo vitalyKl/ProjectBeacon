@@ -3459,3 +3459,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
 - The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
+
+
+### Task cancellation wording — confirmed stop is not yet available
+
+- Task Detail previously displayed “Work cancelled” immediately after `CancelPipelineSessionHandler` / `CancelSubtaskHandler` succeeded. Those handlers close the application session and update queue rows, but a Running workstation command is currently moved directly to terminal `Cancelled` without daemon acknowledgement.
+- Replaced the success snackbar with “Cancellation recorded on the server. An already-running workstation process may continue until it exits.” in EN/RU/DE/JA/ZH. This accurately describes the existing server-side state without implying process termination.
+- This is a wording correction only. The generic per-command stop/ack protocol remains unimplemented; do not treat it as delivered by this UI change.
