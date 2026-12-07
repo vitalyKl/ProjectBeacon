@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tasks;
 
 using Application.Persistence;
 using Application.Authorization;
+using Application.Common;
 using Application.Security;
 using Domain.Entities.Tasks;
 using Domain.Enums;
@@ -563,7 +564,7 @@ public sealed class PipelineActorQueueDispatcher
         {
             await db.TaskWorkspaceSections.Where(section => section.Id == existing.Id)
                 .ExecuteUpdateAsync(update => update
-                    .SetProperty(section => section.Content, section => section.Content + "\\n\\n" + content)
+                    .SetProperty(section => section.Content, section => section.Content + "\n\n" + content)
                     .SetProperty(section => section.Revision, section => section.Revision + 1)
                     .SetProperty(section => section.UpdatedAt, now), ct);
         }
