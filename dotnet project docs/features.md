@@ -103,7 +103,9 @@ Current detailed contract: task-pipeline-local-agents.md. UI components include 
 Customer route: /chat. A global ChatDock is also hosted in MainLayout.
 
 - Chat supports persistent sessions, streaming text/reasoning/tool parts, model selection, usage/context display, Plan/Act switching, reasoning effort, interactive forms, abort and retry.
-- ChatPane is shared between the full /chat page and ChatDock. The current Dock still exposes a large subset of the full chat workflow; it is not yet limited to a minimal quick-prompt interaction.
+- ChatPane is shared between the full /chat page and ChatDock, but it is presentation-only: each host still owns its own session/model state, prompt/abort handlers and polling loop. The current Dock still exposes a large subset of the full chat workflow; it is not yet limited to a minimal quick-prompt interaction.
+- ChatDock adds the current page and authorized Task context to prompts and displays Waiting Pipeline tasks. However, OpenFullChat preserves only the sessionId; Task context is lost for subsequent prompts after handoff to /chat. Dock also continues polling Waiting Pipeline tasks while hidden on /chat because its loop checks visibility after the refresh.
+- Target: /chat is the only full session/history workspace; ChatDock remains a compact contextual composer/status entry point. Preserve the same session and re-authorize Task context through the full Chat route, extract one shared controller/state owner, and pause Dock polling while the Dock is hidden.
 - NativeAgentRuntime runs locally inside beacon client and implements the IAgentRuntime contract.
 - The runtime composes a session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor.
 - Configured Anthropic and OpenAI-compatible provider paths and local models served through the workstation model proxy are supported by the native provider layer.
