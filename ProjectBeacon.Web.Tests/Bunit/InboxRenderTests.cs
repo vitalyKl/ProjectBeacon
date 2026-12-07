@@ -52,7 +52,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void Inbox_LegacyReviewItems_RendersContextDecisionAndConstraintActions()
+    public void Inbox_OtherReviewItems_AreCountedVisibleAndKeepResourceSpecificActions()
     {
         var (_, projectId) = AuthenticateAsProjectOwner();
         var decision = Decision.Create(
@@ -80,7 +80,12 @@ public sealed class InboxRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
 
-        Assert.Contains("Existing review items", cut.Markup);
+        Assert.Contains("Other review items (3)", cut.Markup);
+        Assert.Contains("Context drafts awaiting review: 1", cut.Markup);
+        Assert.Contains("Proposed decisions: 1", cut.Markup);
+        Assert.Contains("Proposed constraints: 1", cut.Markup);
+        var reviewHeader = cut.Find("[data-testid='inbox-other-review-items'] .mud-expand-panel-header");
+        Assert.Equal("true", reviewHeader.GetAttribute("aria-expanded"));
         Assert.Contains("Context drafts awaiting review (1)", cut.Markup);
         Assert.Contains("Proposed decisions (1)", cut.Markup);
         Assert.Contains("Proposed constraints (1)", cut.Markup);
