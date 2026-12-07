@@ -197,7 +197,7 @@ else
                 {
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="Reload" Disabled="_busy">@(RuntimeState == "Failed" ? L["Retry"].Value : L["Reload"].Value)</MudButton>
                 }
-                @if (_canManageProxy && CanUnload)
+                @if (_canManageProxy && (CanUnload || (_diagnosticsDeviceId is not null && RuntimeState == "Busy")))
                 {
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error" OnClick="Unload" Disabled="@UnloadDisabled">@L["Unload"]</MudButton>
                 }
