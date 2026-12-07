@@ -220,7 +220,7 @@ public class StartReviewHandler : ICommandHandler<StartReviewCommand, Result<Pip
                 StringComparison.Ordinal))
             return Result.Failure<PipelineSessionDto>(
                 launched.Error ?? "Pipeline model backend owner does not match the pinned workstation owner.",
-                launched.ErrorCode,
+                launched.ErrorCode ?? ErrorCodes.PipelineModelRuntimeOwnerMismatch,
                 ErrorKind.Conflict);
 
         // Keep the Ready session as a manual fallback when the workstation is offline
