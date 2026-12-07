@@ -150,6 +150,18 @@ public sealed class ConstraintHandlerTests : IDisposable
         Assert.NotEqual(default, createdAt);
         Assert.Equal(ConstraintStatus.Proposed, created.Value.Status);
 
+        var listed = await new ListConstraintsHandler(
+                HandlerSqlite.Factory(_connection), new AuthorizationService())
+            .HandleAsync(_projectId, HumanActor(), TestContext.Current.CancellationToken);
+        Assert.True(listed.Success, listed.Error);
+        Assert.Equal(createdAt, Assert.Single(listed.Value!).CreatedAt);
+
+        var fetched = await new GetConstraintHandler(
+                HandlerSqlite.Factory(_connection), new AuthorizationService())
+            .HandleAsync(_projectId, created.Value.Id, HumanActor(), TestContext.Current.CancellationToken);
+        Assert.True(fetched.Success, fetched.Error);
+        Assert.Equal(createdAt, fetched.Value!.CreatedAt);
+
         var activated = await new ActivateConstraintHandler(HandlerSqlite.Factory(_connection), new AuthorizationService()).HandleAsync(created.Value!.Id, HumanActor(), TestContext.Current.CancellationToken);
         Assert.True(activated.Success);
         Assert.Equal(ConstraintStatus.Active, activated.Value!.Status);
