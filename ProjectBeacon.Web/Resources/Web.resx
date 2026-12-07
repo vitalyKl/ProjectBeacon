@@ -2949,14 +2949,14 @@ No Beacon-hosted coding agent.</value>
   <data name="WorkstationCommand" xml:space="preserve">
     <value>Workstation command</value>
   </data>
-  <data name="LegacyReviewItems" xml:space="preserve">
-    <value>Existing review items</value>
+    <data name="OtherReviewItems" xml:space="preserve">
+    <value>Other review items</value>
   </data>
   <data name="NeedsReviewContext" xml:space="preserve">
     <value>Context drafts awaiting review</value>
   </data>
-  <data name="NoLegacyReviewItems" xml:space="preserve">
-    <value>No existing review items.</value>
+    <data name="NoOtherReviewItems" xml:space="preserve">
+    <value>No other review items.</value>
   </data>
   <data name="ProposedDecisions" xml:space="preserve">
     <value>Proposed decisions</value>
