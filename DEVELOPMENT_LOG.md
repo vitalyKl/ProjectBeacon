@@ -3459,3 +3459,8 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
 - The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
+
+
+### Dashboard Project Pulse Context selection
+
+- Dashboard's Project Pulse includes a short `goals` / `definition_of_done` brief. It now includes only `Reviewed` sections with exact `Project` scope. Repo/Path/Task guidance and NeedsReview drafts remain in Context/Inbox and are never promoted to project-wide dashboard text. This is a safe summary projection, not a Context review surface.
