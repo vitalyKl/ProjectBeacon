@@ -82,6 +82,57 @@
             }
         }
 
+        @if (pipeline.LatestReviewRun is { } reviewRun)
+        {
+            <MudDivider Class="my-3" />
+            <MudText Typo="Typo.subtitle2">@L["ReviewRunEvidenceTitle"]</MudText>
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mt-2">
+                <StatusChip Color="@ReviewRunStatusColor(reviewRun.Status)" Label="@ReviewRunStatusLabel(reviewRun.Status)" />
+                <StatusChip Color="Color.Default" Label="@ReviewerTypeLabel(reviewRun.ReviewerType)" />
+                @if (reviewRun.IsLandingProof)
+                {
+                    <StatusChip Color="Color.Success" Label="@L["ReviewRunLandingProof"]" />
+                }
+                else if (reviewRun.IsCheckProof)
+                {
+                    <StatusChip Color="Color.Info" Label="@L["ReviewRunCheckProof"]" />
+                }
+                else
+                {
+                    <StatusChip Color="Color.Default" Label="@L["ReviewRunArtifactOnly"]" />
+                }
+            </MudStack>
+            <MudStack Spacing="1" Class="mt-1">
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    @L["ReviewRunStartedAt"]: <LocalTime Value="reviewRun.StartedAt" Format="g" />
+                </MudText>
+                @if (reviewRun.CompletedAt is { } completedAt)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                        @L["ReviewRunCompletedAt"]: <LocalTime Value="completedAt" Format="g" />
+                    </MudText>
+                }
+                @if (!string.IsNullOrWhiteSpace(reviewRun.CheckedBaseBranch))
+                {
+                    <MudText Typo="Typo.caption">
+                        @L["ReviewRunTargetBranch"]: @reviewRun.CheckedBaseBranch
+                    </MudText>
+                }
+                @if (!string.IsNullOrWhiteSpace(reviewRun.CheckedSourceSha))
+                {
+                    <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@reviewRun.CheckedSourceSha">
+                        @L["ReviewRunSourceSha"]: @reviewRun.CheckedSourceSha
+                    </MudText>
+                }
+                @if (!string.IsNullOrWhiteSpace(reviewRun.CheckedTreeSha))
+                {
+                    <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@reviewRun.CheckedTreeSha">
+                        @L["ReviewRunTreeSha"]: @reviewRun.CheckedTreeSha
+                    </MudText>
+                }
+            </MudStack>
+        }
+
         <MudDivider Class="my-3" />
         <MudText Typo="Typo.subtitle2">@L["LandingAttemptTitle"]</MudText>
         @if (pipeline.LatestLandingAttempt is { } landing)
@@ -247,6 +298,17 @@
         || attempt.Status is LandingAttemptStatus.Failed or LandingAttemptStatus.Conflicted or LandingAttemptStatus.Reverted;
 
     private string LandingStatusLabel(LandingAttemptStatus status) => L["LandingStatus" + status].Value;
+
+    private string ReviewRunStatusLabel(ReviewRunStatus status) => L["ReviewRunStatus" + status].Value;
+
+    private string ReviewerTypeLabel(ReviewerType type) => L["ReviewRunReviewer" + type].Value;
+
+    private static Color ReviewRunStatusColor(ReviewRunStatus status) => status switch
+    {
+        ReviewRunStatus.Completed => Color.Success,
+        ReviewRunStatus.Failed => Color.Error,
+        _ => Color.Warning
+    };
 
     private string LandingReasonLabel(string code)
     {
