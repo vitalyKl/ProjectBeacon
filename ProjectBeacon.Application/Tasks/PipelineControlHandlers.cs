@@ -327,10 +327,6 @@ public sealed class RestartPipelineHandler : ICommandHandler<RestartPipelineComm
                 return Result.Failure<PipelineStateDto>("Task not found.");
             if (task.PipelineStage is null or TaskPipelineStage.None)
                 return Result.Failure<PipelineStateDto>("Pipeline has not been initialized.");
-            if (task.Status == TaskItemStatus.Done || task.PipelineStage == TaskPipelineStage.Closed)
-                return Result.Failure<PipelineStateDto>(
-                    "A completed pipeline cannot be restarted. Create a follow-up task to continue work after a verified delivery.",
-                    ErrorKind.Conflict);
 
             var expectedStage = task.PipelineStage;
             var expectedStatus = task.Status;
