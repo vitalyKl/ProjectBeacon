@@ -114,6 +114,106 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
     }
 
     [Fact]
+    public async Task GetStatus_WithMultipleOnlineProjectRuntimesRequiresExplicitSelection()
+    {
+        Guid projectId;
+        Guid firstDeviceId;
+        Guid secondDeviceId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var owner = User.Create("multi-runtime-owner", "multi-runtime-owner@beacon.local", "hash");
+            var org = Org.Create("Multi runtime org");
+            _db.Users.Add(owner);
+            _db.Orgs.Add(org);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var project = Project.Create("Multi runtime project", null, org.Id);
+            _db.Projects.Add(project);
+            _db.ProjectMembers.Add(ProjectMember.Create(project.Id, owner.Id, MemberRole.Owner));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            projectId = project.Id;
+
+            var devices = new CreateDeviceHandler(HandlerSqlite.Factory(_connection));
+            var first = await devices.HandleAsync(
+                new CreateDeviceCommand(new CreateDeviceRequest("runtime-one", "fp-runtime-one", owner.Id)),
+                TestContext.Current.CancellationToken);
+            var second = await devices.HandleAsync(
+                new CreateDeviceCommand(new CreateDeviceRequest("runtime-two", "fp-runtime-two", owner.Id)),
+                TestContext.Current.CancellationToken);
+            Assert.True(first.Success, first.Error);
+            Assert.True(second.Success, second.Error);
+            firstDeviceId = first.Value!.Id;
+            secondDeviceId = second.Value!.Id;
+
+            var heartbeat = new HeartbeatDeviceHandler(HandlerSqlite.Factory(_connection));
+            var firstHeartbeat = await heartbeat.HandleAsync(
+                new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                    firstDeviceId,
+                    """{"llamaSwapStatus":{"available":true,"healthy":true,"loadedModel":"model-one"}}""",
+                    "{}")),
+                TestContext.Current.CancellationToken);
+            var secondHeartbeat = await heartbeat.HandleAsync(
+                new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                    secondDeviceId,
+                    """{"llamaSwapStatus":{"available":true,"healthy":true,"loadedModel":"model-two"}}""",
+                    "{}")),
+                TestContext.Current.CancellationToken);
+            Assert.True(firstHeartbeat.Success, firstHeartbeat.Error);
+            Assert.True(secondHeartbeat.Success, secondHeartbeat.Error);
+
+            var attach = new AttachRuntimeHandler(HandlerSqlite.Factory(_connection));
+            var actor = TestActorFactory.MemberFor(project.Id, owner.Id);
+            var firstAttached = await attach.HandleAsync(
+                new AttachRuntimeCommand(new AttachRuntimeRequest(
+                    project.Id, firstDeviceId, owner.Id, @"A:\runtime-one", actor)),
+                TestContext.Current.CancellationToken);
+            var secondAttached = await attach.HandleAsync(
+                new AttachRuntimeCommand(new AttachRuntimeRequest(
+                    project.Id, secondDeviceId, owner.Id, @"A:\runtime-two", actor)),
+                TestContext.Current.CancellationToken);
+            Assert.True(firstAttached.Success, firstAttached.Error);
+            Assert.True(secondAttached.Success, secondAttached.Error);
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var services = new ServiceCollection();
+        services.AddSingleton<IBeaconDbFactory>(factory);
+        services.AddTransient<EnqueueCommandHandler>();
+        services.AddTransient<GetCommandHandler>();
+        services.AddSingleton<ICommandDispatcher, ApplicationDispatcher>();
+        using var provider = services.BuildServiceProvider();
+        var proxy = new DeviceLlamaSwapProxy(factory, provider.GetRequiredService<ICommandDispatcher>());
+
+        var noSelection = await proxy.GetStatusAsync(TestContext.Current.CancellationToken);
+        Assert.False(noSelection.Available);
+        Assert.Null(noSelection.DeviceName);
+        Assert.Null(noSelection.LoadedModel);
+        Assert.Contains("Multiple project workstations are online", noSelection.Error);
+
+        var firstStatus = await proxy.GetStatusAsync(firstDeviceId, TestContext.Current.CancellationToken);
+        Assert.True(firstStatus.Available);
+        Assert.Equal("runtime-one", firstStatus.DeviceName);
+        Assert.Equal("model-one", firstStatus.LoadedModel);
+
+        var secondStatus = await proxy.GetStatusAsync(secondDeviceId, TestContext.Current.CancellationToken);
+        Assert.True(secondStatus.Available);
+        Assert.Equal("runtime-two", secondStatus.DeviceName);
+        Assert.Equal("model-two", secondStatus.LoadedModel);
+
+        var unattachedStatus = await proxy.GetStatusAsync(Guid.NewGuid(), TestContext.Current.CancellationToken);
+        Assert.False(unattachedStatus.Available);
+        Assert.Null(unattachedStatus.DeviceName);
+        Assert.Null(unattachedStatus.LoadedModel);
+
+        Assert.False(await proxy.ReloadAsync(TestContext.Current.CancellationToken));
+        Assert.False(await proxy.UnloadAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await _db.WorkstationCommands.IgnoreQueryFilters()
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task GetStatus_DoesNotReadOrControlMemberDeviceWithoutRuntimeBinding()
     {
         Guid projectId;
