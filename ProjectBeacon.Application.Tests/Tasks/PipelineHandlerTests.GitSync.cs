@@ -27,20 +27,38 @@ public sealed partial class PipelineHandlerTests
                 .Where(runtime => runtime.ProjectId == projectId)
                 .Select(runtime => runtime.DeviceId)
                 .FirstAsync(TestContext.Current.CancellationToken);
+            var requestedByUserId = await _db.DaemonDevices
+                .Where(device => device.Id == deviceId)
+                .Select(device => device.UserId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+            var reviewRunId = Guid.NewGuid();
+            var sourceSha = new string('a', 40);
+            var mergeCommitSha = new string('b', 40);
+            var remoteBaseSha = new string('c', 40);
+            var candidateTreeSha = new string('d', 40);
+            var landing = LandingAttempt.Start(
+                projectId, task.Id, reviewRunId, requestedByUserId, deviceId, "main",
+                sourceSha, new string('e', 40), new string('1', 64),
+                "Approved task branch ready for landing.");
+            landing.RecordPreview("main", remoteBaseSha, candidateTreeSha, new string('2', 64), 0, null);
+            landing.MarkExecutePending();
+            landing.RecordLanded(mergeCommitSha, candidateTreeSha, 0, new string('3', 64));
+            _db.LandingAttempts.Add(landing);
+
             _db.Tasks.Add(otherTask);
             _db.RemoteLandingProofs.Add(RemoteLandingProof.Create(
                 projectId,
                 task.Id,
                 deviceId,
-                Guid.NewGuid(),
+                reviewRunId,
                 "owner/repository",
                 42,
                 "https://github.com/owner/repository/pull/42",
                 $"beacon/task/{task.Id:N}",
                 "main",
-                new string('a', 40),
-                new string('b', 40),
-                new string('c', 40),
+                sourceSha,
+                mergeCommitSha,
+                remoteBaseSha,
                 DateTime.UtcNow.AddMinutes(-2),
                 DateTime.UtcNow.AddMinutes(-1)));
             _db.RemoteLandingProofs.Add(RemoteLandingProof.Create(
