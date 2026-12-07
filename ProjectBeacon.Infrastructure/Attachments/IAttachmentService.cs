@@ -4,7 +4,7 @@ using ProjectBeacon.Application.Authorization;
 
 public sealed record TaskAttachmentDto(
     Guid Id, Guid TaskId, string FileName, string ContentType,
-    long Length, DateTime CreatedAt, string CreatedByType);
+    long Length, DateTime CreatedAt, string CreatedByType, bool CreatedByIsCurrentActor);
 
 public interface IAttachmentService
 {
