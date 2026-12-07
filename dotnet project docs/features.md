@@ -47,7 +47,7 @@ The task pipeline has Planner, Actor and Review roles.
 - Actor executes one assigned subtask at a time for a given task. The server advances the queue after command completion.
 - Planner can be woken at configured checkpoints or when the Actor queue is empty.
 - Review examines task requirements and subtask artifacts, then approves or reopens a subtask with a fix note.
-- The task can be closed after approval. Force-close is a separately privileged and audited path.
+- The task can be closed after approval. Force-close is a separately privileged and audited path. A completed/Closed task cannot be reset through RestartPipeline; its immutable verified GitHub merge proof remains attached to that delivery. Follow-up work after delivery belongs in a new task/hotfix flow.
 - Failed sessions retain diagnostics and can be retried as new attempts.
 - Pipeline status exposes queued/running/waiting/completed/failed session lifecycle, timestamps, failure reason and activity snapshots.
 - Pending user forms suspend applicable idle/absolute timeout accounting until answered.
