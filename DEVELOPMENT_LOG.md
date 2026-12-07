@@ -3459,3 +3459,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
 - The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
+
+
+### Task attachment service authorization
+
+- Attachment list/download/upload routes already had TaskRead/TaskWrite HTTP filters, but the Web TaskAttachmentsPanel invoked the shared IAttachmentService directly. DatabaseAttachmentService previously did not authorize ListTaskAsync or ReadTaskAsync and treated the upload actor only as creator metadata.
+- The service now requires an ActorContext on list/read and enforces exact Task/Read for metadata/binary reads and Task/Update for writes. Upload checks before consuming the stream and rechecks inside the write transaction. API endpoints, Blazor and Organization Data Export pass the authenticated/authorized actor.
+- Regression coverage verifies a non-member cannot list/read/upload and a TaskRead-only API token cannot upload. Existing upload validation, storage/quota behavior and download headers are unchanged.
