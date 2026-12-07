@@ -6,6 +6,8 @@ using Application.Entitlements;
 using Application.Identity;
 using Application.Persistence;
 using Application.Projects;
+using Application.Tasks;
+using Domain.Entities.Context;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
@@ -296,6 +298,79 @@ public sealed class ProjectLifecycleTests : IDisposable
             .SingleAsync(item => item.Id == session.Id, TestContext.Current.CancellationToken)).Status);
         Assert.True(await _db.Projects.IgnoreQueryFilters()
             .AnyAsync(project => project.Id == projectId, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Delete_ProjectReferencedByAnotherProjectsContextReturnsConflict()
+    {
+        var (actor, contextProjectId) = await CreateOwnedProject();
+        var orgId = await _db.Projects.IgnoreQueryFilters()
+            .Where(project => project.Id == contextProjectId)
+            .Select(project => project.OrgId)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var repoProject = Project.Create("Context repository", null, orgId);
+        _db.Projects.Add(repoProject);
+
+        var section = ContextSection.Create(
+            "architecture",
+            "Repository architecture",
+            "Guidance scoped to the repository.",
+            contextProjectId,
+            ContextScopeType.Path,
+            repoId: repoProject.Id,
+            path: "src",
+            reviewState: ContextReviewState.Reviewed,
+            updatedByType: "user",
+            updatedById: actor.UserId!.Value.ToString("D"));
+        _db.ContextSections.Add(section);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
+            .HandleAsync(new DeleteProjectCommand(repoProject.Id, actor), TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(project => project.Id == repoProject.Id, TestContext.Current.CancellationToken));
+        var preserved = await _db.ContextSections.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == section.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(ContextScopeType.Path, preserved.ScopeType);
+        Assert.Equal(repoProject.Id, preserved.RepoId);
+        Assert.Equal("src", preserved.Path);
+    }
+
+    [Fact]
+    public async Task Delete_TaskReferencedByTaskScopedContextReturnsConflict()
+    {
+        var (actor, projectId) = await CreateOwnedProject();
+        var task = TaskItem.Create("Context-bound task", projectId);
+        _db.Tasks.Add(task);
+        var section = ContextSection.Create(
+            "task-guidance",
+            "Task guidance",
+            "Guidance for this task.",
+            projectId,
+            ContextScopeType.Task,
+            taskId: task.Id,
+            reviewState: ContextReviewState.Reviewed,
+            updatedByType: "user",
+            updatedById: actor.UserId!.Value.ToString("D"));
+        _db.ContextSections.Add(section);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var deleted = await new DeleteTaskHandler(HandlerSqlite.Factory(_connection), _auth)
+            .HandleAsync(
+                new DeleteTaskCommand(new DeleteTaskRequest(task.Id), actor),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.True(await _db.Tasks.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken));
+        var preserved = await _db.ContextSections.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == section.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(task.Id, preserved.TaskId);
+        Assert.Equal(ContextScopeType.Task, preserved.ScopeType);
     }
 
     [Fact]
