@@ -103,18 +103,8 @@ public sealed record DeviceRemoteLandingReconciliationResult(
 public sealed class ReconcileDeviceRemoteLandingHandler
 {
     private readonly IBeaconDbFactory _dbFactory;
-    private readonly ContentWriter _contentWriter;
 
-    public ReconcileDeviceRemoteLandingHandler(IBeaconDbFactory dbFactory)
-        : this(dbFactory, new ContentWriter())
-    {
-    }
-
-    public ReconcileDeviceRemoteLandingHandler(IBeaconDbFactory dbFactory, ContentWriter contentWriter)
-    {
-        _dbFactory = dbFactory;
-        _contentWriter = contentWriter;
-    }
+    public ReconcileDeviceRemoteLandingHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
 
     /// <summary>
     /// Records a definitive GitHub async merge failure for the exact queued request.
@@ -810,7 +800,7 @@ public sealed class ReconcileDeviceRemoteLandingHandler
             {
                 // A generated fallback note is still revisioned content. Persist its
                 // snapshot with device attribution; existing human notes remain untouched.
-                _contentWriter.AddVersion(db, task, "Device", deviceId.ToString("D"));
+                new ContentWriter().AddVersion(db, task, "Device", deviceId.ToString("D"));
             }
 
             db.RemoteLandingProofs.Add(proof);
