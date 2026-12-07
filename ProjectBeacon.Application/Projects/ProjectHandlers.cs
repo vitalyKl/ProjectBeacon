@@ -1,10 +1,12 @@
 namespace ProjectBeacon.Application.Projects;
 
 using Application.Authorization;
+using Application.Devices;
 using Application.Audit;
 using Application.Entitlements;
 using Application.Common;
 using Application.Releases;
+using Domain.Entities.Devices;
 using Domain.Entities.Projects;
 using Domain.Enums;
 using Application.Persistence;
@@ -420,7 +422,9 @@ public class ListProjectsHandler : ICommandHandler<ListProjectsCommand, Result<I
     }
 }
 /// <summary>
-/// Deletes a project and its dependent rows. Requires project administer. A database conflict returns a failure instead of throwing.
+/// Legacy physical-delete path. Restricted to the owning organization Owner or system admin,
+/// and refused while any project workstation command or agent session is pending/running.
+/// The intended reversible 30-day Project lifecycle is a separate, not-yet-implemented change.
 /// </summary>
 public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result<bool>>
 {
@@ -459,68 +463,119 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
                 if (project is null)
                     return Result.Failure<bool>("Project not found.", ErrorKind.NotFound);
 
-                // A project is the immutable parent of all release candidates and their
-                // audit history. Do not cascade-delete it while any Release record remains.
-                var hasReleaseHistory = await db.Releases.IgnoreQueryFilters()
-                    .AnyAsync(release => release.ProjectId == command.ProjectId, token);
-                if (hasReleaseHistory)
-                    return Result.Failure<bool>(
-                        "This project contains release history and cannot be permanently deleted.",
-                        ErrorKind.Conflict);
+                // Physical deletion is stricter than ordinary project administration:
+                // only the owning Org Owner or a system administrator may invoke it.
+                var isOrgOwner = command.Actor.UserId is { } actorUserId
+                    && await db.OrgMembers.AsNoTracking().AnyAsync(member =>
+                        member.OrgId == project.OrgId
+                        && member.UserId == actorUserId
+                        && member.Role == MemberRole.Owner, token);
+                if (!command.Actor.IsAdmin && !isOrgOwner)
+                    return Result.Forbidden<bool>(
+                        "Only the organization Owner or a system administrator can delete a project.");
 
-                // A project may also be used as the repository target of context sections
-                // owned by other projects. Clearing RepoId would leave Repo/Path sections
-                // with an invalid locator (and Path guidance must never become project-wide).
-                var isReferencedAsRepository = await db.ContextSections.IgnoreQueryFilters()
-                    .AnyAsync(section => section.RepoId == command.ProjectId
-                        && section.ProjectId != command.ProjectId, token);
-                if (isReferencedAsRepository)
-                    return Result.Failure<bool>(
-                        "This project is referenced as a repository by another project's context. Re-scope or remove those context sections before deleting it.",
-                        ErrorKind.Conflict);
+                // A Blazor circuit can be bound to a different active project while the
+                // Project Settings list allows deleting another project in the same Org.
+                // Rebind the project RLS GUC for the rest of this transaction; otherwise
+                // project-scoped commands/sessions belonging to the target may be hidden by
+                // the circuit's previous project scope. Org scope remains unchanged.
+                var previousProjectScope = db.FilterProjectId;
+                var rebindProjectScope = db.Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL"
+                    && previousProjectScope != project.Id;
+                if (rebindProjectScope)
+                    await db.Database.ExecuteSqlInterpolatedAsync(
+                        $"SELECT set_config('app.tenant_project_id', {project.Id.ToString("D")}, false)", token);
 
-                var taskIds = db.Tasks.IgnoreQueryFilters()
-                    .Where(task => task.ProjectId == command.ProjectId)
-                    .Select(task => task.Id);
-                await db.TaskDependencies.IgnoreQueryFilters()
-                    .Where(dependency => taskIds.Contains(dependency.TaskId)
-                        || taskIds.Contains(dependency.DependentTaskId))
-                    .ExecuteDeleteAsync(token);
-
-                await db.Decisions.IgnoreQueryFilters()
-                    .Where(decision => decision.ProjectId == command.ProjectId)
-                    .ExecuteUpdateAsync(update => update
-                        .SetProperty(decision => decision.SupersededById, (Guid?)null), token);
-                await db.Decisions.IgnoreQueryFilters()
-                    .Where(decision => decision.ProjectId == command.ProjectId)
-                    .ExecuteDeleteAsync(token);
-
-                await db.ContextSections.IgnoreQueryFilters()
-                    .Where(section => section.ProjectId == command.ProjectId)
-                    .ExecuteDeleteAsync(token);
-                await db.Constraints.IgnoreQueryFilters()
-                    .Where(constraint => constraint.ProjectId == command.ProjectId)
-                    .ExecuteDeleteAsync(token);
-
-                _auditWriter?.Stage(db, AuditEventFactory.ForActor(
-                    command.Actor,
-                    "project.deleted",
-                    "Project",
-                    project.Id.ToString(),
-                    project.OrgId,
-                    project.Id,
-                    detailsJson: """{"previousState":"Active","newState":"Deleted"}"""));
-                db.Projects.Remove(project);
                 try
                 {
-                    await db.SaveChangesAsync(token);
-                }
-                catch (DbUpdateException)
-                {
-                    return Result.Failure<bool>("Project could not be deleted.");
-                }
+                    using var targetProjectScope = rebindProjectScope
+                        ? db.EnterProjectScope(project.Id)
+                        : null;
 
-                return Result.Ok(true);
+                    // The project row lock above serializes this check with runtime command
+                    // enqueue and membership revocation. Ignore EF's stale circuit filter but
+                    // keep the exact ProjectId predicate; PostgreSQL RLS is rebound above.
+                    var hasQueuedOrRunningCommands = await db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                        .AnyAsync(workstationCommand =>
+                            workstationCommand.ProjectId == project.Id
+                            && (workstationCommand.Status == WorkstationCommandStatus.Pending
+                                || workstationCommand.Status == WorkstationCommandStatus.Running), token);
+                    var hasActiveWork = await ProjectRuntimeMutationGate.HasActiveRepositoryOperationAsync(
+                        db, project.Id, token);
+                    if (hasQueuedOrRunningCommands || hasActiveWork)
+                        return Result.Failure<bool>(
+                            "Project has queued or active workstation work. Let it finish before deleting the project.",
+                            ErrorKind.Conflict);
+
+                    // A project is the immutable parent of all release candidates and their
+                    // audit history. Do not cascade-delete it while any Release record remains.
+                    var hasReleaseHistory = await db.Releases.IgnoreQueryFilters()
+                        .AnyAsync(release => release.ProjectId == command.ProjectId, token);
+                    if (hasReleaseHistory)
+                        return Result.Failure<bool>(
+                            "This project contains release history and cannot be permanently deleted.",
+                            ErrorKind.Conflict);
+
+                    // A project may also be used as the repository target of Context
+                    // sections owned by other projects. Deletion must not null RepoId and leave
+                    // Repo/Path scopes with an invalid locator.
+                    var isReferencedAsRepository = await db.ContextSections.IgnoreQueryFilters()
+                        .AnyAsync(section => section.RepoId == command.ProjectId
+                            && section.ProjectId != command.ProjectId, token);
+                    if (isReferencedAsRepository)
+                        return Result.Failure<bool>(
+                            "This project is referenced as a repository by another project's context. Re-scope or remove those context sections before deleting it.",
+                            ErrorKind.Conflict);
+
+                    var taskIds = db.Tasks.IgnoreQueryFilters()
+                        .Where(task => task.ProjectId == command.ProjectId)
+                        .Select(task => task.Id);
+                    await db.TaskDependencies.IgnoreQueryFilters()
+                        .Where(dependency => taskIds.Contains(dependency.TaskId)
+                            || taskIds.Contains(dependency.DependentTaskId))
+                        .ExecuteDeleteAsync(token);
+
+                    await db.Decisions.IgnoreQueryFilters()
+                        .Where(decision => decision.ProjectId == command.ProjectId)
+                        .ExecuteUpdateAsync(update => update
+                            .SetProperty(decision => decision.SupersededById, (Guid?)null), token);
+                    await db.Decisions.IgnoreQueryFilters()
+                        .Where(decision => decision.ProjectId == command.ProjectId)
+                        .ExecuteDeleteAsync(token);
+
+                    await db.ContextSections.IgnoreQueryFilters()
+                        .Where(section => section.ProjectId == command.ProjectId)
+                        .ExecuteDeleteAsync(token);
+                    await db.Constraints.IgnoreQueryFilters()
+                        .Where(constraint => constraint.ProjectId == command.ProjectId)
+                        .ExecuteDeleteAsync(token);
+
+                    _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                        command.Actor,
+                        "project.deleted",
+                        "Project",
+                        project.Id.ToString(),
+                        project.OrgId,
+                        project.Id,
+                        detailsJson: """{"previousState":"Active","newState":"Deleted"}"""));
+                    db.Projects.Remove(project);
+                    try
+                    {
+                        await db.SaveChangesAsync(token);
+                    }
+                    catch (DbUpdateException)
+                    {
+                        return Result.Failure<bool>("Project could not be deleted.");
+                    }
+
+                    return Result.Ok(true);
+                }
+                finally
+                {
+                    if (rebindProjectScope)
+                        await db.Database.ExecuteSqlInterpolatedAsync(
+                            $"SELECT set_config('app.tenant_project_id', {previousProjectScope?.ToString("D") ?? string.Empty}, false)", token);
+                }
             },
             ct);
     }
