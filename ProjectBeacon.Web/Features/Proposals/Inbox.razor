@@ -55,6 +55,9 @@ else
             <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" AlignItems="AlignItems.Center">
                 <StatusChip Color="Color.Warning" Label="@($"{L["Pending"]}: {_summary?.TotalPending ?? 0}")" />
                 <StatusChip Color="Color.Error" Label="@($"{L["Conflicted"]}: {_summary?.ConflictedProposals ?? 0}")" />
+                <StatusChip Color="Color.Info" Label="@($"{L["NeedsReviewContext"]}: {_contextDrafts.Count}")" />
+                <StatusChip Color="Color.Default" Label="@($"{L["ProposedDecisions"]}: {_proposedDecisions.Count}")" />
+                <StatusChip Color="Color.Default" Label="@($"{L["ProposedConstraints"]}: {_proposedConstraints.Count}")" />
                 <MudText Typo="Typo.caption">@_project.Name</MudText>
                 @if (!_canGovernance)
                 {
@@ -262,12 +265,14 @@ else
         }
 
         <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-4">
-            <MudExpansionPanel Text="@($"{L["LegacyReviewItems"]} ({_contextDrafts.Count + _proposedDecisions.Count + _proposedConstraints.Count})")">
+            <MudExpansionPanel data-testid="inbox-other-review-items"
+                               Expanded="@HasOtherReviewItems"
+                               Text="@($"{L["OtherReviewItems"]} ({OtherReviewItemCount})")">
                 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
             <MudText Typo="Typo.subtitle2">@L["NeedsReviewContext"] (@_contextDrafts.Count)</MudText>
             @if (_contextDrafts.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["NoLegacyReviewItems"]</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["NoOtherReviewItems"]</MudText>
             }
             @foreach (var draft in _contextDrafts)
             {
@@ -351,6 +356,11 @@ else
     private bool _busy;
     private bool _canGovernance;
     private string? _error;
+
+    private int OtherReviewItemCount =>
+        _contextDrafts.Count + _proposedDecisions.Count + _proposedConstraints.Count;
+
+    private bool HasOtherReviewItems => OtherReviewItemCount > 0;
 
     private List<ProposalDto> _filteredProposals => _proposals
         .Where(item => string.IsNullOrWhiteSpace(_statusFilter) || item.Status.ToString() == _statusFilter)
