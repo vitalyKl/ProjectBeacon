@@ -3951,6 +3951,6 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>選択したワークステーションは無効です。</value>
   </data>
-  <data name="RemoteLandingProofVerified" xml:space="preserve"><value>GitHub マージを検証済み</value></data>
-  <data name="RemoteLandingProofVerifiedAt" xml:space="preserve"><value>リモートマージ検証日時</value></data>
+  <data name="RemoteLandingProofVerified" xml:space="preserve"><value>リモート PR の検証証跡</value></data>
+  <data name="RemoteLandingProofVerifiedAt" xml:space="preserve"><value>PR マージ検証日時</value></data>
 </root>
