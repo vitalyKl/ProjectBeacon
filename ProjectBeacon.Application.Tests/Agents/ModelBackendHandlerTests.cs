@@ -583,7 +583,7 @@ public sealed class ModelBackendHandlerTests : IDisposable
         Assert.True(read.Success, read.Error);
         Assert.True(reloaded.Success, reloaded.Error);
         Assert.True(unloaded.Success, unloaded.Error);
-        Assert.Equal(new Guid?[] { selectedDeviceId }, proxy.StatusTargets);
+        Assert.Equal(new Guid?[] { selectedDeviceId, selectedDeviceId, selectedDeviceId }, proxy.StatusTargets);
         Assert.Equal(new Guid?[] { selectedDeviceId }, proxy.ReloadTargets);
         Assert.Equal(new Guid?[] { selectedDeviceId }, proxy.UnloadTargets);
     }
