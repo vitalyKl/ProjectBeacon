@@ -3,6 +3,7 @@ namespace ProjectBeacon.Application.Tests;
 using Application.Persistence;
 using Application.Common;
 using Application.Devices;
+using Application.Authorization;
 using Domain.Entities.Identity;
 using Domain.Entities.Agents;
 using Domain.Entities.Projects;
@@ -249,7 +250,8 @@ public sealed class DeviceLlamaSwapProxyTests : IDisposable
             var attached = await new AttachRuntimeHandler(HandlerSqlite.Factory(_connection))
                 .HandleAsync(new AttachRuntimeCommand(new AttachRuntimeRequest(
                     project.Id, deviceId, owner.Id, @"A:\work",
-                    TestActorFactory.MemberFor(project.Id, owner.Id))), TestContext.Current.CancellationToken);
+                    new ActorContext(
+                        ActorType.Human, owner.Id, false, null, null, project.Id, org.Id, ApiTokenCapability.None))), TestContext.Current.CancellationToken);
             Assert.True(attached.Success, attached.Error);
 
             Assert.False(await _db.ProjectMembers.IgnoreQueryFilters()
