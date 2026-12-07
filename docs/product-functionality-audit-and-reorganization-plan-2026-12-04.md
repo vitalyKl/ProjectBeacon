@@ -160,7 +160,7 @@ Control Plane сюда не включается. Он остаётся отде
 | Comments / Discussion | TaskDiscussionPanel | KEEP + CLARIFY | Оставить для разговорной истории и замечаний участников |
 | Review Notes | TaskReviewNotesPanel | KEEP + CLARIFY | Оставить как структурированные заметки ревью; визуально объяснить разницу с Discussion |
 | Task Workspace | TaskDetail / Task workspace tools | KEEP | Сохранить как артефакты задачи, созданные агентами и людьми |
-| Attachments | TaskAttachmentsPanel | KEEP | Сохранить хранение, лимиты и безопасную выдачу; antivirus, expiry и dedup — отдельные GAP |
+| Attachments | TaskAttachmentsPanel | KEEP — lifecycle gaps | PostgreSQL metadata+bytea, bounded upload/type validation/project quotas and safe download are implemented. Individual delete/restore, antivirus/quarantine, expiry/retention and dedup are not implemented. FK mappings use TaskId/TaskAttachmentId without composite ProjectId references; add after mismatch preflight. PR #381 adds service-level TaskRead/TaskUpdate checks to direct Web/service calls; exact-head CI is pending. |
 | Task phases / Task Kinds | Agents / TaskKindEditor и TaskDetail | GROUP | Управление типами задач в AI & Runtime; назначенные фазы остаются видимы в Task Detail |
 | Subtasks | Task Work panel / Pipeline | KEEP | Оставить частью Pipeline задачи; не создавать отдельный независимый backlog подзадач |
 | Pipeline sessions | PipelinePanel / ActivityPanel | KEEP | Сохранить историю Planner/Actor/Review и диагностику в задаче |
@@ -524,7 +524,9 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 - additional product feature gates and usage counters;
 - individual data-subject export, deletion/erasure, retention/purge and correction reporting;
 - Kubernetes-native logs and live production operational verification;
-- attachment antivirus, expiry and deduplication.
+- individual attachment delete/restore policy and endpoint/UI;
+- attachment antivirus/quarantine, expiry/retention and deduplication;
+- preflight/repair and composite ProjectId+TaskId / ProjectId+AttachmentId foreign keys for attachment metadata and payload.
 
 ## 8. План реализации по этапам
 
