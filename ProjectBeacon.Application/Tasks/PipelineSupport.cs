@@ -360,6 +360,19 @@ internal static class PipelineSupport
             return 0;
 
         var completedAt = DateTime.UtcNow;
+
+        // The middleware already rejects a command-bound Harness token once its command
+        // leaves Running. Revoke the credential explicitly as well, so cancellation has
+        // the same durable credential-invalidation semantics as runtime access revocation.
+        await db.ApiTokens
+            .Where(token => token.ProjectId == projectId
+                && token.ClientKind == ApiTokenClientKind.Harness
+                && token.CommandId != null
+                && commandIds.Contains(token.CommandId.Value)
+                && token.RevokedAt == null)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(token => token.RevokedAt, completedAt), ct);
+
         return await db.WorkstationCommands.IgnoreQueryFilters()
             .Where(command => commandIds.Contains(command.Id)
                 && (command.Status == WorkstationCommandStatus.Pending
