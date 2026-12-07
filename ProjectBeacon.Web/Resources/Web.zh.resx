@@ -3959,4 +3959,18 @@
   <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>工作站验证时间</value></data>
   <data name="ExternalMergeProofSourceBranch" xml:space="preserve"><value>源分支</value></data>
   <data name="ExternalMergeProofRemoteBaseSha" xml:space="preserve"><value>获取的目标提交</value></data>
+  <data name="ReviewRunEvidenceTitle" xml:space="preserve"><value>审查验证证据</value></data>
+  <data name="ReviewRunStatusStarted" xml:space="preserve"><value>已开始</value></data>
+  <data name="ReviewRunStatusCompleted" xml:space="preserve"><value>已完成</value></data>
+  <data name="ReviewRunStatusFailed" xml:space="preserve"><value>失败</value></data>
+  <data name="ReviewRunReviewerAgent" xml:space="preserve"><value>代理</value></data>
+  <data name="ReviewRunReviewerHuman" xml:space="preserve"><value>人工</value></data>
+  <data name="ReviewRunLandingProof" xml:space="preserve"><value>精确源提交已验证</value></data>
+  <data name="ReviewRunCheckProof" xml:space="preserve"><value>任务检查已完成</value></data>
+  <data name="ReviewRunArtifactOnly" xml:space="preserve"><value>仅审查产物</value></data>
+  <data name="ReviewRunStartedAt" xml:space="preserve"><value>开始时间</value></data>
+  <data name="ReviewRunCompletedAt" xml:space="preserve"><value>完成时间</value></data>
+  <data name="ReviewRunTargetBranch" xml:space="preserve"><value>已检查的目标分支</value></data>
+  <data name="ReviewRunSourceSha" xml:space="preserve"><value>已检查的源 SHA</value></data>
+  <data name="ReviewRunTreeSha" xml:space="preserve"><value>已检查的树 SHA</value></data>
 </root>
