@@ -7,7 +7,7 @@ using Application.Persistence;
 using Application.Runtime;
 using Microsoft.EntityFrameworkCore;
 /// <summary>
-/// Serves llama-swap status, reload, and unload by reading device heartbeats and enqueueing device commands.
+/// Serves llama-swap status and controls only on an online workstation explicitly attached to the current project.
 /// </summary>
 public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
 {
@@ -72,6 +72,9 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
                 .Where(r => r.ProjectId == projectId)
                 .Select(r => r.DeviceId)
                 .ToListAsync(ct);
+            // Project membership alone is not consent to inspect or control a user's
+            // workstation. Only an explicit ProjectRuntime binding makes a device
+            // available to the project; if all attached runtimes are offline, fail closed.
             if (runtimeIds.Count > 0)
             {
                 var runtimeDevices = await db.DaemonDevices.Where(d => runtimeIds.Contains(d.Id)).ToListAsync(ct);
@@ -83,20 +86,6 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
                     return onlineRuntime;
             }
 
-            var memberIds = await db.ProjectMembers.IgnoreQueryFilters()
-                .Where(m => m.ProjectId == projectId)
-                .Select(m => m.UserId)
-                .ToListAsync(ct);
-            if (memberIds.Count > 0)
-            {
-                var memberDevices = await db.DaemonDevices.Where(d => memberIds.Contains(d.UserId)).ToListAsync(ct);
-                var onlineMember = memberDevices
-                    .Where(d => d.IsOnline(now))
-                    .OrderByDescending(d => d.LastHeartbeatAt)
-                    .FirstOrDefault();
-                if (onlineMember is not null)
-                    return onlineMember;
-            }
         }
 
         return null;
