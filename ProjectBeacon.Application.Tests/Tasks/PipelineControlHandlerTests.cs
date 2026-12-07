@@ -49,6 +49,31 @@ public sealed partial class PipelineHandlerTests
         }
 
         var actorUserId = actorUser.Id;
+        using (TenantScope.EnterUnscoped())
+        {
+            var runningCommands = await _db.WorkstationCommands
+                .Where(command => command.ProjectId == projectId
+                    && command.Kind == WorkstationCommandKind.RunPipelineSession
+                    && command.Status == WorkstationCommandStatus.Running)
+                .ToListAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(2, runningCommands.Count);
+            foreach (var command in runningCommands)
+            {
+                _db.ApiTokens.Add(ApiToken.Create(
+                    "pipeline-harness",
+                    "hash-" + Guid.NewGuid().ToString("N"),
+                    "bcn_test",
+                    projectId,
+                    ApiTokenCapability.TaskRead | ApiTokenCapability.TaskWrite,
+                    DateTime.UtcNow.AddMinutes(10),
+                    actorUserId,
+                    ApiTokenClientKind.Harness,
+                    command.DeviceId,
+                    command.Id));
+            }
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
         var actorContext = new ActorContext(
             ActorType.Human, actorUserId, false, null, null, projectId, null, ApiTokenCapability.None);
         var cancelled = await new CancelPipelineHandler(factory)
@@ -68,6 +93,16 @@ public sealed partial class PipelineHandlerTests
                 .ToListAsync(TestContext.Current.CancellationToken);
             Assert.Equal(2, commands.Count);
             Assert.All(commands, command => Assert.Equal(WorkstationCommandStatus.Cancelled, command.Status));
+
+            var commandIds = commands.Select(command => command.Id).ToArray();
+            var harnessTokens = await _db.ApiTokens
+                .Where(token => token.ClientKind == ApiTokenClientKind.Harness
+                    && token.CommandId != null
+                    && commandIds.Contains(token.CommandId.Value))
+                .ToListAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(2, harnessTokens.Count);
+            Assert.All(harnessTokens, token => Assert.NotNull(token.RevokedAt));
+
             var history = await _db.ContentVersions.SingleAsync(
                 version => version.TargetId == task.Id
                     && version.TargetKind == ContentTargetKind.TaskDescription
