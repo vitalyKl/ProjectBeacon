@@ -475,3 +475,16 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
+
+
+## 2026-12-07 — Completed task restart vs immutable delivery proof
+
+### Confirmed issue
+- Task Detail hides RestartPipeline when the task is `Done` or the pipeline stage is `Closed`, but `RestartPipelineHandler` previously checked only that a pipeline had been initialized. A direct authorized API call could therefore reset a completed/Closed task to Todo/null pipeline state even though the task already had an immutable `RemoteLandingProof` for its verified GitHub merge.
+- `RemoteLandingProof` is intentionally immutable and unique per ProjectId+TaskId. `PipelineSupport.StateAsync` continues to project that proof into Task Detail. Restarting a completed task would make old delivery evidence look like it belongs to a new run, while a later successful merge could not create another proof due to the unique key.
+- The UI already hides this action for completed/Closed tasks; the gap was missing server-side parity.
+
+### Correction
+- `RestartPipelineHandler` now returns Conflict when Task status is Done or PipelineStage is Closed. It does not reset task content/state, remove historical sessions, or alter RemoteLandingProof.
+- Regression test creates a completed task and immutable GitHub merge proof, calls RestartPipeline directly as an authorized Project Admin, and verifies Conflict plus preservation of Done/Closed state and exact proof identity.
+- This does not prohibit restart of an incomplete/cancelled pipeline, and does not add a new task reopen/forward-port workflow. Work after a verified delivery should use a follow-up task/hotfix flow rather than erasing the completed task's delivery identity.
