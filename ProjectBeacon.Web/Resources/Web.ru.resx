@@ -1000,6 +1000,7 @@
 <data name="NoRecentActivity" xml:space="preserve">
     <value>Недавней активности нет.</value>
   </data>
+<data name="NoRecentTasks" xml:space="preserve"><value>Недавних задач нет.</value></data>
 <data name="LastActivity" xml:space="preserve">
     <value>Последняя активность</value>
   </data>
