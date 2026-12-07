@@ -3459,3 +3459,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prepare the next four-component patch version `0.7.5.15` (after published `v0.7.5.14`). The version bump must pass its own exact-head CI and be merged before tag creation.
 - The repository's documented bootstrap release path remains active while `.beacon/release.json` is absent: the exact `v0.7.5.15` tag starts the protected release workflow, which reruns tests, builds the immutable image, scans it, uploads client assets, deploys the verified digest to the VPS with rollback protection, and checks the public version/Git SHA. No tag or production deployment is created by this version-bump PR.
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
+
+
+### Preserve task review notes during external GitHub merge reconciliation
+
+- A verified external GitHub merge previously passed a generated PR/SHA trace to `TaskItem.ClosePipeline`, replacing any existing human/agent `ReviewNotes`. The task-level typed `RemoteLandingProof` is the authoritative merge record, so reconciliation now preserves non-empty Review Notes and only uses the generated trace when no review summary exists.
+- When reconciliation must create that fallback Review Notes value, it records a `ContentVersion` with Device attribution. Existing human notes are not rewritten or spuriously revisioned.
+- Added regression coverage for preserving an existing human summary and for versioning the generated fallback. No schema or GitHub merge behavior changed.
