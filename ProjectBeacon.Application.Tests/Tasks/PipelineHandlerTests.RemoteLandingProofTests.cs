@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tests;
 
 using Application.Persistence;
 using Application.Tasks;
+using Domain.Entities.Evals;
 using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
@@ -87,6 +88,72 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal("https://github.com/acme/project/pull/42", state.RemoteLandingProof.PullRequestUrl);
             Assert.Equal(mergeCommitSha, state.RemoteLandingProof.MergeCommitSha);
             Assert.Equal(now, state.RemoteLandingProof.VerifiedAtUtc);
+        }
+    }
+
+    [Fact]
+    public async Task PipelineState_ProjectsRemoteProofForLatestApprovedReviewWithoutLandingAttempt()
+    {
+        var (projectId, task) = await SeedTaskAsync("External merge without Beacon landing attempt");
+        using (TenantScope.EnterUnscoped())
+        {
+            var runtime = await _db.ProjectRuntimes.SingleAsync(
+                item => item.ProjectId == projectId,
+                TestContext.Current.CancellationToken);
+            var device = await _db.DaemonDevices.SingleAsync(
+                item => item.Id == runtime.DeviceId,
+                TestContext.Current.CancellationToken);
+
+            task.StartPipeline();
+            task.EnterExecuting();
+            task.EnterReview();
+            task.SetApproved();
+            _db.ReviewVerdicts.Add(ReviewVerdict.Create(
+                task.Id, projectId, ReviewVerdictKind.Approve, "Reviewed and approved."));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var sourceSha = new string('a', 40);
+            var review = ReviewRun.Start(projectId, task.Id, ReviewerType.Agent, Guid.NewGuid());
+            review.SetCheckCommandHash(new string('f', 64));
+            review.CompleteCheck(
+                "Pinned review check passed.",
+                "review-artifact",
+                sourceSha,
+                new string('b', 40),
+                device.Id,
+                "main");
+            _db.ReviewRuns.Add(review);
+
+            task.ClosePipeline("Human review summary remains the task-level review note.");
+            var proof = RemoteLandingProof.Create(
+                projectId,
+                task.Id,
+                device.Id,
+                review.Id,
+                "acme/project",
+                42,
+                "https://github.com/acme/project/pull/42",
+                $"beacon/task/{task.Id:N}",
+                "main",
+                sourceSha,
+                new string('c', 40),
+                new string('d', 40),
+                DateTime.UtcNow.AddMinutes(-2),
+                DateTime.UtcNow.AddMinutes(-1));
+            _db.RemoteLandingProofs.Add(proof);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var state = await PipelineSupport.StateAsync(
+                _db,
+                task,
+                TestContext.Current.CancellationToken);
+
+            Assert.Null(state.LatestLandingAttempt);
+            Assert.NotNull(state.RemoteLandingProof);
+            Assert.Equal(review.Id, proof.ReviewRunId);
+            Assert.Equal(sourceSha, state.RemoteLandingProof!.SourceSha);
+            Assert.Equal(42, state.RemoteLandingProof.PullRequestNumber);
+            Assert.Equal(proof.MergeCommitSha, state.RemoteLandingProof.MergeCommitSha);
         }
     }
 
