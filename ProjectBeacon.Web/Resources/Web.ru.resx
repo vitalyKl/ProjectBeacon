@@ -3952,4 +3952,8 @@
     <value>Проект восстановлен.</value>
   </data>
 
+  <data name="ProjectTrashOrganization" xml:space="preserve">
+    <value>Организация</value>
+  </data>
+
 </root>
