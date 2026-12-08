@@ -14,14 +14,20 @@ using ProjectBeacon.Cli.Client.AgentHarness;
 public sealed class RunPipelineSessionDispatchTests
 {
     [Theory]
-    [InlineData("Planner", false)]
-    [InlineData("Actor", false)]
-    [InlineData("Review", false)]
-    [InlineData("Planner", true)]
-    [InlineData("Actor", true)]
-    [InlineData("Review", true)]
-    public async Task RunPipelineSession_ExecutesNativeTurn_WithScopedHarnessAuthorization(
-        string role, bool timeoutFirstProgress)
+    [InlineData("Planner", false, false)]
+    [InlineData("Actor", false, false)]
+    [InlineData("Review", false, false)]
+    [InlineData("Planner", true, false)]
+    [InlineData("Actor", true, false)]
+    [InlineData("Review", true, false)]
+    [InlineData("Planner", false, true)]
+    [InlineData("Actor", false, true)]
+    [InlineData("Review", false, true)]
+    [InlineData("Planner", true, true)]
+    [InlineData("Actor", true, true)]
+    [InlineData("Review", true, true)]
+    public async Task RunPipelineSession_ExecutesSelectedRuntime_WithScopedHarnessAuthorization(
+        string role, bool timeoutFirstProgress, bool useMaf)
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-dispatch-" + Guid.NewGuid().ToString("N"));
         var projectRoot = Path.Combine(temp, "project");
@@ -62,17 +68,30 @@ public sealed class RunPipelineSessionDispatchTests
                 http,
                 llama,
                 settingsLoader,
-                runtimeFactory: llamaSync => new NativeAgentRuntime(
-                    http,
-                    llama,
-                    llamaSync,
-                    settingsLoader,
-                    providerFactory: (_, _, _) => new StubProvider(model => requestedModel = model),
-                    mcpClientFactory: (authorization, _) =>
-                    {
-                        capturedAuthorization = authorization;
-                        return Task.FromResult<IMcpToolClient>(new StubMcpToolClient());
-                    }));
+                runtimeFactory: llamaSync => useMaf
+                    ? new MafAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        msg => { },
+                        providerFactory: (_, _, _) => new StubProvider(model => requestedModel = model),
+                        mcpClientFactory: (authorization, _) =>
+                        {
+                            capturedAuthorization = authorization;
+                            return Task.FromResult<IMcpToolClient>(new StubMcpToolClient());
+                        })
+                    : new NativeAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        providerFactory: (_, _, _) => new StubProvider(model => requestedModel = model),
+                        mcpClientFactory: (authorization, _) =>
+                        {
+                            capturedAuthorization = authorization;
+                            return Task.FromResult<IMcpToolClient>(new StubMcpToolClient());
+                        }));
             var state = new DaemonRuntimeState("http://localhost", null);
             var timing = new DaemonTiming
             {
@@ -90,7 +109,7 @@ public sealed class RunPipelineSessionDispatchTests
                 role,
                 subtaskId,
                 reportsDiff = false,
-                title = "Native pipeline dispatch test",
+                title = useMaf ? "MAF pipeline dispatch test" : "Native pipeline dispatch test",
                 prompt = "Respond with the completion marker.",
                 model = "beacon-local/test-model",
                 contextLimit = 4096,
