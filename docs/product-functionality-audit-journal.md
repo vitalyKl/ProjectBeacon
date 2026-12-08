@@ -467,14 +467,14 @@ This section makes the approved Personal/Team direction concrete without selecti
 - **PR #330 merged** as `6b7669a52269742ad83e351a8e1f2ed386c0a2f9`: effective-access revocation now runs when a ProjectMember is removed and when an Org Owner/Admin is demoted, removed or leaves. It scans only projects in the authorized organization and revokes a user's runtime only if no direct ProjectMember, inherited Org Owner/Admin or System Administrator access remains. Direct ProjectMember relationships are preserved when an Org membership is removed.
 - **Exact former-member detach is closed by PR #330:** the authenticated owner of the exact bound device can detach their legacy ProjectRuntime after losing project visibility through a narrowly scoped route; it reveals neither project metadata nor LocalRoot. Other callers still require ProjectRuntime/Read and device-owner or Project/Org Admin authority. Detach serializes with harness-token issuance by locking the exact runtime row.
 - **Command/credential revocation is closed by PR #330:** Pending runtime-scoped commands are cancelled through normal failure completion effects so pending sessions, subtasks, evals/reviews and proposals are not stranded. Command-bound harness tokens are revoked for both Pending and Running commands. Running command rows/processes remain Running; revoking their API token does not terminate an already executing local process.
-- **Still open:** there is no generic daemon stop/ack protocol for every arbitrary workstation command. The 2026-12-08 Pipeline protocol covers `ChatPrompt` and `RunPipelineSession`; `RunReviewCheck`, GitLand, RepoPatch, client update and other long operations still need command-specific stop/ack contracts. Never describe a database cancellation or token revocation alone as proof that the local process stopped.
+- **Still open:** there is no generic daemon stop/ack protocol for every arbitrary workstation command. The 2026-12-08 server-issued stop/ack protocol covers `RunPipelineSession`; ordinary `ChatPrompt` cancellation continues through the existing `ChatAbort` control command. `RunReviewCheck`, GitLand, RepoPatch, client update and other long operations still need command-specific stop/ack contracts. Never describe a database cancellation or token revocation alone as proof that the local process stopped.
 
 ### Next audit actions
 - PR #323 (Context server contract), #321 (explicit workstation selection), #318 (runtime inventory UI/audit), #312 (runtime inventory UI) and #330 (effective-access runtime revocation) are merged.
 - Complete PR #331 (shared CompileBrief/AGENTS export selector) after exact-head Linux/Windows/macOS CI.
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
-- Extend the capability-gated stop/ack protocol from `ChatPrompt` and `RunPipelineSession` to the remaining long-running command kinds, starting with `RunReviewCheck`; retain recovery and explicit unconfirmed-stop semantics for older clients.
+- Extend the capability-gated stop/ack protocol from `RunPipelineSession` to the remaining long-running command kinds, starting with `RunReviewCheck`; retain recovery and explicit unconfirmed-stop semantics for older clients.
 
 
 ## 2026-12-08 — Pipeline prompt cancellation stop/ack implementation
