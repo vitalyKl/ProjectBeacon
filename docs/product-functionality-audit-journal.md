@@ -502,3 +502,49 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Cross-platform CI and race/interleaving validation remain required before merge. The new server-issued stop/ack implementation covers `RunPipelineSession`; ordinary Chat cancellation continues through `ChatAbort`. Arbitrary workstation command kinds still need their own cancellation contract. It is not a claim that arbitrary process trees are OS-sandboxed or universally terminated.
 - A call-site audit found that several handlers saved session/task changes before invoking the stop-request helper, then committed without saving the newly added control command. Added explicit persistence before commit at each direct call site and in the shared Actor helper; lifecycle tests verify the stop row is present after the handler returns.
 - The cancellation helper re-reads and guards each target by current status and attempt count, so a concurrent recovery/reclaim is reconciled to the current generation rather than emitting a stale stop request or leaving newly Pending work runnable.
+
+## 2026-12-08 — Project-only invitation consent and shared workspace seat accounting (PR #396)
+
+### Verified gap and implementation
+
+- Direct Project invitation acceptance previously created an `OrgMember(Member)` for a user without Org membership and expired a matching pending Org invitation. The Project invite could therefore consume a separate Org invite, including one granting Org Admin/Owner, without explicit consent to that Org role.
+- Accepting/registering through a Project invitation now creates only `ProjectMember`. A separate Org invitation remains Pending until the user explicitly accepts that Org invitation.
+- `members` quota accounting now counts distinct active users reached through either `OrgMember` or any `ProjectMember` in the workspace, plus unique pending Org/Project invitation emails not already represented by an active member.
+- Project invite creation now reserves a workspace seat and serializes its duplicate check, capacity check and insert under the existing organization advisory transaction lock.
+- Direct `AddProjectMemberHandler` now uses that same organization capacity lock and shared seat evaluator, in addition to the existing project row lock. Org invite create/accept, Project invite accept and invite-based registration use the same evaluator.
+- No database schema change or migration was required. Owner-invite authority revalidation, organization lifecycle checks, authorization boundaries and audit writes remain in place.
+
+### Regression coverage
+
+- Replaced tests that asserted Project invite acceptance automatically joined the Org or expired a separate Org invite.
+- Added coverage for both logged-in acceptance and new-account registration when both Project and Org invitations exist; the Project invitation grants only project access and leaves the Org invitation Pending.
+- Added coverage for deduplicating an OrgMember + ProjectMember as one seat, reserving a seat when creating a Project invite, and denying direct ProjectMember addition when the shared workspace cap is full.
+- Exact-head Linux/PostgreSQL, Windows and macOS CI passed on PR #396 head `fa2a94ada53c17790f104af9fe60b46e6dd843b7`; PR #396 merged to main as `0c64ae2f3b6ae6991e506644188873a2125c9690`.
+
+### Remaining SaaS work
+
+This PR closed the project-only invitation and shared member-seat accounting items only. Personal workspace onboarding/conversion, payment provider integration, checkout/webhooks/refunds/reconciliation and individual data erasure remain separate audit workstreams. Project soft-delete/restore/purge is now implemented separately in PR #397 pending exact-head CI. Control Plane roles, TOTP, audit and operator infrastructure were not changed by PR #396.
+
+## 2026-12-08 — Project Trash, 30-day restore and server-side purge (PR #397)
+
+### Contract implemented in the feature branch
+
+- Added `DeletedAtUtc` and `PurgeAtUtc` to Project. Soft-delete sets a fixed 30-calendar-day deadline; restore is accepted only strictly before that deadline. Both transitions advance the Project revision.
+- Normal project lists/current-project lookups and project-scoped EF queries exclude deleted projects. The PostgreSQL migration updates the parent Project RLS policy and all project-scoped child policies so a deleted parent hides retained Projects/Tasks/Releases/other project data even from a tenant using only the exact ProjectId GUC. Explicit unscoped lifecycle/Worker paths remain bounded by exact project/org predicates.
+- Lifecycle authorization is narrower than `Project/Administer`: only the exact Organization Owner or System Admin can delete, restore or list Trash. Project Owner/Admin and Org Admin are denied.
+- Soft-delete is permitted even with Release history. It preserves the Beacon graph for recovery, revokes active project API tokens, expires pending Project invites, and does not restore credentials/invites when the project is restored.
+- Delete fails closed while any project workstation command is Pending/Running, a PipelineSession is Ready/Active/WaitingForUser, or a non-archived ChatSession is Streaming. Existing shared mutation gates reject subsequent pipeline, runtime/workstation, Git and Release work for deleted projects.
+- Added org Trash/Restore endpoints and Project Settings UI with local-time DeletedAt/PurgeAt display and permission-gated restore/delete actions in EN/DE/JA/RU/ZH.
+- Worker purge runs in bounded batches, rechecks the exact PurgeAt deadline under the same Project row lock, and defers if an active workstation command reappears. It removes restrictive FK dependents in dependency order (remote landing proofs, candidate snapshots, milestones, task lineage, API tokens, commands and Releases), clears only external RepoId references to the deleted project, then cascades the remaining project-owned Beacon data.
+- Purge deletes the Beacon-side ProjectRuntime binding but preserves the user-owned DaemonDevice. No local folders, Git repositories or worktrees are deleted, and no filesystem cleanup command is sent to any workstation. AuditEvents remain under the separate audit retention policy.
+
+### Regression coverage
+
+- Application tests cover exact Organization Owner/System Admin authorization, rejection for Project Admin/Org Admin, 30-day restore cutoff, preservation of Release data, token revocation, expired invitations, scoped reads hiding retained data, pending/running command protection and live Pipeline/Chat session protection.
+- Worker tests cover the recovery deadline, active-command deferral and purge through Release/Candidate/Milestone/Hotfix/ForwardPort/RemoteLandingProof/API-token/WorkstationCommand restrictive relationships while retaining the user-owned Device.
+- PostgreSQL tests cover the exact ProjectId tenant RLS view and the real `beacon_runtime` role; BUnit tests cover Trash/restore controls and visibility.
+
+### Verification status
+
+- PR #397 is a Draft and still needs exact-head Linux/PostgreSQL, Windows and macOS CI. The feature branch was created before PR #396 merged and requires synchronization with current main; the branch's tenant-bypass allowlist has been reconciled with the merged seat-accounting paths. Do not merge until the sync/conflict and exact-head CI checks are green.
+- Production browser/VPS acceptance, actual deployment migration/rollback and verification that the configured Worker runs the purge service are operational checks and are not claimed complete by CI.
