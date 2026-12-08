@@ -224,7 +224,7 @@ public sealed class DaemonCommandLoopTests
         var cancellationObserved = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var api = new CancellationLaneApi(
             promptId, cancelId, promptStarted, WorkstationCommandKind.RunPipelineSession,
-            targetGeneration: 6, controlCompleted);
+            targetGeneration: 6, controlCompleted: controlCompleted);
         var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
         var executor = new CancellationAwareExecutor(promptStarted, cancellationObserved, controlCompleted);
         var state = new DaemonRuntimeState("http://localhost", null);
@@ -251,7 +251,7 @@ public sealed class DaemonCommandLoopTests
             Assert.True(cancellation.RootElement.GetProperty("success").GetBoolean());
             Assert.False(cancellation.RootElement.GetProperty("cancelled").GetBoolean());
             Assert.Equal(1, cancellation.RootElement.GetProperty("generation").GetInt32());
-            Assert.False(cancellation.RootElement.GetProperty("result").GetProperty("matched").GetBoolean());
+            Assert.False(cancellation.RootElement.GetProperty("resultJson").GetString() is { } resultJson ? JsonDocument.Parse(resultJson).RootElement.GetProperty("matched") : default.GetBoolean());
         }
 
         Assert.Equal(1, executor.PromptExecutions);
