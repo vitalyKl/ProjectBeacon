@@ -415,9 +415,10 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             {
                 if (command.Request.Success || row.Status != WorkstationCommandStatus.Running)
                     return Result.Failure<WorkstationCommandDto>("Only a running command can acknowledge cancellation.");
-                if (row.Kind != WorkstationCommandKind.RunPipelineSession || row.ProjectId is not { } cancellationProjectId)
+                if (row.Kind != WorkstationCommandKind.RunPipelineSession || row.ProjectId is null)
                     return Result.Failure<WorkstationCommandDto>("This command kind does not support stop acknowledgement.");
 
+                var cancellationProjectId = row.ProjectId.Value;
                 var cancellationGeneration = command.Request.Generation ?? row.Attempts + 1;
                 var stopWasRequested = await PipelineSupport.HasMatchingStopRequestAsync(
                     db,
