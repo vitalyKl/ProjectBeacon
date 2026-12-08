@@ -120,7 +120,12 @@
         : L["EarlierSubtaskPending"].Value;
     private bool CanStartActorSession => CanActOnSubtask
         && !ActorQueueBlocked
-        && Preflight is { HasOnlineSupportedWorkstation: true, ActorModelConfigured: true };
+        && Preflight is
+        {
+            HasOnlineSupportedWorkstation: true,
+            ActorModelConfigured: true,
+            PipelineWorkstationBlockedReason: null
+        };
     private string StartBlockedMessage => ActorQueueBlocked
         ? ActorQueueBlockedMessage
         : PreflightMessage(PipelineRole.Actor);
