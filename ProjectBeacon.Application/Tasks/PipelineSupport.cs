@@ -487,6 +487,33 @@ internal static class PipelineSupport
         return changed;
     }
 
+    public static async Task<bool> HasRunningPipelineCommandForRoleAsync(
+        IBeaconDb db,
+        Guid projectId,
+        Guid taskId,
+        PipelineRole role,
+        CancellationToken ct)
+    {
+        var sessionIds = (await db.PipelineSessions
+            .Where(session => session.ProjectId == projectId
+                && session.TaskId == taskId
+                && session.Role == role)
+            .Select(session => session.Id)
+            .ToListAsync(ct)).ToHashSet();
+        if (sessionIds.Count == 0)
+            return false;
+
+        var runningPayloads = await db.WorkstationCommands
+            .Where(command => command.ProjectId == projectId
+                && command.Kind == WorkstationCommandKind.RunPipelineSession
+                && command.Status == WorkstationCommandStatus.Running)
+            .Select(command => command.PayloadJson)
+            .ToListAsync(ct);
+        return runningPayloads.Any(payload =>
+            TryReadPipelineSessionId(payload) is { } sessionId
+            && sessionIds.Contains(sessionId));
+    }
+
     public static async Task<bool> HasMatchingStopRequestAsync(
         IBeaconDb db,
         Guid projectId,
