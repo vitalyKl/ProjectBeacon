@@ -34,10 +34,8 @@ public sealed class WorkstationDaemon : IAsyncDisposable
         _state = new DaemonRuntimeState(http.BaseAddress?.ToString().TrimEnd('/') ?? "", log, _shutdown.Cancel);
         _llama.Log = message => _state.Log(message);
         var settingsLoader = loadSettings ?? (() => WorkstationSettings.Load());
-        var useMafHarness = string.Equals(
-            Environment.GetEnvironmentVariable("BEACON_AGENT_RUNTIME"),
-            "maf",
-            StringComparison.OrdinalIgnoreCase);
+        var selectedRuntime = WorkstationSettings.NormalizeAgentRuntime(settingsLoader().AgentRuntime);
+        var useMafHarness = string.Equals(selectedRuntime, "maf", StringComparison.Ordinal);
         Func<IDaemonLlamaSync, IAgentRuntime> runtimeFactory = useMafHarness
             ? llamaSync => new MafAgentRuntime(_http, llama, llamaSync, settingsLoader, msg => _state.Log(msg))
             : llamaSync => new NativeAgentRuntime(_http, llama, llamaSync, settingsLoader, msg => _state.Log(msg));
@@ -45,7 +43,7 @@ public sealed class WorkstationDaemon : IAsyncDisposable
         _services = DaemonServices.Build(deps, _timing, _state);
         _gate = _services.GetRequiredService<IDaemonAgentRuntimeGate>();
         _llamaSync = _services.GetRequiredService<IDaemonLlamaSync>();
-        _state.Log($"agent runtime selected: {(useMafHarness ? "maf-harness" : "native")}");
+        _state.Log($"agent runtime selected: {selectedRuntime}");
         _executor = _services.GetRequiredService<IDaemonCommandExecutor>();
         _loops = _services.GetServices<IDaemonLoop>().ToArray();
     }

@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Cli.Client;
 
 using Application.Runtime;
+using ProjectBeacon.Cli.Client.AgentHarness;
 
 internal interface IDaemonAgentRuntimeGate
 {
