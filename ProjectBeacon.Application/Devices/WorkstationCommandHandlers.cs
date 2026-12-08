@@ -34,6 +34,9 @@ public class EnqueueCommandHandler : ICommandHandler<EnqueueCommandCommand, Resu
         if (command.Request.Kind == WorkstationCommandKind.GitSync)
             return Result.Forbidden<WorkstationCommandDto>(
                 "GitSync must be requested through the project GitSync endpoint.");
+        if (command.Request.Kind == WorkstationCommandKind.RunPipelineSession)
+            return Result.Forbidden<WorkstationCommandDto>(
+                "Pipeline session commands can only be queued by trusted Pipeline lifecycle workflows.");
         if (command.Request.Kind == WorkstationCommandKind.CancelRunningCommand)
             return Result.Forbidden<WorkstationCommandDto>(
                 "Cancellation commands can only be queued by trusted server cancellation workflows.");
