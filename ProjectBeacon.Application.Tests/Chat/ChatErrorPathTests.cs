@@ -234,12 +234,10 @@ public sealed class ChatErrorPathTests : IDisposable
     [Fact]
     public async Task CreateChatSession_RejectsWhenProjectHasOnlyAnotherMembersRuntime()
     {
-        var (projectId, deviceId, otherDeviceOwnerId) = await SeedProjectDeviceAsync();
+        var (projectId, deviceId, _) = await SeedProjectDeviceAsync();
         var caller = User.Create("chat-no-runtime", $"chat-no-runtime-{Guid.NewGuid():N}@beacon.local", "hash");
         using (TenantScope.EnterUnscoped())
         {
-            var otherDevice = await _db.DaemonDevices.IgnoreQueryFilters()
-                .SingleAsync(device => device.Id == deviceId, TestContext.Current.CancellationToken);
             _db.ProjectRuntimes.Add(ProjectRuntime.Create(projectId, deviceId, @"/workspace/other"));
             _db.Users.Add(caller);
             _db.ProjectMembers.Add(ProjectMember.Create(projectId, caller.Id, MemberRole.Member));
