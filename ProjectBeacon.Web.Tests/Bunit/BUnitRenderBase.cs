@@ -80,6 +80,7 @@ public abstract class BUnitRenderBase : IDisposable
         _bunit.Services.AddHttpContextAccessor();
         _bunit.Services.AddScoped<ProjectBeacon.Web.Theme.BeaconThemeState>();
         _bunit.Services.AddSingleton(tenant);
+        _bunit.Services.AddSingleton<ITenantContext>(tenant);
         _bunit.Services.AddScoped(_ => TenantScope.EnterUnscoped());
 
         var authProvider = new FakeAuthenticationStateProvider();
