@@ -162,8 +162,27 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
                         || taskIds.Contains(dependency.DependentTaskId))
                     .ExecuteDeleteAsync(ct);
 
-                await db.Decisions.IgnoreQueryFilters()
+                // Several project relationships deliberately use RESTRICT to protect
+                // immutable Release/Task history. Delete those edges in dependency order
+                // only after the recovery deadline has elapsed.
+                await db.RemoteLandingProofs.IgnoreQueryFilters()
+                    .Where(proof => proof.ProjectId == projectId)
+                    .ExecuteDeleteAsync(ct);
+                await db.ReleaseCandidateSnapshots.IgnoreQueryFilters()
+                    .Where(snapshot => snapshot.ProjectId == projectId)
+                    .ExecuteDeleteAsync(ct);
+                await db.Milestones.IgnoreQueryFilters()
+                    .Where(milestone => milestone.ProjectId == projectId)
+                    .ExecuteDeleteAsync(ct);
+
+                // SupersededById is a restrictive self-reference. Clear any surviving
+                // project decision pointer, including a defensive cross-project reference.
+                var projectDecisionIds = db.Decisions.IgnoreQueryFilters()
                     .Where(decision => decision.ProjectId == projectId)
+                    .Select(decision => decision.Id);
+                await db.Decisions.IgnoreQueryFilters()
+                    .Where(decision => decision.SupersededById != null
+                        && projectDecisionIds.Contains(decision.SupersededById.Value))
                     .ExecuteUpdateAsync(update => update
                         .SetProperty(decision => decision.SupersededById, (Guid?)null), ct);
                 await db.Decisions.IgnoreQueryFilters()
@@ -183,8 +202,31 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
                     .Where(constraint => constraint.ProjectId == projectId)
                     .ExecuteDeleteAsync(ct);
 
+                // API tokens can reference workstation commands with ON DELETE RESTRICT.
+                // Delete tokens before their device-owned command rows.
+                await db.ApiTokens.IgnoreQueryFilters()
+                    .Where(apiToken => apiToken.ProjectId == projectId)
+                    .ExecuteDeleteAsync(ct);
+
+                // Tasks can reference Releases and other Tasks with ON DELETE RESTRICT.
+                // Clear those nullable lineage references, then remove task rows (and their
+                // attachment/chat/comment/phase children) before deleting the Release graph.
+                await db.Tasks.IgnoreQueryFilters()
+                    .Where(task => task.ProjectId == projectId)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(task => task.HotfixSourceReleaseId, (Guid?)null)
+                        .SetProperty(task => task.ForwardPortOfTaskId, (Guid?)null), ct);
+                await db.Tasks.IgnoreQueryFilters()
+                    .Where(task => task.ProjectId == projectId)
+                    .ExecuteDeleteAsync(ct);
+
+                await db.Releases.IgnoreQueryFilters()
+                    .Where(release => release.ProjectId == projectId)
+                    .ExecuteDeleteAsync(ct);
+
                 // Workstation commands are device-owned rows rather than Project FK children;
-                // remove their retained payload/result only after all active generations drain.
+                // remove retained payload/results only after active generations drain and
+                // command-linked project API tokens have been deleted.
                 await db.WorkstationCommands.IgnoreQueryFilters()
                     .Where(command => command.ProjectId == projectId)
                     .ExecuteDeleteAsync(ct);
