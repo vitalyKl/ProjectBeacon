@@ -208,6 +208,9 @@ public sealed partial class PipelineHandlerTests
             var persistedSession = await _db.PipelineSessions.IgnoreQueryFilters()
                 .SingleAsync(row => row.Id == session.Id, TestContext.Current.CancellationToken);
             persistedSession.Close();
+            var persistedTask = await _db.Tasks.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == session.TaskId, TestContext.Current.CancellationToken);
+            persistedTask.CancelPipeline();
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
             await PipelineSupport.CancelPipelineCommandsAsync(
