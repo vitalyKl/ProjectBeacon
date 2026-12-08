@@ -178,7 +178,7 @@ public sealed class ClientStoreTests : IDisposable
     }
 
     [Fact]
-    public void WorkstationSetup_SaveWorkstation_MigratesLegacyTranscriptDirectoryAndIgnoresRuntimeSelector()
+    public void WorkstationSetup_SaveWorkstation_MigratesLegacyTranscriptDirectoryAndNormalizesUnsupportedRuntime()
     {
         var file = Path.Combine(_dir, "workstation.json");
         var legacyDirectory = Path.Combine(_dir, "old-transcripts");
@@ -189,11 +189,11 @@ public sealed class ClientStoreTests : IDisposable
 
         var settings = WorkstationSettings.Load(file);
         Assert.Equal(legacyDirectory, settings.AgentDataDir);
+        Assert.Equal("native", settings.AgentRuntime);
 
-        var saved = File.ReadAllText(file);
-        Assert.Contains("agentDataDir", saved);
-        Assert.DoesNotContain("agentRuntime", saved);
-        Assert.DoesNotContain("opencodeDataDir", saved);
+        using var saved = JsonDocument.Parse(File.ReadAllText(file));
+        Assert.Equal("native", saved.RootElement.GetProperty("agentRuntime").GetString());
+        Assert.DoesNotContain("opencodeDataDir", saved.RootElement.GetRawText());
     }
 
 }

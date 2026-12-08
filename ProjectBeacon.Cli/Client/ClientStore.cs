@@ -118,6 +118,8 @@ public sealed class WorkstationSettings
     public string? LlamaSwapBin { get; set; }
     public int LlamaSwapPort { get; set; } = 8080;
     public bool UseOwnSwapper { get; set; }
+    /// <summary>Selected workstation agent harness. Native is the default; MAF is opt-in and experimental.</summary>
+    public string AgentRuntime { get; set; } = "native";
     /// <summary>Workstation-wide native command policy: off, ask, or auto. Defaults to ask.</summary>
     public string CommandPolicy { get; set; } = "ask";
     /// <summary>
@@ -144,6 +146,9 @@ public sealed class WorkstationSettings
     public string? ProjectsRoot { get; set; }
     public string? BeaconPath { get; set; }
 
+    public static string NormalizeAgentRuntime(string? runtime) =>
+        string.Equals(runtime?.Trim(), "maf", StringComparison.OrdinalIgnoreCase) ? "maf" : "native";
+
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectBeacon", "workstation.json");
 
@@ -164,17 +169,17 @@ public sealed class WorkstationSettings
         try
         {
             var json = File.ReadAllText(path);
-            // Migrate the old transcript directory key. Runtime selection is intentionally
-            // ignored: the workstation now has one supported native agent runtime.
+            // Migrate the old transcript directory key and normalize runtime selectors from
+            // older clients. Unknown/legacy values always fall back to the safe Native runtime.
             var root = JsonNode.Parse(json) as JsonObject
                 ?? throw new JsonException("Workstation settings must be a JSON object.");
             if (!root.ContainsKey("agentDataDir")
                 && root.TryGetPropertyValue("opencodeDataDir", out var legacyDataDirectory))
                 root["agentDataDir"] = legacyDataDirectory?.DeepClone();
             root.Remove("opencodeDataDir");
-            root.Remove("agentRuntime");
             var settings = JsonSerializer.Deserialize<WorkstationSettings>(root.ToJsonString(), JsonOptions)
                 ?? new WorkstationSettings();
+            settings.AgentRuntime = NormalizeAgentRuntime(settings.AgentRuntime);
             // Snapshot was the old implicit default, not an intentional opt-out. Migrate
             // those settings to Branch; the TUI persists WorkspaceModeConfigured=true
             // whenever the user deliberately chooses Branch or Snapshot.

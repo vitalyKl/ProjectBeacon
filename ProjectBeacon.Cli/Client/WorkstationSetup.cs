@@ -48,6 +48,8 @@ public static class WorkstationSetup
             settings.LlamaSwapBin = swap.GetString();
         if (root.TryGetProperty("llamaSwapPort", out var port) && port.TryGetInt32(out var p) && p > 0)
             settings.LlamaSwapPort = p;
+        if (root.TryGetProperty("agentRuntime", out var agentRuntime) && agentRuntime.ValueKind == JsonValueKind.String)
+            settings.AgentRuntime = WorkstationSettings.NormalizeAgentRuntime(agentRuntime.GetString());
         if (root.TryGetProperty("useOwnSwapper", out var own) &&
             (own.ValueKind == JsonValueKind.True || own.ValueKind == JsonValueKind.False))
             settings.UseOwnSwapper = own.GetBoolean();

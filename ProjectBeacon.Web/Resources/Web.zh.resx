@@ -2104,6 +2104,9 @@
 <data name="AgentRuntimeNative" xml:space="preserve">
     <value>原生运行环境</value>
   </data>
+<data name="AgentRuntimeMaf" xml:space="preserve">
+    <value>Microsoft Agent Framework（实验性）</value>
+  </data>
 <data name="AgentRuntimeRestartHint" xml:space="preserve">
     <value>重启工作站客户端后，运行时更改才会生效。</value>
   </data>

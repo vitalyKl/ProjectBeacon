@@ -1,5 +1,6 @@
 <Project>
   <ItemGroup>
+    <PackageVersion Include="Microsoft.Agents.AI.Harness" Version="1.28.0" />
     <PackageVersion Include="BCrypt.Net-Next" Version="4.0.3" />
     <PackageVersion Include="bunit" Version="1.40.0" />
     <PackageVersion Include="HtmlSanitizer" Version="9.2.1039" />

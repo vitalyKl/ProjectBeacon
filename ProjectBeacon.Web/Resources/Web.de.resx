@@ -2104,6 +2104,9 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="AgentRuntimeNative" xml:space="preserve">
     <value>Native Laufzeit</value>
   </data>
+<data name="AgentRuntimeMaf" xml:space="preserve">
+    <value>Microsoft Agent Framework (experimentell)</value>
+  </data>
 <data name="AgentRuntimeRestartHint" xml:space="preserve">
     <value>Änderungen werden nach einem Neustart des Workstation-Clients wirksam.</value>
   </data>
