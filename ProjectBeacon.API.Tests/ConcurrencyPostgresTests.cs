@@ -1864,9 +1864,9 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
             // A second part at the same sort order must be rejected by the index, not stored.
             await using var db = _postgres.CreateAdminContext();
             var ex = await Assert.ThrowsAsync<PostgresException>(async () =>
-                await db.Database.ExecuteSqlRawAsync(
-                    @"INSERT INTO ""ChatParts"" (""Id"", ""SessionId"", ""ProjectId"", ""Role"", ""Kind"", ""Body"", ""SortOrder"", ""CreatedAt"") " +
-                    $"VALUES ('{Guid.NewGuid()}', '{sessionId}', '{projectId}', 'assistant', 'text', 'duplicate', {appended.Value!.SortOrder}, NOW())", TestContext.Current.CancellationToken));
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"""INSERT INTO "ChatParts" ("Id", "SessionId", "ProjectId", "Role", "Kind", "Body", "SortOrder", "CreatedAt") VALUES ({Guid.NewGuid()}, {sessionId}, {projectId}, 'assistant', 'text', 'duplicate', {appended.Value!.SortOrder}, NOW())""",
+                    TestContext.Current.CancellationToken));
             Assert.Equal("23505", ex.SqlState);
         }
     }
