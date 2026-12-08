@@ -449,15 +449,30 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             foreach (var token in harnessTokens)
                 token.Revoke();
 
-            if (!command.Request.Cancelled && row.Kind == WorkstationCommandKind.RunPipelineSession)
+            if (row.Kind == WorkstationCommandKind.RunPipelineSession)
             {
                 completedSessionId = DevicePayloadReader.ReadGuid(row.PayloadJson, "sessionId");
                 if (completedSessionId is { } pipelineSessionId)
                 {
-                    pipelineSessionStatusBeforeCompletion = await db.PipelineSessions.IgnoreQueryFilters()
+                    var pipelineSession = await db.PipelineSessions
                         .Where(session => session.Id == pipelineSessionId && session.ProjectId == row.ProjectId)
-                        .Select(session => (SessionStatus?)session.Status)
+                        .Select(session => new
+                        {
+                            session.TaskId,
+                            session.Role,
+                            session.Status
+                        })
                         .FirstOrDefaultAsync(ct);
+                    pipelineSessionStatusBeforeCompletion = pipelineSession?.Status;
+
+                    // A manually cancelled Planner is allowed to release the FIFO Actor
+                    // queue, but only after its Running command reaches the stop acknowledgement.
+                    // Task cancel/restart/delete also reaches this branch; the dispatcher
+                    // re-reads the task and no-ops outside an Executing pipeline.
+                    if (command.Request.Cancelled
+                        && pipelineSession?.Role == PipelineRole.Planner
+                        && pipelineSession.Status == SessionStatus.Closed)
+                        dispatchTaskId = pipelineSession.TaskId;
                 }
             }
             else if (row.Kind == WorkstationCommandKind.ApplyProposalPatch)
@@ -529,7 +544,7 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             return Result.Ok(EnqueueCommandHandler.MapCommand(row, localRoot));
         });
 
-        if (result.Success && !command.Request.Cancelled
+        if (result.Success
             && dispatchTaskId is { } taskId && completedSessionId is { } sessionId
             && _pipelineQueue is not null)
             await _pipelineQueue.DispatchNextAsync(taskId, sessionId, ct);
