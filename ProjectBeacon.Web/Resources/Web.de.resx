@@ -3975,4 +3975,8 @@ Kein von Beacon gehosteter Coding-Agent.</value>
     <value>Projekt wiederhergestellt.</value>
   </data>
 
+  <data name="ProjectTrashOrganization" xml:space="preserve">
+    <value>Organisation</value>
+  </data>
+
 </root>
