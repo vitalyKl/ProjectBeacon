@@ -714,9 +714,9 @@ internal sealed class NativeServiceManager : IAsyncDisposable
                         _status = "stop-failed";
                     }
                 }
-                try { process.Dispose(); } catch { }
                 if (stopped)
                 {
+                    try { process.Dispose(); } catch { }
                     try { File.Delete(registryPath); } catch { }
                 }
             }
