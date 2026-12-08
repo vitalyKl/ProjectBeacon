@@ -120,7 +120,7 @@
         : L["EarlierSubtaskPending"].Value;
     private bool CanStartActorSession => CanActOnSubtask
         && !ActorQueueBlocked
-        && Preflight is { HasOnlineNativeWorkstation: true, ActorModelConfigured: true };
+        && Preflight is { HasOnlineSupportedWorkstation: true, ActorModelConfigured: true };
     private string StartBlockedMessage => ActorQueueBlocked
         ? ActorQueueBlockedMessage
         : PreflightMessage(PipelineRole.Actor);
@@ -156,10 +156,10 @@
                 : localized.Value;
         }
 
-        return Preflight?.HasNativeWorkstation != true
-            ? L["PipelinePreflightNoNativeWorkstation"].Value
-            : Preflight.HasOnlineNativeWorkstation != true
-                ? L["PipelineNativeWorkstationOffline"].Value
+        return Preflight?.HasSupportedWorkstation != true
+            ? L["PipelinePreflightNoSupportedWorkstation"].Value
+            : Preflight.HasOnlineSupportedWorkstation != true
+                ? L["PipelineWorkstationOffline"].Value
                 : L["PipelinePreflightNoRoleModel"].Value;
     }
     [Parameter] public EventCallback<SubtaskDto> OnStartActorSession { get; set; }
