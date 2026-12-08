@@ -591,6 +591,16 @@ internal static class PipelineSupport
         }
     }
 
+    public static Task<bool> HasActivePipelineCommandsForProjectAsync(
+        IBeaconDb db,
+        Guid projectId,
+        CancellationToken ct) =>
+        db.WorkstationCommands.AnyAsync(command => command.ProjectId == projectId
+            && (command.Kind == WorkstationCommandKind.RunPipelineSession
+                || command.Kind == WorkstationCommandKind.RunReviewCheck)
+            && (command.Status == WorkstationCommandStatus.Pending
+                || command.Status == WorkstationCommandStatus.Running), ct);
+
     public static async Task<bool> HasRunningPipelineCommandForTaskAsync(
         IBeaconDb db,
         Guid projectId,
