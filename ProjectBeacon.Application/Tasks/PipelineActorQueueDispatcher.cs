@@ -271,7 +271,9 @@ public sealed class PipelineActorQueueDispatcher
         if (await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
                 db, task.ProjectId, taskId, PipelineRole.Planner, ct)
             || await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
-                db, task.ProjectId, taskId, PipelineRole.Review, ct))
+                db, task.ProjectId, taskId, PipelineRole.Review, ct)
+            || await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                db, task.ProjectId, taskId, PipelineRole.Actor, ct))
             return;
 
         // Never start an Actor while any Planner turn is open, including a Ready
