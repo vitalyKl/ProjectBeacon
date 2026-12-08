@@ -388,7 +388,10 @@ public class ListProjectsHandler : ICommandHandler<ListProjectsCommand, Result<I
         IQueryable<Domain.Entities.Projects.Project> query;
         if (actor.IsAdmin)
         {
-            query = db.Projects.IgnoreQueryFilters();
+            // Platform operators may inspect archived projects through the dedicated
+            // Trash handler, but the normal project inventory remains active-only.
+            query = db.Projects.IgnoreQueryFilters()
+                .Where(project => project.DeletedAtUtc == null);
         }
         else
         {
