@@ -496,9 +496,9 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                     pipelineSessionRoleBeforeCompletion = pipelineSession?.Role;
                     pipelineSessionStatusBeforeCompletion = pipelineSession?.Status;
 
-                    // A manually cancelled Planner or Review releases its queue only after
-                    // this exact command has acknowledged its stop. Other running commands
-                    // in the same role continue to block the queue.
+                    // A manually cancelled Planner, Review or completed Actor subtask
+                    // releases its queue only after this exact command has acknowledged its
+                    // stop. Other running commands in the same role continue to block it.
                     if (command.Request.Cancelled
                         && pipelineSession is { Status: SessionStatus.Closed } closedPipelineSession)
                     {
@@ -549,7 +549,8 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
 
             // A normal completion may arrive for a session already closed by a verdict
             // or manual cancellation. The completed command proves the local turn has exited;
-            // it may release Planner/Review queues, but never auto-restarts a cancelled Actor.
+            // it may release Planner/Review queues or a Done/Failed Actor subtask, but never
+            // auto-restarts an Actor subtask that was returned to Pending by cancellation.
             if (!command.Request.Cancelled
                 && row.Kind == WorkstationCommandKind.RunPipelineSession
                 && completedSessionId is { } finishedSessionId
