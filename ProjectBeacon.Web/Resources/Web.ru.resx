@@ -3920,4 +3920,5 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Выбрана недопустимая рабочая станция.</value>
   </data>
+  <data name="ChatNeedsOwnedWorkstation" xml:space="preserve"><value>Чат использует личное подключение к провайдеру владельца рабочей станции. Подключите к проекту собственную станцию в настройках проекта → Папка проекта.</value></data>
 </root>
