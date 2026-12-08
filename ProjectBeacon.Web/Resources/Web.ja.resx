@@ -3951,4 +3951,5 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>選択したワークステーションは無効です。</value>
   </data>
+  <data name="ChatNeedsOwnedWorkstation" xml:space="preserve"><value>チャットではワークステーション所有者の個人用プロバイダー接続を使用します。プロジェクト設定 → プロジェクトフォルダーで、ご自身のワークステーションをこのプロジェクトに接続してください。</value></data>
 </root>
