@@ -285,8 +285,12 @@ Do not infer that a capability is shipped merely because a DTO, interface, enum 
 
 ## Personal and Team workspace commercial direction (not yet implemented)
 
-- Self-service default: create a single-seat Personal workspace for an admitted solo user.
+**Current implementation:** `Org` is the only persisted workspace container; it has no Personal/Team discriminator or User payer relation. In deployed InviteOnly Alpha, `CreateOrgHandler` keeps customer workspace provisioning operator-managed. Customer `/billing` is a read-only manual-invoice view; payment takes place outside Beacon and Paid is an operator-entered receipt reference, not verified funds. Provider-neutral entitlement/billing contracts and manual Alpha→Production invoice conversion exist, but no concrete billing provider/resolver or payment-method store is registered; checkout, portal, card setup, verified webhooks, charge collection, refunds and reconciliation are not live.
+
+**Approved target:**
+- Self-service default: create a single-seat Personal workspace for an admitted solo user; InviteOnly controls admission, not whether an already admitted solo user may create a Personal workspace.
 - The first additional collaborator requires a confirmed, priced in-place Personal-to-Team conversion; preserve workspace/project identity and data.
-- Team seats count unique active users across OrgMember and ProjectMember access plus distinct pending Org/Project invitations. Invites across projects do not create duplicate seats; project invites cannot bypass capacity.
-- Subscription belongs to the workspace; payer/payment method belong to a user. Current invite-only Alpha and manual invoice behavior remain unchanged until separate implementation PRs.
+- Team seats count unique active users across OrgMember and ProjectMember access plus distinct pending Org/Project invitations. Invites across projects do not create duplicate seats; project invites cannot bypass capacity. Acceptance atomically converts the exact reservation and does not consume another invitation.
+- Subscription and entitlements belong to the workspace; payer/payment method belong to a user. Current invite-only Alpha and manual invoice behavior remain unchanged until separate SaaS/commercial implementation decisions.
+- Keep provider choice, prices, currencies, tax/fiscal invoice flow, refunds and reconciliation undecided until a dedicated commercial decision.
 
