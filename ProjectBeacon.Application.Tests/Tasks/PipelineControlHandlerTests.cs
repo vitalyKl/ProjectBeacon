@@ -51,6 +51,7 @@ public sealed partial class PipelineHandlerTests
 
         var actorUserId = actorUser.Id;
         Guid[] activeCommandIds = [];
+        Guid commandToRunId = Guid.Empty;
         using (TenantScope.EnterUnscoped())
         {
             var runningCommands = await _db.WorkstationCommands
@@ -65,6 +66,7 @@ public sealed partial class PipelineHandlerTests
                 .OrderBy(command => command.CreatedAt)
                 .ThenBy(command => command.Id)
                 .First();
+            commandToRunId = commandToRun.Id;
             commandToRun.Claim(TimeSpan.FromMinutes(5), "pipeline-cancel-test");
             foreach (var command in runningCommands)
             {
@@ -112,7 +114,7 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
             using (var payload = JsonDocument.Parse(stopCommand.PayloadJson))
             {
-                Assert.Equal(commandToRun.Id, payload.RootElement.GetProperty("targetCommandId").GetGuid());
+                Assert.Equal(commandToRunId, payload.RootElement.GetProperty("targetCommandId").GetGuid());
                 Assert.Equal(1, payload.RootElement.GetProperty("generation").GetInt32());
             }
 
@@ -227,9 +229,10 @@ public sealed partial class PipelineHandlerTests
         {
             _db.Users.Add(cancellationUser);
             _db.ProjectMembers.Add(ProjectMember.Create(projectId, cancellationUser.Id, MemberRole.Admin));
-            var command = await _db.WorkstationCommands.AsNoTracking().SingleAsync(
+            var command = await _db.WorkstationCommands.SingleAsync(
                 row => row.ProjectId == projectId && row.Kind == WorkstationCommandKind.RunPipelineSession,
                 TestContext.Current.CancellationToken);
+            command.Claim(TimeSpan.FromMinutes(5), "cancel-subtask-test");
             commandId = command.Id;
             var token = ApiToken.Create(
                 "pipeline-harness",
@@ -367,11 +370,10 @@ public sealed partial class PipelineHandlerTests
             var command = await _db.WorkstationCommands.AsNoTracking().SingleAsync(
                 row => row.Kind == WorkstationCommandKind.RunPipelineSession,
                 TestContext.Current.CancellationToken);
-            Assert.Equal(WorkstationCommandStatus.Running, command.Status);
-            var stopCommand = await _db.WorkstationCommands.AsNoTracking().SingleAsync(
+            Assert.Equal(WorkstationCommandStatus.Cancelled, command.Status);
+            Assert.Equal(0, await _db.WorkstationCommands.AsNoTracking().CountAsync(
                 row => row.Kind == WorkstationCommandKind.CancelRunningCommand,
-                TestContext.Current.CancellationToken);
-            Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
+                TestContext.Current.CancellationToken));
         }
     }
 }
