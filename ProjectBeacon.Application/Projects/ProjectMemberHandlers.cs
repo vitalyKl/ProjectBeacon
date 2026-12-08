@@ -37,14 +37,20 @@ public class AddProjectMemberHandler : ICommandHandler<AddProjectMemberCommand, 
 
     public async Task<Result<ProjectMemberDto>> HandleAsync(AddProjectMemberCommand command, CancellationToken ct = default)
     {
-        await using var db = _dbFactory.CreateDbContext();
-        var projectSnapshot = await db.Projects.IgnoreQueryFilters()
+        // Resolve only the requested project id first. The caller may have no current
+        // tenant yet (for example, a user being invited into their first project), so
+        // authorize and mutate inside an explicit context bound to this exact project.
+        await using var lookupDb = _dbFactory.CreateDbContext();
+        var projectSnapshot = await lookupDb.Projects.IgnoreQueryFilters()
             .Where(project => project.Id == command.Request.ProjectId)
             .Select(project => new { project.Id, project.OrgId })
             .FirstOrDefaultAsync(ct);
         if (projectSnapshot is null)
             return Result.Failure<ProjectMemberDto>("Project not found.");
 
+        var projectTenant = new TenantContext();
+        projectTenant.Assign(projectSnapshot.Id, projectSnapshot.OrgId, unscoped: false);
+        await using var db = _dbFactory.CreateDbContext(projectTenant);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // All capacity-consuming operations use the same Org advisory lock. Acquire it
         // before the project row lock so Project/Org invite and direct-add paths serialize.
