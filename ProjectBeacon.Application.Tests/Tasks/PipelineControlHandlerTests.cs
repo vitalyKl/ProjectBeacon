@@ -2,6 +2,8 @@ namespace ProjectBeacon.Application.Tests;
 
 using System.Text.Json;
 using Application.Authorization;
+using Application.Devices;
+using Domain.Entities.Devices;
 using Application.Tasks;
 using Domain.Entities.Evals;
 using Domain.Entities.Identity;
