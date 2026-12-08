@@ -670,6 +670,12 @@ internal sealed class NativeServiceManager : IAsyncDisposable
 
         public async Task StopAsync(CancellationToken ct)
         {
+            lock (_sync)
+            {
+                if (_stopConfirmed)
+                    return;
+            }
+
             var stopped = false;
             try
             {
