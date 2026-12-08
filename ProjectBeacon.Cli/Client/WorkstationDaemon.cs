@@ -3,8 +3,8 @@ namespace ProjectBeacon.Cli.Client;
 using System.Net.Http.Headers;
 using Domain.Enums;
 using Microsoft.Extensions.DependencyInjection;
-using ProjectBeacon.Cli.Client.AgentHarness;
 using ProjectBeacon.Application.Runtime;
+using ProjectBeacon.Cli.Client.AgentHarness;
 /// <summary>
 /// Long-polls device commands and heartbeats the control plane. Dispatches only WorkstationCommandKind values. An unknown kind throws.
 /// </summary>
@@ -34,7 +34,21 @@ public sealed class WorkstationDaemon : IAsyncDisposable
         _state = new DaemonRuntimeState(http.BaseAddress?.ToString().TrimEnd('/') ?? "", log, _shutdown.Cancel);
         _llama.Log = message => _state.Log(message);
         var settingsLoader = loadSettings ?? (() => WorkstationSettings.Load());
-        var selectedRuntime = WorkstationSettings.NormalizeAgentRuntime(settingsLoader().AgentRuntime);
+        string selectedRuntime;
+        string? settingsError = null;
+        try
+        {
+            selectedRuntime = WorkstationSettings.NormalizeAgentRuntime(settingsLoader().AgentRuntime);
+        }
+        catch (InvalidDataException ex)
+        {
+            // A corrupt settings file must not prevent the daemon from heartbeating.
+            // Keep the safe Native runtime selected and report the settings error through
+            // the normal runtime diagnostics path.
+            selectedRuntime = "native";
+            settingsError = ex.Message;
+        }
+
         var useMafHarness = string.Equals(selectedRuntime, "maf", StringComparison.Ordinal);
         Func<IDaemonLlamaSync, IAgentRuntime> runtimeFactory = useMafHarness
             ? llamaSync => new MafAgentRuntime(_http, llama, llamaSync, settingsLoader, msg => _state.Log(msg))
@@ -43,7 +57,15 @@ public sealed class WorkstationDaemon : IAsyncDisposable
         _services = DaemonServices.Build(deps, _timing, _state);
         _gate = _services.GetRequiredService<IDaemonAgentRuntimeGate>();
         _llamaSync = _services.GetRequiredService<IDaemonLlamaSync>();
-        _state.Log($"agent runtime selected: {selectedRuntime}");
+        if (settingsError is not null)
+        {
+            _gate.ReportUnavailable(settingsError);
+            _state.Log($"agent runtime settings unavailable; falling back to native: {settingsError}");
+        }
+        else
+        {
+            _state.Log($"agent runtime selected: {selectedRuntime}");
+        }
         _executor = _services.GetRequiredService<IDaemonCommandExecutor>();
         _loops = _services.GetServices<IDaemonLoop>().ToArray();
     }
