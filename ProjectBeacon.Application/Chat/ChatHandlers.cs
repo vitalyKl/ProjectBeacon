@@ -20,6 +20,8 @@ public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand
 {
     public const string ProjectFolderRequired = "Attach a project folder on the dashboard first.";
     public const string ClientRequired = "Start beacon client to chat.";
+    public const string OwnedWorkstationRequired =
+        "Attach a workstation that you own to this project before starting Chat. Chat uses the workstation owner's private provider connection.";
 
     private readonly IBeaconDbFactory _dbFactory;
     private readonly EnqueueCommandHandler _enqueue;
@@ -46,17 +48,37 @@ public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand
         if (!member)
             return Result.Failure<ChatSessionDto>("Project not found.");
 
-        var runtime = await db.ProjectRuntimes.IgnoreQueryFilters()
-            .Where(r => r.ProjectId == projectId)
-            .OrderBy(r => r.CreatedAt)
-            .FirstOrDefaultAsync(ct);
-        if (runtime is null)
-            return Result.Failure<ChatSessionDto>(ProjectFolderRequired);
+        // Interactive Chat uses the device owner's provider credentials. A project may
+        // have runtimes attached by several members, but a member must never create a chat
+        // session on another member's device. Select only a non-revoked runtime owned by
+        // this caller, preferring the oldest attached online runtime for determinism.
+        var ownedRuntimes = await db.ProjectRuntimes.IgnoreQueryFilters()
+            .Where(runtime => runtime.ProjectId == projectId)
+            .Join(
+                db.DaemonDevices,
+                runtime => runtime.DeviceId,
+                device => device.Id,
+                (runtime, device) => new { Runtime = runtime, Device = device })
+            .Where(candidate => candidate.Device.UserId == command.Request.UserId
+                && candidate.Device.RevokedAt == null)
+            .OrderBy(candidate => candidate.Runtime.CreatedAt)
+            .ToListAsync(ct);
 
-        var device = await db.DaemonDevices.FirstOrDefaultAsync(d => d.Id == runtime.DeviceId, ct);
-        if (device is null || !device.IsOnline(DateTime.UtcNow))
+        if (ownedRuntimes.Count == 0)
+        {
+            var projectHasRuntime = await db.ProjectRuntimes.IgnoreQueryFilters()
+                .AnyAsync(runtime => runtime.ProjectId == projectId, ct);
+            return Result.Failure<ChatSessionDto>(
+                projectHasRuntime ? OwnedWorkstationRequired : ProjectFolderRequired);
+        }
+
+        var selected = ownedRuntimes.FirstOrDefault(candidate =>
+            candidate.Device.IsOnline(DateTime.UtcNow));
+        if (selected is null)
             return Result.Failure<ChatSessionDto>(ClientRequired);
 
+        var runtime = selected.Runtime;
+        var device = selected.Device;
         var resolved = await ProjectRuntimeResolver.ResolveAsync(db, projectId, device.Id, ct);
         if (!resolved.Success)
             return Result.Failure<ChatSessionDto>(resolved.Error ?? ProjectFolderRequired);
