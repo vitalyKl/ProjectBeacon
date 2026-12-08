@@ -119,7 +119,7 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
                                 break;
                             }
 
-                            case ChatProviderEventKind.Usage:
+                        case ChatProviderEventKind.Usage:
                             {
                                 var details = new UsageDetails
                                 {
