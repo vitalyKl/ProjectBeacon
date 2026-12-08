@@ -133,7 +133,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                         return await _chat.EnsureAsync(resolved.Value!, payload, ct);
 
                     AgentHarnessAuthorization? harnessAuthorization = null;
-                    if (_gate.Runtime is NativeAgentRuntime)
+                    if (_gate.Runtime is IBeaconAgentRuntime)
                     {
                         if (_http.BaseAddress is null)
                             return (false, null, "The daemon API base URL is not configured.");
@@ -335,7 +335,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
             return (false, null, "Only the native agent runtime is supported.");
         if (string.IsNullOrWhiteSpace(command.LocalRoot))
             return (false, null, CommandSandbox.RuntimeRequired);
-        if (_gate.Runtime is not NativeAgentRuntime runtime)
+        if (_gate.Runtime is not IBeaconAgentRuntime runtime)
             return (false, null, "The native agent runtime is unavailable.");
         if (_http.BaseAddress is null)
             return (false, null, "The daemon API base URL is not configured.");
@@ -394,7 +394,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         CancellationToken ct)
     {
         if (_gate.Runtime is not NativeAgentRuntime runtime)
-            return (false, null, "Pipeline sessions require AgentRuntime=native.");
+            return (false, null, "The selected workstation runtime does not support pipeline execution.");
 
         using var doc = JsonDocument.Parse(payload);
         var root = doc.RootElement;
