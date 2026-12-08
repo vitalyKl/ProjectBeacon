@@ -521,6 +521,111 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task RestartPipeline_IsBlockedWhilePipelineSessionCommandStillRuns()
+    {
+        var (projectId, task) = await SeedTaskAsync("Block restart while an agent command runs");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var planner = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(new StartPipelineCommand(
+                new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
+
+        Guid commandId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var runtime = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .SingleAsync(row => row.ProjectId == projectId, TestContext.Current.CancellationToken);
+            var device = await _db.DaemonDevices.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == runtime.DeviceId, TestContext.Current.CancellationToken);
+            var command = WorkstationCommand.Create(
+                device.Id,
+                WorkstationCommandKind.RunPipelineSession,
+                JsonSerializer.Serialize(new { sessionId = planner.Value!.Id }),
+                projectId,
+                device.UserId);
+            command.Claim(TimeSpan.FromMinutes(5), "restart-pipeline-command-test");
+            commandId = command.Id;
+            _db.WorkstationCommands.Add(command);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var restarted = await new RestartPipelineHandler(factory)
+            .HandleAsync(new RestartPipelineCommand(
+                new RestartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(restarted.Success);
+        Assert.Equal(ErrorKind.Conflict, restarted.Kind);
+        Assert.Contains("A Pipeline agent command is still running", restarted.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ChangeTracker.Clear();
+            var storedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == task.Id, TestContext.Current.CancellationToken);
+            var storedCommand = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == commandId, TestContext.Current.CancellationToken);
+            Assert.Equal(TaskPipelineStage.Planning, storedTask.PipelineStage);
+            Assert.Equal(WorkstationCommandStatus.Running, storedCommand.Status);
+        }
+    }
+
+    [Fact]
+    public async Task RetryPipelineSession_IsBlockedWhilePreviousCommandStillRuns()
+    {
+        var (projectId, task) = await SeedTaskAsync("Block retry while previous command runs");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var planner = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(new StartPipelineCommand(
+                new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
+
+        Guid commandId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var session = await _db.PipelineSessions.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == planner.Value!.Id, TestContext.Current.CancellationToken);
+            session.Close();
+            var runtime = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .SingleAsync(row => row.ProjectId == projectId, TestContext.Current.CancellationToken);
+            var device = await _db.DaemonDevices.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == runtime.DeviceId, TestContext.Current.CancellationToken);
+            var command = WorkstationCommand.Create(
+                device.Id,
+                WorkstationCommandKind.RunPipelineSession,
+                JsonSerializer.Serialize(new { sessionId = planner.Value.Id }),
+                projectId,
+                device.UserId);
+            command.Claim(TimeSpan.FromMinutes(5), "retry-pipeline-command-test");
+            commandId = command.Id;
+            _db.WorkstationCommands.Add(command);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var retried = await new RetryPipelineSessionHandler(factory, new FakeSpawner())
+            .HandleAsync(new RetryPipelineSessionCommand(
+                new RetryPipelineSessionRequest(planner.Value!.Id),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(retried.Success);
+        Assert.Equal(ErrorKind.Conflict, retried.Kind);
+        Assert.Contains("A previous Pipeline workstation command is still running", retried.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ChangeTracker.Clear();
+            Assert.Equal(1, await _db.PipelineSessions.IgnoreQueryFilters().CountAsync(
+                row => row.TaskId == task.Id, TestContext.Current.CancellationToken));
+            var storedCommand = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == commandId, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Running, storedCommand.Status);
+        }
+    }
+
+    [Fact]
     public async Task CancelSubtask_ReturnsActorWorkToPending_AndCancelsItsCommand()
     {
         var (projectId, task) = await SeedTaskAsync("Cancel subtask");
