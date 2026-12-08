@@ -79,7 +79,7 @@ public class AddProjectMemberHandler : ICommandHandler<AddProjectMemberCommand, 
             return Result.Failure<ProjectMemberDto>("User not found.");
 
         var capacity = await OrgMemberCapacity.CheckReservationAsync(
-            db, _entitlements, project.OrgId, email, DateTime.UtcNow, reservationToConsume: null, ct);
+            _dbFactory, _entitlements, project.OrgId, email, DateTime.UtcNow, reservationToConsume: null, ct);
         if (!capacity.Success)
             return Result.Failure<ProjectMemberDto>(capacity);
 
