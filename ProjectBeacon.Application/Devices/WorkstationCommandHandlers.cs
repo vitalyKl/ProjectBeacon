@@ -499,8 +499,7 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                         && pipelineSession is { Status: SessionStatus.Closed }
                         && pipelineSession.Role is PipelineRole.Planner or PipelineRole.Review
                         && !await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
-                            db, cancellationProjectId: row.ProjectId!.Value,
-                            pipelineSession.TaskId, pipelineSession.Role, ct))
+                            db, row.ProjectId!.Value, pipelineSession.TaskId, pipelineSession.Role, ct))
                         dispatchTaskId = pipelineSession.TaskId;
                 }
             }
