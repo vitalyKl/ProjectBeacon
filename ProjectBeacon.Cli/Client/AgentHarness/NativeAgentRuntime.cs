@@ -11,7 +11,7 @@ using ProjectBeacon.Cli.Client.ModelSwapping;
 /// their workstation lifecycle; provider, context, tool, and transcript behavior live in dedicated
 /// components rather than the Web, API, or Worker processes.
 /// </summary>
-internal sealed class NativeAgentRuntime : IAgentRuntime, IAgentRuntimeCapabilities
+internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
 {
     private readonly ClientLlamaSwap _llama;
     private readonly IDaemonLlamaSync _llamaSync;

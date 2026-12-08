@@ -1,0 +1,138 @@
+namespace ProjectBeacon.Cli.Tests.NativeAgentHarness;
+
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using Microsoft.Extensions.AI;
+using ProjectBeacon.Cli.Client;
+using ProjectBeacon.Cli.Client.AgentHarness;
+using ProjectBeacon.Cli.Client.ModelSwapping;
+
+public sealed class MafChatClientTests
+{
+    [Fact]
+    public async Task MapsInstructionsFunctionCallsAndFunctionResultsAcrossProviderBoundary()
+    {
+        await using var llama = new ClientLlamaSwap();
+        var provider = new RecordingProvider();
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => provider);
+        using var client = new MafChatClient(providerSession);
+
+        var options = new ChatOptions
+        {
+            Instructions = "Use only the supplied Beacon tools.",
+            Tools = [new StubFunction()]
+        };
+
+        var firstUpdates = new List<ChatResponseUpdate>();
+        await foreach (var update in client.GetStreamingResponseAsync(
+            [new ChatMessage(ChatRole.User, "Inspect the project.")],
+            options,
+            TestContext.Current.CancellationToken))
+        {
+            firstUpdates.Add(update);
+        }
+
+        var firstRequest = Assert.IsType<ChatProviderRequest>(provider.Requests[0]);
+        Assert.Equal("system", firstRequest.Messages[0]?["role"]?.GetValue<string>());
+        Assert.Equal(
+            "Use only the supplied Beacon tools.",
+            firstRequest.Messages[0]?["content"]?.GetValue<string>());
+        Assert.Equal("user", firstRequest.Messages[1]?["role"]?.GetValue<string>());
+        Assert.Equal("beacon_execute_tool_batch",
+            firstRequest.Tools[0]?["function"]?["name"]?.GetValue<string>());
+
+        var functionCall = Assert.IsType<FunctionCallContent>(
+            Assert.Single(firstUpdates.SelectMany(update => update.Contents)
+                .OfType<FunctionCallContent>()));
+        Assert.Equal("call-1", functionCall.CallId);
+        Assert.Equal("beacon_execute_tool_batch", functionCall.Name);
+
+        var nextMessages = new ChatMessage[]
+        {
+            new(ChatRole.Assistant, new List<AIContent> { functionCall }),
+            new(ChatRole.Tool, new List<AIContent>
+            {
+                new FunctionResultContent(functionCall.CallId, """{"calls":[{"result":"ok"}]}""")
+            })
+        };
+
+        await foreach (var _ in client.GetStreamingResponseAsync(
+            nextMessages,
+            options,
+            TestContext.Current.CancellationToken))
+        {
+        }
+
+        var secondRequest = Assert.IsType<ChatProviderRequest>(provider.Requests[1]);
+        Assert.Equal("assistant", secondRequest.Messages[0]?["role"]?.GetValue<string>());
+        Assert.Equal("call-1",
+            secondRequest.Messages[0]?["tool_calls"]?[0]?["id"]?.GetValue<string>());
+        Assert.Equal("tool", secondRequest.Messages[1]?["role"]?.GetValue<string>());
+        Assert.Equal("call-1",
+            secondRequest.Messages[1]?["tool_call_id"]?.GetValue<string>());
+        Assert.Contains("result", secondRequest.Messages[1]?["content"]?.GetValue<string>() ?? string.Empty);
+    }
+
+    private sealed class RecordingProvider : IChatProvider
+    {
+        public List<ChatProviderRequest> Requests { get; } = [];
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Requests.Add(request);
+            await Task.Yield();
+
+            if (Requests.Count == 1)
+            {
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.ToolCallDelta,
+                    ToolIndex: 0,
+                    ToolCallId: "call-1",
+                    ToolName: "beacon_execute_tool_batch",
+                    ToolArguments: """{"calls":[{"name":"read_file","arguments":{"path":"README.md"}}]}""");
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.Finished,
+                    FinishReason: "tool_calls");
+            }
+            else
+            {
+                yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Done.");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            }
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+        }
+    }
+
+    private sealed class StubFunction : AIFunctionDeclaration
+    {
+        private static readonly JsonElement Schema = CreateSchema();
+
+        public override string Name => "beacon_execute_tool_batch";
+        public override string Description => "Execute authorized Beacon tools.";
+        public override JsonElement JsonSchema => Schema;
+
+        private static JsonElement CreateSchema()
+        {
+            using var document = JsonDocument.Parse("""{"type":"object","properties":{"calls":{"type":"array"}}}""");
+            return document.RootElement.Clone();
+        }
+    }
+
+    private sealed class StubLlamaSync : IDaemonLlamaSync
+    {
+        public Task SyncAsync(WorkstationSettings settings, CancellationToken ct) => Task.CompletedTask;
+        public Task RunLockedAsync(Func<Task> action, CancellationToken ct) => action();
+        public Task ReloadAsync(CancellationToken ct) => Task.CompletedTask;
+        public Task UnloadAsync(CancellationToken ct) => Task.CompletedTask;
+        public Task SyncNowAsync(CancellationToken ct) => Task.CompletedTask;
+        public void Release() { }
+    }
+}
