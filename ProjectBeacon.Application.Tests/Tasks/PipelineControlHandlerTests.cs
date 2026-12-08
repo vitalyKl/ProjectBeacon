@@ -110,7 +110,8 @@ public sealed partial class PipelineHandlerTests
                     && command.Kind == WorkstationCommandKind.RunPipelineSession)
                 .ToListAsync(TestContext.Current.CancellationToken);
             Assert.Equal(2, commands.Count);
-            Assert.Single(commands, command => command.Status == WorkstationCommandStatus.Running);
+            var stillRunning = Assert.Single(commands, command => command.Status == WorkstationCommandStatus.Running);
+            Assert.Contains("waiting for the workstation to acknowledge", stillRunning.Error);
             Assert.Single(commands, command => command.Status == WorkstationCommandStatus.Cancelled);
 
             var stopCommand = await _db.WorkstationCommands.AsNoTracking()
