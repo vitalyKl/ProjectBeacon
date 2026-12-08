@@ -63,8 +63,8 @@ internal static class ProjectGitSyncPreflight
 
     internal sealed record PipelineWorkstationResolution(
         DaemonDevice? Device,
-        bool HasNativeWorkstation,
-        bool HasOnlineNativeWorkstation,
+        bool HasSupportedWorkstation,
+        bool HasOnlineSupportedWorkstation,
         string? BlockedReason,
         IReadOnlyList<PipelineWorkstationOption> AvailableWorkstations,
         bool IsWorkstationFixed);
@@ -185,8 +185,8 @@ internal static class ProjectGitSyncPreflight
                     supportedDevices.Count > 0,
                     false,
                     supportedDevices.Count > 0
-                        ? "PipelineNativeWorkstationOffline"
-                        : "PipelineNoNativeWorkstation",
+                        ? "PipelineWorkstationOffline"
+                        : "PipelineNoSupportedWorkstation",
                     availableWorkstations,
                     false);
             }
@@ -246,7 +246,7 @@ internal static class ProjectGitSyncPreflight
                 selectedDevice,
                 true,
                 false,
-                "PipelineNativeWorkstationOffline",
+                "PipelineWorkstationOffline",
                 availableWorkstations,
                 isWorkstationFixed);
         }
@@ -324,9 +324,9 @@ internal static class ProjectGitSyncPreflight
             "The workstation pinned to this task is no longer attached to the project. Reattach it or explicitly migrate the task worktree; automatic rerouting is disabled.",
         "PipelineWorkstationRuntimeUnsupported" =>
             "The workstation pinned to this task no longer advertises a supported agent runtime. Enable Native or experimental MAF, or explicitly migrate the task worktree.",
-        "PipelineNativeWorkstationOffline" =>
+        "PipelineWorkstationOffline" =>
             "The native workstation pinned to this task is offline.",
-        "PipelineNoNativeWorkstation" =>
+        "PipelineNoSupportedWorkstation" =>
             "No native workstation is attached to this project.",
         _ => "The task's pinned pipeline workstation is unavailable."
     };
