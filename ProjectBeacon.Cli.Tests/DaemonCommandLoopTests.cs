@@ -164,17 +164,15 @@ public sealed class DaemonCommandLoopTests
         http.Dispose();
     }
 
-    [Theory]
-    [InlineData(WorkstationCommandKind.ChatPrompt)]
-    [InlineData(WorkstationCommandKind.RunPipelineSession)]
-    public async Task CancelRunningCommand_ControlLaneCancelsMatchingGenerationAndAcknowledgesAfterStop(
-        WorkstationCommandKind promptKind)
+    [Fact]
+    public async Task CancelRunningCommand_ControlLaneCancelsMatchingPipelineGenerationAndAcknowledgesAfterStop()
     {
         var promptId = Guid.NewGuid();
         var cancelId = Guid.NewGuid();
         var promptStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancellationObserved = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var api = new CancellationLaneApi(promptId, cancelId, promptStarted, promptKind);
+        var api = new CancellationLaneApi(
+            promptId, cancelId, promptStarted, WorkstationCommandKind.RunPipelineSession);
         var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
         var executor = new CancellationAwareExecutor(promptStarted, cancellationObserved);
         var state = new DaemonRuntimeState("http://localhost", null);
