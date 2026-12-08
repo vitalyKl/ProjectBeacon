@@ -3434,14 +3434,14 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="DeleteProject" xml:space="preserve">
     <value>プロジェクトを削除</value>
   </data>
-  <data name="DeleteProjectConfirm" xml:space="preserve">
-    <value>{0} を削除しますか？タスク、コンテキスト、メンバーも削除されます。</value>
+    <data name="DeleteProjectConfirm" xml:space="preserve">
+    <value>{0} をゴミ箱に移動しますか？プロジェクトはすぐに非表示になり、30日後に完全削除されます。デバイス上のローカルフォルダーと worktree には影響しません。</value>
   </data>
   <data name="ProjectRenamed" xml:space="preserve">
     <value>プロジェクトを保存しました。</value>
   </data>
-  <data name="ProjectDeleted" xml:space="preserve">
-    <value>プロジェクトを削除しました。</value>
+    <data name="ProjectDeleted" xml:space="preserve">
+    <value>プロジェクトをゴミ箱に移動しました。</value>
   </data>
   <data name="ProjectNameRequired" xml:space="preserve">
     <value>プロジェクト名は必須です。</value>
@@ -3951,4 +3951,36 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>選択したワークステーションは無効です。</value>
   </data>
+  <data name="ProjectTrash" xml:space="preserve">
+    <value>プロジェクトのゴミ箱</value>
+  </data>
+
+  <data name="ProjectTrashLead" xml:space="preserve">
+    <value>削除したプロジェクトは、組織オーナーまたはシステム管理者が30日以内に復元できます。復元後も API トークンは失効したまま、招待は期限切れのままです。</value>
+  </data>
+
+  <data name="ProjectTrashEmpty" xml:space="preserve">
+    <value>削除されたプロジェクトはありません。</value>
+  </data>
+
+  <data name="ProjectTrashDeletedAt" xml:space="preserve">
+    <value>削除日時</value>
+  </data>
+
+  <data name="ProjectTrashPurgeAt" xml:space="preserve">
+    <value>完全削除日時</value>
+  </data>
+
+  <data name="RestoreProject" xml:space="preserve">
+    <value>プロジェクトを復元</value>
+  </data>
+
+  <data name="RestoreProjectConfirm" xml:space="preserve">
+    <value>{0} をアクティブなワークスペースに復元しますか？API トークンは失効したまま、招待は期限切れのままです。</value>
+  </data>
+
+  <data name="ProjectRestored" xml:space="preserve">
+    <value>プロジェクトを復元しました。</value>
+  </data>
+
 </root>
