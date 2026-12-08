@@ -5,6 +5,7 @@ using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Entities.Roadmap;
+using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -198,15 +199,82 @@ public class ExpiredRecordsCleanupServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ExpiredProject_IsPurgedWithReleaseAndMilestoneHistory_AfterRecoveryDeadline()
+    public async Task ExpiredProject_IsPurgedWithRestrictedReleaseTaskAndDeviceRelations()
     {
+        var user = User.Create("purge-history-owner", "purge-history@example.test", "hash");
         var org = Org.Create("Purge history org");
         var project = Project.Create("Expired project", null, org.Id);
         project.SoftDelete(DateTime.UtcNow.AddDays(-Project.RecoveryWindowDays - 1));
+
+        var device = DaemonDevice.Create(
+            "purge-history-workstation",
+            user.Id,
+            "purge-history-fingerprint",
+            "purge-history-device-token",
+            "purge-history-prefix");
+        var runtime = ProjectRuntime.Create(project.Id, device.Id, Path.Combine(Path.GetTempPath(), "beacon-purge-retained-local-root"));
+        var completedCommand = WorkstationCommand.Create(
+            device.Id, WorkstationCommandKind.InitProject, "{}", project.Id, user.Id);
+        completedCommand.Succeed("{}");
+
         var release = Release.Create("1.0", null, project.Id, "1.0.0", "main", 1);
+        var candidate = ReleaseCandidateSnapshot.Create(
+            project.Id,
+            release.Id,
+            Guid.NewGuid(),
+            device.Id,
+            "1.0.0",
+            "v1.0.0",
+            "main",
+            new string('a', 40),
+            new string('b', 40),
+            new string('c', 40),
+            new string('d', 40),
+            versionPolicyRevision: 1,
+            releaseRevision: 1,
+            manifestSha256: new string('e', 64),
+            snapshotJson: "{}",
+            preparedAtUtc: DateTime.UtcNow);
         var milestone = Milestone.Create("Archived milestone", null, project.Id, 1);
         milestone.AssignRelease(release.Id);
-        _db.AddRange(org, project, release, milestone);
+
+        var hotfixTask = TaskItem.Create("Retained hotfix lineage", project.Id);
+        hotfixTask.SetHotfixOrigin(release.Id, new string('f', 40), "main", Guid.NewGuid());
+        var forwardPortTask = TaskItem.Create("Retained forward-port lineage", project.Id);
+        forwardPortTask.SetForwardPortOfTask(hotfixTask.Id);
+
+        var remoteProof = RemoteLandingProof.Create(
+            project.Id,
+            hotfixTask.Id,
+            device.Id,
+            Guid.NewGuid(),
+            "owner/repository",
+            42,
+            "https://github.com/owner/repository/pull/42",
+            $"beacon/task/{hotfixTask.Id:N}",
+            "main",
+            new string('1', 40),
+            new string('2', 40),
+            new string('3', 40),
+            DateTime.UtcNow.AddMinutes(-2),
+            DateTime.UtcNow);
+
+        var apiToken = ApiToken.Create(
+            "Command-linked harness token",
+            "purge-token-hash",
+            "bcn_purge",
+            project.Id,
+            ApiTokenCapability.TaskRead,
+            null,
+            user.Id,
+            ApiTokenClientKind.Harness,
+            device.Id,
+            completedCommand.Id);
+
+        _db.AddRange(
+            user, org, project, device, runtime, completedCommand,
+            release, candidate, milestone,
+            hotfixTask, forwardPortTask, remoteProof, apiToken);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = CreateService(_connection);
@@ -218,8 +286,25 @@ public class ExpiredRecordsCleanupServiceTests : IDisposable
             .AnyAsync(item => item.Id == project.Id, TestContext.Current.CancellationToken));
         Assert.False(await _db.Releases.IgnoreQueryFilters()
             .AnyAsync(item => item.Id == release.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.ReleaseCandidateSnapshots.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == candidate.Id, TestContext.Current.CancellationToken));
         Assert.False(await _db.Milestones.IgnoreQueryFilters()
             .AnyAsync(item => item.Id == milestone.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.Tasks.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == hotfixTask.Id || item.Id == forwardPortTask.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.RemoteLandingProofs.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == remoteProof.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.ApiTokens.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == apiToken.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.WorkstationCommands.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == completedCommand.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.ProjectRuntimes.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == runtime.Id, TestContext.Current.CancellationToken));
+
+        // Project purge removes only Beacon's (ProjectId, DeviceId, LocalRoot) binding.
+        // The user-owned workstation and its credential remain intact.
+        Assert.True(await _db.DaemonDevices.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == device.Id, TestContext.Current.CancellationToken));
     }
 
     [Fact]
