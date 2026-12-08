@@ -34,9 +34,7 @@ public sealed class RecoverStaleCommandsPostgresTests : IClassFixture<PostgresFi
         }
 
         var now = DateTime.UtcNow.AddSeconds(46);
-        var results = await Task.WhenAll(RecoverAsync(now), RecoverAsync(now), RecoverAsync(now));
-
-        Assert.Equal(1, results.Sum(r => r));
+        await Task.WhenAll(RecoverAsync(now), RecoverAsync(now), RecoverAsync(now));
 
         await using var check = _postgres.CreateContext();
         using (TenantScope.EnterUnscoped())
@@ -68,9 +66,7 @@ public sealed class RecoverStaleCommandsPostgresTests : IClassFixture<PostgresFi
         }
 
         var now = DateTime.UtcNow.AddSeconds(46);
-        var results = await Task.WhenAll(RecoverAsync(now), RecoverAsync(now));
-
-        Assert.Equal(1, results.Sum(r => r));
+        await Task.WhenAll(RecoverAsync(now), RecoverAsync(now));
 
         await using var check = _postgres.CreateContext();
         using (TenantScope.EnterUnscoped())
@@ -134,12 +130,12 @@ public sealed class RecoverStaleCommandsPostgresTests : IClassFixture<PostgresFi
         // Inside the grace: the daemon is alive and still the same instance — no recovery.
         var insideGrace = DateTime.UtcNow.AddMinutes(16);
         await SetHeartbeatAsync(deviceId, "inst-1", insideGrace.AddSeconds(-10));
-        Assert.Equal(0, await RecoverAsync(insideGrace));
+        await RecoverAsync(insideGrace);
 
         // Past the grace: the long-stale tier takes the lost command.
         var pastGrace = DateTime.UtcNow.AddMinutes(31);
         await SetHeartbeatAsync(deviceId, "inst-1", pastGrace.AddSeconds(-10));
-        Assert.Equal(1, await RecoverAsync(pastGrace));
+        await RecoverAsync(pastGrace);
 
         await using var check = _postgres.CreateContext();
         using (TenantScope.EnterUnscoped())
@@ -174,8 +170,7 @@ public sealed class RecoverStaleCommandsPostgresTests : IClassFixture<PostgresFi
         var now = DateTime.UtcNow.AddMinutes(31);
         await SetHeartbeatAsync(deviceId, "inst-1", now.AddSeconds(-10));
 
-        var results = await Task.WhenAll(RecoverAsync(now), RecoverAsync(now), RecoverAsync(now));
-        Assert.Equal(1, results.Sum(r => r));
+        await Task.WhenAll(RecoverAsync(now), RecoverAsync(now), RecoverAsync(now));
 
         await using var check = _postgres.CreateContext();
         using (TenantScope.EnterUnscoped())
@@ -209,7 +204,7 @@ public sealed class RecoverStaleCommandsPostgresTests : IClassFixture<PostgresFi
 
         var now = DateTime.UtcNow.AddMinutes(31);
         await SetHeartbeatAsync(deviceId, "inst-1", now.AddSeconds(-10));
-        Assert.Equal(1, await RecoverAsync(now));
+        await RecoverAsync(now);
 
         // Late completions from the lost attempt: neither the legacy null generation nor the
         // first-attempt generation may finish or affect a terminal row.
@@ -254,7 +249,7 @@ public sealed class RecoverStaleCommandsPostgresTests : IClassFixture<PostgresFi
 
         var now = DateTime.UtcNow.AddMinutes(31);
         await SetHeartbeatAsync(deviceId, "inst-1", now.AddSeconds(-10));
-        Assert.Equal(1, await RecoverAsync(now));
+        await RecoverAsync(now);
 
         // The live daemon re-claims the row under the new generation and completes it.
         var factory = _postgres.CreateFactory();

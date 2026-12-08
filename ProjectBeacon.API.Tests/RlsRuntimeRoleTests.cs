@@ -207,7 +207,7 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         Assert.Equal(0, await CountEntitlementsRawAsync(conn));
 
         await SetOrgScopeAsync(conn, Guid.Empty, "true");
-        Assert.Equal(2, await CountEntitlementsRawAsync(conn));
+        Assert.Equal(2, await CountEntitlementsRawAsync(conn, s_orgA, s_orgB));
     }
 
     [Fact]
@@ -1293,9 +1293,17 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
     }
 
 
-    private static async Task<int> CountEntitlementsRawAsync(NpgsqlConnection conn)
+    private static async Task<int> CountEntitlementsRawAsync(
+        NpgsqlConnection conn,
+        params Guid[] orgIds)
     {
-        await using var command = new NpgsqlCommand("SELECT count(*) FROM \"OrganizationEntitlements\"", conn);
+        var filter = orgIds.Length == 0
+            ? string.Empty
+            : $" WHERE \"OrgId\" IN ({string.Join(", ", Enumerable.Range(0, orgIds.Length).Select(index => $"@org{index}"))})";
+        await using var command = new NpgsqlCommand(
+            $"SELECT count(*) FROM \"OrganizationEntitlements\"{filter}", conn);
+        for (var index = 0; index < orgIds.Length; index++)
+            command.Parameters.AddWithValue($"org{index}", orgIds[index]);
         return Convert.ToInt32(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
