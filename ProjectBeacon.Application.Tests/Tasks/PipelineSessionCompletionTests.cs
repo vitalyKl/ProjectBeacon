@@ -95,9 +95,11 @@ public sealed partial class PipelineHandlerTests
             }),
             projectId,
             command.RequestedByUserId);
-        stopCommand.Claim(TimeSpan.FromMinutes(5), "stop-ack-test");
+        // A stop request may be requeued while the daemon is already stopping the
+        // target generation. A late, exact-generation acknowledgement remains valid.
         _db.WorkstationCommands.Add(stopCommand);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
 
         var handler = new CompleteCommandHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
         var result = await handler.HandleAsync(
