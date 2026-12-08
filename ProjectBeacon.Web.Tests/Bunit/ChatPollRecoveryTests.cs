@@ -78,7 +78,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         while ((trackingFactory?.CreatedCount ?? 0) == 0 && DateTime.UtcNow < visibleDeadline)
             await Task.Delay(25, Xunit.TestContext.Current.CancellationToken);
         Assert.True((trackingFactory?.CreatedCount ?? 0) > 0, "The Dock did not refresh waiting tasks after becoming visible.");
-        
+
         navigation.NavigateTo("/chat");
         cut.WaitForAssertion(
             () => Assert.Empty(cut.FindAll(".beacon-chat-fab")),
