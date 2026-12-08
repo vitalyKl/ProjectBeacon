@@ -132,6 +132,17 @@ public sealed class RecoverStaleCommandsPostgresTests : IClassFixture<PostgresFi
         await SetHeartbeatAsync(deviceId, "inst-1", insideGrace.AddSeconds(-10));
         await RecoverAsync(insideGrace);
 
+        await using (var insideCheck = _postgres.CreateContext())
+        {
+            using (TenantScope.EnterUnscoped())
+            {
+                var insideRow = await insideCheck.WorkstationCommands.AsNoTracking()
+                    .SingleAsync(command => command.Id == commandId, TestContext.Current.CancellationToken);
+                Assert.Equal(WorkstationCommandStatus.Running, insideRow.Status);
+                Assert.Equal(1, insideRow.Attempts);
+            }
+        }
+
         // Past the grace: the long-stale tier takes the lost command.
         var pastGrace = DateTime.UtcNow.AddMinutes(31);
         await SetHeartbeatAsync(deviceId, "inst-1", pastGrace.AddSeconds(-10));
