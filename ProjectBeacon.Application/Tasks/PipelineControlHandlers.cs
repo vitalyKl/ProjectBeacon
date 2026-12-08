@@ -46,6 +46,7 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
         if (session is null)
             return Result.Failure<PipelineStateDto>("Pipeline session not found.");
 
+        var stopAcknowledgementPending = false;
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             if (session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser)
@@ -61,16 +62,20 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
 
             await db.SaveChangesAsync(ct);
             // Also cancel a still-running command if another workflow closed the session row
-            // immediately before this request arrived.
+            // immediately before this request arrived. Do not advance to the next Actor until
+            // the workstation has acknowledged that this Planner generation has stopped.
             await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, [session.Id], ct);
+            stopAcknowledgementPending = await PipelineSupport.HasRunningPipelineCommandAsync(
+                db, task.ProjectId, session.Id, ct);
             await transaction.CommitAsync(ct);
         }
 
-        if (_pipelineQueue is not null && session.Role == PipelineRole.Planner)
+        if (_pipelineQueue is not null
+            && session.Role == PipelineRole.Planner
+            && !stopAcknowledgementPending)
         {
-            // The dispatcher re-reads the task stage and all blockers itself. Invoke it
-            // for every terminal Planner cancellation; it safely no-ops outside an
-            // executing/reopened pipeline and avoids duplicating its state predicates here.
+            // Pending commands are cancelled immediately; a Running Planner is advanced by
+            // CompleteCommandHandler only after its exact-generation stop acknowledgement.
             await _pipelineQueue.DispatchNextAsync(task.Id, session.Id, ct);
         }
 
