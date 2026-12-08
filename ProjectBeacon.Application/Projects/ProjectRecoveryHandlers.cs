@@ -3,6 +3,7 @@ namespace ProjectBeacon.Application.Projects;
 using Application.Audit;
 using Application.Authorization;
 using Application.Common;
+using Application.Devices;
 using Application.Persistence;
 using Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -93,7 +94,7 @@ public sealed class RestoreProjectHandler :
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-            if (!await Devices.ProjectRuntimeMutationGate.TryLockProjectAsync(db, command.ProjectId, ct))
+            if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, command.ProjectId, ct))
                 return Result.Failure<ProjectDto>("Project not found.", ErrorKind.NotFound);
 
             var project = await db.Projects.IgnoreQueryFilters()
