@@ -475,7 +475,9 @@ public sealed partial class PipelineHandlerTests
             new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
             TestContext.Current.CancellationToken);
         Assert.True(preflight.Success, preflight.Error);
-        Assert.True(preflight.Value!.Preflight!.HasSupportedWorkstation);
+        Assert.False(preflight.Value!.Preflight!.HasNativeWorkstation);
+        Assert.False(preflight.Value.Preflight.HasOnlineNativeWorkstation);
+        Assert.True(preflight.Value.Preflight.HasSupportedWorkstation);
         Assert.True(preflight.Value.Preflight.HasOnlineSupportedWorkstation);
 
         var launched = await new LaunchSessionHandler(factory)
@@ -507,6 +509,8 @@ public sealed partial class PipelineHandlerTests
     [InlineData("{}", true)]
     [InlineData("{\"agentRuntime\":\"native\"}", true)]
     [InlineData("{\"agentRuntime\":\"maf\"}", true)]
+    [InlineData("{\"agentRuntime\":\"MAF\"}", true)]
+    [InlineData("{\"agentRuntime\":\"native\",\"AgentRuntime\":\"maf\"}", false)]
     [InlineData("{\"agentRuntime\":\"opencode\"}", false)]
     [InlineData("{\"agentRuntime\":null}", false)]
     [InlineData("[]", false)]
