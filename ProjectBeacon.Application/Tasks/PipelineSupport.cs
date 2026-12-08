@@ -556,8 +556,7 @@ internal static class PipelineSupport
             .Where(command => command.ProjectId == projectId
                 && command.DeviceId == deviceId
                 && command.Kind == WorkstationCommandKind.CancelRunningCommand
-                && (command.Status == WorkstationCommandStatus.Pending
-                    || command.Status == WorkstationCommandStatus.Running
+                && (command.Status == WorkstationCommandStatus.Running
                     || command.Status == WorkstationCommandStatus.Succeeded))
             .Select(command => command.PayloadJson)
             .ToListAsync(ct);
