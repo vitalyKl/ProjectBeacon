@@ -5,6 +5,7 @@ using Application.Audit;
 using Application.Entitlements;
 using Application.Common;
 using Application.Releases;
+using Application.Tasks;
 using Domain.Entities.Projects;
 using Domain.Enums;
 using Application.Persistence;
@@ -458,6 +459,12 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
                     .FirstOrDefaultAsync(item => item.Id == command.ProjectId, token);
                 if (project is null)
                     return Result.Failure<bool>("Project not found.", ErrorKind.NotFound);
+
+                if (await PipelineSupport.HasActivePipelineCommandsForProjectAsync(
+                    db, project.Id, token))
+                    return Result.Failure<bool>(
+                        "This project has queued or running Pipeline/ReviewCheck work on a workstation. Cancel the task work or wait for completion/recovery before deleting the project.",
+                        ErrorKind.Conflict);
 
                 // A project is the immutable parent of all release candidates and their
                 // audit history. Do not cascade-delete it while any Release record remains.
