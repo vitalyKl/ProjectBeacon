@@ -138,7 +138,7 @@ public sealed class RestoreProjectHandler :
                 project.Id.ToString(),
                 project.OrgId,
                 project.Id,
-                detailsJson: """{"previousState":"Deleted","newState":"Active","credentialsRestored":false,"runtimeBindingsRestored":false}"""));
+                detailsJson: """{"previousState":"Deleted","newState":"Active","credentialsRestored":false,"runtimeBindingsRetained":true}"""));
 
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);

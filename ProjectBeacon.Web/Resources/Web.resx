@@ -812,7 +812,7 @@
     <value>Delete project</value>
   </data>
 <data name="DeleteProjectConfirm" xml:space="preserve">
-    <value>Move {0} to Deleted projects? Beacon data is retained for 30 days. API tokens and pending invites are revoked, and attached workstations are detached. Local files and worktrees are not deleted.</value>
+    <value>Move {0} to Deleted projects? Beacon data is retained for 30 days. API tokens and pending invites are revoked. Access to attached workstations is suspended during the recovery period and resumes after restoration. Local files and worktrees are not changed.</value>
   </data>
 <data name="ProjectRenamed" xml:space="preserve">
     <value>Project saved.</value>
@@ -836,7 +836,7 @@
     <value>Restore project</value>
   </data>
   <data name="RestoreProjectConfirm" xml:space="preserve">
-    <value>Restore {0}? Existing API tokens and invitations will stay revoked, and workstation bindings must be reattached.</value>
+    <value>Restore {0}? Existing API tokens and invitations will stay revoked. Retained workstation bindings become available again with the restored project.</value>
   </data>
   <data name="ProjectRestored" xml:space="preserve">
     <value>Project restored.</value>

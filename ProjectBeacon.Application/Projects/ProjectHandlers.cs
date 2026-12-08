@@ -501,11 +501,8 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
             foreach (var invite in invites)
                 invite.Revoke();
 
-            // Remove only the Beacon-side binding. Never issue workstation cleanup or delete local files/worktrees.
-            await db.ProjectRuntimes.IgnoreQueryFilters()
-                .Where(runtime => runtime.ProjectId == project.Id)
-                .ExecuteDeleteAsync(ct);
-
+            // Retain Beacon-side runtime bindings throughout the recovery window.
+            // Central project authorization and PostgreSQL RLS suspend all runtime use while deleted.
             var now = DateTime.UtcNow;
             project.SoftDelete(now, Retention);
             _auditWriter?.Stage(db, AuditEventFactory.ForActor(

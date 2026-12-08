@@ -3,6 +3,7 @@ namespace ProjectBeacon.Worker.Tests;
 using Domain.Common;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
+using Domain.Entities.Roadmap;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -46,13 +47,34 @@ public class ExpiredRecordsCleanupServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ExpiredSoftDeletedProject_IsPermanentlyPurged()
+    public async Task ExpiredSoftDeletedProjectWithReleaseSnapshot_IsPermanentlyPurged()
     {
         var org = Org.Create("Purge Org");
         _db.Orgs.Add(org);
         var project = Project.Create("Expired Project", null, org.Id);
+        var release = Release.Create("v1 release", null, project.Id, "1.0.0", "main", 1);
+        var sha = new string('a', 40);
+        var snapshot = ReleaseCandidateSnapshot.Create(
+            project.Id,
+            release.Id,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "1.0.0",
+            "v1.0.0",
+            "main",
+            sha,
+            sha,
+            new string('b', 40),
+            new string('c', 40),
+            1,
+            1,
+            new string('d', 64),
+            "{}",
+            DateTime.UtcNow);
         project.SoftDelete(DateTime.UtcNow.AddDays(-31), TimeSpan.FromDays(30));
         _db.Projects.Add(project);
+        _db.Releases.Add(release);
+        _db.Set<ReleaseCandidateSnapshot>().Add(snapshot);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = CreateService(_connection);
@@ -62,6 +84,10 @@ public class ExpiredRecordsCleanupServiceTests : IDisposable
         _db.ChangeTracker.Clear();
         Assert.False(await _db.Projects.IgnoreQueryFilters().AnyAsync(
             item => item.Id == project.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.Releases.IgnoreQueryFilters().AnyAsync(
+            item => item.Id == release.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.Set<ReleaseCandidateSnapshot>().IgnoreQueryFilters().AnyAsync(
+            item => item.Id == snapshot.Id, TestContext.Current.CancellationToken));
     }
 
     [Fact]

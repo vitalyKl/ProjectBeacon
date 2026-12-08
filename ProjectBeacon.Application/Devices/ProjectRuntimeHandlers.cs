@@ -466,8 +466,8 @@ internal static class ProjectRuntimeMutationGate
             return 0;
 
         // Harness-token issuance takes the same row lock before storing a new credential.
-        // Lock all exact bindings before revoking tokens so issuance either commits first
-        // (and is then revoked) or observes that the runtime has already been removed.
+        // Lock all exact bindings before project credentials are revoked. Once the project
+        // is soft-deleted, central authorization and RLS reject any later token issuance.
         return await db.ProjectRuntimes.IgnoreQueryFilters()
             .Where(runtime => runtime.ProjectId == projectId && runtimeIds.Contains(runtime.Id))
             .ExecuteUpdateAsync(update => update

@@ -9,6 +9,7 @@ using Application.Projects;
 using System.Text.Json;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
+using Domain.Entities.Roadmap;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -206,9 +207,34 @@ public sealed class ProjectLifecycleTests : IDisposable
     }
 
     [Fact]
-    public async Task Delete_SoftDeletesForThirtyDaysAndRetainsProjectRow()
+    public async Task Delete_RetainsProjectDataForThirtyDaysAndRestoreDoesNotReviveCredentials()
     {
         var (actor, projectId) = await CreateOwnedProject();
+        var release = Release.Create("v1 release", null, projectId, "1.0.0", "main", 1);
+        _db.Releases.Add(release);
+
+        var device = DaemonDevice.Create(
+            "retained-runtime",
+            actor.UserId!.Value,
+            "fp-" + Guid.NewGuid().ToString("N"),
+            "secret-hash",
+            "bcd_" + Guid.NewGuid().ToString("N"));
+        device.Heartbeat("{}", """{"agentRuntime":"native"}""");
+        _db.DaemonDevices.Add(device);
+        var runtime = ProjectRuntime.Create(projectId, device.Id, Path.GetTempPath());
+        _db.ProjectRuntimes.Add(runtime);
+
+        var token = ApiToken.Create(
+            "project-token",
+            "hash-" + Guid.NewGuid().ToString("N"),
+            "bcn_test",
+            projectId,
+            ApiTokenCapability.TaskRead,
+            null,
+            null);
+        _db.ApiTokens.Add(token);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
         var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
             .HandleAsync(new DeleteProjectCommand(projectId, actor), TestContext.Current.CancellationToken);
         Assert.True(deleted.Success, deleted.Error);
@@ -221,6 +247,30 @@ public sealed class ProjectLifecycleTests : IDisposable
         Assert.InRange(project.PurgeAfter!.Value - project.DeletedAt!.Value,
             TimeSpan.FromDays(30) - TimeSpan.FromSeconds(1),
             TimeSpan.FromDays(30) + TimeSpan.FromSeconds(1));
+        Assert.False(await _db.Projects.AnyAsync(p => p.Id == projectId, TestContext.Current.CancellationToken));
+        Assert.True(await _db.Releases.IgnoreQueryFilters().AnyAsync(
+            item => item.Id == release.Id, TestContext.Current.CancellationToken));
+        Assert.True(await _db.ProjectRuntimes.IgnoreQueryFilters().AnyAsync(
+            item => item.Id == runtime.Id, TestContext.Current.CancellationToken));
+        var revokedToken = await _db.ApiTokens.IgnoreQueryFilters().AsNoTracking()
+            .SingleAsync(item => item.Id == token.Id, TestContext.Current.CancellationToken);
+        Assert.NotNull(revokedToken.RevokedAt);
+
+        var restored = await new RestoreProjectHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(new RestoreProjectCommand(projectId, actor), TestContext.Current.CancellationToken);
+        Assert.True(restored.Success, restored.Error);
+
+        _db.ChangeTracker.Clear();
+        var restoredProject = await _db.Projects.IgnoreQueryFilters().AsNoTracking()
+            .SingleAsync(item => item.Id == projectId, TestContext.Current.CancellationToken);
+        Assert.Null(restoredProject.DeletedAt);
+        Assert.True(await _db.Releases.IgnoreQueryFilters().AnyAsync(
+            item => item.Id == release.Id, TestContext.Current.CancellationToken));
+        Assert.True(await _db.ProjectRuntimes.IgnoreQueryFilters().AnyAsync(
+            item => item.Id == runtime.Id, TestContext.Current.CancellationToken));
+        var stillRevoked = await _db.ApiTokens.IgnoreQueryFilters().AsNoTracking()
+            .SingleAsync(item => item.Id == token.Id, TestContext.Current.CancellationToken);
+        Assert.NotNull(stillRevoked.RevokedAt);
     }
 
     private async Task<(ActorContext Actor, Guid ProjectId)> CreateOwnedProject(IEntitlementEvaluator? evaluator = null)

@@ -157,6 +157,34 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
                 if (hasActiveWorkstationCommand || hasActivePipelineSession || hasStreamingChat)
                     return false;
 
+                var projectCommandIds = await db.WorkstationCommands.IgnoreQueryFilters()
+                    .Where(command => command.ProjectId == projectId)
+                    .Select(command => command.Id)
+                    .ToArrayAsync(ct);
+                if (projectCommandIds.Length > 0)
+                {
+                    await db.ApiTokens.IgnoreQueryFilters()
+                        .Where(token => token.CommandId.HasValue
+                            && projectCommandIds.Contains(token.CommandId.Value))
+                        .ExecuteDeleteAsync(ct);
+                }
+                await db.WorkstationCommands.IgnoreQueryFilters()
+                    .Where(command => command.ProjectId == projectId)
+                    .ExecuteDeleteAsync(ct);
+
+                // Candidate snapshots have a restrictive FK to Projects and Releases.
+                // Keep them during the recovery window; delete them only at final purge.
+                await db.Set<ReleaseCandidateSnapshot>().IgnoreQueryFilters()
+                    .Where(snapshot => snapshot.ProjectId == projectId)
+                    .ExecuteDeleteAsync(ct);
+
+                // Break same-project task/release and task/task references before cascades.
+                await db.Tasks.IgnoreQueryFilters()
+                    .Where(task => task.ProjectId == projectId)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(task => task.HotfixSourceReleaseId, (Guid?)null)
+                        .SetProperty(task => task.ForwardPortOfTaskId, (Guid?)null), ct);
+
                 var taskIds = db.Tasks.IgnoreQueryFilters()
                     .Where(task => task.ProjectId == projectId)
                     .Select(task => task.Id);
@@ -165,8 +193,12 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
                         || taskIds.Contains(dependency.DependentTaskId))
                     .ExecuteDeleteAsync(ct);
 
-                await db.Decisions.IgnoreQueryFilters()
+                var deletedDecisionIds = db.Decisions.IgnoreQueryFilters()
                     .Where(decision => decision.ProjectId == projectId)
+                    .Select(decision => decision.Id);
+                await db.Decisions.IgnoreQueryFilters()
+                    .Where(decision => decision.SupersededById.HasValue
+                        && deletedDecisionIds.Contains(decision.SupersededById.Value))
                     .ExecuteUpdateAsync(update => update
                         .SetProperty(decision => decision.SupersededById, (Guid?)null), ct);
                 await db.Decisions.IgnoreQueryFilters()
