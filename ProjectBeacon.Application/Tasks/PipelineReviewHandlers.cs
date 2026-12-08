@@ -365,6 +365,7 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
                 {
                     await PipelineSupport.CancelPipelineCommandsAsync(
                         db, task.ProjectId, openReviewSessions.Select(session => session.Id).ToArray(), token);
+                    await db.SaveChangesAsync(token);
                     reviewStopAcknowledgementPending = await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
                         db, task.ProjectId, task.Id, PipelineRole.Review, token);
                 }
