@@ -95,11 +95,14 @@ public sealed partial class PipelineHandlerTests
             }),
             projectId,
             command.RequestedByUserId);
-        // A stop request may be requeued while the daemon is already stopping the
-        // target generation. A late, exact-generation acknowledgement remains valid.
+        // Model a stop request that was claimed, then requeued by daemon recovery.
+        // Its prior attempt authorizes a late acknowledgement for the exact target generation.
+        stopCommand.Claim(TimeSpan.FromMinutes(1), "daemon-stop-instance");
+        stopCommand.Requeue();
         _db.WorkstationCommands.Add(stopCommand);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
+        Assert.Equal(1, stopCommand.Attempts);
 
         var handler = new CompleteCommandHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
         var result = await handler.HandleAsync(
