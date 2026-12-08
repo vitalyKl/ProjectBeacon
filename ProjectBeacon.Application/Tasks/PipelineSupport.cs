@@ -1,10 +1,10 @@
 namespace ProjectBeacon.Application.Tasks;
 
-using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Domain.Entities.Agents;
+using Domain.Entities.Devices;
 using Application.Common;
 using Application.Devices;
 using Domain.Entities.Tasks;
