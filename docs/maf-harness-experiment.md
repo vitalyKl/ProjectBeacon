@@ -1,10 +1,10 @@
 # Экспериментальный MAF runtime для ProjectBeacon
 
-Статус: эксперимент в отдельной ветке \`feature/maf-harness\`. В \`main\` ничего не включено.
+Статус: эксперимент в отдельной ветке `feature/maf-harness`. В `main` ничего не включено.
 
 ## Назначение
 
-Проверить Microsoft Agent Framework (MAF) \`1.28.0\` как альтернативный workstation runtime за существующим \`IAgentRuntime\`.
+Проверить Microsoft Agent Framework (MAF) `1.28.0` как альтернативный workstation runtime за существующим `IAgentRuntime`.
 
 MAF отвечает за agent loop, streaming и внутреннее управление function calls. Beacon по-прежнему отвечает за:
 
@@ -17,7 +17,7 @@ MAF отвечает за agent loop, streaming и внутреннее упра
 - изоляцию worktree, Git lifecycle и terminal pipeline tools;
 - журнал tool execution, остановку сервисов, abort и восстановление.
 
-MAF не получает прямой доступ к файловой системе, shell, Git или MCP executors. Ему показывается одна функция \`beacon_execute_tool_batch\`; внутренние вызовы проходят через текущие \`NativeAgentToolCoordinator\` и \`NativeAgentToolExecutor\`.
+MAF не получает прямой доступ к файловой системе, shell, Git или MCP executors. Ему показывается одна функция `beacon_execute_tool_batch`; внутренние вызовы проходят через текущие `NativeAgentToolCoordinator` и `NativeAgentToolExecutor`.
 
 ## Как включить
 
@@ -25,25 +25,25 @@ MAF не получает прямой доступ к файловой сист
 
 PowerShell:
 
-\`\`\`powershell
+```powershell
 $env:BEACON_AGENT_RUNTIME = "maf"
 beacon client
-\`\`\`
+```
 
 Отключить эксперимент:
 
-\`\`\`powershell
+```powershell
 Remove-Item Env:BEACON_AGENT_RUNTIME -ErrorAction SilentlyContinue
 beacon client
-\`\`\`
+```
 
-Daemon пишет выбранный runtime в свой лог. Переменная не сохраняется в \`workstation.json\`, нет UI-переключателя и нет изменения серверной модели конфигурации. Это намеренно: MAF не объявляется штатным runtime.
+Daemon пишет выбранный runtime в свой лог. Переменная не сохраняется в `workstation.json`, нет UI-переключателя и нет изменения серверной модели конфигурации. Это намеренно: MAF не объявляется штатным runtime.
 
-Для тестирования \`RunEvalTurn\` payload по-прежнему использует Beacon runtime contract. Источник выбора MAF — окружение workstation daemon.
+Для тестирования `RunEvalTurn` payload по-прежнему использует Beacon runtime contract. Источник выбора MAF — окружение workstation daemon.
 
 ## Как устроен адаптер
 
-\`\`\`text
+```text
 WorkstationDaemon
   └─ IBeaconAgentRuntime
        ├─ NativeAgentRuntime (default)
@@ -59,13 +59,13 @@ WorkstationDaemon
              │              └─ NativeAgentToolExecutor
              ├─ NativeAgentSessionStore
              └─ MafSessionPersistence sidecar
-\`\`\`
+```
 
-MAF не меняет \`PipelineLifecycleHandlers\`, \`ManualSessionSpawner\`, queue dispatcher, API, Worker, PostgreSQL, SaaS или Control Plane. Pipeline продолжает запускать Planner/Actor/Review тем же \`RunPipelineSession\` command path.
+MAF не меняет `PipelineLifecycleHandlers`, `ManualSessionSpawner`, queue dispatcher, API, Worker, PostgreSQL, SaaS или Control Plane. Pipeline продолжает запускать Planner/Actor/Review тем же `RunPipelineSession` command path.
 
 ## Tool execution и безопасность
 
-- \`MafBeaconToolBatchFunction\` проверяет имена и форму аргументов относительно turn-specific tool catalog.
+- `MafBeaconToolBatchFunction` проверяет имена и форму аргументов относительно turn-specific tool catalog.
 - Повторные state-changing calls в одном batch отклоняются.
 - Native coordinator сохраняет порядок write/Git операций и параллельность безопасных read-only операций.
 - MCP calls остаются в scope, который выдал Beacon для текущей команды.
@@ -76,17 +76,17 @@ MAF не меняет \`PipelineLifecycleHandlers\`, \`ManualSessionSpawner\`, q
 
 ## Сессии и восстановление
 
-MAF \`AgentSession\` сериализуется в отдельный локальный файл рядом с Beacon transcript (\`*.maf-session.json\`). Файл содержит историю и framework session state, не содержит provider credentials или Harness token.
+MAF `AgentSession` сериализуется в отдельный локальный файл рядом с Beacon transcript (`*.maf-session.json`). Файл содержит историю и framework session state, не содержит provider credentials или Harness token.
 
 Сохраняются только завершённые MAF runs. Если workstation останавливается посреди tool batch или model turn, последняя незавершённая MAF session не фиксируется и не воспроизводится после рестарта. Beacon transcript/tool journal остаётся источником durable execution evidence; незавершённые side effects не запускаются автоматически повторно.
 
-Сериализованный MAF session версионируется отдельно (\`CurrentVersion\`). Неизвестная версия или несовпадающий session ID приводят к явной ошибке, а не к молчаливому восстановлению пустой сессии.
+Сериализованный MAF session версионируется отдельно (`CurrentVersion`). Неизвестная версия или несовпадающий session ID приводят к явной ошибке, а не к молчаливому восстановлению пустой сессии.
 
 ## Ограничения PoC
 
 - MAF tool execution проходит через одну batch-функцию. Это сохраняет Beacon security contract, но пока не использует MAF-native approval UX для каждого отдельного инструмента.
-- MAF compaction включается только когда Beacon передаёт \`ContextLimit\` и output reserve. API контекстной compaction в Harness отмечен Microsoft как experimental; текущий Beacon compaction остаётся в Native runtime и не является fallback для MAF sidecar.
-- \`reasoning_effort=medium\` для Qwen4 нормализуется в \`high\`, так как локальный Qwen4 chat template принимает \`low\`, \`high\`, \`xhigh\`.
+- MAF compaction включается только когда Beacon передаёт `ContextLimit` и output reserve. API контекстной compaction в Harness отмечен Microsoft как experimental; текущий Beacon compaction остаётся в Native runtime и не является fallback для MAF sidecar.
+- `reasoning_effort=medium` для Qwen4 нормализуется в `high`, так как локальный Qwen4 chat template принимает `low`, `high`, `xhigh`.
 - MAF и Native используют одни provider adapters; MAF не ускоряет саму генерацию токенов. Измерять нужно число model round-trips, суммарные токены и полную длительность задачи.
 - Переключение runtime между уже существующими сессиями не является поддержанным сценарием сравнения: MAF использует свой versioned session sidecar.
 
@@ -94,7 +94,7 @@ MAF \`AgentSession\` сериализуется в отдельный локал
 
 1. Chat: streaming text/reasoning, usage, model switching, abort и восстановление после рестарта.
 2. Инструменты: несколько read-only calls, смешанный read/write batch, cache и запрет повторного mutating call.
-3. Human-in-the-loop: \`run_command\` и \`service_start\`, \`once\`/\`always\`/\`deny\`, pause/resume \`IModelTaskLease\`.
+3. Human-in-the-loop: `run_command` и `service_start`, `once`/`always`/`deny`, pause/resume `IModelTaskLease`.
 4. Pipeline: Planner, Actor, Reviewer; subtask-scoped MCP; terminal success/fail; timeout и stop services.
 5. Local models: llama.cpp, Qwen4 reasoning levels, context compaction на длинной сессии.
 6. Сравнение MAF и Native на одинаковой модели/задаче: wall-clock, TTFT, число model requests, input/output tokens, CPU/RAM и orchestration overhead.
