@@ -131,7 +131,20 @@ public sealed partial class PipelineHandlerTests
     public async Task StartPipeline_RequiresExplicitSelectionWhenMultipleOnlineNativeWorkstationsAreAvailable()
     {
         var (projectId, task) = await SeedTaskAsync("Select pipeline workstation");
-        var secondDevice = await AddNativeWorkstationAsync(projectId, "Second native workstation");
+        Guid firstRuntimeOwnerId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var firstDeviceId = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == projectId)
+                .Select(runtime => runtime.DeviceId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+            firstRuntimeOwnerId = await _db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.Id == firstDeviceId)
+                .Select(device => device.UserId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+        }
+        var secondDevice = await AddNativeWorkstationAsync(
+            projectId, "Second native workstation", firstRuntimeOwnerId);
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var handler = new StartPipelineHandler(factory, new FakeSpawner());
 
@@ -269,6 +282,7 @@ public sealed partial class PipelineHandlerTests
         var (projectId, task) = await SeedTaskAsync("Legacy task with pre-claim failure");
         await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
         Guid originalDeviceId;
+        Guid originalRuntimeOwnerId;
         Guid plannerBackendId;
         using (TenantScope.EnterUnscoped())
         {
@@ -276,13 +290,18 @@ public sealed partial class PipelineHandlerTests
                 .Where(runtime => runtime.ProjectId == projectId)
                 .Select(runtime => runtime.DeviceId)
                 .SingleAsync(TestContext.Current.CancellationToken);
+            originalRuntimeOwnerId = await _db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.Id == originalDeviceId)
+                .Select(device => device.UserId)
+                .SingleAsync(TestContext.Current.CancellationToken);
             plannerBackendId = await _db.RoleBindings.IgnoreQueryFilters()
                 .Where(binding => binding.ProjectId == projectId && binding.Role == PipelineRole.Planner)
                 .Select(binding => binding.ModelBackendId)
                 .SingleAsync(TestContext.Current.CancellationToken);
         }
 
-        var secondDevice = await AddNativeWorkstationAsync(projectId, "Second available native workstation");
+        var secondDevice = await AddNativeWorkstationAsync(
+            projectId, "Second available native workstation", originalRuntimeOwnerId);
         var rejectedBeforeClaim = WorkstationCommand.Create(
             originalDeviceId,
             WorkstationCommandKind.RunPipelineSession,
@@ -377,7 +396,12 @@ public sealed partial class PipelineHandlerTests
                 .SingleAsync(TestContext.Current.CancellationToken);
         }
 
-        var secondDevice = await AddNativeWorkstationAsync(projectId, "Second historical workstation");
+        var firstRuntimeOwnerId = await _db.DaemonDevices.IgnoreQueryFilters()
+            .Where(device => device.Id == firstDeviceId)
+            .Select(device => device.UserId)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var secondDevice = await AddNativeWorkstationAsync(
+            projectId, "Second historical workstation", firstRuntimeOwnerId);
         var firstRun = WorkstationCommand.Create(
             firstDeviceId,
             WorkstationCommandKind.RunPipelineSession,
@@ -574,15 +598,17 @@ public sealed partial class PipelineHandlerTests
         }
     }
 
-    private async Task<DaemonDevice> AddNativeWorkstationAsync(Guid projectId, string name)
+    private async Task<DaemonDevice> AddNativeWorkstationAsync(
+        Guid projectId, string name, Guid? ownerId = null)
     {
-        var user = User.Create(
+        User? newUser = null;
+        var runtimeOwnerId = ownerId ?? (newUser = User.Create(
             "pipeline-workstation-" + Guid.NewGuid().ToString("N"),
             $"pipeline-workstation-{Guid.NewGuid():N}@beacon.local",
-            "hash");
+            "hash")).Id;
         var device = DaemonDevice.Create(
             name,
-            user.Id,
+            runtimeOwnerId,
             "fp-" + Guid.NewGuid().ToString("N"),
             "hash-" + Guid.NewGuid().ToString("N"),
             "bcd_" + Guid.NewGuid().ToString("N"));
@@ -590,7 +616,8 @@ public sealed partial class PipelineHandlerTests
 
         using (TenantScope.EnterUnscoped())
         {
-            _db.Users.Add(user);
+            if (newUser is not null)
+                _db.Users.Add(newUser);
             _db.DaemonDevices.Add(device);
             _db.ProjectRuntimes.Add(ProjectRuntime.Create(projectId, device.Id, Path.GetTempPath()));
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
