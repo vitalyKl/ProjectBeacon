@@ -538,19 +538,23 @@ public sealed partial class PipelineHandlerTests
         Assert.True(launched.Success, launched.Error);
 
         Guid commandId;
+        Guid deviceId;
         using (TenantScope.EnterUnscoped())
         {
-            commandId = await _db.WorkstationCommands
-                .Where(row => row.Kind == WorkstationCommandKind.RunPipelineSession
-                    && row.ProjectId == projectId)
-                .Select(row => row.Id)
-                .SingleAsync(TestContext.Current.CancellationToken);
+            var command = await _db.WorkstationCommands.SingleAsync(row =>
+                row.Kind == WorkstationCommandKind.RunPipelineSession
+                && row.PayloadJson.Contains(actor.Value.Id.ToString()),
+                TestContext.Current.CancellationToken);
+            command.Claim(TimeSpan.FromMinutes(5), "fail-subtask-stop-test");
+            commandId = command.Id;
+            deviceId = command.DeviceId;
             await _db.Subtasks
                 .Where(row => row.Id == created.Value.Id)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, SubtaskStatus.WaitingForUser), TestContext.Current.CancellationToken);
             await _db.PipelineSessions
                 .Where(row => row.Id == actor.Value.Id)
                 .ExecuteUpdateAsync(update => update.SetProperty(row => row.Status, SessionStatus.WaitingForUser), TestContext.Current.CancellationToken);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         var pipelineQueue = new PipelineActorQueueDispatcher(factory, actorSpawner);
@@ -570,12 +574,39 @@ public sealed partial class PipelineHandlerTests
                 .SingleAsync(row => row.Id == actor.Value.Id, TestContext.Current.CancellationToken);
             var command = await _db.WorkstationCommands.AsNoTracking()
                 .SingleAsync(row => row.Id == commandId, TestContext.Current.CancellationToken);
+            var nextSubtask = await _db.Subtasks.AsNoTracking()
+                .SingleAsync(row => row.Id == next.Value!.Id, TestContext.Current.CancellationToken);
+            var stopCommand = await _db.WorkstationCommands.SingleAsync(row =>
+                row.Kind == WorkstationCommandKind.CancelRunningCommand,
+                TestContext.Current.CancellationToken);
 
             Assert.Equal(SessionStatus.Closed, session.Status);
-            Assert.Equal(WorkstationCommandStatus.Cancelled, command.Status);
-            Assert.Null(command.LeaseExpiresAt);
-            Assert.NotNull(command.CompletedAt);
+            Assert.Equal(WorkstationCommandStatus.Running, command.Status);
+            Assert.NotNull(command.LeaseExpiresAt);
+            Assert.Equal(SubtaskStatus.Pending, nextSubtask.Status);
+            Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
+            using var payload = JsonDocument.Parse(stopCommand.PayloadJson);
+            Assert.Equal(commandId, payload.RootElement.GetProperty("targetCommandId").GetGuid());
+            Assert.Equal(1, payload.RootElement.GetProperty("generation").GetInt32());
 
+            stopCommand.Claim(TimeSpan.FromMinutes(5), "fail-subtask-control-test");
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var acknowledged = await new CompleteCommandHandler(factory, pipelineQueue)
+            .HandleAsync(new CompleteCommandCommand(new CompleteCommandRequest(
+                commandId,
+                deviceId,
+                Success: false,
+                ResultJson: null,
+                Error: "The workstation stopped the command after a server cancellation request.",
+                Generation: 1,
+                Cancelled: true)), TestContext.Current.CancellationToken);
+        Assert.True(acknowledged.Success, acknowledged.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ChangeTracker.Clear();
             var nextSubtask = await _db.Subtasks.AsNoTracking()
                 .SingleAsync(row => row.Id == next.Value!.Id, TestContext.Current.CancellationToken);
             Assert.Equal(SubtaskStatus.InProgress, nextSubtask.Status);
