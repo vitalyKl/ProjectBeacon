@@ -468,7 +468,9 @@ internal static class PipelineSupport
                 db.WorkstationCommands.Add(WorkstationCommand.Create(
                     deviceId,
                     WorkstationCommandKind.CancelRunningCommand,
-                    payload));
+                    payload,
+                    projectId,
+                    command.RequestedByUserId));
             }
             changed++;
         }
