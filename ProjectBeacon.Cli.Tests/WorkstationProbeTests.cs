@@ -6,11 +6,12 @@ using ProjectBeacon.Domain.Common;
 public sealed class WorkstationProbeTests
 {
     [Fact]
-    public void ProbeAdvertisesPipelineStopAcknowledgementIndependentOfGit()
+    public void AdvertisedCapabilities_IncludeStopAcknowledgementWithoutGit()
     {
-        var probe = WorkstationProbe.ProbeJson();
+        var capabilities = WorkstationProbe.AdvertisedCapabilities(gitPath: null);
 
-        Assert.True(WorkstationCapabilities.Supports(
-            probe, WorkstationCapabilities.PipelineStopAckV1));
+        Assert.Contains(WorkstationCapabilities.PipelineStopAckV1, capabilities);
+        Assert.DoesNotContain(WorkstationCapabilities.GitSyncV1, capabilities);
+        Assert.DoesNotContain(WorkstationCapabilities.AutoSyncV1, capabilities);
     }
 }
