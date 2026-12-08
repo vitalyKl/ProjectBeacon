@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Tests;
 
+using System.Text.Json;
 using Application.Authorization;
 using Application.Tasks;
 using Domain.Entities.Evals;
@@ -60,8 +61,11 @@ public sealed partial class PipelineHandlerTests
                 .ToListAsync(TestContext.Current.CancellationToken);
             Assert.NotEmpty(runningCommands);
             activeCommandIds = runningCommands.Select(command => command.Id).ToArray();
-            foreach (var command in runningCommands.Where(command => command.Status == WorkstationCommandStatus.Pending))
-                command.Claim(TimeSpan.FromMinutes(5), "pipeline-cancel-test");
+            var commandToRun = runningCommands
+                .OrderBy(command => command.CreatedAt)
+                .ThenBy(command => command.Id)
+                .First();
+            commandToRun.Claim(TimeSpan.FromMinutes(5), "pipeline-cancel-test");
             foreach (var command in runningCommands)
             {
                 _db.ApiTokens.Add(ApiToken.Create(
@@ -99,7 +103,18 @@ public sealed partial class PipelineHandlerTests
                     && command.Kind == WorkstationCommandKind.RunPipelineSession)
                 .ToListAsync(TestContext.Current.CancellationToken);
             Assert.Equal(2, commands.Count);
-            Assert.All(commands, command => Assert.Equal(WorkstationCommandStatus.Cancelled, command.Status));
+            Assert.Single(commands, command => command.Status == WorkstationCommandStatus.Running);
+            Assert.Single(commands, command => command.Status == WorkstationCommandStatus.Cancelled);
+
+            var stopCommand = await _db.WorkstationCommands.AsNoTracking()
+                .SingleAsync(command => command.Kind == WorkstationCommandKind.CancelRunningCommand,
+                    TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
+            using (var payload = JsonDocument.Parse(stopCommand.PayloadJson))
+            {
+                Assert.Equal(commandToRun.Id, payload.RootElement.GetProperty("targetCommandId").GetGuid());
+                Assert.Equal(1, payload.RootElement.GetProperty("generation").GetInt32());
+            }
 
             var harnessTokens = await _db.ApiTokens.AsNoTracking()
                 .Where(token => token.ClientKind == ApiTokenClientKind.Harness
@@ -246,7 +261,17 @@ public sealed partial class PipelineHandlerTests
             var command = await _db.WorkstationCommands.AsNoTracking().SingleAsync(
                 row => row.Id == commandId,
                 TestContext.Current.CancellationToken);
-            Assert.Equal(WorkstationCommandStatus.Cancelled, command.Status);
+            Assert.Equal(WorkstationCommandStatus.Running, command.Status);
+
+            var stopCommand = await _db.WorkstationCommands.AsNoTracking().SingleAsync(
+                row => row.Kind == WorkstationCommandKind.CancelRunningCommand,
+                TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
+            using (var payload = JsonDocument.Parse(stopCommand.PayloadJson))
+            {
+                Assert.Equal(commandId, payload.RootElement.GetProperty("targetCommandId").GetGuid());
+                Assert.Equal(1, payload.RootElement.GetProperty("generation").GetInt32());
+            }
 
             var token = await _db.ApiTokens.AsNoTracking().SingleAsync(
                 row => row.Id == tokenId,
@@ -339,10 +364,14 @@ public sealed partial class PipelineHandlerTests
         {
             Assert.False(await _db.Tasks.AnyAsync(t => t.Id == task.Id, TestContext.Current.CancellationToken));
             Assert.False(await _db.TaskSteps.AnyAsync(step => step.TaskId == task.Id, TestContext.Current.CancellationToken));
-            var command = await _db.WorkstationCommands.SingleAsync(
+            var command = await _db.WorkstationCommands.AsNoTracking().SingleAsync(
                 row => row.Kind == WorkstationCommandKind.RunPipelineSession,
                 TestContext.Current.CancellationToken);
-            Assert.Equal(WorkstationCommandStatus.Cancelled, command.Status);
+            Assert.Equal(WorkstationCommandStatus.Running, command.Status);
+            var stopCommand = await _db.WorkstationCommands.AsNoTracking().SingleAsync(
+                row => row.Kind == WorkstationCommandKind.CancelRunningCommand,
+                TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
         }
     }
 }
