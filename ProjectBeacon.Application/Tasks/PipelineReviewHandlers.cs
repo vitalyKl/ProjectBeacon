@@ -373,9 +373,10 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
             },
             ct);
 
-        // A human verdict closes Review directly from the UI, so no native command
-        // completion will arrive to advance a reopened queue. Harness verdicts are
-        // dispatched by CompleteCommandHandler after the Review turn exits normally.
+        // A human verdict closes Review directly from the UI. If its native command is
+        // still running, dispatch is deferred until the workstation acknowledges the stop;
+        // otherwise the queue advances here. Harness verdicts are dispatched by
+        // CompleteCommandHandler after the Review turn exits normally.
         if (result.Success && command.Actor.IsHuman && _pipelineQueue is not null
             && !reviewStopAcknowledgementPending
             && completedReviewSessionId is { } reviewSessionId)
