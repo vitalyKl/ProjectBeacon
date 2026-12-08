@@ -167,7 +167,7 @@ Kind values are the `WorkstationCommandKind` names. JSON uses those names (`Json
 | `RunEvalTurn` | Execute one evaluation turn on the workstation. |
 | `ReconcileDesired` | Reconcile the current desired workstation configuration and model-proxy state. |
 | `RunReviewCheck` | Run the trusted project review check for the specified review run. The server supplies the trusted command; the caller cannot override it with an arbitrary payload command. |
-| `RunPipelineSession` | Execute one Planner, Actor or Review session through NativeAgentRuntime on the workstation. |
+| `RunPipelineSession` | Execute one Planner, Actor or Review session through NativeAgentRuntime on the workstation. Created only by trusted Pipeline lifecycle handlers; the generic user-facing device-command enqueue endpoint rejects this kind. |
 | `CheckClientUpdate` / `UpdateClient` | Check and install a signed-off workstation client release. |
 | `GitSync` | Inspect or fast-forward the configured project repository under project Git policy. |
 | `ApplyProposalPatch` | Apply an approved documentation-only proposal patch under the server-authorized path/hash policy. |
