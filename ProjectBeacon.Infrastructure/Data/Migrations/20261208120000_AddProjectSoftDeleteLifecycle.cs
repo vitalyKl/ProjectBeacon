@@ -50,14 +50,20 @@ public sealed class AddProjectSoftDeleteLifecycle : Migration
                 USING (
                     current_setting('app.tenant_unscoped', true) = 'true'
                     OR (
-                        "OrgId"::text = NULLIF(current_setting('app.tenant_org_id', true), '')
+                        (
+                            "OrgId"::text = NULLIF(current_setting('app.tenant_org_id', true), '')
+                            OR "Id"::text = NULLIF(current_setting('app.tenant_project_id', true), '')
+                        )
                         AND "DeletedAtUtc" IS NULL
                     )
                 )
                 WITH CHECK (
                     current_setting('app.tenant_unscoped', true) = 'true'
                     OR (
-                        "OrgId"::text = NULLIF(current_setting('app.tenant_org_id', true), '')
+                        (
+                            "OrgId"::text = NULLIF(current_setting('app.tenant_org_id', true), '')
+                            OR "Id"::text = NULLIF(current_setting('app.tenant_project_id', true), '')
+                        )
                         AND "DeletedAtUtc" IS NULL
                     )
                 );
