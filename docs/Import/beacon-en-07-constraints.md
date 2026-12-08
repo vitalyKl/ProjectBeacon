@@ -36,7 +36,7 @@ One rule = one Constraints record. Source: `AGENTS.md` and `SECURITY.md` on `mai
 
 ## Code style and UI
 27. C# 12, `Nullable enable`, `ImplicitUsings enable`; comments only for non-obvious constraints; do not narrate history.
-28. Package versions are managed centrally in `Directory.Packages.props`; no `Version` attributes in csproj; target stays `net9.0`; `Npgsql.EntityFrameworkCore.PostgreSQL` stays on 9.0.x; do not defer security patches.
+28. Package versions are managed centrally in `Directory.Packages.props`; no `Version` attributes in csproj; all active projects target `net10.0`; `Npgsql.EntityFrameworkCore.PostgreSQL` stays on the latest compatible 10.x release; keep EF Core, MSBuild/Roslyn and test infrastructure on compatible supported lines; do not defer security patches.
 29. API errors are RFC 7807 ProblemDetails with a stable `code`; compare errors by code or `ErrorKind`, not by message text.
 30. User-facing Web chrome goes through `IStringLocalizer<Web>`: add the English key first, then ru/de/ja/zh; leave user-authored content in its language.
 31. Theme values come from `DesignTokens.cs` only; no page-specific colors, radii or spacing; use `StatusChip` with `ChipPalette`; icon-only controls need an accessible name; status is not color alone.
