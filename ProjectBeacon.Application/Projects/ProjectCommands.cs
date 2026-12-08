@@ -20,7 +20,7 @@ public record UpdateProjectRequest(Guid ProjectId, string? Name, string? Descrip
 /// </summary>
 public record UpdateProjectCommand(UpdateProjectRequest Request, ActorContext Actor) : ICommand<Result<ProjectDto>>;
 /// <summary>
-/// Project to delete. Requires project administer. The result is true when the delete commits.
+/// Project to soft-delete. Requires organization ownership or system-administrator privilege. The result is true when the 30-day retention window begins.
 /// </summary>
 public record DeleteProjectCommand(Guid ProjectId, ActorContext Actor) : ICommand<Result<bool>>;
 /// <summary>
@@ -51,3 +51,10 @@ public record ProjectDto(
     DateTime? UpdatedAt,
     string? ReviewCheckCommand = null,
     int Revision = 1);
+
+/// <summary>Restores a project during its 30-day recovery window.</summary>
+public record RestoreProjectCommand(Guid ProjectId, ActorContext Actor) : ICommand<Result<ProjectDto>>;
+/// <summary>Describes a soft-deleted project available for restoration.</summary>
+public record DeletedProjectDto(Guid Id, string Name, Guid OrgId, DateTime DeletedAt, DateTime PurgeAfter);
+/// <summary>Lists deleted projects owned by the caller, or all deleted projects for system administrators.</summary>
+public record ListDeletedProjectsCommand(ActorContext Actor) : ICommand<Result<IReadOnlyList<DeletedProjectDto>>>;

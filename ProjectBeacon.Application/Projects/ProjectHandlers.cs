@@ -4,6 +4,7 @@ using Application.Authorization;
 using Application.Audit;
 using Application.Entitlements;
 using Application.Common;
+using Application.Devices;
 using Application.Releases;
 using Application.Tasks;
 using Domain.Entities.Projects;
@@ -389,7 +390,7 @@ public class ListProjectsHandler : ICommandHandler<ListProjectsCommand, Result<I
         IQueryable<Domain.Entities.Projects.Project> query;
         if (actor.IsAdmin)
         {
-            query = db.Projects.IgnoreQueryFilters();
+            query = db.Projects.IgnoreQueryFilters().Where(project => project.DeletedAt == null);
         }
         else
         {
@@ -421,12 +422,12 @@ public class ListProjectsHandler : ICommandHandler<ListProjectsCommand, Result<I
     }
 }
 /// <summary>
-/// Deletes a project and its dependent rows. Requires project administer. A database conflict returns a failure instead of throwing.
+/// Soft-deletes a hosted project for a 30-day recovery period. Only its organization Owner or a system administrator may delete it.
 /// </summary>
 public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result<bool>>
 {
+    private static readonly TimeSpan Retention = TimeSpan.FromDays(30);
     private readonly IBeaconDbFactory _dbFactory;
-    private readonly IAuthorizationService _auth;
     private readonly IAuditWriter? _auditWriter;
 
     public DeleteProjectHandler(IBeaconDbFactory dbFactory, IAuthorizationService auth)
@@ -437,92 +438,88 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
     public DeleteProjectHandler(IBeaconDbFactory dbFactory, IAuthorizationService auth, IAuditWriter? auditWriter)
     {
         _dbFactory = dbFactory;
-        _auth = auth;
+        _ = auth;
         _auditWriter = auditWriter;
     }
 
     public async Task<Result<bool>> HandleAsync(DeleteProjectCommand command, CancellationToken ct = default)
     {
-        return await ReleaseScopeMutationCoordinator.ExecuteForProjectAsync(
-            _dbFactory,
-            command.ProjectId,
-            [],
-            async (db, token) =>
-            {
-                var check = await _auth.CanAsync(
-                    db, command.Actor, ResourceType.Project, AuthAction.Administer,
-                    projectId: command.ProjectId, ct: token);
-                if (!check.Success)
-                    return Result.Forbidden<bool>();
+        if (!command.Actor.IsHuman || command.Actor.UserId is null)
+            return Result.Forbidden<bool>();
 
-                var project = await db.Projects.IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(item => item.Id == command.ProjectId, token);
-                if (project is null)
-                    return Result.Failure<bool>("Project not found.", ErrorKind.NotFound);
+        var tenant = new TenantContext();
+        tenant.Assign(null, null, unscoped: true);
+        await using var db = _dbFactory.CreateDbContext(tenant);
+        var strategy = db.Database.CreateExecutionStrategy();
 
-                if (await PipelineSupport.HasActivePipelineCommandsForProjectAsync(
-                    db, project.Id, token))
-                    return Result.Failure<bool>(
-                        "This project has queued or running Pipeline/ReviewCheck work on a workstation. Cancel the task work or wait for completion/recovery before deleting the project.",
-                        ErrorKind.Conflict);
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-                // A project is the immutable parent of all release candidates and their
-                // audit history. Do not cascade-delete it while any Release record remains.
-                var hasReleaseHistory = await db.Releases.IgnoreQueryFilters()
-                    .AnyAsync(release => release.ProjectId == command.ProjectId, token);
-                if (hasReleaseHistory)
-                    return Result.Failure<bool>(
-                        "This project contains release history and cannot be permanently deleted.",
-                        ErrorKind.Conflict);
+            if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, command.ProjectId, ct))
+                return Result.Failure<bool>("Project not found.", ErrorKind.NotFound);
 
-                var taskIds = db.Tasks.IgnoreQueryFilters()
-                    .Where(task => task.ProjectId == command.ProjectId)
-                    .Select(task => task.Id);
-                await db.TaskDependencies.IgnoreQueryFilters()
-                    .Where(dependency => taskIds.Contains(dependency.TaskId)
-                        || taskIds.Contains(dependency.DependentTaskId))
-                    .ExecuteDeleteAsync(token);
+            var project = await db.Projects.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(item => item.Id == command.ProjectId, ct);
+            if (project is null || project.DeletedAt is not null)
+                return Result.Failure<bool>("Project not found.", ErrorKind.NotFound);
 
-                await db.Decisions.IgnoreQueryFilters()
-                    .Where(decision => decision.ProjectId == command.ProjectId)
-                    .ExecuteUpdateAsync(update => update
-                        .SetProperty(decision => decision.SupersededById, (Guid?)null), token);
-                await db.Decisions.IgnoreQueryFilters()
-                    .Where(decision => decision.ProjectId == command.ProjectId)
-                    .ExecuteDeleteAsync(token);
+            var allowed = command.Actor.IsAdmin
+                || await db.OrgMembers.IgnoreQueryFilters().AnyAsync(member =>
+                    member.OrgId == project.OrgId
+                    && member.UserId == command.Actor.UserId
+                    && member.Role == MemberRole.Owner, ct);
+            if (!allowed)
+                return Result.Forbidden<bool>("Only the organization Owner or a system administrator can delete this project.");
 
-                await db.ContextSections.IgnoreQueryFilters()
-                    .Where(section => section.RepoId == command.ProjectId
-                        && section.ProjectId != command.ProjectId)
-                    .ExecuteUpdateAsync(update => update
-                        .SetProperty(section => section.RepoId, (Guid?)null), token);
-                await db.ContextSections.IgnoreQueryFilters()
-                    .Where(section => section.ProjectId == command.ProjectId)
-                    .ExecuteDeleteAsync(token);
-                await db.Constraints.IgnoreQueryFilters()
-                    .Where(constraint => constraint.ProjectId == command.ProjectId)
-                    .ExecuteDeleteAsync(token);
+            var hasActiveCommands = await db.WorkstationCommands.IgnoreQueryFilters()
+                .AnyAsync(commandRow => commandRow.ProjectId == project.Id
+                    && (commandRow.Status == WorkstationCommandStatus.Pending
+                        || commandRow.Status == WorkstationCommandStatus.Running), ct);
+            if (hasActiveCommands
+                || await ProjectRuntimeMutationGate.HasActiveRepositoryOperationAsync(db, project.Id, ct))
+                return Result.Failure<bool>(
+                    "This project has queued or running work on a workstation. Cancel the work or wait for completion/recovery before deleting the project.",
+                    ErrorKind.Conflict);
 
-                _auditWriter?.Stage(db, AuditEventFactory.ForActor(
-                    command.Actor,
-                    "project.deleted",
-                    "Project",
-                    project.Id.ToString(),
-                    project.OrgId,
-                    project.Id,
-                    detailsJson: """{"previousState":"Active","newState":"Deleted"}"""));
-                db.Projects.Remove(project);
-                try
-                {
-                    await db.SaveChangesAsync(token);
-                }
-                catch (DbUpdateException)
-                {
-                    return Result.Failure<bool>("Project could not be deleted.");
-                }
+            var runtimeIds = await db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == project.Id)
+                .Select(runtime => runtime.Id)
+                .ToListAsync(ct);
+            await ProjectRuntimeMutationGate.LockRuntimeBindingsAsync(db, project.Id, runtimeIds, ct);
 
-                return Result.Ok(true);
-            },
-            ct);
+            var tokens = await db.ApiTokens.IgnoreQueryFilters()
+                .Where(token => token.ProjectId == project.Id && token.RevokedAt == null)
+                .ToListAsync(ct);
+            foreach (var token in tokens)
+                token.Revoke();
+
+            var invites = await db.ProjectInvites.IgnoreQueryFilters()
+                .Where(invite => invite.ProjectId == project.Id && invite.Status == InviteStatus.Pending)
+                .ToListAsync(ct);
+            foreach (var invite in invites)
+                invite.Revoke();
+
+            // Remove only the Beacon-side binding. Never issue workstation cleanup or delete local files/worktrees.
+            await db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == project.Id)
+                .ExecuteDeleteAsync(ct);
+
+            var now = DateTime.UtcNow;
+            project.SoftDelete(now, Retention);
+            _auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                command.Actor,
+                "project.deleted",
+                "Project",
+                project.Id.ToString(),
+                project.OrgId,
+                project.Id,
+                detailsJson: """{"previousState":"Active","newState":"Deleted","retentionDays":30}"""));
+
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Result.Ok(true);
+        });
     }
 }

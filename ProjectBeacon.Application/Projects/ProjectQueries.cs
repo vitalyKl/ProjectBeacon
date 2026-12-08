@@ -56,7 +56,7 @@ public class GetCurrentProjectHandler
                 return Result.Ok<ProjectDto?>(null);
 
             var found = await db.Projects.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(p => p.Id == projectId.Value, ct);
+                .FirstOrDefaultAsync(p => p.Id == projectId.Value && p.DeletedAt == null, ct);
             if (found is null)
                 return Result.Ok<ProjectDto?>(null);
 
@@ -166,15 +166,15 @@ public class ListMyProjectsHandler
     {
         await using var db = _dbFactory.CreateDbContext();
         var projectIds = isAdmin
-            ? await db.Projects.IgnoreQueryFilters().Select(p => p.Id).ToListAsync(ct)
+            ? await db.Projects.IgnoreQueryFilters().Where(p => p.DeletedAt == null).Select(p => p.Id).ToListAsync(ct)
             : await db.Projects.IgnoreQueryFilters()
-                .Where(project =>
-                    db.ProjectMembers.IgnoreQueryFilters().Any(member =>
+                .Where(project => project.DeletedAt == null
+                    && (db.ProjectMembers.IgnoreQueryFilters().Any(member =>
                         member.UserId == userId && member.ProjectId == project.Id)
                     || db.OrgMembers.IgnoreQueryFilters().Any(member =>
                         member.UserId == userId
                         && member.OrgId == project.OrgId
-                        && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin)))
+                        && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))))
                 .Select(project => project.Id)
                 .Distinct()
                 .ToListAsync(ct);
@@ -183,7 +183,7 @@ public class ListMyProjectsHandler
             return Result.Ok(new ListMyProjectsDto(0, 0, 0, 0, [], []));
 
         var projects = await db.Projects.IgnoreQueryFilters()
-            .Where(p => projectIds.Contains(p.Id))
+            .Where(p => projectIds.Contains(p.Id) && p.DeletedAt == null)
             .OrderBy(p => p.CreatedAt)
             .ToListAsync(ct);
 
@@ -272,7 +272,7 @@ public class GetProjectOverviewHandler
             return Result.Ok<ProjectOverviewDto?>(null);
 
         var project = await db.Projects.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.Id == projectId, ct);
+            .FirstOrDefaultAsync(p => p.Id == projectId && p.DeletedAt == null, ct);
         if (project is null)
             return Result.Ok<ProjectOverviewDto?>(null);
 
@@ -353,7 +353,7 @@ public class GetProjectPulseHandler
             return Result.Ok<ProjectPulseDto?>(null);
 
         var project = await db.Projects.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.Id == projectId.Value, ct);
+            .FirstOrDefaultAsync(p => p.Id == projectId.Value && p.DeletedAt == null, ct);
         if (project is null)
             return Result.Ok<ProjectPulseDto?>(null);
 
