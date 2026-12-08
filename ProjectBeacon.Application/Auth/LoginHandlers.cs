@@ -294,38 +294,10 @@ public class RegisterHandler
                 .AnyAsync(member => member.OrgId == invite.OrgId && member.UserId == user.Id, ct);
             if (!alreadyMember)
             {
-                var memberCount = await writeDb.OrgMembers.IgnoreQueryFilters()
-                    .LongCountAsync(member => member.OrgId == invite.OrgId, ct);
-                var otherPendingInvites = await writeDb.OrgInvites.IgnoreQueryFilters()
-                    .LongCountAsync(pending => pending.OrgId == invite.OrgId
-                        && pending.Id != invite.Id
-                        && pending.Status == Domain.Enums.InviteStatus.Pending
-                        && pending.ExpiredAt >= now, ct);
-                if (_entitlements is not null)
-                {
-                    var evaluation = await _entitlements.EvaluateAsync(
-                        invite.OrgId,
-                        new EntitlementRequirement(
-                            EntitlementFeatureKeys.Core,
-                            EntitlementLimitKeys.Members,
-                            RequestedUnits: 1,
-                            CurrentUsage: memberCount + otherPendingInvites),
-                        ct);
-                    if (!evaluation.Success)
-                        return Result.Failure<RegisterResponse>(
-                            "Organization member capacity could not be verified.", ErrorKind.Unavailable);
-                    var decision = evaluation.Value;
-                    if (decision is null || !decision.Allowed)
-                    {
-                        if (decision?.ReasonCode == "limit_exceeded")
-                            return Result.Failure<RegisterResponse>(
-                                "The organization member limit has been reached.",
-                                "entitlement_limit_exceeded", ErrorKind.Conflict);
-                        return Result.Failure<RegisterResponse>(
-                            "The organization is not entitled to add members.",
-                            "entitlement_feature_required", ErrorKind.Forbidden);
-                    }
-                }
+                var capacity = await OrgMemberCapacity.CheckReservationAsync(
+                    writeDb, _entitlements, invite.OrgId, email, now, invite.Id, ct);
+                if (!capacity.Success)
+                    return Result.Failure<RegisterResponse>(capacity);
 
                 writeDb.OrgMembers.Add(OrgMember.Create(invite.OrgId, user.Id, invite.Role));
             }
@@ -393,67 +365,12 @@ public class RegisterHandler
             if (!invite.TryAccept(now))
                 return Result.Failure<RegisterResponse>("Invite is no longer valid.");
 
-            var alreadyOrganizationMember = await writeDb.OrgMembers.IgnoreQueryFilters()
-                .AnyAsync(member => member.OrgId == project.OrgId && member.UserId == user.Id, ct);
-            if (!alreadyOrganizationMember)
-            {
-                var memberCount = await writeDb.OrgMembers.IgnoreQueryFilters()
-                    .LongCountAsync(member => member.OrgId == project.OrgId, ct);
-                var pendingOrgInvites = await writeDb.OrgInvites.IgnoreQueryFilters()
-                    .LongCountAsync(pending => pending.OrgId == project.OrgId
-                        && pending.Status == Domain.Enums.InviteStatus.Pending
-                        && pending.ExpiredAt >= now
-                        && pending.Email != email, ct);
-                if (_entitlements is not null)
-                {
-                    var evaluation = await _entitlements.EvaluateAsync(
-                        project.OrgId,
-                        new EntitlementRequirement(
-                            EntitlementFeatureKeys.Core,
-                            EntitlementLimitKeys.Members,
-                            RequestedUnits: 1,
-                            CurrentUsage: memberCount + pendingOrgInvites),
-                        ct);
-                    if (!evaluation.Success)
-                        return Result.Failure<RegisterResponse>(
-                            "Organization member capacity could not be verified.", ErrorKind.Unavailable);
-                    var decision = evaluation.Value;
-                    if (decision is null || !decision.Allowed)
-                    {
-                        if (decision?.ReasonCode == "limit_exceeded")
-                            return Result.Failure<RegisterResponse>(
-                                "The organization member limit has been reached.",
-                                "entitlement_limit_exceeded", ErrorKind.Conflict);
-                        return Result.Failure<RegisterResponse>(
-                            "The organization is not entitled to add members.",
-                            "entitlement_feature_required", ErrorKind.Forbidden);
-                    }
-                }
-
-                writeDb.OrgMembers.Add(OrgMember.Create(
-                    project.OrgId, user.Id, Domain.Enums.MemberRole.Member));
-            }
-
-            var duplicateOrgInvites = await writeDb.OrgInvites.IgnoreQueryFilters()
-                .Where(pending => pending.OrgId == project.OrgId
-                    && pending.Email == email
-                    && pending.Status == Domain.Enums.InviteStatus.Pending)
-                .ToListAsync(ct);
-            foreach (var duplicate in duplicateOrgInvites)
-            {
-                duplicate.Expire();
-                var registeredActor = new ActorContext(
-                    ActorType.Human, user.Id, false, null, null,
-                    projectInvite.ProjectId, project.OrgId, ApiTokenCapability.None);
-                _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
-                    registeredActor,
-                    "org.invite.expired",
-                    "OrgInvite",
-                    duplicate.Id.ToString(),
-                    project.OrgId,
-                    project.Id,
-                    detailsJson: """{"newState":"Expired","reasonCode":"project_invite_accepted"}"""));
-            }
+            // A Project invitation grants only ProjectMember. A distinct Org invitation
+            // remains pending until this user explicitly accepts that separate invitation.
+            var capacity = await OrgMemberCapacity.CheckReservationAsync(
+                writeDb, _entitlements, project.OrgId, email, now, invite.Id, ct);
+            if (!capacity.Success)
+                return Result.Failure<RegisterResponse>(capacity);
 
             if (!await writeDb.ProjectMembers.IgnoreQueryFilters()
                     .AnyAsync(member => member.ProjectId == projectInvite.ProjectId && member.UserId == user.Id, ct))
