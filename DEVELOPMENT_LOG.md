@@ -3471,7 +3471,7 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 
 ## 2026-12-08 — Pipeline stop/ack and legacy daemon compatibility
 
-- Replaced server-only Pipeline command cancellation with an exact-generation workstation stop/ack path for long-running `ChatPrompt` and `RunPipelineSession`.
+- Replaced server-only Pipeline command cancellation with an exact-generation workstation stop/ack path for long-running `RunPipelineSession` commands. Ordinary ChatPrompt cancellation continues through `ChatAbort`.
 - The new `CancelRunningCommand` is device-scoped and uses the existing control lane. Its payload carries the target command id and claim generation; stale requests cannot cancel a later attempt.
 - The daemon now owns a linked execution `CancellationTokenSource` per in-flight prompt. A matching request cancels the exact turn, waits for NativeAgentRuntime cleanup, and requires managed-service process exit confirmation before the original command posts `Cancelled=true` through the normal completion endpoint. A `stop-failed` service leaves the command Running for at-most-once Recovery rather than producing a false acknowledgement.
 - Running command rows remain Running until that acknowledgement is accepted. Pending commands still cancel immediately through a guarded update. Harness tokens are revoked immediately in either case.
