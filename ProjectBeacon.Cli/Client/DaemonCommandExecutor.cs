@@ -335,7 +335,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
             return (false, null, "Only the native agent runtime is supported.");
         if (string.IsNullOrWhiteSpace(command.LocalRoot))
             return (false, null, CommandSandbox.RuntimeRequired);
-        if (_gate.Runtime is not IBeaconAgentRuntime runtime)
+        if (_gate.Runtime is not NativeAgentRuntime runtime)
             return (false, null, "The native agent runtime is unavailable.");
         if (_http.BaseAddress is null)
             return (false, null, "The daemon API base URL is not configured.");
@@ -393,7 +393,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         string payload,
         CancellationToken ct)
     {
-        if (_gate.Runtime is not NativeAgentRuntime runtime)
+        if (_gate.Runtime is not IBeaconAgentRuntime runtime)
             return (false, null, "The selected workstation runtime does not support pipeline execution.");
 
         using var doc = JsonDocument.Parse(payload);
