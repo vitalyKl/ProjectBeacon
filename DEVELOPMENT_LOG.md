@@ -3468,3 +3468,15 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Added regression coverage for both cancellation entry points: canceling a full Pipeline with two claimed session commands, and canceling one Actor subtask with its command-bound Harness token. Both tests verify terminal command state and persisted `RevokedAt` from no-tracking database reads.
 - Both regression paths use no-tracking database reads after the helper's `ExecuteUpdateAsync` calls; assertions verify persisted command/token state rather than stale tracked entity instances.
 - This does **not** stop a local workstation process. The generic daemon Stop/Ack protocol remains unimplemented; cancellation UI wording must continue to say that an already-running process may continue until it exits.
+
+## 2026-12-08 — Pipeline stop/ack and legacy daemon compatibility
+
+- Replaced server-only Pipeline command cancellation with an exact-generation workstation stop/ack path for long-running `ChatPrompt` and `RunPipelineSession`.
+- The new `CancelRunningCommand` is device-scoped and uses the existing control lane. Its payload carries the target command id and claim generation; stale requests cannot cancel a later attempt.
+- The daemon now owns a linked execution `CancellationTokenSource` per in-flight prompt. A matching request cancels the exact turn, waits for NativeAgentRuntime cleanup, then the original command posts `Cancelled=true` through the normal completion endpoint.
+- Running command rows remain Running until that acknowledgement is accepted. Pending commands still cancel immediately through a guarded update. Harness tokens are revoked immediately in either case.
+- A manually cancelled Planner does not release the FIFO Actor queue while its generation is still running. The queue is advanced after acknowledgement; if the Planner command was still Pending, it can advance immediately.
+- Added heartbeat capability `pipeline-stop-ack-v1`. New daemons advertise it regardless of Git availability. The server queues the new control enum only to capable devices, preventing older clients from claiming an enum they cannot deserialize.
+- For a legacy daemon, Beacon revokes Harness access, records that local stop is unconfirmed, keeps the original row Running and does not advance the queue prematurely. The existing at-most-once recovery path eventually fails that stale generation and performs the usual queue dispatch.
+- Regression tests cover exact-generation daemon cancellation, Pending vs Running cancellation, completion acknowledgement guards, Planner queue ordering, late success after cancellation, and legacy-daemon capability fallback. Cross-platform exact-head CI remains the merge gate.
+- No database migration or SaaS billing/Control Plane change was introduced. The protocol is not a generic stop mechanism for ReviewCheck, GitLand, RepoPatch, client update or all other long-running workstation operations.
