@@ -509,6 +509,59 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task DeleteTask_IsBlockedWhilePipelineAgentCommandAwaitsStopAcknowledgement()
+    {
+        var (projectId, task) = await SeedTaskAsync("Block delete while Pipeline agent is running");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var planner = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(new StartPipelineCommand(
+                new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
+
+        var launched = await new LaunchSessionHandler(factory)
+            .HandleAsync(new LaunchSessionCommand(
+                new LaunchSessionRequest(planner.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(launched.Success, launched.Error);
+
+        Guid commandId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var command = await _db.WorkstationCommands.SingleAsync(row =>
+                row.ProjectId == projectId
+                && row.Kind == WorkstationCommandKind.RunPipelineSession
+                && row.PayloadJson.Contains(planner.Value.Id.ToString()),
+                TestContext.Current.CancellationToken);
+            command.Claim(TimeSpan.FromMinutes(5), "delete-running-pipeline-test");
+            commandId = command.Id;
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var deleted = await new DeleteTaskHandler(factory)
+            .HandleAsync(new DeleteTaskCommand(
+                new DeleteTaskRequest(task.Id), PipelineTestActor.HumanAdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.Contains("A Pipeline agent command is still running", deleted.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ChangeTracker.Clear();
+            Assert.True(await _db.Tasks.IgnoreQueryFilters().AnyAsync(
+                row => row.Id == task.Id, TestContext.Current.CancellationToken));
+            var storedCommand = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == commandId, TestContext.Current.CancellationToken);
+            var storedSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == planner.Value.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Running, storedCommand.Status);
+            Assert.Equal(SessionStatus.Active, storedSession.Status);
+        }
+    }
+
+    [Fact]
     public async Task LaunchSession_IsBlockedWhileAnotherPipelineCommandStillRuns()
     {
         var (projectId, task) = await SeedTaskAsync("Block manual launch while prior Pipeline command runs");
