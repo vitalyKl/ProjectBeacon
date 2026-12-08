@@ -54,7 +54,7 @@ public sealed class WorkstationActionsTests : IDisposable
     }
 
     [Fact]
-    public void SaveWorkstation_MigratesLegacyTranscriptDirectoryAndIgnoresRuntimeSelector()
+    public void SaveWorkstation_MigratesLegacyTranscriptDirectoryAndNormalizesUnsupportedRuntime()
     {
         var file = Path.Combine(_dir, "workstation.json");
         var legacyDirectory = Path.Combine(_dir, ".opencode", "data");
@@ -67,8 +67,19 @@ public sealed class WorkstationActionsTests : IDisposable
         Assert.Equal(legacyDirectory, loaded.AgentDataDir);
         using var saved = JsonDocument.Parse(json);
         Assert.Equal(legacyDirectory, saved.RootElement.GetProperty("agentDataDir").GetString());
-        Assert.False(saved.RootElement.TryGetProperty("agentRuntime", out _));
+        Assert.Equal("native", saved.RootElement.GetProperty("agentRuntime").GetString());
         Assert.False(saved.RootElement.TryGetProperty("opencodeDataDir", out _));
+    }
+
+    [Fact]
+    public void SaveWorkstation_PersistsMafHarnessSelection()
+    {
+        var file = Path.Combine(_dir, "workstation.json");
+        var json = WorkstationSetup.SaveWorkstation("""{"agentRuntime":"maf"}""", file);
+        var loaded = WorkstationSettings.Load(file);
+        Assert.Equal("maf", loaded.AgentRuntime);
+        using var saved = JsonDocument.Parse(json);
+        Assert.Equal("maf", saved.RootElement.GetProperty("agentRuntime").GetString());
     }
 
     [Fact]

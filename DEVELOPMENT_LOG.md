@@ -3509,3 +3509,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Added adapter tests for system instructions, function-call conversion and tool-result round-tripping, plus docs/maf-harness-experiment.md.
 
 **Validation:** GitHub CI has not yet been triggered for this head. Local build/test could not run because this execution environment has no .NET SDK. The repository's Context7 tool is not exposed here; versioned upstream MAF 1.28.0 and Microsoft.Extensions.AI source files were inspected directly instead. Do not treat the implementation as CI-verified until the draft PR checks complete.
+
+
+## 2026-12-08 — Workstation UI for agent harness selection
+
+- Added a persistent Native / Microsoft Agent Framework (experimental) selector to Workstations settings, persisted through the existing `SaveWorkstation` desired-state command and local `workstation.json`.
+- The daemon now selects its runtime from the persisted workstation setting; Native remains the safe default. Runtime selection is applied on the next daemon start, and diagnostics show the active runtime/version and warn when a restart is needed.
+- Legacy or unsupported runtime selector values normalize to Native. Added persistence/normalization coverage and fixed the missing `AgentHarness` namespace import in the runtime status gate discovered by CI.

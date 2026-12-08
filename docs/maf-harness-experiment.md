@@ -21,23 +21,11 @@ MAF не получает прямой доступ к файловой сист
 
 ## Как включить
 
-По умолчанию остаётся Native Runtime. Эксперимент включается только переменной окружения процесса workstation daemon:
+По умолчанию остаётся Native Runtime. Выбор доступен в **Настройки → Рабочие станции → Рабочая станция → Среда выполнения агента**. Настройка сохраняется сервером в desired workstation config и локально в `workstation.json`; значение по умолчанию — `native`, единственное альтернативное значение — `maf`.
 
-PowerShell:
+Переключение применяется при следующем запуске workstation daemon. После сохранения настройки перезапустите `beacon client`. На вкладке диагностики отображается фактически активный runtime и его версия; если выбранный runtime отличается от активного, UI показывает предупреждение о необходимости перезапуска.
 
-```powershell
-$env:BEACON_AGENT_RUNTIME = "maf"
-beacon client
-```
-
-Отключить эксперимент:
-
-```powershell
-Remove-Item Env:BEACON_AGENT_RUNTIME -ErrorAction SilentlyContinue
-beacon client
-```
-
-Daemon пишет выбранный runtime в свой лог. Переменная не сохраняется в `workstation.json`, нет UI-переключателя и нет изменения серверной модели конфигурации. Это намеренно: MAF не объявляется штатным runtime.
+Неизвестные/устаревшие значения (включая старый selector `opencode`) нормализуются в `native`. MAF остаётся экспериментальным и не меняет SaaS, Control Plane или pipeline lifecycle.
 
 Для тестирования `RunEvalTurn` payload по-прежнему использует Beacon runtime contract. Источник выбора MAF — окружение workstation daemon.
 
@@ -47,7 +35,7 @@ Daemon пишет выбранный runtime в свой лог. Перемен�
 WorkstationDaemon
   └─ IBeaconAgentRuntime
        ├─ NativeAgentRuntime (default)
-       └─ MafAgentRuntime (BEACON_AGENT_RUNTIME=maf)
+       └─ MafAgentRuntime (selected in workstation settings)
              ├─ NativeAgentProviderService / NativeAgentProviderSession
              │    └─ MafChatClient : IChatClient
              │         └─ existing IChatProvider

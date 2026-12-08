@@ -2135,6 +2135,9 @@
 <data name="AgentRuntimeNative" xml:space="preserve">
     <value>Нативная среда агента</value>
   </data>
+<data name="AgentRuntimeMaf" xml:space="preserve">
+    <value>Microsoft Agent Framework (экспериментальный)</value>
+  </data>
 <data name="AgentRuntimeRestartHint" xml:space="preserve">
     <value>Изменение вступит в силу после перезапуска клиента рабочей станции.</value>
   </data>

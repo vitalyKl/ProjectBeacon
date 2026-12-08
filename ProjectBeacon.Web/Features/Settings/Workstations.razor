@@ -137,6 +137,17 @@
             <MudCheckBox T="bool" @bind-Value="_allowProjectMcpServers"
                          Label="@L["AllowProjectMcpServers"]" Dense="true" Class="mt-3" Disabled="_busy" />
             <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["AllowProjectMcpServersHelp"]</MudText>
+            <MudSelect T="string" @bind-Value="_agentRuntime" Label="@L["AgentRuntime"]" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" ShrinkLabel="true" Class="mt-3" Disabled="_busy">
+                <MudSelectItem T="string" Value="@("native")">@L["AgentRuntimeNative"]</MudSelectItem>
+                <MudSelectItem T="string" Value="@("maf")">@L["AgentRuntimeMaf"]</MudSelectItem>
+            </MudSelect>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["AgentRuntimeRestartHint"]</MudText>
+            @if (!string.IsNullOrWhiteSpace(_probeAgentRuntime)
+                && !string.Equals(_agentRuntime, _probeAgentRuntime, StringComparison.OrdinalIgnoreCase))
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@L["AgentRuntimePendingRestart"]</MudAlert>
+            }
             <MudNumericField T="int" @bind-Value="_pipelineTurnTimeoutMinutes"
                              Label="@L["PipelineTurnTimeout"]" Min="15" Max="60" Step="5"
                              Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
@@ -159,7 +170,13 @@
                 </div>
             </MudTabPanel>
             <MudTabPanel Text="@L["Probe"]">
-        <MudText Typo="Typo.body2" Class="mt-2">@L["AgentRuntimeActive"]: @(_probeAgentRuntime ?? "native")</MudText>
+        <MudText Typo="Typo.body2" Class="mt-2">
+            @L["AgentRuntimeActive"]: @AgentRuntimeLabel(_probeAgentRuntime)
+            @if (!string.IsNullOrWhiteSpace(_probeAgentRuntimeVersion))
+            {
+                <span> (@_probeAgentRuntimeVersion)</span>
+            }
+        </MudText>
             @if (_probeAgentRuntimeHealthy == false && !string.IsNullOrWhiteSpace(_probeAgentRuntimeError))
             {
                 <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2"><span class="beacon-diagnostic-output">@_probeAgentRuntimeError</span></MudAlert>
@@ -262,6 +279,7 @@
     private string _agentDataDir = string.Empty;
     private string _projectsRoot = string.Empty;
     private string _commandPolicy = "ask";
+    private string _agentRuntime = "native";
     private bool _allowProjectMcpServers;
     private int _pipelineTurnTimeoutMinutes = 60;
     private int _pipelineIdleTimeoutMinutes = 15;
@@ -274,6 +292,7 @@
     private string? _probeDocker;
     private string? _probeLlamaSwap;
     private string? _probeAgentRuntime;
+    private string? _probeAgentRuntimeVersion;
     private bool? _probeAgentRuntimeHealthy;
     private string? _probeAgentRuntimeError;
     private string? _probeAgentRuntimeErrorCacheKey;
@@ -303,6 +322,13 @@
         _projectsRoot = value ?? "";
         return Task.CompletedTask;
     }
+
+    private string AgentRuntimeLabel(string? runtime) => runtime?.Trim().ToLowerInvariant() switch
+    {
+        "native" => L["AgentRuntimeNative"].Value,
+        "maf" => L["AgentRuntimeMaf"].Value,
+        _ => L["AgentRuntimeUnknown"].Value
+    };
 
     private string StatusLabel(WorkstationCommandStatus status) => status switch
     {
@@ -443,6 +469,9 @@
                     : "ask";
             _allowProjectMcpServers = root.TryGetProperty("allowProjectMcpServers", out var allowProjectMcpServers)
                 && allowProjectMcpServers.ValueKind == JsonValueKind.True;
+            _agentRuntime = string.Equals(Str(root, "agentRuntime"), "maf", StringComparison.OrdinalIgnoreCase)
+                ? "maf"
+                : "native";
             _llamaSwapBin = Str(root, "llamaSwapBin");
             _llamaCppBin = Str(root, "llamaCppBin");
             _pipelineTurnTimeoutMinutes = root.TryGetProperty("pipelineTurnTimeoutMinutes", out var pipelineMax)
@@ -465,6 +494,7 @@
     {
         _probeGit = _probeNode = _probeDocker = _probeLlamaSwap = null;
         _probeAgentRuntime = null;
+        _probeAgentRuntimeVersion = null;
         _probeAgentRuntimeHealthy = null;
         _probeAgentRuntimeError = null;
         try
@@ -482,6 +512,7 @@
                     _probeAgentRuntime = Str(runtimeStatus, "runtime");
                     if (string.IsNullOrWhiteSpace(_probeAgentRuntime))
                         _probeAgentRuntime = "native";
+                    _probeAgentRuntimeVersion = Str(runtimeStatus, "version");
                     if (runtimeStatus.TryGetProperty("healthy", out var healthy)
                         && healthy.ValueKind is JsonValueKind.True or JsonValueKind.False)
                         _probeAgentRuntimeHealthy = healthy.GetBoolean();
@@ -569,6 +600,7 @@
                 agentDataDir = _agentDataDir,
                 projectsRoot = _projectsRoot,
                 commandPolicy = _commandPolicy,
+                agentRuntime = _agentRuntime,
                 allowProjectMcpServers = _allowProjectMcpServers,
                 pipelineTurnTimeoutMinutes = _pipelineTurnTimeoutMinutes,
                 pipelineIdleTimeoutMinutes = _pipelineIdleTimeoutMinutes,
