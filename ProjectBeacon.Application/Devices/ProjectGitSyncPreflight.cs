@@ -91,15 +91,15 @@ internal static class ProjectGitSyncPreflight
             : await db.DaemonDevices.IgnoreQueryFilters()
                 .Where(device => runtimeDeviceIds.Contains(device.Id))
                 .ToListAsync(ct);
-        var nativeDevices = devices
-            .Where(device => IsNativeRuntime(device.WorkstationJson))
+        var supportedDevices = devices
+            .Where(device => IsSupportedAgentRuntime(device.WorkstationJson))
             .ToList();
-        var onlineNativeDevices = nativeDevices
+        var onlineNativeDevices = supportedDevices
             .Where(device => device.IsOnline(utcNow))
             .OrderBy(device => device.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(device => device.Id)
             .ToList();
-        var availableWorkstations = nativeDevices
+        var availableWorkstations = supportedDevices
             .OrderBy(device => device.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(device => device.Id)
             .Select(device => new PipelineWorkstationOption(
@@ -112,7 +112,7 @@ internal static class ProjectGitSyncPreflight
         {
             return new PipelineWorkstationResolution(
                 null,
-                nativeDevices.Count > 0,
+                supportedDevices.Count > 0,
                 onlineNativeDevices.Count > 0,
                 "PipelineWorkstationSelectionInvalid",
                 availableWorkstations,
@@ -145,7 +145,7 @@ internal static class ProjectGitSyncPreflight
             {
                 return new PipelineWorkstationResolution(
                     null,
-                    nativeDevices.Count > 0 || historicalDeviceIds.Length > 0,
+                    supportedDevices.Count > 0 || historicalDeviceIds.Length > 0,
                     false,
                     "PipelineWorkstationHistoryAmbiguous",
                     availableWorkstations,
@@ -166,7 +166,7 @@ internal static class ProjectGitSyncPreflight
             var fixedDevice = devices.FirstOrDefault(device => device.Id == fixedDeviceId);
             return new PipelineWorkstationResolution(
                 fixedDevice,
-                nativeDevices.Count > 0,
+                supportedDevices.Count > 0,
                 fixedDevice?.IsOnline(utcNow) == true,
                 "PipelineWorkstationSelectionMismatch",
                 availableWorkstations,
@@ -182,9 +182,9 @@ internal static class ProjectGitSyncPreflight
             {
                 return new PipelineWorkstationResolution(
                     null,
-                    nativeDevices.Count > 0,
+                    supportedDevices.Count > 0,
                     false,
-                    nativeDevices.Count > 0
+                    supportedDevices.Count > 0
                         ? "PipelineNativeWorkstationOffline"
                         : "PipelineNoNativeWorkstation",
                     availableWorkstations,
@@ -211,7 +211,7 @@ internal static class ProjectGitSyncPreflight
         {
             return new PipelineWorkstationResolution(
                 selectedDevice,
-                nativeDevices.Count > 0,
+                supportedDevices.Count > 0,
                 false,
                 "PipelineWorkstationNotAttached",
                 availableWorkstations,
@@ -222,7 +222,7 @@ internal static class ProjectGitSyncPreflight
         {
             return new PipelineWorkstationResolution(
                 null,
-                nativeDevices.Count > 0,
+                supportedDevices.Count > 0,
                 false,
                 "PipelineWorkstationNotAttached",
                 availableWorkstations,
@@ -233,9 +233,9 @@ internal static class ProjectGitSyncPreflight
         {
             return new PipelineWorkstationResolution(
                 selectedDevice,
-                nativeDevices.Count > 0,
+                supportedDevices.Count > 0,
                 false,
-                "PipelineWorkstationNotNative",
+                "PipelineWorkstationRuntimeUnsupported",
                 availableWorkstations,
                 isWorkstationFixed);
         }
@@ -322,8 +322,8 @@ internal static class ProjectGitSyncPreflight
             "The selected workstation ID is invalid.",
         "PipelineWorkstationNotAttached" =>
             "The workstation pinned to this task is no longer attached to the project. Reattach it or explicitly migrate the task worktree; automatic rerouting is disabled.",
-        "PipelineWorkstationNotNative" =>
-            "The workstation pinned to this task no longer advertises the native runtime. Restore its native runtime or explicitly migrate the task worktree.",
+        "PipelineWorkstationRuntimeUnsupported" =>
+            "The workstation pinned to this task no longer advertises a supported agent runtime. Enable Native or experimental MAF, or explicitly migrate the task worktree.",
         "PipelineNativeWorkstationOffline" =>
             "The native workstation pinned to this task is offline.",
         "PipelineNoNativeWorkstation" =>
@@ -348,6 +348,30 @@ internal static class ProjectGitSyncPreflight
             return runtimeProperties.Length == 0
                 || runtimeProperties.All(property => property.Value.ValueKind == JsonValueKind.String
                     && string.Equals(property.Value.GetString(), "native", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    public static bool IsSupportedAgentRuntime(string? workstationJson)
+    {
+        if (string.IsNullOrWhiteSpace(workstationJson))
+            return true;
+        try
+        {
+            using var document = JsonDocument.Parse(workstationJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+            var runtimeProperties = document.RootElement.EnumerateObject()
+                .Where(property => string.Equals(
+                    property.Name, "agentRuntime", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            return runtimeProperties.Length == 0
+                || runtimeProperties.All(property => property.Value.ValueKind == JsonValueKind.String
+                    && (string.Equals(property.Value.GetString(), "native", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(property.Value.GetString(), "maf", StringComparison.OrdinalIgnoreCase)));
         }
         catch (JsonException)
         {
