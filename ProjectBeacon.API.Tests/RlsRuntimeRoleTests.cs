@@ -742,10 +742,13 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         Assert.Equal(0, await CountVisibleAsync("Releases", release.Id));
 
         // The retained records remain available to the bounded operator/Worker scope.
-        await Exec(conn,
+        await using (var setUnscoped = new NpgsqlCommand(
             "SELECT set_config('app.tenant_project_id', '', false)," +
             "       set_config('app.tenant_org_id', '', false)," +
-            "       set_config('app.tenant_unscoped', 'true', false)");
+            "       set_config('app.tenant_unscoped', 'true', false)", conn))
+        {
+            await setUnscoped.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
         Assert.Equal(1, await CountVisibleAsync("Projects", project.Id));
         Assert.Equal(1, await CountVisibleAsync("Tasks", task.Id));
         Assert.Equal(1, await CountVisibleAsync("Releases", release.Id));
