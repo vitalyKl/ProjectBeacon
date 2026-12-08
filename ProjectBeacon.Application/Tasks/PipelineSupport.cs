@@ -479,6 +479,32 @@ internal static class PipelineSupport
         return changed;
     }
 
+    public static async Task<bool> HasMatchingStopRequestAsync(
+        IBeaconDb db,
+        Guid projectId,
+        Guid deviceId,
+        Guid targetCommandId,
+        int generation,
+        CancellationToken ct)
+    {
+        if (projectId == Guid.Empty || deviceId == Guid.Empty
+            || targetCommandId == Guid.Empty || generation < 1)
+            return false;
+
+        var payloads = await db.WorkstationCommands.AsNoTracking()
+            .Where(command => command.ProjectId == projectId
+                && command.DeviceId == deviceId
+                && command.Kind == WorkstationCommandKind.CancelRunningCommand
+                && (command.Status == WorkstationCommandStatus.Running
+                    || command.Status == WorkstationCommandStatus.Succeeded))
+            .Select(command => command.PayloadJson)
+            .ToListAsync(ct);
+        return payloads.Any(payload =>
+            TryReadCancelRunningTarget(payload) is { } target
+            && target.CommandId == targetCommandId
+            && target.Generation == generation);
+    }
+
     private static (Guid CommandId, int Generation)? TryReadCancelRunningTarget(string? payloadJson)
     {
         if (string.IsNullOrWhiteSpace(payloadJson))
