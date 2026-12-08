@@ -778,6 +778,8 @@ public sealed class RunPipelineSessionDispatchTests
             ChatProviderRequest request,
             [EnumeratorCancellation] CancellationToken ct)
         {
+            if (ct.IsCancellationRequested)
+                Volatile.Write(ref _cancellationObserved, 1);
             ct.ThrowIfCancellationRequested();
             yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Started.");
 
