@@ -36,7 +36,7 @@ public static class WorkstationProbe
         return JsonSerializer.Serialize(probe);
     }
 
-    private static string[] AdvertisedCapabilities(string? gitPath)
+    internal static string[] AdvertisedCapabilities(string? gitPath)
     {
         // Stop acknowledgement is a daemon protocol capability, independent of Git availability.
         // Old clients do not advertise it and therefore never receive the new control enum.
