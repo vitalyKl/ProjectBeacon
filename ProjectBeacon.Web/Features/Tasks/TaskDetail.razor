@@ -194,7 +194,7 @@ else
                         <MudProgressLinear Indeterminate="true" Class="mt-1" />
                     }
                 }
-                else if (_pipeline?.Preflight is { PipelineGitSyncSupported: true, PipelineDeviceId: not null, HasOnlineNativeWorkstation: true })
+                else if (_pipeline?.Preflight is { PipelineGitSyncSupported: true, PipelineDeviceId: not null, HasOnlineSupportedWorkstation: true })
                 {
                     @if (_canManageRepositorySync)
                     {
@@ -745,14 +745,14 @@ else
     private bool CanStartPlanner => _pipeline?.CanStart == true
         && _pipeline.Preflight?.RepositorySyncInProgress != true
         && (!CanChoosePipelineDevice || _selectedPipelineDeviceId is not null);
-    private bool CanStartReview => _pipeline?.Preflight is { HasOnlineNativeWorkstation: true, ReviewModelConfigured: true };
+    private bool CanStartReview => _pipeline?.Preflight is { HasOnlineSupportedWorkstation: true, ReviewModelConfigured: true };
     private string ReviewPreflightMessage =>
         !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
             ? L[_pipeline!.Preflight!.PipelineWorkstationBlockedReason!].Value
-            : _pipeline?.Preflight?.HasNativeWorkstation != true
-                ? L["PipelinePreflightNoNativeWorkstation"].Value
-                : _pipeline.Preflight.HasOnlineNativeWorkstation != true
-                    ? L["PipelineNativeWorkstationOffline"].Value
+            : _pipeline?.Preflight?.HasSupportedWorkstation != true
+                ? L["PipelinePreflightNoSupportedWorkstation"].Value
+                : _pipeline.Preflight.HasOnlineSupportedWorkstation != true
+                    ? L["PipelineWorkstationOffline"].Value
                     : L["PipelinePreflightNoRoleModel"].Value;
     private string PlannerPreflightMessage =>
         !string.IsNullOrWhiteSpace(_pipeline?.StartBlockedReason)
@@ -2348,7 +2348,7 @@ else
         _busy = true;
         try
         {
-            if (_pipeline?.Preflight is not { HasOnlineNativeWorkstation: true, ReviewModelConfigured: true })
+            if (_pipeline?.Preflight is not { HasOnlineSupportedWorkstation: true, ReviewModelConfigured: true })
             {
                 Notifications.Add(ReviewPreflightMessage, Severity.Warning);
                 return;
