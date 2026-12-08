@@ -148,6 +148,13 @@ Instance id: клиент генерирует `Guid.ToString("N")` на про�
 - `RunEvalTurn` → `EvalRun.Complete(...)` с ошибкой (run завершён как
   проваленный);
 - `RunReviewCheck` → `ReviewRun.Fail(...)`;
+
+При отмене Pipeline Pending `RunReviewCheck` отменяется до запуска, а его
+Started `ReviewRun` завершается как Failed. Running review check не переводится
+в терминальный Cancelled: текущий daemon control lane не умеет остановить
+`RunReviewCheck`, поэтому строка остаётся Running с диагностикой до обычного
+completion или at-most-once Recovery. `RestartPipeline` блокируется, пока
+связанная ReviewCheck-команда остаётся Running.
 - `GitLand` → `GitLandCompletion` validates the attempt/action/device and
   all reviewed SHA/hash bindings. A lost/ambiguous Execute or Revert ACK leaves
   the attempt in `CommandCompletionUnknown`; a later idempotent requeue
