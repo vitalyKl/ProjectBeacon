@@ -3996,4 +3996,8 @@ No Beacon-hosted coding agent.</value>
     <value>Project restored.</value>
   </data>
 
+  <data name="ProjectTrashOrganization" xml:space="preserve">
+    <value>Organization</value>
+  </data>
+
 </root>
