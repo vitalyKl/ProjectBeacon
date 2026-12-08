@@ -484,11 +484,11 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Harness-token revocation prevents subsequent authenticated API writes; it does not cancel the local NativeAgentRuntime generation or its awaited process work. A terminal server row was therefore not proof that the workstation had stopped.
 
 ### Implementation in the current feature branch
-- Added device-scoped `CancelRunningCommand` in the existing Control delivery lane. Its payload identifies the exact target command ID and claim generation (`Attempts + 1`).
-- Pipeline cancellation now cancels Pending `RunPipelineSession` rows immediately. For Running rows it revokes command-bound Harness tokens immediately, queues one exact-generation stop request, and keeps the original row Running.
+- Added device-scoped `CancelRunningCommand` in the existing Control delivery lane. Its payload identifies the exact target command ID and claim generation (`Attempts + 1`). The command is queued only when the device heartbeat advertises `pipeline-stop-ack-v1`; new daemons advertise it independently of Git availability.
+- Pipeline cancellation now cancels Pending `RunPipelineSession` rows immediately. For Running rows it revokes command-bound Harness tokens immediately and keeps the original row Running. A capable daemon receives one exact-generation stop request; a legacy daemon receives no unknown enum and the row records that local stop is unconfirmed.
 - The daemon stores a linked execution CancellationTokenSource for each in-flight ChatPrompt/RunPipelineSession turn. A matching stop request cancels only that ID + generation. A stale generation is a no-op and cannot cancel a later attempt.
 - After the executor returns from cancellation and its local cleanup completes, the daemon posts `Cancelled=true` on the original command's normal completion route. The server accepts that acknowledgement only for the matching generation while the command remains Running, then makes the row terminal Cancelled.
-- The control request itself is idempotent and device-scoped. No schema migration was introduced.
+- The control request itself is idempotent and device-scoped. A cancelled Planner releases the FIFO Actor queue only after the Running command's stop acknowledgement; a Pending Planner can release it immediately. Older daemons do not receive the new control enum; their still-Running at-most-once row is resolved by normal recovery, which then retries queue dispatch. No schema migration was introduced.
 
 ### Scope boundary
 - This protocol currently covers long-running `ChatPrompt` and `RunPipelineSession`, because those commands already run a parallel control poller. It does not claim to stop every running workstation command. ReviewCheck, GitLand, RepoPatch, client update and other long operations still need an explicit per-command cancellation contract or a later generic stop/ack design.
@@ -498,4 +498,4 @@ This section makes the approved Personal/Team direction concrete without selecti
 ### Verification status
 - Application regression tests now distinguish Pending immediate cancellation from Running stop-request/acknowledgement behavior, including immediate Harness credential revocation.
 - Daemon regression coverage exercises control-lane cancellation for one exact generation and verifies the original completion carries `Cancelled=true`.
-- Cross-platform CI and race/interleaving validation remain required before merge. This work is not yet a claim that arbitrary process trees are OS-sandboxed or universally terminated.
+- Cross-platform CI and race/interleaving validation remain required before merge. This implementation covers long-running `ChatPrompt` and `RunPipelineSession` only; arbitrary workstation command kinds still need their own cancellation contract. It is not a claim that arbitrary process trees are OS-sandboxed or universally terminated.
