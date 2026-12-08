@@ -94,7 +94,7 @@ internal static class ProjectGitSyncPreflight
         var supportedDevices = devices
             .Where(device => IsSupportedAgentRuntime(device.WorkstationJson))
             .ToList();
-        var onlineNativeDevices = supportedDevices
+        var onlineSupportedDevices = supportedDevices
             .Where(device => device.IsOnline(utcNow))
             .OrderBy(device => device.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(device => device.Id)
@@ -113,7 +113,7 @@ internal static class ProjectGitSyncPreflight
             return new PipelineWorkstationResolution(
                 null,
                 supportedDevices.Count > 0,
-                onlineNativeDevices.Count > 0,
+                onlineSupportedDevices.Count > 0,
                 "PipelineWorkstationSelectionInvalid",
                 availableWorkstations,
                 task.PipelineDeviceId is not null);
@@ -178,7 +178,7 @@ internal static class ProjectGitSyncPreflight
 
         if (selectedDeviceId is null)
         {
-            if (onlineNativeDevices.Count == 0)
+            if (onlineSupportedDevices.Count == 0)
             {
                 return new PipelineWorkstationResolution(
                     null,
@@ -191,7 +191,7 @@ internal static class ProjectGitSyncPreflight
                     false);
             }
 
-            if (onlineNativeDevices.Count > 1)
+            if (onlineSupportedDevices.Count > 1)
             {
                 return new PipelineWorkstationResolution(
                     null,
@@ -202,7 +202,7 @@ internal static class ProjectGitSyncPreflight
                     false);
             }
 
-            selectedDeviceId = onlineNativeDevices[0].Id;
+            selectedDeviceId = onlineSupportedDevices[0].Id;
         }
 
         var selectedDevice = devices.FirstOrDefault(device => device.Id == selectedDeviceId.Value);
@@ -229,7 +229,7 @@ internal static class ProjectGitSyncPreflight
                 isWorkstationFixed);
         }
 
-        if (!IsNativeRuntime(selectedDevice.WorkstationJson))
+        if (!IsSupportedAgentRuntime(selectedDevice.WorkstationJson))
         {
             return new PipelineWorkstationResolution(
                 selectedDevice,
