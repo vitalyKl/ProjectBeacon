@@ -295,7 +295,7 @@ public class RegisterHandler
             if (!alreadyMember)
             {
                 var capacity = await OrgMemberCapacity.CheckReservationAsync(
-                    writeDb, _entitlements, invite.OrgId, email, now, invite.Id, ct);
+                    _dbFactory, _entitlements, invite.OrgId, email, now, invite.Id, ct);
                 if (!capacity.Success)
                     return Result.Failure<RegisterResponse>(capacity);
 
@@ -368,7 +368,7 @@ public class RegisterHandler
             // A Project invitation grants only ProjectMember. A distinct Org invitation
             // remains pending until this user explicitly accepts that separate invitation.
             var capacity = await OrgMemberCapacity.CheckReservationAsync(
-                writeDb, _entitlements, project.OrgId, email, now, invite.Id, ct);
+                _dbFactory, _entitlements, project.OrgId, email, now, invite.Id, ct);
             if (!capacity.Success)
                 return Result.Failure<RegisterResponse>(capacity);
 
