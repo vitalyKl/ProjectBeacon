@@ -539,7 +539,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Central ASP.NET Core / EF Core package references remain on `9.0.8`; `Npgsql.EntityFrameworkCore.PostgreSQL` is `9.0.4`; local `dotnet-ef` is `9.0.0`.
 - The root Dockerfile already builds with `mcr.microsoft.com/dotnet/sdk:10.0`, but its runtime stage still uses `mcr.microsoft.com/dotnet/aspnet:9.0-bookworm-slim`. CI and release also hard-code the CLI test assembly path under `net9.0`.
 - .NET 9 support ended on 2026-11-10. The approved migration target is .NET 10 LTS. No target framework, package, SDK, Docker runtime or database migration was changed in this audit-status update.
-- Added a prerequisite Phase -1 to the audit plan with the required project/package/tooling/container/workflow changes and acceptance gates. Implementation is now in separate [PR #404](https://github.com/vitalyKl/ProjectBeacon/pull/404); it is not merged, and cross-platform CI, PostgreSQL migration/rollback and staging smoke evidence are still required.
+- Added a prerequisite Phase -1 to the audit plan. Migration implementation is being consolidated in [PR #400](https://github.com/vitalyKl/ProjectBeacon/pull/400), which adds the complete .NET 10 runtime, ASP.NET forwarded-header and Ubuntu container alignment; PR #404 is a duplicate subset pending closure. Exact-head CI, PostgreSQL migration checks and staging smoke are still required.
 
 ### Scope boundary
 
@@ -566,5 +566,42 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 
 ### Verification status
 
-- Original PR #399 source head `f92343d911939d17f2ebf088520f72c0f69014d0` passed Linux/PostgreSQL, Windows and macOS in workflow run [#48082552886](https://github.com/vitalyKl/ProjectBeacon/actions/runs/48082552886). The branch is being rebased over the latest main commit from PR #403; the rebased head must pass all three lanes before merge.
+- After rebasing onto the audit baseline and current main, PR #399 head `f9724eba1eafacbd095d4c94a4be5f55d6725f94` passed Linux/PostgreSQL, Windows and macOS in workflow run [#48136710542](https://github.com/vitalyKl/ProjectBeacon/actions/runs/48136710542). The PR merged as `9f7a8ed6662168993dfa8ef20290be1366a0eca4`.
 - Production browser/VPS acceptance, actual deployment migration/rollback and verification that the configured Worker runs the purge service are operational checks and are not claimed complete by CI.
+
+## 2026-12-08 — .NET 10 LTS platform migration (P0)
+
+### Confirmed platform gap
+
+- All 16 production/test csproj files targeted `net9.0`, while `global.json` and GitHub Actions already used SDK 10. This was an SDK-only update, not a runtime migration.
+- Docker build used SDK 10 but runtime used `aspnet:9.0-bookworm-slim`, so a net10 deployment could not be considered complete without aligning the shared runtime.
+- Central ASP.NET Core/EF Core/SQLite/Extensions packages were on 9.0.8, Npgsql EF provider was 9.0.4, and the local `dotnet-ef` tool was 9.0.0.
+- Microsoft ended .NET 9 support on 10 November 2026. This was a security/support P0, not an optional modernization item.
+- .NET 10 is selected as the production target because it is the supported LTS release; .NET 11 is the newer STS release and is intentionally not substituted in this migration.
+
+### Implementation in PR #400 (`chore/dotnet10-lts-migration-2026-12-08`)
+
+- Retargeted all 16 production and test projects to `net10.0`, including API, Application, Domain, Infrastructure, Web, Worker, CLI, OpsAgent and DockerLogProxy.
+- Pinned `global.json` to SDK 10.0.402; CI and release workflows already install that SDK patch and now execute CLI tests from `net10.0` output paths.
+- Updated Microsoft ASP.NET Core, EF Core, SQLite, Extensions and ProtectedData packages to 10.0.15; upgraded `Npgsql.EntityFrameworkCore.PostgreSQL` to 10.0.4 and `dotnet-ef` to 10.0.15. EF Design 10 requires Roslyn 5.x, so all centrally managed CodeAnalysis packages are aligned to 5.0.0. Central transitive pinning now holds `System.Security.Cryptography.Pkcs`/`Xml` at 10.0.15 and SSH.NET at patched 2026.0.1 to avoid restoring the vulnerable 9.0.0 / 2024.1.0 dependency versions reported by the first CI restore.
+- Updated the EF model snapshot's ProductVersion only; historical migration designer files remain untouched. CI's `has-pending-model-changes` guard must prove that no schema migration is required.
+- Aligned Docker build/runtime with explicit `sdk:10.0-noble` and `aspnet:10.0-noble` images. .NET 10 no longer publishes Debian-based images; Ubuntu Noble is therefore an intentional OS-base transition and requires staging smoke verification.
+- Replaced obsolete ASP.NET forwarded-header `KnownNetworks` / `Microsoft.AspNetCore.HttpOverrides.IPNetwork` use with `KnownIPNetworks` / `System.Net.IPNetwork`. The app accepts the previous `KnownNetworks` configuration key during transition; Compose now emits the new key. Regression coverage verifies both.
+- Retargeted the dynamic CodeIndex test fixtures and updated developer/runbook instructions and the product audit's P0 phase.
+
+### Exact-head verification required (pending after rebase)
+
+- The first PR #400 CI run failed on `CS0118: 'Org' is a namespace but is used like a type` in `CircuitTenantRevalidationTests.cs`. The migration branch now carries explicit `Organization` aliases in both the circuit test and shared BUnit render base; all subsequent test modules must be re-run on the corrected exact head.
+
+- Linux authoritative PostgreSQL lane, Windows, macOS, all seven test modules, formatting and EF migration guard must pass on one exact commit.
+- Review .NET 10 / ASP.NET Core 10 / EF Core 10 breaking changes, especially forwarded-header trust configuration, cookie redirects for API endpoints, EF SQL parameter-name changes and test/container output permissions.
+- Staging acceptance must cover Web, Control Plane, Worker, OpsAgent, DockerLogProxy, PostgreSQL migration startup, cookie/Secure headers, TOTP, heartbeats, and cleanup services.
+- Build and deploy an immutable image digest. Confirm rollback behavior before production; do not roll back runtime binaries across an incompatible schema or data migration.
+
+### Source references
+
+- [Microsoft .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy)
+- [Microsoft .NET 8/9 end-of-support announcement](https://devblogs.microsoft.com/dotnet/dotnet-8-9-end-of-support/)
+- [ASP.NET Core 10 forwarded-header breaking change](https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/10/ipnetwork-knownnetworks-obsolete?view=aspnetcore-10.0)
+- [EF Core 10 breaking changes](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/breaking-changes)
+- [Default .NET 10 container images use Ubuntu](https://learn.microsoft.com/en-us/dotnet/core/compatibility/containers/10.0/default-images-use-ubuntu)

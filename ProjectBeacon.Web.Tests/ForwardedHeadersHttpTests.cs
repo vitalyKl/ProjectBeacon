@@ -67,6 +67,19 @@ public sealed class ForwardedHeadersHttpTests
     {
         await using var factory = new ForwardedHeadersTestFactory(
             UntrustedTestRemote,
+            ("ForwardedHeaders:KnownIPNetworks:0", "9.9.9.9/32"));
+        var response = await CookieLoginWithForwardedProtoAsync(factory);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var attributes = GetBeaconAuthCookieAttributes(response);
+        Assert.Contains("Secure", attributes, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CookieLogin_LegacyKnownNetworksSetting_RemainsSupported()
+    {
+        await using var factory = new ForwardedHeadersTestFactory(
+            UntrustedTestRemote,
             ("ForwardedHeaders:KnownNetworks:0", "9.9.9.9/32"));
         var response = await CookieLoginWithForwardedProtoAsync(factory);
 

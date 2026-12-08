@@ -70,7 +70,7 @@ spec:
               value: beacon.example.com
             # TLS terminates at the ingress. Set the ingress pod CIDR so the app
             # trusts X-Forwarded-Proto/For (Secure cookies and Origin validation).
-            # - name: FORWARDEDHEADERS__KNOWNNETWORKS__0
+            # - name: FORWARDEDHEADERS__KNOWNIPNETWORKS__0
             #   value: "10.244.0.0/16"
           readinessProbe:
             httpGet:

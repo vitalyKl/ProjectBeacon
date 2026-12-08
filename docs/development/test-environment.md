@@ -6,7 +6,7 @@ One reference for running the Web app locally and executing the three test execu
 
 | Requirement | Value / source |
 |---|---|
-| .NET SDK | `global.json` pins 10.0.401 with `rollForward: latestPatch` (the verified environment resolves 10.0.402); all projects target `net9.0`. CI explicitly installs 10.0.402 (`dotnet-version` in `ci.yml`) because GHA images preinstall 10.0.401, which lacks `--results-directory-layout` (see the TRX bullet below). |
+| .NET SDK/runtime | .NET 10 LTS baseline. `global.json` pins SDK 10.0.402 with `rollForward: latestPatch`; all 16 application/test projects target `net10.0`. CI and release workflows install 10.0.402. Container build/runtime use explicit .NET 10 Ubuntu Noble tags (`sdk:10.0-noble` and `aspnet:10.0-noble`); .NET 10 no longer publishes Debian-based images. Framework/EF packages are aligned to 10.0.15 and Npgsql EF provider to 10.0.4. |
 | Test runner | xUnit v3 (`xunit.v3` 4.0.2) on Microsoft Testing Platform 2.5.1. `global.json` sets `test.runner: Microsoft.Testing.Platform`, so `dotnet test` drives the MTP controller. Set `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` for clean logs. |
 | Docker | Required for the `beacon-postgres` container and for Testcontainers in `ProjectBeacon.API.Tests` (unless `BEACON_TEST_DATABASE_URL` points at a disposable PostgreSQL instance). |
 | Node.js + npm | Playwright suite: `tests/playwright/package.json` (`@playwright/test ^1.63.0`); `node_modules/` is checked in as installed — run `npm ci` in `tests/playwright` only if it is missing. Browser binaries: `npx playwright install chromium` **only if** the suite fails to launch a browser (already present in this environment; the command itself is unverified here). |
@@ -55,7 +55,7 @@ dotnet run --project ProjectBeacon.Web --launch-profile http
 
 ```
 dotnet build ProjectBeacon.Web
-dotnet ProjectBeacon.Web/bin/Debug/net9.0/ProjectBeacon.Web.dll --urls "http://localhost:5083"
+dotnet ProjectBeacon.Web/bin/Debug/net10.0/ProjectBeacon.Web.dll --urls "http://localhost:5083"
 ```
 
 Run it **from the repo root** so `EnvFile.Load()` finds `.env` (the connection string then resolves from `POSTGRES_PASSWORD`). Caveat: with CWD=repo root the content root is the repo root, so `ProjectBeacon.Web/appsettings.json` is **not** loaded — its `Logging:LogLevel` settings are inert in that mode (observed: framework `Information` logs stream to the console and `Microsoft.AspNetCore: Warning` is not applied). Prefer `dotnet run` when you need the appsettings logging configuration.
@@ -169,7 +169,7 @@ For every validation run, record:
 | Playwright: `browserType.launch: executable doesn't exist` | `npx playwright install chromium` in `tests/playwright`. **(unverified command path; environment already has browsers)** |
 | Playwright: S4 hangs before reconnect evidence | Verify the proxy is up (suite logs `proxy dropped N circuit socket(s)`); confirm nothing else binds 5084/5085. |
 | API.Tests PostgreSQL tests all `Failed` with "PostgreSQL test infrastructure is unavailable" | Docker daemon down or `BEACON_TEST_DATABASE_URL` unreachable. Start Docker or fix the URL; do not redirect to the shared DB. `BEACON_TEST_SKIP_POSTGRES=1` is only for an intentional, reported skip. |
-| `dotnet ef` not found | `dotnet tool restore` (local tool `dotnet-ef 9.0.0` declared in `dotnet-tools.json`), then e.g. `dotnet ef migrations has-pending-model-changes --project ProjectBeacon.Infrastructure --startup-project ProjectBeacon.Infrastructure` (CI step). |
+| `dotnet ef` not found | `dotnet tool restore` (local tool `dotnet-ef 10.0.15` declared in `dotnet-tools.json`), then e.g. `dotnet ef migrations has-pending-model-changes --project ProjectBeacon.Infrastructure --startup-project ProjectBeacon.Infrastructure` (CI step). |
 | Web aborts with `The application database role ... has SUPERUSER privileges` (Production) | The `ConnectionStrings__Default` login is privileged (legacy self-host config). Follow the migration order in `README.md`: create `beacon_app` as superuser, repoint `Default` to it, re-run the migrate Job. |
 | Web aborts with `The application database role could not be verified` (Production) | The guard could not reach/verify the role (DB down, bad credentials). Restore connectivity; the guard is fail-closed by design and must not be disabled. |
 
