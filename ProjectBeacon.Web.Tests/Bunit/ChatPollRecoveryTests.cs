@@ -11,6 +11,7 @@ using MudBlazor;
 using Application.Chat;
 using Application.Common;
 using Application.Persistence;
+using Application.Tasks;
 using Domain.Entities.Chat;
 using ProjectBeacon.Web.Features.Chat;
 
@@ -54,6 +55,47 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     }
 
     [Fact]
+    public async Task ChatDock_PausesBackgroundReadsWhileHiddenOnFullChat_AndRefreshesWhenVisible()
+    {
+        AuthAsSeededUser();
+        var innerFactory = Bunit.Services.GetRequiredService<IBeaconDbFactory>();
+        var trackingFactory = new TrackingBeaconDbFactory(innerFactory);
+        Bunit.Services.AddTransient<ListWaitingPipelineTasksHandler>(
+            _ => new ListWaitingPipelineTasksHandler(trackingFactory));
+
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/chat");
+        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(50)));
+
+        await Task.Delay(250, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(0, trackingFactory.CreatedCount);
+
+        navigation.NavigateTo("/dashboard");
+        var visibleDeadline = DateTime.UtcNow.AddSeconds(5);
+        while (trackingFactory.CreatedCount == 0 && DateTime.UtcNow < visibleDeadline)
+            await Task.Delay(25, Xunit.TestContext.Current.CancellationToken);
+        Assert.True(trackingFactory.CreatedCount > 0, "The Dock did not refresh waiting tasks after becoming visible.");
+        
+        navigation.NavigateTo("/chat");
+        cut.WaitForAssertion(
+            () => Assert.Empty(cut.FindAll(".beacon-chat-fab")),
+            TimeSpan.FromSeconds(5));
+        await Task.Delay(100, Xunit.TestContext.Current.CancellationToken);
+        var hiddenCount = trackingFactory.CreatedCount;
+        await Task.Delay(250, Xunit.TestContext.Current.CancellationToken);
+        Assert.Equal(hiddenCount, trackingFactory.CreatedCount);
+
+        navigation.NavigateTo("/dashboard");
+        var resumedDeadline = DateTime.UtcNow.AddSeconds(5);
+        while (trackingFactory.CreatedCount == hiddenCount && DateTime.UtcNow < resumedDeadline)
+            await Task.Delay(25, Xunit.TestContext.Current.CancellationToken);
+        Assert.True(
+            trackingFactory.CreatedCount > hiddenCount,
+            "The Dock did not resume waiting-task reads after returning to a visible route.");
+    }
+
+    [Fact]
     public async Task ChatPage_SessionSwitchMidFlight_IsNotRevertedByPoll()
     {
         var sessionB = await SeedSessionAsync("Session B", null);
@@ -91,6 +133,31 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         await handler.FetchCompleted.WaitAsync(TimeSpan.FromSeconds(10));
         cut.WaitForAssertion(() => Assert.Contains("Session B", cut.Find(".beacon-chat-session-head").TextContent), TimeSpan.FromSeconds(10));
     }
+    private sealed class TrackingBeaconDbFactory(IBeaconDbFactory inner) : IBeaconDbFactory
+    {
+        private int _createdCount;
+
+        public int CreatedCount => Volatile.Read(ref _createdCount);
+
+        public IBeaconDb CreateDbContext()
+        {
+            Interlocked.Increment(ref _createdCount);
+            return inner.CreateDbContext();
+        }
+
+        public IBeaconDb CreateDbContext(ITenantContext tenant)
+        {
+            Interlocked.Increment(ref _createdCount);
+            return inner.CreateDbContext(tenant);
+        }
+
+        public Task<IBeaconDb> CreateDbContextAsync(CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _createdCount);
+            return inner.CreateDbContextAsync(cancellationToken);
+        }
+    }
+
     private void AuthAsSeededUser()
     {
         var user = DbContext.Users.Single(u => u.Login == "tester");
