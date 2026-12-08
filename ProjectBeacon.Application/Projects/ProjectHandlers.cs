@@ -471,7 +471,7 @@ public class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result
                     && member.UserId == command.Actor.UserId
                     && member.Role == MemberRole.Owner, ct);
             if (!allowed)
-                return Result.Forbidden<bool>("Only the organization Owner or a system administrator can delete this project.");
+                return Result.Failure<bool>("Only the organization Owner or a system administrator can delete this project.", ErrorKind.Forbidden);
 
             var hasActiveCommands = await db.WorkstationCommands.IgnoreQueryFilters()
                 .AnyAsync(commandRow => commandRow.ProjectId == project.Id

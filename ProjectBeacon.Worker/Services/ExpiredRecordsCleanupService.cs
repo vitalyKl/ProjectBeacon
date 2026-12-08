@@ -110,7 +110,6 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
 
         return total;
     }
-}
 
     private const int ProjectPurgeBatchSize = 25;
 
