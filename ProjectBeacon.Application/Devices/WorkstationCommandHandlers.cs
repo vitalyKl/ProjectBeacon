@@ -390,10 +390,14 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
         var strategy = db.Database.CreateExecutionStrategy();
         Guid? dispatchTaskId = null;
         Guid? completedSessionId = null;
+        SessionStatus? pipelineSessionStatusBeforeCompletion = null;
 
         var result = await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
+            dispatchTaskId = null;
+            completedSessionId = null;
+            pipelineSessionStatusBeforeCompletion = null;
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
             var row = await db.WorkstationCommands.AsNoTracking()
@@ -448,6 +452,13 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             if (!command.Request.Cancelled && row.Kind == WorkstationCommandKind.RunPipelineSession)
             {
                 completedSessionId = DevicePayloadReader.ReadGuid(row.PayloadJson, "sessionId");
+                if (completedSessionId is { } pipelineSessionId)
+                {
+                    pipelineSessionStatusBeforeCompletion = await db.PipelineSessions.IgnoreQueryFilters()
+                        .Where(session => session.Id == pipelineSessionId && session.ProjectId == row.ProjectId)
+                        .Select(session => (SessionStatus?)session.Status)
+                        .FirstOrDefaultAsync(ct);
+                }
             }
             else if (row.Kind == WorkstationCommandKind.ApplyProposalPatch)
             {
@@ -475,22 +486,38 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                 return Result.Failure<WorkstationCommandDto>(ex.Message);
             }
 
-            // Advance the Actor queue only when this completion actually closed the active
-            // PipelineSession and persisted the external session identity returned by this turn.
-            // A late success from a command cancelled by the user must not reopen progress.
+            // Advance the Actor queue only when this completion actually transitioned an
+            // open PipelineSession to a terminal state. A late completion after cancellation
+            // sees the session already Closed and must not restart queue progress.
             if (!command.Request.Cancelled
-                && command.Request.Success
                 && row.Kind == WorkstationCommandKind.RunPipelineSession
                 && completedSessionId is { } finishedSessionId
-                && DevicePayloadReader.ReadString(command.Request.ResultJson, "externalSessionId") is { Length: > 0 } externalSessionId)
+                && pipelineSessionStatusBeforeCompletion is
+                    (SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser))
             {
-                dispatchTaskId = await db.PipelineSessions.IgnoreQueryFilters()
-                    .Where(session => session.Id == finishedSessionId
-                        && session.ProjectId == row.ProjectId
-                        && session.Status == SessionStatus.Closed
-                        && session.ExternalSessionId == externalSessionId)
-                    .Select(session => (Guid?)session.TaskId)
+                var persisted = await db.PipelineSessions.IgnoreQueryFilters()
+                    .Where(session => session.Id == finishedSessionId && session.ProjectId == row.ProjectId)
+                    .Select(session => new
+                    {
+                        session.TaskId,
+                        session.Status,
+                        session.ExternalSessionId
+                    })
                     .FirstOrDefaultAsync(ct);
+
+                var returnedExternalSessionId = DevicePayloadReader.ReadString(
+                    command.Request.ResultJson, "externalSessionId");
+                var completedSuccessfully = command.Request.Success
+                    && persisted?.Status == SessionStatus.Closed
+                    && !string.IsNullOrWhiteSpace(returnedExternalSessionId)
+                    && string.Equals(
+                        persisted.ExternalSessionId,
+                        returnedExternalSessionId,
+                        StringComparison.Ordinal);
+                var completedWithFailure = persisted?.Status == SessionStatus.Failed;
+
+                if (persisted is not null && (completedSuccessfully || completedWithFailure))
+                    dispatchTaskId = persisted.TaskId;
             }
 
             // The command terminal state, revoked harness token, pipeline transition and
