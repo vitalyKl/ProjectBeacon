@@ -612,6 +612,10 @@ public sealed class InviteAndPasswordTests : IDisposable
 
         var tenant = new TenantContext();
         tenant.Assign(project.Id, org.Id, unscoped: false);
+        // Override HandlerSqlite.Open's default unscoped test scope so the mutation
+        // context sees only this project; the capacity helper must explicitly widen
+        // its own read context to count the sibling project's membership.
+        using var projectScope = TenantScope.EnterProjectScope(project.Id);
         var evaluator = new MemberLimitEvaluator(2);
         var created = await new CreateProjectInviteHandler(
             HandlerSqlite.Factory(_connection, tenant), _mail, _auth, _open, entitlements: evaluator).HandleAsync(
