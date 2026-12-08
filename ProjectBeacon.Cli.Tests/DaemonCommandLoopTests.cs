@@ -130,12 +130,15 @@ public sealed class DaemonCommandLoopTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var run = loop.RunAsync(cts.Token);
         await done.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        // The fake signals from inside the HTTP handler, before CompleteAsync has observed
+        // the final 500 response. Do not cancel the loop until its terminal retry verdict
+        // has been logged, otherwise a loaded runner can cancel the response continuation.
+        AssertLogEventually(state, "failed after 5 attempts");
         cts.Cancel();
         try { await run; } catch (OperationCanceledException) { }
 
         Assert.Equal(1, executor.Executed);
         Assert.Equal(5, api.CompleteRequests);
-        AssertLogEventually(state, "failed after 5 attempts");
     }
 
     [Fact]
