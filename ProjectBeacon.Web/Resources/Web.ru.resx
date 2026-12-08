@@ -3425,13 +3425,34 @@
     <value>Удалить проект</value>
   </data>
   <data name="DeleteProjectConfirm" xml:space="preserve">
-    <value>Удалить проект «{0}»? Его задачи, контекст и участники будут удалены.</value>
+    <value>Переместить проект «{0}» в удалённые? Данные Beacon будут храниться 30 дней. API-токены и ожидающие приглашения будут отозваны, подключения рабочих станций отсоединены. Локальные файлы и worktree не удаляются.</value>
   </data>
   <data name="ProjectRenamed" xml:space="preserve">
     <value>Проект сохранён.</value>
   </data>
   <data name="ProjectDeleted" xml:space="preserve">
-    <value>Проект удалён.</value>
+    <value>Проект перемещён в удалённые. Его можно восстановить в течение 30 дней.</value>
+  </data>
+  <data name="DeletedProjects" xml:space="preserve">
+    <value>Удалённые проекты</value>
+  </data>
+  <data name="DeletedProjectsLead" xml:space="preserve">
+    <value>Проекты можно восстановить в течение 30 дней. Восстановление не активирует отозванные API-токены и приглашения и не переподключает рабочие станции.</value>
+  </data>
+  <data name="DeletedOn" xml:space="preserve">
+    <value>Удалён</value>
+  </data>
+  <data name="PermanentDeleteOn" xml:space="preserve">
+    <value>Окончательное удаление</value>
+  </data>
+  <data name="RestoreProject" xml:space="preserve">
+    <value>Восстановить проект</value>
+  </data>
+  <data name="RestoreProjectConfirm" xml:space="preserve">
+    <value>Восстановить проект «{0}»? API-токены и приглашения останутся отозванными, рабочие станции потребуется подключить заново.</value>
+  </data>
+  <data name="ProjectRestored" xml:space="preserve">
+    <value>Проект восстановлен.</value>
   </data>
   <data name="ProjectNameRequired" xml:space="preserve">
     <value>Укажите название проекта.</value>

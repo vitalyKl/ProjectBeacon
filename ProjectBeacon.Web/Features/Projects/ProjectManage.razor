@@ -36,6 +36,8 @@
 @inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
 @inject IBeaconDbFactory DbFactory
 @inject DeleteProjectHandler DeleteProject
+@inject ListDeletedProjectsHandler ListDeletedProjects
+@inject RestoreProjectHandler RestoreDeletedProject
 @inject EnqueueProjectGitSyncHandler EnqueueGitSync
 @inject GetProjectGitSyncCommandHandler GetGitSyncCommand
 @inject ILogger<ProjectManage> Logger
@@ -80,7 +82,7 @@
                         @if (context.Id != _projectId)
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => OpenProject(context.Id))">@L["OpenProject"]</MudButton>
-                            @if (_manageableProjectIds.Contains(context.Id))
+                            @if (_deletableProjectIds.Contains(context.Id))
                             {
                                 <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
                                            data-testid="project-list-delete"
@@ -96,6 +98,31 @@
             <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["NoProjectsYet"]</MudText>
         }
     </MudExpansionPanel>
+    @if (_deletedProjects.Count > 0)
+    {
+        <MudExpansionPanel Text="@($\"{L[\"DeletedProjects\"]} ({_deletedProjects.Count})\")">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@L["DeletedProjectsLead"]</MudText>
+            <MudTable Items="_deletedProjects" Dense="true" Hover="true">
+                <HeaderContent>
+                    <MudTh>@L["ProjectName"]</MudTh>
+                    <MudTh>@L["DeletedOn"]</MudTh>
+                    <MudTh>@L["PermanentDeleteOn"]</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="@L["ProjectName"]">@context.Name</MudTd>
+                    <MudTd DataLabel="@L["DeletedOn"]">@context.DeletedAt.ToLocalTime().ToString("g")</MudTd>
+                    <MudTd DataLabel="@L["PermanentDeleteOn"]">@context.PurgeAfter.ToLocalTime().ToString("g")</MudTd>
+                    <MudTd>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                   Disabled="_busy" OnClick="@(() => RestoreProject(context.Id, context.Name))">
+                            @L["RestoreProject"]
+                        </MudButton>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudExpansionPanel>
+    }
 </MudExpansionPanels>
 
 @if (_projectId is not null)
@@ -549,6 +576,8 @@
     private bool _canManageProject;
     private Guid? _currentProjectOrgId;
     private HashSet<Guid> _manageableProjectIds = [];
+    private HashSet<Guid> _deletableProjectIds = [];
+    private List<DeletedProjectDto> _deletedProjects = [];
     private bool _canGrantProjectOwner;
     private bool _proposalPolicyBusy;
     private List<ProposalPolicyDto> _proposalPolicies = [];
@@ -930,16 +959,41 @@
         }
         _projects = listed.Value!.Projects.ToList();
         _manageableProjectIds.Clear();
+        _deletableProjectIds.Clear();
         foreach (var project in _projects)
         {
             if (await HasProjectAdministerAsync(project.Id, project.OrgId))
                 _manageableProjectIds.Add(project.Id);
+            if (await HasOrganizationOwnerOrAdministerAsync(project.OrgId))
+                _deletableProjectIds.Add(project.Id);
         }
 
-        if (_projectId is { } currentProjectId
-            && _currentProjectOrgId is { } currentOrgId
-            && await HasProjectAdministerAsync(currentProjectId, currentOrgId))
-            _manageableProjectIds.Add(currentProjectId);
+        if (_projectId is { } currentProjectId && _currentProjectOrgId is { } currentOrgId)
+        {
+            if (await HasProjectAdministerAsync(currentProjectId, currentOrgId))
+                _manageableProjectIds.Add(currentProjectId);
+            if (await HasOrganizationOwnerOrAdministerAsync(currentOrgId))
+                _deletableProjectIds.Add(currentProjectId);
+        }
+
+        var deleted = await ListDeletedProjects.HandleAsync(new ListDeletedProjectsCommand(_actor));
+        _deletedProjects = deleted.Success ? deleted.Value!.ToList() : [];
+    }
+
+    private async Task<bool> HasOrganizationOwnerOrAdministerAsync(Guid orgId)
+    {
+        if (_actor.IsHuman && _actor.IsAdmin)
+            return true;
+        if (!_actor.IsHuman || _actor.UserId is not { } userId)
+            return false;
+
+        var tenant = new TenantContext();
+        tenant.Assign(null, null, unscoped: true);
+        await using var db = DbFactory.CreateDbContext(tenant);
+        return await db.OrgMembers.IgnoreQueryFilters().AnyAsync(member =>
+            member.OrgId == orgId
+            && member.UserId == userId
+            && member.Role == MemberRole.Owner);
     }
 
     private async Task<bool> HasProjectAdministerAsync(Guid projectId, Guid orgId)
@@ -1064,12 +1118,45 @@
         }
     }
 
+    private async Task RestoreProject(Guid projectId, string name)
+    {
+        if (_busy)
+            return;
+
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Confirm"].Value,
+            string.Format(L["RestoreProjectConfirm"].Value, name),
+            yesText: L["RestoreProject"].Value,
+            cancelText: L["Cancel"].Value);
+        if (confirmed != true)
+            return;
+
+        _busy = true;
+        try
+        {
+            var restored = await RestoreDeletedProject.HandleAsync(
+                new RestoreProjectCommand(projectId, _actor));
+            if (!restored.Success)
+            {
+                Notifications.Failure(restored, L["ProjectSettings"].Value, L["RestoreProject"].Value);
+                return;
+            }
+
+            Notifications.Add(L["ProjectRestored"].Value, Severity.Success);
+            await ReloadProjects();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
     private async Task RemoveProject(Guid projectId, string name)
     {
         var orgId = _projects.FirstOrDefault(project => project.Id == projectId)?.OrgId
             ?? (_projectId == projectId ? _currentProjectOrgId : null);
         if (orgId is not { } targetOrgId
-            || !await HasProjectAdministerAsync(projectId, targetOrgId))
+            || !await HasOrganizationOwnerOrAdministerAsync(targetOrgId))
             return;
 
         var confirmed = await Dialogs.ShowMessageBoxAsync(
