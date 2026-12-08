@@ -397,6 +397,15 @@ public sealed class RestartPipelineHandler : ICommandHandler<RestartPipelineComm
             await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, sessions.Select(s => s.Id).ToArray(), ct);
             await PipelineSupport.CancelReviewCheckCommandsAsync(db, task.ProjectId, task.Id, ct);
 
+            // A daemon may claim a Pending command after the preflight check but before
+            // cancellation reaches its guarded update. Do not delete the session/ReviewRun
+            // rows until every command that raced into Running has completed or recovered.
+            if (await PipelineSupport.HasRunningReviewCheckCommandAsync(db, task.ProjectId, task.Id, ct)
+                || await PipelineSupport.HasRunningPipelineCommandForTaskAsync(db, task.ProjectId, task.Id, ct))
+                return Result.Failure<PipelineStateDto>(
+                    "A workstation command became Running while restarting the pipeline. No pipeline data was removed; wait for its completion or recovery and retry.",
+                    ErrorKind.Conflict);
+
             db.Subtasks.RemoveRange(subtasks);
             db.ReviewVerdicts.RemoveRange(verdicts);
             db.ReviewRuns.RemoveRange(reviewRuns);
