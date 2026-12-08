@@ -3502,7 +3502,7 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 
 - Added Microsoft.Agents.AI.Harness 1.28.0 as a CLI-only dependency; target framework remains net9.0.
 - Added IBeaconAgentRuntime as the workstation-only runtime/capability boundary and adapted Native Runtime to implement it without changing IAgentRuntime.
-- Added opt-in MafAgentRuntime, selected only by BEACON_AGENT_RUNTIME=maf; Native remains the default and no setting/UI selector was reintroduced.
+- Added opt-in MafAgentRuntime; the initial PoC selected it through a process environment override. The follow-up Workstation UI entry below moves selection to persisted workstation settings; Native remains the default.
 - Added MafChatClient over the existing NativeAgentProviderSession / IChatProvider adapters. Provider credentials and llama.cpp model swapping remain owned by Beacon.
 - Added one MAF-visible batch function. Nested calls are validated against the turn-specific Beacon catalog and executed by NativeAgentToolCoordinator / NativeAgentToolExecutor; Beacon remains authoritative for MCP scope, command approvals, task role, Plan mode, Git and worktree access.
 - Disabled MAF web search, file memory, skills, TODO and agent-mode providers. Added an isolated, versioned MAF session sidecar that is saved only after completed runs.

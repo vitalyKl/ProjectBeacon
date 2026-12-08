@@ -27,7 +27,7 @@ MAF не получает прямой доступ к файловой сист
 
 Неизвестные/устаревшие значения (включая старый selector `opencode`) нормализуются в `native`. MAF остаётся экспериментальным и не меняет SaaS, Control Plane или pipeline lifecycle.
 
-Для тестирования `RunEvalTurn` payload по-прежнему использует Beacon runtime contract. Источник выбора MAF — окружение workstation daemon.
+Для тестирования `RunEvalTurn` payload по-прежнему использует Beacon runtime contract. Источник выбора MAF — сохранённая настройка `agentRuntime` на выбранной workstation.
 
 ## Как устроен адаптер
 
