@@ -69,15 +69,15 @@ public record PipelineStateDto(
     PipelinePreflightDto? Preflight = null,
     LandingAttemptDto? LatestLandingAttempt = null);
 
-/// <summary>Server-computed availability of the native executor and role models.</summary>
+/// <summary>Server-computed availability of a supported workstation executor and role models.</summary>
 public record PipelineWorkstationOptionDto(
     Guid DeviceId,
     string DeviceName,
     bool IsOnline);
 
 public record PipelinePreflightDto(
-    bool HasNativeWorkstation,
-    bool HasOnlineNativeWorkstation,
+    bool HasSupportedWorkstation,
+    bool HasOnlineSupportedWorkstation,
     bool PlannerModelConfigured,
     bool ActorModelConfigured,
     bool ReviewModelConfigured,
