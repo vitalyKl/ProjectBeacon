@@ -22,10 +22,7 @@ public sealed class ClientStore
 
     public static bool NeedsWizard(ClientStore store) => !store.HasCredentials;
 
-    public static string NormalizeAgentRuntime(string? runtime) =>
-        string.Equals(runtime?.Trim(), "maf", StringComparison.OrdinalIgnoreCase) ? "maf" : "native";
-
-    public static string DefaultPath =>
+     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectBeacon", "client.json");
 
     public static ClientStore Load(string? path = null)
@@ -148,6 +145,9 @@ public sealed class WorkstationSettings
     public string? AgentDataDir { get; set; }
     public string? ProjectsRoot { get; set; }
     public string? BeaconPath { get; set; }
+
+    public static string NormalizeAgentRuntime(string? runtime) =>
+        string.Equals(runtime?.Trim(), "maf", StringComparison.OrdinalIgnoreCase) ? "maf" : "native";
 
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectBeacon", "workstation.json");

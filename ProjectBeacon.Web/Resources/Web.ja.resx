@@ -2104,6 +2104,9 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="AgentRuntimeNative" xml:space="preserve">
     <value>ネイティブ実行環境</value>
   </data>
+<data name="AgentRuntimeMaf" xml:space="preserve">
+    <value>Microsoft Agent Framework（実験的）</value>
+  </data>
 <data name="AgentRuntimeRestartHint" xml:space="preserve">
     <value>ランタイムの変更はワークステーション クライアントの再起動後に反映されます。</value>
   </data>
