@@ -1029,3 +1029,18 @@ No runtime code or SaaS/control-plane behavior was changed in this audit pass. P
 - Define refresh trigger/cadence, freshness threshold, failure display and behavior when the pinned workstation is offline or PR checks cannot be read.
 - Decide whether the Candidate evidence manifest is added to `SnapshotJson` with schema versioning or as a normalized child table. In either case it must be immutable and match the exact task set/revisions captured by ReleasePrepare.
 - Decide whether missing/unconfirmed Version Impact and non-Done task statuses remain warnings, require explicit release-owner acknowledgement, or block Prepare. Make the resulting warning/ack state visible in Roadmap before Publish.
+
+
+## 2026-12-06 — Personal workspace, B2C and billing implementation audit (SaaS code unchanged)
+
+### Confirmed current state
+- `Org` is the only persisted workspace/tenant container. It has no Personal/Team discriminator and no explicit User-owned payer/payment-method relation. The accepted Personal/Team model is product direction, not implemented schema.
+- In deployed InviteOnly Alpha, `CreateOrgHandler` blocks customer self-service organization creation and provisioning remains operator-managed. An admitted solo user cannot currently create a Personal workspace through self-service.
+- Customer `/billing` is a read-only manual-invoice view. Payment is handled outside ProjectBeacon; a Paid state is an operator-entered receipt reference, not collected or verified funds.
+- BillingPlan is provider-neutral; price/currency may remain unset. `IEntitlementService`, Postgres entitlements and Alpha→Production ManualInvoice conversion exist, but no concrete `IBillingProvider` adapter/resolver registration or payment-method store implementation was found. Checkout, hosted portal, payment-method setup/list/default/detach, verified provider webhooks, charge collection, refunds and automated reconciliation are not shipped.
+- Current member capacity counts OrgMembers plus pending OrgInvites, not distinct users across OrgMember/ProjectMember and Org/Project invitations. Project invite creation does not reserve a seat; acceptance rechecks capacity but creates OrgMember.Member and may consume a matching OrgInvite; direct AddProjectMember creates ProjectMember without the existing OrgMemberCapacity check.
+
+### Product boundary
+- Keep Personal/Team workspaces, B2C self-service, payment provider integration, checkout and subscription collection as a separate SaaS/commercial workstream. Do not mix them into the current non-SaaS Git/harness and functional audit implementation.
+- Before implementation, define Personal vs Team workspace creation/ownership, account admission vs InviteOnly, workspace subscription vs User payer/payment method, unique seat reservation/conversion across both membership types and cross-invite behavior. Choose provider, prices, currencies and licensing units in a separate product decision.
+- Project soft-delete/30-day restore/purge is covered by the adjacent lifecycle contract and `docs/project-soft-delete-implementation-map-2026-12-06.md`; it is not part of this commercial audit.
