@@ -162,6 +162,7 @@ Kind values are the `WorkstationCommandKind` names. JSON uses those names (`Json
 | `SaveWorkstation` | Persist the workstation's current paths, local model runtime and execution-policy settings. |
 | `ChatEnsureSession` / `ChatPrompt` | Ensure a session and execute a prompt through the workstation-local NativeAgentRuntime. |
 | `ChatAbort` / `ChatSwitchAgent` / `ChatReplyForm` | Abort a running turn, switch its Plan/Act agent mode, or answer a pending interactive form through the control lane. |
+| `CancelRunningCommand` | Stop one exact in-flight `ChatPrompt` or `RunPipelineSession` generation through the control lane. The original Running command becomes Cancelled only after the daemon's completion acknowledgement. |
 | `RetiredProviderSync` | Disabled legacy external-agent provider synchronization command. The daemon rejects it. |
 | `RunEvalTurn` | Execute one evaluation turn on the workstation. |
 | `ReconcileDesired` | Reconcile the current desired workstation configuration and model-proxy state. |
