@@ -255,6 +255,100 @@ public sealed class RunPipelineSessionDispatchTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunPipelineSession_AbortsSelectedRuntimeWhenProgressAuthorizationIsRevoked(bool useMaf)
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-progress-revoked-" + Guid.NewGuid().ToString("N"));
+        var projectRoot = Path.Combine(temp, "project");
+        var sessionId = Guid.NewGuid();
+        Directory.CreateDirectory(projectRoot);
+
+        try
+        {
+            await InitializeGitRepositoryAsync(projectRoot, TestContext.Current.CancellationToken);
+            var projectId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var commandId = Guid.NewGuid();
+            const int generation = 1;
+            var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation, rejectProgress: true);
+            var provider = new BlockingProvider();
+            using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
+            await using var llama = new ClientLlamaSwap
+            {
+                SkipRealProcess = true,
+                UseOwnSwapper = false,
+                ConfigFile = Path.Combine(temp, "llamaswap.yaml")
+            };
+            var settings = new WorkstationSettings
+            {
+                AgentDataDir = Path.Combine(temp, "native-data"),
+                LlamaSwapPort = 8080,
+                WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
+                WorkspaceModeConfigured = true
+            };
+            Func<WorkstationSettings> settingsLoader = () => settings;
+            var deps = new DaemonDependencies(
+                http,
+                llama,
+                settingsLoader,
+                runtimeFactory: llamaSync => useMaf
+                    ? new MafAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        providerFactory: (_, _, _) => provider,
+                        mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient()))
+                    : new NativeAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        providerFactory: (_, _, _) => provider,
+                        mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient())));
+            var state = new DaemonRuntimeState("http://localhost", null);
+            var timing = new DaemonTiming
+            {
+                ChatPollInterval = TimeSpan.FromMilliseconds(1),
+                ChatMaxDuration = TimeSpan.FromSeconds(5)
+            };
+            await using var services = DaemonServices.Build(deps, timing, state);
+            var executor = services.GetRequiredService<IDaemonCommandExecutor>();
+            var payload = JsonSerializer.Serialize(new
+            {
+                projectId,
+                taskId,
+                sessionId,
+                role = "Planner",
+                title = useMaf ? "MAF progress revocation test" : "Native progress revocation test",
+                prompt = "Keep working until the command is cancelled.",
+                model = "beacon-local/test-model"
+            });
+
+            var (ok, resultJson, error) = await executor.ExecuteAsync(new WorkstationDaemon.CommandWire
+            {
+                Id = commandId,
+                Kind = WorkstationCommandKind.RunPipelineSession,
+                Generation = generation,
+                LocalRoot = projectRoot,
+                PayloadJson = payload
+            }, TestContext.Current.CancellationToken);
+
+            Assert.False(ok);
+            Assert.Null(resultJson);
+            Assert.Contains("server no longer accepts progress", error!, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(1, tokenHandler.ProgressRequests);
+            Assert.True(provider.CancellationObserved);
+        }
+        finally
+        {
+            await RemovePreservedWorktreesAsync(projectRoot, sessionId);
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
     [Fact]
     public async Task RunPipelineSession_ContinuesAndAppliesWorktreeWhenProgressFailsAfterActorReportedDone()
     {
@@ -546,7 +640,8 @@ public sealed class RunPipelineSessionDispatchTests
         Guid commandId,
         int generation,
         bool failFirstProgress = false,
-        bool timeoutFirstProgress = false) : HttpMessageHandler
+        bool timeoutFirstProgress = false,
+        bool rejectProgress = false) : HttpMessageHandler
     {
         public int? RequestedGeneration { get; private set; }
 
@@ -554,6 +649,7 @@ public sealed class RunPipelineSessionDispatchTests
         private int _failedProgressRequests;
         private int _failFirstProgress = failFirstProgress ? 1 : 0;
         private readonly bool _timeoutFirstProgress = timeoutFirstProgress;
+        private readonly bool _rejectProgress = rejectProgress;
         public int ProgressRequests => Volatile.Read(ref _progressRequests);
         public int FailedProgressRequests => Volatile.Read(ref _failedProgressRequests);
 
@@ -576,6 +672,12 @@ public sealed class RunPipelineSessionDispatchTests
                 using var progress = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
                 if (progress.RootElement.GetProperty("generation").GetInt32() != generation)
                     return new HttpResponseMessage(HttpStatusCode.Conflict);
+
+                if (_rejectProgress)
+                {
+                    Interlocked.Increment(ref _progressRequests);
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                }
 
                 if (Interlocked.Exchange(ref _failFirstProgress, 0) == 1)
                 {
@@ -609,6 +711,30 @@ public sealed class RunPipelineSessionDispatchTests
                     allowedMcpTools = Array.Empty<string>()
                 }), System.Text.Encoding.UTF8, "application/json")
             };
+        }
+    }
+
+    private sealed class BlockingProvider : IChatProvider
+    {
+        private int _cancellationObserved;
+        public bool CancellationObserved => Volatile.Read(ref _cancellationObserved) == 1;
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Started.");
+
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                Volatile.Write(ref _cancellationObserved, 1);
+                throw;
+            }
         }
     }
 
