@@ -59,7 +59,7 @@ public sealed class EnqueueProjectGitSyncHandler
             // Serialize GitSync enqueue per project across application instances. The no-op
             // revision update acquires a database row lock without changing the business revision.
             var projectLocked = await db.Projects.IgnoreQueryFilters()
-                .Where(candidate => candidate.Id == projectId)
+                .Where(candidate => candidate.Id == projectId && candidate.DeletedAtUtc == null)
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(candidate => candidate.Revision, candidate => candidate.Revision), ct);
             if (projectLocked == 0)
