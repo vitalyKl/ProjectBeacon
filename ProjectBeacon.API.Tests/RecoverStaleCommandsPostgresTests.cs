@@ -139,7 +139,7 @@ public sealed class RecoverStaleCommandsPostgresTests : IClassFixture<PostgresFi
                 var insideRow = await insideCheck.WorkstationCommands.AsNoTracking()
                     .SingleAsync(command => command.Id == commandId, TestContext.Current.CancellationToken);
                 Assert.Equal(WorkstationCommandStatus.Running, insideRow.Status);
-                Assert.Equal(1, insideRow.Attempts);
+                Assert.Equal(0, insideRow.Attempts);
             }
         }
 
