@@ -164,14 +164,17 @@ public sealed class DaemonCommandLoopTests
         http.Dispose();
     }
 
-    [Fact]
-    public async Task CancelRunningCommand_ControlLaneCancelsMatchingGenerationAndAcknowledgesAfterStop()
+    [Theory]
+    [InlineData(WorkstationCommandKind.ChatPrompt)]
+    [InlineData(WorkstationCommandKind.RunPipelineSession)]
+    public async Task CancelRunningCommand_ControlLaneCancelsMatchingGenerationAndAcknowledgesAfterStop(
+        WorkstationCommandKind promptKind)
     {
         var promptId = Guid.NewGuid();
         var cancelId = Guid.NewGuid();
         var promptStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancellationObserved = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var api = new CancellationLaneApi(promptId, cancelId, promptStarted);
+        var api = new CancellationLaneApi(promptId, cancelId, promptStarted, promptKind);
         var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
         var executor = new CancellationAwareExecutor(promptStarted, cancellationObserved);
         var state = new DaemonRuntimeState("http://localhost", null);
@@ -282,7 +285,7 @@ public sealed class DaemonCommandLoopTests
             WorkstationDaemon.CommandWire command,
             CancellationToken ct)
         {
-            if (command.Kind != WorkstationCommandKind.ChatPrompt)
+            if (command.Kind is not (WorkstationCommandKind.ChatPrompt or WorkstationCommandKind.RunPipelineSession))
                 return (false, null, "Unexpected command reached the execution service.");
 
             Interlocked.Increment(ref _promptExecutions);
@@ -305,7 +308,8 @@ public sealed class DaemonCommandLoopTests
     private sealed class CancellationLaneApi(
         Guid promptId,
         Guid cancelId,
-        TaskCompletionSource<bool> promptStarted) : HttpMessageHandler
+        TaskCompletionSource<bool> promptStarted,
+        WorkstationCommandKind promptKind) : HttpMessageHandler
     {
         private int _normalClaimed;
         private int _controlClaimed;
@@ -353,7 +357,7 @@ public sealed class DaemonCommandLoopTests
                     return JsonResponse(new
                     {
                         id = promptId,
-                        kind = "ChatPrompt",
+                        kind = promptKind.ToString(),
                         version = 1,
                         generation = 7,
                         payloadJson = "{}"
