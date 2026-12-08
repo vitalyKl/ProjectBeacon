@@ -216,7 +216,7 @@ public sealed partial class PipelineHandlerTests
         var secondId = second.Value!.Id;
         var plannerId = planner.Value!.Id;
         Assert.Equal(TaskPipelineStage.Executing, state.Stage);
-        Assert.Equal(SubtaskStatus.InProgress,
+        Assert.Equal(SubtaskStatus.Pending,
             state.Subtasks.Single(subtask => subtask.Id == firstId).Status);
         Assert.Equal(SubtaskStatus.Pending,
             state.Subtasks.Single(subtask => subtask.Id == secondId).Status);
@@ -259,6 +259,9 @@ public sealed partial class PipelineHandlerTests
                     TestContext.Current.CancellationToken);
             Assert.Equal(firstId, actor.SubtaskId);
             Assert.Equal(SessionStatus.Active, actor.Status);
+            var firstSubtask = await _db.Subtasks.AsNoTracking()
+                .SingleAsync(subtask => subtask.Id == firstId, TestContext.Current.CancellationToken);
+            Assert.Equal(SubtaskStatus.InProgress, firstSubtask.Status);
         }
     }
 
