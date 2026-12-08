@@ -2544,11 +2544,11 @@ No Beacon-hosted coding agent.</value>
   <data name="TaskCurrentActivity" xml:space="preserve">
     <value>Current activity</value>
   </data>
-  <data name="PipelineNoNativeWorkstation" xml:space="preserve">
-    <value>No native workstation is assigned to this project.</value>
+  <data name="PipelineNoSupportedWorkstation" xml:space="preserve">
+    <value>No supported agent workstation is attached to this project.</value>
   </data>
-  <data name="PipelineNativeWorkstationOffline" xml:space="preserve">
-    <value>The native workstation pinned to this task is offline.</value>
+  <data name="PipelineWorkstationOffline" xml:space="preserve">
+    <value>The assigned pipeline workstation is offline.</value>
   </data>
   <data name="PipelineNoPlannerModelConfigured" xml:space="preserve">
     <value>No model is configured for the Planner role.</value>
@@ -2580,8 +2580,8 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineJustNow" xml:space="preserve">
     <value>just now</value>
   </data>
-  <data name="PipelinePreflightNoNativeWorkstation" xml:space="preserve">
-    <value>No online native workstation is assigned to this project. Set AgentRuntime to native and bring the workstation online.</value>
+  <data name="PipelinePreflightNoSupportedWorkstation" xml:space="preserve">
+    <value>No supported agent workstation is assigned to this project. Configure the workstation to use Native or experimental MAF and bring it online.</value>
   </data>
   <data name="PipelinePreflightNoPlannerModel" xml:space="preserve">
     <value>No model is configured for the Planner role. Configure the Understand phase or Planner role binding.</value>
@@ -3561,8 +3561,8 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineWorkstationNotAttached" xml:space="preserve">
     <value>The workstation pinned to this task is no longer attached to the project. Reattach it or explicitly migrate the task worktree; automatic rerouting is disabled.</value>
   </data>
-  <data name="PipelineWorkstationNotNative" xml:space="preserve">
-    <value>The workstation pinned to this task no longer advertises the native runtime. Restore its native runtime or explicitly migrate the task worktree.</value>
+  <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
+    <value>The workstation pinned to this task no longer advertises a supported agent runtime. Enable Native or experimental MAF, or explicitly migrate the task worktree.</value>
   </data>
   <data name="GitSyncStatusRefreshFailed" xml:space="preserve">
     <value>Repository synchronization may still be running, but its status could not be refreshed. The workstation may still be processing the command; check command history before retrying.</value>
