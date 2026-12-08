@@ -318,6 +318,75 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task CancelReviewCheckCommands_CancelsPendingButKeepsRunningUntilCompletion()
+    {
+        var (projectId, task) = await SeedTaskAsync("Cancel review check lifecycle");
+        Guid deviceId;
+        Guid userId;
+        var pendingRun = ReviewRun.Start(projectId, task.Id, ReviewerType.Agent, Guid.NewGuid());
+        var runningRun = ReviewRun.Start(projectId, task.Id, ReviewerType.Agent, Guid.NewGuid());
+        Guid pendingCommandId;
+        Guid runningCommandId;
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var runtime = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .SingleAsync(row => row.ProjectId == projectId, TestContext.Current.CancellationToken);
+            deviceId = runtime.DeviceId;
+            var device = await _db.DaemonDevices.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == deviceId, TestContext.Current.CancellationToken);
+            userId = device.UserId;
+
+            var pendingCommand = WorkstationCommand.Create(
+                deviceId,
+                WorkstationCommandKind.RunReviewCheck,
+                JsonSerializer.Serialize(new { reviewRunId = pendingRun.Id, taskId = task.Id }),
+                projectId,
+                userId);
+            var runningCommand = WorkstationCommand.Create(
+                deviceId,
+                WorkstationCommandKind.RunReviewCheck,
+                JsonSerializer.Serialize(new { reviewRunId = runningRun.Id, taskId = task.Id }),
+                projectId,
+                userId);
+            runningCommand.Claim(TimeSpan.FromMinutes(5), "review-check-cancel-test");
+            pendingCommandId = pendingCommand.Id;
+            runningCommandId = runningCommand.Id;
+
+            _db.ReviewRuns.AddRange(pendingRun, runningRun);
+            _db.WorkstationCommands.AddRange(pendingCommand, runningCommand);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var changed = await PipelineSupport.CancelReviewCheckCommandsAsync(
+            _db, projectId, task.Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, changed);
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ChangeTracker.Clear();
+            var pendingCommand = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == pendingCommandId, TestContext.Current.CancellationToken);
+            var runningCommand = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == runningCommandId, TestContext.Current.CancellationToken);
+            var storedPendingRun = await _db.ReviewRuns.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == pendingRun.Id, TestContext.Current.CancellationToken);
+            var storedRunningRun = await _db.ReviewRuns.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == runningRun.Id, TestContext.Current.CancellationToken);
+
+            Assert.Equal(WorkstationCommandStatus.Cancelled, pendingCommand.Status);
+            Assert.Equal(ReviewRunStatus.Failed, storedPendingRun.Status);
+            Assert.NotNull(storedPendingRun.CompletedAt);
+
+            Assert.Equal(WorkstationCommandStatus.Running, runningCommand.Status);
+            Assert.NotNull(runningCommand.LeaseExpiresAt);
+            Assert.Contains("does not support stop acknowledgement", runningCommand.Error);
+            Assert.Equal(ReviewRunStatus.Started, storedRunningRun.Status);
+            Assert.Null(storedRunningRun.CompletedAt);
+        }
+    }
+
+    [Fact]
     public async Task CancelSubtask_ReturnsActorWorkToPending_AndCancelsItsCommand()
     {
         var (projectId, task) = await SeedTaskAsync("Cancel subtask");
