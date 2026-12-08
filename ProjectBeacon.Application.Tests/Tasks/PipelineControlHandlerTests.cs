@@ -449,6 +449,78 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task LaunchSession_IsBlockedWhileAnotherPipelineCommandStillRuns()
+    {
+        var (projectId, task) = await SeedTaskAsync("Block manual launch while prior Pipeline command runs");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner();
+        var planner = await new StartPipelineHandler(factory, spawner)
+            .HandleAsync(new StartPipelineCommand(
+                new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
+
+        var subtask = await new CreateSubtaskHandler(factory)
+            .HandleAsync(new CreateSubtaskCommand(
+                new CreateSubtaskRequest(task.Id, "first Actor after Planner"),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(subtask.Success, subtask.Error);
+
+        Guid plannerCommandId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var runtime = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .SingleAsync(row => row.ProjectId == projectId, TestContext.Current.CancellationToken);
+            var device = await _db.DaemonDevices.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == runtime.DeviceId, TestContext.Current.CancellationToken);
+            var plannerCommand = WorkstationCommand.Create(
+                device.Id,
+                WorkstationCommandKind.RunPipelineSession,
+                JsonSerializer.Serialize(new { sessionId = planner.Value!.Id }),
+                projectId,
+                device.UserId);
+            plannerCommand.Claim(TimeSpan.FromMinutes(5), "manual-launch-stop-guard-test");
+            plannerCommandId = plannerCommand.Id;
+            _db.WorkstationCommands.Add(plannerCommand);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var cancelled = await new CancelPipelineSessionHandler(factory)
+            .HandleAsync(new CancelPipelineSessionCommand(
+                new CancelPipelineSessionRequest(task.Id, planner.Value!.Id),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(cancelled.Success, cancelled.Error);
+
+        var actor = await new StartActorSessionHandler(factory, spawner)
+            .HandleAsync(new StartActorSessionCommand(
+                new StartActorSessionRequest(task.Id, subtask.Value!.Id),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(actor.Success, actor.Error);
+
+        var launched = await new LaunchSessionHandler(factory)
+            .HandleAsync(new LaunchSessionCommand(
+                new LaunchSessionRequest(actor.Value!.Id),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.False(launched.Success);
+        Assert.Equal(ErrorKind.Conflict, launched.Kind);
+        Assert.Contains("A previous Pipeline workstation command is still running", launched.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var command = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == plannerCommandId, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Running, command.Status);
+            Assert.Equal(1, await _db.WorkstationCommands.IgnoreQueryFilters().CountAsync(row =>
+                row.ProjectId == projectId && row.Kind == WorkstationCommandKind.RunPipelineSession,
+                TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
     public async Task CancelSubtask_ReturnsActorWorkToPending_AndCancelsItsCommand()
     {
         var (projectId, task) = await SeedTaskAsync("Cancel subtask");
