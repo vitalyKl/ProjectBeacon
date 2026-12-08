@@ -3492,3 +3492,20 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Added lifecycle theory coverage for both command kinds in Pending and Running states. Existing deletion behavior and Release-history restrictions remain unchanged.
 - Manual `ChangeTaskStatusHandler` transitions now return Conflict while the task has a Ready/Active/WaitingForUser PipelineSession or Pending/Running `RunPipelineSession`/`RunReviewCheck` command. This prevents manual Done/Todo changes from outliving an open local agent session; the agent's normal `FinishWork` path remains unchanged.
 - Added regression tests for a Ready Planner session with no command yet and a queued ReviewCheck.
+
+
+## 2026-12-08 — Experimental Microsoft Agent Framework harness
+
+**Branch:** feature/maf-harness  
+**Base:** main at 0c64ae2f3b6ae6991e506644188873a2125c9690  
+**Implementation commit:** 130483ad5aeb7fcc6840fa6a848cd7074008e0a3
+
+- Added Microsoft.Agents.AI.Harness 1.28.0 as a CLI-only dependency; target framework remains net9.0.
+- Added IBeaconAgentRuntime as the workstation-only runtime/capability boundary and adapted Native Runtime to implement it without changing IAgentRuntime.
+- Added opt-in MafAgentRuntime, selected only by BEACON_AGENT_RUNTIME=maf; Native remains the default and no setting/UI selector was reintroduced.
+- Added MafChatClient over the existing NativeAgentProviderSession / IChatProvider adapters. Provider credentials and llama.cpp model swapping remain owned by Beacon.
+- Added one MAF-visible batch function. Nested calls are validated against the turn-specific Beacon catalog and executed by NativeAgentToolCoordinator / NativeAgentToolExecutor; Beacon remains authoritative for MCP scope, command approvals, task role, Plan mode, Git and worktree access.
+- Disabled MAF web search, file memory, skills, TODO and agent-mode providers. Added an isolated, versioned MAF session sidecar that is saved only after completed runs.
+- Added adapter tests for system instructions, function-call conversion and tool-result round-tripping, plus docs/maf-harness-experiment.md.
+
+**Validation:** GitHub CI has not yet been triggered for this head. Local build/test could not run because this execution environment has no .NET SDK. The repository's Context7 tool is not exposed here; versioned upstream MAF 1.28.0 and Microsoft.Extensions.AI source files were inspected directly instead. Do not treat the implementation as CI-verified until the draft PR checks complete.
