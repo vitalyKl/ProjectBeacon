@@ -148,6 +148,26 @@ public sealed partial class PipelineHandlerTests
             .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
                 TestContext.Current.CancellationToken);
         Assert.True(planner.Success, planner.Error);
+        var plannerLaunch = await new LaunchSessionHandler(factory)
+            .HandleAsync(new LaunchSessionCommand(
+                new LaunchSessionRequest(planner.Value!.Id),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(plannerLaunch.Success, plannerLaunch.Error);
+
+        Guid plannerCommandId;
+        Guid plannerDeviceId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var plannerCommand = await _db.WorkstationCommands
+                .SingleAsync(command => command.Kind == WorkstationCommandKind.RunPipelineSession
+                    && command.PayloadJson.Contains(planner.Value!.Id.ToString()),
+                    TestContext.Current.CancellationToken);
+            plannerCommand.Claim(TimeSpan.FromMinutes(5), "cancel-planner-test");
+            plannerCommandId = plannerCommand.Id;
+            plannerDeviceId = plannerCommand.DeviceId;
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
 
         var first = await new CreateSubtaskHandler(factory)
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "first queued item"), PipelineTestActor.AdminFor(projectId)),
@@ -195,9 +215,44 @@ public sealed partial class PipelineHandlerTests
             state.Subtasks.Single(subtask => subtask.Id == secondId).Status);
         Assert.Equal(SessionStatus.Closed,
             state.Sessions.Single(session => session.Id == plannerId).Status);
-        var actor = Assert.Single(state.Sessions, session => session.Role == PipelineRole.Actor);
-        Assert.Equal(firstId, actor.SubtaskId);
-        Assert.Equal(SessionStatus.Active, actor.Status);
+        Assert.DoesNotContain(state.Sessions, session => session.Role == PipelineRole.Actor);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var running = await _db.WorkstationCommands.AsNoTracking()
+                .SingleAsync(command => command.Id == plannerCommandId,
+                    TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Running, running.Status);
+            var stop = await _db.WorkstationCommands.AsNoTracking()
+                .SingleAsync(command => command.Kind == WorkstationCommandKind.CancelRunningCommand,
+                    TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Pending, stop.Status);
+        }
+
+        // The first Actor may start only after the daemon reports that the exact Planner
+        // generation has stopped and posts its terminal completion.
+        var acknowledged = await new CompleteCommandHandler(factory,
+                new PipelineActorQueueDispatcher(factory, spawner))
+            .HandleAsync(new CompleteCommandCommand(new CompleteCommandRequest(
+                plannerCommandId,
+                plannerDeviceId,
+                Success: false,
+                ResultJson: null,
+                Error: "The workstation stopped the command after a server cancellation request.",
+                Generation: 1,
+                Cancelled: true)),
+                TestContext.Current.CancellationToken);
+        Assert.True(acknowledged.Success, acknowledged.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var actor = await _db.PipelineSessions.AsNoTracking()
+                .SingleAsync(session => session.TaskId == task.Id
+                    && session.Role == PipelineRole.Actor,
+                    TestContext.Current.CancellationToken);
+            Assert.Equal(firstId, actor.SubtaskId);
+            Assert.Equal(SessionStatus.Active, actor.Status);
+        }
     }
 
     [Fact]
