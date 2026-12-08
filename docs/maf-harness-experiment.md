@@ -49,7 +49,7 @@ WorkstationDaemon
              └─ MafSessionPersistence sidecar
 ```
 
-MAF не меняет `PipelineLifecycleHandlers`, `ManualSessionSpawner`, queue dispatcher, API, Worker, PostgreSQL, SaaS или Control Plane. Planner/Actor/Review запускаются тем же `RunPipelineSession` command path. Workstation preflight, закрепление task-worktree и GitSync принимают оба локальных runtime (`native` и `maf`); Native остаётся предпочтением по умолчанию при автоматическом выборе станции.
+MAF не вводит отдельную реализацию pipeline lifecycle: существующие `PipelineLifecycleHandlers`, `ManualSessionSpawner` и queue dispatcher остаются авторитетными. Planner/Actor/Review запускаются тем же `RunPipelineSession` command path. Workstation preflight, закрепление task-worktree и GitSync принимают оба локальных runtime (`native` и `maf`); Native остаётся предпочтением по умолчанию при автоматическом выборе станции.
 
 ## Tool execution и безопасность
 
