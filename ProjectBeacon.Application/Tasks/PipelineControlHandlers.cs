@@ -65,6 +65,7 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
             // immediately before this request arrived. Do not advance to the next Actor until
             // the workstation has acknowledged that this Planner generation has stopped.
             await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, [session.Id], ct);
+            await db.SaveChangesAsync(ct);
             stopAcknowledgementPending = await PipelineSupport.HasRunningPipelineCommandAsync(
                 db, task.ProjectId, session.Id, ct);
             await transaction.CommitAsync(ct);
@@ -134,6 +135,7 @@ public sealed class CancelSubtaskHandler : ICommandHandler<CancelSubtaskCommand,
         subtask.Cancel();
         await db.SaveChangesAsync(ct);
         await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, sessions.Select(s => s.Id).ToArray(), ct);
+        await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
         var current = await db.Tasks.AsNoTracking().FirstAsync(t => t.Id == task.Id, ct);
@@ -265,6 +267,7 @@ public sealed class CancelPipelineHandler : ICommandHandler<CancelPipelineComman
             await db.SaveChangesAsync(ct);
             await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, sessions.Select(s => s.Id).ToArray(), ct);
             await PipelineSupport.CancelReviewCheckCommandsAsync(db, task.ProjectId, task.Id, ct);
+            await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
 
             var current = await db.Tasks.AsNoTracking().FirstAsync(t => t.Id == task.Id, ct);
