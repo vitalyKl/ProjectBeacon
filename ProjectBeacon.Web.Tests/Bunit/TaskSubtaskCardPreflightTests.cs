@@ -95,6 +95,31 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
     }
 
     [Fact]
+    public void PendingActor_IsDisabledWhenPinnedWorkstationIsBlocked()
+    {
+        var subtask = new SubtaskDto(
+            Guid.NewGuid(), "Collect evidence", SubtaskStatus.Pending,
+            null, null, 0, [], [], DateTime.UtcNow, null);
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskSubtaskCard>(parameters => parameters
+            .Add(component => component.TaskId, Guid.NewGuid())
+            .Add(component => component.Subtask, subtask)
+            .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
+            .Add(component => component.Preflight, new PipelinePreflightDto(
+                HasNativeWorkstation: false,
+                HasOnlineNativeWorkstation: false,
+                PlannerModelConfigured: true,
+                ActorModelConfigured: true,
+                ReviewModelConfigured: true,
+                PipelineWorkstationBlockedReason: "PipelineWorkstationOffline",
+                HasSupportedWorkstation: true,
+                HasOnlineSupportedWorkstation: true)));
+
+        Assert.Contains("disabled", cut.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("offline", cut.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void PendingActor_IsDisabledWhenActorModelIsNotConfigured()
     {
         var subtask = new SubtaskDto(
