@@ -5,6 +5,7 @@ using Application.Persistence;
 using Application.Authorization;
 using Application.Tasks;
 using Domain.Entities.Tasks;
+using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Common;
@@ -592,7 +593,28 @@ public sealed partial class PipelineHandlerTests
                 .HandleAsync(new StartReviewCommand(new StartReviewRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(review.Success, review.Error);
 
-            var reopened = await new RecordReviewVerdictHandler(factory)
+            var launchedReview = await new LaunchSessionHandler(factory)
+                .HandleAsync(new LaunchSessionCommand(
+                    new LaunchSessionRequest(review.Value!.Id),
+                    PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            Assert.True(launchedReview.Success, launchedReview.Error);
+
+            Guid reviewCommandId;
+            Guid reviewDeviceId;
+            using (TenantScope.EnterUnscoped())
+            {
+                var reviewCommand = await _db.WorkstationCommands.SingleAsync(command =>
+                    command.Kind == WorkstationCommandKind.RunPipelineSession
+                    && command.PayloadJson.Contains(review.Value.Id.ToString()),
+                    TestContext.Current.CancellationToken);
+                reviewCommand.Claim(TimeSpan.FromMinutes(5), "review-stop-ack-test");
+                reviewCommandId = reviewCommand.Id;
+                reviewDeviceId = reviewCommand.DeviceId;
+                await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            }
+
+            var queue = new PipelineActorQueueDispatcher(factory, spawner);
+            var reopened = await new RecordReviewVerdictHandler(factory, pipelineQueue: queue)
                 .HandleAsync(new RecordReviewVerdictCommand(
                     new RecordReviewVerdictRequest(task.Id, ReviewVerdictKind.ReopenSubtask, "retry after crash", sub.Value.Id), PipelineTestActor.HumanAdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
             Assert.True(reopened.Success, reopened.Error);
@@ -602,15 +624,47 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal(1, subtask.ReopenCount);
             Assert.Contains("retry after crash", subtask.Instructions);
 
-            await ClosePlannerTurnForTestAsync(task.Id);
-            var actor = await new StartActorSessionHandler(factory, spawner)
-                .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
-            Assert.True(actor.Success, actor.Error);
+            using (TenantScope.EnterUnscoped())
+            {
+                var actorCount = await _db.PipelineSessions.CountAsync(session =>
+                    session.TaskId == task.Id && session.Role == PipelineRole.Actor,
+                    TestContext.Current.CancellationToken);
+                Assert.Equal(0, actorCount);
+
+                var stopCommand = await _db.WorkstationCommands.SingleAsync(command =>
+                    command.Kind == WorkstationCommandKind.CancelRunningCommand,
+                    TestContext.Current.CancellationToken);
+                Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
+                Assert.Equal(projectId, stopCommand.ProjectId);
+                using var payload = JsonDocument.Parse(stopCommand.PayloadJson);
+                Assert.Equal(reviewCommandId,
+                    payload.RootElement.GetProperty("targetCommandId").GetGuid());
+                Assert.Equal(1, payload.RootElement.GetProperty("generation").GetInt32());
+
+                stopCommand.Claim(TimeSpan.FromMinutes(5), "review-control-test");
+                await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            }
+
+            var stopped = await new CompleteCommandHandler(factory, queue)
+                .HandleAsync(new CompleteCommandCommand(new CompleteCommandRequest(
+                    reviewCommandId,
+                    reviewDeviceId,
+                    Success: false,
+                    ResultJson: null,
+                    Error: "The workstation stopped the command after a server cancellation request.",
+                    Generation: 1,
+                    Cancelled: true)), TestContext.Current.CancellationToken);
+            Assert.True(stopped.Success, stopped.Error);
+
             var after = await new GetPipelineHandler(factory)
                 .HandleAsync(new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
             Assert.Equal(TaskPipelineStage.Executing, after.Value!.Stage);
             Assert.Equal(SubtaskStatus.InProgress,
                 after.Value.Subtasks.Single(s => s.Id == sub.Value.Id).Status);
+            Assert.Contains(after.Value.Sessions, session =>
+                session.Role == PipelineRole.Actor
+                && session.SubtaskId == sub.Value.Id
+                && session.Status is SessionStatus.Ready or SessionStatus.Active);
         }
 
         using (TenantScope.EnterUnscoped())
