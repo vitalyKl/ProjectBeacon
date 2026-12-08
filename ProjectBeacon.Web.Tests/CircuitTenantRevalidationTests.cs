@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ProjectBeacon.Domain.Entities.Identity;
+using Organization = ProjectBeacon.Domain.Entities.Identity.Org;
 using ProjectBeacon.Domain.Entities.Projects;
 using ProjectBeacon.Domain.Enums;
 using ProjectBeacon.Web.Extensions;
@@ -474,9 +475,9 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(60), property.GetValue(provider));
     }
 
-    private async Task<(Org Org, User User, Project Project)> SeedUserInProjectAsync()
+    private async Task<(Organization Org, User User, Project Project)> SeedUserInProjectAsync()
     {
-        var org = Org.Create("Acme");
+        var org = Organization.Create("Acme");
         _db.Orgs.Add(org);
 
         var user = User.Create("alice", "alice@example.com", "hash");
