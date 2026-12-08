@@ -522,6 +522,76 @@ public sealed class CommandRecoveryTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task StaleCancelledActorRecovery_DoesNotRestartSubtaskReturnedToPending()
+    {
+        var (device, _) = await SeedOnlineDeviceAsync("inst-cancelled-actor");
+        Guid projectId;
+        TaskItem task;
+        Subtask pendingSubtask;
+        PipelineSession cancelledActorSession;
+        WorkstationCommand command;
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var org = Org.Create("pipeline-cancel-recovery-" + Guid.NewGuid().ToString("N"));
+            _db.Orgs.Add(org);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            var project = Project.Create("Cancelled Actor recovery", null, org.Id);
+            _db.Projects.Add(project);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            projectId = project.Id;
+            task = TaskItem.Create("Do not restart a cancelled Actor subtask", project.Id);
+            task.StartPipeline();
+            task.EnterExecuting();
+            pendingSubtask = Subtask.Create("The user-cancelled Actor item.", task.Id, project.Id);
+            cancelledActorSession = PipelineSession.Create(
+                task.Id, project.Id, PipelineRole.Actor,
+                "This Actor was cancelled by the user.", pendingSubtask.Id);
+            cancelledActorSession.Close();
+
+            command = WorkstationCommand.Create(
+                device.Id,
+                WorkstationCommandKind.RunPipelineSession,
+                JsonSerializer.Serialize(new { sessionId = cancelledActorSession.Id }),
+                project.Id,
+                device.UserId);
+            command.Claim(Lease, "inst-cancelled-actor");
+
+            _db.Tasks.Add(task);
+            _db.Subtasks.Add(pendingSubtask);
+            _db.PipelineSessions.Add(cancelledActorSession);
+            _db.WorkstationCommands.Add(command);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var queueFactory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var queue = new PipelineActorQueueDispatcher(queueFactory, new RecoverySessionSpawner(null));
+        var now = command.LeaseExpiresAt!.Value.AddSeconds(16);
+        await SetHeartbeatAsync(device.Id, now.AddSeconds(-46));
+
+        var recovered = await CommandRecovery.RecoverAsync(
+            _db, now, TestContext.Current.CancellationToken, queue);
+
+        Assert.Equal(1, recovered);
+        Assert.Equal(WorkstationCommandStatus.Failed, (await SnapshotAsync(command.Id)).Status);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var subtask = await _db.Subtasks.AsNoTracking()
+                .SingleAsync(row => row.Id == pendingSubtask.Id, TestContext.Current.CancellationToken);
+            var sessions = await _db.PipelineSessions.AsNoTracking()
+                .Where(row => row.TaskId == task.Id && row.Role == PipelineRole.Actor)
+                .ToListAsync(TestContext.Current.CancellationToken);
+
+            Assert.Equal(SubtaskStatus.Pending, subtask.Status);
+            Assert.Single(sessions);
+            Assert.Equal(SessionStatus.Closed, sessions[0].Status);
+            Assert.Null(sessions[0].ExternalSessionId);
+        }
+    }
+
     private static TenantContext Scope(Guid projectId)
     {
         var tenant = new TenantContext();
