@@ -327,7 +327,8 @@ internal sealed class NativeServiceManager : IAsyncDisposable
             return new McpToolResult(true, "service_stop: serviceId was not found in this session.");
 
         await service.StopAsync(ct);
-        return new McpToolResult(false, JsonSerializer.Serialize(service.ToSnapshot()));
+        var snapshot = JsonSerializer.Serialize(service.ToSnapshot());
+        return new McpToolResult(!service.StopConfirmed, snapshot);
     }
 
     public async Task StopAllAsync(string sessionId, CancellationToken ct)
