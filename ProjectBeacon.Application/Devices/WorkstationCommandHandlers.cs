@@ -291,7 +291,8 @@ public class ClaimNextCommandHandler : ICommandHandler<ClaimNextCommandCommand, 
                 pending = pending.Where(c =>
                     c.Kind == WorkstationCommandKind.ChatAbort
                     || c.Kind == WorkstationCommandKind.ChatSwitchAgent
-                    || c.Kind == WorkstationCommandKind.ChatReplyForm);
+                    || c.Kind == WorkstationCommandKind.ChatReplyForm
+                    || c.Kind == WorkstationCommandKind.CancelRunningCommand);
             }
             var next = await pending.OrderBy(c => c.CreatedAt).FirstOrDefaultAsync(ct);
             if (next is null)
@@ -403,12 +404,19 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                 return Result.Failure<WorkstationCommandDto>("Command generation mismatch.");
 
             var expectedStatus = row.Status;
-            var error = command.Request.Success
-                ? null
-                : string.IsNullOrWhiteSpace(command.Request.Error) ? "Command failed." : command.Request.Error;
+            if (command.Request.Cancelled && (command.Request.Success || row.Status != WorkstationCommandStatus.Running))
+                return Result.Failure<WorkstationCommandDto>("Only a running command can acknowledge cancellation.");
+
+            var error = command.Request.Cancelled
+                ? "The workstation acknowledged that the command stopped."
+                : command.Request.Success
+                    ? null
+                    : string.IsNullOrWhiteSpace(command.Request.Error) ? "Command failed." : command.Request.Error;
             try
             {
-                if (command.Request.Success)
+                if (command.Request.Cancelled)
+                    row.Cancel();
+                else if (command.Request.Success)
                     row.Succeed(command.Request.ResultJson);
                 else
                     row.Fail(error!);
@@ -437,7 +445,7 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             foreach (var token in harnessTokens)
                 token.Revoke();
 
-            if (row.Kind == WorkstationCommandKind.RunPipelineSession)
+            if (!command.Request.Cancelled && row.Kind == WorkstationCommandKind.RunPipelineSession)
             {
                 completedSessionId = DevicePayloadReader.ReadGuid(row.PayloadJson, "sessionId");
                 if (completedSessionId is { } sessionId)
@@ -466,7 +474,8 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             try
             {
                 await CommandCompletions.ApplyAsync(
-                    db, row, command.Request.Success, command.Request.ResultJson, error, ct);
+                    db, row, command.Request.Success && !command.Request.Cancelled,
+                    command.Request.ResultJson, error, ct);
             }
             catch (InvalidOperationException ex)
             {
@@ -482,7 +491,8 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             return Result.Ok(EnqueueCommandHandler.MapCommand(row, localRoot));
         });
 
-        if (result.Success && dispatchTaskId is { } taskId && completedSessionId is { } sessionId
+        if (result.Success && !command.Request.Cancelled
+            && dispatchTaskId is { } taskId && completedSessionId is { } sessionId
             && _pipelineQueue is not null)
             await _pipelineQueue.DispatchNextAsync(taskId, sessionId, ct);
 
