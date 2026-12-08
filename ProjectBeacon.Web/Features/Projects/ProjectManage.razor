@@ -114,13 +114,13 @@
                 <MudTable Items="_deletedProjects" Dense="true" Hover="true">
                     <HeaderContent>
                         <MudTh>@L["ProjectName"]</MudTh>
-                        <MudTh>@L["DeletedAt"]</MudTh>
+                        <MudTh>@L["ProjectTrashDeletedAt"]</MudTh>
                         <MudTh>@L["ProjectTrashPurgeAt"]</MudTh>
                         <MudTh></MudTh>
                     </HeaderContent>
                     <RowTemplate>
                         <MudTd DataLabel="@L["ProjectName"]">@context.Name</MudTd>
-                        <MudTd DataLabel="@L["DeletedAt"]"><LocalTime Value="context.DeletedAtUtc" Format="g" /></MudTd>
+                        <MudTd DataLabel="@L["ProjectTrashDeletedAt"]"><LocalTime Value="context.DeletedAtUtc" Format="g" /></MudTd>
                         <MudTd DataLabel="@L["ProjectTrashPurgeAt"]"><LocalTime Value="context.PurgeAtUtc" Format="g" /></MudTd>
                         <MudTd>
                             <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
