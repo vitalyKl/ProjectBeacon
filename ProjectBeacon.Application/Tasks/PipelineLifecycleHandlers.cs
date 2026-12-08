@@ -91,8 +91,8 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                 return Result.Failure<PipelineSessionDto>(releaseBlock, ErrorKind.Conflict);
 
             // Do not rely on the Web button to enforce these prerequisites: API callers
-            // must not be able to move a task into Planning when there is no online native
-            // workstation or no usable Planner backend.
+            // must not be able to move a task into Planning when there is no online supported
+            // agent workstation or no usable Planner backend.
             var readiness = await PipelineSupport.StateAsync(db, task, ct);
             if (!readiness.CanStart)
             {
