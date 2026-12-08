@@ -557,7 +557,11 @@ internal static class PipelineSupport
                 && command.DeviceId == deviceId
                 && command.Kind == WorkstationCommandKind.CancelRunningCommand
                 && (command.Status == WorkstationCommandStatus.Running
-                    || command.Status == WorkstationCommandStatus.Succeeded))
+                    || command.Status == WorkstationCommandStatus.Succeeded
+                    // An idempotent stop request may be requeued after its first claim.
+                    // Attempts > 0 proves that the server previously delivered the request;
+                    // a fresh, never-claimed Pending row must not authorize an acknowledgement.
+                    || (command.Status == WorkstationCommandStatus.Pending && command.Attempts > 0)))
             .Select(command => command.PayloadJson)
             .ToListAsync(ct);
         return payloads.Any(payload =>
