@@ -208,9 +208,9 @@ internal static class PipelineSupport
             : await db.DaemonDevices.IgnoreQueryFilters()
                 .Where(d => runtimeDeviceIds.Contains(d.Id))
                 .ToListAsync(ct);
-        var nativeDevices = devices.Where(d => ProjectGitSyncPreflight.IsNativeRuntime(d.WorkstationJson)).ToList();
-        var hasNativeWorkstation = nativeDevices.Count > 0;
-        var hasOnlineNativeWorkstation = nativeDevices.Any(d => d.IsOnline(DateTime.UtcNow));
+        var supportedDevices = devices.Where(d => ProjectGitSyncPreflight.IsSupportedAgentRuntime(d.WorkstationJson)).ToList();
+        var hasSupportedWorkstation = supportedDevices.Count > 0;
+        var hasOnlineSupportedWorkstation = supportedDevices.Any(d => d.IsOnline(DateTime.UtcNow));
 
         var phases = await db.TaskPhases.Where(p => p.TaskId == task.Id).ToListAsync(ct);
         Guid? plannerBackendId = phases.Count > 0
@@ -233,10 +233,10 @@ internal static class PipelineSupport
         var existingBackendIds = modelBackendsById.Keys.ToHashSet();
 
         string? startBlockedReason = null;
-        if (!hasNativeWorkstation)
-            startBlockedReason = "PipelineNoNativeWorkstation";
-        else if (!hasOnlineNativeWorkstation)
-            startBlockedReason = "PipelineNativeWorkstationOffline";
+        if (!hasSupportedWorkstation)
+            startBlockedReason = "PipelineNoSupportedWorkstation";
+        else if (!hasOnlineSupportedWorkstation)
+            startBlockedReason = "PipelineWorkstationOffline";
         else if (plannerBackendId is null)
             startBlockedReason = "PipelineNoPlannerModelConfigured";
         else if (!existingBackendIds.Contains(plannerBackendId.Value))
@@ -260,10 +260,10 @@ internal static class PipelineSupport
                 string? blockedReason = null;
                 if (session.Status == SessionStatus.Ready)
                 {
-                    if (!hasNativeWorkstation)
-                        blockedReason = "PipelineNoNativeWorkstation";
-                    else if (!hasOnlineNativeWorkstation)
-                        blockedReason = "PipelineNativeWorkstationOffline";
+                    if (!hasSupportedWorkstation)
+                        blockedReason = "PipelineNoSupportedWorkstation";
+                    else if (!hasOnlineSupportedWorkstation)
+                        blockedReason = "PipelineWorkstationOffline";
                     else if (session.ModelBackendId is null)
                         blockedReason = "PipelineNoModelConfigured";
                     else if (!existingBackendIds.Contains(session.ModelBackendId.Value))
