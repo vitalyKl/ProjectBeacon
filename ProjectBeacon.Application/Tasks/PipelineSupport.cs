@@ -624,18 +624,18 @@ internal static class PipelineSupport
             }
         }
 
-        // A Pending review check never started, so finish its ReviewRun now. Do not do
-        // this for a command that raced with claim and became Running.
-        if (cancelledReviewRunIds.Count > 0)
+        // A Pending review check never started, so finish its ReviewRun now. Use a
+        // guarded update so a concurrent successful completion cannot be overwritten.
+        foreach (var runId in cancelledReviewRunIds)
         {
-            var pendingRuns = await db.ReviewRuns.IgnoreQueryFilters()
-                .Where(run => run.ProjectId == projectId
-                    && cancelledReviewRunIds.Contains(run.Id)
+            await db.ReviewRuns.IgnoreQueryFilters()
+                .Where(run => run.Id == runId
+                    && run.ProjectId == projectId
                     && run.Status == ReviewRunStatus.Started)
-                .ToListAsync(ct);
-            foreach (var run in pendingRuns)
-                run.Fail("Pipeline was cancelled before the review check started.");
-            await db.SaveChangesAsync(ct);
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(run => run.Status, ReviewRunStatus.Failed)
+                    .SetProperty(run => run.Findings, "Pipeline was cancelled before the review check started.")
+                    .SetProperty(run => run.CompletedAt, now), ct);
         }
 
         var runningCommandIds = matching
