@@ -159,7 +159,7 @@
                 </div>
             </MudTabPanel>
             <MudTabPanel Text="@L["Probe"]">
-        <MudText Typo="Typo.body2" Class="mt-2">@L["AgentRuntimeActive"]: @L["AgentRuntimeNative"]</MudText>
+        <MudText Typo="Typo.body2" Class="mt-2">@L["AgentRuntimeActive"]: @(_probeAgentRuntime ?? "native")</MudText>
             @if (_probeAgentRuntimeHealthy == false && !string.IsNullOrWhiteSpace(_probeAgentRuntimeError))
             {
                 <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2"><span class="beacon-diagnostic-output">@_probeAgentRuntimeError</span></MudAlert>

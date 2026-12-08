@@ -60,10 +60,10 @@ internal sealed class DaemonAgentRuntimeGate : IDaemonAgentRuntimeGate
 
     public object RuntimeStatusWire() => new
     {
-        runtime = "native",
+        runtime = Runtime is IBeaconAgentRuntime beaconRuntime ? beaconRuntime.RuntimeId : "native",
         available = _lastReadiness?.Ready ?? true,
         healthy = _lastReadiness?.Ready ?? true,
-        version = "native",
+        version = Runtime is IBeaconAgentRuntime versionedRuntime ? versionedRuntime.RuntimeVersion : "native",
         error = _lastReadiness?.Error,
         warning = _lastReadiness?.Warning,
         cwd = _lastReadiness?.WorkingDirectory

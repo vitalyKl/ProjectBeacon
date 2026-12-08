@@ -61,6 +61,8 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         _mcpClientFactory = mcpClientFactory ?? StartMcpClientAsync;
     }
 
+    public string RuntimeId => "maf";
+    public string RuntimeVersion => "1.28.0";
     public bool SupportsForms => true;
     public bool SupportsAgentSwitch => true;
     public bool SupportsReasoningEffort => true;

@@ -81,6 +81,8 @@ internal sealed class NativeAgentRuntime : IBeaconAgentRuntime
         CancellationToken ct)
         => ProjectMcpToolClient.StartAsync(authorization, _log, ct);
 
+    public string RuntimeId => "native";
+    public string RuntimeVersion => "native";
     public bool SupportsForms => true;
     public bool SupportsAgentSwitch => true;
     public bool SupportsReasoningEffort => true;

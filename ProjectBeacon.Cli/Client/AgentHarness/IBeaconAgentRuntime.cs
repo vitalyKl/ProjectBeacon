@@ -9,5 +9,8 @@ using ProjectBeacon.Application.Runtime;
 /// </summary>
 internal interface IBeaconAgentRuntime : IAgentRuntime, IAgentRuntimeCapabilities
 {
+    string RuntimeId { get; }
+    string RuntimeVersion { get; }
+
     Task StopServicesAsync(string sessionId, CancellationToken ct = default);
 }
