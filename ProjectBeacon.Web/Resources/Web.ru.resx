@@ -3427,14 +3427,14 @@
   <data name="DeleteProject" xml:space="preserve">
     <value>Удалить проект</value>
   </data>
-  <data name="DeleteProjectConfirm" xml:space="preserve">
-    <value>Удалить проект «{0}»? Его задачи, контекст и участники будут удалены.</value>
+    <data name="DeleteProjectConfirm" xml:space="preserve">
+    <value>Переместить проект «{0}» в корзину? Он сразу исчезнет из рабочего пространства и будет окончательно удалён через 30 дней. Локальные папки и worktree на ваших устройствах не затрагиваются.</value>
   </data>
   <data name="ProjectRenamed" xml:space="preserve">
     <value>Проект сохранён.</value>
   </data>
-  <data name="ProjectDeleted" xml:space="preserve">
-    <value>Проект удалён.</value>
+    <data name="ProjectDeleted" xml:space="preserve">
+    <value>Проект перемещён в корзину.</value>
   </data>
   <data name="ProjectNameRequired" xml:space="preserve">
     <value>Укажите название проекта.</value>
@@ -3923,4 +3923,40 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Выбрана недопустимая рабочая станция.</value>
   </data>
+  <data name="ProjectTrash" xml:space="preserve">
+    <value>Корзина проектов</value>
+  </data>
+
+  <data name="ProjectTrashLead" xml:space="preserve">
+    <value>Владелец организации или системный администратор может восстановить проект в течение 30 дней. После восстановления API-токены останутся отозванными, а приглашения — истёкшими.</value>
+  </data>
+
+  <data name="ProjectTrashEmpty" xml:space="preserve">
+    <value>Удалённых проектов нет.</value>
+  </data>
+
+  <data name="ProjectTrashDeletedAt" xml:space="preserve">
+    <value>Удалён</value>
+  </data>
+
+  <data name="ProjectTrashPurgeAt" xml:space="preserve">
+    <value>Окончательное удаление</value>
+  </data>
+
+  <data name="RestoreProject" xml:space="preserve">
+    <value>Восстановить проект</value>
+  </data>
+
+  <data name="RestoreProjectConfirm" xml:space="preserve">
+    <value>Восстановить проект «{0}» в активное рабочее пространство? API-токены останутся отозванными, а приглашения — истёкшими.</value>
+  </data>
+
+  <data name="ProjectRestored" xml:space="preserve">
+    <value>Проект восстановлен.</value>
+  </data>
+
+  <data name="ProjectTrashOrganization" xml:space="preserve">
+    <value>Организация</value>
+  </data>
+
 </root>

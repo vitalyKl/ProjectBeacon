@@ -164,8 +164,14 @@ public class CreateProjectInviteHandler
         await EntitlementCapacityLock.AcquireOrganizationAsync(
             db.Database, transaction, project.OrgId, ct);
 
-        // Re-read the project after acquiring the workspace lock before creating a
-        // reservation. The lock serializes this path with Org invite creation/acceptance.
+        // Serialize invitation creation against soft-delete/restore. The Org lock
+        // protects workspace seat accounting; this exact Project row lock protects
+        // the project's active lifecycle state.
+        if (!await Application.Devices.ProjectRuntimeMutationGate.TryLockProjectAsync(
+                db, request.ProjectId, ct))
+            return Result.Failure<InviteCreatedDto>("Project not found.");
+
+        // Re-read the project after acquiring both locks before creating a reservation.
         project = await db.Projects.IgnoreQueryFilters()
             .Where(item => item.Id == request.ProjectId)
             .Select(item => new { item.Id, item.OrgId, item.Name })
@@ -397,6 +403,10 @@ public class AcceptInviteHandler
         await using var projectTransaction = await projectWriteDb.Database.BeginTransactionAsync(ct);
         await EntitlementCapacityLock.AcquireOrganizationAsync(
             projectWriteDb.Database, projectTransaction, projectSnapshot.OrgId, ct);
+
+        if (!await Application.Devices.ProjectRuntimeMutationGate.TryLockProjectAsync(
+                projectWriteDb, projectSnapshot.Id, ct))
+            return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
 
         var projectInvite = await projectWriteDb.ProjectInvites.IgnoreQueryFilters()
             .FirstOrDefaultAsync(i => i.Id == projectInviteSnapshot.Id, ct);
@@ -685,6 +695,118 @@ internal static class InviteMail
 internal static class OrgMemberCapacity
 {
     /// <summary>
+    /// Checks the additional unique seats that become active when a retained project
+    /// is restored. The caller must hold the organization capacity lock and pass an
+    /// explicitly scoped/authorized context.
+    /// </summary>
+    public static async Task<Result> CheckProjectRestoreAsync(
+        IBeaconDb db,
+        IEntitlementEvaluator? entitlements,
+        Guid orgId,
+        Guid projectId,
+        CancellationToken ct)
+    {
+        if (entitlements is null)
+            return Result.Ok();
+
+        var activeOrgUserIds = db.OrgMembers.IgnoreQueryFilters()
+            .Where(member => member.OrgId == orgId)
+            .Select(member => member.UserId);
+        var activeProjectUserIds =
+            from member in db.ProjectMembers.IgnoreQueryFilters()
+            join project in db.Projects.IgnoreQueryFilters()
+                on member.ProjectId equals project.Id
+            where project.OrgId == orgId
+                && project.DeletedAtUtc == null
+                && project.Id != projectId
+            select member.UserId;
+
+        var activeUserIds = db.Users.IgnoreQueryFilters()
+            .Where(user => user.DisabledAt == null
+                && activeOrgUserIds.Union(activeProjectUserIds).Contains(user.Id))
+            .Select(user => user.Id);
+        var activeCount = await activeUserIds.LongCountAsync(ct);
+        var activeEmailSet = (await db.Users.IgnoreQueryFilters()
+                .Where(user => activeUserIds.Contains(user.Id))
+                .Select(user => user.Email)
+                .ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var pendingOrgEmails = db.OrgInvites.IgnoreQueryFilters()
+            .Where(invite => invite.OrgId == orgId
+                && invite.Status == InviteStatus.Pending
+                && invite.ExpiredAt >= DateTime.UtcNow)
+            .Select(invite => invite.Email);
+        var pendingProjectEmails =
+            from invite in db.ProjectInvites.IgnoreQueryFilters()
+            join project in db.Projects.IgnoreQueryFilters()
+                on invite.ProjectId equals project.Id
+            where project.OrgId == orgId
+                && project.DeletedAtUtc == null
+                && project.Id != projectId
+                && invite.Status == InviteStatus.Pending
+                && invite.ExpiredAt >= DateTime.UtcNow
+            select invite.Email;
+
+        var pendingEmailSet = (await pendingOrgEmails.Union(pendingProjectEmails)
+                .Where(email => !activeEmailSet.Contains(email))
+                .Distinct()
+                .ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var pendingCount = (long)pendingEmailSet.Count;
+
+        var restoredMemberEmails = await (
+            from member in db.ProjectMembers.IgnoreQueryFilters()
+            join user in db.Users.IgnoreQueryFilters() on member.UserId equals user.Id
+            where member.ProjectId == projectId && user.DisabledAt == null
+            select user.Email)
+            .Distinct()
+            .ToListAsync(ct);
+        var additionalSeats = restoredMemberEmails
+            .Where(email => !activeEmailSet.Contains(email) && !pendingEmailSet.Contains(email))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .LongCount();
+
+        if (additionalSeats == 0)
+            return Result.Ok();
+
+        var quota = await entitlements.EvaluateAsync(
+            orgId,
+            new EntitlementRequirement(
+                EntitlementFeatureKeys.Core,
+                EntitlementLimitKeys.Members,
+                RequestedUnits: additionalSeats,
+                CurrentUsage: activeCount + pendingCount),
+            ct);
+        if (!quota.Success)
+            return Result.Failure(
+                quota.Error ?? "Organization member capacity could not be verified.",
+                quota.ErrorCode ?? ErrorCodes.Unavailable,
+                quota.Kind == ErrorKind.None ? ErrorKind.Unavailable : quota.Kind);
+
+        var decision = quota.Value;
+        if (decision is null)
+            return Result.Failure(
+                "Organization member capacity could not be verified.",
+                ErrorCodes.Unavailable,
+                ErrorKind.Unavailable);
+        if (!decision.Allowed)
+        {
+            if (decision.ReasonCode == "limit_exceeded")
+                return Result.Failure(
+                    "The organization member limit has been reached.",
+                    "entitlement_limit_exceeded",
+                    ErrorKind.Conflict);
+            return Result.Failure(
+                "The organization is not entitled to restore these project members.",
+                "entitlement_feature_required",
+                ErrorKind.Forbidden);
+        }
+
+        return Result.Ok();
+    }
+
+    /// <summary>
     /// Ensures a new membership or invitation consumes a seat only when the email has
     /// neither effective workspace access nor an existing pending Org/Project reservation.
     /// The optional reservation id is excluded while converting that invitation to membership.
@@ -723,7 +845,7 @@ internal static class OrgMemberCapacity
                     || aggregationDb.ProjectMembers.IgnoreQueryFilters().Any(member =>
                         member.UserId == user.Id
                         && aggregationDb.Projects.IgnoreQueryFilters().Any(project =>
-                            project.Id == member.ProjectId && project.OrgId == orgId))),
+                            project.Id == member.ProjectId && project.OrgId == orgId && project.DeletedAtUtc == null))),
                 ct);
         if (hasActiveSeat)
             return Result.Ok();
@@ -743,6 +865,7 @@ internal static class OrgMemberCapacity
                    join project in aggregationDb.Projects.IgnoreQueryFilters()
                        on invite.ProjectId equals project.Id
                    where project.OrgId == orgId
+                       && project.DeletedAtUtc == null
                        && invite.Email == normalizedEmail
                        && invite.Status == InviteStatus.Pending
                        && invite.ExpiredAt >= now
@@ -770,7 +893,7 @@ internal static class OrgMemberCapacity
             from member in db.ProjectMembers.IgnoreQueryFilters()
             join project in db.Projects.IgnoreQueryFilters()
                 on member.ProjectId equals project.Id
-            where project.OrgId == orgId
+            where project.OrgId == orgId && project.DeletedAtUtc == null
             select member.UserId;
 
         // Count each active human once even when they have several Project memberships
@@ -795,6 +918,7 @@ internal static class OrgMemberCapacity
             join project in db.Projects.IgnoreQueryFilters()
                 on invite.ProjectId equals project.Id
             where project.OrgId == orgId
+                && project.DeletedAtUtc == null
                 && invite.Status == InviteStatus.Pending
                 && invite.ExpiredAt >= now
                 && (reservationToConsume == null || invite.Id != reservationToConsume.Value)

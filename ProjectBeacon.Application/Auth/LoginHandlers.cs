@@ -326,6 +326,11 @@ public class RegisterHandler
         {
             await EntitlementCapacityLock.AcquireOrganizationAsync(
                 writeDb.Database, transaction, projectOrgId!.Value, ct);
+            if (!await Application.Devices.ProjectRuntimeMutationGate.TryLockProjectAsync(
+                    writeDb, projectInvite.ProjectId, ct))
+                return Result.Failure<RegisterResponse>(
+                    "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
             var lifecycleStatus = await writeDb.Orgs.IgnoreQueryFilters()
                 .Where(org => org.Id == projectOrgId.Value)
                 .Select(org => (OrganizationLifecycleStatus?)org.LifecycleStatus)

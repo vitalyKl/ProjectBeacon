@@ -615,6 +615,21 @@ public class AppendChatPartHandler : ICommandHandler<AppendChatPartCommand, Resu
                         .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
                     if (session is null || session.DeviceId != command.Request.DeviceId)
                         return Result.Failure<ChatPartDto>("Chat session not found.");
+
+                    // This device may be attached to several projects, but a project-bound
+                    // caller/tenant must not use the device callback to write into a sibling
+                    // project's chat. The unfiltered read above exists for the device-owned
+                    // callback path; it does not override an already-resolved tenant ProjectId.
+                    if (!db.FilterUnscoped
+                        && db.FilterProjectId is { } scopedProjectId
+                        && session.ProjectId != scopedProjectId)
+                        return Result.Failure<ChatPartDto>("Chat session not found.");
+
+                    // A late device callback must not mutate a project after it entered
+                    // Trash. This is the same row lock used by delete/restore/purge and
+                    // by every other project-scoped workstation/runtime mutation.
+                    if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
+                        return Result.Failure<ChatPartDto>("Chat session not found.");
                     ChatPart? existing = null;
                     if (!string.IsNullOrWhiteSpace(command.Request.ExternalId))
                     {

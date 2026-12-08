@@ -6,6 +6,7 @@ using Domain.Entities.Identity;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 public sealed partial class AuthorizationServiceTests : IDisposable
 {
@@ -96,4 +97,43 @@ public sealed partial class AuthorizationServiceTests : IDisposable
         Assert.False(adminProject.Success);
         Assert.Equal(ErrorKind.Forbidden, adminProject.Kind);
     }
+
+
+    [Fact]
+    public async Task SoftDeletedProjectBlocksMemberSystemAdminAndApiTokenAuthorization()
+    {
+        var member = User.Create("trash-member", "trash-member@example.test", "hash");
+        var systemAdmin = User.Create("trash-admin", "trash-admin@example.test", "hash", isAdmin: true);
+        _db.Users.AddRange(member, systemAdmin);
+        _db.ProjectMembers.Add(
+            Domain.Entities.Projects.ProjectMember.Create(_projectId, member.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var project = await _db.Projects.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == _projectId, TestContext.Current.CancellationToken);
+        project.SoftDelete(DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var memberRead = await _auth.CanAsync(
+            _db, Human(member.Id), ResourceType.ProjectRuntime, AuthAction.Read,
+            projectId: _projectId, ct: TestContext.Current.CancellationToken);
+        Assert.False(memberRead.Success);
+        Assert.Equal(ErrorKind.NotFound, memberRead.Kind);
+
+        // System Admin must not bypass a project's own retention lifecycle.
+        var adminRead = await _auth.CanAsync(
+            _db, Admin(systemAdmin.Id), ResourceType.ProjectRuntime, AuthAction.Read,
+            projectId: _projectId, ct: TestContext.Current.CancellationToken);
+        Assert.False(adminRead.Success);
+        Assert.Equal(ErrorKind.NotFound, adminRead.Kind);
+
+        // Project-bound tokens are rejected before capability checks when their
+        // parent Project has entered Trash; delete also revokes persisted tokens.
+        var tokenRead = await _auth.CanAsync(
+            _db, Token(ApiTokenCapability.TaskRead), ResourceType.Task, AuthAction.Read,
+            projectId: _projectId, ct: TestContext.Current.CancellationToken);
+        Assert.False(tokenRead.Success);
+        Assert.Equal(ErrorKind.NotFound, tokenRead.Kind);
+    }
+
 }

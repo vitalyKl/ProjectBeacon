@@ -63,7 +63,7 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                 return Result.Failure<PipelineSessionDto>(initialPermission);
 
             var projectLocked = await db.Projects.IgnoreQueryFilters()
-                .Where(project => project.Id == initialTask.ProjectId)
+                .Where(project => project.Id == initialTask.ProjectId && project.DeletedAtUtc == null)
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(project => project.Revision, project => project.Revision), ct);
             if (projectLocked != 1)
