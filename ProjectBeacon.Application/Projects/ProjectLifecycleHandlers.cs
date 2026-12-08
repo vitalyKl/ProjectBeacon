@@ -32,26 +32,20 @@ internal static class ProjectLifecycleAuthorization
 {
     public static async Task<bool> IsAuthorizedAsync(
         IBeaconDb db,
-        IAuthorizationService auth,
         ActorContext actor,
-        Guid projectId,
         Guid orgId,
         CancellationToken ct)
     {
-        if (!actor.IsHuman || (actor.UserId is null && !actor.IsAdmin))
+        if (!actor.IsHuman)
             return false;
-
-        var resourcePermission = await auth.CanAsync(
-            db, actor, ResourceType.Project, AuthAction.Administer,
-            projectId: projectId, ct: ct);
-        if (!resourcePermission.Success)
-            return false;
-
         if (actor.IsAdmin)
             return true;
         if (actor.UserId is not { } userId || userId == Guid.Empty)
             return false;
 
+        // Lifecycle is a separate break-glass boundary. Do not route it through
+        // Project/Administer, which intentionally rejects access to suspended/closed
+        // organizations before recognizing a System Admin.
         return await db.OrgMembers.IgnoreQueryFilters().AnyAsync(member =>
             member.OrgId == orgId
             && member.UserId == userId
@@ -68,7 +62,6 @@ internal static class ProjectLifecycleMutation
 {
     public static async Task<Result<T>> ExecuteAsync<T>(
         IBeaconDbFactory dbFactory,
-        IAuthorizationService auth,
         Guid projectId,
         ActorContext actor,
         Func<IBeaconDb, Project, CancellationToken, Task<Result<T>>> mutation,
@@ -98,7 +91,7 @@ internal static class ProjectLifecycleMutation
                 return Result.Failure<T>("Project not found.", ErrorKind.NotFound);
 
             if (!await ProjectLifecycleAuthorization.IsAuthorizedAsync(
-                    db, auth, actor, project.Id, project.OrgId, ct))
+                    db, actor, project.OrgId, ct))
                 return Result.Forbidden<T>();
 
             var result = await mutation(db, project, ct);
@@ -134,7 +127,7 @@ public sealed class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand,
 
     public Task<Result<bool>> HandleAsync(DeleteProjectCommand command, CancellationToken ct = default)
         => ProjectLifecycleMutation.ExecuteAsync(
-            _dbFactory, _auth, command.ProjectId, command.Actor,
+            _dbFactory, command.ProjectId, command.Actor,
             async (db, project, token) =>
             {
                 if (project.DeletedAtUtc is not null)
@@ -201,7 +194,7 @@ public sealed class RestoreProjectHandler : ICommandHandler<RestoreProjectComman
 
     public Task<Result<bool>> HandleAsync(RestoreProjectCommand command, CancellationToken ct = default)
         => ProjectLifecycleMutation.ExecuteAsync(
-            _dbFactory, _auth, command.ProjectId, command.Actor,
+            _dbFactory, command.ProjectId, command.Actor,
             (db, project, token) =>
             {
                 if (project.DeletedAtUtc is null)
@@ -283,11 +276,8 @@ public sealed class ListDeletedProjectsHandler
                 if (!ownedOrgIds.Contains(requestedOrgId))
                     return Result.Forbidden<IReadOnlyList<DeletedProjectDto>>();
 
-                var orgAdminister = await _auth.CanAsync(
-                    db, command.Actor, ResourceType.Org, AuthAction.Administer,
-                    orgId: requestedOrgId, ct: ct);
-                if (!orgAdminister.Success)
-                    return Result.Forbidden<IReadOnlyList<DeletedProjectDto>>();
+                // The exact OrgMember.Owner row is the lifecycle grant. Do not use
+                // Org/Administer here because that policy also enforces active lifecycle.
             }
         }
 
