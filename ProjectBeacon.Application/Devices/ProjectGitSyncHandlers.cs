@@ -92,8 +92,7 @@ public sealed class EnqueueProjectGitSyncHandler
                     (runtime, device) => new { Runtime = runtime, Device = device })
                 .Where(candidate => candidate.Device.IsOnline(now)
                     && WorkstationCapabilities.Supports(candidate.Device.ProbeJson, WorkstationCapabilities.GitSyncV1)
-                    && (targetDeviceId is null
-                        || ProjectGitSyncPreflight.IsSupportedAgentRuntime(candidate.Device.WorkstationJson)))
+                    && ProjectGitSyncPreflight.IsSupportedAgentRuntime(candidate.Device.WorkstationJson))
                 .ToList();
 
             // Match the pipeline's default target when settings initiates a project-wide sync:
