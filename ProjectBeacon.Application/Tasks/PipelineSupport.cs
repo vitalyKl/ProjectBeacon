@@ -334,6 +334,21 @@ internal static class PipelineSupport
         return await CancelPipelineCommandsAsync(db, projectId, sessions.Select(session => session.Id).ToArray(), ct);
     }
 
+    public static async Task<bool> HasRunningPipelineCommandAsync(
+        IBeaconDb db,
+        Guid projectId,
+        Guid sessionId,
+        CancellationToken ct)
+    {
+        var payloads = await db.WorkstationCommands
+            .Where(command => command.ProjectId == projectId
+                && command.Kind == WorkstationCommandKind.RunPipelineSession
+                && command.Status == WorkstationCommandStatus.Running)
+            .Select(command => command.PayloadJson)
+            .ToListAsync(ct);
+        return payloads.Any(payload => TryReadPipelineSessionId(payload) == sessionId);
+    }
+
     public static async Task<int> CancelPipelineCommandsAsync(
         IBeaconDb db,
         Guid projectId,
