@@ -215,6 +215,53 @@ public sealed class DaemonCommandLoopTests
     }
 
     [Fact]
+    public async Task CancelRunningCommand_StaleGenerationIsSuccessfulNoOp()
+    {
+        var promptId = Guid.NewGuid();
+        var cancelId = Guid.NewGuid();
+        var promptStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controlCompleted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancellationObserved = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var api = new CancellationLaneApi(
+            promptId, cancelId, promptStarted, WorkstationCommandKind.RunPipelineSession,
+            targetGeneration: 6, controlCompleted);
+        var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
+        var executor = new CancellationAwareExecutor(promptStarted, cancellationObserved, controlCompleted);
+        var state = new DaemonRuntimeState("http://localhost", null);
+        var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.CompletedTask };
+        var deps = new DaemonDependencies(http, null!, () => new WorkstationSettings(),
+            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused command-loop test runtime"));
+        var loop = new DaemonCommandLoop(deps, executor, state, timing);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var run = loop.RunAsync(cts.Token);
+        await api.BothCompleted.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+        var completions = api.Completions.ToDictionary(item => item.CommandId, item => item.Body);
+        Assert.Equal(2, completions.Count);
+        using (var original = JsonDocument.Parse(completions[promptId]))
+        {
+            Assert.True(original.RootElement.GetProperty("success").GetBoolean());
+            Assert.False(original.RootElement.GetProperty("cancelled").GetBoolean());
+            Assert.Equal(7, original.RootElement.GetProperty("generation").GetInt32());
+        }
+
+        using (var cancellation = JsonDocument.Parse(completions[cancelId]))
+        {
+            Assert.True(cancellation.RootElement.GetProperty("success").GetBoolean());
+            Assert.False(cancellation.RootElement.GetProperty("cancelled").GetBoolean());
+            Assert.Equal(1, cancellation.RootElement.GetProperty("generation").GetInt32());
+            Assert.False(cancellation.RootElement.GetProperty("result").GetProperty("matched").GetBoolean());
+        }
+
+        Assert.Equal(1, executor.PromptExecutions);
+        Assert.False(executor.CancellationObserved);
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        http.Dispose();
+    }
+
+    [Fact]
     public async Task Heartbeat_IncludesInstanceId()
     {
         var api = new FakeApi(Guid.NewGuid(), _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
@@ -274,7 +321,8 @@ public sealed class DaemonCommandLoopTests
 
     private sealed class CancellationAwareExecutor(
         TaskCompletionSource<bool> promptStarted,
-        TaskCompletionSource<bool> cancellationObserved) : IDaemonCommandExecutor
+        TaskCompletionSource<bool> cancellationObserved,
+        TaskCompletionSource<bool>? normalCompletion = null) : IDaemonCommandExecutor
     {
         private int _promptExecutions;
 
@@ -292,7 +340,10 @@ public sealed class DaemonCommandLoopTests
             promptStarted.TrySetResult(true);
             try
             {
-                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                if (normalCompletion is null)
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                else
+                    await normalCompletion.Task.WaitAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -309,7 +360,9 @@ public sealed class DaemonCommandLoopTests
         Guid promptId,
         Guid cancelId,
         TaskCompletionSource<bool> promptStarted,
-        WorkstationCommandKind promptKind) : HttpMessageHandler
+        WorkstationCommandKind promptKind = WorkstationCommandKind.ChatPrompt,
+        int targetGeneration = 7,
+        TaskCompletionSource<bool>? controlCompleted = null) : HttpMessageHandler
     {
         private int _normalClaimed;
         private int _controlClaimed;
@@ -340,7 +393,7 @@ public sealed class DaemonCommandLoopTests
                     var stopPayload = JsonSerializer.Serialize(new
                     {
                         targetCommandId = promptId,
-                        generation = 7
+                        generation = targetGeneration
                     });
                     return JsonResponse(new
                     {
@@ -373,6 +426,8 @@ public sealed class DaemonCommandLoopTests
                 var commandId = Guid.Parse(segments[2]);
                 var body = await request.Content!.ReadAsStringAsync(cancellationToken);
                 Completions.Enqueue((commandId, body));
+                if (commandId == cancelId)
+                    controlCompleted?.TrySetResult(true);
                 if (Interlocked.Increment(ref _completionCount) == 2)
                     BothCompleted.TrySetResult(true);
                 return new HttpResponseMessage(HttpStatusCode.OK);
