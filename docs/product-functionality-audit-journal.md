@@ -566,5 +566,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 
 ### Verification status
 
-- Original PR #399 source head `f92343d911939d17f2ebf088520f72c0f69014d0` passed Linux/PostgreSQL, Windows and macOS in workflow run [#48082552886](https://github.com/vitalyKl/ProjectBeacon/actions/runs/48082552886). The branch is being rebased over the latest main commit from PR #403; the rebased head must pass all three lanes before merge.
+- PR #399 was merged on 2026-12-08 as `9f7a8ed6662168993dfa8ef20290be1366a0eca4`. Its final head `f9724eba1eafacbd095d4c94a4be5f55d6725f94` passed Linux/PostgreSQL, Windows and macOS in exact-head workflow run [#48136710542](https://github.com/vitalyKl/ProjectBeacon/actions/runs/48136710542).
 - Production browser/VPS acceptance, actual deployment migration/rollback and verification that the configured Worker runs the purge service are operational checks and are not claimed complete by CI.
+
+## 2026-12-08 — Project Trash merged and verified
+
+- Project Trash, 30-day restore, authorization restrictions, credential revocation/invite expiry, scoped RLS/query filters and Worker purge were merged to `main` in PR #399 (`9f7a8ed6662168993dfa8ef20290be1366a0eca4`).
+- Exact merged PR head `f9724eba1eafacbd095d4c94a4be5f55d6725f94` passed Linux/PostgreSQL, Windows and macOS in workflow run [#48136710542](https://github.com/vitalyKl/ProjectBeacon/actions/runs/48136710542). EF model-drift and all seven test modules passed on all three lanes; formatting and TRX guards passed.
+- The merge followed MAF PR #402. Resource files were verified on `main` to contain both `AgentRuntimeMaf` and all nine Project Trash/Restore keys in EN/DE/JA/RU/ZH.
+- Remaining acceptance is operational: stage the migration and rehearse rollback, verify the Worker starts the purge service, and run browser/VPS Trash/Restore smoke tests. CI does not prove deployment-level acceptance.
