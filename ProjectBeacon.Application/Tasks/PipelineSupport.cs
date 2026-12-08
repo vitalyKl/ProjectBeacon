@@ -565,6 +565,30 @@ internal static class PipelineSupport
         }
     }
 
+    public static async Task<bool> HasRunningReviewCheckCommandAsync(
+        IBeaconDb db,
+        Guid projectId,
+        Guid taskId,
+        CancellationToken ct)
+    {
+        var reviewRunIds = (await db.ReviewRuns
+            .Where(run => run.ProjectId == projectId && run.TaskId == taskId)
+            .Select(run => run.Id)
+            .ToListAsync(ct)).ToHashSet();
+        if (reviewRunIds.Count == 0)
+            return false;
+
+        var payloads = await db.WorkstationCommands
+            .Where(command => command.ProjectId == projectId
+                && command.Kind == WorkstationCommandKind.RunReviewCheck
+                && command.Status == WorkstationCommandStatus.Running)
+            .Select(command => command.PayloadJson)
+            .ToListAsync(ct);
+        return payloads.Any(payload =>
+            TryReadJsonGuid(payload, "reviewRunId") is { } reviewRunId
+            && reviewRunIds.Contains(reviewRunId));
+    }
+
     public static async Task<int> CancelReviewCheckCommandsAsync(
         IBeaconDb db,
         Guid projectId,
