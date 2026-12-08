@@ -129,8 +129,8 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
         }
 
         return new PipelinePreflightDto(
-            workstation.HasSupportedWorkstation,
-            workstation.HasOnlineSupportedWorkstation,
+            workstation.HasNativeWorkstation,
+            workstation.HasOnlineNativeWorkstation,
             HasModel(PipelineRole.Planner),
             HasModel(PipelineRole.Actor),
             HasModel(PipelineRole.Review),
@@ -147,7 +147,9 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
                 option.DeviceId,
                 option.DeviceName,
                 option.IsOnline)).ToArray(),
-            workstation.IsWorkstationFixed);
+            workstation.IsWorkstationFixed,
+            workstation.HasSupportedWorkstation,
+            workstation.HasOnlineSupportedWorkstation);
     }
 
 
