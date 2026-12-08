@@ -454,7 +454,7 @@ internal static class PipelineSupport
             {
                 // Older daemons cannot deserialize the new control enum. Keep the original
                 // command Running and make the lack of local stop confirmation explicit.
-                await db.WorkstationCommands
+                var diagnosed = await db.WorkstationCommands
                     .Where(row => row.Id == command.Id
                         && row.ProjectId == projectId
                         && row.Status == WorkstationCommandStatus.Running)
@@ -462,9 +462,21 @@ internal static class PipelineSupport
                         .SetProperty(row => row.Error,
                             "The workstation does not advertise pipeline stop acknowledgement; Harness access was revoked, but local stop is unconfirmed."),
                         ct);
-                changed++;
+                if (diagnosed == 1)
+                    changed++;
                 continue;
             }
+
+            var stopRequested = await db.WorkstationCommands
+                .Where(row => row.Id == command.Id
+                    && row.ProjectId == projectId
+                    && row.Status == WorkstationCommandStatus.Running)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(row => row.Error,
+                        "Pipeline cancellation requested; waiting for the workstation to acknowledge that this command generation has stopped."),
+                    ct);
+            if (stopRequested == 0)
+                continue;
 
             var target = (CommandId: command.Id, Generation: generation);
             if (alreadyRequested.Add(target))
