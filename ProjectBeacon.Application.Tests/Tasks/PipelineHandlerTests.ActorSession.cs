@@ -25,9 +25,10 @@ public sealed partial class PipelineHandlerTests
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var spawner = new FakeSpawner(backendId);
 
-        await new StartPipelineHandler(factory, spawner)
+        var planner = await new StartPipelineHandler(factory, spawner)
             .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
                 TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
         var first = await new CreateSubtaskHandler(factory)
             .HandleAsync(new CreateSubtaskCommand(new CreateSubtaskRequest(task.Id, "first item"), PipelineTestActor.AdminFor(projectId)),
                 TestContext.Current.CancellationToken);
@@ -82,6 +83,11 @@ public sealed partial class PipelineHandlerTests
                 actor), TestContext.Current.CancellationToken);
 
         Assert.True(report.Success, report.Error);
+
+        // A late completion from the closed Planner can retry queue dispatch while the
+        // human-reported Actor is still draining locally. It must not start the next Actor.
+        await queue.DispatchNextAsync(task.Id, planner.Value!.Id, TestContext.Current.CancellationToken);
+
         using (TenantScope.EnterUnscoped())
         {
             _db.ChangeTracker.Clear();
@@ -102,6 +108,11 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal(SessionStatus.Closed, firstSession.Status);
             Assert.Equal(WorkstationCommandStatus.Running, command.Status);
             Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
+            Assert.Equal(0, await _db.PipelineSessions.IgnoreQueryFilters().CountAsync(
+                session => session.TaskId == task.Id
+                    && session.Role == PipelineRole.Actor
+                    && session.SubtaskId == second.Value.Id,
+                TestContext.Current.CancellationToken));
             using var payload = JsonDocument.Parse(stopCommand.PayloadJson);
             Assert.Equal(commandId, payload.RootElement.GetProperty("targetCommandId").GetGuid());
             Assert.Equal(1, payload.RootElement.GetProperty("generation").GetInt32());
