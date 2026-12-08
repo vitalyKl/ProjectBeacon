@@ -3,6 +3,8 @@ namespace ProjectBeacon.Application.Projects;
 using Application.Authorization;
 using Application.Devices;
 using Application.Audit;
+using Application.Entitlements;
+using Application.Identity;
 using Application.Common;
 using Domain.Entities.Projects;
 using Application.Persistence;
@@ -11,27 +13,52 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using System.Data;
 /// <summary>
-/// Adds a project member. Fails when the user is already a member or the caller cannot administer.
+/// Adds a project member. Project membership consumes one workspace seat only when
+/// the user does not already have effective Org/Project access or a pending invite reservation.
 /// </summary>
 public class AddProjectMemberHandler : ICommandHandler<AddProjectMemberCommand, Result<ProjectMemberDto>>
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly IAuthorizationService _auth;
     private readonly IAuditWriter? _auditWriter;
+    private readonly IEntitlementEvaluator? _entitlements;
 
     public AddProjectMemberHandler(
         IBeaconDbFactory dbFactory,
         IAuthorizationService auth,
-        IAuditWriter? auditWriter = null)
+        IAuditWriter? auditWriter = null,
+        IEntitlementEvaluator? entitlements = null)
     {
         _dbFactory = dbFactory;
         _auth = auth;
         _auditWriter = auditWriter;
+        _entitlements = entitlements;
     }
 
     public async Task<Result<ProjectMemberDto>> HandleAsync(AddProjectMemberCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        var projectSnapshot = await db.Projects.IgnoreQueryFilters()
+            .Where(project => project.Id == command.Request.ProjectId)
+            .Select(project => new { project.Id, project.OrgId })
+            .FirstOrDefaultAsync(ct);
+        if (projectSnapshot is null)
+            return Result.Failure<ProjectMemberDto>("Project not found.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // All capacity-consuming operations use the same Org advisory lock. Acquire it
+        // before the project row lock so Project/Org invite and direct-add paths serialize.
+        await EntitlementCapacityLock.AcquireOrganizationAsync(
+            db.Database, transaction, projectSnapshot.OrgId, ct);
+        if (!await ProjectMembershipLock.LockProjectAsync(
+            db, transaction, command.Request.ProjectId, ct))
+            return Result.Failure<ProjectMemberDto>("Project not found.");
+
+        var project = await db.Projects
+            .FirstOrDefaultAsync(item => item.Id == command.Request.ProjectId, ct);
+        if (project is null || project.OrgId != projectSnapshot.OrgId)
+            return Result.Failure<ProjectMemberDto>("Project not found.");
+
         var auth = await _auth.CanAddMemberAsync(
             db, command.Actor, command.Request.ProjectId,
             command.Request.UserId, command.Request.Role, ct);
@@ -39,17 +66,24 @@ public class AddProjectMemberHandler : ICommandHandler<AddProjectMemberCommand, 
             return Result.Failure<ProjectMemberDto>(auth);
 
         var alreadyMember = await db.ProjectMembers
-            .AnyAsync(m => m.ProjectId == command.Request.ProjectId && m.UserId == command.Request.UserId, ct);
+            .AnyAsync(member => member.ProjectId == command.Request.ProjectId
+                && member.UserId == command.Request.UserId, ct);
         if (alreadyMember)
             return Result.Failure<ProjectMemberDto>("User is already a member of this project.");
 
-        var project = await db.Projects
-            .FirstOrDefaultAsync(p => p.Id == command.Request.ProjectId, ct);
-        if (project is null)
-            return Result.Failure<ProjectMemberDto>("Project not found.");
+        var email = await db.Users.IgnoreQueryFilters()
+            .Where(user => user.Id == command.Request.UserId)
+            .Select(user => user.Email)
+            .FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(email))
+            return Result.Failure<ProjectMemberDto>("User not found.");
+
+        var capacity = await OrgMemberCapacity.CheckReservationAsync(
+            db, _entitlements, project.OrgId, email, DateTime.UtcNow, reservationToConsume: null, ct);
+        if (!capacity.Success)
+            return Result.Failure<ProjectMemberDto>(capacity);
 
         var member = ProjectMember.Create(command.Request.ProjectId, command.Request.UserId, command.Request.Role);
-
         db.ProjectMembers.Add(member);
         _auditWriter?.Stage(db, AuditEventFactory.ForActor(
             command.Actor,
@@ -60,6 +94,7 @@ public class AddProjectMemberHandler : ICommandHandler<AddProjectMemberCommand, 
             project.Id,
             detailsJson: """{"newState":"Member"}"""));
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         return Result.Ok(MapToDto(member));
     }
