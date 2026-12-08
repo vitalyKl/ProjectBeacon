@@ -85,6 +85,18 @@ public sealed partial class PipelineHandlerTests
     {
         var (projectId, session, command, deviceId) = await SeedActivePipelineCommandAsync("Native cancellation acknowledgement");
         session.Close();
+        var stopCommand = WorkstationCommand.Create(
+            deviceId,
+            WorkstationCommandKind.CancelRunningCommand,
+            JsonSerializer.Serialize(new
+            {
+                targetCommandId = command.Id,
+                generation = 1
+            }),
+            projectId,
+            command.RequestedByUserId);
+        stopCommand.Claim(TimeSpan.FromMinutes(5), "stop-ack-test");
+        _db.WorkstationCommands.Add(stopCommand);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var handler = new CompleteCommandHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
@@ -110,6 +122,36 @@ public sealed partial class PipelineHandlerTests
             var storedSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(row => row.Id == session.Id, TestContext.Current.CancellationToken);
             Assert.Equal(SessionStatus.Closed, storedSession.Status);
+        }
+    }
+
+    [Fact]
+    public async Task CompleteCommand_CancelledAcknowledgement_IsRejectedWithoutServerStopRequest()
+    {
+        var (projectId, session, command, deviceId) = await SeedActivePipelineCommandAsync(
+            "Reject forged cancellation acknowledgement");
+        session.Close();
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CompleteCommandHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var result = await handler.HandleAsync(
+            new CompleteCommandCommand(new CompleteCommandRequest(
+                command.Id,
+                deviceId,
+                Success: false,
+                ResultJson: null,
+                Error: "stopped",
+                Generation: 1,
+                Cancelled: true)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("No matching server-issued cancellation request", result.Error);
+        using (TenantScope.EnterUnscoped())
+        {
+            var stored = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == command.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Running, stored.Status);
         }
     }
 
