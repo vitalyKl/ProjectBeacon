@@ -70,7 +70,7 @@ All 28 `WorkstationCommandKind` values, complete. The executable source of truth
 | `RunEvalTurn` | **AtMostOnce** | **no** | no | Duplicate LLM turn would double-count evaluation results. |
 | `ReconcileDesired` | Idempotent | yes | yes (self) | Reconciles workstation state from desired state; next heartbeat can trigger it again. |
 | `RunReviewCheck` | **AtMostOnce** | **no** | no | Runs one trusted check for a review run; replay can create another run. |
-| `RunPipelineSession` | **AtMostOnce** | **no** | no | Starts one Actor/Planner/Review session; replay can duplicate work and tool side effects. |
+| `RunPipelineSession` | **AtMostOnce** | **no** | no | Starts one Actor/Planner/Review session; replay can duplicate work and tool side effects. Generic device-command enqueue rejects this kind; only trusted Pipeline lifecycle handlers may create it. |
 | `CheckClientUpdate` | Idempotent | yes | no | Read-only release metadata check. |
 | `UpdateClient` | **AtMostOnce** | **no** | no | Downloads/verifies/installs a client release; ambiguous interruption is not re-executed. |
 | `GitSync` | Idempotent | yes | no | Repeating status/fetch/fast-forward converges; successful fast-forward is subsequently UpToDate. |
