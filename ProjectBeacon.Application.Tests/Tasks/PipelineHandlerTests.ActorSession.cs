@@ -4,6 +4,7 @@ using System.Text.Json;
 using Application.Common;
 using Application.Persistence;
 using Application.Authorization;
+using Application.Devices;
 using Application.Tasks;
 using Domain.Entities.Tasks;
 using Domain.Entities.Devices;
