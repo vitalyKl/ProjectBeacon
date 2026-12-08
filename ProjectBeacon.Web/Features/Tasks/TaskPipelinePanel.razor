@@ -331,7 +331,7 @@
     private bool CanRunRole(PipelineRole role)
     {
         var preflight = Pipeline?.Preflight;
-        if (preflight?.HasOnlineNativeWorkstation != true) return false;
+        if (preflight?.HasOnlineSupportedWorkstation != true) return false;
         return role switch
         {
             PipelineRole.Planner => preflight.PlannerModelConfigured,
@@ -359,10 +359,10 @@
                 : localized.Value;
         }
 
-        return Pipeline?.Preflight?.HasNativeWorkstation != true
-                ? L["PipelinePreflightNoNativeWorkstation"].Value
-                : Pipeline.Preflight.HasOnlineNativeWorkstation != true
-                    ? L["PipelineNativeWorkstationOffline"].Value
+        return Pipeline?.Preflight?.HasSupportedWorkstation != true
+                ? L["PipelinePreflightNoSupportedWorkstation"].Value
+                : Pipeline.Preflight.HasOnlineSupportedWorkstation != true
+                    ? L["PipelineWorkstationOffline"].Value
                     : L["PipelinePreflightNoRoleModel"].Value;
     }
 
