@@ -85,8 +85,8 @@ public class CreateOrgInviteHandler
                 return Result.Failure<InviteCreatedDto>("Invite already pending.");
         }
 
-        var capacity = await OrgMemberCapacity.CheckAsync(
-            db, _entitlements, request.OrgId, now, reservationToConsume: null, ct);
+        var capacity = await OrgMemberCapacity.CheckReservationAsync(
+            db, _entitlements, request.OrgId, email, now, reservationToConsume: null, ct);
         if (!capacity.Success)
             return Result.Failure<InviteCreatedDto>(capacity);
 
@@ -120,6 +120,7 @@ public class CreateProjectInviteHandler
     private readonly IConfiguration? _configuration;
     private readonly TimeProvider _timeProvider;
     private readonly IAuditWriter? _auditWriter;
+    private readonly IEntitlementEvaluator? _entitlements;
 
     public CreateProjectInviteHandler(
         IBeaconDbFactory dbFactory,
@@ -127,7 +128,8 @@ public class CreateProjectInviteHandler
         IAuthorizationService auth,
         IConfiguration? configuration = null,
         TimeProvider? timeProvider = null,
-        IAuditWriter? auditWriter = null)
+        IAuditWriter? auditWriter = null,
+        IEntitlementEvaluator? entitlements = null)
     {
         _dbFactory = dbFactory;
         _email = email;
@@ -135,6 +137,7 @@ public class CreateProjectInviteHandler
         _configuration = configuration;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _auditWriter = auditWriter;
+        _entitlements = entitlements;
     }
 
     public async Task<Result<InviteCreatedDto>> HandleAsync(CreateProjectInviteRequest request, CancellationToken ct = default)
@@ -150,7 +153,23 @@ public class CreateProjectInviteHandler
         if (!check.Success)
             return Result.Failure<InviteCreatedDto>(check);
 
-        var project = await db.Projects.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.Id == request.ProjectId, ct);
+        var project = await db.Projects.IgnoreQueryFilters()
+            .Where(item => item.Id == request.ProjectId)
+            .Select(item => new { item.Id, item.OrgId, item.Name })
+            .FirstOrDefaultAsync(ct);
+        if (project is null)
+            return Result.Failure<InviteCreatedDto>("Project not found.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await EntitlementCapacityLock.AcquireOrganizationAsync(
+            db.Database, transaction, project.OrgId, ct);
+
+        // Re-read the project after acquiring the workspace lock before creating a
+        // reservation. The lock serializes this path with Org invite creation/acceptance.
+        project = await db.Projects.IgnoreQueryFilters()
+            .Where(item => item.Id == request.ProjectId)
+            .Select(item => new { item.Id, item.OrgId, item.Name })
+            .FirstOrDefaultAsync(ct);
         if (project is null)
             return Result.Failure<InviteCreatedDto>("Project not found.");
 
@@ -175,6 +194,11 @@ public class CreateProjectInviteHandler
                 return Result.Failure<InviteCreatedDto>("Invite already pending.");
         }
 
+        var capacity = await OrgMemberCapacity.CheckReservationAsync(
+            db, _entitlements, project.OrgId, email, now, reservationToConsume: null, ct);
+        if (!capacity.Success)
+            return Result.Failure<InviteCreatedDto>(capacity);
+
         var raw = OpaqueToken.Generate(OpaqueToken.InvitePrefix);
         var invite = ProjectInvite.Create(request.ProjectId, email, request.Role, request.Actor.UserId!.Value, OpaqueToken.Hash(raw), now);
         db.ProjectInvites.Add(invite);
@@ -187,6 +211,7 @@ public class CreateProjectInviteHandler
             project.Id,
             detailsJson: """{"newState":"Pending"}"""));
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
 
         var url = InviteMail.Link(_configuration, raw);
         await InviteMail.TrySendAsync(_email, email, project.Name, url, ct);
@@ -329,8 +354,8 @@ public class AcceptInviteHandler
                 .AnyAsync(m => m.OrgId == invite.OrgId && m.UserId == user.Id, ct);
             if (!alreadyOrgMember)
             {
-                var capacity = await OrgMemberCapacity.CheckAsync(
-                    writeDb, _entitlements, invite.OrgId, now, invite.Id, ct);
+                var capacity = await OrgMemberCapacity.CheckReservationAsync(
+                    writeDb, _entitlements, invite.OrgId, user.Email, now, invite.Id, ct);
                 if (!capacity.Success)
                     return capacity;
             }
@@ -425,17 +450,12 @@ public class AcceptInviteHandler
         if (projectOrgLifecycle != OrganizationLifecycleStatus.Active)
             return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
 
-        var existingOrgMember = await projectWriteDb.OrgMembers.IgnoreQueryFilters()
-            .AnyAsync(m => m.OrgId == project.OrgId && m.UserId == user.Id, ct);
-        var matchingOrgInvite = await projectWriteDb.OrgInvites.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(i => i.OrgId == project.OrgId
-                && i.Email == user.Email
-                && i.Status == InviteStatus.Pending
-                && i.ExpiredAt >= now, ct);
-        if (!existingOrgMember)
+        var alreadyProjectMember = await projectWriteDb.ProjectMembers.IgnoreQueryFilters()
+            .AnyAsync(member => member.ProjectId == project.Id && member.UserId == user.Id, ct);
+        if (!alreadyProjectMember)
         {
-            var capacity = await OrgMemberCapacity.CheckAsync(
-                projectWriteDb, _entitlements, project.OrgId, now, matchingOrgInvite?.Id, ct);
+            var capacity = await OrgMemberCapacity.CheckReservationAsync(
+                projectWriteDb, _entitlements, project.OrgId, user.Email, now, projectInvite.Id, ct);
             if (!capacity.Success)
                 return capacity;
         }
@@ -443,22 +463,7 @@ public class AcceptInviteHandler
         if (!projectInvite.TryAccept(now))
             return Result.Failure("Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
 
-        if (!existingOrgMember)
-            projectWriteDb.OrgMembers.Add(OrgMember.Create(project.OrgId, user.Id, MemberRole.Member));
-        if (matchingOrgInvite is not null)
-        {
-            matchingOrgInvite.Expire();
-            _auditWriter?.Stage(projectWriteDb, AuditEventFactory.ForActor(
-                request.Actor,
-                "org.invite.expired",
-                "OrgInvite",
-                matchingOrgInvite.Id.ToString(),
-                project.OrgId,
-                project.Id,
-                detailsJson: """{"previousState":"Pending","newState":"Expired"}"""));
-        }
-        if (!await projectWriteDb.ProjectMembers.IgnoreQueryFilters()
-                .AnyAsync(m => m.ProjectId == projectInvite.ProjectId && m.UserId == user.Id, ct))
+        if (!alreadyProjectMember)
             projectWriteDb.ProjectMembers.Add(ProjectMember.Create(projectInvite.ProjectId, user.Id, projectInvite.Role));
 
         _auditWriter?.Stage(projectWriteDb, AuditEventFactory.ForActor(
@@ -679,10 +684,16 @@ internal static class InviteMail
 
 internal static class OrgMemberCapacity
 {
-    public static async Task<Result> CheckAsync(
+    /// <summary>
+    /// Ensures a new membership or invitation consumes a seat only when the email has
+    /// neither effective workspace access nor an existing pending Org/Project reservation.
+    /// The optional reservation id is excluded while converting that invitation to membership.
+    /// </summary>
+    public static async Task<Result> CheckReservationAsync(
         IBeaconDb db,
         IEntitlementEvaluator? entitlements,
         Guid orgId,
+        string email,
         DateTime now,
         Guid? reservationToConsume,
         CancellationToken ct)
@@ -690,16 +701,106 @@ internal static class OrgMemberCapacity
         if (entitlements is null)
             return Result.Ok();
 
-        var members = await db.OrgMembers.IgnoreQueryFilters()
-            .LongCountAsync(member => member.OrgId == orgId, ct);
-        var reservations = db.OrgInvites.IgnoreQueryFilters()
+        var normalizedEmail = email.Trim().ToLowerInvariant();
+        if (normalizedEmail.Length == 0)
+            return Result.Failure("Email is required.", ErrorKind.Validation);
+
+        var hasActiveSeat = await db.Users.IgnoreQueryFilters()
+            .AnyAsync(user => user.Email == normalizedEmail
+                && user.DisabledAt == null
+                && user.OperatorRole == null
+                && (db.OrgMembers.IgnoreQueryFilters()
+                        .Any(member => member.OrgId == orgId && member.UserId == user.Id)
+                    || db.ProjectMembers.IgnoreQueryFilters().Any(member =>
+                        member.UserId == user.Id
+                        && db.Projects.IgnoreQueryFilters().Any(project =>
+                            project.Id == member.ProjectId && project.OrgId == orgId))),
+                ct);
+        if (hasActiveSeat)
+            return Result.Ok();
+
+        var hasPendingOrgReservation = await db.OrgInvites.IgnoreQueryFilters()
+            .AnyAsync(invite => invite.OrgId == orgId
+                && invite.Email == normalizedEmail
+                && invite.Status == InviteStatus.Pending
+                && invite.ExpiredAt >= now
+                && (reservationToConsume == null || invite.Id != reservationToConsume.Value),
+                ct);
+        if (hasPendingOrgReservation)
+            return Result.Ok();
+
+        var hasPendingProjectReservation =
+            await (from invite in db.ProjectInvites.IgnoreQueryFilters()
+                   join project in db.Projects.IgnoreQueryFilters()
+                       on invite.ProjectId equals project.Id
+                   where project.OrgId == orgId
+                       && invite.Email == normalizedEmail
+                       && invite.Status == InviteStatus.Pending
+                       && invite.ExpiredAt >= now
+                       && (reservationToConsume == null || invite.Id != reservationToConsume.Value)
+                   select invite.Id)
+                .AnyAsync(ct);
+        if (hasPendingProjectReservation)
+            return Result.Ok();
+
+        return await CheckAsync(db, entitlements, orgId, now, reservationToConsume, ct);
+    }
+
+    private static async Task<Result> CheckAsync(
+        IBeaconDb db,
+        IEntitlementEvaluator entitlements,
+        Guid orgId,
+        DateTime now,
+        Guid? reservationToConsume,
+        CancellationToken ct)
+    {
+        var orgMemberUserIds = db.OrgMembers.IgnoreQueryFilters()
+            .Where(member => member.OrgId == orgId)
+            .Select(member => member.UserId);
+        var projectMemberUserIds =
+            from member in db.ProjectMembers.IgnoreQueryFilters()
+            join project in db.Projects.IgnoreQueryFilters()
+                on member.ProjectId equals project.Id
+            where project.OrgId == orgId
+            select member.UserId;
+
+        // Count each active human once even when they have several Project memberships
+        // and/or an Org membership. Disabled and platform-operator accounts are not seats.
+        var activeUserIds = db.Users.IgnoreQueryFilters()
+            .Where(user => user.DisabledAt == null
+                && user.OperatorRole == null
+                && orgMemberUserIds.Union(projectMemberUserIds).Contains(user.Id))
+            .Select(user => user.Id);
+        var activeCount = await activeUserIds.LongCountAsync(ct);
+        var activeEmails = db.Users.IgnoreQueryFilters()
+            .Where(user => activeUserIds.Contains(user.Id))
+            .Select(user => user.Email);
+
+        var pendingOrgEmails = db.OrgInvites.IgnoreQueryFilters()
             .Where(invite => invite.OrgId == orgId
                 && invite.Status == InviteStatus.Pending
-                && invite.ExpiredAt >= now);
-        if (reservationToConsume is { } consumedId)
-            reservations = reservations.Where(invite => invite.Id != consumedId);
+                && invite.ExpiredAt >= now
+                && (reservationToConsume == null || invite.Id != reservationToConsume.Value))
+            .Select(invite => invite.Email);
+        var pendingProjectEmails =
+            from invite in db.ProjectInvites.IgnoreQueryFilters()
+            join project in db.Projects.IgnoreQueryFilters()
+                on invite.ProjectId equals project.Id
+            where project.OrgId == orgId
+                && invite.Status == InviteStatus.Pending
+                && invite.ExpiredAt >= now
+                && (reservationToConsume == null || invite.Id != reservationToConsume.Value)
+            select invite.Email;
 
-        var currentUsage = members + await reservations.LongCountAsync(ct);
+        // A pending invite for an already active user, or the same email invited to
+        // multiple projects/orgs in this workspace, reserves only one seat.
+        var pendingSeatCount = await pendingOrgEmails
+            .Union(pendingProjectEmails)
+            .Where(email => !activeEmails.Contains(email))
+            .Distinct()
+            .LongCountAsync(ct);
+
+        var currentUsage = activeCount + pendingSeatCount;
         var quota = await entitlements.EvaluateAsync(
             orgId,
             new EntitlementRequirement(
