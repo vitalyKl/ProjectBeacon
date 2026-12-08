@@ -484,8 +484,7 @@ public sealed partial class PipelineHandlerTests
                 .ToListAsync(TestContext.Current.CancellationToken));
             Assert.Empty(await _db.WorkstationCommands.IgnoreQueryFilters()
                 .Where(command => command.ProjectId == projectId
-                    && command.Kind == WorkstationCommandKind.RunPipelineSession
-                    && command.PayloadJson.Contains(actorSession.Id.ToString()))
+                    && command.Kind == WorkstationCommandKind.RunPipelineSession)
                 .ToListAsync(TestContext.Current.CancellationToken));
         }
     }
