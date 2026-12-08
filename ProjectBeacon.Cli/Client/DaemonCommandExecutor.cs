@@ -955,7 +955,17 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
             // turn. Do not retry on disposed process handles and overwrite its confirmation.
             if (!abortAttempted)
             {
-                try { await runtime.StopServicesAsync(externalSessionId, CancellationToken.None); } catch { }
+                try
+                {
+                    await runtime.StopServicesAsync(externalSessionId, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    sessionWorktree.Preserve();
+                    throw new InvalidOperationException(
+                        "The Pipeline session cannot be acknowledged because managed service shutdown was not confirmed.",
+                        ex);
+                }
             }
         }
     }
