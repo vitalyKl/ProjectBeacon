@@ -234,9 +234,34 @@ internal sealed class NativeAgentRuntime : IAgentRuntime, IAgentRuntimeCapabilit
         }
 
         active?.Cancel();
+
+        Exception? turnFailure = null;
         if (activeTask is not null)
-            await activeTask.WaitAsync(ct);
+        {
+            try
+            {
+                await activeTask.WaitAsync(ct);
+            }
+            catch (OperationCanceledException) when (
+                active?.IsCancellationRequested == true && !ct.IsCancellationRequested)
+            {
+                // A server-requested stop is expected to cancel the active turn.
+            }
+            catch (Exception ex)
+            {
+                // Still attempt managed-service shutdown before surfacing a turn failure.
+                turnFailure = ex;
+            }
+        }
+
+        // A failure here must propagate: the daemon must not acknowledge cancellation
+        // while any managed service may still be running.
         await _services.StopAllAsync(sessionId, ct);
+
+        if (turnFailure is not null)
+            throw new InvalidOperationException(
+                "The agent turn failed while aborting; managed-service shutdown was attempted.",
+                turnFailure);
     }
 
     public Task StopServicesAsync(string sessionId, CancellationToken ct = default)
