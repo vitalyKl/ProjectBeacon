@@ -1046,24 +1046,19 @@
     private async Task ReloadProjectTrashAsync(Guid? orgId)
     {
         _deletedProjects = [];
-        if (!_canManageProjectLifecycle)
-            return;
 
-        var command = _actor.IsAdmin
-            ? new ListDeletedProjectsCommand(null, _actor)
-            : orgId is { } scopedOrgId
-                ? new ListDeletedProjectsCommand(scopedOrgId, _actor)
-                : null;
-        if (command is null)
-            return;
-
-        var result = await ListDeletedProjects.HandleAsync(command);
+        // The global endpoint returns every Org owned by this user (and every Org
+        // for System Admin). It is intentionally not a broad tenant bypass for normal
+        // members: the Application handler derives and enforces the exact owner Org set.
+        var result = await ListDeletedProjects.HandleAsync(
+            new ListDeletedProjectsCommand(null, _actor));
         if (!result.Success || result.Value is null)
         {
-            Notifications.Warning(Notifications.FormatFailure(
-                result, L["ProjectTrash"].Value, L["Load"].Value));
+            _canManageProjectLifecycle = false;
             return;
         }
+
+        _canManageProjectLifecycle = true;
         _deletedProjects = result.Value.ToList();
     }
 
