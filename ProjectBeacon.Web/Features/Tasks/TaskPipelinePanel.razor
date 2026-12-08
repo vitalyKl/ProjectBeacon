@@ -331,7 +331,9 @@
     private bool CanRunRole(PipelineRole role)
     {
         var preflight = Pipeline?.Preflight;
-        if (preflight?.HasOnlineSupportedWorkstation != true) return false;
+        if (preflight?.HasOnlineSupportedWorkstation != true
+            || preflight.PipelineWorkstationBlockedReason is not null)
+            return false;
         return role switch
         {
             PipelineRole.Planner => preflight.PlannerModelConfigured,
