@@ -121,7 +121,7 @@ public static class DeviceEndpoints
     {
         var actor = ctx.GetActor();
         var result = await handler.HandleAsync(
-            new CompleteCommandCommand(new CompleteCommandRequest(id, actor.DeviceId!.Value, body.Success, body.ResultJson, body.Error, body.Generation)), ct);
+            new CompleteCommandCommand(new CompleteCommandRequest(id, actor.DeviceId!.Value, body.Success, body.ResultJson, body.Error, body.Generation, body.Cancelled)), ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult(404);
     }
 
