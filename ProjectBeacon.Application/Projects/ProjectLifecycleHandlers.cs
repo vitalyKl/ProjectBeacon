@@ -112,7 +112,6 @@ internal static class ProjectLifecycleMutation
 public sealed class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand, Result<bool>>
 {
     private readonly IBeaconDbFactory _dbFactory;
-    private readonly IAuthorizationService _auth;
     private readonly IAuditWriter? _auditWriter;
 
     public DeleteProjectHandler(
@@ -121,7 +120,7 @@ public sealed class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand,
         IAuditWriter? auditWriter = null)
     {
         _dbFactory = dbFactory;
-        _auth = auth;
+        ArgumentNullException.ThrowIfNull(auth);
         _auditWriter = auditWriter;
     }
 
@@ -179,7 +178,6 @@ public sealed class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand,
 public sealed class RestoreProjectHandler : ICommandHandler<RestoreProjectCommand, Result<bool>>
 {
     private readonly IBeaconDbFactory _dbFactory;
-    private readonly IAuthorizationService _auth;
     private readonly IAuditWriter? _auditWriter;
 
     public RestoreProjectHandler(
@@ -188,7 +186,7 @@ public sealed class RestoreProjectHandler : ICommandHandler<RestoreProjectComman
         IAuditWriter? auditWriter = null)
     {
         _dbFactory = dbFactory;
-        _auth = auth;
+        ArgumentNullException.ThrowIfNull(auth);
         _auditWriter = auditWriter;
     }
 
@@ -223,17 +221,16 @@ public sealed class RestoreProjectHandler : ICommandHandler<RestoreProjectComman
             ct);
 }
 
-/// <summary>Lists deleted projects for one organization; regular project members cannot view Trash.</summary>
+/// <summary>Lists deleted projects across the caller's owned organizations or globally for System Admin; regular project members cannot view Trash.</summary>
 public sealed class ListDeletedProjectsHandler
     : ICommandHandler<ListDeletedProjectsCommand, Result<IReadOnlyList<DeletedProjectDto>>>
 {
     private readonly IBeaconDbFactory _dbFactory;
-    private readonly IAuthorizationService _auth;
 
     public ListDeletedProjectsHandler(IBeaconDbFactory dbFactory, IAuthorizationService auth)
     {
         _dbFactory = dbFactory;
-        _auth = auth;
+        ArgumentNullException.ThrowIfNull(auth);
     }
 
     public async Task<Result<IReadOnlyList<DeletedProjectDto>>> HandleAsync(
