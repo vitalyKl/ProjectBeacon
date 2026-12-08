@@ -46,6 +46,45 @@ public class ExpiredRecordsCleanupServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ExpiredSoftDeletedProject_IsPermanentlyPurged()
+    {
+        var org = Org.Create("Purge Org");
+        _db.Orgs.Add(org);
+        var project = Project.Create("Expired Project", null, org.Id);
+        project.SoftDelete(DateTime.UtcNow.AddDays(-31), TimeSpan.FromDays(30));
+        _db.Projects.Add(project);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var service = CreateService(_connection);
+        var result = await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(result >= 1);
+        _db.ChangeTracker.Clear();
+        Assert.False(await _db.Projects.IgnoreQueryFilters().AnyAsync(
+            item => item.Id == project.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SoftDeletedProjectInsideRecoveryWindow_IsRetained()
+    {
+        var org = Org.Create("Recovery Org");
+        _db.Orgs.Add(org);
+        var project = Project.Create("Recoverable Project", null, org.Id);
+        project.SoftDelete(DateTime.UtcNow.AddDays(-5), TimeSpan.FromDays(30));
+        _db.Projects.Add(project);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var service = CreateService(_connection);
+        await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        _db.ChangeTracker.Clear();
+        var retained = await _db.Projects.IgnoreQueryFilters().AsNoTracking()
+            .SingleAsync(item => item.Id == project.Id, TestContext.Current.CancellationToken);
+        Assert.NotNull(retained.DeletedAt);
+        Assert.True(retained.PurgeAfter > DateTime.UtcNow);
+    }
+
+    [Fact]
     public async Task NoExpiredRecords_ReturnsZero()
     {
         var service = CreateService(_connection);

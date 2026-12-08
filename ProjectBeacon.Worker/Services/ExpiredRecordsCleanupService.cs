@@ -102,8 +102,107 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
                 _logger.LogInformation("Expired {Count} project invites", expiredProjectInvites.Count);
 
             await db.SaveChangesAsync(ct);
+            var purgedProjects = await PurgeExpiredProjectsAsync(db, now, ct);
+            total += purgedProjects;
+            if (purgedProjects > 0)
+                _logger.LogInformation("Permanently purged {Count} projects after the recovery window", purgedProjects);
         }
 
         return total;
+    }
+}
+
+    private const int ProjectPurgeBatchSize = 25;
+
+    private static async Task<int> PurgeExpiredProjectsAsync(
+        BeaconDbContext db, DateTime now, CancellationToken ct)
+    {
+        var dueProjectIds = await db.Projects.IgnoreQueryFilters()
+            .Where(project => project.DeletedAt != null && project.PurgeAfter <= now)
+            .OrderBy(project => project.PurgeAfter)
+            .Select(project => project.Id)
+            .Take(ProjectPurgeBatchSize)
+            .ToListAsync(ct);
+
+        var purged = 0;
+        foreach (var projectId in dueProjectIds)
+        {
+            var strategy = db.Database.CreateExecutionStrategy();
+            var didPurge = await strategy.ExecuteAsync(async () =>
+            {
+                db.ChangeTracker.Clear();
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+                // This no-op revision update serializes purge against project/runtime mutation.
+                var locked = await db.Projects.IgnoreQueryFilters()
+                    .Where(project => project.Id == projectId
+                        && project.DeletedAt != null
+                        && project.PurgeAfter <= now)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(project => project.Revision, project => project.Revision), ct);
+                if (locked != 1)
+                    return false;
+
+                var hasActiveWorkstationCommand = await db.WorkstationCommands.IgnoreQueryFilters()
+                    .AnyAsync(command => command.ProjectId == projectId
+                        && (command.Status == WorkstationCommandStatus.Pending
+                            || command.Status == WorkstationCommandStatus.Running), ct);
+                var hasActivePipelineSession = await db.PipelineSessions.IgnoreQueryFilters()
+                    .AnyAsync(session => session.ProjectId == projectId
+                        && (session.Status == SessionStatus.Ready
+                            || session.Status == SessionStatus.Active
+                            || session.Status == SessionStatus.WaitingForUser), ct);
+                var hasStreamingChat = await db.ChatSessions.IgnoreQueryFilters()
+                    .AnyAsync(session => session.ProjectId == projectId
+                        && session.Status == ChatSessionStatus.Streaming, ct);
+                if (hasActiveWorkstationCommand || hasActivePipelineSession || hasStreamingChat)
+                    return false;
+
+                var taskIds = db.Tasks.IgnoreQueryFilters()
+                    .Where(task => task.ProjectId == projectId)
+                    .Select(task => task.Id);
+                await db.TaskDependencies.IgnoreQueryFilters()
+                    .Where(dependency => taskIds.Contains(dependency.TaskId)
+                        || taskIds.Contains(dependency.DependentTaskId))
+                    .ExecuteDeleteAsync(ct);
+
+                await db.Decisions.IgnoreQueryFilters()
+                    .Where(decision => decision.ProjectId == projectId)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(decision => decision.SupersededById, (Guid?)null), ct);
+                await db.Decisions.IgnoreQueryFilters()
+                    .Where(decision => decision.ProjectId == projectId)
+                    .ExecuteDeleteAsync(ct);
+
+                // Context sections in other projects may reference this project's repository id.
+                await db.ContextSections.IgnoreQueryFilters()
+                    .Where(section => section.RepoId == projectId && section.ProjectId != projectId)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(section => section.RepoId, (Guid?)null), ct);
+                await db.ContextSections.IgnoreQueryFilters()
+                    .Where(section => section.ProjectId == projectId)
+                    .ExecuteDeleteAsync(ct);
+                await db.Constraints.IgnoreQueryFilters()
+                    .Where(constraint => constraint.ProjectId == projectId)
+                    .ExecuteDeleteAsync(ct);
+
+                var project = await db.Projects.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(item => item.Id == projectId, ct);
+                if (project is null)
+                    return false;
+
+                // Hard deletion is server-side only. Cascade removes hosted Beacon rows;
+                // it never asks a workstation to remove local folders, repositories or worktrees.
+                db.Projects.Remove(project);
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return true;
+            });
+
+            if (didPurge)
+                purged++;
+        }
+
+        return purged;
     }
 }

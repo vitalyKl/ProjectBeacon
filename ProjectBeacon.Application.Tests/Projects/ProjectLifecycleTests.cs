@@ -196,7 +196,7 @@ public sealed class ProjectLifecycleTests : IDisposable
 
         Assert.False(deleted.Success);
         Assert.Equal(ErrorKind.Conflict, deleted.Kind);
-        Assert.Contains("queued or running Pipeline/ReviewCheck work", deleted.Error);
+        Assert.Contains("queued or running work on a workstation", deleted.Error);
         Assert.True(await _db.Projects.IgnoreQueryFilters().AnyAsync(
             project => project.Id == projectId,
             TestContext.Current.CancellationToken));
@@ -206,13 +206,21 @@ public sealed class ProjectLifecycleTests : IDisposable
     }
 
     [Fact]
-    public async Task Delete_RemovesProject()
+    public async Task Delete_SoftDeletesForThirtyDaysAndRetainsProjectRow()
     {
         var (actor, projectId) = await CreateOwnedProject();
         var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
             .HandleAsync(new DeleteProjectCommand(projectId, actor), TestContext.Current.CancellationToken);
         Assert.True(deleted.Success, deleted.Error);
-        Assert.False(await _db.Projects.IgnoreQueryFilters().AnyAsync(p => p.Id == projectId, TestContext.Current.CancellationToken));
+
+        _db.ChangeTracker.Clear();
+        var project = await _db.Projects.IgnoreQueryFilters().AsNoTracking()
+            .SingleAsync(p => p.Id == projectId, TestContext.Current.CancellationToken);
+        Assert.NotNull(project.DeletedAt);
+        Assert.NotNull(project.PurgeAfter);
+        Assert.InRange(project.PurgeAfter!.Value - project.DeletedAt!.Value,
+            TimeSpan.FromDays(30) - TimeSpan.FromSeconds(1),
+            TimeSpan.FromDays(30) + TimeSpan.FromSeconds(1));
     }
 
     private async Task<(ActorContext Actor, Guid ProjectId)> CreateOwnedProject(IEntitlementEvaluator? evaluator = null)
