@@ -35,6 +35,7 @@
 @inject SetProjectVersionPolicyHandler SetVersionPolicy
 @inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
 @inject IBeaconDbFactory DbFactory
+@inject ITenantContext Tenant
 @inject DeleteProjectHandler DeleteProject
 @inject ListDeletedProjectsHandler ListDeletedProjects
 @inject RestoreProjectHandler RestoreProject
@@ -113,12 +114,14 @@
             {
                 <MudTable Items="_deletedProjects" Dense="true" Hover="true">
                     <HeaderContent>
+                        <MudTh>@L["ProjectTrashOrganization"]</MudTh>
                         <MudTh>@L["ProjectName"]</MudTh>
                         <MudTh>@L["ProjectTrashDeletedAt"]</MudTh>
                         <MudTh>@L["ProjectTrashPurgeAt"]</MudTh>
                         <MudTh></MudTh>
                     </HeaderContent>
                     <RowTemplate>
+                        <MudTd DataLabel="@L["ProjectTrashOrganization"]">@context.OrganizationName</MudTd>
                         <MudTd DataLabel="@L["ProjectName"]">@context.Name</MudTd>
                         <MudTd DataLabel="@L["ProjectTrashDeletedAt"]"><LocalTime Value="context.DeletedAtUtc" Format="g" /></MudTd>
                         <MudTd DataLabel="@L["ProjectTrashPurgeAt"]"><LocalTime Value="context.PurgeAtUtc" Format="g" /></MudTd>
@@ -725,7 +728,16 @@
             return;
         }
         if (current.Value is null)
+        {
+            // Owners can still restore the last deleted project after their active
+            // project list becomes empty. System Admin uses the global Trash endpoint.
+            var orgId = _actor.OrgId ?? Tenant.OrgId;
+            _currentProjectOrgId = orgId;
+            _canManageProjectLifecycle = _actor.IsAdmin
+                || (orgId is { } ownerOrgId && await CanManageProjectLifecycleAsync(ownerOrgId));
+            await ReloadProjectTrashAsync(orgId);
             return;
+        }
         _projectId = current.Value.Id;
         _currentProjectOrgId = current.Value.OrgId;
         _canManageProjectLifecycle = await CanManageProjectLifecycleAsync(current.Value.OrgId);
@@ -1031,14 +1043,21 @@
             && member.Role == MemberRole.Owner);
     }
 
-    private async Task ReloadProjectTrashAsync(Guid orgId)
+    private async Task ReloadProjectTrashAsync(Guid? orgId)
     {
         _deletedProjects = [];
         if (!_canManageProjectLifecycle)
             return;
 
-        var result = await ListDeletedProjects.HandleAsync(
-            new ListDeletedProjectsCommand(orgId, _actor));
+        var command = _actor.IsAdmin
+            ? new ListDeletedProjectsCommand(null, _actor)
+            : orgId is { } scopedOrgId
+                ? new ListDeletedProjectsCommand(scopedOrgId, _actor)
+                : null;
+        if (command is null)
+            return;
+
+        var result = await ListDeletedProjects.HandleAsync(command);
         if (!result.Success || result.Value is null)
         {
             Notifications.Warning(Notifications.FormatFailure(
@@ -1075,6 +1094,11 @@
             Notifications.Add(L["ProjectRestored"].Value, Severity.Success);
             await ReloadProjects();
             await ReloadProjectTrashAsync(project.OrgId);
+            if (_projectId is null)
+            {
+                OpenProject(project.Id);
+                return;
+            }
         }
         finally
         {
@@ -1225,7 +1249,7 @@
             }
             if (projectId == _projectId)
             {
-                Navigation.NavigateTo("/projects/new", forceLoad: true);
+                Navigation.NavigateTo("/project/settings", forceLoad: true);
                 return;
             }
             Notifications.Add(L["ProjectDeleted"].Value, Severity.Success);
