@@ -149,7 +149,7 @@ public sealed class InviteAndPasswordTests : IDisposable
     }
 
     [Fact]
-    public async Task Register_WithProjectInvite_JoinsProjectAndOrg()
+    public async Task Register_WithProjectInvite_CreatesOnlyProjectMembership()
     {
         var admin = await SeedAdminAsync();
         var org = Org.Create("Acme");
@@ -160,11 +160,15 @@ public sealed class InviteAndPasswordTests : IDisposable
         _db.ProjectMembers.Add(ProjectMember.Create(project.Id, admin.Id, MemberRole.Owner));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
+        var orgInvite = await new CreateOrgInviteHandler(Factory(), _mail, _auth, _open).HandleAsync(
+            new CreateOrgInviteRequest(org.Id, "bob@test.com", MemberRole.Admin, Human(admin.Id, true)),
+            TestContext.Current.CancellationToken);
+        Assert.True(orgInvite.Success, orgInvite.Error);
+
         var invited = await new CreateProjectInviteHandler(Factory(), _mail, _auth, _open).HandleAsync(
             new CreateProjectInviteRequest(project.Id, "bob@test.com", MemberRole.Member, Human(admin.Id, true)), TestContext.Current.CancellationToken);
         Assert.True(invited.Success, invited.Error);
         Assert.Contains("invite?token=", invited.Value!.Url);
-        Assert.Single(_mail.Sent);
 
         var registered = await new RegisterHandler(Factory(), new BcryptPasswordHasher(), _inviteOnly).HandleAsync(
             new RegisterCommand(new RegisterRequest("bob", "bob@test.com", "password1", invited.Value.Token)), TestContext.Current.CancellationToken);
@@ -172,8 +176,10 @@ public sealed class InviteAndPasswordTests : IDisposable
 
         Assert.True(await _db.ProjectMembers.IgnoreQueryFilters()
             .AnyAsync(m => m.ProjectId == project.Id && m.UserId == registered.Value!.UserId, TestContext.Current.CancellationToken));
-        Assert.True(await _db.OrgMembers.IgnoreQueryFilters()
+        Assert.False(await _db.OrgMembers.IgnoreQueryFilters()
             .AnyAsync(m => m.OrgId == org.Id && m.UserId == registered.Value!.UserId, TestContext.Current.CancellationToken));
+        Assert.Equal(InviteStatus.Pending, (await _db.OrgInvites.IgnoreQueryFilters()
+            .SingleAsync(invite => invite.Id == orgInvite.Value!.Id, TestContext.Current.CancellationToken)).Status);
     }
 
     [Fact]
@@ -539,6 +545,85 @@ public sealed class InviteAndPasswordTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateOrgInvite_CountsProjectMembershipAndDeduplicatesWorkspaceSeats()
+    {
+        var owner = User.Create("seat-owner", "seat-owner@workspace.test", "hash");
+        var org = Org.Create("Shared seat organization");
+        var project = Project.Create("Shared seat project", null, org.Id);
+        _db.Users.Add(owner);
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, owner.Id, MemberRole.Owner));
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, owner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var evaluator = new MemberLimitEvaluator(2);
+        var created = await new CreateOrgInviteHandler(
+            Factory(), _mail, _auth, _open, entitlements: evaluator).HandleAsync(
+                new CreateOrgInviteRequest(org.Id, "new-seat@workspace.test", MemberRole.Member, Human(owner.Id, false)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(created.Success, created.Error);
+        Assert.Equal(1L, evaluator.LastRequirement?.CurrentUsage);
+    }
+
+    [Fact]
+    public async Task CreateProjectInvite_ReservesSharedWorkspaceSeat()
+    {
+        var owner = User.Create("project-seat-owner", "project-seat-owner@workspace.test", "hash");
+        var org = Org.Create("Project invite capacity organization");
+        var project = Project.Create("Project", null, org.Id);
+        _db.Users.Add(owner);
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, owner.Id, MemberRole.Owner));
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, owner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var evaluator = new MemberLimitEvaluator(1);
+        var created = await new CreateProjectInviteHandler(
+            Factory(), _mail, _auth, _open, entitlements: evaluator).HandleAsync(
+                new CreateProjectInviteRequest(project.Id, "another-seat@workspace.test", MemberRole.Member, Human(owner.Id, false)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(created.Success);
+        Assert.Equal("entitlement_limit_exceeded", created.ErrorCode);
+        Assert.Equal(1L, evaluator.LastRequirement?.CurrentUsage);
+        Assert.Empty(await _db.ProjectInvites.IgnoreQueryFilters()
+            .Where(invite => invite.ProjectId == project.Id && invite.Status == InviteStatus.Pending)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AddProjectMember_CannotBypassSharedWorkspaceSeatLimit()
+    {
+        var owner = User.Create("direct-seat-owner", "direct-seat-owner@workspace.test", "hash");
+        var member = User.Create("direct-seat-member", "direct-seat-member@workspace.test", "hash");
+        var org = Org.Create("Direct project member capacity organization");
+        var project = Project.Create("Project", null, org.Id);
+        _db.Users.AddRange(owner, member);
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, owner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var evaluator = new MemberLimitEvaluator(1);
+        var result = await new AddProjectMemberHandler(
+            Factory(), _auth, entitlements: evaluator).HandleAsync(
+                new AddProjectMemberCommand(
+                    new AddProjectMemberRequest(project.Id, member.Id, MemberRole.Member),
+                    Human(owner.Id, false)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal("entitlement_limit_exceeded", result.ErrorCode);
+        Assert.Equal(1L, evaluator.LastRequirement?.CurrentUsage);
+        Assert.False(await _db.ProjectMembers.IgnoreQueryFilters()
+            .AnyAsync(item => item.ProjectId == project.Id && item.UserId == member.Id,
+                TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task AcceptOrgInvite_RechecksMemberCapacityAndLeavesInvitePendingWhenFull()
     {
         var admin = await SeedAdminAsync();
@@ -605,7 +690,7 @@ public sealed class InviteAndPasswordTests : IDisposable
     }
 
     [Fact]
-    public async Task AcceptProjectInvite_ConsumesMatchingOrgInviteReservationOnce()
+    public async Task AcceptProjectInvite_DoesNotConsumeMatchingOrgInvite()
     {
         var admin = await SeedAdminAsync();
         var invitedUser = User.Create("dual-invite", "dual-invite@seat-limited.test", "hash");
@@ -634,13 +719,13 @@ public sealed class InviteAndPasswordTests : IDisposable
                 TestContext.Current.CancellationToken);
 
         Assert.True(accepted.Success, accepted.Error);
-        Assert.True(await _db.OrgMembers.IgnoreQueryFilters().AnyAsync(
+        Assert.False(await _db.OrgMembers.IgnoreQueryFilters().AnyAsync(
             member => member.OrgId == org.Id && member.UserId == invitedUser.Id,
             TestContext.Current.CancellationToken));
         Assert.True(await _db.ProjectMembers.IgnoreQueryFilters().AnyAsync(
             member => member.ProjectId == project.Id && member.UserId == invitedUser.Id,
             TestContext.Current.CancellationToken));
-        Assert.Equal(InviteStatus.Expired, (await _db.OrgInvites.IgnoreQueryFilters()
+        Assert.Equal(InviteStatus.Pending, (await _db.OrgInvites.IgnoreQueryFilters()
             .SingleAsync(invite => invite.Id == orgInvite.Value!.Id, TestContext.Current.CancellationToken)).Status);
     }
 
