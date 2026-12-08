@@ -30,8 +30,11 @@ public sealed class ApiContractsTests
 
         Assert.Equal("{}", JsonSerializer.Serialize(new EmptyRequest(), options));
         Assert.Equal(
-            """{"success":true,"resultJson":"{}","error":null,"generation":4}""",
+            """{"success":true,"resultJson":"{}","error":null,"generation":4,"cancelled":false}""",
             JsonSerializer.Serialize(new CommandCompletionRequest(true, "{}", null, 4), options));
+        Assert.Equal(
+            """{"success":false,"resultJson":null,"error":"stopped","generation":7,"cancelled":true}""",
+            JsonSerializer.Serialize(new CommandCompletionRequest(false, null, "stopped", 7, true), options));
         Assert.Equal(
             """{"generation":4,"progressJson":"{}"}""",
             JsonSerializer.Serialize(new CommandProgressRequest(4, "{}"), options));
