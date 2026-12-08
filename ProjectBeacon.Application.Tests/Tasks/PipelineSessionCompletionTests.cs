@@ -158,6 +158,50 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task CompleteCommand_CancelledAcknowledgement_IsRejectedBeforeStopRequestIsClaimed()
+    {
+        var (projectId, session, command, deviceId) = await SeedActivePipelineCommandAsync(
+            "Reject acknowledgement before stop request claim");
+        session.Close();
+        var stopCommand = WorkstationCommand.Create(
+            deviceId,
+            WorkstationCommandKind.CancelRunningCommand,
+            JsonSerializer.Serialize(new
+            {
+                targetCommandId = command.Id,
+                generation = 1
+            }),
+            projectId,
+            command.RequestedByUserId);
+        _db.WorkstationCommands.Add(stopCommand);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CompleteCommandHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var result = await handler.HandleAsync(
+            new CompleteCommandCommand(new CompleteCommandRequest(
+                command.Id,
+                deviceId,
+                Success: false,
+                ResultJson: null,
+                Error: "stopped",
+                Generation: 1,
+                Cancelled: true)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("No matching server-issued cancellation request", result.Error);
+        using (TenantScope.EnterUnscoped())
+        {
+            var storedCommand = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == command.Id, TestContext.Current.CancellationToken);
+            var storedStop = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == stopCommand.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Running, storedCommand.Status);
+            Assert.Equal(WorkstationCommandStatus.Pending, storedStop.Status);
+        }
+    }
+
+    [Fact]
     public async Task CompleteCommand_CancelledAcknowledgement_IsRejectedForPendingGeneration()
     {
         var (projectId, _, command, deviceId) = await SeedActivePipelineCommandAsync("Reject premature cancellation acknowledgement");
