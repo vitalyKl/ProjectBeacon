@@ -251,7 +251,8 @@ public sealed class DaemonCommandLoopTests
             Assert.True(cancellation.RootElement.GetProperty("success").GetBoolean());
             Assert.False(cancellation.RootElement.GetProperty("cancelled").GetBoolean());
             Assert.Equal(1, cancellation.RootElement.GetProperty("generation").GetInt32());
-            Assert.False(cancellation.RootElement.GetProperty("resultJson").GetString() is { } resultJson ? JsonDocument.Parse(resultJson).RootElement.GetProperty("matched") : default.GetBoolean());
+            using var result = JsonDocument.Parse(cancellation.RootElement.GetProperty("resultJson").GetString() ?? "{}");
+            Assert.False(result.RootElement.GetProperty("matched").GetBoolean());
         }
 
         Assert.Equal(1, executor.PromptExecutions);
