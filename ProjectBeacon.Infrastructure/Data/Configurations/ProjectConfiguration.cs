@@ -16,6 +16,10 @@ public class ProjectConfiguration : IEntityTypeConfiguration<Project>
         entity.Property(e => e.Revision).HasDefaultValue(1).IsConcurrencyToken().IsRequired();
         entity.Property(e => e.CreatedAt).IsRequired();
         entity.Property(e => e.UpdatedAt);
+        entity.Property(e => e.DeletedAtUtc);
+        entity.Property(e => e.PurgeAtUtc);
+        entity.HasIndex(e => e.PurgeAtUtc)
+            .HasFilter("\"PurgeAtUtc\" IS NOT NULL");
         entity.Property(e => e.McpServersCipher).IsRequired().HasColumnType("text");
         entity.Property(e => e.ProposalPoliciesJson)
             .IsRequired()

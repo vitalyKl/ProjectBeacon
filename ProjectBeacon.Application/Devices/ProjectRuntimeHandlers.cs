@@ -449,6 +449,27 @@ internal static class ProjectRuntimeMutationGate
         Guid projectId,
         CancellationToken ct)
     {
+        // This is the common mutation gate for Pipeline, runtime, workstation command,
+        // Git and Release operations. A retained Project row is not an active project:
+        // never let an IgnoreQueryFilters callsite use the row lock to start new work.
+        var locked = await db.Projects.IgnoreQueryFilters()
+            .Where(project => project.Id == projectId && project.DeletedAtUtc == null)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(project => project.Revision, project => project.Revision), ct);
+        return locked == 1;
+    }
+
+    /// <summary>
+    /// Lifecycle-only row lock. Delete/restore must also lock an already deleted Project,
+    /// so this overload is intentionally separate from the active-project mutation gate.
+    /// Callers must already be using the bounded, explicitly unscoped lifecycle context and
+    /// perform the owner/System Admin authorization before changing state.
+    /// </summary>
+    public static async Task<bool> TryLockProjectLifecycleAsync(
+        IBeaconDb db,
+        Guid projectId,
+        CancellationToken ct)
+    {
         var locked = await db.Projects.IgnoreQueryFilters()
             .Where(project => project.Id == projectId)
             .ExecuteUpdateAsync(update => update

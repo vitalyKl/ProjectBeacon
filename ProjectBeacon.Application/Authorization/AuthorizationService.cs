@@ -466,14 +466,22 @@ public sealed class AuthorizationService : IAuthorizationService
         CancellationToken ct)
     {
         var targetOrgId = orgId;
-        if (targetOrgId is null && projectId is { } requestedProject)
+        if (projectId is { } requestedProject)
         {
-            targetOrgId = await db.Projects.IgnoreQueryFilters()
-                .Where(project => project.Id == requestedProject)
-                .Select(project => (Guid?)project.OrgId)
+            // Project lifecycle is an access boundary of its own. This check must run
+            // before the System Admin fast path and also when callers supply OrgId,
+            // otherwise direct runtime/diagnostic routes can read retained project data.
+            var project = await db.Projects.IgnoreQueryFilters()
+                .Where(candidate => candidate.Id == requestedProject)
+                .Select(candidate => new { candidate.OrgId, candidate.DeletedAtUtc })
                 .FirstOrDefaultAsync(ct);
-            if (targetOrgId is null)
+            if (project is null || project.DeletedAtUtc is not null)
                 return Result.Failure("Project not found.", ErrorKind.NotFound);
+
+            if (targetOrgId is { } requestedOrg && requestedOrg != project.OrgId)
+                return Result.Failure("Project not found.", ErrorKind.NotFound);
+
+            targetOrgId ??= project.OrgId;
         }
 
         if (targetOrgId is not { } resolvedOrgId)
@@ -534,7 +542,7 @@ public sealed class AuthorizationService : IAuthorizationService
         Guid projectId,
         CancellationToken ct) =>
         await db.Projects.IgnoreQueryFilters()
-            .Where(p => p.Id == projectId)
+            .Where(p => p.Id == projectId && p.DeletedAtUtc == null)
             .Select(p => (Guid?)p.OrgId)
             .FirstOrDefaultAsync(ct);
 

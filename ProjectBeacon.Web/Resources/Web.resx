@@ -811,14 +811,14 @@
 <data name="DeleteProject" xml:space="preserve">
     <value>Delete project</value>
   </data>
-<data name="DeleteProjectConfirm" xml:space="preserve">
-    <value>Delete {0}? Its tasks, context, and members are removed.</value>
+  <data name="DeleteProjectConfirm" xml:space="preserve">
+    <value>Move {0} to Trash? It will be hidden immediately and permanently deleted after 30 days. Local folders and worktrees on your devices are not touched.</value>
   </data>
 <data name="ProjectRenamed" xml:space="preserve">
     <value>Project saved.</value>
   </data>
-<data name="ProjectDeleted" xml:space="preserve">
-    <value>Project deleted.</value>
+  <data name="ProjectDeleted" xml:space="preserve">
+    <value>Project moved to Trash.</value>
   </data>
 <data name="ProjectNameRequired" xml:space="preserve">
     <value>Project name is required.</value>
@@ -3964,4 +3964,40 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>The selected workstation is invalid.</value>
   </data>
+  <data name="ProjectTrash" xml:space="preserve">
+    <value>Project Trash</value>
+  </data>
+
+  <data name="ProjectTrashLead" xml:space="preserve">
+    <value>Deleted projects can be restored by an Organization Owner or System Admin for 30 days. API tokens remain revoked and invitations remain expired after restore.</value>
+  </data>
+
+  <data name="ProjectTrashEmpty" xml:space="preserve">
+    <value>No deleted projects.</value>
+  </data>
+
+  <data name="ProjectTrashDeletedAt" xml:space="preserve">
+    <value>Deleted at</value>
+  </data>
+
+  <data name="ProjectTrashPurgeAt" xml:space="preserve">
+    <value>Permanent removal</value>
+  </data>
+
+  <data name="RestoreProject" xml:space="preserve">
+    <value>Restore project</value>
+  </data>
+
+  <data name="RestoreProjectConfirm" xml:space="preserve">
+    <value>Restore {0} to the active workspace? API tokens remain revoked and invitations remain expired.</value>
+  </data>
+
+  <data name="ProjectRestored" xml:space="preserve">
+    <value>Project restored.</value>
+  </data>
+
+  <data name="ProjectTrashOrganization" xml:space="preserve">
+    <value>Organization</value>
+  </data>
+
 </root>

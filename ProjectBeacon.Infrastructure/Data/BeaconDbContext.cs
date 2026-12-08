@@ -122,7 +122,8 @@ public class BeaconDbContext : DbContext, IBeaconDb
             || e.LifecycleStatus == OrganizationLifecycleStatus.Active);
         modelBuilder.Entity<Project>().HasQueryFilter(e =>
             FilterUnscoped
-            || (FilterOrgId != null
+            || (e.DeletedAtUtc == null
+                && FilterOrgId != null
                 && e.OrgId == FilterOrgId
                 && FilterOrganizationLifecycleAllowsAccess));
 

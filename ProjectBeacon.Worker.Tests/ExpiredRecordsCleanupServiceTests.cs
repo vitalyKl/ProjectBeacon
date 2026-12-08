@@ -1,8 +1,12 @@
 namespace ProjectBeacon.Worker.Tests;
 
 using Domain.Common;
+using Domain.Entities.Chat;
+using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
+using Domain.Entities.Roadmap;
+using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -194,4 +198,217 @@ public class ExpiredRecordsCleanupServiceTests : IDisposable
         var reloaded = await _db.ProjectInvites.AsNoTracking().FirstAsync(i => i.Id == invite.Id, TestContext.Current.CancellationToken);
         Assert.Equal(InviteStatus.Expired, reloaded.Status);
     }
+
+    [Fact]
+    public async Task ExpiredProject_IsPurgedWithRestrictedReleaseTaskAndDeviceRelations()
+    {
+        var user = User.Create("purge-history-owner", "purge-history@example.test", "hash");
+        var org = Org.Create("Purge history org");
+        var project = Project.Create("Expired project", null, org.Id);
+        project.SoftDelete(DateTime.UtcNow.AddDays(-Project.RecoveryWindowDays - 1));
+
+        var device = DaemonDevice.Create(
+            "purge-history-workstation",
+            user.Id,
+            "purge-history-fingerprint",
+            "purge-history-device-token",
+            "purge-history-prefix");
+        var runtime = ProjectRuntime.Create(project.Id, device.Id, Path.Combine(Path.GetTempPath(), "beacon-purge-retained-local-root"));
+        var completedCommand = WorkstationCommand.Create(
+            device.Id, WorkstationCommandKind.InitProject, "{}", project.Id, user.Id);
+        completedCommand.Succeed("{}");
+
+        var release = Release.Create("1.0", null, project.Id, "1.0.0", "main", 1);
+        var candidate = ReleaseCandidateSnapshot.Create(
+            project.Id,
+            release.Id,
+            Guid.NewGuid(),
+            device.Id,
+            "1.0.0",
+            "v1.0.0",
+            "main",
+            new string('a', 40),
+            new string('b', 40),
+            new string('c', 40),
+            new string('d', 40),
+            versionPolicyRevision: 1,
+            releaseRevision: 1,
+            manifestSha256: new string('e', 64),
+            snapshotJson: "{}",
+            preparedAtUtc: DateTime.UtcNow);
+        var milestone = Milestone.Create("Archived milestone", null, project.Id, 1);
+        milestone.AssignRelease(release.Id);
+
+        var hotfixTask = TaskItem.Create("Retained hotfix lineage", project.Id);
+        hotfixTask.SetHotfixOrigin(release.Id, new string('f', 40), "main", Guid.NewGuid());
+        var forwardPortTask = TaskItem.Create("Retained forward-port lineage", project.Id);
+        forwardPortTask.SetForwardPortOfTask(hotfixTask.Id);
+
+        var remoteProof = RemoteLandingProof.Create(
+            project.Id,
+            hotfixTask.Id,
+            device.Id,
+            Guid.NewGuid(),
+            "owner/repository",
+            42,
+            "https://github.com/owner/repository/pull/42",
+            $"beacon/task/{hotfixTask.Id:N}",
+            "main",
+            new string('1', 40),
+            new string('2', 40),
+            new string('3', 40),
+            DateTime.UtcNow.AddMinutes(-2),
+            DateTime.UtcNow);
+
+        var apiToken = ApiToken.Create(
+            "Command-linked harness token",
+            "purge-token-hash",
+            "bcn_purge",
+            project.Id,
+            ApiTokenCapability.TaskRead,
+            null,
+            user.Id,
+            ApiTokenClientKind.Harness,
+            device.Id,
+            completedCommand.Id);
+
+        _db.AddRange(
+            user, org, project, device, runtime, completedCommand,
+            release, candidate, milestone,
+            hotfixTask, forwardPortTask, remoteProof, apiToken);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var service = CreateService(_connection);
+        var purged = await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(purged >= 1);
+        _db.ChangeTracker.Clear();
+        Assert.False(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == project.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.Releases.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == release.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.ReleaseCandidateSnapshots.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == candidate.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.Milestones.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == milestone.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.Tasks.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == hotfixTask.Id || item.Id == forwardPortTask.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.RemoteLandingProofs.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == remoteProof.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.ApiTokens.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == apiToken.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.WorkstationCommands.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == completedCommand.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.ProjectRuntimes.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == runtime.Id, TestContext.Current.CancellationToken));
+
+        // Project purge removes only Beacon's (ProjectId, DeviceId, LocalRoot) binding.
+        // The user-owned workstation and its credential remain intact.
+        Assert.True(await _db.DaemonDevices.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == device.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ExpiredProject_WithLivePipelineSession_IsNotPurged()
+    {
+        var org = Org.Create("Pipeline retention org");
+        var project = Project.Create("Pipeline project", null, org.Id);
+        project.SoftDelete(DateTime.UtcNow.AddDays(-Project.RecoveryWindowDays - 2));
+        var task = TaskItem.Create("Still active", project.Id);
+        var session = PipelineSession.Create(task.Id, project.Id, PipelineRole.Actor, "active pipeline");
+        session.Launch();
+        _db.AddRange(org, project, task, session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var service = CreateService(_connection);
+        await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        _db.ChangeTracker.Clear();
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == project.Id, TestContext.Current.CancellationToken));
+        Assert.True(await _db.PipelineSessions.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == session.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ExpiredProject_WithStreamingChatSession_IsNotPurged()
+    {
+        var user = User.Create("chat-retention-owner", "chat-retention@example.test", "hash");
+        var org = Org.Create("Chat retention org");
+        var project = Project.Create("Chat project", null, org.Id);
+        project.SoftDelete(DateTime.UtcNow.AddDays(-Project.RecoveryWindowDays - 2));
+        var device = DaemonDevice.Create(
+            "chat-retention-workstation",
+            user.Id,
+            "chat-retention-fingerprint",
+            "chat-retention-token-hash",
+            "chat-retention-token-prefix");
+        var chat = ChatSession.Create(project.Id, device.Id, "Streaming retained chat", Path.GetTempPath());
+        chat.SetStreaming();
+        _db.AddRange(user, org, project, device, chat);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var service = CreateService(_connection);
+        await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        _db.ChangeTracker.Clear();
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == project.Id, TestContext.Current.CancellationToken));
+        Assert.True(await _db.ChatSessions.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == chat.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ProjectInsideRecoveryWindow_IsNotPurged()
+    {
+        var org = Org.Create("Retained project org");
+        var project = Project.Create("Still recoverable", null, org.Id);
+        project.SoftDelete(DateTime.UtcNow.AddDays(-Project.RecoveryWindowDays + 1));
+        _db.AddRange(org, project);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var service = CreateService(_connection);
+        await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        _db.ChangeTracker.Clear();
+        var retained = await _db.Projects.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == project.Id, TestContext.Current.CancellationToken);
+        Assert.NotNull(retained.DeletedAtUtc);
+        Assert.True(retained.PurgeAtUtc > DateTime.UtcNow);
+    }
+
+    [Fact]
+    public async Task ExpiredProject_WithRequeuedActiveCommand_IsNotPurgedUntilCommandDrains()
+    {
+        var user = User.Create("purge-owner", "purge-owner@example.test", "hash");
+        var org = Org.Create("Command retention org");
+        var project = Project.Create("Command project", null, org.Id);
+        project.SoftDelete(DateTime.UtcNow.AddDays(-Project.RecoveryWindowDays - 2));
+        var device = DaemonDevice.Create(
+            "purge-workstation",
+            user.Id,
+            "purge-fingerprint",
+            "purge-token-hash",
+            "purge-token-prefix");
+        var command = WorkstationCommand.Create(
+            device.Id,
+            WorkstationCommandKind.InitProject,
+            "{}",
+            project.Id,
+            user.Id);
+        command.Claim(TimeSpan.FromMinutes(5), "purge-recovery-test");
+        command.Requeue();
+        _db.AddRange(user, org, project, device, command);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var service = CreateService(_connection);
+        await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        _db.ChangeTracker.Clear();
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == project.Id, TestContext.Current.CancellationToken));
+        Assert.Equal(WorkstationCommandStatus.Pending, (await _db.WorkstationCommands.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == command.Id, TestContext.Current.CancellationToken)).Status);
+    }
+
 }

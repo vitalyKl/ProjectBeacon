@@ -544,3 +544,27 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 ### Scope boundary
 
 - This update changes audit documentation only. It does not modify SaaS behavior, Control Plane permissions or deployment, billing providers, tenant data, database schema, workstation behavior or the MAF draft PR #402.
+
+## 2026-12-08 — Project Trash, 30-day restore and server-side purge (PR #399)
+
+### Contract implemented in the feature branch
+
+- Added `DeletedAtUtc` and `PurgeAtUtc` to Project. Soft-delete sets a fixed 30-calendar-day deadline; restore is accepted only strictly before that deadline. Both transitions advance the Project revision.
+- Normal project lists/current-project lookups and project-scoped EF queries exclude deleted projects. The PostgreSQL migration updates the parent Project RLS policy and all project-scoped child policies so a deleted parent hides retained Projects/Tasks/Releases/other project data even from a tenant using only the exact ProjectId GUC. Explicit unscoped lifecycle/Worker paths remain bounded by exact project/org predicates.
+- Lifecycle authorization is narrower than `Project/Administer`: only the exact Organization Owner or System Admin can delete, restore or list Trash. Project Owner/Admin and Org Admin are denied.
+- Soft-delete is permitted even with Release history. It preserves the Beacon graph for recovery, revokes active project API tokens, expires pending Project invites, and does not restore credentials/invites when the project is restored.
+- Delete fails closed while any project workstation command is Pending/Running, a PipelineSession is Ready/Active/WaitingForUser, or a non-archived ChatSession is Streaming. Existing shared mutation gates reject subsequent pipeline, runtime/workstation, Git and Release work for deleted projects.
+- Added org Trash/Restore endpoints and Project Settings UI with local-time DeletedAt/PurgeAt display and permission-gated restore/delete actions in EN/DE/JA/RU/ZH.
+- Worker purge runs in bounded batches, rechecks the exact PurgeAt deadline under the same Project row lock, and defers if an active workstation command reappears. It removes restrictive FK dependents in dependency order (remote landing proofs, candidate snapshots, milestones, task lineage, API tokens, commands and Releases), clears only external RepoId references to the deleted project, then cascades the remaining project-owned Beacon data.
+- Purge deletes the Beacon-side ProjectRuntime binding but preserves the user-owned DaemonDevice. No local folders, Git repositories or worktrees are deleted, and no filesystem cleanup command is sent to any workstation. AuditEvents remain under the separate audit retention policy.
+
+### Regression coverage
+
+- Application tests cover exact Organization Owner/System Admin authorization, rejection for Project Admin/Org Admin, 30-day restore cutoff, preservation of Release data, token revocation, expired invitations, scoped reads hiding retained data, pending/running command protection and live Pipeline/Chat session protection.
+- Worker tests cover the recovery deadline, active-command deferral and purge through Release/Candidate/Milestone/Hotfix/ForwardPort/RemoteLandingProof/API-token/WorkstationCommand restrictive relationships while retaining the user-owned Device.
+- PostgreSQL tests cover the exact ProjectId tenant RLS view and the real `beacon_runtime` role; BUnit tests cover Trash/restore controls and visibility.
+
+### Verification status
+
+- Original PR #399 source head `f92343d911939d17f2ebf088520f72c0f69014d0` passed Linux/PostgreSQL, Windows and macOS in workflow run [#48082552886](https://github.com/vitalyKl/ProjectBeacon/actions/runs/48082552886). The branch is being rebased over the latest main commit from PR #403; the rebased head must pass all three lanes before merge.
+- Production browser/VPS acceptance, actual deployment migration/rollback and verification that the configured Worker runs the purge service are operational checks and are not claimed complete by CI.

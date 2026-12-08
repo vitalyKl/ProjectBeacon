@@ -16,6 +16,7 @@ public sealed class AuditEvent : Entity
     {
         "reasonCode", "permission", "authMethod", "source", "mode", "previousState",
         "newState", "previousRole", "newRole", "scope", "count", "policyCode", "resultCode", "authenticatorReset",
+        "recoveryWindowDays", "credentialsRestored", "tokensRemainRevoked", "projectInvitesRemainExpired",
         "sourceVersionId", "restoredRevision", "restoredTaskLinks",
         "sourceBranch", "targetBranch", "sourceSha", "reviewTreeSha",
         "reviewCommandHash", "targetHeadSha", "candidateTreeSha",
@@ -149,10 +150,18 @@ public sealed class AuditEvent : Entity
                         || workflowRunId <= 0))
                     throw new ArgumentException(
                         "Audit detail 'workflowRunId' must be a positive integer.", nameof(detailsJson));
-                if (property.Name is "tagPushed" or "authenticatorReset"
+                if ((property.Name is "tagPushed" or "authenticatorReset"
+                        or "credentialsRestored" or "tokensRemainRevoked" or "projectInvitesRemainExpired")
                     && value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     throw new ArgumentException(
                         $"Audit detail '{property.Name}' must be a JSON boolean.", nameof(detailsJson));
+
+                if (property.Name == "recoveryWindowDays"
+                    && (value.ValueKind != JsonValueKind.Number
+                        || !value.TryGetInt32(out var recoveryWindowDays)
+                        || recoveryWindowDays is < 1 or > 365))
+                    throw new ArgumentException(
+                        "Audit detail 'recoveryWindowDays' must be an integer from 1 to 365.", nameof(detailsJson));
 
                 if (property.Name == "mode"
                     && (value.ValueKind != JsonValueKind.String

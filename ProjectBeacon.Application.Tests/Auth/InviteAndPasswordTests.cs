@@ -568,6 +568,38 @@ public sealed class InviteAndPasswordTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateOrgInvite_DoesNotCountMembershipInSoftDeletedProjectAsActiveSeat()
+    {
+        var owner = User.Create("active-seat-owner", "active-owner@workspace.test", "hash");
+        var trashedOnlyMember = User.Create("trashed-only-member", "trashed-member@workspace.test", "hash");
+        var org = Org.Create("Trash seat organization");
+        var activeProject = Project.Create("Active project", null, org.Id);
+        var deletedProject = Project.Create("Deleted project", null, org.Id);
+        deletedProject.SoftDelete(DateTime.UtcNow);
+        _db.Users.AddRange(owner, trashedOnlyMember);
+        _db.Orgs.Add(org);
+        _db.Projects.AddRange(activeProject, deletedProject);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, owner.Id, MemberRole.Owner));
+        _db.ProjectMembers.AddRange(
+            ProjectMember.Create(activeProject.Id, owner.Id, MemberRole.Owner),
+            ProjectMember.Create(deletedProject.Id, trashedOnlyMember.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var evaluator = new MemberLimitEvaluator(2);
+        var created = await new CreateOrgInviteHandler(
+            Factory(), _mail, _auth, _open, entitlements: evaluator).HandleAsync(
+                new CreateOrgInviteRequest(
+                    org.Id, trashedOnlyMember.Email, MemberRole.Member, Human(owner.Id, false)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(created.Success, created.Error);
+        Assert.Equal(1L, evaluator.LastRequirement?.CurrentUsage);
+        Assert.Equal(1, await _db.OrgInvites.IgnoreQueryFilters()
+            .CountAsync(invite => invite.OrgId == org.Id && invite.Status == InviteStatus.Pending,
+                TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task CreateProjectInvite_ReservesSharedWorkspaceSeat()
     {
         var owner = User.Create("project-seat-owner", "project-seat-owner@workspace.test", "hash");
@@ -723,6 +755,41 @@ public sealed class InviteAndPasswordTests : IDisposable
             TestContext.Current.CancellationToken));
         Assert.Equal(InviteStatus.Pending, (await _db.ProjectInvites.IgnoreQueryFilters()
             .SingleAsync(invite => invite.Id == created.Value.Id, TestContext.Current.CancellationToken)).Status);
+    }
+
+    [Fact]
+    public async Task AcceptProjectInvite_IsRejectedWhenProjectHasEnteredTrash()
+    {
+        var owner = await SeedAdminAsync();
+        var inviteSuffix = Guid.NewGuid().ToString("N");
+        var invited = User.Create("trashed-project-invitee-" + inviteSuffix, "trashed-invitee-" + inviteSuffix + "@test.com", "hash");
+        var org = Org.Create("Trashed invitation organization");
+        var project = Project.Create("Deleted before redemption", null, org.Id);
+        var inviteToken = "project-invite-for-deleted-project-" + inviteSuffix;
+        var invite = ProjectInvite.Create(
+            project.Id,
+            invited.Email,
+            MemberRole.Member,
+            owner.Id,
+            OpaqueToken.Hash(inviteToken));
+        _db.AddRange(invited, org, project, invite);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, owner.Id, MemberRole.Owner));
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, owner.Id, MemberRole.Owner));
+        project.SoftDelete(DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var accepted = await new AcceptInviteHandler(Factory(), authorization: _auth).HandleAsync(
+            new AcceptInviteRequest(inviteToken, Human(invited.Id, false)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(accepted.Success);
+        Assert.Equal(ErrorCodes.InviteInvalidOrExpired, accepted.ErrorCode);
+        Assert.Equal(ErrorKind.Validation, accepted.Kind);
+        Assert.False(await _db.ProjectMembers.IgnoreQueryFilters()
+            .AnyAsync(member => member.ProjectId == project.Id && member.UserId == invited.Id,
+                TestContext.Current.CancellationToken));
+        Assert.Equal(InviteStatus.Pending, (await _db.ProjectInvites.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == invite.Id, TestContext.Current.CancellationToken)).Status);
     }
 
     [Fact]

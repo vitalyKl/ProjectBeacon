@@ -1986,6 +1986,47 @@ public sealed class ConcurrencyPostgresTests : IClassFixture<PostgresFixture>
         }
     }
 
+    [Fact]
+    public async Task AppendChatPart_RefusesLateDeviceCallbackAfterProjectTrash()
+    {
+        _postgres.RequirePostgres();
+
+        var user = User.Create("trashed-chat-" + Guid.NewGuid().ToString("N"),
+            "trashed-chat-" + Guid.NewGuid().ToString("N") + "@beacon.local", "hash");
+        var org = Org.Create("Trashed chat callback org");
+        var project = Project.Create("Deleted chat project", null, org.Id);
+        var device = DaemonDevice.Create(
+            "trashed-chat-device",
+            user.Id,
+            "trashed-chat-fp-" + Guid.NewGuid().ToString("N"),
+            "trashed-chat-hash-" + Guid.NewGuid().ToString("N"),
+            "bcd_" + Guid.NewGuid().ToString("N")[..4]);
+        var session = ChatSession.Create(project.Id, device.Id, "Retained chat", @"A:\work");
+        session.SetExternalSessionId("oc_" + Guid.NewGuid().ToString("N"));
+        project.SoftDelete(DateTime.UtcNow);
+
+        await using (var seed = _postgres.CreateAdminContext())
+        {
+            seed.AddRange(user, org, project, device, session);
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var factory = _postgres.CreateFactory();
+        using (TenantScope.EnterProjectScope(project.Id))
+        {
+            var result = await new AppendChatPartHandler(factory, new ChatEventSignal())
+                .HandleAsync(new AppendChatPartCommand(new AppendChatPartRequest(
+                    session.Id, device.Id, "assistant", "text", "late callback", "late-part")),
+                    TestContext.Current.CancellationToken);
+            Assert.False(result.Success);
+        }
+
+        await using var verify = _postgres.CreateAdminContext();
+        Assert.Empty(await verify.ChatParts.IgnoreQueryFilters()
+            .Where(part => part.SessionId == session.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
     /// <summary>Seeds a user in two projects (oldest first), a device, and a session in the newer project.</summary>
     private async Task<(Guid ProjectId, Guid OldestProjectId, Guid DeviceId, Guid SessionId)> SeedMultiProjectChatAsync()
     {

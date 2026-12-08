@@ -1875,6 +1875,9 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Description")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
@@ -1913,6 +1916,9 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
                     b.Property<Guid>("OrgId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("PurgeAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("OfficialVersion")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -1937,6 +1943,9 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OrgId");
+
+                    b.HasIndex("PurgeAtUtc")
+                        .HasFilter("\"PurgeAtUtc\" IS NOT NULL");
 
                     b.ToTable("Projects");
                 });

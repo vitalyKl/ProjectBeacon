@@ -165,8 +165,9 @@ public sealed class SettingsRenderTests : BUnitRenderBase
         Assert.Contains("Check status", cut.Markup);
         Assert.Contains("Synchronize", cut.Markup);
         Assert.Contains("project-settings-save-project", cut.Markup);
-        Assert.Contains("project-settings-delete-project", cut.Markup);
-        Assert.Single(cut.FindAll("[data-testid='project-list-delete']"));
+        Assert.DoesNotContain("project-settings-delete-project", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='project-list-delete']"));
+        Assert.DoesNotContain("project-settings-trash", cut.Markup);
         Assert.Contains("project-members-panel", cut.Markup);
         Assert.Contains("project-members-invite-controls", cut.Markup);
     }

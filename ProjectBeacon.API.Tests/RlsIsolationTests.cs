@@ -153,6 +153,46 @@ public sealed class RlsIsolationTests : IClassFixture<PostgresFixture>, IAsyncLi
     }
 
     [Fact]
+    public async Task Rls_DeletedProject_HidesProjectAndAllProjectScopedRows()
+    {
+        _postgres.RequirePostgres();
+
+        var (projectId, taskId) = await SeedTestDataAsync("Deleted");
+        var release = Release.Create("Retained during recovery", null, projectId, "1.0.0", "main", 1);
+        await using (var seed = NewAdminContext())
+        {
+            seed.Releases.Add(release);
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var project = await seed.Projects.IgnoreQueryFilters()
+                .SingleAsync(item => item.Id == projectId, TestContext.Current.CancellationToken);
+            project.SoftDelete(DateTime.UtcNow);
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var conn = await OpenRlsConnectionAsync();
+        await using (var setCmd = new NpgsqlCommand(
+            "SELECT set_config('app.tenant_project_id', @pid, false)," +
+            "       set_config('app.tenant_unscoped', 'false', false)", conn))
+        {
+            // The exact ProjectId alone must be sufficient for the parent-row check;
+            // this mirrors existing project-scoped workers and protects the RLS contract.
+            setCmd.Parameters.AddWithValue("@pid", projectId.ToString());
+            await setCmd.ExecuteNonQueryAsync(cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        async Task<long> CountAsync(string sql)
+        {
+            await using var command = new NpgsqlCommand(sql, conn);
+            return (long)(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken) ?? 0L);
+        }
+
+        Assert.Equal(0L, await CountAsync($"""SELECT COUNT(*) FROM "Projects" WHERE "Id" = '{projectId}'"""));
+        Assert.Equal(0L, await CountAsync($"""SELECT COUNT(*) FROM "Tasks" WHERE "Id" = '{taskId}'"""));
+        Assert.Equal(0L, await CountAsync($"""SELECT COUNT(*) FROM "Releases" WHERE "Id" = '{release.Id}'"""));
+    }
+
+    [Fact]
     public async Task Rls_Releases_AreProjectScoped_ViaRawSql()
     {
         _postgres.RequirePostgres();
