@@ -495,7 +495,7 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                 && pipelineSessionStatusBeforeCompletion is
                     (SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser))
             {
-                var persisted = await db.PipelineSessions.IgnoreQueryFilters()
+                var persisted = await db.PipelineSessions
                     .Where(session => session.Id == finishedSessionId && session.ProjectId == row.ProjectId)
                     .Select(session => new
                     {
