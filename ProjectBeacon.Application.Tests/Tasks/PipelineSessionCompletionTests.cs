@@ -23,7 +23,7 @@ public sealed partial class PipelineHandlerTests
             "fp-" + Guid.NewGuid().ToString("N"),
             "hash",
             "bcd_" + Guid.NewGuid().ToString("N"));
-        device.Heartbeat("{}", """{"agentRuntime":"native","capabilities":["pipeline-stop-ack-v1"]}""");
+        device.Heartbeat("""{"capabilities":["pipeline-stop-ack-v1"]}""", """{"agentRuntime":"native"}""");
         var session = PipelineSession.Create(task.Id, projectId, PipelineRole.Planner, "Execute the pipeline prompt.");
         session.Launch();
         var command = WorkstationCommand.Create(
