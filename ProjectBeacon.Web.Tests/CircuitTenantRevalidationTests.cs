@@ -475,7 +475,7 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
         Assert.Equal(TimeSpan.FromSeconds(60), property.GetValue(provider));
     }
 
-    private async Task<(Org Org, User User, Project Project)> SeedUserInProjectAsync()
+    private async Task<(Organization Org, User User, Project Project)> SeedUserInProjectAsync()
     {
         var org = Organization.Create("Acme");
         _db.Orgs.Add(org);
