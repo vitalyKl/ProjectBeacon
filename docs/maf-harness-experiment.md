@@ -49,7 +49,7 @@ WorkstationDaemon
              └─ MafSessionPersistence sidecar
 ```
 
-MAF не меняет `PipelineLifecycleHandlers`, `ManualSessionSpawner`, queue dispatcher, API, Worker, PostgreSQL, SaaS или Control Plane. Pipeline продолжает запускать Planner/Actor/Review тем же `RunPipelineSession` command path.
+MAF не меняет `PipelineLifecycleHandlers`, `ManualSessionSpawner`, queue dispatcher, API, Worker, PostgreSQL, SaaS или Control Plane. Planner/Actor/Review запускаются тем же `RunPipelineSession` command path. Workstation preflight, закрепление task-worktree и GitSync принимают оба локальных runtime (`native` и `maf`); Native остаётся предпочтением по умолчанию при автоматическом выборе станции.
 
 ## Tool execution и безопасность
 
@@ -86,5 +86,7 @@ MAF `AgentSession` сериализуется в отдельный локаль
 4. Pipeline: Planner, Actor, Reviewer; subtask-scoped MCP; terminal success/fail; timeout и stop services.
 5. Local models: llama.cpp, Qwen4 reasoning levels, context compaction на длинной сессии.
 6. Сравнение MAF и Native на одинаковой модели/задаче: wall-clock, TTFT, число model requests, input/output tokens, CPU/RAM и orchestration overhead.
+
+`RunEvalTurn` пока остаётся Native-only. Pipeline dispatch для MAF покрывается CI-тестами, но live acceptance с локальной моделью, реальными MCP grants и отменой всё ещё обязателен перед решением о production.
 
 MAF можно считать кандидатом на production только после зелёного CI и выполнения этих acceptance checks. До этого Native остаётся единственным default runtime.
