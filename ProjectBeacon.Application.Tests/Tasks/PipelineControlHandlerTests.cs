@@ -256,6 +256,64 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task CancelRunningPlanner_OnLegacyDaemon_DoesNotQueueUnknownControlEnum()
+    {
+        var (projectId, task) = await SeedTaskAsync("Cancel on a legacy workstation");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner();
+        var planner = await new StartPipelineHandler(factory, spawner)
+            .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(planner.Success, planner.Error);
+
+        var launched = await new LaunchSessionHandler(factory)
+            .HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(planner.Value!.Id),
+                PipelineTestActor.AdminFor(projectId)), TestContext.Current.CancellationToken);
+        Assert.True(launched.Success, launched.Error);
+
+        Guid commandId;
+        Guid deviceId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var command = await _db.WorkstationCommands.SingleAsync(row =>
+                row.Kind == WorkstationCommandKind.RunPipelineSession
+                && row.PayloadJson.Contains(planner.Value.Id.ToString()),
+                TestContext.Current.CancellationToken);
+            command.Claim(TimeSpan.FromMinutes(5), "legacy-daemon-test");
+            commandId = command.Id;
+            deviceId = command.DeviceId;
+
+            var device = await _db.DaemonDevices.SingleAsync(row => row.Id == deviceId,
+                TestContext.Current.CancellationToken);
+            device.Heartbeat("{}", """{"agentRuntime":"native"}""");
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var queue = new PipelineActorQueueDispatcher(factory, spawner);
+        var cancelled = await new CancelPipelineSessionHandler(factory, pipelineQueue: queue)
+            .HandleAsync(new CancelPipelineSessionCommand(
+                new CancelPipelineSessionRequest(task.Id, planner.Value.Id),
+                PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(cancelled.Success, cancelled.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var command = await _db.WorkstationCommands.AsNoTracking()
+                .SingleAsync(row => row.Id == commandId, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Running, command.Status);
+            Assert.Contains("does not advertise pipeline stop acknowledgement", command.Error);
+
+            Assert.Equal(0, await _db.WorkstationCommands.AsNoTracking().CountAsync(
+                row => row.Kind == WorkstationCommandKind.CancelRunningCommand,
+                TestContext.Current.CancellationToken));
+            Assert.Equal(0, await _db.PipelineSessions.AsNoTracking().CountAsync(
+                row => row.TaskId == task.Id && row.Role == PipelineRole.Actor,
+                TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
     public async Task CancelSubtask_ReturnsActorWorkToPending_AndCancelsItsCommand()
     {
         var (projectId, task) = await SeedTaskAsync("Cancel subtask");
