@@ -55,8 +55,8 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             .Add(component => component.HasEarlierUnfinished, false)
             .Add(component => component.Preflight, new PipelinePreflightDto(
                 HasNativeWorkstation: false,
-                    HasOnlineNativeWorkstation: false,
-                    HasSupportedWorkstation: true,
+                HasOnlineNativeWorkstation: false,
+                HasSupportedWorkstation: true,
                 HasOnlineSupportedWorkstation: true,
                 PlannerModelConfigured: true,
                 ActorModelConfigured: true,
