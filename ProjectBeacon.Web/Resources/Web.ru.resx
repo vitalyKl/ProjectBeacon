@@ -2354,11 +2354,11 @@
   <data name="TaskCurrentActivity" xml:space="preserve">
     <value>Текущая активность</value>
   </data>
-  <data name="PipelineNoNativeWorkstation" xml:space="preserve">
-    <value>К проекту не привязана рабочая станция с native runtime.</value>
+  <data name="PipelineNoSupportedWorkstation" xml:space="preserve">
+    <value>К проекту не привязана рабочая станция с поддерживаемой средой агента.</value>
   </data>
-  <data name="PipelineNativeWorkstationOffline" xml:space="preserve">
-    <value>Рабочая станция, закреплённая за этой задачей, не в сети.</value>
+  <data name="PipelineWorkstationOffline" xml:space="preserve">
+    <value>Рабочая станция, закреплённая за конвейером задач, не в сети.</value>
   </data>
   <data name="PipelineNoPlannerModelConfigured" xml:space="preserve">
     <value>Для роли Planner не настроена модель.</value>
@@ -2390,8 +2390,8 @@
   <data name="PipelineJustNow" xml:space="preserve">
     <value>только что</value>
   </data>
-  <data name="PipelinePreflightNoNativeWorkstation" xml:space="preserve">
-    <value>К проекту не привязана онлайн-рабочая станция с native runtime. Установите AgentRuntime=native и подключите станцию.</value>
+  <data name="PipelinePreflightNoSupportedWorkstation" xml:space="preserve">
+    <value>К проекту не привязана поддерживаемая рабочая станция агента. Выберите Native или экспериментальный MAF и подключите её.</value>
   </data>
   <data name="PipelinePreflightNoPlannerModel" xml:space="preserve">
     <value>Для Planner не настроена модель. Настройте модель этапа Understand или привязку роли Planner.</value>
@@ -3349,8 +3349,8 @@
   <data name="PipelineWorkstationNotAttached" xml:space="preserve">
     <value>Рабочая станция, закреплённая за задачей, больше не привязана к проекту. Повторно привяжите её или явно перенесите рабочую копию; автоматическое переключение запрещено.</value>
   </data>
-  <data name="PipelineWorkstationNotNative" xml:space="preserve">
-    <value>Закреплённая за задачей станция больше не сообщает о native runtime. Восстановите native runtime или явно перенесите рабочую копию.</value>
+  <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
+    <value>Закреплённая за задачей станция больше не сообщает о поддерживаемой среде агента. Включите Native или экспериментальный MAF либо явно перенесите рабочую копию задачи.</value>
   </data>
   <data name="GitSyncStatusRefreshFailed" xml:space="preserve">
     <value>Синхронизация репозитория может продолжаться, но не удалось обновить её состояние. Рабочая станция всё ещё может выполнять команду; проверьте историю команд, прежде чем повторять операцию.</value>
