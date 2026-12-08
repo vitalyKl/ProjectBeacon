@@ -2358,11 +2358,11 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="TaskCurrentActivity" xml:space="preserve">
     <value>現在のアクティビティ</value>
   </data>
-  <data name="PipelineNoNativeWorkstation" xml:space="preserve">
-    <value>このプロジェクトにネイティブ実行環境のワークステーションが割り当てられていません。</value>
+  <data name="PipelineNoSupportedWorkstation" xml:space="preserve">
+    <value>このプロジェクトに対応するエージェントのワークステーションが割り当てられていません。</value>
   </data>
-  <data name="PipelineNativeWorkstationOffline" xml:space="preserve">
-    <value>このタスクに固定されたネイティブワークステーションはオフラインです。</value>
+  <data name="PipelineWorkstationOffline" xml:space="preserve">
+    <value>割り当てられたパイプライン用ワークステーションはオフラインです。</value>
   </data>
   <data name="PipelineNoPlannerModelConfigured" xml:space="preserve">
     <value>Planner ロールのモデルが設定されていません。</value>
@@ -2394,8 +2394,8 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineJustNow" xml:space="preserve">
     <value>たった今</value>
   </data>
-  <data name="PipelinePreflightNoNativeWorkstation" xml:space="preserve">
-    <value>このプロジェクトにオンラインのネイティブ実行環境が割り当てられていません。AgentRuntime=native に設定し、ワークステーションをオンラインにしてください。</value>
+  <data name="PipelinePreflightNoSupportedWorkstation" xml:space="preserve">
+    <value>このプロジェクトに対応するエージェントのワークステーションが割り当てられていません。Native または実験的な MAF を設定し、オンラインにしてください。</value>
   </data>
   <data name="PipelinePreflightNoPlannerModel" xml:space="preserve">
     <value>Planner ロールのモデルが設定されていません。Understand フェーズまたは Planner ロールのバインドを設定してください。</value>
@@ -3359,8 +3359,8 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationNotAttached" xml:space="preserve">
     <value>このタスクに固定されたワークステーションはプロジェクトに接続されていません。再接続するか、タスク作業ツリーを明示的に移行してください。自動的な切り替えは行いません。</value>
   </data>
-  <data name="PipelineWorkstationNotNative" xml:space="preserve">
-    <value>このタスクに固定されたワークステーションが native runtime を報告しなくなりました。native runtime を復元するか、タスク作業ツリーを明示的に移行してください。</value>
+  <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
+    <value>このタスクに固定されたワークステーションが対応するエージェントランタイムを報告しなくなりました。Native または実験的な MAF を有効にするか、タスクのワークツリーを明示的に移行してください。</value>
   </data>
   <data name="GitSyncStatusRefreshFailed" xml:space="preserve">
     <value>リポジトリの同期は継続している可能性がありますが、状態を更新できませんでした。ワークステーションでコマンドがまだ実行中の可能性があります。再試行する前にコマンド履歴を確認してください。</value>
