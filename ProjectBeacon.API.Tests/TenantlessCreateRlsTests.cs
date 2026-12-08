@@ -242,8 +242,8 @@ public sealed class TenantlessCreateRlsTests : IClassFixture<PostgresFixture>, I
                 TestContext.Current.CancellationToken));
     }
 
-    // Anonymous registration with a pending project invite: the invite row is project-scoped,
-    // the project lookup must still resolve, and both member rows must land under RLS.
+    // Anonymous registration with a pending project invite creates only ProjectMember.
+    // It must not manufacture organization membership without a separate Org invite consent.
     [Fact]
     public async Task Register_ProjectInvite_Tenantless_Succeeds_UnderRls()
     {
@@ -262,8 +262,8 @@ public sealed class TenantlessCreateRlsTests : IClassFixture<PostgresFixture>, I
         Assert.True(await admin.ProjectMembers.IgnoreQueryFilters()
             .AnyAsync(m => m.ProjectId == _projA && m.UserId == result.Value!.UserId && m.Role == MemberRole.Admin,
                 TestContext.Current.CancellationToken));
-        Assert.True(await admin.OrgMembers.IgnoreQueryFilters()
-            .AnyAsync(m => m.OrgId == _orgA && m.UserId == result.Value!.UserId && m.Role == MemberRole.Member,
+        Assert.False(await admin.OrgMembers.IgnoreQueryFilters()
+            .AnyAsync(m => m.OrgId == _orgA && m.UserId == result.Value!.UserId,
                 TestContext.Current.CancellationToken));
     }
 
