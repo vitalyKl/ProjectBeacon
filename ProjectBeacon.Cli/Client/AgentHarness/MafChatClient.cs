@@ -107,39 +107,39 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
                             break;
 
                         case ChatProviderEventKind.ToolCallDelta:
-                        {
-                            var index = item.ToolIndex ?? 0;
-                            if (!toolCalls.TryGetValue(index, out var accumulator))
                             {
-                                accumulator = new NativeToolCallAccumulator(index);
-                                toolCalls.Add(index, accumulator);
+                                var index = item.ToolIndex ?? 0;
+                                if (!toolCalls.TryGetValue(index, out var accumulator))
+                                {
+                                    accumulator = new NativeToolCallAccumulator(index);
+                                    toolCalls.Add(index, accumulator);
+                                }
+
+                                accumulator.Append(item.ToolCallId, item.ToolName, item.ToolArguments);
+                                break;
                             }
 
-                            accumulator.Append(item.ToolCallId, item.ToolName, item.ToolArguments);
-                            break;
-                        }
-
-                        case ChatProviderEventKind.Usage:
-                        {
-                            var details = new UsageDetails
+                            case ChatProviderEventKind.Usage:
                             {
-                                InputTokenCount = item.PromptTokens,
-                                OutputTokenCount = item.CompletionTokens,
-                                TotalTokenCount = item.PromptTokens is { } input
-                                    && item.CompletionTokens is { } output
-                                        ? input + output
-                                        : null
-                            };
-                            lock (_usageLock)
-                                _usage.Add(details);
+                                var details = new UsageDetails
+                                {
+                                    InputTokenCount = item.PromptTokens,
+                                    OutputTokenCount = item.CompletionTokens,
+                                    TotalTokenCount = item.PromptTokens is { } input
+                                        && item.CompletionTokens is { } output
+                                            ? input + output
+                                            : null
+                                };
+                                lock (_usageLock)
+                                    _usage.Add(details);
 
-                            await channel.Writer.WriteAsync(
-                                new ChatResponseUpdate(
-                                    ChatRole.Assistant,
-                                    new List<AIContent> { new UsageContent(details) }),
-                                requestCts.Token);
-                            break;
-                        }
+                                await channel.Writer.WriteAsync(
+                                    new ChatResponseUpdate(
+                                        ChatRole.Assistant,
+                                        new List<AIContent> { new UsageContent(details) }),
+                                    requestCts.Token);
+                                break;
+                            }
 
                         case ChatProviderEventKind.Finished:
                             if (!string.Equals(item.FinishReason, "done", StringComparison.OrdinalIgnoreCase))
