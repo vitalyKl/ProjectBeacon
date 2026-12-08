@@ -411,8 +411,25 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                 return Result.Failure<WorkstationCommandDto>("Command generation mismatch.");
 
             var expectedStatus = row.Status;
-            if (command.Request.Cancelled && (command.Request.Success || row.Status != WorkstationCommandStatus.Running))
-                return Result.Failure<WorkstationCommandDto>("Only a running command can acknowledge cancellation.");
+            if (command.Request.Cancelled)
+            {
+                if (command.Request.Success || row.Status != WorkstationCommandStatus.Running)
+                    return Result.Failure<WorkstationCommandDto>("Only a running command can acknowledge cancellation.");
+                if (row.Kind != WorkstationCommandKind.RunPipelineSession || row.ProjectId is not { } cancellationProjectId)
+                    return Result.Failure<WorkstationCommandDto>("This command kind does not support stop acknowledgement.");
+
+                var cancellationGeneration = command.Request.Generation ?? row.Attempts + 1;
+                var stopWasRequested = await PipelineSupport.HasMatchingStopRequestAsync(
+                    db,
+                    cancellationProjectId,
+                    row.DeviceId,
+                    row.Id,
+                    cancellationGeneration,
+                    ct);
+                if (!stopWasRequested)
+                    return Result.Failure<WorkstationCommandDto>(
+                        "No matching server-issued cancellation request exists for this command generation.");
+            }
 
             var error = command.Request.Cancelled
                 ? "The workstation acknowledged that the command stopped."
