@@ -479,6 +479,15 @@ public sealed partial class PipelineHandlerTests
         Assert.False(preflight.Value.Preflight.HasOnlineNativeWorkstation);
         Assert.True(preflight.Value.Preflight.HasSupportedWorkstation);
         Assert.True(preflight.Value.Preflight.HasOnlineSupportedWorkstation);
+        using (var serializedPreflight = JsonDocument.Parse(JsonSerializer.Serialize(
+            preflight.Value.Preflight,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))))
+        {
+            Assert.False(serializedPreflight.RootElement.GetProperty("hasNativeWorkstation").GetBoolean());
+            Assert.False(serializedPreflight.RootElement.GetProperty("hasOnlineNativeWorkstation").GetBoolean());
+            Assert.True(serializedPreflight.RootElement.GetProperty("hasSupportedWorkstation").GetBoolean());
+            Assert.True(serializedPreflight.RootElement.GetProperty("hasOnlineSupportedWorkstation").GetBoolean());
+        }
 
         var launched = await new LaunchSessionHandler(factory)
             .HandleAsync(
