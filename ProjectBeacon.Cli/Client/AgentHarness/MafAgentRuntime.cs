@@ -1,10 +1,10 @@
 namespace ProjectBeacon.Cli.Client.AgentHarness;
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Runtime.CompilerServices;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using ProjectBeacon.Application.Runtime;

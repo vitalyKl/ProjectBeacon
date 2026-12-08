@@ -22,7 +22,7 @@ public sealed class ClientStore
 
     public static bool NeedsWizard(ClientStore store) => !store.HasCredentials;
 
-     public static string DefaultPath =>
+    public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectBeacon", "client.json");
 
     public static ClientStore Load(string? path = null)
