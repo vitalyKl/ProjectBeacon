@@ -76,8 +76,8 @@ public record PipelineWorkstationOptionDto(
     bool IsOnline);
 
 public record PipelinePreflightDto(
-    bool HasSupportedWorkstation,
-    bool HasOnlineSupportedWorkstation,
+    bool HasNativeWorkstation,
+    bool HasOnlineNativeWorkstation,
     bool PlannerModelConfigured,
     bool ActorModelConfigured,
     bool ReviewModelConfigured,
@@ -91,7 +91,9 @@ public record PipelinePreflightDto(
     GitSyncRefusalCode? LastKnownRepositoryReasonCode = null,
     string? PipelineWorkstationBlockedReason = null,
     IReadOnlyList<PipelineWorkstationOptionDto>? AvailableWorkstations = null,
-    bool IsWorkstationFixed = false);
+    bool IsWorkstationFixed = false,
+    bool HasSupportedWorkstation = false,
+    bool HasOnlineSupportedWorkstation = false);
 
 /// <summary>Finds the most recently active pipeline for the current project.</summary>
 public record GetLivePipelineTaskRequest(Guid ProjectId);
