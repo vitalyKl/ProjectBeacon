@@ -333,6 +333,12 @@ public sealed class RestartPipelineHandler : ICommandHandler<RestartPipelineComm
             if (task.PipelineStage is null or TaskPipelineStage.None)
                 return Result.Failure<PipelineStateDto>("Pipeline has not been initialized.");
 
+            if (await PipelineSupport.HasRunningReviewCheckCommandAsync(
+                db, task.ProjectId, task.Id, ct))
+                return Result.Failure<PipelineStateDto>(
+                    "A review check is still running on the workstation. Wait for it to finish or for command recovery before restarting the pipeline.",
+                    ErrorKind.Conflict);
+
             var expectedStage = task.PipelineStage;
             var expectedStatus = task.Status;
             var expectedRevision = task.StateRevision;
