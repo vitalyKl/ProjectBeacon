@@ -157,9 +157,12 @@ public sealed class ProjectLifecycleTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Delete_IsBlockedWhilePipelineWorkstationCommandIsPendingOrRunning(bool running)
+    [InlineData(WorkstationCommandKind.RunPipelineSession, false)]
+    [InlineData(WorkstationCommandKind.RunPipelineSession, true)]
+    [InlineData(WorkstationCommandKind.RunReviewCheck, false)]
+    [InlineData(WorkstationCommandKind.RunReviewCheck, true)]
+    public async Task Delete_IsBlockedWhilePipelineWorkstationCommandIsPendingOrRunning(
+        WorkstationCommandKind kind, bool running)
     {
         var (actor, projectId) = await CreateOwnedProject();
         var device = DaemonDevice.Create(
@@ -174,7 +177,7 @@ public sealed class ProjectLifecycleTests : IDisposable
 
         var command = WorkstationCommand.Create(
             device.Id,
-            WorkstationCommandKind.RunPipelineSession,
+            kind,
             JsonSerializer.Serialize(new
             {
                 projectId,
