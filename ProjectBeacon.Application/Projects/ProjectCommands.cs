@@ -20,7 +20,9 @@ public record UpdateProjectRequest(Guid ProjectId, string? Name, string? Descrip
 /// </summary>
 public record UpdateProjectCommand(UpdateProjectRequest Request, ActorContext Actor) : ICommand<Result<ProjectDto>>;
 /// <summary>
-/// Project to delete. Requires project administer. The result is true when the delete commits.
+/// Project to place in the 30-calendar-day recovery window. Only the Organization Owner
+/// or System Admin may delete it; Project Owner/Admin and Organization Admin are insufficient.
+/// The result is true when the soft-delete transaction commits.
 /// </summary>
 public record DeleteProjectCommand(Guid ProjectId, ActorContext Actor) : ICommand<Result<bool>>;
 /// <summary>
