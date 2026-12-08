@@ -84,7 +84,7 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
     [Fact]
     public async Task OrganizationOnlyMembership_KeepsSessionAndBindsOrganization()
     {
-        var org = Org.Create("Org-only circuit");
+        var org = Organization.Create("Org-only circuit");
         var user = User.Create("org-only-circuit", "org-only-circuit@example.com", "hash");
         _db.Orgs.Add(org);
         _db.Users.Add(user);
@@ -191,7 +191,7 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
     {
         var (suspendedOrg, user, currentProject) = await SeedUserInProjectAsync();
         suspendedOrg.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
-        var activeOrg = Org.Create("Other active organization");
+        var activeOrg = Organization.Create("Other active organization");
         var activeProject = Project.Create("Other active project", null, activeOrg.Id);
         _db.Orgs.Add(activeOrg);
         _db.Projects.Add(activeProject);
@@ -334,7 +334,7 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
     [Fact]
     public async Task OrganizationMemberWithoutProjectMembership_NeverHadProject_KeepsSessionWithoutOrgScope()
     {
-        var org = Org.Create("Org member without project circuit");
+        var org = Organization.Create("Org member without project circuit");
         var user = User.Create("org-member-circuit", "org-member-circuit@example.com", "hash");
         _db.Orgs.Add(org);
         _db.Users.Add(user);
