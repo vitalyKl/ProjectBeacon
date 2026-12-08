@@ -3943,4 +3943,5 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Die ausgewählte Arbeitsstation ist ungültig.</value>
   </data>
+  <data name="ChatNeedsOwnedWorkstation" xml:space="preserve"><value>Der Chat verwendet den privaten Provider-Zugang des Workstation-Eigentümers. Verbinden Sie eine eigene Workstation mit diesem Projekt unter Projekteinstellungen → Projektordner.</value></data>
 </root>
