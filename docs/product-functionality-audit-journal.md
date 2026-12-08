@@ -503,7 +503,7 @@ This section makes the approved Personal/Team direction concrete without selecti
 - A call-site audit found that several handlers saved session/task changes before invoking the stop-request helper, then committed without saving the newly added control command. Added explicit persistence before commit at each direct call site and in the shared Actor helper; lifecycle tests verify the stop row is present after the handler returns.
 - The cancellation helper re-reads and guards each target by current status and attempt count, so a concurrent recovery/reclaim is reconciled to the current generation rather than emitting a stale stop request or leaving newly Pending work runnable.
 
-## 2026-12-08 — Project-only invitation consent and shared workspace seat accounting (PR #396)
+## 2026-12-08 — Project-only invitation consent and shared workspace seat accounting (merged PR #396)
 
 ### Verified gap and implementation
 
@@ -519,8 +519,28 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Replaced tests that asserted Project invite acceptance automatically joined the Org or expired a separate Org invite.
 - Added coverage for both logged-in acceptance and new-account registration when both Project and Org invitations exist; the Project invitation grants only project access and leaves the Org invitation Pending.
 - Added coverage for deduplicating an OrgMember + ProjectMember as one seat, reserving a seat when creating a Project invite, and denying direct ProjectMember addition when the shared workspace cap is full.
-- Exact-head Linux/PostgreSQL, Windows and macOS CI is required before merge. PR #396 remains open pending that verification.
+- PR #396 was merged on 2026-12-08 at `0c64ae2f3b6ae6991e506644188873a2125c9690`. Its exact source head `fa2a94ada53c17790f104af9fe60b46e6dd843b7` passed all three required checks: Linux/PostgreSQL, Windows and macOS (workflow run [#48058523729](https://github.com/vitalyKl/ProjectBeacon/actions/runs/48058523729)).
 
 ### Remaining SaaS work
 
 This PR closes the project-only invitation and shared member-seat accounting items only. It does not implement Personal workspace onboarding/conversion, project soft-delete/restore/purge, payment provider integration, checkout/webhooks/refunds/reconciliation, individual data erasure or retention policy. These remain separate audit workstreams. Control Plane roles, TOTP, audit and operator infrastructure were not changed by this PR.
+
+## 2026-12-08 — Audit baseline reconciliation and .NET 10 LTS prerequisite
+
+### Repository baseline
+
+- Reconciled this journal and the product-functionality audit plan against `main` at `0c64ae2f3b6ae6991e506644188873a2125c9690`.
+- PR #396 is merged; exact-head Linux/PostgreSQL, Windows and macOS CI passed. The previous journal entry and SaaS foundation wording that described the PR as open / CI-pending were stale and have been corrected.
+- The full audit includes SaaS and Control Plane workstreams. Project-only invitation consent and shared seat accounting are complete; Personal/Team self-service, project soft-delete/restore/purge, payment provider integration, individual data lifecycle/retention and remaining Control Plane operational acceptance are still open as separate work.
+
+### .NET support and repository configuration
+
+- All 16 `.csproj` files currently target `net9.0`. `global.json` pins SDK `10.0.401`; CI and release workflows install `10.0.402`.
+- Central ASP.NET Core / EF Core package references remain on `9.0.8`; `Npgsql.EntityFrameworkCore.PostgreSQL` is `9.0.4`; local `dotnet-ef` is `9.0.0`.
+- The root Dockerfile already builds with `mcr.microsoft.com/dotnet/sdk:10.0`, but its runtime stage still uses `mcr.microsoft.com/dotnet/aspnet:9.0-bookworm-slim`. CI and release also hard-code the CLI test assembly path under `net9.0`.
+- .NET 9 support ended on 2026-11-10. The approved migration target is .NET 10 LTS. No target framework, package, SDK, Docker runtime or database migration was changed in this audit-status update.
+- Added a prerequisite Phase -1 to the audit plan with the required project/package/tooling/container/workflow changes and acceptance gates. Implementation is now in separate [PR #404](https://github.com/vitalyKl/ProjectBeacon/pull/404); it is not merged, and cross-platform CI, PostgreSQL migration/rollback and staging smoke evidence are still required.
+
+### Scope boundary
+
+- This update changes audit documentation only. It does not modify SaaS behavior, Control Plane permissions or deployment, billing providers, tenant data, database schema, workstation behavior or the MAF draft PR #402.
