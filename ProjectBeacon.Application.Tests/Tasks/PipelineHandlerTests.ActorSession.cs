@@ -49,6 +49,20 @@ public sealed partial class PipelineHandlerTests
                 TestContext.Current.CancellationToken);
         Assert.True(launched.Success, launched.Error);
 
+        Guid commandId;
+        Guid deviceId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var command = await _db.WorkstationCommands.SingleAsync(row =>
+                row.Kind == WorkstationCommandKind.RunPipelineSession
+                && row.PayloadJson.Contains(firstActor.Value.Id.ToString()),
+                TestContext.Current.CancellationToken);
+            command.Claim(TimeSpan.FromMinutes(5), "human-report-stop-test");
+            commandId = command.Id;
+            deviceId = command.DeviceId;
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
         User human;
         using (TenantScope.EnterUnscoped())
         {
@@ -76,18 +90,46 @@ public sealed partial class PipelineHandlerTests
                 .SingleAsync(subtask => subtask.Id == second.Value.Id, TestContext.Current.CancellationToken);
             var firstSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(session => session.Id == firstActor.Value.Id, TestContext.Current.CancellationToken);
+            var command = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == commandId, TestContext.Current.CancellationToken);
+            var stopCommand = await _db.WorkstationCommands.IgnoreQueryFilters()
+                .SingleAsync(row => row.Kind == WorkstationCommandKind.CancelRunningCommand,
+                    TestContext.Current.CancellationToken);
+
+            Assert.Equal(SubtaskStatus.Done, firstSubtask.Status);
+            Assert.Equal(SubtaskStatus.Pending, secondSubtask.Status);
+            Assert.Equal(SessionStatus.Closed, firstSession.Status);
+            Assert.Equal(WorkstationCommandStatus.Running, command.Status);
+            Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
+            using var payload = JsonDocument.Parse(stopCommand.PayloadJson);
+            Assert.Equal(commandId, payload.RootElement.GetProperty("targetCommandId").GetGuid());
+            Assert.Equal(1, payload.RootElement.GetProperty("generation").GetInt32());
+
+            stopCommand.Claim(TimeSpan.FromMinutes(5), "human-report-control-test");
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var acknowledged = await new CompleteCommandHandler(factory, queue)
+            .HandleAsync(new CompleteCommandCommand(new CompleteCommandRequest(
+                commandId,
+                deviceId,
+                Success: false,
+                ResultJson: null,
+                Error: "The workstation stopped the command after a server cancellation request.",
+                Generation: 1,
+                Cancelled: true)), TestContext.Current.CancellationToken);
+        Assert.True(acknowledged.Success, acknowledged.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ChangeTracker.Clear();
+            var secondSubtask = await _db.Subtasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(subtask => subtask.Id == second.Value.Id, TestContext.Current.CancellationToken);
             var secondSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(session => session.TaskId == task.Id && session.Role == PipelineRole.Actor
                     && session.SubtaskId == second.Value.Id, TestContext.Current.CancellationToken);
-            var command = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
-                .SingleAsync(row => row.Kind == WorkstationCommandKind.RunPipelineSession
-                    && row.PayloadJson.Contains(firstActor.Value.Id.ToString()), TestContext.Current.CancellationToken);
-
-            Assert.Equal(SubtaskStatus.Done, firstSubtask.Status);
             Assert.Equal(SubtaskStatus.InProgress, secondSubtask.Status);
-            Assert.Equal(SessionStatus.Closed, firstSession.Status);
             Assert.True(secondSession.Status is SessionStatus.Ready or SessionStatus.Active);
-            Assert.Equal(WorkstationCommandStatus.Cancelled, command.Status);
         }
     }
 
