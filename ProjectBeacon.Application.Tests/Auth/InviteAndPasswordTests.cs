@@ -614,7 +614,7 @@ public sealed class InviteAndPasswordTests : IDisposable
         tenant.Assign(project.Id, org.Id, unscoped: false);
         var evaluator = new MemberLimitEvaluator(2);
         var created = await new CreateProjectInviteHandler(
-            Factory(tenant), _mail, _auth, _open, entitlements: evaluator).HandleAsync(
+            HandlerSqlite.Factory(_connection, tenant), _mail, _auth, _open, entitlements: evaluator).HandleAsync(
                 new CreateProjectInviteRequest(project.Id, "third-seat@workspace.test", MemberRole.Member, Human(owner.Id, false)),
                 TestContext.Current.CancellationToken);
 
