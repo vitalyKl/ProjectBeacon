@@ -8,6 +8,7 @@ using Application.Identity;
 using Application.Persistence;
 using Application.Projects;
 using System.Text.Json;
+using Domain.Entities.Chat;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
@@ -207,6 +208,54 @@ public sealed class ProjectLifecycleTests : IDisposable
         Assert.Equal(running ? WorkstationCommandStatus.Running : WorkstationCommandStatus.Pending,
             (await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(row => row.Id == command.Id, TestContext.Current.CancellationToken)).Status);
+    }
+
+    [Fact]
+    public async Task Delete_IsBlockedWhilePipelineSessionIsReadyActiveOrWaitingForUser()
+    {
+        var (actor, projectId) = await CreateOwnedProject();
+        var task = TaskItem.Create("Pipeline task", projectId);
+        var session = PipelineSession.Create(
+            task.Id, projectId, PipelineRole.Actor, "pipeline prompt");
+        session.Launch();
+        _db.AddRange(task, session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
+            .HandleAsync(new DeleteProjectCommand(projectId, actor), TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.Contains("pipeline session", deleted.Error, StringComparison.OrdinalIgnoreCase);
+        var retained = await _db.Projects.IgnoreQueryFilters()
+            .SingleAsync(project => project.Id == projectId, TestContext.Current.CancellationToken);
+        Assert.Null(retained.DeletedAtUtc);
+    }
+
+    [Fact]
+    public async Task Delete_IsBlockedWhileChatSessionIsStreamingWithoutQueuedCommand()
+    {
+        var (actor, projectId) = await CreateOwnedProject();
+        var device = DaemonDevice.Create(
+            "streaming-chat-workstation",
+            actor.UserId!.Value,
+            "chat-fp-" + Guid.NewGuid().ToString("N"),
+            "chat-device-hash",
+            "chat-device-prefix");
+        var chat = ChatSession.Create(projectId, device.Id, "Streaming chat", Path.GetTempPath());
+        chat.SetStreaming();
+        _db.AddRange(device, chat);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
+            .HandleAsync(new DeleteProjectCommand(projectId, actor), TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.Contains("chat session", deleted.Error, StringComparison.OrdinalIgnoreCase);
+        var retained = await _db.Projects.IgnoreQueryFilters()
+            .SingleAsync(project => project.Id == projectId, TestContext.Current.CancellationToken);
+        Assert.Null(retained.DeletedAtUtc);
     }
 
     [Fact]
