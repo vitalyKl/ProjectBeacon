@@ -62,6 +62,7 @@ public class Project : Entity, IOrgScoped
 
     public void SetMcpServersCipher(string cipher)
     {
+        EnsureActive();
         ArgumentNullException.ThrowIfNull(cipher);
         McpServersCipher = cipher;
         UpdatedAt = DateTime.UtcNow;
@@ -70,6 +71,7 @@ public class Project : Entity, IOrgScoped
     /// <summary>Replaces the project proposal policy map without changing the project description revision.</summary>
     public void SetProposalPoliciesJson(string policiesJson)
     {
+        EnsureActive();
         ArgumentException.ThrowIfNullOrWhiteSpace(policiesJson);
         ProposalPoliciesJson = policiesJson;
         ProposalPolicyRevision++;
@@ -79,6 +81,7 @@ public class Project : Entity, IOrgScoped
     /// <summary>Replaces the canonical Git workflow policy without changing project content revision.</summary>
     public void SetGitPolicyJson(string policyJson)
     {
+        EnsureActive();
         ArgumentException.ThrowIfNullOrWhiteSpace(policyJson);
         GitPolicyJson = policyJson;
         GitPolicyRevision++;
@@ -88,6 +91,7 @@ public class Project : Entity, IOrgScoped
     /// <summary>Replaces the project version policy and increments its concurrency revision.</summary>
     public void SetVersionPolicyJson(string policyJson)
     {
+        EnsureActive();
         ArgumentException.ThrowIfNullOrWhiteSpace(policyJson);
         VersionPolicyJson = policyJson;
         VersionPolicyRevision++;
@@ -97,6 +101,7 @@ public class Project : Entity, IOrgScoped
     /// <summary>Initializes the authoritative version once. Bumping it requires a release transaction.</summary>
     public void InitializeOfficialVersion(string version)
     {
+        EnsureActive();
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
         if (OfficialVersion is not null)
             throw new InvalidOperationException("The official version is already initialized. Use ReleasePrepare to change it.");
@@ -107,6 +112,7 @@ public class Project : Entity, IOrgScoped
     /// <summary>Changes the authoritative version as part of a server-authorized release transaction.</summary>
     public void SetOfficialVersionFromRelease(string version)
     {
+        EnsureActive();
         ArgumentException.ThrowIfNullOrWhiteSpace(version);
         OfficialVersion = version.Trim();
         UpdatedAt = DateTime.UtcNow;
@@ -115,6 +121,7 @@ public class Project : Entity, IOrgScoped
     /// <summary>Restores the nullable description from a historical content snapshot.</summary>
     public void RestoreDescriptionFromHistory(string? description)
     {
+        EnsureActive();
         if (string.Equals(Description, description, StringComparison.Ordinal))
             return;
 
@@ -128,9 +135,10 @@ public class Project : Entity, IOrgScoped
     {
         if (DeletedAtUtc is not null)
             throw new InvalidOperationException("The project is already deleted.");
-        var deletedAt = DateTime.SpecifyKind(deletedAtUtc, DateTimeKind.Utc);
+        var deletedAt = NormalizeUtc(deletedAtUtc);
         DeletedAtUtc = deletedAt;
         PurgeAtUtc = deletedAt.AddDays(RecoveryWindowDays);
+        Revision++;
         UpdatedAt = deletedAt;
     }
 
@@ -139,18 +147,18 @@ public class Project : Entity, IOrgScoped
     {
         if (DeletedAtUtc is null || PurgeAtUtc is null)
             throw new InvalidOperationException("The project is not in the recovery window.");
-        var restoredAt = DateTime.SpecifyKind(restoredAtUtc, DateTimeKind.Utc);
+        var restoredAt = NormalizeUtc(restoredAtUtc);
         if (restoredAt >= PurgeAtUtc.Value)
             throw new InvalidOperationException("The project recovery window has expired.");
         DeletedAtUtc = null;
         PurgeAtUtc = null;
+        Revision++;
         UpdatedAt = restoredAt;
     }
 
     public void Update(string? name = null, string? description = null, string? reviewCheckCommand = null)
     {
-        if (DeletedAtUtc is not null)
-            throw new InvalidOperationException("A deleted project cannot be modified.");
+        EnsureActive();
         if (name is not null) Name = name;
         if (description is not null)
         {
@@ -162,4 +170,17 @@ public class Project : Entity, IOrgScoped
             ReviewCheckCommand = string.IsNullOrWhiteSpace(reviewCheckCommand) ? null : reviewCheckCommand.Trim();
         UpdatedAt = DateTime.UtcNow;
     }
+
+    private void EnsureActive()
+    {
+        if (DeletedAtUtc is not null)
+            throw new InvalidOperationException("A deleted project cannot be modified.");
+    }
+
+    private static DateTime NormalizeUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
 }
