@@ -1,8 +1,10 @@
 namespace ProjectBeacon.Worker.Tests;
 
 using Domain.Common;
+using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
+using Domain.Entities.Roadmap;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -194,4 +196,81 @@ public class ExpiredRecordsCleanupServiceTests : IDisposable
         var reloaded = await _db.ProjectInvites.AsNoTracking().FirstAsync(i => i.Id == invite.Id, TestContext.Current.CancellationToken);
         Assert.Equal(InviteStatus.Expired, reloaded.Status);
     }
+
+    [Fact]
+    public async Task ExpiredProject_IsPurgedWithReleaseAndMilestoneHistory_AfterRecoveryDeadline()
+    {
+        var org = Org.Create("Purge history org");
+        var project = Project.Create("Expired project", null, org.Id);
+        project.SoftDelete(DateTime.UtcNow.AddDays(-Project.RecoveryWindowDays - 1));
+        var release = Release.Create("1.0", null, project.Id, "1.0.0", "main", 1);
+        var milestone = Milestone.Create("Archived milestone", null, project.Id, 1);
+        milestone.AssignRelease(release.Id);
+        _db.AddRange(org, project, release, milestone);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var service = CreateService(_connection);
+        var purged = await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(purged >= 1);
+        _db.ChangeTracker.Clear();
+        Assert.False(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == project.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.Releases.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == release.Id, TestContext.Current.CancellationToken));
+        Assert.False(await _db.Milestones.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == milestone.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ProjectInsideRecoveryWindow_IsNotPurged()
+    {
+        var org = Org.Create("Retained project org");
+        var project = Project.Create("Still recoverable", null, org.Id);
+        project.SoftDelete(DateTime.UtcNow.AddDays(-Project.RecoveryWindowDays + 1));
+        _db.AddRange(org, project);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var service = CreateService(_connection);
+        await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        _db.ChangeTracker.Clear();
+        var retained = await _db.Projects.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == project.Id, TestContext.Current.CancellationToken);
+        Assert.NotNull(retained.DeletedAtUtc);
+        Assert.True(retained.PurgeAtUtc > DateTime.UtcNow);
+    }
+
+    [Fact]
+    public async Task ExpiredProject_WithRequeuedActiveCommand_IsNotPurgedUntilCommandDrains()
+    {
+        var user = User.Create("purge-owner", "purge-owner@example.test", "hash");
+        var org = Org.Create("Command retention org");
+        var project = Project.Create("Command project", null, org.Id);
+        project.SoftDelete(DateTime.UtcNow.AddDays(-Project.RecoveryWindowDays - 2));
+        var device = DaemonDevice.Create(
+            "purge-workstation",
+            user.Id,
+            "purge-fingerprint",
+            "purge-token-hash",
+            "purge-token-prefix");
+        var command = WorkstationCommand.Create(
+            device.Id,
+            WorkstationCommandKind.InitProject,
+            "{}",
+            project.Id,
+            user.Id);
+        _db.AddRange(user, org, project, device, command);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var service = CreateService(_connection);
+        await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        _db.ChangeTracker.Clear();
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == project.Id, TestContext.Current.CancellationToken));
+        Assert.Equal(WorkstationCommandStatus.Pending, (await _db.WorkstationCommands.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == command.Id, TestContext.Current.CancellationToken)).Status);
+    }
+
 }
