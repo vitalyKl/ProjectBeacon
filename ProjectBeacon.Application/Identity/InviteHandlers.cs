@@ -86,7 +86,7 @@ public class CreateOrgInviteHandler
         }
 
         var capacity = await OrgMemberCapacity.CheckReservationAsync(
-            db, _entitlements, request.OrgId, email, now, reservationToConsume: null, ct);
+            _dbFactory, _entitlements, request.OrgId, email, now, reservationToConsume: null, ct);
         if (!capacity.Success)
             return Result.Failure<InviteCreatedDto>(capacity);
 
@@ -195,7 +195,7 @@ public class CreateProjectInviteHandler
         }
 
         var capacity = await OrgMemberCapacity.CheckReservationAsync(
-            db, _entitlements, project.OrgId, email, now, reservationToConsume: null, ct);
+            _dbFactory, _entitlements, project.OrgId, email, now, reservationToConsume: null, ct);
         if (!capacity.Success)
             return Result.Failure<InviteCreatedDto>(capacity);
 
@@ -355,7 +355,7 @@ public class AcceptInviteHandler
             if (!alreadyOrgMember)
             {
                 var capacity = await OrgMemberCapacity.CheckReservationAsync(
-                    writeDb, _entitlements, invite.OrgId, user.Email, now, invite.Id, ct);
+                    _dbFactory, _entitlements, invite.OrgId, user.Email, now, invite.Id, ct);
                 if (!capacity.Success)
                     return capacity;
             }
@@ -455,7 +455,7 @@ public class AcceptInviteHandler
         if (!alreadyProjectMember)
         {
             var capacity = await OrgMemberCapacity.CheckReservationAsync(
-                projectWriteDb, _entitlements, project.OrgId, user.Email, now, projectInvite.Id, ct);
+                _dbFactory, _entitlements, project.OrgId, user.Email, now, projectInvite.Id, ct);
             if (!capacity.Success)
                 return capacity;
         }
@@ -752,7 +752,7 @@ internal static class OrgMemberCapacity
         if (hasPendingProjectReservation)
             return Result.Ok();
 
-        return await CheckAsync(db, entitlements, orgId, now, reservationToConsume, ct);
+        return await CheckAsync(aggregationDb, entitlements, orgId, now, reservationToConsume, ct);
     }
 
     private static async Task<Result> CheckAsync(
@@ -763,36 +763,36 @@ internal static class OrgMemberCapacity
         Guid? reservationToConsume,
         CancellationToken ct)
     {
-        var orgMemberUserIds = aggregationDb.OrgMembers.IgnoreQueryFilters()
+        var orgMemberUserIds = db.OrgMembers.IgnoreQueryFilters()
             .Where(member => member.OrgId == orgId)
             .Select(member => member.UserId);
         var projectMemberUserIds =
-            from member in aggregationDb.ProjectMembers.IgnoreQueryFilters()
-            join project in aggregationDb.Projects.IgnoreQueryFilters()
+            from member in db.ProjectMembers.IgnoreQueryFilters()
+            join project in db.Projects.IgnoreQueryFilters()
                 on member.ProjectId equals project.Id
             where project.OrgId == orgId
             select member.UserId;
 
         // Count each active human once even when they have several Project memberships
         // and/or an Org membership. Disabled accounts are not active workspace seats.
-        var activeUserIds = aggregationDb.Users.IgnoreQueryFilters()
+        var activeUserIds = db.Users.IgnoreQueryFilters()
             .Where(user => user.DisabledAt == null
                 && orgMemberUserIds.Union(projectMemberUserIds).Contains(user.Id))
             .Select(user => user.Id);
         var activeCount = await activeUserIds.LongCountAsync(ct);
-        var activeEmails = aggregationDb.Users.IgnoreQueryFilters()
+        var activeEmails = db.Users.IgnoreQueryFilters()
             .Where(user => activeUserIds.Contains(user.Id))
             .Select(user => user.Email);
 
-        var pendingOrgEmails = aggregationDb.OrgInvites.IgnoreQueryFilters()
+        var pendingOrgEmails = db.OrgInvites.IgnoreQueryFilters()
             .Where(invite => invite.OrgId == orgId
                 && invite.Status == InviteStatus.Pending
                 && invite.ExpiredAt >= now
                 && (reservationToConsume == null || invite.Id != reservationToConsume.Value))
             .Select(invite => invite.Email);
         var pendingProjectEmails =
-            from invite in aggregationDb.ProjectInvites.IgnoreQueryFilters()
-            join project in aggregationDb.Projects.IgnoreQueryFilters()
+            from invite in db.ProjectInvites.IgnoreQueryFilters()
+            join project in db.Projects.IgnoreQueryFilters()
                 on invite.ProjectId equals project.Id
             where project.OrgId == orgId
                 && invite.Status == InviteStatus.Pending
