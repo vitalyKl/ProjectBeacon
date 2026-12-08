@@ -28,6 +28,8 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
             .Add(component => component.Preflight,
                 new PipelinePreflightDto(
+                    HasNativeWorkstation: false,
+                    HasOnlineNativeWorkstation: false,
                     HasSupportedWorkstation: true,
                     HasOnlineSupportedWorkstation: false,
                     PlannerModelConfigured: true,
@@ -52,7 +54,9 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             .Add(component => component.PlannerTurnOpen, true)
             .Add(component => component.HasEarlierUnfinished, false)
             .Add(component => component.Preflight, new PipelinePreflightDto(
-                HasSupportedWorkstation: true,
+                HasNativeWorkstation: false,
+                    HasOnlineNativeWorkstation: false,
+                    HasSupportedWorkstation: true,
                 HasOnlineSupportedWorkstation: true,
                 PlannerModelConfigured: true,
                 ActorModelConfigured: true,
@@ -77,7 +81,9 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             .Add(component => component.PlannerTurnOpen, false)
             .Add(component => component.HasEarlierUnfinished, true)
             .Add(component => component.Preflight, new PipelinePreflightDto(
-                HasSupportedWorkstation: true,
+                HasNativeWorkstation: false,
+                    HasOnlineNativeWorkstation: false,
+                    HasSupportedWorkstation: true,
                 HasOnlineSupportedWorkstation: true,
                 PlannerModelConfigured: true,
                 ActorModelConfigured: true,
@@ -109,6 +115,8 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
             .Add(component => component.Preflight,
                 new PipelinePreflightDto(
+                    HasNativeWorkstation: false,
+                    HasOnlineNativeWorkstation: false,
                     HasSupportedWorkstation: true,
                     HasOnlineSupportedWorkstation: true,
                     PlannerModelConfigured: true,
