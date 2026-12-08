@@ -164,9 +164,9 @@ internal static class ProjectGitSyncPreflight
             if (historicalDeviceIds.Length > 1)
             {
                 return CreateResolution(
-                null,
-                "PipelineWorkstationHistoryAmbiguous",
-                true);
+                    null,
+                    "PipelineWorkstationHistoryAmbiguous",
+                    true);
             }
 
             if (historicalDeviceIds.Length == 1)
@@ -195,19 +195,19 @@ internal static class ProjectGitSyncPreflight
             if (onlineSupportedDevices.Count == 0)
             {
                 return CreateResolution(
-                null,
-                supportedDevices.Count > 0
+                    null,
+                    supportedDevices.Count > 0
                         ? "PipelineWorkstationOffline"
                         : "PipelineNoSupportedWorkstation",
-                false);
+                    false);
             }
 
             if (onlineSupportedDevices.Count > 1)
             {
                 return CreateResolution(
-                null,
-                "PipelineWorkstationSelectionRequired",
-                false);
+                    null,
+                    "PipelineWorkstationSelectionRequired",
+                    false);
             }
 
             selectedDeviceId = onlineSupportedDevices[0].Id;
@@ -248,9 +248,9 @@ internal static class ProjectGitSyncPreflight
         }
 
         return CreateResolution(
-                selectedDevice,
-                null,
-                isWorkstationFixed);
+            selectedDevice,
+            null,
+            isWorkstationFixed);
     }
 
     /// <summary>Compare-and-set the immutable task workstation pin inside the caller's transaction.</summary>
@@ -363,9 +363,10 @@ internal static class ProjectGitSyncPreflight
                     property.Name, "agentRuntime", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
             return runtimeProperties.Length == 0
-                || runtimeProperties.All(property => property.Value.ValueKind == JsonValueKind.String
-                    && (string.Equals(property.Value.GetString(), "native", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(property.Value.GetString(), "maf", StringComparison.OrdinalIgnoreCase)));
+                || runtimeProperties.Length == 1
+                    && runtimeProperties[0].Value.ValueKind == JsonValueKind.String
+                    && (string.Equals(runtimeProperties[0].Value.GetString(), "native", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(runtimeProperties[0].Value.GetString(), "maf", StringComparison.OrdinalIgnoreCase));
         }
         catch (JsonException)
         {
