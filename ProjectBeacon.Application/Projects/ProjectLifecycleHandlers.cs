@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 public sealed record DeletedProjectDto(
     Guid Id,
     string Name,
+    string OrganizationName,
     Guid OrgId,
     DateTime DeletedAtUtc,
     DateTime PurgeAtUtc);
@@ -20,7 +21,7 @@ public sealed record DeletedProjectDto(
 public sealed record RestoreProjectCommand(Guid ProjectId, ActorContext Actor)
     : ICommand<Result<bool>>;
 
-public sealed record ListDeletedProjectsCommand(Guid OrgId, ActorContext Actor)
+public sealed record ListDeletedProjectsCommand(Guid? OrgId, ActorContext Actor)
     : ICommand<Result<IReadOnlyList<DeletedProjectDto>>>;
 
 /// <summary>
@@ -251,24 +252,31 @@ public sealed class ListDeletedProjectsHandler
                 "Organization id is required.", ErrorKind.Validation);
         if (!command.Actor.IsHuman || (command.Actor.UserId is null && !command.Actor.IsAdmin))
             return Result.Forbidden<IReadOnlyList<DeletedProjectDto>>();
+        // A missing OrgId means the global Trash and is reserved for System Admin.
+        if (command.OrgId is null && !command.Actor.IsAdmin)
+            return Result.Forbidden<IReadOnlyList<DeletedProjectDto>>();
 
         var tenant = new TenantContext();
         tenant.Assign(null, null, unscoped: true);
         await using var db = _dbFactory.CreateDbContext(tenant);
 
-        var orgExists = await db.Orgs.IgnoreQueryFilters()
-            .AnyAsync(org => org.Id == command.OrgId, ct);
-        if (!orgExists)
-            return Result.Failure<IReadOnlyList<DeletedProjectDto>>("Organization not found.", ErrorKind.NotFound);
+        if (command.OrgId is { } targetOrgId)
+        {
+            var orgExists = await db.Orgs.IgnoreQueryFilters()
+                .AnyAsync(org => org.Id == targetOrgId, ct);
+            if (!orgExists)
+                return Result.Failure<IReadOnlyList<DeletedProjectDto>>("Organization not found.", ErrorKind.NotFound);
+        }
 
         if (!command.Actor.IsAdmin)
         {
+            var ownerOrgId = command.OrgId!.Value;
             var orgAdminister = await _auth.CanAsync(
                 db, command.Actor, ResourceType.Org, AuthAction.Administer,
-                orgId: command.OrgId, ct: ct);
+                orgId: ownerOrgId, ct: ct);
             var isOwner = command.Actor.UserId is { } userId
                 && await db.OrgMembers.IgnoreQueryFilters().AnyAsync(member =>
-                    member.OrgId == command.OrgId
+                    member.OrgId == ownerOrgId
                     && member.UserId == userId
                     && member.Role == MemberRole.Owner, ct);
             if (!orgAdminister.Success || !isOwner)
@@ -276,14 +284,17 @@ public sealed class ListDeletedProjectsHandler
         }
 
         var now = DateTime.UtcNow;
-        var projects = await db.Projects.IgnoreQueryFilters()
-            .Where(project => project.OrgId == command.OrgId
-                && project.DeletedAtUtc != null
-                && project.PurgeAtUtc > now)
+        var projectsQuery = db.Projects.IgnoreQueryFilters()
+            .Where(project => project.DeletedAtUtc != null && project.PurgeAtUtc > now);
+        if (command.OrgId is { } scopedOrgId)
+            projectsQuery = projectsQuery.Where(project => project.OrgId == scopedOrgId);
+
+        var projects = await projectsQuery
             .OrderBy(project => project.PurgeAtUtc)
             .Select(project => new DeletedProjectDto(
                 project.Id,
                 project.Name,
+                project.Org.Name,
                 project.OrgId,
                 project.DeletedAtUtc!.Value,
                 project.PurgeAtUtc!.Value))
