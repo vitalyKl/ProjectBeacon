@@ -393,6 +393,8 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
         var strategy = db.Database.CreateExecutionStrategy();
         Guid? dispatchTaskId = null;
         Guid? completedSessionId = null;
+        Guid? completedSessionTaskId = null;
+        PipelineRole? pipelineSessionRoleBeforeCompletion = null;
         SessionStatus? pipelineSessionStatusBeforeCompletion = null;
 
         var result = await strategy.ExecuteAsync(async () =>
@@ -400,6 +402,8 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             db.ChangeTracker.Clear();
             dispatchTaskId = null;
             completedSessionId = null;
+            completedSessionTaskId = null;
+            pipelineSessionRoleBeforeCompletion = null;
             pipelineSessionStatusBeforeCompletion = null;
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
@@ -484,14 +488,19 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                             session.Status
                         })
                         .FirstOrDefaultAsync(ct);
+                    pipelineSessionTaskId = pipelineSession?.TaskId;
+                    pipelineSessionRoleBeforeCompletion = pipelineSession?.Role;
                     pipelineSessionStatusBeforeCompletion = pipelineSession?.Status;
 
-                    // A manually cancelled Planner is allowed to release the FIFO Actor
-                    // queue, but only after its Running command reaches the stop acknowledgement.
-                    // Task cancel/restart/delete also reaches this branch; the dispatcher
-                    // re-reads the task and no-ops outside an Executing pipeline.
+                    // A manually cancelled Planner or Review releases its queue only after
+                    // this exact command has acknowledged its stop. Other running commands
+                    // in the same role continue to block the queue.
                     if (command.Request.Cancelled
-                        && pipelineSession is { Role: PipelineRole.Planner, Status: SessionStatus.Closed })
+                        && pipelineSession is { Status: SessionStatus.Closed }
+                        && pipelineSession.Role is PipelineRole.Planner or PipelineRole.Review
+                        && !await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                            db, cancellationProjectId: row.ProjectId!.Value,
+                            pipelineSession.TaskId, pipelineSession.Role, ct))
                         dispatchTaskId = pipelineSession.TaskId;
                 }
             }
@@ -521,38 +530,30 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                 return Result.Failure<WorkstationCommandDto>(ex.Message);
             }
 
-            // Advance the Actor queue only when this completion actually transitioned an
-            // open PipelineSession to a terminal state. A late completion after cancellation
-            // sees the session already Closed and must not restart queue progress.
+            // A normal completion may arrive for a session already closed by a verdict
+            // or manual cancellation. The completed command proves the local turn has exited;
+            // it may release Planner/Review queues, but never auto-restarts a cancelled Actor.
             if (!command.Request.Cancelled
                 && row.Kind == WorkstationCommandKind.RunPipelineSession
                 && completedSessionId is { } finishedSessionId
-                && pipelineSessionStatusBeforeCompletion is
-                    (SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser))
+                && pipelineSessionRoleBeforeCompletion is { } completedRole
+                && pipelineSessionTaskId is { } pipelineTaskId)
             {
-                var persisted = await db.PipelineSessions
+                var persistedStatus = await db.PipelineSessions
                     .Where(session => session.Id == finishedSessionId && session.ProjectId == row.ProjectId)
-                    .Select(session => new
-                    {
-                        session.TaskId,
-                        session.Status,
-                        session.ExternalSessionId
-                    })
+                    .Select(session => (SessionStatus?)session.Status)
                     .FirstOrDefaultAsync(ct);
+                var wasOpen = pipelineSessionStatusBeforeCompletion is
+                    (SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser);
+                var wasClosedPlannerOrReview = pipelineSessionStatusBeforeCompletion is
+                    (SessionStatus.Closed or SessionStatus.Failed)
+                    && completedRole is PipelineRole.Planner or PipelineRole.Review;
+                var isTerminal = persistedStatus is SessionStatus.Closed or SessionStatus.Failed;
 
-                var returnedExternalSessionId = DevicePayloadReader.ReadString(
-                    command.Request.ResultJson, "externalSessionId");
-                var completedSuccessfully = command.Request.Success
-                    && persisted?.Status == SessionStatus.Closed
-                    && !string.IsNullOrWhiteSpace(returnedExternalSessionId)
-                    && string.Equals(
-                        persisted.ExternalSessionId,
-                        returnedExternalSessionId,
-                        StringComparison.Ordinal);
-                var completedWithFailure = persisted?.Status == SessionStatus.Failed;
-
-                if (persisted is not null && (completedSuccessfully || completedWithFailure))
-                    dispatchTaskId = persisted.TaskId;
+                if (isTerminal && (wasOpen || wasClosedPlannerOrReview)
+                    && !await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                        db, row.ProjectId!.Value, pipelineTaskId, completedRole, ct))
+                    dispatchTaskId = pipelineTaskId;
             }
 
             // The command terminal state, revoked harness token, pipeline transition and
