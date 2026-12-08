@@ -57,11 +57,13 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     [Fact]
     public async Task ChatDock_PausesBackgroundReadsWhileHiddenOnFullChat_AndRefreshesWhenVisible()
     {
+        TrackingBeaconDbFactory? trackingFactory = null;
+        Bunit.Services.AddTransient<ListWaitingPipelineTasksHandler>(sp =>
+        {
+            trackingFactory ??= new TrackingBeaconDbFactory(sp.GetRequiredService<IBeaconDbFactory>());
+            return new ListWaitingPipelineTasksHandler(trackingFactory);
+        });
         AuthAsSeededUser();
-        var innerFactory = Bunit.Services.GetRequiredService<IBeaconDbFactory>();
-        var trackingFactory = new TrackingBeaconDbFactory(innerFactory);
-        Bunit.Services.AddTransient<ListWaitingPipelineTasksHandler>(
-            _ => new ListWaitingPipelineTasksHandler(trackingFactory));
 
         var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/chat");
@@ -69,29 +71,29 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(50)));
 
         await Task.Delay(250, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(0, trackingFactory.CreatedCount);
+        Assert.Equal(0, trackingFactory?.CreatedCount ?? 0);
 
         navigation.NavigateTo("/dashboard");
         var visibleDeadline = DateTime.UtcNow.AddSeconds(5);
-        while (trackingFactory.CreatedCount == 0 && DateTime.UtcNow < visibleDeadline)
+        while ((trackingFactory?.CreatedCount ?? 0) == 0 && DateTime.UtcNow < visibleDeadline)
             await Task.Delay(25, Xunit.TestContext.Current.CancellationToken);
-        Assert.True(trackingFactory.CreatedCount > 0, "The Dock did not refresh waiting tasks after becoming visible.");
+        Assert.True((trackingFactory?.CreatedCount ?? 0) > 0, "The Dock did not refresh waiting tasks after becoming visible.");
         
         navigation.NavigateTo("/chat");
         cut.WaitForAssertion(
             () => Assert.Empty(cut.FindAll(".beacon-chat-fab")),
             TimeSpan.FromSeconds(5));
         await Task.Delay(100, Xunit.TestContext.Current.CancellationToken);
-        var hiddenCount = trackingFactory.CreatedCount;
+        var hiddenCount = trackingFactory?.CreatedCount ?? 0;
         await Task.Delay(250, Xunit.TestContext.Current.CancellationToken);
-        Assert.Equal(hiddenCount, trackingFactory.CreatedCount);
+        Assert.Equal(hiddenCount, trackingFactory?.CreatedCount ?? 0);
 
         navigation.NavigateTo("/dashboard");
         var resumedDeadline = DateTime.UtcNow.AddSeconds(5);
-        while (trackingFactory.CreatedCount == hiddenCount && DateTime.UtcNow < resumedDeadline)
+        while ((trackingFactory?.CreatedCount ?? 0) == hiddenCount && DateTime.UtcNow < resumedDeadline)
             await Task.Delay(25, Xunit.TestContext.Current.CancellationToken);
         Assert.True(
-            trackingFactory.CreatedCount > hiddenCount,
+            (trackingFactory?.CreatedCount ?? 0) > hiddenCount,
             "The Dock did not resume waiting-task reads after returning to a visible route.");
     }
 
