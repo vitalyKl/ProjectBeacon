@@ -1067,3 +1067,18 @@ No runtime code or SaaS/control-plane behavior was changed in this audit pass. P
 - `CreateChatSessionHandler` previously chose the oldest ProjectRuntime across all project members. If another member's runtime was older, a user with their own online runtime attached later received a misleading `Device not found` result at enqueue time. It did not grant access to the other member's provider key, but prevented the caller from opening Chat on their own runtime.
 - PR #393 now enumerates only non-revoked runtimes owned by the requesting user and selects the oldest online one. It never falls back to another member's device. When only other members' runtimes are attached, the UI explains that Chat uses the workstation owner's private provider connection and links to Project Settings → Project Folder. Tests cover caller-owned runtime selection despite an older foreign runtime and the no-owned-runtime refusal. Exact-head CI is running; PR remains open/unmerged.
 - Pipeline shared-runtime execution and interactive Chat ownership are intentionally different: Pipeline may run on another member's attached device only when every bound user-owned model backend belongs to that device owner; Chat uses the caller's own device/provider connection.
+
+
+## 2026-12-08 — Chat session visibility and mutation scope
+
+### Confirmed current behavior
+- `ChatSession` contains ProjectId and DeviceId but no CreatorUserId/OwnerUserId. The DeviceId points to a user-owned workstation, so the device owner can be derived while that device row is retained.
+- `ListChatSessionsHandler`, `GetChatSessionHandler`, `ListChatPartsHandler`, `RenameChatSessionHandler` and `ArchiveChatSessionHandler` all query under the current project tenant filter but do not check the request UserId against a session owner. Their request records carry UserId, but it is unused for these operations.
+- `SendChatPromptHandler` explicitly loads the session device and requires `device.UserId == request.UserId` before sending. Abort also relies on the command enqueue owner check when it must contact a device.
+- Consequently, any member with access to the project can list/read every non-archived project chat transcript and rename/archive it, while only the owner of the attached device can send prompts. This is project-wide read/mutation combined with device-owner-only execution, not a consistent private-chat or shared-chat contract.
+
+### Product decision required
+- Decide whether Chat sessions are **private to the device owner** or **shared project conversations**.
+- If private: persist creator/owner identity (historical rows can be backfilled from the retained Device.UserId), then apply that owner check consistently to list/get/parts/rename/archive/send. Cross-member requests should return the same not-found contract. Device revocation should not silently transfer session ownership.
+- If shared: define whether members may see transcripts, who can rename/archive, and how a member may send without using another user's private provider credentials. Keep command execution device-owner-bound unless an explicit audited sharing/consent model is designed.
+- Do not infer the product choice from the current ProjectId query filter. Add regression tests for two members accessing one another's Chat sessions after the policy is approved. No runtime change is included in this audit PR.
