@@ -137,7 +137,7 @@ public static class ProjectEndpoints
     private static async Task<IResult> DeleteProject(Guid projectId, DeleteProjectHandler handler, HttpContext ctx)
     {
         var result = await handler.HandleAsync(new DeleteProjectCommand(projectId, ctx.GetActor()));
-        return result.Success ? Results.NoContent() : result.FromResult(404);
+        return result.Success ? Results.NoContent() : result.FromResult();
     }
 
     private static async Task<IResult> RestoreProject(
@@ -145,7 +145,7 @@ public static class ProjectEndpoints
     {
         var result = await handler.HandleAsync(
             new RestoreProjectCommand(projectId, ctx.GetActor()), ct);
-        return result.Success ? Results.NoContent() : result.FromResult(404);
+        return result.Success ? Results.NoContent() : result.FromResult();
     }
 
     private static async Task<IResult> GetProject(Guid projectId, GetProjectHandler handler, HttpContext ctx, CancellationToken ct)
