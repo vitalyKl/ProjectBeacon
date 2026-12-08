@@ -67,7 +67,7 @@ public sealed class PipelineActorQueueDispatcher
 
         // A closed session can still have a local process draining after a human verdict or
         // cancellation. Never release the FIFO queue while another command of this role runs.
-        if (completed.Role is PipelineRole.Planner or PipelineRole.Review
+        if ((completed.Role is PipelineRole.Planner or PipelineRole.Review)
             && await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
                 db, task.ProjectId, taskId, completed.Role, ct))
             return;
