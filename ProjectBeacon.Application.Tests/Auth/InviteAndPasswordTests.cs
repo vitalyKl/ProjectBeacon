@@ -595,6 +595,38 @@ public sealed class InviteAndPasswordTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateProjectInvite_CountsMembersFromSiblingProjectsOutsideCallerProjectScope()
+    {
+        var owner = User.Create("sibling-project-owner", "sibling-owner@workspace.test", "hash");
+        var siblingMember = User.Create("sibling-project-member", "sibling-member@workspace.test", "hash");
+        var org = Org.Create("Sibling project capacity organization");
+        var project = Project.Create("Invite target", null, org.Id);
+        var siblingProject = Project.Create("Existing member project", null, org.Id);
+        _db.Users.AddRange(owner, siblingMember);
+        _db.Orgs.Add(org);
+        _db.Projects.AddRange(project, siblingProject);
+        _db.ProjectMembers.AddRange(
+            ProjectMember.Create(project.Id, owner.Id, MemberRole.Owner),
+            ProjectMember.Create(siblingProject.Id, siblingMember.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var tenant = new TenantContext();
+        tenant.Assign(project.Id, org.Id, unscoped: false);
+        var evaluator = new MemberLimitEvaluator(2);
+        var created = await new CreateProjectInviteHandler(
+            Factory(tenant), _mail, _auth, _open, entitlements: evaluator).HandleAsync(
+                new CreateProjectInviteRequest(project.Id, "third-seat@workspace.test", MemberRole.Member, Human(owner.Id, false)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(created.Success);
+        Assert.Equal("entitlement_limit_exceeded", created.ErrorCode);
+        Assert.Equal(2L, evaluator.LastRequirement?.CurrentUsage);
+        Assert.Empty(await _db.ProjectInvites.IgnoreQueryFilters()
+            .Where(invite => invite.ProjectId == project.Id && invite.Status == InviteStatus.Pending)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task AddProjectMember_CannotBypassSharedWorkspaceSeatLimit()
     {
         var owner = User.Create("direct-seat-owner", "direct-seat-owner@workspace.test", "hash");
