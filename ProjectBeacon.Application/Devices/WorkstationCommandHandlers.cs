@@ -448,13 +448,6 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             if (!command.Request.Cancelled && row.Kind == WorkstationCommandKind.RunPipelineSession)
             {
                 completedSessionId = DevicePayloadReader.ReadGuid(row.PayloadJson, "sessionId");
-                if (completedSessionId is { } sessionId)
-                {
-                    dispatchTaskId = await db.PipelineSessions.IgnoreQueryFilters()
-                        .Where(s => s.Id == sessionId && s.ProjectId == row.ProjectId)
-                        .Select(s => (Guid?)s.TaskId)
-                        .FirstOrDefaultAsync(ct);
-                }
             }
             else if (row.Kind == WorkstationCommandKind.ApplyProposalPatch)
             {
@@ -480,6 +473,24 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             catch (InvalidOperationException ex)
             {
                 return Result.Failure<WorkstationCommandDto>(ex.Message);
+            }
+
+            // Advance the Actor queue only when this completion actually closed the active
+            // PipelineSession and persisted the external session identity returned by this turn.
+            // A late success from a command cancelled by the user must not reopen progress.
+            if (!command.Request.Cancelled
+                && command.Request.Success
+                && row.Kind == WorkstationCommandKind.RunPipelineSession
+                && completedSessionId is { } finishedSessionId
+                && DevicePayloadReader.ReadString(command.Request.ResultJson, "externalSessionId") is { Length: > 0 } externalSessionId)
+            {
+                dispatchTaskId = await db.PipelineSessions.IgnoreQueryFilters()
+                    .Where(session => session.Id == finishedSessionId
+                        && session.ProjectId == row.ProjectId
+                        && session.Status == SessionStatus.Closed
+                        && session.ExternalSessionId == externalSessionId)
+                    .Select(session => (Guid?)session.TaskId)
+                    .FirstOrDefaultAsync(ct);
             }
 
             // The command terminal state, revoked harness token, pipeline transition and
