@@ -315,7 +315,7 @@ internal static class ProjectGitSyncPreflight
         "PipelineWorkstationHistoryAmbiguous" =>
             "This task has pipeline runs on multiple workstations. Its local task worktree cannot be selected safely; reconcile or migrate the worktree explicitly before continuing.",
         "PipelineWorkstationSelectionRequired" =>
-            "Several native workstations are available. Select the workstation that owns this task's local worktree before starting the pipeline.",
+            "Several supported workstations are available. Select the workstation that owns this task's local worktree before starting the pipeline.",
         "PipelineWorkstationSelectionMismatch" =>
             "This task is already bound to another workstation. Changing its workspace owner requires an explicit migration; the pipeline will not be rerouted automatically.",
         "PipelineWorkstationSelectionInvalid" =>
@@ -325,13 +325,13 @@ internal static class ProjectGitSyncPreflight
         "PipelineWorkstationRuntimeUnsupported" =>
             "The workstation pinned to this task no longer advertises a supported agent runtime. Enable Native or experimental MAF, or explicitly migrate the task worktree.",
         "PipelineWorkstationOffline" =>
-            "The native workstation pinned to this task is offline.",
+            "The workstation pinned to this task is offline.",
         "PipelineNoSupportedWorkstation" =>
-            "No native workstation is attached to this project.",
+            "No supported agent workstation is attached to this project.",
         _ => "The task's pinned pipeline workstation is unavailable."
     };
 
-    /// <summary>Matches the pipeline's native-workstation eligibility rule.</summary>
+    /// <summary>Identifies Native for preferred selection; missing legacy values retain the Native default.</summary>
     public static bool IsNativeRuntime(string? workstationJson)
     {
         if (string.IsNullOrWhiteSpace(workstationJson))
@@ -355,6 +355,7 @@ internal static class ProjectGitSyncPreflight
         }
     }
 
+    /// <summary>Accepts the workstation-local Native and experimental MAF agent runtimes.</summary>
     public static bool IsSupportedAgentRuntime(string? workstationJson)
     {
         if (string.IsNullOrWhiteSpace(workstationJson))
