@@ -46,7 +46,7 @@ backstop is safe; do not assume otherwise in future code.
 
 ## Classification
 
-All 25 `WorkstationCommandKind` values, complete. The executable source of truth is
+All 28 `WorkstationCommandKind` values, complete. The executable source of truth is
 `WorkstationCommandCatalog`; tests assert the exhaustive partition.
 
 | Kind | Property | Retryable | ReconcileBacked | Rationale |
@@ -76,8 +76,11 @@ All 25 `WorkstationCommandKind` values, complete. The executable source of truth
 | `GitSync` | Idempotent | yes | no | Repeating status/fetch/fast-forward converges; successful fast-forward is subsequently UpToDate. |
 | `ApplyProposalPatch` | Idempotent | yes | no | Each file is checked against exact base/result hashes; already-applied sections are skipped and only remaining base-state sections are applied. A third state is a conflict, never success. |
 | `GitLand` | Idempotent | yes | no | Preview is repeatable; Execute/Revert use attempt-scoped durable refs and compare-and-swap the exact reviewed target ref, so recovery resumes the same result instead of creating a second merge/revert. |
+| `ReleasePrepare` | Idempotent | yes | no | Repeats preparation/verification against the same immutable release candidate and pinned workstation. |
+| `PublishRelease` | Idempotent | yes | no | Reconciles the same immutable candidate tag and its matching workflow/deployment proof; never force-updates an existing tag. |
+| `CancelRunningCommand` | Idempotent | yes | no | Requests cancellation of one exact command ID and generation through the control lane; repeating the request after that generation stops is a no-op. |
 
-Counts: **17 Idempotent**, **8 AtMostOnce** (`ChatEnsureSession`, `ChatPrompt`,
+Counts: **20 Idempotent**, **8 AtMostOnce** (`ChatEnsureSession`, `ChatPrompt`,
 `ChatSwitchAgent`, `ChatReplyForm`, `RunEvalTurn`, `RunReviewCheck`,
 `RunPipelineSession`, `UpdateClient`), **5 ReconcileBacked**
 (`RetiredAgentConfigApply`, `ReloadProxy`, `SaveWorkstation`,
