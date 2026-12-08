@@ -111,7 +111,7 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(parameters => parameters
             .Add(component => component.Pipeline, pipeline));
 
-        Assert.Contains("No native workstation is assigned", cut.Markup);
+        Assert.Contains("No supported agent workstation is attached", cut.Markup);
         Assert.Contains("disabled", cut.Markup, StringComparison.OrdinalIgnoreCase);
     }
 
