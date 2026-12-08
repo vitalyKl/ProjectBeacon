@@ -93,12 +93,12 @@ public sealed class EnqueueProjectGitSyncHandler
                 .Where(candidate => candidate.Device.IsOnline(now)
                     && WorkstationCapabilities.Supports(candidate.Device.ProbeJson, WorkstationCapabilities.GitSyncV1)
                     && (targetDeviceId is null
-                        || ProjectGitSyncPreflight.IsNativeRuntime(candidate.Device.WorkstationJson)))
+                        || ProjectGitSyncPreflight.IsSupportedAgentRuntime(candidate.Device.WorkstationJson)))
                 .ToList();
 
             // Match the pipeline's default target when settings initiates a project-wide sync:
-            // prefer a native runtime over a newer external-agent runtime. An explicit target
-            // from TaskDetail always wins and must be used exactly as requested.
+            // prefer the stable Native default when both Native and experimental MAF are online.
+            // An explicit target from TaskDetail always wins and must be used exactly as requested.
             var selected = targetDeviceId is { } requestedDeviceId
                 ? compatible.FirstOrDefault(candidate => candidate.Device.Id == requestedDeviceId)
                 : compatible.OrderByDescending(candidate =>
