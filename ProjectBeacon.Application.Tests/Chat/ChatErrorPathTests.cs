@@ -118,6 +118,148 @@ public sealed class ChatErrorPathTests : IDisposable
     /// ensure-session command genuinely races the handler's polling loop.
     /// </summary>
     [Fact]
+    public async Task CreateChatSession_UsesTheCallingUsersRuntime_WhenAnotherMembersRuntimeWasAttachedFirst()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"beacon-chat-owner-{Guid.NewGuid():N}.db");
+        try
+        {
+            using var testConnection = new SqliteConnection($"Data Source={path}");
+            await testConnection.OpenAsync(TestContext.Current.CancellationToken);
+            using var testDb = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>()
+                .UseSqlite(testConnection).Options);
+            using (TenantScope.EnterUnscoped())
+            {
+                testDb.Database.EnsureCreated();
+
+                var owner = User.Create("other-owner", $"other-owner-{Guid.NewGuid():N}@beacon.local", "hash");
+                var caller = User.Create("chat-caller", $"chat-caller-{Guid.NewGuid():N}@beacon.local", "hash");
+                var org = Org.Create("Chat runtime owners");
+                testDb.Users.AddRange(owner, caller);
+                testDb.Orgs.Add(org);
+                await testDb.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+                var project = Project.Create("Shared project", null, org.Id);
+                testDb.Projects.Add(project);
+                testDb.ProjectMembers.AddRange(
+                    ProjectMember.Create(project.Id, owner.Id, MemberRole.Owner),
+                    ProjectMember.Create(project.Id, caller.Id, MemberRole.Member));
+
+                var otherDevice = DaemonDevice.Create(
+                    "Other member workstation", owner.Id,
+                    "fp-" + Guid.NewGuid().ToString("N"), "hash", "bcd_" + Guid.NewGuid().ToString("N"));
+                var callerDevice = DaemonDevice.Create(
+                    "Caller workstation", caller.Id,
+                    "fp-" + Guid.NewGuid().ToString("N"), "hash", "bcd_" + Guid.NewGuid().ToString("N"));
+                otherDevice.Heartbeat("{}", "{}");
+                callerDevice.Heartbeat("{}", "{}");
+                testDb.DaemonDevices.AddRange(otherDevice, callerDevice);
+                testDb.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, otherDevice.Id, @"/workspace/other"));
+                await testDb.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+                // Make the other member's runtime unambiguously older; the handler must skip it.
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+                testDb.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, callerDevice.Id, @"/workspace/caller"));
+                await testDb.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+                var projectId = project.Id;
+                var callerId = caller.Id;
+                var callerDeviceId = callerDevice.Id;
+                var otherDeviceId = otherDevice.Id;
+                var handlerConnection = new SqliteConnection($"Data Source={path}");
+                await handlerConnection.OpenAsync(TestContext.Current.CancellationToken);
+                try
+                {
+                    var factory = ScopedFactory(handlerConnection, projectId);
+                    var createTask = Task.Run(() => new CreateChatSessionHandler(
+                            factory,
+                            new EnqueueCommandHandler(factory),
+                            new GetCommandHandler(factory))
+                        .HandleAsync(new CreateChatSessionCommand(
+                            new CreateChatSessionRequest(callerId, "Caller chat")),
+                            TestContext.Current.CancellationToken));
+
+                    Guid commandId = Guid.Empty;
+                    var deadline = DateTime.UtcNow.AddSeconds(10);
+                    while (commandId == Guid.Empty && !createTask.IsCompleted && DateTime.UtcNow < deadline)
+                    {
+                        commandId = await testDb.WorkstationCommands
+                            .Where(command => command.Kind == WorkstationCommandKind.ChatEnsureSession)
+                            .Select(command => (Guid?)command.Id)
+                            .FirstOrDefaultAsync(TestContext.Current.CancellationToken) ?? Guid.Empty;
+                        if (commandId == Guid.Empty)
+                            await Task.Delay(50, TestContext.Current.CancellationToken);
+                    }
+
+                    Assert.NotEqual(Guid.Empty, commandId);
+                    var queued = await testDb.WorkstationCommands.AsNoTracking()
+                        .SingleAsync(command => command.Id == commandId, TestContext.Current.CancellationToken);
+                    Assert.Equal(callerDeviceId, queued.DeviceId);
+                    Assert.NotEqual(otherDeviceId, queued.DeviceId);
+
+                    // Complete the command so the handler can persist the created session.
+                    using var completionConnection = new SqliteConnection($"Data Source={path}");
+                    await completionConnection.OpenAsync(TestContext.Current.CancellationToken);
+                    var completed = await new CompleteCommandHandler(
+                            ScopedFactory(completionConnection, projectId))
+                        .HandleAsync(new CompleteCommandCommand(new CompleteCommandRequest(
+                            commandId,
+                            callerDeviceId,
+                            true,
+                            """{"sessionId":"oc_caller_owned"}""",
+                            null)),
+                            TestContext.Current.CancellationToken);
+                    Assert.True(completed.Success, completed.Error);
+
+                    var created = await createTask;
+                    Assert.True(created.Success, created.Error);
+                    Assert.Equal(callerDeviceId, created.Value!.DeviceId);
+                    Assert.Equal("oc_caller_owned", created.Value.ExternalSessionId);
+                    Assert.Equal(0, await testDb.WorkstationCommands
+                        .CountAsync(command => command.DeviceId == otherDeviceId
+                            && command.Kind == WorkstationCommandKind.ChatEnsureSession,
+                            TestContext.Current.CancellationToken));
+                }
+                finally
+                {
+                    await handlerConnection.DisposeAsync();
+                }
+            }
+        }
+        finally
+        {
+            try { File.Delete(path); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public async Task CreateChatSession_RejectsWhenProjectHasOnlyAnotherMembersRuntime()
+    {
+        var (projectId, _, userId) = await SeedProjectDeviceAsync();
+        var caller = User.Create("chat-no-runtime", $"chat-no-runtime-{Guid.NewGuid():N}@beacon.local", "hash");
+        var otherDeviceOwner = userId;
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.Users.Add(caller);
+            _db.ProjectMembers.Add(ProjectMember.Create(projectId, caller.Id, MemberRole.Member));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var created = await new CreateChatSessionHandler(
+                factory, new EnqueueCommandHandler(factory), new GetCommandHandler(factory))
+            .HandleAsync(new CreateChatSessionCommand(
+                new CreateChatSessionRequest(caller.Id, "No private workstation")),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(created.Success);
+        Assert.Equal(CreateChatSessionHandler.OwnedWorkstationRequired, created.Error);
+        Assert.Empty(await _db.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await _db.ChatSessions.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task CreateChatSession_DevSessionFailure_LeavesNoRow()
     {
         var path = Path.Combine(Path.GetTempPath(), $"beacon-chat-{Guid.NewGuid():N}.db");
