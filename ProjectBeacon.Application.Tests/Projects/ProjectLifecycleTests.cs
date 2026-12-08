@@ -326,18 +326,19 @@ public sealed class ProjectLifecycleTests : IDisposable
         Assert.True(current.Success, current.Error);
         Assert.Null(current.Value);
 
+        var userId = actor.UserId!.Value;
         var projects = await new ListMyProjectsHandler(factory)
-            .HandleAsync(actor.UserId!.Value, isAdmin: false, TestContext.Current.CancellationToken);
+            .HandleAsync(userId, isAdmin: false, TestContext.Current.CancellationToken);
         Assert.True(projects.Success, projects.Error);
         Assert.Empty(projects.Value!.Projects);
 
         var overview = await new GetProjectOverviewHandler(factory)
-            .HandleAsync(actor.UserId.Value, isAdmin: false, projectId, TestContext.Current.CancellationToken);
+            .HandleAsync(userId, isAdmin: false, projectId, TestContext.Current.CancellationToken);
         Assert.True(overview.Success, overview.Error);
         Assert.Null(overview.Value);
 
         var pulse = await new GetProjectPulseHandler(factory)
-            .HandleAsync(actor.UserId.Value, isAdmin: false, preferredProjectId: projectId, TestContext.Current.CancellationToken);
+            .HandleAsync(userId, isAdmin: false, preferredProjectId: projectId, TestContext.Current.CancellationToken);
         Assert.True(pulse.Success, pulse.Error);
         Assert.Null(pulse.Value);
     }
