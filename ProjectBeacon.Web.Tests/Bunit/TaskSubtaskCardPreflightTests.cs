@@ -28,8 +28,8 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
             .Add(component => component.Preflight,
                 new PipelinePreflightDto(
-                    HasNativeWorkstation: true,
-                    HasOnlineNativeWorkstation: false,
+                    HasSupportedWorkstation: true,
+                    HasOnlineSupportedWorkstation: false,
                     PlannerModelConfigured: true,
                     ActorModelConfigured: true,
                     ReviewModelConfigured: true)));
@@ -52,8 +52,8 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             .Add(component => component.PlannerTurnOpen, true)
             .Add(component => component.HasEarlierUnfinished, false)
             .Add(component => component.Preflight, new PipelinePreflightDto(
-                HasNativeWorkstation: true,
-                HasOnlineNativeWorkstation: true,
+                HasSupportedWorkstation: true,
+                HasOnlineSupportedWorkstation: true,
                 PlannerModelConfigured: true,
                 ActorModelConfigured: true,
                 ReviewModelConfigured: true)));
@@ -77,8 +77,8 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             .Add(component => component.PlannerTurnOpen, false)
             .Add(component => component.HasEarlierUnfinished, true)
             .Add(component => component.Preflight, new PipelinePreflightDto(
-                HasNativeWorkstation: true,
-                HasOnlineNativeWorkstation: true,
+                HasSupportedWorkstation: true,
+                HasOnlineSupportedWorkstation: true,
                 PlannerModelConfigured: true,
                 ActorModelConfigured: true,
                 ReviewModelConfigured: true)));
@@ -109,8 +109,8 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
             .Add(component => component.Preflight,
                 new PipelinePreflightDto(
-                    HasNativeWorkstation: true,
-                    HasOnlineNativeWorkstation: true,
+                    HasSupportedWorkstation: true,
+                    HasOnlineSupportedWorkstation: true,
                     PlannerModelConfigured: true,
                     ActorModelConfigured: false,
                     ReviewModelConfigured: true)));
