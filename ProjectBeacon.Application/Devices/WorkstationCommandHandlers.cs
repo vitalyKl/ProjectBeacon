@@ -496,11 +496,11 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                     // this exact command has acknowledged its stop. Other running commands
                     // in the same role continue to block the queue.
                     if (command.Request.Cancelled
-                        && pipelineSession is { Status: SessionStatus.Closed }
-                        && pipelineSession.Role is PipelineRole.Planner or PipelineRole.Review
+                        && pipelineSession is { Status: SessionStatus.Closed } closedPipelineSession
+                        && (closedPipelineSession.Role is PipelineRole.Planner or PipelineRole.Review)
                         && !await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
-                            db, row.ProjectId!.Value, pipelineSession.TaskId, pipelineSession.Role, ct))
-                        dispatchTaskId = pipelineSession.TaskId;
+                            db, row.ProjectId!.Value, closedPipelineSession.TaskId, closedPipelineSession.Role, ct))
+                        dispatchTaskId = closedPipelineSession.TaskId;
                 }
             }
             else if (row.Kind == WorkstationCommandKind.ApplyProposalPatch)
@@ -546,7 +546,7 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                     (SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser);
                 var wasClosedPlannerOrReview = pipelineSessionStatusBeforeCompletion is
                     (SessionStatus.Closed or SessionStatus.Failed)
-                    && completedRole is PipelineRole.Planner or PipelineRole.Review;
+                    && (completedRole is PipelineRole.Planner or PipelineRole.Review);
                 var isTerminal = persistedStatus is SessionStatus.Closed or SessionStatus.Failed;
 
                 if (isTerminal && (wasOpen || wasClosedPlannerOrReview)
