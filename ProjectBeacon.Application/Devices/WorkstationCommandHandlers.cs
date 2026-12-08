@@ -393,7 +393,8 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
         var strategy = db.Database.CreateExecutionStrategy();
         Guid? dispatchTaskId = null;
         Guid? completedSessionId = null;
-        Guid? completedSessionTaskId = null;
+        Guid? pipelineSessionTaskId = null;
+        Guid? pipelineSessionSubtaskId = null;
         PipelineRole? pipelineSessionRoleBeforeCompletion = null;
         SessionStatus? pipelineSessionStatusBeforeCompletion = null;
 
@@ -402,7 +403,8 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             db.ChangeTracker.Clear();
             dispatchTaskId = null;
             completedSessionId = null;
-            completedSessionTaskId = null;
+            pipelineSessionTaskId = null;
+            pipelineSessionSubtaskId = null;
             pipelineSessionRoleBeforeCompletion = null;
             pipelineSessionStatusBeforeCompletion = null;
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -484,11 +486,13 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                         .Select(session => new
                         {
                             session.TaskId,
+                            session.SubtaskId,
                             session.Role,
                             session.Status
                         })
                         .FirstOrDefaultAsync(ct);
                     pipelineSessionTaskId = pipelineSession?.TaskId;
+                    pipelineSessionSubtaskId = pipelineSession?.SubtaskId;
                     pipelineSessionRoleBeforeCompletion = pipelineSession?.Role;
                     pipelineSessionStatusBeforeCompletion = pipelineSession?.Status;
 
@@ -496,11 +500,25 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                     // this exact command has acknowledged its stop. Other running commands
                     // in the same role continue to block the queue.
                     if (command.Request.Cancelled
-                        && pipelineSession is { Status: SessionStatus.Closed } closedPipelineSession
-                        && (closedPipelineSession.Role is PipelineRole.Planner or PipelineRole.Review)
-                        && !await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
-                            db, row.ProjectId!.Value, closedPipelineSession.TaskId, closedPipelineSession.Role, ct))
-                        dispatchTaskId = closedPipelineSession.TaskId;
+                        && pipelineSession is { Status: SessionStatus.Closed } closedPipelineSession)
+                    {
+                        var mayReleaseQueue = closedPipelineSession.Role is PipelineRole.Planner or PipelineRole.Review;
+                        if (closedPipelineSession.Role == PipelineRole.Actor
+                            && closedPipelineSession.SubtaskId is { } actorSubtaskId)
+                        {
+                            var actorSubtaskStatus = await db.Subtasks
+                                .Where(subtask => subtask.Id == actorSubtaskId
+                                    && subtask.TaskId == closedPipelineSession.TaskId)
+                                .Select(subtask => (SubtaskStatus?)subtask.Status)
+                                .FirstOrDefaultAsync(ct);
+                            mayReleaseQueue = actorSubtaskStatus is SubtaskStatus.Done or SubtaskStatus.Failed;
+                        }
+
+                        if (mayReleaseQueue
+                            && !await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                                db, row.ProjectId!.Value, closedPipelineSession.TaskId, closedPipelineSession.Role, ct))
+                            dispatchTaskId = closedPipelineSession.TaskId;
+                    }
                 }
             }
             else if (row.Kind == WorkstationCommandKind.ApplyProposalPatch)
@@ -547,9 +565,23 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                 var wasClosedPlannerOrReview = pipelineSessionStatusBeforeCompletion is
                     (SessionStatus.Closed or SessionStatus.Failed)
                     && (completedRole is PipelineRole.Planner or PipelineRole.Review);
-                var isTerminal = persistedStatus is SessionStatus.Closed or SessionStatus.Failed;
+                var actorWasHumanCompleted = false;
+                if (completedRole == PipelineRole.Actor
+                    && pipelineSessionSubtaskId is { } completedActorSubtaskId)
+                {
+                    var actorSubtaskStatus = await db.Subtasks
+                        .Where(subtask => subtask.Id == completedActorSubtaskId
+                            && subtask.TaskId == pipelineTaskId)
+                        .Select(subtask => (SubtaskStatus?)subtask.Status)
+                        .FirstOrDefaultAsync(ct);
+                    actorWasHumanCompleted = pipelineSessionStatusBeforeCompletion is
+                        (SessionStatus.Closed or SessionStatus.Failed)
+                        && actorSubtaskStatus is SubtaskStatus.Done or SubtaskStatus.Failed;
+                }
 
-                if (isTerminal && (wasOpen || wasClosedPlannerOrReview)
+                var isTerminal = persistedStatus is SessionStatus.Closed or SessionStatus.Failed;
+                if (isTerminal
+                    && (wasOpen || wasClosedPlannerOrReview || actorWasHumanCompleted)
                     && !await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
                         db, row.ProjectId!.Value, pipelineTaskId, completedRole, ct))
                     dispatchTaskId = pipelineTaskId;
