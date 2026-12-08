@@ -36,6 +36,7 @@ public static class ProjectEndpoints
         app.MapPut("/v1/projects/{projectId:guid}/version-policy", SetVersionPolicy).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/orgs/{orgId:guid}/projects", ListProjects).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/orgs/{orgId:guid}/projects/trash", ListDeletedProjects).RequireAuthorization().DisableAntiforgery().RequireHuman();
+        app.MapGet("/v1/projects/trash", ListAllDeletedProjects).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/projects", ListAllProjects).RequireAuthorization().DisableAntiforgery().RequireHuman();
 
         app.MapPost("/v1/projects/{projectId:guid}/members", AddMember).RequireAuthorization().DisableAntiforgery().RequireHuman();
@@ -171,6 +172,14 @@ public static class ProjectEndpoints
     {
         var result = await handler.HandleAsync(
             new ListDeletedProjectsCommand(orgId, ctx.GetActor()), ct);
+        return result.Success ? Results.Ok(result.Value) : result.FromResult();
+    }
+
+    private static async Task<IResult> ListAllDeletedProjects(
+        ListDeletedProjectsHandler handler, HttpContext ctx, CancellationToken ct)
+    {
+        var result = await handler.HandleAsync(
+            new ListDeletedProjectsCommand(null, ctx.GetActor()), ct);
         return result.Success ? Results.Ok(result.Value) : result.FromResult();
     }
 
