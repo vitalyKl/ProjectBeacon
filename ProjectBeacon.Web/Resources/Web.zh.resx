@@ -3983,4 +3983,8 @@
     <value>项目已恢复。</value>
   </data>
 
+  <data name="ProjectTrashOrganization" xml:space="preserve">
+    <value>组织</value>
+  </data>
+
 </root>
