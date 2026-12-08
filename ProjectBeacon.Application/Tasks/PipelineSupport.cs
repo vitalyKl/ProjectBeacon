@@ -703,7 +703,7 @@ internal static class PipelineSupport
         // guarded update so a concurrent successful completion cannot be overwritten.
         foreach (var runId in cancelledReviewRunIds)
         {
-            await db.ReviewRuns
+            await db.ReviewRuns.IgnoreQueryFilters()
                 .Where(run => run.Id == runId
                     && run.ProjectId == projectId
                     && run.Status == ReviewRunStatus.Started)
