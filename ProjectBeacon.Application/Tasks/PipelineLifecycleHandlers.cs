@@ -98,8 +98,8 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
             {
                 var message = readiness.StartBlockedReason switch
                 {
-                    "PipelineNoNativeWorkstation" => "No native workstation is attached to this project.",
-                    "PipelineNativeWorkstationOffline" => "The native pipeline workstation is offline.",
+                    "PipelineNoSupportedWorkstation" => "No supported agent workstation is attached to this project.",
+                    "PipelineWorkstationOffline" => "The assigned pipeline workstation is offline.",
                     "PipelineNoPlannerModelConfigured" => "No Planner model is configured for this project.",
                     "PipelinePlannerModelMissing" => "The configured Planner model no longer exists.",
                     "PipelineContextSizeInvalid" => "The configured Planner model has an invalid context size.",
