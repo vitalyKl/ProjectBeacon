@@ -332,7 +332,10 @@ internal static class PipelineSupport
             session.Close();
 
         await db.SaveChangesAsync(ct);
-        return await CancelPipelineCommandsAsync(db, projectId, sessions.Select(session => session.Id).ToArray(), ct);
+        var changed = await CancelPipelineCommandsAsync(
+            db, projectId, sessions.Select(session => session.Id).ToArray(), ct);
+        await db.SaveChangesAsync(ct);
+        return changed;
     }
 
     public static async Task<bool> HasRunningPipelineCommandAsync(
