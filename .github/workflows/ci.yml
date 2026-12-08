@@ -200,7 +200,7 @@ jobs:
           print(f"OK: {total} results, {len(skipped)} platform-conditional skips, {len(paths)} modules, symlink gates Passed")
           PY
       - name: Verify formatting
-        run: dotnet format ProjectBeacon.sln --verify-no-changes --exclude-diagnostics xUnit1051
+        run: dotnet format ProjectBeacon.sln --verify-no-changes --exclude-diagnostics xUnit1051 --verbosity normal
 
   build-test:
     timeout-minutes: 30
@@ -291,4 +291,4 @@ jobs:
           if ($failureCount -eq 0) { Write-Host "No failed tests found in TRX reports." }
 
       - name: Verify formatting
-        run: dotnet format ProjectBeacon.sln --verify-no-changes --exclude-diagnostics xUnit1051
+        run: dotnet format ProjectBeacon.sln --verify-no-changes --exclude-diagnostics xUnit1051 --verbosity normal
