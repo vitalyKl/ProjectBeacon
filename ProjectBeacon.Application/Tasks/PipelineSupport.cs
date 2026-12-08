@@ -397,7 +397,8 @@ internal static class PipelineSupport
             .Where(command => command.Kind == WorkstationCommandKind.CancelRunningCommand
                 && targetDeviceIds.Contains(command.DeviceId)
                 && (command.Status == WorkstationCommandStatus.Pending
-                    || command.Status == WorkstationCommandStatus.Running))
+                    || command.Status == WorkstationCommandStatus.Running
+                    || command.Status == WorkstationCommandStatus.Succeeded))
             .Select(command => command.PayloadJson)
             .ToListAsync(ct);
         var alreadyRequested = existingStopPayloads
