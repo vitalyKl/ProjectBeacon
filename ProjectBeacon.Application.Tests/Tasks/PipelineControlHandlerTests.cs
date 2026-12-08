@@ -742,6 +742,66 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task RestartPipeline_IsBlockedByOrphanedRunningReviewCheck()
+    {
+        var (projectId, task) = await SeedTaskAsync("Block restart for orphaned review check");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var started = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(new StartPipelineCommand(
+                new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(started.Success, started.Error);
+
+        Guid orphanedReviewRunId = Guid.NewGuid();
+        Guid commandId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var runtime = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .SingleAsync(row => row.ProjectId == projectId, TestContext.Current.CancellationToken);
+            var device = await _db.DaemonDevices.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == runtime.DeviceId, TestContext.Current.CancellationToken);
+            var command = WorkstationCommand.Create(
+                device.Id,
+                WorkstationCommandKind.RunReviewCheck,
+                JsonSerializer.Serialize(new
+                {
+                    reviewRunId = orphanedReviewRunId,
+                    taskId = task.Id
+                }),
+                projectId,
+                device.UserId);
+            command.Claim(TimeSpan.FromMinutes(5), "orphaned-review-check-test");
+            commandId = command.Id;
+            _db.WorkstationCommands.Add(command);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        // Simulate a ReviewRun removed by an older implementation while its workstation
+        // process was still running. The command payload remains bound to the task.
+        var restarted = await new RestartPipelineHandler(factory)
+            .HandleAsync(new RestartPipelineCommand(
+                new RestartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(restarted.Success);
+        Assert.Equal(ErrorKind.Conflict, restarted.Kind);
+        Assert.Contains("A review check is still running", restarted.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var storedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == task.Id, TestContext.Current.CancellationToken);
+            var storedCommand = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == commandId, TestContext.Current.CancellationToken);
+            Assert.Equal(TaskPipelineStage.Planning, storedTask.PipelineStage);
+            Assert.Equal(WorkstationCommandStatus.Running, storedCommand.Status);
+            Assert.False(await _db.ReviewRuns.IgnoreQueryFilters().AnyAsync(
+                row => row.Id == orphanedReviewRunId,
+                TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
     public async Task CancelSubtask_ReturnsActorWorkToPending_AndCancelsItsCommand()
     {
         var (projectId, task) = await SeedTaskAsync("Cancel subtask");
