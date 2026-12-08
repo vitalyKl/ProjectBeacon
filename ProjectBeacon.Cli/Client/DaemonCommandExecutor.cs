@@ -833,6 +833,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
             }), null, true);
         }
 
+        var abortAttempted = false;
         try
         {
             await runtime.SendPromptAsync(
@@ -909,7 +910,8 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            try { await runtime.AbortAsync(externalSessionId, CancellationToken.None); } catch { }
+            abortAttempted = true;
+            await runtime.AbortAsync(externalSessionId, CancellationToken.None);
             try { await PublishActivityAsync("failed", null, CancellationToken.None, terminal: true); } catch { }
             var recovered = await CompleteRecoveredActorAsync();
             if (recovered.Success)
@@ -923,7 +925,8 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         }
         catch (OperationCanceledException)
         {
-            try { await runtime.AbortAsync(externalSessionId, CancellationToken.None); } catch { }
+            abortAttempted = true;
+            await runtime.AbortAsync(externalSessionId, CancellationToken.None);
             try { await PublishActivityAsync("failed", null, CancellationToken.None, terminal: true); } catch { }
             var recovered = await CompleteRecoveredActorAsync();
             if (recovered.Success)
@@ -935,7 +938,8 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            try { await runtime.AbortAsync(externalSessionId, CancellationToken.None); } catch { }
+            abortAttempted = true;
+            await runtime.AbortAsync(externalSessionId, CancellationToken.None);
             try { await PublishActivityAsync("failed", null, CancellationToken.None, terminal: true); } catch { }
             var recovered = await CompleteRecoveredActorAsync();
             if (recovered.Success)
@@ -947,7 +951,12 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         }
         finally
         {
-            try { await runtime.StopServicesAsync(externalSessionId, CancellationToken.None); } catch { }
+            // AbortAsync already performs and verifies service shutdown after a cancelled
+            // turn. Do not retry on disposed process handles and overwrite its confirmation.
+            if (!abortAttempted)
+            {
+                try { await runtime.StopServicesAsync(externalSessionId, CancellationToken.None); } catch { }
+            }
         }
     }
 
