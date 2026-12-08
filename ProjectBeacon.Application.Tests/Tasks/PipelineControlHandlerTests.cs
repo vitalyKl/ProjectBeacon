@@ -52,6 +52,7 @@ public sealed partial class PipelineHandlerTests
         var actorUserId = actorUser.Id;
         Guid[] activeCommandIds = [];
         Guid commandToRunId = Guid.Empty;
+        Guid commandToRunDeviceId = Guid.Empty;
         using (TenantScope.EnterUnscoped())
         {
             var runningCommands = await _db.WorkstationCommands
@@ -67,6 +68,7 @@ public sealed partial class PipelineHandlerTests
                 .ThenBy(command => command.Id)
                 .First();
             commandToRunId = commandToRun.Id;
+            commandToRunDeviceId = commandToRun.DeviceId;
             commandToRun.Claim(TimeSpan.FromMinutes(5), "pipeline-cancel-test");
             foreach (var command in runningCommands)
             {
@@ -112,6 +114,8 @@ public sealed partial class PipelineHandlerTests
                 .SingleAsync(command => command.Kind == WorkstationCommandKind.CancelRunningCommand,
                     TestContext.Current.CancellationToken);
             Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
+            Assert.Equal(projectId, stopCommand.ProjectId);
+            Assert.Equal(commandToRunDeviceId, stopCommand.DeviceId);
             using (var payload = JsonDocument.Parse(stopCommand.PayloadJson))
             {
                 Assert.Equal(commandToRunId, payload.RootElement.GetProperty("targetCommandId").GetGuid());
