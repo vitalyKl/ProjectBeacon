@@ -262,6 +262,57 @@ public sealed class ProjectLifecycleTests : IDisposable
     }
 
     [Fact]
+    public async Task GlobalTrash_IsLimitedToOrganizationsOwnedByCaller_AndSystemAdminCanSeeAll()
+    {
+        var (ownerActor, ownedProjectId) = await CreateOwnedProject();
+        var ownedProject = await _db.Projects.IgnoreQueryFilters()
+            .SingleAsync(project => project.Id == ownedProjectId, TestContext.Current.CancellationToken);
+        ownedProject.SoftDelete(DateTime.UtcNow);
+
+        var secondOrg = Org.Create("Second owned workspace");
+        var secondProject = Project.Create("Second deleted project", null, secondOrg.Id);
+        secondProject.SoftDelete(DateTime.UtcNow);
+        _db.Orgs.Add(secondOrg);
+        _db.Projects.Add(secondProject);
+        _db.OrgMembers.Add(OrgMember.Create(
+            secondOrg.Id, ownerActor.UserId!.Value, MemberRole.Owner));
+
+        var otherOrg = Org.Create("Not owned workspace");
+        var otherProject = Project.Create("Foreign deleted project", null, otherOrg.Id);
+        otherProject.SoftDelete(DateTime.UtcNow);
+        _db.Orgs.Add(otherOrg);
+        _db.Projects.Add(otherProject);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ListDeletedProjectsHandler(HandlerSqlite.Factory(_connection), _auth);
+        var ownerTrash = await handler.HandleAsync(
+            new ListDeletedProjectsCommand(null, ownerActor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(ownerTrash.Success, ownerTrash.Error);
+        Assert.Equal(2, ownerTrash.Value!.Count);
+        Assert.Contains(ownerTrash.Value, project => project.Id == ownedProjectId);
+        Assert.Contains(ownerTrash.Value, project => project.Id == secondProject.Id);
+        Assert.DoesNotContain(ownerTrash.Value, project => project.Id == otherProject.Id);
+        Assert.Equal(
+            "Second owned workspace",
+            ownerTrash.Value.Single(project => project.Id == secondProject.Id).OrganizationName);
+
+        var admin = User.Create("platform-admin", "platform-admin@example.test", "hash", isAdmin: true);
+        _db.Users.Add(admin);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var adminActor = new ActorContext(
+            ActorType.Human, admin.Id, true, null, null, null, null, ApiTokenCapability.None);
+        var adminTrash = await handler.HandleAsync(
+            new ListDeletedProjectsCommand(null, adminActor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(adminTrash.Success, adminTrash.Error);
+        Assert.Equal(3, adminTrash.Value!.Count);
+        Assert.Contains(adminTrash.Value, project => project.Id == otherProject.Id);
+    }
+
+    [Fact]
     public async Task SoftDeletedProject_IsExcludedFromActiveProjectReadModels()
     {
         var (actor, projectId) = await CreateOwnedProject();
