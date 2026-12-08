@@ -162,7 +162,7 @@ Kind values are the `WorkstationCommandKind` names. JSON uses those names (`Json
 | `SaveWorkstation` | Persist the workstation's current paths, local model runtime and execution-policy settings. |
 | `ChatEnsureSession` / `ChatPrompt` | Ensure a session and execute a prompt through the workstation-local NativeAgentRuntime. |
 | `ChatAbort` / `ChatSwitchAgent` / `ChatReplyForm` | Abort a running turn, switch its Plan/Act agent mode, or answer a pending interactive form through the control lane. |
-| `CancelRunningCommand` | Stop one exact in-flight `ChatPrompt` or `RunPipelineSession` generation through the control lane. The original Running command becomes Cancelled only after the daemon's completion acknowledgement. |
+| `CancelRunningCommand` | Stop one exact in-flight `ChatPrompt` or `RunPipelineSession` generation through the control lane. Delivered only to daemons advertising `pipeline-stop-ack-v1`; the original Running command becomes Cancelled only after the matching completion acknowledgement. |
 | `RetiredProviderSync` | Disabled legacy external-agent provider synchronization command. The daemon rejects it. |
 | `RunEvalTurn` | Execute one evaluation turn on the workstation. |
 | `ReconcileDesired` | Reconcile the current desired workstation configuration and model-proxy state. |
@@ -176,6 +176,8 @@ Kind values are the `WorkstationCommandKind` names. JSON uses those names (`Json
 | `PublishRelease` | Create the explicitly approved immutable release tag, observe the matching workflow and verify the configured production version/SHA endpoint. |
 
 The persisted enum is exhaustively classified by `WorkstationCommandCatalog`. The two retired legacy commands remain represented for compatibility but have `Enabled = false` and are rejected by the daemon.
+
+The heartbeat capability `pipeline-stop-ack-v1` is required before the server may enqueue the new `CancelRunningCommand` enum. This prevents older clients from claiming a control row they cannot deserialize. When a running command is bound to an older daemon, Beacon revokes its command-bound Harness token and leaves the original command Running with an explicit unconfirmed-stop diagnostic; it does not claim that the local process stopped or advance the Planner queue. The at-most-once recovery path eventually fails that stale generation and then retries the normal queue dispatch.
 
 Delivery semantics per kind (idempotent vs at-most-once vs reconcile-backed) are fixed in [command-delivery-semantics.md](command-delivery-semantics.md), with the code source of truth in `CommandDelivery` (`ProjectBeacon.Application/Devices`).
 
