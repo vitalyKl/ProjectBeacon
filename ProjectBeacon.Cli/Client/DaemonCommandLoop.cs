@@ -19,7 +19,8 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
     private readonly IDaemonCommandExecutor _executor;
     private readonly IDaemonRuntimeState _state;
     private readonly DaemonTiming _timing;
-    private readonly ConcurrentDictionary<Guid, Task> _inFlightPrompts = new();
+    private sealed record InFlightPrompt(int Generation, CancellationTokenSource Execution, Task Completion);
+    private readonly ConcurrentDictionary<Guid, InFlightPrompt> _inFlightPrompts = new();
 
     public DaemonCommandLoop(
         DaemonDependencies deps,
@@ -54,7 +55,7 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
                 if (command.Kind is WorkstationCommandKind.ChatPrompt or WorkstationCommandKind.RunPipelineSession)
                     await StartPromptWithControlLaneAsync(command, ct);
                 else
-                    await ProcessCommandAsync(command, ct);
+                    await ProcessCommandAsync(command, ct, ct);
             }
             catch (OperationCanceledException)
             {
@@ -77,7 +78,7 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
         // A command loop may be stopped while several prompts are still active. They share
         // the daemon shutdown token and must finish their cancellation/completion paths before
         // the loop is considered stopped.
-        var inFlight = _inFlightPrompts.Values.ToArray();
+        var inFlight = _inFlightPrompts.Values.Select(prompt => prompt.Completion).ToArray();
         if (inFlight.Length > 0)
         {
             try { await Task.WhenAll(inFlight); }
@@ -89,28 +90,32 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
         WorkstationDaemon.CommandWire prompt, CancellationToken ct)
     {
         var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_inFlightPrompts.TryAdd(prompt.Id, completion.Task))
+        var execution = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var entry = new InFlightPrompt(prompt.Generation, execution, completion.Task);
+        if (!_inFlightPrompts.TryAdd(prompt.Id, entry))
         {
+            execution.Dispose();
             _state.Log($"duplicate in-flight prompt command {prompt.Id}; processing in the command loop");
-            await ProcessPromptWithControlLaneAsync(prompt, ct);
+            await ProcessPromptWithControlLaneAsync(prompt, ct, ct);
             return;
         }
 
-        _ = Task.Run(() => ExecutePromptInBackgroundAsync(prompt, ct, completion), CancellationToken.None);
+        _ = Task.Run(() => ExecutePromptInBackgroundAsync(prompt, ct, entry, completion), CancellationToken.None);
     }
 
     private async Task ExecutePromptInBackgroundAsync(
         WorkstationDaemon.CommandWire prompt,
-        CancellationToken ct,
+        CancellationToken daemonToken,
+        InFlightPrompt entry,
         TaskCompletionSource<bool> completion)
     {
         try
         {
-            await ProcessPromptWithControlLaneAsync(prompt, ct);
+            await ProcessPromptWithControlLaneAsync(prompt, daemonToken, entry.Execution.Token);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (daemonToken.IsCancellationRequested)
         {
-            // The shutdown path below waits for the prompt task to observe cancellation.
+            // Daemon shutdown cancellation is distinct from a server-requested stop.
         }
         catch (Exception ex)
         {
@@ -120,6 +125,7 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
         {
             completion.TrySetResult(true);
             _inFlightPrompts.TryRemove(prompt.Id, out _);
+            entry.Execution.Dispose();
         }
     }
 
@@ -128,13 +134,15 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
     /// agent switching and form replies can be delivered without waiting for the prompt.
     /// </summary>
     private async Task ProcessPromptWithControlLaneAsync(
-        WorkstationDaemon.CommandWire prompt, CancellationToken ct)
+        WorkstationDaemon.CommandWire prompt,
+        CancellationToken daemonToken,
+        CancellationToken executionToken)
     {
-        using var controlCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var controlTask = RunControlLaneAsync(controlCts.Token, ct);
+        using var controlCts = CancellationTokenSource.CreateLinkedTokenSource(daemonToken);
+        var controlTask = RunControlLaneAsync(controlCts.Token, executionToken, daemonToken);
         try
         {
-            await ProcessCommandAsync(prompt, ct);
+            await ProcessCommandAsync(prompt, executionToken, daemonToken);
         }
         finally
         {
@@ -144,7 +152,10 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
         }
     }
 
-    private async Task RunControlLaneAsync(CancellationToken pollingToken, CancellationToken executionToken)
+    private async Task RunControlLaneAsync(
+        CancellationToken pollingToken,
+        CancellationToken executionToken,
+        CancellationToken completionToken)
     {
         while (!pollingToken.IsCancellationRequested)
         {
@@ -165,12 +176,15 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
                     continue;
                 if (command.Kind is not (WorkstationCommandKind.ChatAbort
                     or WorkstationCommandKind.ChatSwitchAgent
-                    or WorkstationCommandKind.ChatReplyForm))
+                    or WorkstationCommandKind.ChatReplyForm
+                    or WorkstationCommandKind.CancelRunningCommand))
                 {
-                    await ProcessCommandAsync(command, executionToken, rejectUnexpectedControlCommand: true);
+                    await ProcessCommandAsync(
+                        command, executionToken, completionToken,
+                        rejectUnexpectedControlCommand: true);
                     continue;
                 }
-                await ProcessCommandAsync(command, executionToken);
+                await ProcessCommandAsync(command, executionToken, completionToken);
             }
             catch (OperationCanceledException) when (pollingToken.IsCancellationRequested)
             {
@@ -193,18 +207,46 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
 
     private async Task ProcessCommandAsync(
         WorkstationDaemon.CommandWire command,
-        CancellationToken ct,
+        CancellationToken executionToken,
+        CancellationToken completionToken,
         bool rejectUnexpectedControlCommand = false)
     {
         bool ok;
+        bool cancelled = false;
         string? result;
         string? error;
         if (rejectUnexpectedControlCommand)
+        {
             (ok, result, error) = (false, null, "Command is not allowed in the control-only queue.");
+        }
+        else if (command.Kind == WorkstationCommandKind.CancelRunningCommand)
+        {
+            (ok, result, error) = RequestInFlightCancellation(command);
+        }
         else
-            (ok, result, error) = await _executor.ExecuteAsync(command, ct);
+        {
+            try
+            {
+                (ok, result, error) = await _executor.ExecuteAsync(command, executionToken);
+                if (executionToken.IsCancellationRequested && !completionToken.IsCancellationRequested)
+                {
+                    ok = false;
+                    cancelled = true;
+                    result = null;
+                    error = "The workstation stopped the command after a server cancellation request.";
+                }
+            }
+            catch (OperationCanceledException) when (
+                executionToken.IsCancellationRequested && !completionToken.IsCancellationRequested)
+            {
+                ok = false;
+                cancelled = true;
+                result = null;
+                error = "The workstation stopped the command after a server cancellation request.";
+            }
+        }
 
-        await CompleteAsync(command, ok, result, error, ct);
+        await CompleteAsync(command, ok, result, error, completionToken, cancelled);
         _state.Publish(s => s with
         {
             LastCommand = command.Kind.ToString(),
@@ -212,9 +254,78 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
             LastCommandOk = ok,
             Error = ok ? null : error
         });
-        _state.Log($"{command.Kind} {(ok ? "ok" : error)}");
+        _state.Log($"{command.Kind} {(ok ? "ok" : cancelled ? "cancelled" : error)}");
         if (ok && command.Kind == WorkstationCommandKind.UpdateClient)
             _state.RequestStop();
+    }
+
+    private (bool Ok, string? Result, string? Error) RequestInFlightCancellation(
+        WorkstationDaemon.CommandWire command)
+    {
+        if (!TryReadCancellationTarget(command.PayloadJson, out var targetCommandId, out var generation))
+            return (false, null, "CancelRunningCommand payload is invalid.");
+
+        if (!_inFlightPrompts.TryGetValue(targetCommandId, out var target)
+            || target.Generation != generation)
+        {
+            // A stale request is a successful no-op. It must never cancel a newer
+            // attempt of the same command after a lease requeue.
+            return (true, JsonSerializer.Serialize(new
+            {
+                targetCommandId,
+                generation,
+                matched = false
+            }), null);
+        }
+
+        var requested = false;
+        try
+        {
+            if (!target.Execution.IsCancellationRequested)
+            {
+                target.Execution.Cancel();
+                requested = true;
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // The prompt finished concurrently; the stop request is already obsolete.
+        }
+
+        return (true, JsonSerializer.Serialize(new
+        {
+            targetCommandId,
+            generation,
+            matched = requested
+        }), null);
+    }
+
+    private static bool TryReadCancellationTarget(
+        string? payloadJson,
+        out Guid commandId,
+        out int generation)
+    {
+        commandId = Guid.Empty;
+        generation = 0;
+        if (string.IsNullOrWhiteSpace(payloadJson))
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson);
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("targetCommandId", out var id)
+                && id.ValueKind == JsonValueKind.String
+                && Guid.TryParse(id.GetString(), out commandId)
+                && commandId != Guid.Empty
+                && root.TryGetProperty("generation", out var generationElement)
+                && generationElement.TryGetInt32(out generation)
+                && generation > 0;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -225,7 +336,13 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
     /// at-most-once kinds — once the device state proves the attempt gone or the long-stale
     /// lease grace has passed.
     /// </summary>
-    private async Task CompleteAsync(WorkstationDaemon.CommandWire command, bool ok, string? result, string? error, CancellationToken ct)
+    private async Task CompleteAsync(
+        WorkstationDaemon.CommandWire command,
+        bool ok,
+        string? result,
+        string? error,
+        CancellationToken ct,
+        bool cancelled = false)
     {
         var delay = TimeSpan.FromSeconds(1);
         for (var attempt = 0; ; attempt++)
@@ -234,7 +351,7 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
             string? transportError = null;
             try
             {
-                response = await _http.PostAsJsonAsync(ApiRoutes.CommandComplete(command.Id), new CommandCompletionRequest(ok, result, error, command.Generation), ct);
+                response = await _http.PostAsJsonAsync(ApiRoutes.CommandComplete(command.Id), new CommandCompletionRequest(ok, result, error, command.Generation, cancelled), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

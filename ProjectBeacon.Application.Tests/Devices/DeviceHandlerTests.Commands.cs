@@ -37,6 +37,59 @@ public sealed partial class DeviceHandlerTests
     }
 
     [Fact]
+    public async Task GenericCommandQueue_RejectsPipelineSessionOutsideLifecycleWorkflow()
+    {
+        var user = await SeedUserAsync("pipeline-session-generic-enqueue");
+        var payload = JsonSerializer.Serialize(new
+        {
+            projectId = Guid.NewGuid(),
+            taskId = Guid.NewGuid(),
+            sessionId = Guid.NewGuid(),
+            role = PipelineRole.Planner.ToString(),
+            prompt = "run this session"
+        });
+        var result = await new EnqueueCommandHandler(Factory()).HandleAsync(
+            new EnqueueCommandCommand(new EnqueueCommandRequest(
+                Guid.NewGuid(),
+                user.Id,
+                WorkstationCommandKind.RunPipelineSession,
+                payload,
+                Guid.NewGuid())),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(
+            "Pipeline session commands can only be queued by trusted Pipeline lifecycle workflows.",
+            result.Error);
+        Assert.Empty(await _db.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task GenericCommandQueue_RejectsStopCommandOutsideTrustedCancellationWorkflow()
+    {
+        var user = await SeedUserAsync("stop-command-generic-enqueue");
+        var payload = JsonSerializer.Serialize(new
+        {
+            targetCommandId = Guid.NewGuid(),
+            generation = 1
+        });
+        var result = await new EnqueueCommandHandler(Factory()).HandleAsync(
+            new EnqueueCommandCommand(new EnqueueCommandRequest(
+                Guid.NewGuid(),
+                user.Id,
+                WorkstationCommandKind.CancelRunningCommand,
+                payload,
+                null)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(
+            "Cancellation commands can only be queued by trusted server cancellation workflows.",
+            result.Error);
+        Assert.Empty(await _db.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task GitLandPreview_RequiresServerPinnedReviewCommand()
     {
         var (user, project, deviceId) = await OnlineProjectDeviceAsync();

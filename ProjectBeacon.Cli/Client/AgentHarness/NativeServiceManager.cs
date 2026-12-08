@@ -327,7 +327,8 @@ internal sealed class NativeServiceManager : IAsyncDisposable
             return new McpToolResult(true, "service_stop: serviceId was not found in this session.");
 
         await service.StopAsync(ct);
-        return new McpToolResult(false, JsonSerializer.Serialize(service.ToSnapshot()));
+        var snapshot = JsonSerializer.Serialize(service.ToSnapshot());
+        return new McpToolResult(!service.StopConfirmed, snapshot);
     }
 
     public async Task StopAllAsync(string sessionId, CancellationToken ct)
@@ -335,12 +336,28 @@ internal sealed class NativeServiceManager : IAsyncDisposable
         if (!_sessions.TryGetValue(sessionId, out var services))
             return;
 
+        var unconfirmed = new List<string>();
         foreach (var service in services.Values)
         {
-            try { await service.StopAsync(ct); }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch { }
+            try
+            {
+                await service.StopAsync(ct);
+                if (!service.StopConfirmed)
+                    unconfirmed.Add(service.Id);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                unconfirmed.Add(service.Id);
+            }
         }
+
+        if (unconfirmed.Count > 0)
+            throw new InvalidOperationException(
+                "Could not confirm that all managed services stopped: " + string.Join(", ", unconfirmed));
     }
 
     public async ValueTask DisposeAsync()
@@ -527,6 +544,7 @@ internal sealed class NativeServiceManager : IAsyncDisposable
     {
         private readonly object _sync = new();
         private readonly StringBuilder _output = new();
+        private bool _stopConfirmed;
         private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
         private string _status = "starting";
         private DateTimeOffset? _stoppedAt;
@@ -534,6 +552,14 @@ internal sealed class NativeServiceManager : IAsyncDisposable
         private bool _logTruncated;
 
         public string Id { get; } = id;
+        public bool StopConfirmed
+        {
+            get
+            {
+                lock (_sync)
+                    return _stopConfirmed;
+            }
+        }
         public DateTimeOffset StartedAt => _startedAt;
         public long DurationMs => (long)((_stoppedAt ?? DateTimeOffset.UtcNow) - _startedAt).TotalMilliseconds;
 
@@ -645,6 +671,12 @@ internal sealed class NativeServiceManager : IAsyncDisposable
 
         public async Task StopAsync(CancellationToken ct)
         {
+            lock (_sync)
+            {
+                if (_stopConfirmed)
+                    return;
+            }
+
             var stopped = false;
             try
             {
@@ -670,6 +702,7 @@ internal sealed class NativeServiceManager : IAsyncDisposable
             {
                 lock (_sync)
                 {
+                    _stopConfirmed = stopped;
                     _stoppedAt ??= DateTimeOffset.UtcNow;
                     if (stopped)
                     {
@@ -682,9 +715,9 @@ internal sealed class NativeServiceManager : IAsyncDisposable
                         _status = "stop-failed";
                     }
                 }
-                try { process.Dispose(); } catch { }
                 if (stopped)
                 {
+                    try { process.Dispose(); } catch { }
                     try { File.Delete(registryPath); } catch { }
                 }
             }

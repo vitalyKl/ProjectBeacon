@@ -100,7 +100,8 @@ public sealed class WorkstationCommandCatalogTests
         {
             WorkstationCommandKind.ChatAbort,
             WorkstationCommandKind.ChatSwitchAgent,
-            WorkstationCommandKind.ChatReplyForm
+            WorkstationCommandKind.ChatReplyForm,
+            WorkstationCommandKind.CancelRunningCommand
         };
         var controlPollingKinds = new[]
         {

@@ -1,8 +1,11 @@
 namespace ProjectBeacon.Application.Tests;
 
+using System.Text.Json;
 using Application.Authorization;
+using Application.Common;
 using Application.Tasks;
 using Domain.Entities.Evals;
+using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Entities.Tasks;
@@ -58,6 +61,74 @@ public sealed class ChangeTaskStatusHandlerTests : IDisposable
 
         Assert.True(result.Success, result.Error);
         Assert.Equal("Todo", result.Value!.Status);
+    }
+
+    [Fact]
+    public async Task ManualStatusChange_IsBlockedWhilePipelineSessionIsOpen()
+    {
+        var task = TaskItem.Create("active pipeline", _projectId);
+        task.StartPipeline();
+        var session = PipelineSession.Create(
+            task.Id, _projectId, PipelineRole.Planner, "Planner is queued for launch.");
+        _db.Tasks.Add(task);
+        _db.PipelineSessions.Add(session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ChangeTaskStatusHandler(HandlerSqlite.Factory(_connection), new AuthorizationService());
+        var result = await handler.HandleAsync(new ChangeTaskStatusCommand(
+            new ChangeTaskStatusRequest(task.Id, TaskItemStatus.Todo), _actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Conflict, result.Kind);
+        Assert.Contains("open Pipeline session", result.Error);
+        var stored = await _db.Tasks.AsNoTracking()
+            .SingleAsync(row => row.Id == task.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(TaskItemStatus.InProgress, stored.Status);
+    }
+
+    [Fact]
+    public async Task ManualStatusChange_IsBlockedWhileReviewCheckIsPending()
+    {
+        var task = TaskItem.Create("review check queued", _projectId);
+        task.StartPipeline();
+        var device = DaemonDevice.Create(
+            "task-status-workstation",
+            _actor.UserId!.Value,
+            "fp-" + Guid.NewGuid().ToString("N"),
+            "hash",
+            "bcd_" + Guid.NewGuid().ToString("N"));
+        var reviewRun = ReviewRun.Start(_projectId, task.Id, ReviewerType.Agent, Guid.NewGuid());
+        var command = WorkstationCommand.Create(
+            device.Id,
+            WorkstationCommandKind.RunReviewCheck,
+            JsonSerializer.Serialize(new
+            {
+                taskId = task.Id,
+                reviewRunId = reviewRun.Id
+            }),
+            _projectId,
+            device.UserId);
+        _db.Tasks.Add(task);
+        _db.DaemonDevices.Add(device);
+        _db.ReviewRuns.Add(reviewRun);
+        _db.WorkstationCommands.Add(command);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ChangeTaskStatusHandler(HandlerSqlite.Factory(_connection), new AuthorizationService());
+        var result = await handler.HandleAsync(new ChangeTaskStatusCommand(
+            new ChangeTaskStatusRequest(task.Id, TaskItemStatus.Todo), _actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Conflict, result.Kind);
+        Assert.Contains("queued/running workstation work", result.Error);
+        var stored = await _db.Tasks.AsNoTracking()
+            .SingleAsync(row => row.Id == task.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(TaskItemStatus.InProgress, stored.Status);
+        Assert.Equal(WorkstationCommandStatus.Pending,
+            (await _db.WorkstationCommands.AsNoTracking()
+                .SingleAsync(row => row.Id == command.Id, TestContext.Current.CancellationToken)).Status);
     }
 
     [Fact]

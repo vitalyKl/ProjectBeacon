@@ -251,6 +251,12 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
             if (releaseBlock is not null)
                 return Result.Failure<PipelineSessionDto>(releaseBlock, ErrorKind.Conflict);
 
+            if (await PipelineSupport.HasRunningPipelineCommandForTaskAsync(
+                db, task.ProjectId, task.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "A previous Pipeline workstation command is still running. Wait for its stop acknowledgement or command recovery before launching another session.",
+                    ErrorKind.Conflict);
+
             if (session.Role == PipelineRole.Planner)
             {
                 if (task.PipelineStage is not (TaskPipelineStage.Planning or TaskPipelineStage.Executing))
@@ -814,6 +820,12 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
                 db, task.ProjectId, [task.MilestoneId], ct);
             if (releaseBlock is not null)
                 return Result.Failure<PipelineSessionDto>(releaseBlock, ErrorKind.Conflict);
+
+            if (await PipelineSupport.HasRunningPipelineCommandForTaskAsync(
+                db, task.ProjectId, task.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "A previous Pipeline workstation command is still running. Wait for its stop acknowledgement or command recovery before retrying a session.",
+                    ErrorKind.Conflict);
 
             var expectedStage = previous.Role switch
             {

@@ -32,7 +32,7 @@ public sealed record EmptyRequest();
 public sealed record WorkstationHeartbeatRequest(string? ProbeJson, string? WorkstationJson, string? InstanceId = null);
 
 /// <summary>Request body used to complete a claimed workstation command.</summary>
-public sealed record CommandCompletionRequest(bool Success, string? ResultJson, string? Error, int? Generation = null);
+public sealed record CommandCompletionRequest(bool Success, string? ResultJson, string? Error, int? Generation = null, bool Cancelled = false);
 
 /// <summary>Request body used to report progress for a claimed command generation.</summary>
 public sealed record CommandProgressRequest(int Generation, string ProgressJson);

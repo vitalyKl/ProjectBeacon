@@ -39,6 +39,17 @@ public sealed class WorkstationCapabilitiesTests
     }
 
     [Fact]
+    public void SupportsPipelineStopAcknowledgement_RequiresExplicitCapabilityAdvertisement()
+    {
+        Assert.False(WorkstationCapabilities.Supports(
+            """{"capabilities":["git-sync-v1","git-land-v1"]}""",
+            WorkstationCapabilities.PipelineStopAckV1));
+        Assert.True(WorkstationCapabilities.Supports(
+            """{"capabilities":["pipeline-stop-ack-v1"]}""",
+            WorkstationCapabilities.PipelineStopAckV1));
+    }
+
+    [Fact]
     public void SupportsGitSync_RequiresExplicitCapabilityAdvertisement()
     {
         Assert.False(WorkstationCapabilities.Supports(null, WorkstationCapabilities.GitSyncV1));

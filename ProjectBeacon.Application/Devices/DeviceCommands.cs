@@ -137,7 +137,7 @@ public record ClaimNextCommandCommand(ClaimNextCommandRequest Request) : IComman
 /// Device finishing a command: success, optional result JSON, and optional error.
 /// Generation is the claim generation (Attempts + 1) the client received at claim.
 /// </summary>
-public record CompleteCommandRequest(Guid CommandId, Guid DeviceId, bool Success, string? ResultJson, string? Error, int? Generation = null);
+public record CompleteCommandRequest(Guid CommandId, Guid DeviceId, bool Success, string? ResultJson, string? Error, int? Generation = null, bool Cancelled = false);
 /// <summary>
 /// Command for complete command.
 /// </summary>

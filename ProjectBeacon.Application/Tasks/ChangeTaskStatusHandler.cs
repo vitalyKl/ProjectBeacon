@@ -39,6 +39,13 @@ public class ChangeTaskStatusHandler : ICommandHandler<ChangeTaskStatusCommand, 
                 if (command.Request.ProjectId is { } projectId && projectId != task.ProjectId)
                     return Result.Failure<TaskItemDto>("Task not found.", ErrorKind.NotFound);
 
+                if (command.Request.Status != task.Status
+                    && await PipelineSupport.HasActivePipelineWorkForTaskAsync(
+                        db, task.ProjectId, task.Id, token))
+                    return Result.Failure<TaskItemDto>(
+                        "The task has an open Pipeline session or queued/running workstation work. Wait for completion or cancel/recover the pipeline before changing its status.",
+                        ErrorKind.Conflict);
+
                 if (command.Request.Status == TaskItemStatus.Done)
                 {
                     var runs = await db.ReviewRuns

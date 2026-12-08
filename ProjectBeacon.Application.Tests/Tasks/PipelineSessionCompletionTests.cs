@@ -23,6 +23,7 @@ public sealed partial class PipelineHandlerTests
             "fp-" + Guid.NewGuid().ToString("N"),
             "hash",
             "bcd_" + Guid.NewGuid().ToString("N"));
+        device.Heartbeat("""{"capabilities":["pipeline-stop-ack-v1"]}""", """{"agentRuntime":"native"}""");
         var session = PipelineSession.Create(task.Id, projectId, PipelineRole.Planner, "Execute the pipeline prompt.");
         session.Launch();
         var command = WorkstationCommand.Create(
@@ -77,6 +78,234 @@ public sealed partial class PipelineHandlerTests
                 command.Id, deviceId, true, resultJson, null, Generation: 1)),
             TestContext.Current.CancellationToken);
         Assert.False(duplicate.Success);
+    }
+
+    [Fact]
+    public async Task CompletePipelineSession_CancelledAcknowledgement_OnlyAfterSessionWasClosed()
+    {
+        var (projectId, session, command, deviceId) = await SeedActivePipelineCommandAsync("Native cancellation acknowledgement");
+        session.Close();
+        var stopCommand = WorkstationCommand.Create(
+            deviceId,
+            WorkstationCommandKind.CancelRunningCommand,
+            JsonSerializer.Serialize(new
+            {
+                targetCommandId = command.Id,
+                generation = 1
+            }),
+            projectId,
+            command.RequestedByUserId);
+        // Model a stop request that was claimed, then requeued by daemon recovery.
+        // Its prior attempt authorizes a late acknowledgement for the exact target generation.
+        stopCommand.Claim(TimeSpan.FromMinutes(1), "daemon-stop-instance");
+        stopCommand.Requeue();
+        _db.WorkstationCommands.Add(stopCommand);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(WorkstationCommandStatus.Pending, stopCommand.Status);
+        Assert.Equal(1, stopCommand.Attempts);
+
+        var handler = new CompleteCommandHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var result = await handler.HandleAsync(
+            new CompleteCommandCommand(new CompleteCommandRequest(
+                command.Id,
+                deviceId,
+                Success: false,
+                ResultJson: null,
+                Error: "The workstation stopped the command after a server cancellation request.",
+                Generation: 1,
+                Cancelled: true)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(WorkstationCommandStatus.Cancelled, result.Value!.Status);
+        using (TenantScope.EnterUnscoped())
+        {
+            var storedCommand = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == command.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Cancelled, storedCommand.Status);
+
+            var storedSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == session.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(SessionStatus.Closed, storedSession.Status);
+        }
+    }
+
+    [Fact]
+    public async Task CompleteCommand_CancelledAcknowledgement_IsRejectedWithoutServerStopRequest()
+    {
+        var (projectId, session, command, deviceId) = await SeedActivePipelineCommandAsync(
+            "Reject forged cancellation acknowledgement");
+        session.Close();
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CompleteCommandHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var result = await handler.HandleAsync(
+            new CompleteCommandCommand(new CompleteCommandRequest(
+                command.Id,
+                deviceId,
+                Success: false,
+                ResultJson: null,
+                Error: "stopped",
+                Generation: 1,
+                Cancelled: true)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("No matching server-issued cancellation request", result.Error);
+        using (TenantScope.EnterUnscoped())
+        {
+            var stored = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == command.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Running, stored.Status);
+        }
+    }
+
+    [Fact]
+    public async Task CompleteCommand_CancelledAcknowledgement_IsRejectedBeforeStopRequestIsClaimed()
+    {
+        var (projectId, session, command, deviceId) = await SeedActivePipelineCommandAsync(
+            "Reject acknowledgement before stop request claim");
+        session.Close();
+        var stopCommand = WorkstationCommand.Create(
+            deviceId,
+            WorkstationCommandKind.CancelRunningCommand,
+            JsonSerializer.Serialize(new
+            {
+                targetCommandId = command.Id,
+                generation = 1
+            }),
+            projectId,
+            command.RequestedByUserId);
+        _db.WorkstationCommands.Add(stopCommand);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CompleteCommandHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var result = await handler.HandleAsync(
+            new CompleteCommandCommand(new CompleteCommandRequest(
+                command.Id,
+                deviceId,
+                Success: false,
+                ResultJson: null,
+                Error: "stopped",
+                Generation: 1,
+                Cancelled: true)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("No matching server-issued cancellation request", result.Error);
+        using (TenantScope.EnterUnscoped())
+        {
+            var storedCommand = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == command.Id, TestContext.Current.CancellationToken);
+            var storedStop = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == stopCommand.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Running, storedCommand.Status);
+            Assert.Equal(WorkstationCommandStatus.Pending, storedStop.Status);
+        }
+    }
+
+    [Fact]
+    public async Task CompleteCommand_CancelledAcknowledgement_IsRejectedForPendingGeneration()
+    {
+        var (projectId, _, command, deviceId) = await SeedActivePipelineCommandAsync("Reject premature cancellation acknowledgement");
+        command.Requeue();
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CompleteCommandHandler(HandlerSqlite.Factory(_connection, Scope(projectId)));
+        var result = await handler.HandleAsync(
+            new CompleteCommandCommand(new CompleteCommandRequest(
+                command.Id,
+                deviceId,
+                Success: false,
+                ResultJson: null,
+                Error: "stopped",
+                Generation: 2,
+                Cancelled: true)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("Only a running command", result.Error);
+        using (TenantScope.EnterUnscoped())
+        {
+            var stored = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == command.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Pending, stored.Status);
+            Assert.Equal(1, stored.Attempts);
+        }
+    }
+
+    [Fact]
+    public async Task LateSuccessfulCompletion_AfterPipelineCancellation_DoesNotAdvanceActorQueue()
+    {
+        var (projectId, session, command, deviceId) = await SeedActivePipelineCommandAsync(
+            "Late success after cancellation");
+        await SetPipelineStageForLaunchAsync(session.TaskId, TaskPipelineStage.Executing);
+
+        var pendingSubtask = Subtask.Create(
+            "The Actor must remain pending because the Planner was cancelled.",
+            session.TaskId,
+            projectId,
+            allowedPaths: ["src/"]);
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.Subtasks.Add(pendingSubtask);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            _db.ChangeTracker.Clear();
+            var persistedSession = await _db.PipelineSessions.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == session.Id, TestContext.Current.CancellationToken);
+            persistedSession.Close();
+            var persistedTask = await _db.Tasks.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == session.TaskId, TestContext.Current.CancellationToken);
+            persistedTask.CancelPipeline();
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            await PipelineSupport.CancelPipelineCommandsAsync(
+                _db,
+                projectId,
+                [session.Id],
+                TestContext.Current.CancellationToken);
+        }
+
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var spawner = new FakeSpawner();
+        var dispatcher = new PipelineActorQueueDispatcher(factory, spawner);
+        var handler = new CompleteCommandHandler(factory, dispatcher);
+        var lateResult = JsonSerializer.Serialize(new
+        {
+            pipelineSessionId = session.Id,
+            externalSessionId = "late-session-after-cancel"
+        });
+
+        var completed = await handler.HandleAsync(
+            new CompleteCommandCommand(new CompleteCommandRequest(
+                command.Id,
+                deviceId,
+                Success: true,
+                ResultJson: lateResult,
+                Error: null,
+                Generation: 1)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(completed.Success, completed.Error);
+        Assert.Equal(WorkstationCommandStatus.Succeeded, completed.Value!.Status);
+        Assert.Empty(spawner.Calls);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var storedSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == session.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(SessionStatus.Closed, storedSession.Status);
+            Assert.Null(storedSession.ExternalSessionId);
+
+            var storedSubtask = await _db.Subtasks.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == pendingSubtask.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(SubtaskStatus.Pending, storedSubtask.Status);
+
+            Assert.Equal(0, await _db.PipelineSessions.IgnoreQueryFilters().CountAsync(
+                row => row.TaskId == session.TaskId && row.Role == PipelineRole.Actor,
+                TestContext.Current.CancellationToken));
+        }
     }
 
     [Fact]

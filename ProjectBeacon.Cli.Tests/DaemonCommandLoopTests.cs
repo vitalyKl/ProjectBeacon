@@ -130,12 +130,15 @@ public sealed class DaemonCommandLoopTests
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         var run = loop.RunAsync(cts.Token);
         await done.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        // The fake signals from inside the HTTP handler, before CompleteAsync has observed
+        // the final 500 response. Do not cancel the loop until its terminal retry verdict
+        // has been logged, otherwise a loaded runner can cancel the response continuation.
+        AssertLogEventually(state, "failed after 5 attempts");
         cts.Cancel();
         try { await run; } catch (OperationCanceledException) { }
 
         Assert.Equal(1, executor.Executed);
         Assert.Equal(5, api.CompleteRequests);
-        AssertLogEventually(state, "failed after 5 attempts");
     }
 
     [Fact]
@@ -161,6 +164,102 @@ public sealed class DaemonCommandLoopTests
         Assert.Equal(1, executor.PromptExecutions);
         Assert.Equal(1, executor.AbortExecutions);
         Assert.Contains(api.RequestPaths, path => path.Contains("controlOnly=true", StringComparison.Ordinal));
+        http.Dispose();
+    }
+
+    [Fact]
+    public async Task CancelRunningCommand_ControlLaneCancelsMatchingPipelineGenerationAndAcknowledgesAfterStop()
+    {
+        var promptId = Guid.NewGuid();
+        var cancelId = Guid.NewGuid();
+        var promptStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancellationObserved = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var api = new CancellationLaneApi(
+            promptId, cancelId, promptStarted, WorkstationCommandKind.RunPipelineSession);
+        var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
+        var executor = new CancellationAwareExecutor(promptStarted, cancellationObserved);
+        var state = new DaemonRuntimeState("http://localhost", null);
+        var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.CompletedTask };
+        var deps = new DaemonDependencies(http, null!, () => new WorkstationSettings(),
+            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused command-loop test runtime"));
+        var loop = new DaemonCommandLoop(deps, executor, state, timing);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var run = loop.RunAsync(cts.Token);
+        await api.BothCompleted.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        await cancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        var completions = api.Completions.ToDictionary(item => item.CommandId, item => item.Body);
+        Assert.Equal(2, completions.Count);
+
+        using (var original = JsonDocument.Parse(completions[promptId]))
+        {
+            Assert.False(original.RootElement.GetProperty("success").GetBoolean());
+            Assert.True(original.RootElement.GetProperty("cancelled").GetBoolean());
+            Assert.Equal(7, original.RootElement.GetProperty("generation").GetInt32());
+        }
+
+        using (var cancellation = JsonDocument.Parse(completions[cancelId]))
+        {
+            Assert.True(cancellation.RootElement.GetProperty("success").GetBoolean());
+            Assert.False(cancellation.RootElement.GetProperty("cancelled").GetBoolean());
+            Assert.Equal(1, cancellation.RootElement.GetProperty("generation").GetInt32());
+        }
+
+        Assert.Equal(1, executor.PromptExecutions);
+        Assert.True(executor.CancellationObserved);
+        Assert.Contains(api.RequestPaths, path => path.Contains("controlOnly=true", StringComparison.Ordinal));
+
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        http.Dispose();
+    }
+
+    [Fact]
+    public async Task CancelRunningCommand_StaleGenerationIsSuccessfulNoOp()
+    {
+        var promptId = Guid.NewGuid();
+        var cancelId = Guid.NewGuid();
+        var promptStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var controlCompleted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancellationObserved = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var api = new CancellationLaneApi(
+            promptId, cancelId, promptStarted, WorkstationCommandKind.RunPipelineSession,
+            targetGeneration: 6, controlCompleted: controlCompleted);
+        var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
+        var executor = new CancellationAwareExecutor(promptStarted, cancellationObserved, controlCompleted);
+        var state = new DaemonRuntimeState("http://localhost", null);
+        var timing = new DaemonTiming { DelayAsync = (_, ct) => Task.CompletedTask };
+        var deps = new DaemonDependencies(http, null!, () => new WorkstationSettings(),
+            _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused command-loop test runtime"));
+        var loop = new DaemonCommandLoop(deps, executor, state, timing);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var run = loop.RunAsync(cts.Token);
+        await api.BothCompleted.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+        var completions = api.Completions.ToDictionary(item => item.CommandId, item => item.Body);
+        Assert.Equal(2, completions.Count);
+        using (var original = JsonDocument.Parse(completions[promptId]))
+        {
+            Assert.True(original.RootElement.GetProperty("success").GetBoolean());
+            Assert.False(original.RootElement.GetProperty("cancelled").GetBoolean());
+            Assert.Equal(7, original.RootElement.GetProperty("generation").GetInt32());
+        }
+
+        using (var cancellation = JsonDocument.Parse(completions[cancelId]))
+        {
+            Assert.True(cancellation.RootElement.GetProperty("success").GetBoolean());
+            Assert.False(cancellation.RootElement.GetProperty("cancelled").GetBoolean());
+            Assert.Equal(1, cancellation.RootElement.GetProperty("generation").GetInt32());
+            using var result = JsonDocument.Parse(cancellation.RootElement.GetProperty("resultJson").GetString() ?? "{}");
+            Assert.False(result.RootElement.GetProperty("matched").GetBoolean());
+        }
+
+        Assert.Equal(1, executor.PromptExecutions);
+        Assert.False(executor.CancellationObserved);
+        cts.Cancel();
+        await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         http.Dispose();
     }
 
@@ -220,6 +319,133 @@ public sealed class DaemonCommandLoopTests
         var deps = new DaemonDependencies(http, null!, () => new WorkstationSettings(),
             _ => new ProjectBeacon.Cli.Client.AgentHarness.UnavailableAgentRuntime("Unused command-loop test runtime"));
         return (new DaemonCommandLoop(deps, executor, state, timing), executor, state, api);
+    }
+
+    private sealed class CancellationAwareExecutor(
+        TaskCompletionSource<bool> promptStarted,
+        TaskCompletionSource<bool> cancellationObserved,
+        TaskCompletionSource<bool>? normalCompletion = null) : IDaemonCommandExecutor
+    {
+        private int _promptExecutions;
+
+        public int PromptExecutions => Volatile.Read(ref _promptExecutions);
+        public bool CancellationObserved { get; private set; }
+
+        public async Task<(bool Ok, string? Result, string? Error)> ExecuteAsync(
+            WorkstationDaemon.CommandWire command,
+            CancellationToken ct)
+        {
+            if (command.Kind is not (WorkstationCommandKind.ChatPrompt or WorkstationCommandKind.RunPipelineSession))
+                return (false, null, "Unexpected command reached the execution service.");
+
+            Interlocked.Increment(ref _promptExecutions);
+            promptStarted.TrySetResult(true);
+            try
+            {
+                if (normalCompletion is null)
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                else
+                    await normalCompletion.Task.WaitAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                CancellationObserved = true;
+                cancellationObserved.TrySetResult(true);
+                throw;
+            }
+
+            return (true, "{}", null);
+        }
+    }
+
+    private sealed class CancellationLaneApi(
+        Guid promptId,
+        Guid cancelId,
+        TaskCompletionSource<bool> promptStarted,
+        WorkstationCommandKind promptKind = WorkstationCommandKind.ChatPrompt,
+        int targetGeneration = 7,
+        TaskCompletionSource<bool>? controlCompleted = null) : HttpMessageHandler
+    {
+        private int _normalClaimed;
+        private int _controlClaimed;
+        private int _completionCount;
+
+        public ConcurrentQueue<string> RequestPaths { get; } = new();
+        public ConcurrentQueue<(Guid CommandId, string Body)> Completions { get; } = new();
+        public TaskCompletionSource<bool> BothCompleted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            await Task.Delay(1, cancellationToken);
+            var uri = request.RequestUri!;
+            var path = uri.AbsolutePath;
+            RequestPaths.Enqueue(uri.PathAndQuery);
+
+            if (path == "/v1/devices/me/commands")
+            {
+                if (uri.Query.Contains("controlOnly=true", StringComparison.Ordinal))
+                {
+                    if (Interlocked.CompareExchange(ref _controlClaimed, 1, 0) != 0)
+                        return new HttpResponseMessage(HttpStatusCode.NoContent);
+
+                    await promptStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+                    var stopPayload = JsonSerializer.Serialize(new
+                    {
+                        targetCommandId = promptId,
+                        generation = targetGeneration
+                    });
+                    return JsonResponse(new
+                    {
+                        id = cancelId,
+                        kind = "CancelRunningCommand",
+                        version = 1,
+                        generation = 1,
+                        payloadJson = stopPayload
+                    });
+                }
+
+                if (Interlocked.CompareExchange(ref _normalClaimed, 1, 0) == 0)
+                {
+                    return JsonResponse(new
+                    {
+                        id = promptId,
+                        kind = promptKind.ToString(),
+                        version = 1,
+                        generation = 7,
+                        payloadJson = "{}"
+                    });
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
+
+            if (path.EndsWith("/complete", StringComparison.Ordinal))
+            {
+                var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                var commandId = Guid.Parse(segments[2]);
+                var body = await request.Content!.ReadAsStringAsync(cancellationToken);
+                Completions.Enqueue((commandId, body));
+                if (commandId == cancelId)
+                    controlCompleted?.TrySetResult(true);
+                if (Interlocked.Increment(ref _completionCount) == 2)
+                    BothCompleted.TrySetResult(true);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }
+
+        private static HttpResponseMessage JsonResponse(object body)
+        {
+            var content = new StringContent(
+                JsonSerializer.Serialize(body),
+                System.Text.Encoding.UTF8,
+                "application/json");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        }
     }
 
     private sealed class ControlLaneExecutor(

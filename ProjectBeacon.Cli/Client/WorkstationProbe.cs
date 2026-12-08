@@ -36,15 +36,19 @@ public static class WorkstationProbe
         return JsonSerializer.Serialize(probe);
     }
 
-    private static string[] AdvertisedCapabilities(string? gitPath)
+    internal static string[] AdvertisedCapabilities(string? gitPath)
     {
-        if (gitPath is null)
-            return Array.Empty<string>();
+        // Stop acknowledgement is a daemon protocol capability, independent of Git availability.
+        // Old clients do not advertise it and therefore never receive the new control enum.
         var capabilities = new List<string>
         {
-            WorkstationCapabilities.GitSyncV1,
-            WorkstationCapabilities.AutoSyncV1
+            WorkstationCapabilities.PipelineStopAckV1
         };
+        if (gitPath is null)
+            return capabilities.ToArray();
+
+        capabilities.Add(WorkstationCapabilities.GitSyncV1);
+        capabilities.Add(WorkstationCapabilities.AutoSyncV1);
         var (settings, error) = WorkstationSettings.TryRead();
         if (error is null && WorkstationWorkspaceMode.UsesTaskBranches(settings.WorkspaceMode))
         {

@@ -6,6 +6,8 @@ using Application.Entitlements;
 using Application.Identity;
 using Application.Persistence;
 using Application.Projects;
+using System.Text.Json;
+using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Enums;
 using Infrastructure.Data;
@@ -152,6 +154,55 @@ public sealed class ProjectLifecycleTests : IDisposable
         Assert.Equal(projectId, current.Value!.Id);
         Assert.Equal(2, current.Value.Revision);
         Assert.Equal("Revision two", current.Value.Description);
+    }
+
+    [Theory]
+    [InlineData(WorkstationCommandKind.RunPipelineSession, false)]
+    [InlineData(WorkstationCommandKind.RunPipelineSession, true)]
+    [InlineData(WorkstationCommandKind.RunReviewCheck, false)]
+    [InlineData(WorkstationCommandKind.RunReviewCheck, true)]
+    public async Task Delete_IsBlockedWhilePipelineWorkstationCommandIsPendingOrRunning(
+        WorkstationCommandKind kind, bool running)
+    {
+        var (actor, projectId) = await CreateOwnedProject();
+        var device = DaemonDevice.Create(
+            "pipeline-delete-workstation",
+            actor.UserId!.Value,
+            "fp-" + Guid.NewGuid().ToString("N"),
+            "hash",
+            "bcd_" + Guid.NewGuid().ToString("N"));
+        device.Heartbeat("{}", """{"agentRuntime":"native"}""");
+        _db.DaemonDevices.Add(device);
+        _db.ProjectRuntimes.Add(ProjectRuntime.Create(projectId, device.Id, Path.GetTempPath()));
+
+        var command = WorkstationCommand.Create(
+            device.Id,
+            kind,
+            JsonSerializer.Serialize(new
+            {
+                projectId,
+                taskId = Guid.NewGuid(),
+                sessionId = Guid.NewGuid()
+            }),
+            projectId,
+            actor.UserId);
+        if (running)
+            command.Claim(TimeSpan.FromMinutes(5), "project-delete-test");
+        _db.WorkstationCommands.Add(command);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var deleted = await new DeleteProjectHandler(HandlerSqlite.Factory(_connection), _auth)
+            .HandleAsync(new DeleteProjectCommand(projectId, actor), TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.Contains("queued or running Pipeline/ReviewCheck work", deleted.Error);
+        Assert.True(await _db.Projects.IgnoreQueryFilters().AnyAsync(
+            project => project.Id == projectId,
+            TestContext.Current.CancellationToken));
+        Assert.Equal(running ? WorkstationCommandStatus.Running : WorkstationCommandStatus.Pending,
+            (await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == command.Id, TestContext.Current.CancellationToken)).Status);
     }
 
     [Fact]

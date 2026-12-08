@@ -311,6 +311,18 @@ public class DeleteTaskHandler : ICommandHandler<DeleteTaskCommand, Result>
                 if (!permission.Success)
                     return Result.Failure<bool>(permission);
 
+                if (await PipelineSupport.HasRunningReviewCheckCommandAsync(
+                    db, task.ProjectId, task.Id, token))
+                    return Result.Failure<bool>(
+                        "A review check is still running on the workstation. Wait for it to finish or for command recovery before deleting the task.",
+                        ErrorKind.Conflict);
+
+                if (await PipelineSupport.HasRunningPipelineCommandForTaskAsync(
+                    db, task.ProjectId, task.Id, token))
+                    return Result.Failure<bool>(
+                        "A Pipeline agent command is still running on the workstation. Wait for its stop acknowledgement or command recovery before deleting the task.",
+                        ErrorKind.Conflict);
+
                 // Deleting a dependency target also removes dependency rows from other tasks.
                 // Those referencing tasks may be inside a frozen Candidate even when the
                 // deleted task itself is not assigned to a release milestone.
@@ -337,6 +349,15 @@ public class DeleteTaskHandler : ICommandHandler<DeleteTaskCommand, Result>
                 await PipelineSupport.CancelPipelineCommandsAsync(
                     db, task.ProjectId, sessions.Select(session => session.Id).ToArray(), token);
                 await PipelineSupport.CancelReviewCheckCommandsAsync(db, task.ProjectId, task.Id, token);
+
+                // A Pending command may be claimed between the initial preflight and the
+                // guarded cancellation. Roll back deletion if that race produced a Running
+                // command, preserving the session and ReviewRun rows for completion/recovery.
+                if (await PipelineSupport.HasRunningReviewCheckCommandAsync(db, task.ProjectId, task.Id, token)
+                    || await PipelineSupport.HasRunningPipelineCommandForTaskAsync(db, task.ProjectId, task.Id, token))
+                    return Result.Failure<bool>(
+                        "A workstation command became Running while deleting the task. No task data was removed; wait for its completion or recovery and retry.",
+                        ErrorKind.Conflict);
 
                 // These records are indexed by task but intentionally have no cascade FK.
                 var phases = await db.TaskPhases.IgnoreQueryFilters()

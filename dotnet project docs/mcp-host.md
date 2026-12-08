@@ -162,11 +162,12 @@ Kind values are the `WorkstationCommandKind` names. JSON uses those names (`Json
 | `SaveWorkstation` | Persist the workstation's current paths, local model runtime and execution-policy settings. |
 | `ChatEnsureSession` / `ChatPrompt` | Ensure a session and execute a prompt through the workstation-local NativeAgentRuntime. |
 | `ChatAbort` / `ChatSwitchAgent` / `ChatReplyForm` | Abort a running turn, switch its Plan/Act agent mode, or answer a pending interactive form through the control lane. |
+| `CancelRunningCommand` | Stop one exact in-flight `RunPipelineSession` generation through the control lane. Ordinary `ChatPrompt` cancellation continues to use the existing `ChatAbort` control command. Delivered only to daemons advertising `pipeline-stop-ack-v1`; the original Running command becomes Cancelled only after the matching completion acknowledgement. |
 | `RetiredProviderSync` | Disabled legacy external-agent provider synchronization command. The daemon rejects it. |
 | `RunEvalTurn` | Execute one evaluation turn on the workstation. |
 | `ReconcileDesired` | Reconcile the current desired workstation configuration and model-proxy state. |
 | `RunReviewCheck` | Run the trusted project review check for the specified review run. The server supplies the trusted command; the caller cannot override it with an arbitrary payload command. |
-| `RunPipelineSession` | Execute one Planner, Actor or Review session through NativeAgentRuntime on the workstation. |
+| `RunPipelineSession` | Execute one Planner, Actor or Review session through NativeAgentRuntime on the workstation. Created only by trusted Pipeline lifecycle handlers; the generic user-facing device-command enqueue endpoint rejects this kind. |
 | `CheckClientUpdate` / `UpdateClient` | Check and install a signed-off workstation client release. |
 | `GitSync` | Inspect or fast-forward the configured project repository under project Git policy. |
 | `ApplyProposalPatch` | Apply an approved documentation-only proposal patch under the server-authorized path/hash policy. |
@@ -175,6 +176,10 @@ Kind values are the `WorkstationCommandKind` names. JSON uses those names (`Json
 | `PublishRelease` | Create the explicitly approved immutable release tag, observe the matching workflow and verify the configured production version/SHA endpoint. |
 
 The persisted enum is exhaustively classified by `WorkstationCommandCatalog`. The two retired legacy commands remain represented for compatibility but have `Enabled = false` and are rejected by the daemon.
+
+The heartbeat capability `pipeline-stop-ack-v1` is required before the server may enqueue the new `CancelRunningCommand` enum. This prevents older clients from claiming a control row they cannot deserialize. The generic user-facing device-command enqueue endpoint rejects this control kind; only trusted server cancellation workflows create it. The completion endpoint accepts `Cancelled=true` only for a Running `RunPipelineSession` with a matching server-issued stop row bound to the same project, device, command id and generation; the stop row may be Pending, Running or Succeeded so a late acknowledgement remains valid if the idempotent control request was requeued. The daemon sends that acknowledgement only after the agent turn exits and managed-service shutdown is confirmed. If any managed service reports `stop-failed`, the daemon does not acknowledge cancellation; the original row remains Running for at-most-once recovery. When a running command is bound to an older daemon, Beacon revokes its command-bound Harness token and leaves the original command Running with an explicit unconfirmed-stop diagnostic; it does not claim that the local process stopped or advance the FIFO Planner/Review/Actor queue. The at-most-once recovery path eventually fails that stale generation and then retries normal queue dispatch. The queue dispatcher itself checks for Running commands by pipeline role, so human Actor result/failure and Review reopen handlers cannot bypass the wait. Manual `LaunchSession` and `RetryPipelineSession` also reject new sessions while any previous Pipeline command for the task remains Running; `RestartPipeline` is blocked until those commands are acknowledged or recovered.
+
+`RunReviewCheck` is not currently a stop/ack participant because its executor runs in the main daemon lane. Pipeline cancellation cancels Pending check commands and fails their ReviewRun; a Running check remains Running with an explicit diagnostic until normal completion or at-most-once Recovery. Do not treat its server-side cancellation request as local process termination.
 
 Delivery semantics per kind (idempotent vs at-most-once vs reconcile-backed) are fixed in [command-delivery-semantics.md](command-delivery-semantics.md), with the code source of truth in `CommandDelivery` (`ProjectBeacon.Application/Devices`).
 

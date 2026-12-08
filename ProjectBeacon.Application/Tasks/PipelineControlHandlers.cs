@@ -46,6 +46,7 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
         if (session is null)
             return Result.Failure<PipelineStateDto>("Pipeline session not found.");
 
+        var stopAcknowledgementPending = false;
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             if (session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser)
@@ -61,16 +62,21 @@ public sealed class CancelPipelineSessionHandler : ICommandHandler<CancelPipelin
 
             await db.SaveChangesAsync(ct);
             // Also cancel a still-running command if another workflow closed the session row
-            // immediately before this request arrived.
+            // immediately before this request arrived. Do not advance to the next Actor until
+            // the workstation has acknowledged that this Planner generation has stopped.
             await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, [session.Id], ct);
+            await db.SaveChangesAsync(ct);
+            stopAcknowledgementPending = await PipelineSupport.HasRunningPipelineCommandAsync(
+                db, task.ProjectId, session.Id, ct);
             await transaction.CommitAsync(ct);
         }
 
-        if (_pipelineQueue is not null && session.Role == PipelineRole.Planner)
+        if (_pipelineQueue is not null
+            && session.Role == PipelineRole.Planner
+            && !stopAcknowledgementPending)
         {
-            // The dispatcher re-reads the task stage and all blockers itself. Invoke it
-            // for every terminal Planner cancellation; it safely no-ops outside an
-            // executing/reopened pipeline and avoids duplicating its state predicates here.
+            // Pending commands are cancelled immediately; a Running Planner is advanced by
+            // CompleteCommandHandler only after its exact-generation stop acknowledgement.
             await _pipelineQueue.DispatchNextAsync(task.Id, session.Id, ct);
         }
 
@@ -129,6 +135,7 @@ public sealed class CancelSubtaskHandler : ICommandHandler<CancelSubtaskCommand,
         subtask.Cancel();
         await db.SaveChangesAsync(ct);
         await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, sessions.Select(s => s.Id).ToArray(), ct);
+        await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
         var current = await db.Tasks.AsNoTracking().FirstAsync(t => t.Id == task.Id, ct);
@@ -260,6 +267,7 @@ public sealed class CancelPipelineHandler : ICommandHandler<CancelPipelineComman
             await db.SaveChangesAsync(ct);
             await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, sessions.Select(s => s.Id).ToArray(), ct);
             await PipelineSupport.CancelReviewCheckCommandsAsync(db, task.ProjectId, task.Id, ct);
+            await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
 
             var current = await db.Tasks.AsNoTracking().FirstAsync(t => t.Id == task.Id, ct);
@@ -328,6 +336,18 @@ public sealed class RestartPipelineHandler : ICommandHandler<RestartPipelineComm
             if (task.PipelineStage is null or TaskPipelineStage.None)
                 return Result.Failure<PipelineStateDto>("Pipeline has not been initialized.");
 
+            if (await PipelineSupport.HasRunningReviewCheckCommandAsync(
+                db, task.ProjectId, task.Id, ct))
+                return Result.Failure<PipelineStateDto>(
+                    "A review check is still running on the workstation. Wait for it to finish or for command recovery before restarting the pipeline.",
+                    ErrorKind.Conflict);
+
+            if (await PipelineSupport.HasRunningPipelineCommandForTaskAsync(
+                db, task.ProjectId, task.Id, ct))
+                return Result.Failure<PipelineStateDto>(
+                    "A Pipeline agent command is still running on the workstation. Wait for its stop acknowledgement or command recovery before restarting the pipeline.",
+                    ErrorKind.Conflict);
+
             var expectedStage = task.PipelineStage;
             var expectedStatus = task.Status;
             var expectedRevision = task.StateRevision;
@@ -376,6 +396,15 @@ public sealed class RestartPipelineHandler : ICommandHandler<RestartPipelineComm
             await db.SaveChangesAsync(ct);
             await PipelineSupport.CancelPipelineCommandsAsync(db, task.ProjectId, sessions.Select(s => s.Id).ToArray(), ct);
             await PipelineSupport.CancelReviewCheckCommandsAsync(db, task.ProjectId, task.Id, ct);
+
+            // A daemon may claim a Pending command after the preflight check but before
+            // cancellation reaches its guarded update. Do not delete the session/ReviewRun
+            // rows until every command that raced into Running has completed or recovered.
+            if (await PipelineSupport.HasRunningReviewCheckCommandAsync(db, task.ProjectId, task.Id, ct)
+                || await PipelineSupport.HasRunningPipelineCommandForTaskAsync(db, task.ProjectId, task.Id, ct))
+                return Result.Failure<PipelineStateDto>(
+                    "A workstation command became Running while restarting the pipeline. No pipeline data was removed; wait for its completion or recovery and retry.",
+                    ErrorKind.Conflict);
 
             db.Subtasks.RemoveRange(subtasks);
             db.ReviewVerdicts.RemoveRange(verdicts);

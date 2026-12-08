@@ -510,9 +510,9 @@ public class ReportSubtaskResultHandler : ICommandHandler<ReportSubtaskResultCom
             await db.SaveChangesAsync(ct);
 
             // A human may submit a result while the native Actor command is still running.
-            // Close any remaining Actor attempts and cancel their workstation commands before
-            // the queue advances. Agent-originated reports are dispatched after their command
-            // completes, through CompleteCommandHandler.
+            // Close the session and request an exact-generation stop; the queue dispatcher
+            // keeps the next subtask Pending until the workstation acknowledges that stop.
+            // Agent-originated reports are dispatched after their command completes normally.
             if (command.Actor.IsHuman)
                 await PipelineSupport.StopActorSessionsAndCancelCommandsAsync(
                     db, task.ProjectId, task.Id, subtask.Id, ct);

@@ -32,5 +32,6 @@ public enum WorkstationCommandKind
     ApplyProposalPatch,
     GitLand,
     ReleasePrepare,
-    PublishRelease
+    PublishRelease,
+    CancelRunningCommand
 }

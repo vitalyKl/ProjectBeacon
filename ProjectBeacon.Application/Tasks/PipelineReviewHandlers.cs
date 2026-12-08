@@ -260,12 +260,15 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
         }
 
         Guid? completedReviewSessionId = null;
+        var reviewStopAcknowledgementPending = false;
         var result = await ReleaseScopeMutationCoordinator.ExecuteForTaskAsync(
             _dbFactory,
             command.Request.TaskId,
             null,
             async (db, task, token) =>
             {
+                completedReviewSessionId = null;
+                reviewStopAcknowledgementPending = false;
                 var permission = await PipelineExecutionAuthorization.CanSubmitReviewVerdictAsync(
                     db, _authorization, command.Actor, task, token);
                 if (!permission.Success)
@@ -359,17 +362,24 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
 
                 await db.SaveChangesAsync(token);
                 if (command.Actor.IsHuman)
+                {
                     await PipelineSupport.CancelPipelineCommandsAsync(
                         db, task.ProjectId, openReviewSessions.Select(session => session.Id).ToArray(), token);
+                    await db.SaveChangesAsync(token);
+                    reviewStopAcknowledgementPending = await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                        db, task.ProjectId, task.Id, PipelineRole.Review, token);
+                }
 
                 return Result.Ok(await PipelineSupport.StateAsync(db, task, token));
             },
             ct);
 
-        // A human verdict closes Review directly from the UI, so no native command
-        // completion will arrive to advance a reopened queue. Harness verdicts are
-        // dispatched by CompleteCommandHandler after the Review turn exits normally.
+        // A human verdict closes Review directly from the UI. If its native command is
+        // still running, dispatch is deferred until the workstation acknowledges the stop;
+        // otherwise the queue advances here. Harness verdicts are dispatched by
+        // CompleteCommandHandler after the Review turn exits normally.
         if (result.Success && command.Actor.IsHuman && _pipelineQueue is not null
+            && !reviewStopAcknowledgementPending
             && completedReviewSessionId is { } reviewSessionId)
             await _pipelineQueue.DispatchNextAsync(command.Request.TaskId, reviewSessionId, ct);
 
