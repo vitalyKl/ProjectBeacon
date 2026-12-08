@@ -465,6 +465,14 @@ public sealed class AuthorizationService : IAuthorizationService
         Guid? orgId,
         CancellationToken ct)
     {
+        if (projectId is { } activeProjectId)
+        {
+            var isActiveProject = await db.Projects.IgnoreQueryFilters()
+                .AnyAsync(project => project.Id == activeProjectId && project.DeletedAt == null, ct);
+            if (!isActiveProject)
+                return Result.Failure("Project not found.", ErrorKind.NotFound);
+        }
+
         var targetOrgId = orgId;
         if (targetOrgId is null && projectId is { } requestedProject)
         {

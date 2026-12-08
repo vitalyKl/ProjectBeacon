@@ -20,14 +20,14 @@ public static class CurrentProjectLookup
             if (isAdmin)
             {
                 orgId = await db.Projects.IgnoreQueryFilters()
-                    .Where(p => p.Id == preferred)
+                    .Where(p => p.Id == preferred && p.DeletedAt == null)
                     .Select(p => (Guid?)p.OrgId)
                     .FirstOrDefaultAsync(ct);
             }
             else
             {
                 orgId = await db.ProjectMembers.IgnoreQueryFilters()
-                    .Where(m => m.UserId == userId && m.ProjectId == preferred)
+                    .Where(m => m.UserId == userId && m.ProjectId == preferred && m.Project.DeletedAt == null)
                     .Select(m => (Guid?)m.Project.OrgId)
                     .FirstOrDefaultAsync(ct);
 
@@ -43,6 +43,7 @@ public static class CurrentProjectLookup
             .Include(member => member.Project)
                 .ThenInclude(project => project.Org)
             .Where(member => member.UserId == userId
+                && member.Project.DeletedAt == null
                 && (preferredOrgId == null || member.Project.OrgId == preferredOrgId))
             .OrderBy(member => member.Project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active ? 0 : 1)
             .ThenBy(member => member.JoinedAt)
@@ -53,7 +54,8 @@ public static class CurrentProjectLookup
         if (!isAdmin)
         {
             var managed = await db.Projects.IgnoreQueryFilters()
-                .Where(project => (preferredOrgId == null || project.OrgId == preferredOrgId)
+                .Where(project => project.DeletedAt == null
+                    && (preferredOrgId == null || project.OrgId == preferredOrgId)
                     && db.OrgMembers.IgnoreQueryFilters().Any(orgMember =>
                     orgMember.OrgId == project.OrgId
                     && orgMember.UserId == userId
@@ -79,7 +81,7 @@ public static class CurrentProjectLookup
             return (null, organizationId);
         }
 
-        var projects = db.Projects.IgnoreQueryFilters().AsQueryable();
+        var projects = db.Projects.IgnoreQueryFilters().Where(project => project.DeletedAt == null).AsQueryable();
         if (preferredOrgId is { } selectedOrgId)
             projects = projects.Where(project => project.OrgId == selectedOrgId);
 
@@ -96,6 +98,7 @@ public static class CurrentProjectLookup
         CancellationToken ct) =>
         db.Projects.IgnoreQueryFilters()
             .Where(project => project.Id == projectId
+                && project.DeletedAt == null
                 && db.OrgMembers.IgnoreQueryFilters().Any(member =>
                     member.OrgId == project.OrgId
                     && member.UserId == userId

@@ -124,6 +124,7 @@ public class BeaconDbContext : DbContext, IBeaconDb
             FilterUnscoped
             || (FilterOrgId != null
                 && e.OrgId == FilterOrgId
+                && e.DeletedAt == null
                 && FilterOrganizationLifecycleAllowsAccess));
 
         // Platform configuration and outgoing mail metadata are global records.

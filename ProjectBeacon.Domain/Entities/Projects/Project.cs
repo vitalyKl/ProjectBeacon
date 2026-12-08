@@ -34,6 +34,9 @@ public class Project : Entity, IOrgScoped
     public Guid OrgId { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
+    public DateTime? DeletedAt { get; private set; }
+    public DateTime? PurgeAfter { get; private set; }
+    public bool IsDeleted => DeletedAt.HasValue;
 
     public Org Org { get; private set; } = null!;
     public ICollection<TaskItem> Tasks { get; private set; } = [];
@@ -52,6 +55,35 @@ public class Project : Entity, IOrgScoped
         project.OrgId = orgId;
         project.CreatedAt = DateTime.UtcNow;
         return project;
+    }
+
+    /// <summary>Marks hosted project data as deleted while retaining it for a bounded recovery window.</summary>
+    public void SoftDelete(DateTime deletedAtUtc, TimeSpan retention)
+    {
+        if (DeletedAt.HasValue)
+            throw new InvalidOperationException("The project is already deleted.");
+        if (deletedAtUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Deletion time must be UTC.", nameof(deletedAtUtc));
+        if (retention <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(retention));
+
+        DeletedAt = deletedAtUtc;
+        PurgeAfter = deletedAtUtc.Add(retention);
+        UpdatedAt = deletedAtUtc;
+    }
+
+    /// <summary>Restores the project only while its server-side retention window remains open.</summary>
+    public bool Restore(DateTime restoredAtUtc)
+    {
+        if (restoredAtUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Restore time must be UTC.", nameof(restoredAtUtc));
+        if (!DeletedAt.HasValue || PurgeAfter is null || PurgeAfter <= restoredAtUtc)
+            return false;
+
+        DeletedAt = null;
+        PurgeAfter = null;
+        UpdatedAt = restoredAtUtc;
+        return true;
     }
 
     public void SetMcpServersCipher(string cipher)

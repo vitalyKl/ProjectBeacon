@@ -105,7 +105,8 @@ internal static class TenantScopedQueryFilterConvention
             context.FilterUnscoped
             || (context.FilterProjectId != null
                 && e.ProjectId == context.FilterProjectId
-                && context.FilterOrganizationLifecycleAllowsAccess));
+                && context.FilterOrganizationLifecycleAllowsAccess
+                && context.Projects.Any(project => project.Id == e.ProjectId)));
     }
 
     private static void SetOrgFilter<T>(ModelBuilder modelBuilder, BeaconDbContext context)
