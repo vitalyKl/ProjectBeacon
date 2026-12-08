@@ -3983,4 +3983,8 @@ Beacon がホストするコーディングエージェントは置かない。<
     <value>プロジェクトを復元しました。</value>
   </data>
 
+  <data name="ProjectTrashOrganization" xml:space="preserve">
+    <value>組織</value>
+  </data>
+
 </root>
