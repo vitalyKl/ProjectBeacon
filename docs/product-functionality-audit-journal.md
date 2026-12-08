@@ -502,3 +502,25 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Cross-platform CI and race/interleaving validation remain required before merge. The new server-issued stop/ack implementation covers `RunPipelineSession`; ordinary Chat cancellation continues through `ChatAbort`. Arbitrary workstation command kinds still need their own cancellation contract. It is not a claim that arbitrary process trees are OS-sandboxed or universally terminated.
 - A call-site audit found that several handlers saved session/task changes before invoking the stop-request helper, then committed without saving the newly added control command. Added explicit persistence before commit at each direct call site and in the shared Actor helper; lifecycle tests verify the stop row is present after the handler returns.
 - The cancellation helper re-reads and guards each target by current status and attempt count, so a concurrent recovery/reclaim is reconciled to the current generation rather than emitting a stale stop request or leaving newly Pending work runnable.
+
+## 2026-12-08 — Project-only invitation consent and shared workspace seat accounting (PR #396)
+
+### Verified gap and implementation
+
+- Direct Project invitation acceptance previously created an `OrgMember(Member)` for a user without Org membership and expired a matching pending Org invitation. The Project invite could therefore consume a separate Org invite, including one granting Org Admin/Owner, without explicit consent to that Org role.
+- Accepting/registering through a Project invitation now creates only `ProjectMember`. A separate Org invitation remains Pending until the user explicitly accepts that Org invitation.
+- `members` quota accounting now counts distinct active users reached through either `OrgMember` or any `ProjectMember` in the workspace, plus unique pending Org/Project invitation emails not already represented by an active member.
+- Project invite creation now reserves a workspace seat and serializes its duplicate check, capacity check and insert under the existing organization advisory transaction lock.
+- Direct `AddProjectMemberHandler` now uses that same organization capacity lock and shared seat evaluator, in addition to the existing project row lock. Org invite create/accept, Project invite accept and invite-based registration use the same evaluator.
+- No database schema change or migration was required. Owner-invite authority revalidation, organization lifecycle checks, authorization boundaries and audit writes remain in place.
+
+### Regression coverage
+
+- Replaced tests that asserted Project invite acceptance automatically joined the Org or expired a separate Org invite.
+- Added coverage for both logged-in acceptance and new-account registration when both Project and Org invitations exist; the Project invitation grants only project access and leaves the Org invitation Pending.
+- Added coverage for deduplicating an OrgMember + ProjectMember as one seat, reserving a seat when creating a Project invite, and denying direct ProjectMember addition when the shared workspace cap is full.
+- Exact-head Linux/PostgreSQL, Windows and macOS CI is required before merge. PR #396 remains open pending that verification.
+
+### Remaining SaaS work
+
+This PR closes the project-only invitation and shared member-seat accounting items only. It does not implement Personal workspace onboarding/conversion, project soft-delete/restore/purge, payment provider integration, checkout/webhooks/refunds/reconciliation, individual data erasure or retention policy. These remain separate audit workstreams. Control Plane roles, TOTP, audit and operator infrastructure were not changed by this PR.
