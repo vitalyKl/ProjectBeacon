@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tests;
 
 using Application.Authorization;
 using Application.Common;
+using Application.Devices;
 using Application.Entitlements;
 using Application.Identity;
 using Application.Persistence;
