@@ -374,7 +374,9 @@ internal static class PipelineSupport
         var targetDeviceIds = matching.Select(command => command.DeviceId).Distinct().ToArray();
         var existingStopPayloads = await db.WorkstationCommands.IgnoreQueryFilters()
             .Where(command => command.Kind == WorkstationCommandKind.CancelRunningCommand
-                && targetDeviceIds.Contains(command.DeviceId))
+                && targetDeviceIds.Contains(command.DeviceId)
+                && (command.Status == WorkstationCommandStatus.Pending
+                    || command.Status == WorkstationCommandStatus.Running))
             .Select(command => command.PayloadJson)
             .ToListAsync(ct);
         var alreadyRequested = existingStopPayloads
@@ -386,15 +388,38 @@ internal static class PipelineSupport
         var changed = 0;
         foreach (var command in matching)
         {
+            var deviceId = command.DeviceId;
+            var generation = command.Attempts + 1;
+
             if (command.Status == WorkstationCommandStatus.Pending)
             {
-                // Pending work has not started locally; it can be terminal immediately.
-                command.Cancel();
-                changed++;
-                continue;
+                // Pending work has not started locally. Cancel it with a guarded update so
+                // a concurrent daemon claim/completion cannot be overwritten by this request.
+                var cancelled = await db.WorkstationCommands.IgnoreQueryFilters()
+                    .Where(row => row.Id == command.Id && row.Status == WorkstationCommandStatus.Pending)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(row => row.Status, WorkstationCommandStatus.Cancelled)
+                        .SetProperty(row => row.PendingSince, (DateTime?)null)
+                        .SetProperty(row => row.CompletedAt, now)
+                        .SetProperty(row => row.LeaseExpiresAt, (DateTime?)null), ct);
+                if (cancelled == 1)
+                {
+                    changed++;
+                    continue;
+                }
+
+                // It may have been claimed between the initial read and guarded update.
+                // Re-read the current generation; never cancel a row that already completed.
+                var current = await db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                    .Where(row => row.Id == command.Id)
+                    .Select(row => new { row.DeviceId, row.Status, row.Attempts })
+                    .FirstOrDefaultAsync(ct);
+                if (current is null || current.Status != WorkstationCommandStatus.Running)
+                    continue;
+                deviceId = current.DeviceId;
+                generation = current.Attempts + 1;
             }
 
-            var generation = command.Attempts + 1;
             var target = (CommandId: command.Id, Generation: generation);
             if (alreadyRequested.Add(target))
             {
@@ -404,7 +429,7 @@ internal static class PipelineSupport
                     generation
                 });
                 db.WorkstationCommands.Add(WorkstationCommand.Create(
-                    command.DeviceId,
+                    deviceId,
                     WorkstationCommandKind.CancelRunningCommand,
                     payload));
             }
