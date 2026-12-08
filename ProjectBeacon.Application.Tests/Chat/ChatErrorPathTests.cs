@@ -146,10 +146,10 @@ public sealed class ChatErrorPathTests : IDisposable
 
                 var otherDevice = DaemonDevice.Create(
                     "Other member workstation", owner.Id,
-                    "fp-" + Guid.NewGuid().ToString("N"), "hash", "bcd_" + Guid.NewGuid().ToString("N"));
+                    "fp-" + Guid.NewGuid().ToString("N"), "hash-" + Guid.NewGuid().ToString("N"), "bcd_" + Guid.NewGuid().ToString("N"));
                 var callerDevice = DaemonDevice.Create(
                     "Caller workstation", caller.Id,
-                    "fp-" + Guid.NewGuid().ToString("N"), "hash", "bcd_" + Guid.NewGuid().ToString("N"));
+                    "fp-" + Guid.NewGuid().ToString("N"), "hash-" + Guid.NewGuid().ToString("N"), "bcd_" + Guid.NewGuid().ToString("N"));
                 otherDevice.Heartbeat("{}", "{}");
                 callerDevice.Heartbeat("{}", "{}");
                 testDb.DaemonDevices.AddRange(otherDevice, callerDevice);
