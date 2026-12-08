@@ -6,6 +6,7 @@
 @using System.Text.Json
 @using System.Text.Json.Serialization
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
 @using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.Domain.Entities.Projects
 @using ProjectBeacon.Application.Authorization
@@ -100,7 +101,7 @@
     </MudExpansionPanel>
     @if (_deletedProjects.Count > 0)
     {
-        <MudExpansionPanel Text="@($\"{L[\"DeletedProjects\"]} ({_deletedProjects.Count})\")">
+        <MudExpansionPanel Text="@($"{L["DeletedProjects"]} ({_deletedProjects.Count})")">
             <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@L["DeletedProjectsLead"]</MudText>
             <MudTable Items="_deletedProjects" Dense="true" Hover="true">
                 <HeaderContent>
@@ -964,7 +965,7 @@
         {
             if (await HasProjectAdministerAsync(project.Id, project.OrgId))
                 _manageableProjectIds.Add(project.Id);
-            if (await HasOrganizationOwnerOrAdministerAsync(project.OrgId))
+            if (await HasOrganizationOwnerOrSystemAdminAsync(project.OrgId))
                 _deletableProjectIds.Add(project.Id);
         }
 
@@ -972,7 +973,7 @@
         {
             if (await HasProjectAdministerAsync(currentProjectId, currentOrgId))
                 _manageableProjectIds.Add(currentProjectId);
-            if (await HasOrganizationOwnerOrAdministerAsync(currentOrgId))
+            if (await HasOrganizationOwnerOrSystemAdminAsync(currentOrgId))
                 _deletableProjectIds.Add(currentProjectId);
         }
 
@@ -980,7 +981,7 @@
         _deletedProjects = deleted.Success ? deleted.Value!.ToList() : [];
     }
 
-    private async Task<bool> HasOrganizationOwnerOrAdministerAsync(Guid orgId)
+    private async Task<bool> HasOrganizationOwnerOrSystemAdminAsync(Guid orgId)
     {
         if (_actor.IsHuman && _actor.IsAdmin)
             return true;
@@ -1156,7 +1157,7 @@
         var orgId = _projects.FirstOrDefault(project => project.Id == projectId)?.OrgId
             ?? (_projectId == projectId ? _currentProjectOrgId : null);
         if (orgId is not { } targetOrgId
-            || !await HasOrganizationOwnerOrAdministerAsync(targetOrgId))
+            || !await HasOrganizationOwnerOrSystemAdminAsync(targetOrgId))
             return;
 
         var confirmed = await Dialogs.ShowMessageBoxAsync(
