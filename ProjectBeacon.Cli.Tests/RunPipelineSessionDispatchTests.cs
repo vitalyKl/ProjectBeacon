@@ -349,8 +349,10 @@ public sealed class RunPipelineSessionDispatchTests
         }
     }
 
-    [Fact]
-    public async Task RunPipelineSession_ContinuesAndAppliesWorktreeWhenProgressFailsAfterActorReportedDone()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunPipelineSession_ContinuesAndAppliesWorktreeWhenProgressFailsAfterActorReportedDone(bool useMaf)
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-done-after-error-" + Guid.NewGuid().ToString("N"));
         var projectRoot = Path.Combine(temp, "project");
@@ -386,14 +388,23 @@ public sealed class RunPipelineSessionDispatchTests
                 http,
                 llama,
                 settingsLoader,
-                runtimeFactory: llamaSync => new NativeAgentRuntime(
-                    http,
-                    llama,
-                    llamaSync,
-                    settingsLoader,
-                    providerFactory: (_, _, _) => new ActorReportProvider(),
-                    mcpClientFactory: (authorization, _) => Task.FromResult<IMcpToolClient>(
-                        new ReportAndEditMcpToolClient(authorization.WorkingDirectory, tokenHandler.MarkSubtaskReported))));
+                runtimeFactory: llamaSync => useMaf
+                    ? new MafAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        providerFactory: (_, _, _) => new MafActorReportProvider(),
+                        mcpClientFactory: (authorization, _) => Task.FromResult<IMcpToolClient>(
+                            new ReportAndEditMcpToolClient(authorization.WorkingDirectory, tokenHandler.MarkSubtaskReported)))
+                    : new NativeAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        providerFactory: (_, _, _) => new ActorReportProvider(),
+                        mcpClientFactory: (authorization, _) => Task.FromResult<IMcpToolClient>(
+                            new ReportAndEditMcpToolClient(authorization.WorkingDirectory, tokenHandler.MarkSubtaskReported))));
             var state = new DaemonRuntimeState("http://localhost", null);
             var timing = new DaemonTiming
             {
@@ -410,7 +421,7 @@ public sealed class RunPipelineSessionDispatchTests
                 sessionId = pipelineSessionId,
                 subtaskId,
                 role = "Actor",
-                title = "Actor progress transport resilience test",
+                title = useMaf ? "MAF Actor tool batch resilience test" : "Native Actor progress transport resilience test",
                 prompt = "Make the assigned change and report it.",
                 model = "beacon-local/test-model",
                 reportsDiff = true
@@ -595,6 +606,50 @@ public sealed class RunPipelineSessionDispatchTests
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "tool_calls");
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
             await Task.CompletedTask;
+        }
+    }
+
+    private sealed class MafActorReportProvider : IChatProvider
+    {
+        private int _requests;
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Interlocked.Increment(ref _requests) == 1)
+            {
+                var functionName = request.Tools
+                    .Select(tool => tool?["function"]?["name"]?.GetValue<string>())
+                    .FirstOrDefault(name => string.Equals(name, "beacon_execute_tool_batch", StringComparison.Ordinal));
+                if (functionName is null)
+                    throw new InvalidOperationException("MAF did not expose the Beacon batch function to the model provider.");
+
+                var batchSchema = request.Tools
+                    .First(tool => string.Equals(
+                        tool?["function"]?["name"]?.GetValue<string>(),
+                        "beacon_execute_tool_batch",
+                        StringComparison.Ordinal));
+                var names = batchSchema["function"]?["parameters"]?["properties"]?["calls"]?["items"]?["properties"]?["name"]?["enum"] as JsonArray;
+                if (names?.Any(name => string.Equals(name?.GetValue<string>(), "subtask_report_result", StringComparison.Ordinal)) != true)
+                    throw new InvalidOperationException("MAF did not expose the scoped Actor result tool in its batch schema.");
+
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.ToolCallDelta,
+                    ToolIndex: 0,
+                    ToolCallId: "maf-actor-report",
+                    ToolName: "beacon_execute_tool_batch",
+                    ToolArguments: """{"calls":[{"name":"subtask_report_result","arguments":{"summary":"The change is complete.","diffRef":""}}]}""");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "tool_calls");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+                yield break;
+            }
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "The Actor result is recorded.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 24, CompletionTokens: 8);
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
         }
     }
 
