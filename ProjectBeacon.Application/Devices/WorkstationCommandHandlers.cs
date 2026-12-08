@@ -490,8 +490,7 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                     // Task cancel/restart/delete also reaches this branch; the dispatcher
                     // re-reads the task and no-ops outside an Executing pipeline.
                     if (command.Request.Cancelled
-                        && pipelineSession?.Role == PipelineRole.Planner
-                        && pipelineSession.Status == SessionStatus.Closed)
+                        && pipelineSession is { Role: PipelineRole.Planner, Status: SessionStatus.Closed })
                         dispatchTaskId = pipelineSession.TaskId;
                 }
             }
