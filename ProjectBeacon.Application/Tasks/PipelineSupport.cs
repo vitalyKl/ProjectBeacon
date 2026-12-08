@@ -572,7 +572,9 @@ internal static class PipelineSupport
         CancellationToken ct)
     {
         var reviewRunIds = (await db.ReviewRuns.IgnoreQueryFilters()
-            .Where(run => run.ProjectId == projectId && run.TaskId == taskId)
+            .Where(run => run.ProjectId == projectId
+                && run.TaskId == taskId
+                && run.Status == ReviewRunStatus.Started)
             .Select(run => run.Id)
             .ToListAsync(ct)).ToHashSet();
         if (reviewRunIds.Count == 0)
@@ -583,26 +585,78 @@ internal static class PipelineSupport
                 && command.Kind == WorkstationCommandKind.RunReviewCheck
                 && (command.Status == WorkstationCommandStatus.Pending
                     || command.Status == WorkstationCommandStatus.Running))
-            .Select(command => new { command.Id, command.PayloadJson })
+            .Select(command => new { command.Id, command.PayloadJson, command.Status })
             .ToListAsync(ct);
 
-        var commandIds = candidates
-            .Where(candidate => TryReadJsonGuid(candidate.PayloadJson, "reviewRunId") is { } runId
-                && reviewRunIds.Contains(runId))
-            .Select(candidate => candidate.Id)
+        var matching = candidates
+            .Select(candidate => new
+            {
+                candidate.Id,
+                candidate.Status,
+                ReviewRunId = TryReadJsonGuid(candidate.PayloadJson, "reviewRunId")
+            })
+            .Where(candidate => candidate.ReviewRunId is { } runId && reviewRunIds.Contains(runId))
             .ToArray();
-        if (commandIds.Length == 0)
+        if (matching.Length == 0)
             return 0;
 
-        var completedAt = DateTime.UtcNow;
-        return await db.WorkstationCommands.IgnoreQueryFilters()
-            .Where(command => commandIds.Contains(command.Id)
-                && (command.Status == WorkstationCommandStatus.Pending
-                    || command.Status == WorkstationCommandStatus.Running))
-            .ExecuteUpdateAsync(update => update
-                .SetProperty(command => command.Status, WorkstationCommandStatus.Cancelled)
-                .SetProperty(command => command.CompletedAt, completedAt)
-                .SetProperty(command => command.LeaseExpiresAt, (DateTime?)null), ct);
+        var now = DateTime.UtcNow;
+        var changed = 0;
+        var cancelledReviewRunIds = new HashSet<Guid>();
+
+        foreach (var candidate in matching.Where(candidate =>
+            candidate.Status == WorkstationCommandStatus.Pending))
+        {
+            var cancelled = await db.WorkstationCommands.IgnoreQueryFilters()
+                .Where(command => command.Id == candidate.Id
+                    && command.ProjectId == projectId
+                    && command.Status == WorkstationCommandStatus.Pending)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(command => command.Status, WorkstationCommandStatus.Cancelled)
+                    .SetProperty(command => command.PendingSince, (DateTime?)null)
+                    .SetProperty(command => command.CompletedAt, now)
+                    .SetProperty(command => command.LeaseExpiresAt, (DateTime?)null), ct);
+            if (cancelled == 1)
+            {
+                changed++;
+                if (candidate.ReviewRunId is { } runId)
+                    cancelledReviewRunIds.Add(runId);
+            }
+        }
+
+        // A Pending review check never started, so finish its ReviewRun now. Do not do
+        // this for a command that raced with claim and became Running.
+        if (cancelledReviewRunIds.Count > 0)
+        {
+            var pendingRuns = await db.ReviewRuns.IgnoreQueryFilters()
+                .Where(run => run.ProjectId == projectId
+                    && cancelledReviewRunIds.Contains(run.Id)
+                    && run.Status == ReviewRunStatus.Started)
+                .ToListAsync(ct);
+            foreach (var run in pendingRuns)
+                run.Fail("Pipeline was cancelled before the review check started.");
+            await db.SaveChangesAsync(ct);
+        }
+
+        var runningCommandIds = matching
+            .Where(candidate => candidate.Status == WorkstationCommandStatus.Running)
+            .Select(candidate => candidate.Id)
+            .ToArray();
+        if (runningCommandIds.Length > 0)
+        {
+            // RunReviewCheck does not yet participate in the daemon stop/ack control lane.
+            // Keep a live process visibly Running; terminal cancellation would falsely imply
+            // that the workstation stopped it and would strand the ReviewRun without completion.
+            changed += await db.WorkstationCommands.IgnoreQueryFilters()
+                .Where(command => command.ProjectId == projectId
+                    && runningCommandIds.Contains(command.Id)
+                    && command.Status == WorkstationCommandStatus.Running)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(command => command.Error,
+                        "Pipeline cancellation requested; this review check does not support stop acknowledgement. Local execution remains unconfirmed until completion or recovery."), ct);
+        }
+
+        return changed;
     }
 
     private static Guid? TryReadJsonGuid(string payloadJson, string propertyName)
