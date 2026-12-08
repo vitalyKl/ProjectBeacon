@@ -175,7 +175,7 @@ public static class CommandRecovery
                             mayReleaseQueue = subtaskStatus is SubtaskStatus.Done or SubtaskStatus.Failed;
                         }
 
-                        if (mayReleaseQueue && session.Status is SessionStatus.Closed or SessionStatus.Failed)
+                        if (mayReleaseQueue && (session.Status is SessionStatus.Closed or SessionStatus.Failed))
                             pipelineSessions.Add((session.TaskId, sessionId));
                     }
                 }
