@@ -475,3 +475,27 @@ This section makes the approved Personal/Team direction concrete without selecti
 - Add customer Context UI for Repo/Path/Task and NeedsReview/Reviewed actions.
 - Define TaskId FK/backfill and Repo deletion/tombstone policies.
 - Design a generic daemon stop/ack protocol for already-running commands; current credential revocation prevents future API calls but cannot terminate local processes.
+
+
+## 2026-12-08 — Pipeline prompt cancellation stop/ack implementation
+
+### Confirmed runtime gap
+- Server-side Pipeline cancellation previously closed the application session, moved a Running `RunPipelineSession` command directly to terminal `Cancelled`, and revoked its Harness token.
+- Harness-token revocation prevents subsequent authenticated API writes; it does not cancel the local NativeAgentRuntime generation or its awaited process work. A terminal server row was therefore not proof that the workstation had stopped.
+
+### Implementation in the current feature branch
+- Added device-scoped `CancelRunningCommand` in the existing Control delivery lane. Its payload identifies the exact target command ID and claim generation (`Attempts + 1`).
+- Pipeline cancellation now cancels Pending `RunPipelineSession` rows immediately. For Running rows it revokes command-bound Harness tokens immediately, queues one exact-generation stop request, and keeps the original row Running.
+- The daemon stores a linked execution CancellationTokenSource for each in-flight ChatPrompt/RunPipelineSession turn. A matching stop request cancels only that ID + generation. A stale generation is a no-op and cannot cancel a later attempt.
+- After the executor returns from cancellation and its local cleanup completes, the daemon posts `Cancelled=true` on the original command's normal completion route. The server accepts that acknowledgement only for the matching generation while the command remains Running, then makes the row terminal Cancelled.
+- The control request itself is idempotent and device-scoped. No schema migration was introduced.
+
+### Scope boundary
+- This protocol currently covers long-running `ChatPrompt` and `RunPipelineSession`, because those commands already run a parallel control poller. It does not claim to stop every running workstation command. ReviewCheck, GitLand, RepoPatch, client update and other long operations still need an explicit per-command cancellation contract or a later generic stop/ack design.
+- Pending work is still cancelled immediately because it has not started locally. A Running row must not be changed to terminal Cancelled before the workstation acknowledgement.
+- Local project files and worktrees are never deleted or rolled back by cancellation. SaaS billing, Control Plane and tenant/schema behavior are unchanged.
+
+### Verification status
+- Application regression tests now distinguish Pending immediate cancellation from Running stop-request/acknowledgement behavior, including immediate Harness credential revocation.
+- Daemon regression coverage exercises control-lane cancellation for one exact generation and verifies the original completion carries `Cancelled=true`.
+- Cross-platform CI and race/interleaving validation remain required before merge. This work is not yet a claim that arbitrary process trees are OS-sandboxed or universally terminated.
