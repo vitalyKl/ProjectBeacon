@@ -122,6 +122,20 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                     "GitSync is still pending or running on the workstation pinned to this task. Wait for it to finish before starting the pipeline.",
                     ErrorKind.Conflict);
 
+            // Validate the domain transition before resolving/spawning the model. A repeated
+            // Start must not call the spawner again after another request has already started
+            // this task. The task was loaded AsNoTracking, so this is only an in-memory precheck;
+            // the guarded database transition below remains the durable concurrency boundary.
+            var expectedStatus = task.Status;
+            try
+            {
+                task.StartPipeline();
+            }
+            catch (InvalidOperationException exception)
+            {
+                return Result.Failure<PipelineSessionDto>(exception.Message, ErrorKind.Conflict);
+            }
+
             // Resolve the Planner backend before making the task's workstation pin permanent.
             // Provider credentials and local model assets are user-owned by the workstation owner.
             SpawnedSession spawned;
@@ -154,16 +168,6 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                 return Result.Failure<PipelineSessionDto>(
                     "The task was pinned to a different workstation concurrently. Reload the task before starting the pipeline.",
                     ErrorKind.Conflict);
-
-            var expectedStatus = task.Status;
-            try
-            {
-                task.StartPipeline();
-            }
-            catch (InvalidOperationException exception)
-            {
-                return Result.Failure<PipelineSessionDto>(exception.Message, ErrorCodes.InternalError);
-            }
 
             // Retain the guarded update as a defense against task-state changes by writers
             // that do not participate in the project-level GitSync lock.
