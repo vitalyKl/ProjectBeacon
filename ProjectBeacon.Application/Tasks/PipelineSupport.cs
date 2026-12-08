@@ -378,7 +378,7 @@ internal static class PipelineSupport
 
         // Revoke the command-bound credential immediately so no new Harness writes can be
         // accepted while the daemon is stopping the local turn.
-        await db.ApiTokens.IgnoreQueryFilters()
+        await db.ApiTokens
             .Where(token => token.ProjectId == projectId
                 && token.ClientKind == ApiTokenClientKind.Harness
                 && token.CommandId != null
@@ -393,8 +393,9 @@ internal static class PipelineSupport
             .Select(device => new { device.Id, device.ProbeJson })
             .ToDictionaryAsync(device => device.Id, device => device.ProbeJson, ct);
 
-        var existingStopPayloads = await db.WorkstationCommands.IgnoreQueryFilters()
-            .Where(command => command.Kind == WorkstationCommandKind.CancelRunningCommand
+        var existingStopPayloads = await db.WorkstationCommands
+            .Where(command => command.ProjectId == projectId
+                && command.Kind == WorkstationCommandKind.CancelRunningCommand
                 && targetDeviceIds.Contains(command.DeviceId)
                 && (command.Status == WorkstationCommandStatus.Pending
                     || command.Status == WorkstationCommandStatus.Running
@@ -417,8 +418,10 @@ internal static class PipelineSupport
             {
                 // Pending work has not started locally. Cancel it with a guarded update so
                 // a concurrent daemon claim/completion cannot be overwritten by this request.
-                var cancelled = await db.WorkstationCommands.IgnoreQueryFilters()
-                    .Where(row => row.Id == command.Id && row.Status == WorkstationCommandStatus.Pending)
+                var cancelled = await db.WorkstationCommands
+                    .Where(row => row.Id == command.Id
+                        && row.ProjectId == projectId
+                        && row.Status == WorkstationCommandStatus.Pending)
                     .ExecuteUpdateAsync(update => update
                         .SetProperty(row => row.Status, WorkstationCommandStatus.Cancelled)
                         .SetProperty(row => row.PendingSince, (DateTime?)null)
@@ -432,8 +435,8 @@ internal static class PipelineSupport
 
                 // It may have been claimed between the initial read and guarded update.
                 // Re-read the current generation; never cancel a row that already completed.
-                var current = await db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
-                    .Where(row => row.Id == command.Id)
+                var current = await db.WorkstationCommands.AsNoTracking()
+                    .Where(row => row.Id == command.Id && row.ProjectId == projectId)
                     .Select(row => new { row.DeviceId, row.Status, row.Attempts })
                     .FirstOrDefaultAsync(ct);
                 if (current is null || current.Status != WorkstationCommandStatus.Running)
@@ -448,8 +451,10 @@ internal static class PipelineSupport
             {
                 // Older daemons cannot deserialize the new control enum. Keep the original
                 // command Running and make the lack of local stop confirmation explicit.
-                await db.WorkstationCommands.IgnoreQueryFilters()
-                    .Where(row => row.Id == command.Id && row.Status == WorkstationCommandStatus.Running)
+                await db.WorkstationCommands
+                    .Where(row => row.Id == command.Id
+                        && row.ProjectId == projectId
+                        && row.Status == WorkstationCommandStatus.Running)
                     .ExecuteUpdateAsync(update => update
                         .SetProperty(row => row.Error,
                             "The workstation does not advertise pipeline stop acknowledgement; Harness access was revoked, but local stop is unconfirmed."),
