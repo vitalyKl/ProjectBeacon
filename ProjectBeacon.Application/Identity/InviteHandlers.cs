@@ -708,7 +708,6 @@ internal static class OrgMemberCapacity
         var hasActiveSeat = await db.Users.IgnoreQueryFilters()
             .AnyAsync(user => user.Email == normalizedEmail
                 && user.DisabledAt == null
-                && user.OperatorRole == null
                 && (db.OrgMembers.IgnoreQueryFilters()
                         .Any(member => member.OrgId == orgId && member.UserId == user.Id)
                     || db.ProjectMembers.IgnoreQueryFilters().Any(member =>
@@ -765,10 +764,9 @@ internal static class OrgMemberCapacity
             select member.UserId;
 
         // Count each active human once even when they have several Project memberships
-        // and/or an Org membership. Disabled and platform-operator accounts are not seats.
+        // and/or an Org membership. Disabled accounts are not active workspace seats.
         var activeUserIds = db.Users.IgnoreQueryFilters()
             .Where(user => user.DisabledAt == null
-                && user.OperatorRole == null
                 && orgMemberUserIds.Union(projectMemberUserIds).Contains(user.Id))
             .Select(user => user.Id);
         var activeCount = await activeUserIds.LongCountAsync(ct);
