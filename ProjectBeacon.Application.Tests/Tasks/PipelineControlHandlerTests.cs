@@ -396,6 +396,51 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task CancelReviewCheckCommands_PreservesOrphanedRunningCommandUntilRecovery()
+    {
+        var (projectId, task) = await SeedTaskAsync("Cancel orphaned review check");
+        Guid commandId;
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var runtime = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .SingleAsync(row => row.ProjectId == projectId, TestContext.Current.CancellationToken);
+            var device = await _db.DaemonDevices.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == runtime.DeviceId, TestContext.Current.CancellationToken);
+            var command = WorkstationCommand.Create(
+                device.Id,
+                WorkstationCommandKind.RunReviewCheck,
+                JsonSerializer.Serialize(new
+                {
+                    reviewRunId = Guid.NewGuid(),
+                    taskId = task.Id
+                }),
+                projectId,
+                device.UserId);
+            command.Claim(TimeSpan.FromMinutes(5), "orphaned-review-check-cancel-test");
+            commandId = command.Id;
+            _db.WorkstationCommands.Add(command);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var changed = await PipelineSupport.CancelReviewCheckCommandsAsync(
+            _db, projectId, task.Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, changed);
+        using (TenantScope.EnterUnscoped())
+        {
+            var command = await _db.WorkstationCommands.AsNoTracking()
+                .SingleAsync(row => row.Id == commandId, TestContext.Current.CancellationToken);
+            Assert.Equal(WorkstationCommandStatus.Running, command.Status);
+            Assert.NotNull(command.LeaseExpiresAt);
+            Assert.Contains("does not support stop acknowledgement", command.Error);
+            Assert.False(await _db.ReviewRuns.IgnoreQueryFilters().AnyAsync(
+                row => row.TaskId == task.Id,
+                TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
     public async Task RestartPipeline_IsBlockedWhileReviewCheckStillRuns()
     {
         var (projectId, task) = await SeedTaskAsync("Block restart while a review check runs");
