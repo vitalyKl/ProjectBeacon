@@ -146,12 +146,38 @@ public static class CommandRecovery
                     && row.ProjectId is { } projectId
                     && DevicePayloadReader.ReadGuid(row.PayloadJson, "sessionId") is { } sessionId)
                 {
-                    var taskId = await db.PipelineSessions.IgnoreQueryFilters()
-                        .Where(s => s.Id == sessionId && s.ProjectId == projectId)
-                        .Select(s => (Guid?)s.TaskId)
+                    var session = await db.PipelineSessions.IgnoreQueryFilters()
+                        .Where(candidate => candidate.Id == sessionId && candidate.ProjectId == projectId)
+                        .Select(candidate => new
+                        {
+                            candidate.TaskId,
+                            candidate.SubtaskId,
+                            candidate.Role,
+                            candidate.Status
+                        })
                         .FirstOrDefaultAsync(ct);
-                    if (taskId is { } recoveredTaskId)
-                        pipelineSessions.Add((recoveredTaskId, sessionId));
+                    if (session is not null)
+                    {
+                        // Recovery of a stale command is also the fallback stop acknowledgement
+                        // for legacy daemons. Respect the same queue-release contract as the
+                        // live completion path: Planner/Review may resume once terminal, while
+                        // an Actor is released only if its subtask is Done or Failed. A subtask
+                        // deliberately returned to Pending by CancelSubtask must remain queued.
+                        var mayReleaseQueue = session.Role is PipelineRole.Planner or PipelineRole.Review;
+                        if (session.Role == PipelineRole.Actor && session.SubtaskId is { } subtaskId)
+                        {
+                            var subtaskStatus = await db.Subtasks.IgnoreQueryFilters()
+                                .Where(subtask => subtask.Id == subtaskId
+                                    && subtask.TaskId == session.TaskId
+                                    && subtask.ProjectId == projectId)
+                                .Select(subtask => (SubtaskStatus?)subtask.Status)
+                                .FirstOrDefaultAsync(ct);
+                            mayReleaseQueue = subtaskStatus is SubtaskStatus.Done or SubtaskStatus.Failed;
+                        }
+
+                        if (mayReleaseQueue && session.Status is SessionStatus.Closed or SessionStatus.Failed)
+                            pipelineSessions.Add((session.TaskId, sessionId));
+                    }
                 }
             }
         }
