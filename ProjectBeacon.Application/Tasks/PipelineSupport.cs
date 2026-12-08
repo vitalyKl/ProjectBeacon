@@ -625,8 +625,6 @@ internal static class PipelineSupport
             .Where(run => run.ProjectId == projectId && run.TaskId == taskId)
             .Select(run => run.Id)
             .ToListAsync(ct)).ToHashSet();
-        if (reviewRunIds.Count == 0)
-            return false;
 
         var payloads = await db.WorkstationCommands
             .Where(command => command.ProjectId == projectId
@@ -635,8 +633,9 @@ internal static class PipelineSupport
             .Select(command => command.PayloadJson)
             .ToListAsync(ct);
         return payloads.Any(payload =>
-            TryReadJsonGuid(payload, "reviewRunId") is { } reviewRunId
-            && reviewRunIds.Contains(reviewRunId));
+            TryReadJsonGuid(payload, "taskId") == taskId
+            || (TryReadJsonGuid(payload, "reviewRunId") is { } reviewRunId
+                && reviewRunIds.Contains(reviewRunId)));
     }
 
     public static async Task<int> CancelReviewCheckCommandsAsync(
@@ -651,8 +650,6 @@ internal static class PipelineSupport
                 && run.Status == ReviewRunStatus.Started)
             .Select(run => run.Id)
             .ToListAsync(ct)).ToHashSet();
-        if (reviewRunIds.Count == 0)
-            return 0;
 
         var candidates = await db.WorkstationCommands.IgnoreQueryFilters()
             .Where(command => command.ProjectId == projectId
@@ -667,9 +664,11 @@ internal static class PipelineSupport
             {
                 candidate.Id,
                 candidate.Status,
+                PayloadTaskId = TryReadJsonGuid(candidate.PayloadJson, "taskId"),
                 ReviewRunId = TryReadJsonGuid(candidate.PayloadJson, "reviewRunId")
             })
-            .Where(candidate => candidate.ReviewRunId is { } runId && reviewRunIds.Contains(runId))
+            .Where(candidate => candidate.PayloadTaskId == taskId
+                || (candidate.ReviewRunId is { } runId && reviewRunIds.Contains(runId)))
             .ToArray();
         if (matching.Length == 0)
             return 0;
@@ -693,7 +692,7 @@ internal static class PipelineSupport
             if (cancelled == 1)
             {
                 changed++;
-                if (candidate.ReviewRunId is { } runId)
+                if (candidate.ReviewRunId is { } runId && reviewRunIds.Contains(runId))
                     cancelledReviewRunIds.Add(runId);
             }
         }
