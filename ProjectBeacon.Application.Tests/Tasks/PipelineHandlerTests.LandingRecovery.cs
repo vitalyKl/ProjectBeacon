@@ -244,9 +244,8 @@ public sealed partial class PipelineHandlerTests
         var (projectId, task) = await SeedTaskAsync("Reject landing proof from another workstation");
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
 
-        // Attach both stations before the pipeline creates a persistent task workspace.
-        // The test explicitly pins the task to the second station; review/landing proof
-        // from the other attached station must be rejected.
+        // Attach two stations owned by the same model owner before the task workspace is created.
+        // The test pins the task to the second station; proof from the first must still be rejected.
         Guid otherDeviceId;
         Guid otherOwnerId;
         using (TenantScope.EnterUnscoped())
@@ -261,7 +260,7 @@ public sealed partial class PipelineHandlerTests
                 .SingleAsync(TestContext.Current.CancellationToken);
         }
 
-        var (pinnedUser, pinnedDevice) = await SeedOnlineRuntimeAsync(projectId);
+        var (pinnedUser, pinnedDevice) = await SeedOnlineRuntimeAsync(projectId, otherOwnerId);
         var start = await new StartPipelineHandler(factory, new FakeSpawner())
             .HandleAsync(new StartPipelineCommand(new StartPipelineRequest(task.Id, pinnedDevice.Id), PipelineTestActor.AdminFor(task.ProjectId)),
                 TestContext.Current.CancellationToken);
@@ -328,7 +327,7 @@ public sealed partial class PipelineHandlerTests
                 .SingleAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken);
             Assert.Equal(pinnedDevice.Id, persistedTask.PipelineDeviceId);
             Assert.NotEqual(pinnedDevice.Id, otherDeviceId);
-            Assert.NotEqual(otherOwnerId, pinnedUser.Id);
+            Assert.Equal(otherOwnerId, pinnedUser.Id);
         }
 
         var landing = await new RequestLandingHandler(
