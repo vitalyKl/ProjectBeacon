@@ -452,6 +452,63 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task DeleteTask_IsBlockedWhileReviewCheckStillRuns()
+    {
+        var (projectId, task) = await SeedTaskAsync("Block delete while a review check runs");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var started = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(new StartPipelineCommand(
+                new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(started.Success, started.Error);
+
+        Guid reviewRunId;
+        Guid commandId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var runtime = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .SingleAsync(row => row.ProjectId == projectId, TestContext.Current.CancellationToken);
+            var device = await _db.DaemonDevices.IgnoreQueryFilters()
+                .SingleAsync(row => row.Id == runtime.DeviceId, TestContext.Current.CancellationToken);
+            var reviewRun = ReviewRun.Start(projectId, task.Id, ReviewerType.Agent, Guid.NewGuid());
+            var command = WorkstationCommand.Create(
+                device.Id,
+                WorkstationCommandKind.RunReviewCheck,
+                JsonSerializer.Serialize(new { reviewRunId = reviewRun.Id, taskId = task.Id }),
+                projectId,
+                device.UserId);
+            command.Claim(TimeSpan.FromMinutes(5), "delete-review-check-test");
+            reviewRunId = reviewRun.Id;
+            commandId = command.Id;
+            _db.ReviewRuns.Add(reviewRun);
+            _db.WorkstationCommands.Add(command);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var deleted = await new DeleteTaskHandler(factory)
+            .HandleAsync(new DeleteTaskCommand(
+                new DeleteTaskRequest(task.Id), PipelineTestActor.HumanAdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.Contains("A review check is still running", deleted.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.ChangeTracker.Clear();
+            Assert.True(await _db.Tasks.IgnoreQueryFilters().AnyAsync(
+                row => row.Id == task.Id, TestContext.Current.CancellationToken));
+            var storedRun = await _db.ReviewRuns.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == reviewRunId, TestContext.Current.CancellationToken);
+            var storedCommand = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(row => row.Id == commandId, TestContext.Current.CancellationToken);
+            Assert.Equal(ReviewRunStatus.Started, storedRun.Status);
+            Assert.Equal(WorkstationCommandStatus.Running, storedCommand.Status);
+        }
+    }
+
+    [Fact]
     public async Task LaunchSession_IsBlockedWhileAnotherPipelineCommandStillRuns()
     {
         var (projectId, task) = await SeedTaskAsync("Block manual launch while prior Pipeline command runs");
