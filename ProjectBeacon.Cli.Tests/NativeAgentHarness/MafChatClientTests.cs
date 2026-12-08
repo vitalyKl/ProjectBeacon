@@ -68,13 +68,15 @@ public sealed class MafChatClientTests
         }
 
         var secondRequest = Assert.IsType<ChatProviderRequest>(provider.Requests[1]);
-        Assert.Equal("assistant", secondRequest.Messages[0]?["role"]?.GetValue<string>());
+        Assert.Equal("system", secondRequest.Messages[0]?["role"]?.GetValue<string>());
+        Assert.Equal("Use only the supplied Beacon tools.", secondRequest.Messages[0]?["content"]?.GetValue<string>());
+        Assert.Equal("assistant", secondRequest.Messages[1]?["role"]?.GetValue<string>());
         Assert.Equal("call-1",
-            secondRequest.Messages[0]?["tool_calls"]?[0]?["id"]?.GetValue<string>());
-        Assert.Equal("tool", secondRequest.Messages[1]?["role"]?.GetValue<string>());
+            secondRequest.Messages[1]?["tool_calls"]?[0]?["id"]?.GetValue<string>());
+        Assert.Equal("tool", secondRequest.Messages[2]?["role"]?.GetValue<string>());
         Assert.Equal("call-1",
-            secondRequest.Messages[1]?["tool_call_id"]?.GetValue<string>());
-        Assert.Contains("result", secondRequest.Messages[1]?["content"]?.GetValue<string>() ?? string.Empty);
+            secondRequest.Messages[2]?["tool_call_id"]?.GetValue<string>());
+        Assert.Contains("result", secondRequest.Messages[2]?["content"]?.GetValue<string>() ?? string.Empty);
     }
 
     private sealed class RecordingProvider : IChatProvider
