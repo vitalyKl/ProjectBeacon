@@ -3426,14 +3426,14 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="DeleteProject" xml:space="preserve">
     <value>Projekt löschen</value>
   </data>
-  <data name="DeleteProjectConfirm" xml:space="preserve">
-    <value>„{0}“ löschen? Aufgaben, Kontext und Mitglieder werden entfernt.</value>
+    <data name="DeleteProjectConfirm" xml:space="preserve">
+    <value>„{0}“ in den Papierkorb verschieben? Das Projekt wird sofort ausgeblendet und nach 30 Tagen endgültig gelöscht. Lokale Ordner und Worktrees auf Ihren Geräten bleiben unberührt.</value>
   </data>
   <data name="ProjectRenamed" xml:space="preserve">
     <value>Projekt gespeichert.</value>
   </data>
-  <data name="ProjectDeleted" xml:space="preserve">
-    <value>Projekt gelöscht.</value>
+    <data name="ProjectDeleted" xml:space="preserve">
+    <value>Projekt in den Papierkorb verschoben.</value>
   </data>
   <data name="ProjectNameRequired" xml:space="preserve">
     <value>Projektname ist erforderlich.</value>
@@ -3943,4 +3943,36 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Die ausgewählte Arbeitsstation ist ungültig.</value>
   </data>
+  <data name="ProjectTrash" xml:space="preserve">
+    <value>Projekt-Papierkorb</value>
+  </data>
+
+  <data name="ProjectTrashLead" xml:space="preserve">
+    <value>Gelöschte Projekte können 30 Tage lang von einem Organisationsinhaber oder Systemadministrator wiederhergestellt werden. API-Tokens bleiben widerrufen und Einladungen abgelaufen.</value>
+  </data>
+
+  <data name="ProjectTrashEmpty" xml:space="preserve">
+    <value>Keine gelöschten Projekte.</value>
+  </data>
+
+  <data name="ProjectTrashDeletedAt" xml:space="preserve">
+    <value>Gelöscht am</value>
+  </data>
+
+  <data name="ProjectTrashPurgeAt" xml:space="preserve">
+    <value>Endgültige Löschung</value>
+  </data>
+
+  <data name="RestoreProject" xml:space="preserve">
+    <value>Projekt wiederherstellen</value>
+  </data>
+
+  <data name="RestoreProjectConfirm" xml:space="preserve">
+    <value>„{0}“ im aktiven Arbeitsbereich wiederherstellen? API-Tokens bleiben widerrufen und Einladungen abgelaufen.</value>
+  </data>
+
+  <data name="ProjectRestored" xml:space="preserve">
+    <value>Projekt wiederhergestellt.</value>
+  </data>
+
 </root>
