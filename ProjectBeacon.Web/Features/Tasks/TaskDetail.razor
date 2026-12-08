@@ -745,7 +745,12 @@ else
     private bool CanStartPlanner => _pipeline?.CanStart == true
         && _pipeline.Preflight?.RepositorySyncInProgress != true
         && (!CanChoosePipelineDevice || _selectedPipelineDeviceId is not null);
-    private bool CanStartReview => _pipeline?.Preflight is { HasOnlineSupportedWorkstation: true, ReviewModelConfigured: true };
+    private bool CanStartReview => _pipeline?.Preflight is
+    {
+        HasOnlineSupportedWorkstation: true,
+        ReviewModelConfigured: true,
+        PipelineWorkstationBlockedReason: null
+    };
     private string ReviewPreflightMessage =>
         !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
             ? L[_pipeline!.Preflight!.PipelineWorkstationBlockedReason!].Value
@@ -2348,7 +2353,12 @@ else
         _busy = true;
         try
         {
-            if (_pipeline?.Preflight is not { HasOnlineSupportedWorkstation: true, ReviewModelConfigured: true })
+            if (_pipeline?.Preflight is not
+                {
+                    HasOnlineSupportedWorkstation: true,
+                    ReviewModelConfigured: true,
+                    PipelineWorkstationBlockedReason: null
+                })
             {
                 Notifications.Add(ReviewPreflightMessage, Severity.Warning);
                 return;
