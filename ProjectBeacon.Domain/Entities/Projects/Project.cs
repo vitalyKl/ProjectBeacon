@@ -35,6 +35,12 @@ public class Project : Entity, IOrgScoped
     public DateTime CreatedAt { get; private set; }
     public DateTime? UpdatedAt { get; private set; }
 
+    /// <summary>UTC instant at which this project entered the 30-day recovery window.</summary>
+    public DateTime? DeletedAtUtc { get; private set; }
+    /// <summary>UTC deadline after which server-held project data may be permanently purged.</summary>
+    public DateTime? PurgeAtUtc { get; private set; }
+    public const int RecoveryWindowDays = 30;
+
     public Org Org { get; private set; } = null!;
     public ICollection<TaskItem> Tasks { get; private set; } = [];
     public ICollection<Label> Labels { get; private set; } = [];
@@ -117,8 +123,34 @@ public class Project : Entity, IOrgScoped
         UpdatedAt = DateTime.UtcNow;
     }
 
+    /// <summary>Enters the fixed 30-calendar-day recovery window without deleting any project data.</summary>
+    public void SoftDelete(DateTime deletedAtUtc)
+    {
+        if (DeletedAtUtc is not null)
+            throw new InvalidOperationException("The project is already deleted.");
+        var deletedAt = DateTime.SpecifyKind(deletedAtUtc, DateTimeKind.Utc);
+        DeletedAtUtc = deletedAt;
+        PurgeAtUtc = deletedAt.AddDays(RecoveryWindowDays);
+        UpdatedAt = deletedAt;
+    }
+
+    /// <summary>Restores retained project data before its immutable purge deadline.</summary>
+    public void Restore(DateTime restoredAtUtc)
+    {
+        if (DeletedAtUtc is null || PurgeAtUtc is null)
+            throw new InvalidOperationException("The project is not in the recovery window.");
+        var restoredAt = DateTime.SpecifyKind(restoredAtUtc, DateTimeKind.Utc);
+        if (restoredAt >= PurgeAtUtc.Value)
+            throw new InvalidOperationException("The project recovery window has expired.");
+        DeletedAtUtc = null;
+        PurgeAtUtc = null;
+        UpdatedAt = restoredAt;
+    }
+
     public void Update(string? name = null, string? description = null, string? reviewCheckCommand = null)
     {
+        if (DeletedAtUtc is not null)
+            throw new InvalidOperationException("A deleted project cannot be modified.");
         if (name is not null) Name = name;
         if (description is not null)
         {

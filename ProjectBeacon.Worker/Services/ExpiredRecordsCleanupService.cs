@@ -102,8 +102,111 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
                 _logger.LogInformation("Expired {Count} project invites", expiredProjectInvites.Count);
 
             await db.SaveChangesAsync(ct);
+            var purgedProjects = await PurgeExpiredProjectsAsync(db, now, ct);
+            total += purgedProjects;
+            if (purgedProjects > 0)
+                _logger.LogInformation("Permanently purged {Count} projects after their 30-day recovery window", purgedProjects);
         }
 
         return total;
+    }
+
+    private static async Task<int> PurgeExpiredProjectsAsync(
+        BeaconDbContext db,
+        DateTime nowUtc,
+        CancellationToken ct)
+    {
+        var candidates = await db.Projects.IgnoreQueryFilters()
+            .Where(project => project.DeletedAtUtc != null && project.PurgeAtUtc <= nowUtc)
+            .OrderBy(project => project.PurgeAtUtc)
+            .Select(project => project.Id)
+            .Take(50)
+            .ToListAsync(ct);
+
+        var purged = 0;
+        foreach (var projectId in candidates)
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+            // A no-op guarded update obtains the Project row lock shared with lifecycle
+            // mutations. Multiple Worker replicas therefore cannot purge the same project.
+            var locked = await db.Projects.IgnoreQueryFilters()
+                .Where(project => project.Id == projectId
+                    && project.DeletedAtUtc != null
+                    && project.PurgeAtUtc <= nowUtc)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(project => project.Revision, project => project.Revision), ct);
+            if (locked != 1)
+            {
+                await transaction.RollbackAsync(ct);
+                continue;
+            }
+
+            // A command may have been recovered/requeued after the original deletion
+            // request. Never cascade-delete project data while the workstation still owns
+            // a pending or running command for this project.
+            var hasActiveCommands = await db.WorkstationCommands.IgnoreQueryFilters()
+                .AnyAsync(command => command.ProjectId == projectId
+                    && (command.Status == WorkstationCommandStatus.Pending
+                        || command.Status == WorkstationCommandStatus.Running), ct);
+            if (hasActiveCommands)
+            {
+                await transaction.RollbackAsync(ct);
+                continue;
+            }
+
+            var taskIds = db.Tasks.IgnoreQueryFilters()
+                .Where(task => task.ProjectId == projectId)
+                .Select(task => task.Id);
+            await db.TaskDependencies.IgnoreQueryFilters()
+                .Where(dependency => taskIds.Contains(dependency.TaskId)
+                    || taskIds.Contains(dependency.DependentTaskId))
+                .ExecuteDeleteAsync(ct);
+
+            await db.Decisions.IgnoreQueryFilters()
+                .Where(decision => decision.ProjectId == projectId)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(decision => decision.SupersededById, (Guid?)null), ct);
+            await db.Decisions.IgnoreQueryFilters()
+                .Where(decision => decision.ProjectId == projectId)
+                .ExecuteDeleteAsync(ct);
+
+            // Repo-scoped Context sections in other projects may reference this Project
+            // as their repository. Clear only that locator; do not delete the other project.
+            await db.ContextSections.IgnoreQueryFilters()
+                .Where(section => section.RepoId == projectId && section.ProjectId != projectId)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(section => section.RepoId, (Guid?)null), ct);
+            await db.ContextSections.IgnoreQueryFilters()
+                .Where(section => section.ProjectId == projectId)
+                .ExecuteDeleteAsync(ct);
+            await db.Constraints.IgnoreQueryFilters()
+                .Where(constraint => constraint.ProjectId == projectId)
+                .ExecuteDeleteAsync(ct);
+
+            // Workstation commands are device-owned rows rather than Project FK children;
+            // remove their retained payload/result only after all active generations drain.
+            await db.WorkstationCommands.IgnoreQueryFilters()
+                .Where(command => command.ProjectId == projectId)
+                .ExecuteDeleteAsync(ct);
+
+            var project = await db.Projects.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(item => item.Id == projectId, ct);
+            if (project is null)
+            {
+                await transaction.RollbackAsync(ct);
+                continue;
+            }
+
+            // Cascade removes Beacon-held runtime bindings, releases, snapshots, task data,
+            // attachments and project membership. It does not issue workstation filesystem
+            // commands and never deletes LocalRoot directories or Git worktrees.
+            db.Projects.Remove(project);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            purged++;
+        }
+
+        return purged;
     }
 }
