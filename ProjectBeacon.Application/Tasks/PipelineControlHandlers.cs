@@ -339,6 +339,12 @@ public sealed class RestartPipelineHandler : ICommandHandler<RestartPipelineComm
                     "A review check is still running on the workstation. Wait for it to finish or for command recovery before restarting the pipeline.",
                     ErrorKind.Conflict);
 
+            if (await PipelineSupport.HasRunningPipelineCommandForTaskAsync(
+                db, task.ProjectId, task.Id, ct))
+                return Result.Failure<PipelineStateDto>(
+                    "A Pipeline agent command is still running on the workstation. Wait for its stop acknowledgement or command recovery before restarting the pipeline.",
+                    ErrorKind.Conflict);
+
             var expectedStage = task.PipelineStage;
             var expectedStatus = task.Status;
             var expectedRevision = task.StateRevision;
