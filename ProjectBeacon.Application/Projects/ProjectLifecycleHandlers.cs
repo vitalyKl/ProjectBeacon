@@ -252,10 +252,6 @@ public sealed class ListDeletedProjectsHandler
                 "Organization id is required.", ErrorKind.Validation);
         if (!command.Actor.IsHuman || (command.Actor.UserId is null && !command.Actor.IsAdmin))
             return Result.Forbidden<IReadOnlyList<DeletedProjectDto>>();
-        // A missing OrgId means the global Trash and is reserved for System Admin.
-        if (command.OrgId is null && !command.Actor.IsAdmin)
-            return Result.Forbidden<IReadOnlyList<DeletedProjectDto>>();
-
         var tenant = new TenantContext();
         tenant.Assign(null, null, unscoped: true);
         await using var db = _dbFactory.CreateDbContext(tenant);
@@ -268,19 +264,31 @@ public sealed class ListDeletedProjectsHandler
                 return Result.Failure<IReadOnlyList<DeletedProjectDto>>("Organization not found.", ErrorKind.NotFound);
         }
 
+        List<Guid>? ownedOrgIds = null;
         if (!command.Actor.IsAdmin)
         {
-            var ownerOrgId = command.OrgId!.Value;
-            var orgAdminister = await _auth.CanAsync(
-                db, command.Actor, ResourceType.Org, AuthAction.Administer,
-                orgId: ownerOrgId, ct: ct);
-            var isOwner = command.Actor.UserId is { } userId
-                && await db.OrgMembers.IgnoreQueryFilters().AnyAsync(member =>
-                    member.OrgId == ownerOrgId
-                    && member.UserId == userId
-                    && member.Role == MemberRole.Owner, ct);
-            if (!orgAdminister.Success || !isOwner)
+            if (command.Actor.UserId is not { } userId)
                 return Result.Forbidden<IReadOnlyList<DeletedProjectDto>>();
+
+            ownedOrgIds = await db.OrgMembers.IgnoreQueryFilters()
+                .Where(member => member.UserId == userId && member.Role == MemberRole.Owner)
+                .Select(member => member.OrgId)
+                .Distinct()
+                .ToListAsync(ct);
+            if (ownedOrgIds.Count == 0)
+                return Result.Forbidden<IReadOnlyList<DeletedProjectDto>>();
+
+            if (command.OrgId is { } requestedOrgId)
+            {
+                if (!ownedOrgIds.Contains(requestedOrgId))
+                    return Result.Forbidden<IReadOnlyList<DeletedProjectDto>>();
+
+                var orgAdminister = await _auth.CanAsync(
+                    db, command.Actor, ResourceType.Org, AuthAction.Administer,
+                    orgId: requestedOrgId, ct: ct);
+                if (!orgAdminister.Success)
+                    return Result.Forbidden<IReadOnlyList<DeletedProjectDto>>();
+            }
         }
 
         var now = DateTime.UtcNow;
@@ -288,6 +296,8 @@ public sealed class ListDeletedProjectsHandler
             .Where(project => project.DeletedAtUtc != null && project.PurgeAtUtc > now);
         if (command.OrgId is { } scopedOrgId)
             projectsQuery = projectsQuery.Where(project => project.OrgId == scopedOrgId);
+        else if (ownedOrgIds is not null)
+            projectsQuery = projectsQuery.Where(project => ownedOrgIds.Contains(project.OrgId));
 
         var projects = await projectsQuery
             .OrderBy(project => project.PurgeAtUtc)
