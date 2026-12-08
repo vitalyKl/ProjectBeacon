@@ -402,10 +402,10 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                         ErrorKind.Conflict);
                 failedSession.Fail(mismatchReason);
 
-                if (session.Role == PipelineRole.Actor && session.SubtaskId is { } actorSubtaskId)
+                if (session.Role == PipelineRole.Actor && session.SubtaskId is { } mismatchedActorSubtaskId)
                 {
                     var actorSubtask = await db.Subtasks
-                        .FirstOrDefaultAsync(row => row.Id == actorSubtaskId && row.TaskId == task.Id, ct);
+                        .FirstOrDefaultAsync(row => row.Id == mismatchedActorSubtaskId && row.TaskId == task.Id, ct);
                     if (actorSubtask is not null
                         && actorSubtask.Status is not (SubtaskStatus.Done or SubtaskStatus.Failed))
                     {
