@@ -144,6 +144,28 @@ public sealed class DeleteProjectHandler : ICommandHandler<DeleteProjectCommand,
                         "The project has pending or running workstation commands. Stop or wait for them to finish before deleting the project.",
                         ErrorKind.Conflict);
 
+                // A pipeline can be between workstation commands while its durable session
+                // remains Ready/Active/WaitingForUser. Do not orphan that workflow by hiding
+                // the project in this short inter-command window.
+                var hasLivePipelineSession = await db.PipelineSessions.IgnoreQueryFilters()
+                    .AnyAsync(session => session.ProjectId == project.Id
+                        && (session.Status == SessionStatus.Ready
+                            || session.Status == SessionStatus.Active
+                            || session.Status == SessionStatus.WaitingForUser), token);
+                if (hasLivePipelineSession)
+                    return Result.Failure<bool>(
+                        "The project has a pipeline session that is still active or awaiting input. Complete or stop it before deleting the project.",
+                        ErrorKind.Conflict);
+
+                var hasStreamingChat = await db.ChatSessions.IgnoreQueryFilters()
+                    .AnyAsync(session => session.ProjectId == project.Id
+                        && session.ArchivedAt == null
+                        && session.Status == ChatSessionStatus.Streaming, token);
+                if (hasStreamingChat)
+                    return Result.Failure<bool>(
+                        "The project has a chat session that is still streaming. Wait for it to finish before deleting the project.",
+                        ErrorKind.Conflict);
+
                 var now = DateTime.UtcNow;
                 var activeTokens = await db.ApiTokens.IgnoreQueryFilters()
                     .Where(apiToken => apiToken.ProjectId == project.Id && apiToken.RevokedAt == null)
