@@ -37,7 +37,8 @@ public sealed partial class PipelineHandlerTests : IDisposable
     private async Task<(Guid ProjectId, TaskItem Task)> SeedTaskAsync(
         string title,
         string? description = null,
-        bool seedPipelinePrerequisites = true)
+        bool seedPipelinePrerequisites = true,
+        string pipelineAgentRuntime = "native")
     {
         using (TenantScope.EnterUnscoped())
         {
@@ -66,7 +67,7 @@ public sealed partial class PipelineHandlerTests : IDisposable
                     "fp-" + Guid.NewGuid().ToString("N"),
                     "hash-" + Guid.NewGuid().ToString("N"),
                     "bcd_" + Guid.NewGuid().ToString("N"));
-                device.Heartbeat("""{"capabilities":["pipeline-stop-ack-v1"]}""", """{"agentRuntime":"native"}""");
+                device.Heartbeat("""{"capabilities":["pipeline-stop-ack-v1"]}""", System.Text.Json.JsonSerializer.Serialize(new { agentRuntime = pipelineAgentRuntime }));
                 var backend = LocalModelBackend.Create(
                     "pipeline-planner-model",
                     ModelBackendType.LlamaCpp,
