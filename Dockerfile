@@ -30,7 +30,7 @@ RUN dotnet publish ProjectBeacon.Web/ProjectBeacon.Web.csproj -c Release -o /app
  && dotnet publish ProjectBeacon.DockerLogProxy/ProjectBeacon.DockerLogProxy.csproj -c Release -o /app/docker-log-proxy --no-restore \
     -p:Version=${BEACON_VERSION}
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0-bookworm-slim AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-bookworm-slim AS runtime
 # Keep the entire Debian runtime layer current with the configured repositories.
 # A package allowlist is insufficient: newly disclosed HIGH/CRITICAL CVEs can
 # affect packages that were not previously known to need an upgrade.
