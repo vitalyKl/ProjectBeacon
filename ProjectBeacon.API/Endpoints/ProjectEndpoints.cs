@@ -28,12 +28,14 @@ public static class ProjectEndpoints
         app.MapPost("/v1/projects", CreateProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPut("/v1/projects/{projectId:guid}", UpdateProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapDelete("/v1/projects/{projectId:guid}", DeleteProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
+        app.MapPost("/v1/projects/{projectId:guid}/restore", RestoreProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/projects/{projectId:guid}", GetProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/projects/{projectId:guid}/git-policy", GetGitPolicy).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPut("/v1/projects/{projectId:guid}/git-policy", SetGitPolicy).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/projects/{projectId:guid}/version-policy", GetVersionPolicy).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskRead);
         app.MapPut("/v1/projects/{projectId:guid}/version-policy", SetVersionPolicy).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/orgs/{orgId:guid}/projects", ListProjects).RequireAuthorization().DisableAntiforgery().RequireHuman();
+        app.MapGet("/v1/orgs/{orgId:guid}/projects/trash", ListDeletedProjects).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/projects", ListAllProjects).RequireAuthorization().DisableAntiforgery().RequireHuman();
 
         app.MapPost("/v1/projects/{projectId:guid}/members", AddMember).RequireAuthorization().DisableAntiforgery().RequireHuman();
@@ -138,6 +140,14 @@ public static class ProjectEndpoints
         return result.Success ? Results.NoContent() : result.FromResult(404);
     }
 
+    private static async Task<IResult> RestoreProject(
+        Guid projectId, RestoreProjectHandler handler, HttpContext ctx, CancellationToken ct)
+    {
+        var result = await handler.HandleAsync(
+            new RestoreProjectCommand(projectId, ctx.GetActor()), ct);
+        return result.Success ? Results.NoContent() : result.FromResult(404);
+    }
+
     private static async Task<IResult> GetProject(Guid projectId, GetProjectHandler handler, HttpContext ctx, CancellationToken ct)
     {
         var result = await handler.HandleAsync(
@@ -154,6 +164,14 @@ public static class ProjectEndpoints
             new ListProjectsCommand(new ListProjectsRequest(orgId), ctx.GetActor()), ct);
 
         return Results.Ok(result.Value?.Select(MapProjectResponse));
+    }
+
+    private static async Task<IResult> ListDeletedProjects(
+        Guid orgId, ListDeletedProjectsHandler handler, HttpContext ctx, CancellationToken ct)
+    {
+        var result = await handler.HandleAsync(
+            new ListDeletedProjectsCommand(orgId, ctx.GetActor()), ct);
+        return result.Success ? Results.Ok(result.Value) : result.FromResult();
     }
 
     private static async Task<IResult> ListAllProjects(ListProjectsHandler handler, HttpContext ctx, CancellationToken ct)
