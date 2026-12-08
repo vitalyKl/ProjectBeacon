@@ -3951,4 +3951,6 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>所选工作站无效。</value>
   </data>
+  <data name="RecentTasks" xml:space="preserve"><value>最近的任务</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>暂无最近任务。</value></data>
 </root>
