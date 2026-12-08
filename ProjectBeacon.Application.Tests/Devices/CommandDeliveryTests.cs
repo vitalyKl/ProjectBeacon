@@ -41,6 +41,7 @@ public sealed class CommandDeliveryTests
     [InlineData(WorkstationCommandKind.ApplyProposalPatch)]
     [InlineData(WorkstationCommandKind.ReleasePrepare)]
     [InlineData(WorkstationCommandKind.PublishRelease)]
+    [InlineData(WorkstationCommandKind.CancelRunningCommand)]
     public void IsAtMostOnce_IdempotentKinds_ReturnsFalse(WorkstationCommandKind kind)
     {
         Assert.False(CommandDelivery.IsAtMostOnce(kind));
@@ -66,6 +67,7 @@ public sealed class CommandDeliveryTests
     [InlineData(WorkstationCommandKind.ApplyProposalPatch)]
     [InlineData(WorkstationCommandKind.ReleasePrepare)]
     [InlineData(WorkstationCommandKind.PublishRelease)]
+    [InlineData(WorkstationCommandKind.CancelRunningCommand)]
     public void IsIdempotent_ExpectedKinds_ReturnsTrue(WorkstationCommandKind kind)
     {
         Assert.True(CommandDelivery.IsIdempotent(kind));
@@ -118,6 +120,7 @@ public sealed class CommandDeliveryTests
     [InlineData(WorkstationCommandKind.GitLand)]
     [InlineData(WorkstationCommandKind.ReleasePrepare)]
     [InlineData(WorkstationCommandKind.PublishRelease)]
+    [InlineData(WorkstationCommandKind.CancelRunningCommand)]
     public void IsReconcileBacked_OtherKinds_ReturnsFalse(WorkstationCommandKind kind)
     {
         Assert.False(CommandDelivery.IsReconcileBacked(kind));
@@ -131,9 +134,9 @@ public sealed class CommandDeliveryTests
         var idempotent = all.Where(CommandDelivery.IsIdempotent).ToHashSet();
         var reconcile = all.Where(CommandDelivery.IsReconcileBacked).ToHashSet();
 
-        Assert.Equal(27, all.Length);
+        Assert.Equal(28, all.Length);
         Assert.Equal(8, atMostOnce.Count);
-        Assert.Equal(19, idempotent.Count);
+        Assert.Equal(20, idempotent.Count);
         Assert.Equal(5, reconcile.Count);
 
         Assert.Empty(atMostOnce.Intersect(idempotent));
