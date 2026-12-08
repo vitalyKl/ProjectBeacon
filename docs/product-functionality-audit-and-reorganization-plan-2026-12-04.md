@@ -558,7 +558,7 @@ Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; mo
 
 ### Phase -1 — .NET 10 LTS migration (platform prerequisite)
 
-**Status: not started.** The current repository snapshot still targets `net9.0` in all 16 application, tooling and test projects. `global.json` pins SDK `10.0.401`, CI/release install `10.0.402`, central ASP.NET Core / EF Core packages are `9.0.8`, Npgsql EF Core provider is `9.0.4`, `dotnet-ef` is `9.0.0`, and the Dockerfile builds with SDK 10 but runs on `aspnet:9.0-bookworm-slim`. CI/release also contain a hard-coded `net9.0` CLI test output path. .NET 9 support ended on 10 November 2026. Target **.NET 10 LTS**, not .NET 11 STS, for this upgrade.
+**Status: implementation in progress in [PR #404](https://github.com/vitalyKl/ProjectBeacon/pull/404); migration is not merged and cross-platform CI is pending.** The repository baseline captured for this phase still targets `net9.0` in all 16 application, tooling and test projects. `global.json` pins SDK `10.0.401`, CI/release install `10.0.402`, central ASP.NET Core / EF Core packages are `9.0.8`, Npgsql EF Core provider is `9.0.4`, `dotnet-ef` is `9.0.0`, and the Dockerfile builds with SDK 10 but runs on `aspnet:9.0-bookworm-slim`. CI/release also contain a hard-coded `net9.0` CLI test output path. .NET 9 support ended on 10 November 2026. Target **.NET 10 LTS**, not .NET 11 STS, for this upgrade.
 
 Scope and sequence:
 
