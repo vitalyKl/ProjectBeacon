@@ -231,10 +231,12 @@ public sealed partial class PipelineHandlerTests
                 .SingleAsync(command => command.Id == plannerCommandId,
                     TestContext.Current.CancellationToken);
             Assert.Equal(WorkstationCommandStatus.Running, running.Status);
-            var stop = await _db.WorkstationCommands.AsNoTracking()
-                .SingleAsync(command => command.Kind == WorkstationCommandKind.CancelRunningCommand,
-                    TestContext.Current.CancellationToken);
+            var stop = await _db.WorkstationCommands.SingleAsync(
+                command => command.Kind == WorkstationCommandKind.CancelRunningCommand,
+                TestContext.Current.CancellationToken);
             Assert.Equal(WorkstationCommandStatus.Pending, stop.Status);
+            stop.Claim(TimeSpan.FromMinutes(5), "cancel-planner-control-test");
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         // The first Actor may start only after the daemon reports that the exact Planner
