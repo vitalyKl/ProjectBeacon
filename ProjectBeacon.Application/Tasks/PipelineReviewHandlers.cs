@@ -260,6 +260,7 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
         }
 
         Guid? completedReviewSessionId = null;
+        var reviewStopAcknowledgementPending = false;
         var result = await ReleaseScopeMutationCoordinator.ExecuteForTaskAsync(
             _dbFactory,
             command.Request.TaskId,
@@ -359,8 +360,12 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
 
                 await db.SaveChangesAsync(token);
                 if (command.Actor.IsHuman)
+                {
                     await PipelineSupport.CancelPipelineCommandsAsync(
                         db, task.ProjectId, openReviewSessions.Select(session => session.Id).ToArray(), token);
+                    reviewStopAcknowledgementPending = await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                        db, task.ProjectId, task.Id, PipelineRole.Review, token);
+                }
 
                 return Result.Ok(await PipelineSupport.StateAsync(db, task, token));
             },
@@ -370,6 +375,7 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
         // completion will arrive to advance a reopened queue. Harness verdicts are
         // dispatched by CompleteCommandHandler after the Review turn exits normally.
         if (result.Success && command.Actor.IsHuman && _pipelineQueue is not null
+            && !reviewStopAcknowledgementPending
             && completedReviewSessionId is { } reviewSessionId)
             await _pipelineQueue.DispatchNextAsync(command.Request.TaskId, reviewSessionId, ct);
 
