@@ -3964,4 +3964,6 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>The selected workstation is invalid.</value>
   </data>
+  <data name="RecentTasks" xml:space="preserve"><value>Recent tasks</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>No recent tasks.</value></data>
 </root>
