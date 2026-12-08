@@ -6,6 +6,7 @@ using Domain.Entities.Billing;
 using Domain.Entities.Context;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
+using Domain.Entities.Roadmap;
 using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
@@ -697,6 +698,57 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         var ids = await QueryTaskIdsRawAsync("", "true");
         Assert.Equal(3, ids.Count);
         Assert.Contains(_taskB, ids);
+    }
+
+    [Fact]
+    public async Task Rls_RuntimeRole_SoftDeletedProjectAndChildren_AreHidden_ViaRawSql()
+    {
+        _postgres.RequirePostgres();
+
+        var project = Project.Create("Soft deleted runtime project", null, s_orgA);
+        project.SoftDelete(DateTime.UtcNow);
+        var task = TaskItem.Create("Retained task", project.Id, TaskPriority.Medium, TaskType.Task);
+        var release = Release.Create("Retained release", null, project.Id, "1.0.0", "main", 1);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            await using var seed = new BeaconDbContext(NewAppOptions(_adminConn));
+            seed.AddRange(project, task, release);
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var conn = new NpgsqlConnection(_appConn);
+        await conn.OpenAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await using (var setScope = new NpgsqlCommand(
+            "SELECT set_config('app.tenant_project_id', @pid, false)," +
+            "       set_config('app.tenant_org_id', @oid, false)," +
+            "       set_config('app.tenant_unscoped', 'false', false)", conn))
+        {
+            setScope.Parameters.AddWithValue("pid", project.Id.ToString());
+            setScope.Parameters.AddWithValue("oid", project.OrgId.ToString());
+            await setScope.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        async Task<int> CountVisibleAsync(string table, Guid id)
+        {
+            await using var command = new NpgsqlCommand(
+                $"SELECT count(*) FROM \"{table}\" WHERE \"Id\" = @id", conn);
+            command.Parameters.AddWithValue("id", id);
+            return Convert.ToInt32(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal(0, await CountVisibleAsync("Projects", project.Id));
+        Assert.Equal(0, await CountVisibleAsync("Tasks", task.Id));
+        Assert.Equal(0, await CountVisibleAsync("Releases", release.Id));
+
+        // The retained records remain available to the bounded operator/Worker scope.
+        await Exec(conn,
+            "SELECT set_config('app.tenant_project_id', '', false)," +
+            "       set_config('app.tenant_org_id', '', false)," +
+            "       set_config('app.tenant_unscoped', 'true', false)");
+        Assert.Equal(1, await CountVisibleAsync("Projects", project.Id));
+        Assert.Equal(1, await CountVisibleAsync("Tasks", task.Id));
+        Assert.Equal(1, await CountVisibleAsync("Releases", release.Id));
     }
 
     [Fact]
