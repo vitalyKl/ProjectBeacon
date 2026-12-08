@@ -54,6 +54,13 @@ public sealed class AddProjectSoftDeleteLifecycle : Migration
                     FROM pg_policies
                     WHERE schemaname = current_schema()
                       AND policyname = 'tenant_project_isolation'
+                      AND EXISTS (
+                          SELECT 1
+                          FROM information_schema.columns column_info
+                          WHERE column_info.table_schema = pg_policies.schemaname
+                            AND column_info.table_name = pg_policies.tablename
+                            AND column_info.column_name = 'ProjectId'
+                      )
                 LOOP
                     EXECUTE format('DROP POLICY IF EXISTS tenant_project_isolation ON %I', target_table);
                     EXECUTE format(
@@ -98,6 +105,13 @@ public sealed class AddProjectSoftDeleteLifecycle : Migration
                     FROM pg_policies
                     WHERE schemaname = current_schema()
                       AND policyname = 'tenant_project_isolation'
+                      AND EXISTS (
+                          SELECT 1
+                          FROM information_schema.columns column_info
+                          WHERE column_info.table_schema = pg_policies.schemaname
+                            AND column_info.table_name = pg_policies.tablename
+                            AND column_info.column_name = 'ProjectId'
+                      )
                 LOOP
                     EXECUTE format('DROP POLICY IF EXISTS tenant_project_isolation ON %I', target_table);
                     EXECUTE format(
