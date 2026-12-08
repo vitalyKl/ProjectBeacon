@@ -371,8 +371,10 @@ internal static class PipelineSupport
             .ExecuteUpdateAsync(update => update
                 .SetProperty(token => token.RevokedAt, now), ct);
 
+        var targetDeviceIds = matching.Select(command => command.DeviceId).Distinct().ToArray();
         var existingStopPayloads = await db.WorkstationCommands.IgnoreQueryFilters()
-            .Where(command => command.Kind == WorkstationCommandKind.CancelRunningCommand)
+            .Where(command => command.Kind == WorkstationCommandKind.CancelRunningCommand
+                && targetDeviceIds.Contains(command.DeviceId))
             .Select(command => command.PayloadJson)
             .ToListAsync(ct);
         var alreadyRequested = existingStopPayloads
