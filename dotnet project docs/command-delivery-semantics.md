@@ -78,7 +78,7 @@ All 28 `WorkstationCommandKind` values, complete. The executable source of truth
 | `GitLand` | Idempotent | yes | no | Preview is repeatable; Execute/Revert use attempt-scoped durable refs and compare-and-swap the exact reviewed target ref, so recovery resumes the same result instead of creating a second merge/revert. |
 | `ReleasePrepare` | Idempotent | yes | no | Repeats preparation/verification against the same immutable release candidate and pinned workstation. |
 | `PublishRelease` | Idempotent | yes | no | Reconciles the same immutable candidate tag and its matching workflow/deployment proof; never force-updates an existing tag. |
-| `CancelRunningCommand` | Idempotent | yes | no | Requests cancellation of one exact command ID and generation through the control lane; repeating the request after that generation stops is a no-op. |
+| `CancelRunningCommand` | Idempotent | yes | no | Requests cancellation of one exact command ID and generation through the control lane; repeated requests for that generation are no-ops. The server queues this enum only for a daemon advertising `pipeline-stop-ack-v1`, so older clients never receive an unknown control kind. |
 
 Counts: **20 Idempotent**, **8 AtMostOnce** (`ChatEnsureSession`, `ChatPrompt`,
 `ChatSwitchAgent`, `ChatReplyForm`, `RunEvalTurn`, `RunReviewCheck`,
