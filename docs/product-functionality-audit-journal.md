@@ -539,7 +539,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Central ASP.NET Core / EF Core package references remain on `9.0.8`; `Npgsql.EntityFrameworkCore.PostgreSQL` is `9.0.4`; local `dotnet-ef` is `9.0.0`.
 - The root Dockerfile already builds with `mcr.microsoft.com/dotnet/sdk:10.0`, but its runtime stage still uses `mcr.microsoft.com/dotnet/aspnet:9.0-bookworm-slim`. CI and release also hard-code the CLI test assembly path under `net9.0`.
 - .NET 9 support ended on 2026-11-10. The approved migration target is .NET 10 LTS. No target framework, package, SDK, Docker runtime or database migration was changed in this audit-status update.
-- Added a prerequisite Phase -1 to the audit plan with the required project/package/tooling/container/workflow changes and acceptance gates. The actual .NET migration must be a separate implementation PR, including exact-head cross-platform CI, PostgreSQL migration/rollback and staging smoke evidence.
+- Added a prerequisite Phase -1 to the audit plan with the required project/package/tooling/container/workflow changes and acceptance gates. Implementation is now in separate [PR #404](https://github.com/vitalyKl/ProjectBeacon/pull/404); it is not merged, and cross-platform CI, PostgreSQL migration/rollback and staging smoke evidence are still required.
 
 ### Scope boundary
 
