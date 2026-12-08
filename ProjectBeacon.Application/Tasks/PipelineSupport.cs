@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Tasks;
 
+using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -348,39 +349,95 @@ internal static class PipelineSupport
                 && command.Kind == WorkstationCommandKind.RunPipelineSession
                 && (command.Status == WorkstationCommandStatus.Pending
                     || command.Status == WorkstationCommandStatus.Running))
-            .Select(command => new { command.Id, command.PayloadJson })
             .ToListAsync(ct);
-
-        var commandIds = candidates
-            .Where(candidate => TryReadPipelineSessionId(candidate.PayloadJson) is { } sessionId
+        var matching = candidates
+            .Where(command => TryReadPipelineSessionId(command.PayloadJson) is { } sessionId
                 && wantedSessions.Contains(sessionId))
-            .Select(candidate => candidate.Id)
             .ToArray();
-        if (commandIds.Length == 0)
+        if (matching.Length == 0)
             return 0;
 
-        var completedAt = DateTime.UtcNow;
+        var commandIds = matching.Select(command => command.Id).ToArray();
+        var now = DateTime.UtcNow;
 
-        // The middleware already rejects a command-bound Harness token once its command
-        // leaves Running. Revoke the credential explicitly as well, so cancellation has
-        // the same durable credential-invalidation semantics as runtime access revocation.
-        await db.ApiTokens
+        // Revoke the command-bound credential immediately so no new Harness writes can be
+        // accepted while the daemon is stopping the local turn.
+        await db.ApiTokens.IgnoreQueryFilters()
             .Where(token => token.ProjectId == projectId
                 && token.ClientKind == ApiTokenClientKind.Harness
                 && token.CommandId != null
                 && commandIds.Contains(token.CommandId.Value)
                 && token.RevokedAt == null)
             .ExecuteUpdateAsync(update => update
-                .SetProperty(token => token.RevokedAt, completedAt), ct);
+                .SetProperty(token => token.RevokedAt, now), ct);
 
-        return await db.WorkstationCommands.IgnoreQueryFilters()
-            .Where(command => commandIds.Contains(command.Id)
-                && (command.Status == WorkstationCommandStatus.Pending
-                    || command.Status == WorkstationCommandStatus.Running))
-            .ExecuteUpdateAsync(update => update
-                .SetProperty(command => command.Status, WorkstationCommandStatus.Cancelled)
-                .SetProperty(command => command.CompletedAt, completedAt)
-                .SetProperty(command => command.LeaseExpiresAt, (DateTime?)null), ct);
+        var existingStopPayloads = await db.WorkstationCommands.IgnoreQueryFilters()
+            .Where(command => command.Kind == WorkstationCommandKind.CancelRunningCommand)
+            .Select(command => command.PayloadJson)
+            .ToListAsync(ct);
+        var alreadyRequested = existingStopPayloads
+            .Select(TryReadCancelRunningTarget)
+            .Where(target => target is not null)
+            .Select(target => target!.Value)
+            .ToHashSet();
+
+        var changed = 0;
+        foreach (var command in matching)
+        {
+            if (command.Status == WorkstationCommandStatus.Pending)
+            {
+                // Pending work has not started locally; it can be terminal immediately.
+                command.Cancel();
+                changed++;
+                continue;
+            }
+
+            var generation = command.Attempts + 1;
+            var target = (CommandId: command.Id, Generation: generation);
+            if (alreadyRequested.Add(target))
+            {
+                var payload = JsonSerializer.Serialize(new
+                {
+                    targetCommandId = command.Id,
+                    generation
+                });
+                db.WorkstationCommands.Add(WorkstationCommand.Create(
+                    command.DeviceId,
+                    WorkstationCommandKind.CancelRunningCommand,
+                    payload));
+            }
+            changed++;
+        }
+
+        // A Running command remains Running until the workstation stops its exact
+        // generation and posts completion with Cancelled=true. This is the stop acknowledgement.
+        await db.SaveChangesAsync(ct);
+        return changed;
+    }
+
+    private static (Guid CommandId, int Generation)? TryReadCancelRunningTarget(string? payloadJson)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson))
+            return null;
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("targetCommandId", out var idElement)
+                || idElement.ValueKind != JsonValueKind.String
+                || !Guid.TryParse(idElement.GetString(), out var commandId)
+                || commandId == Guid.Empty
+                || !root.TryGetProperty("generation", out var generationElement)
+                || !generationElement.TryGetInt32(out var generation)
+                || generation < 1)
+                return null;
+            return (commandId, generation);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     public static async Task<int> CancelReviewCheckCommandsAsync(
