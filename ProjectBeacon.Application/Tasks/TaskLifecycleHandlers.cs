@@ -350,6 +350,15 @@ public class DeleteTaskHandler : ICommandHandler<DeleteTaskCommand, Result>
                     db, task.ProjectId, sessions.Select(session => session.Id).ToArray(), token);
                 await PipelineSupport.CancelReviewCheckCommandsAsync(db, task.ProjectId, task.Id, token);
 
+                // A Pending command may be claimed between the initial preflight and the
+                // guarded cancellation. Roll back deletion if that race produced a Running
+                // command, preserving the session and ReviewRun rows for completion/recovery.
+                if (await PipelineSupport.HasRunningReviewCheckCommandAsync(db, task.ProjectId, task.Id, token)
+                    || await PipelineSupport.HasRunningPipelineCommandForTaskAsync(db, task.ProjectId, task.Id, token))
+                    return Result.Failure<bool>(
+                        "A workstation command became Running while deleting the task. No task data was removed; wait for its completion or recovery and retry.",
+                        ErrorKind.Conflict);
+
                 // These records are indexed by task but intentionally have no cascade FK.
                 var phases = await db.TaskPhases.IgnoreQueryFilters()
                     .Where(phase => phase.ProjectId == task.ProjectId && phase.TaskId == task.Id)
