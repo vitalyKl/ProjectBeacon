@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Domain.Entities.Agents;
 using Domain.Entities.Devices;
+using Domain.Common;
 using Application.Common;
 using Application.Devices;
 using Domain.Entities.Tasks;
@@ -387,6 +388,11 @@ internal static class PipelineSupport
                 .SetProperty(token => token.RevokedAt, now), ct);
 
         var targetDeviceIds = matching.Select(command => command.DeviceId).Distinct().ToArray();
+        var deviceProbeById = await db.DaemonDevices.AsNoTracking()
+            .Where(device => targetDeviceIds.Contains(device.Id))
+            .Select(device => new { device.Id, device.ProbeJson })
+            .ToDictionaryAsync(device => device.Id, device => device.ProbeJson, ct);
+
         var existingStopPayloads = await db.WorkstationCommands.IgnoreQueryFilters()
             .Where(command => command.Kind == WorkstationCommandKind.CancelRunningCommand
                 && targetDeviceIds.Contains(command.DeviceId)
@@ -433,6 +439,22 @@ internal static class PipelineSupport
                     continue;
                 deviceId = current.DeviceId;
                 generation = current.Attempts + 1;
+            }
+
+            var supportsStopAcknowledgement = deviceProbeById.TryGetValue(deviceId, out var probeJson)
+                && WorkstationCapabilities.Supports(probeJson, WorkstationCapabilities.PipelineStopAckV1);
+            if (!supportsStopAcknowledgement)
+            {
+                // Older daemons cannot deserialize the new control enum. Keep the original
+                // command Running and make the lack of local stop confirmation explicit.
+                await db.WorkstationCommands.IgnoreQueryFilters()
+                    .Where(row => row.Id == command.Id && row.Status == WorkstationCommandStatus.Running)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(row => row.Error,
+                            "The workstation does not advertise pipeline stop acknowledgement; Harness access was revoked, but local stop is unconfirmed."),
+                        ct);
+                changed++;
+                continue;
             }
 
             var target = (CommandId: command.Id, Generation: generation);
