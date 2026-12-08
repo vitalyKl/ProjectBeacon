@@ -267,6 +267,8 @@ public class RecordReviewVerdictHandler : ICommandHandler<RecordReviewVerdictCom
             null,
             async (db, task, token) =>
             {
+                completedReviewSessionId = null;
+                reviewStopAcknowledgementPending = false;
                 var permission = await PipelineExecutionAuthorization.CanSubmitReviewVerdictAsync(
                     db, _authorization, command.Actor, task, token);
                 if (!permission.Success)
