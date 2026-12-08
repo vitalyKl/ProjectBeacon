@@ -591,6 +591,44 @@ internal static class PipelineSupport
         }
     }
 
+    public static async Task<bool> HasActivePipelineWorkForTaskAsync(
+        IBeaconDb db,
+        Guid projectId,
+        Guid taskId,
+        CancellationToken ct)
+    {
+        var sessions = (await db.PipelineSessions
+            .Where(session => session.ProjectId == projectId && session.TaskId == taskId)
+            .Select(session => new { session.Id, session.Status })
+            .ToListAsync(ct)).ToArray();
+        if (sessions.Any(session =>
+            session.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser))
+            return true;
+
+        var sessionIds = sessions.Select(session => session.Id).ToHashSet();
+        var reviewRunIds = (await db.ReviewRuns
+            .Where(run => run.ProjectId == projectId && run.TaskId == taskId)
+            .Select(run => run.Id)
+            .ToListAsync(ct)).ToHashSet();
+        var commands = await db.WorkstationCommands
+            .Where(command => command.ProjectId == projectId
+                && (command.Kind == WorkstationCommandKind.RunPipelineSession
+                    || command.Kind == WorkstationCommandKind.RunReviewCheck)
+                && (command.Status == WorkstationCommandStatus.Pending
+                    || command.Status == WorkstationCommandStatus.Running))
+            .Select(command => new { command.Kind, command.PayloadJson })
+            .ToListAsync(ct);
+
+        return commands.Any(command =>
+            TryReadJsonGuid(command.PayloadJson, "taskId") == taskId
+            || (command.Kind == WorkstationCommandKind.RunPipelineSession
+                && TryReadJsonGuid(command.PayloadJson, "sessionId") is { } sessionId
+                && sessionIds.Contains(sessionId))
+            || (command.Kind == WorkstationCommandKind.RunReviewCheck
+                && TryReadJsonGuid(command.PayloadJson, "reviewRunId") is { } reviewRunId
+                && reviewRunIds.Contains(reviewRunId)));
+    }
+
     public static Task<bool> HasActivePipelineCommandsForProjectAsync(
         IBeaconDb db,
         Guid projectId,
