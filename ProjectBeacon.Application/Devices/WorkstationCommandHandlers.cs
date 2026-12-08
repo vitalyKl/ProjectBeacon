@@ -577,7 +577,7 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                         .FirstOrDefaultAsync(ct);
                     actorWasHumanCompleted = pipelineSessionStatusBeforeCompletion is
                         (SessionStatus.Closed or SessionStatus.Failed)
-                        && actorSubtaskStatus is SubtaskStatus.Done or SubtaskStatus.Failed;
+                        && (actorSubtaskStatus is SubtaskStatus.Done or SubtaskStatus.Failed);
                 }
 
                 var isTerminal = persistedStatus is SessionStatus.Closed or SessionStatus.Failed;
