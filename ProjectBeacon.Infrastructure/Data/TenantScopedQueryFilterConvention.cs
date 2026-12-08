@@ -105,7 +105,11 @@ internal static class TenantScopedQueryFilterConvention
             context.FilterUnscoped
             || (context.FilterProjectId != null
                 && e.ProjectId == context.FilterProjectId
-                && context.FilterOrganizationLifecycleAllowsAccess));
+                && context.FilterOrganizationLifecycleAllowsAccess
+                // The Project query filter excludes rows inside the recovery window.
+                // This correlated check prevents child-table reads from bypassing the
+                // project lifecycle merely because they carry a ProjectId of their own.
+                && context.Projects.Any(project => project.Id == e.ProjectId)));
     }
 
     private static void SetOrgFilter<T>(ModelBuilder modelBuilder, BeaconDbContext context)
