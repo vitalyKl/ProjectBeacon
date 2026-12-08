@@ -412,90 +412,101 @@ internal static class PipelineSupport
             .ToHashSet();
 
         var changed = 0;
-        foreach (var command in matching)
+        foreach (var candidate in matching)
         {
-            var deviceId = command.DeviceId;
-            var generation = command.Attempts + 1;
-
-            if (command.Status == WorkstationCommandStatus.Pending)
+            var settled = false;
+            for (var recheck = 0; recheck < 5; recheck++)
             {
-                // Pending work has not started locally. Cancel it with a guarded update so
-                // a concurrent daemon claim/completion cannot be overwritten by this request.
-                var cancelled = await db.WorkstationCommands
-                    .Where(row => row.Id == command.Id
-                        && row.ProjectId == projectId
-                        && row.Status == WorkstationCommandStatus.Pending)
-                    .ExecuteUpdateAsync(update => update
-                        .SetProperty(row => row.Status, WorkstationCommandStatus.Cancelled)
-                        .SetProperty(row => row.PendingSince, (DateTime?)null)
-                        .SetProperty(row => row.CompletedAt, now)
-                        .SetProperty(row => row.LeaseExpiresAt, (DateTime?)null), ct);
-                if (cancelled == 1)
+                // Recovery and claim are allowed to race cancellation. Always make the
+                // decision against the latest persisted state and generation.
+                var current = await db.WorkstationCommands.AsNoTracking()
+                    .Where(row => row.Id == candidate.Id && row.ProjectId == projectId)
+                    .Select(row => new
+                    {
+                        row.Id,
+                        row.DeviceId,
+                        row.RequestedByUserId,
+                        row.Status,
+                        row.Attempts
+                    })
+                    .FirstOrDefaultAsync(ct);
+
+                if (current is null
+                    || current.Status is not (WorkstationCommandStatus.Pending or WorkstationCommandStatus.Running))
                 {
-                    changed++;
+                    settled = true;
+                    break;
+                }
+
+                if (current.Status == WorkstationCommandStatus.Pending)
+                {
+                    // A pending command has not started locally. Cancel it with a
+                    // compare-and-swap on both state and attempt count.
+                    var cancelled = await db.WorkstationCommands
+                        .Where(row => row.Id == current.Id
+                            && row.ProjectId == projectId
+                            && row.Status == WorkstationCommandStatus.Pending
+                            && row.Attempts == current.Attempts)
+                        .ExecuteUpdateAsync(update => update
+                            .SetProperty(row => row.Status, WorkstationCommandStatus.Cancelled)
+                            .SetProperty(row => row.PendingSince, (DateTime?)null)
+                            .SetProperty(row => row.CompletedAt, now)
+                            .SetProperty(row => row.LeaseExpiresAt, (DateTime?)null), ct);
+                    if (cancelled == 1)
+                    {
+                        changed++;
+                        settled = true;
+                        break;
+                    }
+
                     continue;
                 }
 
-                // It may have been claimed between the initial read and guarded update.
-                // Re-read the current generation; never cancel a row that already completed.
-                var current = await db.WorkstationCommands.AsNoTracking()
-                    .Where(row => row.Id == command.Id && row.ProjectId == projectId)
-                    .Select(row => new { row.DeviceId, row.Status, row.Attempts })
-                    .FirstOrDefaultAsync(ct);
-                if (current is null || current.Status != WorkstationCommandStatus.Running)
-                    continue;
-                deviceId = current.DeviceId;
-                generation = current.Attempts + 1;
-            }
+                var generation = current.Attempts + 1;
+                var supportsStopAcknowledgement = deviceProbeById.TryGetValue(current.DeviceId, out var probeJson)
+                    && WorkstationCapabilities.Supports(probeJson, WorkstationCapabilities.PipelineStopAckV1);
+                var diagnostic = supportsStopAcknowledgement
+                    ? "Pipeline cancellation requested; waiting for the workstation to acknowledge that this command generation has stopped."
+                    : "The workstation does not advertise pipeline stop acknowledgement; Harness access was revoked, but local stop is unconfirmed.";
 
-            var supportsStopAcknowledgement = deviceProbeById.TryGetValue(deviceId, out var probeJson)
-                && WorkstationCapabilities.Supports(probeJson, WorkstationCapabilities.PipelineStopAckV1);
-            if (!supportsStopAcknowledgement)
-            {
-                // Older daemons cannot deserialize the new control enum. Keep the original
-                // command Running and make the lack of local stop confirmation explicit.
-                var diagnosed = await db.WorkstationCommands
-                    .Where(row => row.Id == command.Id
+                var marked = await db.WorkstationCommands
+                    .Where(row => row.Id == current.Id
                         && row.ProjectId == projectId
-                        && row.Status == WorkstationCommandStatus.Running)
+                        && row.Status == WorkstationCommandStatus.Running
+                        && row.Attempts == current.Attempts)
                     .ExecuteUpdateAsync(update => update
-                        .SetProperty(row => row.Error,
-                            "The workstation does not advertise pipeline stop acknowledgement; Harness access was revoked, but local stop is unconfirmed."),
-                        ct);
-                if (diagnosed == 1)
-                    changed++;
-                continue;
-            }
+                        .SetProperty(row => row.Error, diagnostic), ct);
+                if (marked == 0)
+                    continue;
 
-            var stopRequested = await db.WorkstationCommands
-                .Where(row => row.Id == command.Id
-                    && row.ProjectId == projectId
-                    && row.Status == WorkstationCommandStatus.Running)
-                .ExecuteUpdateAsync(update => update
-                    .SetProperty(row => row.Error,
-                        "Pipeline cancellation requested; waiting for the workstation to acknowledge that this command generation has stopped."),
-                    ct);
-            if (stopRequested == 0)
-                continue;
-
-            var target = (CommandId: command.Id, Generation: generation);
-            if (alreadyRequested.Add(target))
-            {
-                var payload = JsonSerializer.Serialize(new
+                changed++;
+                settled = true;
+                if (supportsStopAcknowledgement)
                 {
-                    targetCommandId = command.Id,
-                    generation
-                });
-                db.WorkstationCommands.Add(WorkstationCommand.Create(
-                    deviceId,
-                    WorkstationCommandKind.CancelRunningCommand,
-                    payload,
-                    projectId,
-                    command.RequestedByUserId));
-            }
-            changed++;
-        }
+                    var target = (CommandId: current.Id, Generation: generation);
+                    if (alreadyRequested.Add(target))
+                    {
+                        var payload = JsonSerializer.Serialize(new
+                        {
+                            targetCommandId = current.Id,
+                            generation
+                        });
+                        db.WorkstationCommands.Add(WorkstationCommand.Create(
+                            current.DeviceId,
+                            WorkstationCommandKind.CancelRunningCommand,
+                            payload,
+                            projectId,
+                            current.RequestedByUserId));
+                    }
+                }
 
+                break;
+            }
+
+            if (!settled)
+                throw new InvalidOperationException(
+                    $"Pipeline command {candidate.Id} kept changing state during cancellation; retry the operation.");
+        }
         // A Running command remains Running until the workstation stops its exact
         // generation and posts completion with Cancelled=true. This is the stop acknowledgement.
         await db.SaveChangesAsync(ct);
