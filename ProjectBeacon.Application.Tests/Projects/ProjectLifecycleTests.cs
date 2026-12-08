@@ -200,7 +200,7 @@ public sealed class ProjectLifecycleTests : IDisposable
 
         Assert.False(deleted.Success);
         Assert.Equal(ErrorKind.Conflict, deleted.Kind);
-        Assert.Contains("queued or running Pipeline/ReviewCheck work", deleted.Error);
+        Assert.Contains("pending or running workstation commands", deleted.Error, StringComparison.OrdinalIgnoreCase);
         Assert.True(await _db.Projects.IgnoreQueryFilters().AnyAsync(
             project => project.Id == projectId,
             TestContext.Current.CancellationToken));
@@ -259,6 +259,36 @@ public sealed class ProjectLifecycleTests : IDisposable
         Assert.False(await scoped.Tasks.AnyAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken));
         Assert.False(await scoped.Releases.AnyAsync(item => item.Id == release.Id, TestContext.Current.CancellationToken));
         Assert.False(await scoped.ApiTokens.AnyAsync(item => item.Id == apiToken.Id, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SoftDeletedProject_IsExcludedFromActiveProjectReadModels()
+    {
+        var (actor, projectId) = await CreateOwnedProject();
+        var factory = HandlerSqlite.Factory(_connection);
+        var deleted = await new DeleteProjectHandler(factory, _auth)
+            .HandleAsync(new DeleteProjectCommand(projectId, actor), TestContext.Current.CancellationToken);
+        Assert.True(deleted.Success, deleted.Error);
+
+        var current = await new GetCurrentProjectHandler(factory, _auth)
+            .HandleAsync(actor, TestContext.Current.CancellationToken);
+        Assert.True(current.Success, current.Error);
+        Assert.Null(current.Value);
+
+        var projects = await new ListMyProjectsHandler(factory)
+            .HandleAsync(actor.UserId!.Value, isAdmin: false, TestContext.Current.CancellationToken);
+        Assert.True(projects.Success, projects.Error);
+        Assert.Empty(projects.Value!.Projects);
+
+        var overview = await new GetProjectOverviewHandler(factory)
+            .HandleAsync(actor.UserId.Value, isAdmin: false, projectId, TestContext.Current.CancellationToken);
+        Assert.True(overview.Success, overview.Error);
+        Assert.Null(overview.Value);
+
+        var pulse = await new GetProjectPulseHandler(factory)
+            .HandleAsync(actor.UserId.Value, isAdmin: false, preferredProjectId: projectId, TestContext.Current.CancellationToken);
+        Assert.True(pulse.Success, pulse.Error);
+        Assert.Null(pulse.Value);
     }
 
     [Fact]
