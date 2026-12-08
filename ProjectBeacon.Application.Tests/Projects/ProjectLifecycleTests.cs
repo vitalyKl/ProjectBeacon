@@ -254,11 +254,16 @@ public sealed class ProjectLifecycleTests : IDisposable
 
         var tenant = new TenantContext();
         tenant.Assign(projectId, project.OrgId, unscoped: false);
-        await using var scoped = HandlerSqlite.Factory(_connection, tenant).CreateDbContext();
-        Assert.False(await scoped.Projects.AnyAsync(item => item.Id == projectId, TestContext.Current.CancellationToken));
-        Assert.False(await scoped.Tasks.AnyAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken));
-        Assert.False(await scoped.Releases.AnyAsync(item => item.Id == release.Id, TestContext.Current.CancellationToken));
-        Assert.False(await scoped.ApiTokens.AnyAsync(item => item.Id == apiToken.Id, TestContext.Current.CancellationToken));
+        // HandlerSqlite.Open keeps an ambient unscoped fixture alive. Override that
+        // ambient scope so this new context actually exercises the tenant query filters.
+        using (TenantScope.EnterProjectScope(projectId))
+        {
+            await using var scoped = HandlerSqlite.Factory(_connection, tenant).CreateDbContext();
+            Assert.False(await scoped.Projects.AnyAsync(item => item.Id == projectId, TestContext.Current.CancellationToken));
+            Assert.False(await scoped.Tasks.AnyAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken));
+            Assert.False(await scoped.Releases.AnyAsync(item => item.Id == release.Id, TestContext.Current.CancellationToken));
+            Assert.False(await scoped.ApiTokens.AnyAsync(item => item.Id == apiToken.Id, TestContext.Current.CancellationToken));
+        }
     }
 
     [Fact]
@@ -458,11 +463,20 @@ public sealed class ProjectLifecycleTests : IDisposable
             .Select(item => item.OrgId)
             .SingleAsync(TestContext.Current.CancellationToken);
         tenant.Assign(projectId, orgId, unscoped: false);
-        await using var scoped = HandlerSqlite.Factory(_connection, tenant).CreateDbContext();
-        Assert.False(await ProjectRuntimeMutationGate.TryLockProjectAsync(
-            scoped, projectId, TestContext.Current.CancellationToken));
+        using (TenantScope.EnterProjectScope(projectId))
+        {
+            await using var scoped = HandlerSqlite.Factory(_connection, tenant).CreateDbContext();
+            Assert.False(await ProjectRuntimeMutationGate.TryLockProjectAsync(
+                scoped, projectId, TestContext.Current.CancellationToken));
+        }
+
+        // Lifecycle locks are the only intentional bypass and are exercised through an
+        // explicitly unscoped context, matching Delete/Restore and the purge worker.
+        var lifecycleTenant = new TenantContext();
+        lifecycleTenant.Assign(null, null, unscoped: true);
+        await using var lifecycleDb = HandlerSqlite.Factory(_connection, lifecycleTenant).CreateDbContext();
         Assert.True(await ProjectRuntimeMutationGate.TryLockProjectLifecycleAsync(
-            scoped, projectId, TestContext.Current.CancellationToken));
+            lifecycleDb, projectId, TestContext.Current.CancellationToken));
     }
 
     private async Task<(ActorContext Actor, Guid ProjectId)> CreateOwnedProject(IEntitlementEvaluator? evaluator = null)
