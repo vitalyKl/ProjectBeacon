@@ -3920,4 +3920,6 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>Выбрана недопустимая рабочая станция.</value>
   </data>
+  <data name="RecentTasks" xml:space="preserve"><value>Недавние задачи</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>Недавних задач нет.</value></data>
 </root>
