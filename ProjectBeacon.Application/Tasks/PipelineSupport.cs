@@ -656,7 +656,7 @@ internal static class PipelineSupport
         foreach (var candidate in matching.Where(candidate =>
             candidate.Status == WorkstationCommandStatus.Pending))
         {
-            var cancelled = await db.WorkstationCommands.IgnoreQueryFilters()
+            var cancelled = await db.WorkstationCommands
                 .Where(command => command.Id == candidate.Id
                     && command.ProjectId == projectId
                     && command.Status == WorkstationCommandStatus.Pending)
@@ -677,7 +677,7 @@ internal static class PipelineSupport
         // guarded update so a concurrent successful completion cannot be overwritten.
         foreach (var runId in cancelledReviewRunIds)
         {
-            await db.ReviewRuns.IgnoreQueryFilters()
+            await db.ReviewRuns
                 .Where(run => run.Id == runId
                     && run.ProjectId == projectId
                     && run.Status == ReviewRunStatus.Started)
@@ -687,16 +687,23 @@ internal static class PipelineSupport
                     .SetProperty(run => run.CompletedAt, now), ct);
         }
 
-        var runningCommandIds = matching
-            .Where(candidate => candidate.Status == WorkstationCommandStatus.Running)
-            .Select(candidate => candidate.Id)
-            .ToArray();
+        // Re-read after the guarded Pending updates. A command may have been claimed
+        // between the initial snapshot and the update; those rows now need the same
+        // unconfirmed-stop diagnostic as commands that were already Running.
+        var candidateIds = matching.Select(candidate => candidate.Id).ToArray();
+        var runningCommandIds = await db.WorkstationCommands
+            .Where(command => command.ProjectId == projectId
+                && candidateIds.Contains(command.Id)
+                && command.Kind == WorkstationCommandKind.RunReviewCheck
+                && command.Status == WorkstationCommandStatus.Running)
+            .Select(command => command.Id)
+            .ToArrayAsync(ct);
         if (runningCommandIds.Length > 0)
         {
             // RunReviewCheck does not yet participate in the daemon stop/ack control lane.
             // Keep a live process visibly Running; terminal cancellation would falsely imply
             // that the workstation stopped it and would strand the ReviewRun without completion.
-            changed += await db.WorkstationCommands.IgnoreQueryFilters()
+            changed += await db.WorkstationCommands
                 .Where(command => command.ProjectId == projectId
                     && runningCommandIds.Contains(command.Id)
                     && command.Status == WorkstationCommandStatus.Running)
