@@ -88,7 +88,7 @@ internal static class ProjectLifecycleMutation
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
-            if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, projectId, ct))
+            if (!await ProjectRuntimeMutationGate.TryLockProjectLifecycleAsync(db, projectId, ct))
                 return Result.Failure<T>("Project not found.", ErrorKind.NotFound);
 
             var project = await db.Projects.IgnoreQueryFilters()
