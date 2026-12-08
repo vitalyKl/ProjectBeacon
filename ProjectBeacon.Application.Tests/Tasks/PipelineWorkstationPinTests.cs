@@ -456,4 +456,63 @@ public sealed partial class PipelineHandlerTests
 
         return device;
     }
+
+    [Fact]
+    public async Task StartAndLaunchPipeline_AcceptsExperimentalMafWorkstation()
+    {
+        var (projectId, task) = await SeedTaskAsync(
+            "MAF workstation pipeline",
+            pipelineAgentRuntime: "maf");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+
+        var started = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(
+                new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(started.Success, started.Error);
+        var preflight = await new GetPipelineHandler(factory).HandleAsync(
+            new GetPipelineCommand(new GetPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(preflight.Success, preflight.Error);
+        Assert.True(preflight.Value!.Preflight!.HasSupportedWorkstation);
+        Assert.True(preflight.Value.Preflight.HasOnlineSupportedWorkstation);
+
+        var launched = await new LaunchSessionHandler(factory)
+            .HandleAsync(
+                new LaunchSessionCommand(new LaunchSessionRequest(started.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(launched.Success, launched.Error);
+        Assert.Equal(SessionStatus.Active, launched.Value!.Status);
+        using (TenantScope.EnterUnscoped())
+        {
+            var deviceId = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == projectId)
+                .Select(runtime => runtime.DeviceId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+            var command = await _db.WorkstationCommands.IgnoreQueryFilters()
+                .SingleAsync(item => item.ProjectId == projectId
+                    && item.DeviceId == deviceId
+                    && item.Kind == WorkstationCommandKind.RunPipelineSession
+                    && item.Status == WorkstationCommandStatus.Pending,
+                    TestContext.Current.CancellationToken);
+            using var payload = JsonDocument.Parse(command.PayloadJson);
+            Assert.Equal(task.Id, payload.RootElement.GetProperty("taskId").GetGuid());
+            Assert.Equal("Planner", payload.RootElement.GetProperty("role").GetString());
+        }
+    }
+
+    [Theory]
+    [InlineData("{}", true)]
+    [InlineData("{\"agentRuntime\":\"native\"}", true)]
+    [InlineData("{\"agentRuntime\":\"maf\"}", true)]
+    [InlineData("{\"agentRuntime\":\"opencode\"}", false)]
+    [InlineData("{\"agentRuntime\":null}", false)]
+    [InlineData("[]", false)]
+    public void SupportedAgentRuntime_ValidatesWorkstationConfiguration(string workstationJson, bool expected)
+    {
+        Assert.Equal(expected, ProjectGitSyncPreflight.IsSupportedAgentRuntime(workstationJson));
+    }
+
 }
