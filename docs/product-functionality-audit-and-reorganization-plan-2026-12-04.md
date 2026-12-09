@@ -716,8 +716,8 @@ Scope and sequence:
 | Документ | Обнаруженное расхождение | Действие |
 |---|---|---|
 | README.md | Drawer groups не отражают актуальные Planning/Connections/Inbox/Backlog и mobile More navigation | Обновить после утверждения новой IA |
-| dotnet project docs/mcp-host.md | Упоминает OpenCodeAgentRuntime и запуск opencode serve, несмотря на фактический NativeAgentRuntime | Исправить как фактический drift в Phase 0 |
-| SECURITY.md | Таблица workstation всё ещё описывает OpenCode config | Исправить в Phase 0 |
+| dotnet project docs/mcp-host.md | Current contract describes `NativeAgentRuntime`, local execution in `beacon client`, and explicitly no `opencode serve` dependency; old OpenCode references survive only in historical migration/archive records | RESOLVED — verified 9 Dec 2026 |
+| SECURITY.md | Current security document contains no OpenCode runtime/config or credential entry; workstation trust boundaries are described through Beacon client and native runtime | RESOLVED — verified 9 Dec 2026 |
 | UI/UX roadmap v1.1 | Ревью от 30 сентября содержит P0-наблюдения, часть которых уже устранена; не отражает полностью UI composition work от 3 декабря | Добавить статус и ссылки на актуальный journal |
 | Master roadmap v1 | Current execution state датирован 8 октября | Перевести на исторический статус и указать актуальные workstreams |
 | docs/Import/beacon-en-08-roadmap-and-open-issues.md | Снимок от 8 ноября и статусные утверждения по SaaS/UI уже устарели | Пометить историческим snapshot, не использовать как active backlog |
