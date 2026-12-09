@@ -120,7 +120,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 .LastOrDefault(message => string.Equals(
                     message["role"]?.GetValue<string>(), "user", StringComparison.OrdinalIgnoreCase))?["content"]?.GetValue<string>();
             interruptedToolEvidence = previousTurnStatus is { Ended: true }
-                && previousTurnStatus.Finish is "aborted" or "error"
+                && previousTurnStatus.Finish is ("aborted" or "error")
                     ? BuildToolJournalRecoveryEvidence(session.ToolJournal, session.TurnNumber)
                     : null;
             previousModel = session.LastModel;
@@ -187,7 +187,9 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         var concurrentTask = !isLocalModel || _llama.IsModelConcurrent(localModelName);
         var task = _llamaSync.RunModelTaskAsync(
             concurrentTask,
-            taskLease => RunTurnAsync(session, turnNumber, selectedModel, text, previousTurnStatus, interruptedUserPrompt, controls, taskLease, turnCts.Token),
+            taskLease => RunTurnAsync(
+                session, turnNumber, selectedModel, text, previousTurnStatus, interruptedUserPrompt,
+                interruptedToolEvidence, controls, taskLease, turnCts.Token),
             turnCts.Token);
         lock (session.Sync)
             session.ActiveTask = task;
@@ -200,6 +202,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         string prompt,
         AgentTurnStatus? previousTurnStatus,
         string? interruptedUserPrompt,
+        string? interruptedToolEvidence,
         AgentPromptControls? controls,
         IModelTaskLease taskLease,
         CancellationToken ct)
