@@ -73,11 +73,13 @@ public sealed class MafAgentRuntimeTests
         Func<WorkstationSettings> loadSettings = () => settings;
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        var diagnosticLogs = new List<string>();
         var runtime = new MafAgentRuntime(
             control,
             llama,
             new StubLlamaSync(),
             loadSettings,
+            diagnosticLogs.Add,
             providerFactory: (_, _, _) => new InterleavedContentProvider());
 
         try
@@ -106,6 +108,13 @@ public sealed class MafAgentRuntimeTests
             Assert.EndsWith(":text:0", responseParts[0].ExternalId, StringComparison.Ordinal);
             Assert.EndsWith(":reasoning:0", responseParts[1].ExternalId, StringComparison.Ordinal);
             Assert.EndsWith(":text:1", responseParts[2].ExternalId, StringComparison.Ordinal);
+
+            var metricsLog = Assert.Single(diagnosticLogs, line =>
+                line.StartsWith("maf metrics turn=1 ", StringComparison.Ordinal));
+            Assert.Contains("provider_requests=1", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("ttft_ms=", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("provider_request_ms=[", metricsLog, StringComparison.Ordinal);
+            Assert.DoesNotContain("Preserve the order of the streamed response.", metricsLog, StringComparison.Ordinal);
         }
         finally
         {
