@@ -271,6 +271,16 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.NotEqual(Path.GetFullPath(projectRoot), Path.GetFullPath(capturedAuthorization.WorkingDirectory));
             Assert.Equal("test-short-lived-token", capturedAuthorization.ApiToken);
             Assert.True(tokenHandler.ProgressRequests > 0);
+
+            var transcriptPath = Path.Combine(temp, "sessions", externalSessionId + ".json");
+            var mafSessionPath = transcriptPath + ".maf-session.json";
+            Assert.True(File.Exists(mafSessionPath));
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Equal(
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                    File.GetUnixFileMode(mafSessionPath));
+            }
         }
         finally
         {
