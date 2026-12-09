@@ -4,7 +4,7 @@ using System.Diagnostics;
 
 internal static class EvalCheck
 {
-    internal static (int ExitCode, string Output) Execute(string workingDirectory, string command)
+    internal static (int ExitCode, string Output) Execute(string workingDirectory, string command, CancellationToken ct = default)
     {
         var psi = new ProcessStartInfo
         {
@@ -18,7 +18,7 @@ internal static class EvalCheck
         psi.ArgumentList.Add(OperatingSystem.IsWindows() ? "/c" : "-c");
         psi.ArgumentList.Add(command);
 
-        var (code, stdout, stderr, timedOut) = ProcessRunner.RunAsync(psi, TimeSpan.FromSeconds(120)).GetAwaiter().GetResult();
+        var (code, stdout, stderr, timedOut) = ProcessRunner.RunAsync(psi, TimeSpan.FromSeconds(120), ct).GetAwaiter().GetResult();
         if (timedOut)
             return (-1, "check timed out");
 
