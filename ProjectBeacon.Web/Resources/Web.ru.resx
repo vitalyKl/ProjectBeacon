@@ -4071,4 +4071,11 @@
   <data name="ReviewRunTargetBranch" xml:space="preserve"><value>Проверенная целевая ветка</value></data>
   <data name="ReviewRunSourceSha" xml:space="preserve"><value>Проверенный исходный SHA</value></data>
   <data name="ReviewRunTreeSha" xml:space="preserve"><value>Проверенный SHA дерева</value></data>
+  <data name="VerifiedCandidateEvidence" xml:space="preserve"><value>Проверенные доказательства Candidate</value></data>
+  <data name="CandidateBaseSha" xml:space="preserve"><value>SHA базового коммита</value></data>
+  <data name="CandidatePreparedCommitSha" xml:space="preserve"><value>SHA подготовленного коммита</value></data>
+  <data name="CandidateSha" xml:space="preserve"><value>SHA коммита Candidate</value></data>
+  <data name="CandidateTreeSha" xml:space="preserve"><value>SHA дерева Candidate</value></data>
+  <data name="CandidateManifestSha256" xml:space="preserve"><value>SHA-256 манифеста</value></data>
+  <data name="CandidatePreparedAt" xml:space="preserve"><value>Подготовлен</value></data>
 </root>
