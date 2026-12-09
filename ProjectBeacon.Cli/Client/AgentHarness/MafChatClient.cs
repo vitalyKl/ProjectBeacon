@@ -16,6 +16,8 @@ using ProjectBeacon.Cli.Client.ModelSwapping;
 /// </summary>
 internal sealed class MafChatClient(NativeAgentProviderSession providerSession) : IChatClient
 {
+    internal const int MaxBufferedUpdates = 64;
+
     private readonly NativeAgentProviderSession _providerSession = providerSession;
     private readonly object _usageLock = new();
     private readonly UsageDetails _usage = new();
@@ -73,8 +75,16 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var request = BuildRequest(messages, options);
-        var channel = Channel.CreateUnbounded<ChatResponseUpdate>(
-            new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+        // Transcript persistence and Harness orchestration can be slower than provider token
+        // delivery. Keep a bounded queue so a fast local model cannot accumulate an unbounded
+        // number of pending text/reasoning updates in memory.
+        var channel = Channel.CreateBounded<ChatResponseUpdate>(
+            new BoundedChannelOptions(MaxBufferedUpdates)
+            {
+                FullMode = BoundedChannelFullMode.Wait,
+                SingleReader = true,
+                SingleWriter = true
+            });
         using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         var requestTask = _providerSession.RunModelRequestAsync(async () =>

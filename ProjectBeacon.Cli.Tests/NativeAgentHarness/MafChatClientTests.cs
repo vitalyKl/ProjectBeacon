@@ -122,6 +122,36 @@ public sealed class MafChatClientTests
         }
     }
 
+    [Fact]
+    public async Task StreamingResponseBackpressuresProviderWhenTheUpdateBufferIsFull()
+    {
+        await using var llama = new ClientLlamaSwap();
+        var provider = new BackpressureProvider(MafChatClient.MaxBufferedUpdates);
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => provider);
+        using var client = new MafChatClient(providerSession);
+
+        await using var updates = client.GetStreamingResponseAsync(
+            [new ChatMessage(ChatRole.User, "Stream a long response.")],
+            cancellationToken: TestContext.Current.CancellationToken)
+            .GetAsyncEnumerator(TestContext.Current.CancellationToken);
+
+        Assert.True(await updates.MoveNextAsync());
+        await provider.BufferFilled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var emittedAtCapacity = provider.EmittedCount;
+
+        await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken);
+
+        Assert.Equal(MafChatClient.MaxBufferedUpdates + 1, emittedAtCapacity);
+        Assert.Equal(emittedAtCapacity, provider.EmittedCount);
+
+        await updates.DisposeAsync();
+        Assert.True(provider.CancellationObserved);
+    }
+
     private sealed class RecordingProvider : IChatProvider
     {
         public List<ChatProviderRequest> Requests { get; } = [];
@@ -153,6 +183,44 @@ public sealed class MafChatClientTests
             }
 
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+        }
+    }
+
+    private sealed class BackpressureProvider(int bufferCapacity) : IChatProvider
+    {
+        private int _emittedCount;
+
+        public int EmittedCount => Volatile.Read(ref _emittedCount);
+        public TaskCompletionSource BufferFilled { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool CancellationObserved { get; private set; }
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            try
+            {
+                for (var index = 1; index <= bufferCapacity + 100; index++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    Interlocked.Increment(ref _emittedCount);
+                    if (index == bufferCapacity + 1)
+                        BufferFilled.TrySetResult();
+                    yield return new ChatProviderEvent(
+                        ChatProviderEventKind.TextDelta,
+                        Text: $"delta-{index}");
+                    await Task.Yield();
+                }
+
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                CancellationObserved = true;
+                throw;
+            }
         }
     }
 
