@@ -66,6 +66,11 @@ MAF не вводит отдельную реализацию pipeline lifecycle
 - Plan mode, pipeline role policy, terminal actions и worktree authorization остаются на стороне Beacon.
 - MAF web search, file memory, agent skills, TODO provider и agent mode provider отключены: эти возможности либо не нужны этому эксперименту, либо имеют собственные Beacon-owned аналоги.
 
+## Телеметрия и приватность
+
+MAF Harness OpenTelemetry instrumentation отключена по умолчанию (`DisableOpenTelemetry = true`). HarnessAgent иначе добавляет instrumentation как для agent, так и для chat client; базовые spans содержат metadata, а специальная настройка захвата message content может добавлять prompts, responses, function arguments и tool results. Beacon не должен неявно отправлять такие сведения через process-wide exporters.
+
+Для диагностики по умолчанию используются Beacon transcript, durable tool journal, локальные usage counters и workstation logs. Включение Harness telemetry должно быть отдельным осознанным opt-in с проверенными exporter endpoint, доступом и сроком хранения. Этот флаг отключает обе Harness-added instrumentation layers; он не отключает независимую instrumentation, которую приложение или сторонний SDK могут включить отдельно.
 ## Сессии и восстановление
 
 MAF `AgentSession` сериализуется в отдельный локальный файл рядом с Beacon transcript (`*.maf-session.json`). Файл содержит историю и framework session state, не содержит provider credentials или Harness token.

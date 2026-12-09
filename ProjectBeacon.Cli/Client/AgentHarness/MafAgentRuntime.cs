@@ -485,7 +485,9 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             DisableAgentModeProvider = true,
             DisableTodoProvider = true,
             DisableToolAutoApproval = true,
-            DisableOpenTelemetry = false,
+            // Harness-level tracing is opt-in. Beacon's transcript, tool journal and usage
+            // reporting remain the default diagnostics for this workstation-local runtime.
+            DisableOpenTelemetry = true,
             MaximumIterationsPerRequest = 32
         };
 
