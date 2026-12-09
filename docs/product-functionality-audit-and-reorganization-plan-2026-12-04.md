@@ -166,7 +166,7 @@ Control Plane сюда не включается. Он остаётся отде
 | Task phases / Task Kinds | Agents / TaskKindEditor и TaskDetail | GROUP | Управление типами задач в AI & Runtime; назначенные фазы остаются видимы в Task Detail |
 | Subtasks | Task Work panel / Pipeline | KEEP | Оставить частью Pipeline задачи; не создавать отдельный независимый backlog подзадач |
 | Pipeline sessions | PipelinePanel / ActivityPanel | KEEP | Сохранить историю Planner/Actor/Review и диагностику в задаче |
-| Pipeline actions | TaskDetail / PipelineDialog | SIMPLIFY PRESENTATION | Сгруппировать primary, secondary и destructive действия; не убирать retry/cancel/reopen/force-close без замены сценария |
+| Pipeline actions | TaskDetail / PipelineDialog | SIMPLIFY PRESENTATION | Сгруппировать primary, secondary и destructive действия; не убирать retry/cancel/reopen/force-close без замены сценария. RestartPipeline отклоняется сервером для Done/Closed задач и при наличии immutable RemoteLandingProof; post-delivery work продолжается follow-up task/hotfix. |
 | Pipeline activity | PipelineActivityPanel / PipelinePendingFormsPanel | KEEP + SPLIT PRESENTATION | Оставить ленту активности по сессиям; интерактивные формы вынести в отдельную область Agent Requests, не теряя answer state |
 | Context brief | TaskContextPanel | KEEP | Оставить предварительный просмотр собранного контекста и бюджета в задаче |
 | ChatDock | MainLayout / ChatDock | SIMPLIFY | Сделать quick interaction: текущий диалог, короткий prompt, краткий статус и переход в /chat. Убрать дублирующие полноценные controls по мере проверки parity |
