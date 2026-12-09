@@ -336,6 +336,17 @@ public sealed class RestartPipelineHandler : ICommandHandler<RestartPipelineComm
             if (task.PipelineStage is null or TaskPipelineStage.None)
                 return Result.Failure<PipelineStateDto>("Pipeline has not been initialized.");
 
+            // Delivery proof is immutable historical evidence. Do not let a direct API
+            // call reset a task even if its mutable status/stage was ever made inconsistent.
+            var hasVerifiedDelivery = await db.RemoteLandingProofs.AnyAsync(
+                proof => proof.ProjectId == task.ProjectId && proof.TaskId == task.Id, ct);
+            if (task.Status == TaskItemStatus.Done
+                || task.PipelineStage == TaskPipelineStage.Closed
+                || hasVerifiedDelivery)
+                return Result.Failure<PipelineStateDto>(
+                    "A completed or delivered pipeline cannot be restarted. Create a follow-up task to continue work after a verified delivery.",
+                    ErrorKind.Conflict);
+
             if (await PipelineSupport.HasRunningReviewCheckCommandAsync(
                 db, task.ProjectId, task.Id, ct))
                 return Result.Failure<PipelineStateDto>(
