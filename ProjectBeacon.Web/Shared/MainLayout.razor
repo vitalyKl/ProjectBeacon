@@ -92,6 +92,9 @@
             </MudDrawerHeader>
             <ProjectSwitcher />
             <MudNavMenu Dense="true" Class="beacon-nav">
+                <MudNavLink Href="/search" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Search">
+                    @L["SearchProjectData"]
+                </MudNavLink>
                 <div class="beacon-nav-label">@L["NavOperate"]</div>
                 <MudNavLink Href="/dashboard" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Dashboard">
                     @L["Overview"]
@@ -206,6 +209,7 @@
                 <MudMenuItem Href="@_pipelineHref" Icon="@Icons.Material.Filled.AccountTree">@L["Pipeline"]</MudMenuItem>
             }
             <MudMenuItem Href="/backlog" Icon="@Icons.Material.Filled.List">@L["Backlog"]</MudMenuItem>
+            <MudMenuItem Href="/search" Icon="@Icons.Material.Filled.Search">@L["SearchProjectData"]</MudMenuItem>
             <MudMenuItem Href="/settings/agents" Icon="@Icons.Material.Filled.SmartToy">@L["Agents"]</MudMenuItem>
             <MudMenuItem Href="/settings/workstations" Icon="@Icons.Material.Filled.Computer">@L["Workstations"]</MudMenuItem>
             <MudMenuItem Href="/settings/connections" Icon="@Icons.Material.Filled.Link">@L["Connections"]</MudMenuItem>
