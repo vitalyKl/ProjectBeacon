@@ -79,7 +79,7 @@ else
                             <MudLink Href="@result.Href" Underline="Underline.Hover">@result.Title</MudLink>
                             <MudText Typo="Typo.body2" Class="mt-1">@result.Snippet</MudText>
                             <MudText Typo="Typo.caption" Class="mt-1">
-                                @L["Updated"] · <LocalTime Value="result.UpdatedAt" Format="g" />
+                                @TimestampLabel(result.TimestampKind) · <LocalTime Value="result.Timestamp" Format="g" />
                             </MudText>
                         </div>
                         <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => Open(result)">
@@ -205,6 +205,14 @@ else
         ProjectSearchResultKind.Release => L["SearchResultRelease"].Value,
         ProjectSearchResultKind.Report => L["SearchResultReport"].Value,
         _ => kind.ToString()
+    };
+
+    private string TimestampLabel(ProjectSearchTimestampKind kind) => kind switch
+    {
+        ProjectSearchTimestampKind.Created => L["Created"].Value,
+        ProjectSearchTimestampKind.Updated => L["Updated"].Value,
+        ProjectSearchTimestampKind.Completed => L["Completed"].Value,
+        _ => L["Created"].Value
     };
 
     private void Open(ProjectSearchResultDto result) => Navigation.NavigateTo(result.Href);
