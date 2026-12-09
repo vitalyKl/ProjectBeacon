@@ -653,3 +653,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Dashboard labels each value as `Created` or `Completed` and emits an ISO `datetime` attribute while retaining local display formatting. The panel is named Recent Tasks rather than Recent Activity.
 - The same distinction is asserted for the overview DTO and the project-list DTO. Labels are localized in EN/DE/JA/RU/ZH.
 - This is intentionally not presented as a complete activity history. A true last-activity date needs a persisted task update/activity source; until that exists the UI identifies the actual timestamp rather than implying edits or status changes.
+
+
+## 2026-12-09 — Chat session runtime ownership
+
+### Confirmed trust-boundary issue and correction
+- `CreateChatSessionHandler` previously selected the oldest `ProjectRuntime` in the project without checking who owns the workstation. If another member attached a runtime first, a caller could create Chat work on that member's device and use the device owner's private provider connection.
+- Chat creation now joins the exact project's runtime rows to workstation records and selects only a non-revoked device owned by the requesting user. It prefers the oldest caller-owned runtime that is online. If the project has runtimes but none owned by the caller, the handler returns an explicit `OwnedWorkstationRequired` result; if the caller's own runtime is offline, it returns the existing client-offline result.
+- `/chat` and ChatDock display the workstation-ownership explanation and link to Project Settings. API derives UserId from authenticated ActorContext; Web derives it from the authenticated principal.
+- Regression tests cover selecting the caller's runtime when another member's older runtime is attached first, and rejecting a caller with no owned runtime without queuing a command or creating a ChatSession.
+- Project runtime attachment remains explicit sharing of workspace access, not transfer or sharing of private provider credentials.
