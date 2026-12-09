@@ -70,7 +70,7 @@ MAF не вводит отдельную реализацию pipeline lifecycle
 
 MAF `AgentSession` сериализуется в отдельный локальный файл рядом с Beacon transcript (`*.maf-session.json`). Файл содержит историю и framework session state, не содержит provider credentials или Harness token.
 
-Сохраняются только завершённые MAF runs. Если workstation останавливается посреди tool batch или model turn, последняя незавершённая MAF session не фиксируется и не воспроизводится после рестарта. При следующем запросе MAF получает recovery notice: предыдущий turn мог оставить side effects, поэтому сначала требуется проверить текущее состояние и Beacon transcript/tool journal, а не вслепую повторять mutating операции. Beacon transcript/tool journal остаётся источником durable execution evidence; незавершённые side effects не запускаются автоматически повторно.
+Сохраняются только завершённые MAF runs. Если workstation останавливается посреди tool batch или model turn, последняя незавершённая MAF session не фиксируется и не воспроизводится после рестарта. При следующем запросе MAF получает recovery notice и текст прерванного пользовательского запроса из Beacon transcript (ограничен 12 000 символами): предыдущий turn мог оставить side effects, поэтому сначала требуется проверить текущее состояние и Beacon transcript/tool journal, а не вслепую повторять mutating операции. Новый запрос пользователя передаётся отдельным блоком после recovery context. Beacon transcript/tool journal остаётся источником durable execution evidence; незавершённые side effects не запускаются автоматически повторно.
 
 Сериализованный MAF session версионируется отдельно (`CurrentVersion`). Неизвестная версия или несовпадающий session ID приводят к явной ошибке, а не к молчаливому восстановлению пустой сессии.
 
