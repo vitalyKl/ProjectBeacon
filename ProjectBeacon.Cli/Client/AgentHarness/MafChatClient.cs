@@ -394,7 +394,7 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
         => finishReason.Trim().ToLowerInvariant() switch
         {
             "tool_calls" => ChatFinishReason.ToolCalls,
-            "length" => ChatFinishReason.Length,
+            "length" or "max_tokens" or "max_output_tokens" => ChatFinishReason.Length,
             "content_filter" => ChatFinishReason.ContentFilter,
             _ => ChatFinishReason.Stop
         };
