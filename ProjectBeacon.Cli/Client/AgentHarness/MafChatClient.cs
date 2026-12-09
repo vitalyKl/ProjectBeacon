@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Cli.Client.AgentHarness;
 
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -14,6 +15,11 @@ using ProjectBeacon.Cli.Client.ModelSwapping;
 /// Provider selection, credentials, local-model swapping, request scheduling and SSE parsing
 /// remain owned by Beacon.
 /// </summary>
+internal sealed record MafChatClientMetrics(
+    int ProviderRequestCount,
+    double? FirstOutputLatencyMilliseconds,
+    IReadOnlyList<double> ProviderRequestDurationsMilliseconds);
+
 internal sealed class MafChatClient(NativeAgentProviderSession providerSession) : IChatClient
 {
     internal const int MaxBufferedUpdates = 64;
@@ -21,6 +27,30 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
     private readonly NativeAgentProviderSession _providerSession = providerSession;
     private readonly object _usageLock = new();
     private readonly UsageDetails _usage = new();
+    private readonly object _metricsLock = new();
+    private readonly List<double> _providerRequestDurationsMilliseconds = [];
+    private int _providerRequestCount;
+    private long _firstProviderRequestStartedAt;
+    private long _firstOutputTimestamp;
+
+    internal long FirstOutputTimestamp => Interlocked.Read(ref _firstOutputTimestamp);
+
+    internal MafChatClientMetrics ReadMetrics()
+    {
+        lock (_metricsLock)
+        {
+            var firstOutputLatency = _firstProviderRequestStartedAt > 0 && _firstOutputTimestamp > 0
+                ? Stopwatch.GetElapsedTime(_firstProviderRequestStartedAt, _firstOutputTimestamp).TotalMilliseconds
+                : (double?)null;
+            return new MafChatClientMetrics(
+                _providerRequestCount,
+                firstOutputLatency,
+                _providerRequestDurationsMilliseconds.ToArray());
+        }
+    }
+
+    private void MarkFirstOutput()
+        => Interlocked.CompareExchange(ref _firstOutputTimestamp, Stopwatch.GetTimestamp(), 0);
 
     public UsageDetails ReadUsage()
     {
@@ -89,6 +119,14 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
 
         var requestTask = _providerSession.RunModelRequestAsync(async () =>
         {
+            var requestStartedAt = Stopwatch.GetTimestamp();
+            lock (_metricsLock)
+            {
+                _providerRequestCount++;
+                if (_firstProviderRequestStartedAt == 0)
+                    _firstProviderRequestStartedAt = requestStartedAt;
+            }
+
             try
             {
                 var provider = _providerSession.CreateProvider();
@@ -104,12 +142,14 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
                     switch (item.Kind)
                     {
                         case ChatProviderEventKind.TextDelta when !string.IsNullOrEmpty(item.Text):
+                            MarkFirstOutput();
                             await channel.Writer.WriteAsync(
                                 new ChatResponseUpdate(ChatRole.Assistant, item.Text),
                                 requestCts.Token);
                             break;
 
                         case ChatProviderEventKind.ReasoningDelta when !string.IsNullOrEmpty(item.Text):
+                            MarkFirstOutput();
                             await channel.Writer.WriteAsync(
                                 new ChatResponseUpdate(
                                     ChatRole.Assistant,
@@ -119,6 +159,7 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
 
                         case ChatProviderEventKind.ToolCallDelta:
                             {
+                                MarkFirstOutput();
                                 var index = item.ToolIndex ?? 0;
                                 if (!toolCalls.TryGetValue(index, out var accumulator))
                                 {
@@ -208,6 +249,12 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
             {
                 channel.Writer.TryComplete(ex);
                 throw;
+            }
+            finally
+            {
+                var duration = Stopwatch.GetElapsedTime(requestStartedAt).TotalMilliseconds;
+                lock (_metricsLock)
+                    _providerRequestDurationsMilliseconds.Add(duration);
             }
         }, requestCts.Token);
 

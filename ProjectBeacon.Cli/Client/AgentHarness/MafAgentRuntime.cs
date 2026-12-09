@@ -278,6 +278,8 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 await foreach (var update in agent.RunStreamingAsync(runPrompt, frameworkSession, cancellationToken: ct)
                     .WithCancellation(ct).ConfigureAwait(false))
                 {
+                    if (firstTokenAt == 0 && chatClient is not null)
+                        firstTokenAt = chatClient.FirstOutputTimestamp;
                     if (firstTokenAt == 0 && update.Contents.Count > 0)
                         firstTokenAt = Stopwatch.GetTimestamp();
 
@@ -399,6 +401,22 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 {
                     // A final transcript write must not leave the turn's stream open.
                 }
+            }
+
+            if (chatClient is not null)
+            {
+                var metrics = chatClient.ReadMetrics();
+                var usage = chatClient.ReadUsage();
+                var requestDurations = string.Join(
+                    ",",
+                    metrics.ProviderRequestDurationsMilliseconds.Select(value =>
+                        value.ToString("F0", System.Globalization.CultureInfo.InvariantCulture)));
+                var ttft = metrics.FirstOutputLatencyMilliseconds?.ToString(
+                    "F0", System.Globalization.CultureInfo.InvariantCulture) ?? "n/a";
+                _log?.Invoke(
+                    $"maf metrics turn={turnNumber} provider_requests={metrics.ProviderRequestCount} " +
+                    $"ttft_ms={ttft} provider_request_ms=[{requestDurations}] " +
+                    $"input_tokens={usage.InputTokenCount ?? 0} output_tokens={usage.OutputTokenCount ?? 0}");
             }
 
             if (mcpClient is not null)

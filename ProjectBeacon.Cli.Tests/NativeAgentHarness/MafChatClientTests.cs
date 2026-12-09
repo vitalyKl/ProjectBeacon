@@ -77,6 +77,13 @@ public sealed class MafChatClientTests
         Assert.Equal("call-1",
             secondRequest.Messages[2]?["tool_call_id"]?.GetValue<string>());
         Assert.Contains("result", secondRequest.Messages[2]?["content"]?.GetValue<string>() ?? string.Empty);
+
+        var metrics = client.ReadMetrics();
+        Assert.Equal(2, metrics.ProviderRequestCount);
+        Assert.Equal(2, metrics.ProviderRequestDurationsMilliseconds.Count);
+        Assert.All(metrics.ProviderRequestDurationsMilliseconds, duration => Assert.True(duration >= 0));
+        Assert.NotNull(metrics.FirstOutputLatencyMilliseconds);
+        Assert.True(metrics.FirstOutputLatencyMilliseconds.Value >= 0);
     }
 
     [Fact]
