@@ -2,12 +2,16 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.Extensions.Logging
 @using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Persistence
+@using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Infrastructure.Attachments
 @using ProjectBeacon.Web.Shared
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject IAttachmentService Attachments
 @inject AuthenticationStateProvider Auth
+@inject IBeaconDbFactory DbFactory
+@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
 @inject IJSRuntime JS
 
 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4">
@@ -15,10 +19,13 @@
         <MudText Typo="Typo.h6">@L["TaskAttachmentsTitle"]</MudText>
         <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="Reload" Disabled="@_busy">@L["TaskAttachmentsRefresh"]</MudButton>
     </MudStack>
-    <div class="d-flex flex-wrap align-center gap-2 mt-2">
-        <InputFile OnChange="Upload" multiple disabled="@_busy" />
-        <MudText Typo="Typo.caption">@L["TaskAttachmentsLimit"]</MudText>
-    </div>
+    @if (_canUpload)
+    {
+        <div class="d-flex flex-wrap align-center gap-2 mt-2">
+            <InputFile OnChange="Upload" multiple disabled="@_busy" />
+            <MudText Typo="Typo.caption">@L["TaskAttachmentsLimit"]</MudText>
+        </div>
+    }
     @if (_busy) { <MudProgressLinear Indeterminate="true" Class="mt-2" /> }
     @if (_items.Count == 0 && !_busy) { <MudText Typo="Typo.caption" Class="mt-2">@L["TaskAttachmentsEmpty"]</MudText> }
     <div class="d-flex flex-column gap-3 mt-3">
@@ -47,13 +54,32 @@
 @code {
     [Parameter, EditorRequired] public TaskItemDto Task { get; set; } = null!;
     private readonly List<AttachmentView> _items = [];
+    private ActorContext _actor = ActorContext.Anonymous;
     private bool _busy;
+    private bool _canUpload;
     private Guid _loadedTaskId;
 
     protected override async Task OnParametersSetAsync()
     {
-        if (Task is not null && _loadedTaskId != Task.Id)
+        if (Task is null)
+            return;
+
+        if (_loadedTaskId != Task.Id)
             await Reload();
+        else
+            await RefreshActorAndPermissions();
+    }
+
+    private async Task RefreshActorAndPermissions()
+    {
+        var principal = (await Auth.GetAuthenticationStateAsync()).User;
+        _actor = ActorContextFactory.FromPrincipal(principal);
+
+        await using var db = DbFactory.CreateDbContext();
+        var permission = await Authorization.CanAsync(
+            db, _actor, ResourceType.Task, AuthAction.Update,
+            projectId: Task.ProjectId);
+        _canUpload = permission.Success;
     }
 
     private async Task Reload()
@@ -62,10 +88,11 @@
         _busy = true;
         try
         {
+            await RefreshActorAndPermissions();
             _items.Clear();
-            // The list endpoint returns metadata only. Payload bytes are fetched only
-            // after the user explicitly opens an attachment.
-            var metadata = await Attachments.ListTaskAsync(Task.ProjectId, Task.Id);
+            // The service rechecks Task/Read on every call; the list endpoint returns
+            // metadata only, and payload bytes are fetched only after explicit open.
+            var metadata = await Attachments.ListTaskAsync(Task.ProjectId, Task.Id, _actor);
             _items.AddRange(metadata.Select(item => new AttachmentView(item)));
             _loadedTaskId = Task.Id;
         }
@@ -79,7 +106,8 @@
         _busy = true;
         try
         {
-            var loaded = await Attachments.ReadTaskAsync(Task.ProjectId, Task.Id, item.Metadata.Id);
+            await RefreshActorAndPermissions();
+            var loaded = await Attachments.ReadTaskAsync(Task.ProjectId, Task.Id, item.Metadata.Id, _actor);
             if (loaded is null) return;
 
             var (details, bytes) = loaded.Value;
@@ -110,7 +138,13 @@
         _busy = true;
         try
         {
-            var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+            await RefreshActorAndPermissions();
+            if (!_canUpload)
+            {
+                Notifications.Add(L["TaskAttachmentsUploadFailed"].Value, Severity.Warning);
+                return;
+            }
+
             foreach (var file in args.GetMultipleFiles(20))
             {
                 if (file.Size is <= 0 or > DatabaseAttachmentService.MaxFileLength)
@@ -119,7 +153,13 @@
                     continue;
                 }
                 await using var stream = file.OpenReadStream(DatabaseAttachmentService.MaxFileLength);
-                await Attachments.UploadTaskAsync(Task.ProjectId, Task.Id, actor, stream, file.Name, file.ContentType, file.Size);
+                var uploaded = await Attachments.UploadTaskAsync(
+                    Task.ProjectId, Task.Id, _actor, stream, file.Name, file.ContentType, file.Size);
+                if (uploaded is null)
+                {
+                    Notifications.Add(L["TaskAttachmentsUploadFailed"].Value, Severity.Warning);
+                    return;
+                }
             }
             Notifications.Add(L["TaskAttachmentsUploaded"].Value, Severity.Success);
         }

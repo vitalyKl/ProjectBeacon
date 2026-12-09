@@ -31,7 +31,7 @@ Task attachment metadata and file contents are stored in PostgreSQL. The metadat
 
 - Task uploads use `POST /v1/projects/{projectId}/tasks/{taskId}/attachments` with multipart field `file`.
 - Listing and download use the corresponding `GET` routes.
-- Human users and project-bound API tokens are checked by the existing project tenant boundary and TaskRead/TaskWrite capabilities.
+- Human users and project-bound API tokens are checked by the exact Task/Read or Task/Update authorization action in the attachment service itself. API route filters remain an outer boundary; the service also enforces access for direct Blazor/component and trusted application callers.
 - Downloads require authorization and tenant scope. They default to `Content-Disposition: attachment`; only verified PNG, JPEG, GIF, and WebP payloads can be explicitly requested inline. PDF is never inline.
 - Every download sets `X-Content-Type-Options: nosniff`, a restrictive `Content-Security-Policy: sandbox; default-src 'none'`, private/no-store caching, and a no-referrer policy.
 - The original file name is display metadata only. Payloads are addressed by generated attachment IDs, never by client-supplied paths.

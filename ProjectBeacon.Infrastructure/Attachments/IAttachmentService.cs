@@ -13,8 +13,9 @@ public interface IAttachmentService
         string fileName, string? contentType, long? length, CancellationToken ct = default);
 
     Task<IReadOnlyList<TaskAttachmentDto>> ListTaskAsync(
-        Guid projectId, Guid taskId, CancellationToken ct = default);
+        Guid projectId, Guid taskId, ActorContext actor, CancellationToken ct = default);
 
     Task<(TaskAttachmentDto Attachment, byte[] Content)?> ReadTaskAsync(
-        Guid projectId, Guid taskId, Guid attachmentId, CancellationToken ct = default, long? maxBytes = null);
+        Guid projectId, Guid taskId, Guid attachmentId, ActorContext actor,
+        CancellationToken ct = default, long? maxBytes = null);
 }
