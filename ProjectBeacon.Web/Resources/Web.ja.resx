@@ -4102,4 +4102,11 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ReviewRunTargetBranch" xml:space="preserve"><value>検証済みターゲットブランチ</value></data>
   <data name="ReviewRunSourceSha" xml:space="preserve"><value>検証済みソース SHA</value></data>
   <data name="ReviewRunTreeSha" xml:space="preserve"><value>検証済みツリー SHA</value></data>
+  <data name="VerifiedCandidateEvidence" xml:space="preserve"><value>検証済みCandidate証跡</value></data>
+  <data name="CandidateBaseSha" xml:space="preserve"><value>ベースコミットSHA</value></data>
+  <data name="CandidatePreparedCommitSha" xml:space="preserve"><value>準備済みコミットSHA</value></data>
+  <data name="CandidateSha" xml:space="preserve"><value>CandidateコミットSHA</value></data>
+  <data name="CandidateTreeSha" xml:space="preserve"><value>CandidateツリーSHA</value></data>
+  <data name="CandidateManifestSha256" xml:space="preserve"><value>マニフェストSHA-256</value></data>
+  <data name="CandidatePreparedAt" xml:space="preserve"><value>準備日時</value></data>
 </root>
