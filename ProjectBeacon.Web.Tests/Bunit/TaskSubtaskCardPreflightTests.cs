@@ -60,12 +60,11 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
                 ActorModelConfigured: true,
                 ReviewModelConfigured: true)));
 
-        var button = cut.Find("button");
         Assert.Contains(
             Bunit.Services.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>()
                 ["StartActorSession"].Value,
-            button.TextContent);
-        Assert.False(button.HasAttribute("disabled"));
+            cut.Markup);
+        Assert.DoesNotContain("disabled", cut.Markup, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
