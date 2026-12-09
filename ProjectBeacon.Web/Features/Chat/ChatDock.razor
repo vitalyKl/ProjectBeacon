@@ -212,7 +212,8 @@
             Notifications.Warning(Notifications.FormatFailure(registry, L["Agents"].Value, L["Load"].Value));
         await ReloadSessions();
         await ReloadRouteContext();
-        await ReloadWaitingTasks();
+        if (_visible)
+            await ReloadWaitingTasks();
         _ = PollAsync();
     }
 
@@ -220,10 +221,20 @@
     {
         _ = InvokeAsync(async () =>
         {
+            var wasVisible = _visible;
             UpdateVisible();
             if (!_visible)
                 _open = false;
             await ReloadRouteContext();
+
+            // The full Chat page owns its own polling. Refresh the Dock's badge/session
+            // list only when returning from a route where the Dock was hidden.
+            if (_visible && !wasVisible)
+            {
+                await ReloadSessions();
+                await ReloadWaitingTasks();
+            }
+
             StateHasChanged();
         });
     }
@@ -548,6 +559,14 @@
             {
                 try
                 {
+                    // /chat has its own full-page polling loop. The Dock is hidden there,
+                    // so avoid duplicate background reads until the user returns to a Dock route.
+                    if (!_visible)
+                    {
+                        await Task.Delay(PollSafetyNet, _poll.Token);
+                        continue;
+                    }
+
                     await ReloadWaitingTasks(isBackground: true);
 
                     // Recover failed initial loads even while the dock is closed or has no
