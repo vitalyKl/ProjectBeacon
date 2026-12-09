@@ -3524,3 +3524,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Attachment list/download/upload routes already had TaskRead/TaskWrite HTTP filters, but the Web TaskAttachmentsPanel invoked the shared IAttachmentService directly. DatabaseAttachmentService previously did not authorize ListTaskAsync or ReadTaskAsync and treated the upload actor only as creator metadata.
 - The service now requires an ActorContext on list/read and enforces exact Task/Read for metadata/binary reads and Task/Update for writes. Upload checks before consuming the stream and rechecks inside the write transaction. API endpoints, Blazor and Organization Data Export pass the authenticated/authorized actor.
 - Regression coverage verifies a non-member cannot list/read/upload and a TaskRead-only API token cannot upload. Existing upload validation, storage/quota behavior and download headers are unchanged.
+
+
+### Reject Pipeline restart after verified task delivery
+
+- `RestartPipelineHandler` now returns Conflict for Done tasks, Closed pipeline stages, or an existing immutable `RemoteLandingProof` for the exact project/task. This is enforced server-side after the project mutation lock and a fresh task read, not only by the Task Detail button.
+- Delivery proof remains historical evidence and is never deleted or relabeled during restart. Continue post-delivery work in a follow-up task or hotfix flow.
+- Added regression coverage for both the normal Done/Closed state and a defensive inconsistent-state case where the immutable proof exists while mutable task state is still active.
+- No migration, proof mutation, or UI state change.
