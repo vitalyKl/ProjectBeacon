@@ -7,6 +7,7 @@ using Application.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Chat;
 using Domain.Entities.Projects;
+using Domain.Entities.Tasks;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -480,6 +481,37 @@ public sealed class ChatHandlerTests : IDisposable
             .Select(session => session.Status)
             .SingleAsync(ct);
         Assert.Equal(ChatSessionStatus.Idle, status);
+    }
+
+
+    [Fact]
+    public async Task SendChatPrompt_IncludesValidatedTaskContextInWorkstationPayload()
+    {
+        var (projectId, userId, _, _, sessionId) = await SeedSendableAsync();
+        var task = TaskItem.Create("Chat task context", projectId);
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.Tasks.Add(task);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var sent = await new SendChatPromptHandler(factory, new ChatEventSignal())
+            .HandleAsync(
+                new SendChatPromptCommand(new SendChatPromptRequest(
+                    sessionId, userId, "Continue this task", null, TaskId: task.Id)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(sent.Success, sent.Error);
+        await using var verify = factory.CreateDbContext();
+        var command = await verify.WorkstationCommands
+            .SingleAsync(
+                row => row.ProjectId == projectId && row.Kind == WorkstationCommandKind.ChatPrompt,
+                TestContext.Current.CancellationToken);
+        using var payload = JsonDocument.Parse(command.PayloadJson);
+        Assert.Equal(task.Id, payload.RootElement.GetProperty("taskId").GetGuid());
     }
 
     [Fact]
