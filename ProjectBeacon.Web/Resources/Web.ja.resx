@@ -4057,4 +4057,6 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="SearchResultReport" xml:space="preserve">
     <value>レポート</value>
   </data>
+  <data name="RecentTasks" xml:space="preserve"><value>最近のタスク</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>最近のタスクはありません。</value></data>
 </root>
