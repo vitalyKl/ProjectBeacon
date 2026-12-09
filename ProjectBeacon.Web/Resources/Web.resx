@@ -4122,4 +4122,5 @@ No Beacon-hosted coding agent.</value>
   <data name="CandidateTreeSha" xml:space="preserve"><value>Candidate tree SHA</value></data>
   <data name="CandidateManifestSha256" xml:space="preserve"><value>Manifest SHA-256</value></data>
   <data name="CandidatePreparedAt" xml:space="preserve"><value>Prepared at</value></data>
+  <data name="CandidateEvidenceUnavailable" xml:space="preserve"><value>Candidate evidence could not be loaded. Publishing is disabled until the verified proof is available.</value></data>
 </root>
