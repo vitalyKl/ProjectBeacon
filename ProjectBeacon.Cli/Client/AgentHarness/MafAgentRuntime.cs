@@ -496,6 +496,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         // A failure here must propagate: the daemon must not acknowledge cancellation
         // while any managed service may still be running.
         await _services.StopAllAsync(sessionId, ct);
+        NativeCommandRunner.CleanupSession(sessionId);
 
         if (turnFailure is not null)
             throw new InvalidOperationException(
