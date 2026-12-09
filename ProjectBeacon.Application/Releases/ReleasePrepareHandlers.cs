@@ -11,6 +11,7 @@ using Domain.Common;
 using Domain.Entities.Devices;
 using Domain.Entities.Projects;
 using Domain.Entities.Roadmap;
+using Domain.Entities.Evals;
 using Domain.Entities.Tasks;
 using Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -62,6 +63,52 @@ internal static class ReleasePreparePayload
                 .ThenBy(step => step.Id)
                 .ToListAsync(ct);
 
+        // Capture the exact latest completed check proof and the latest local/external
+        // landing evidence for every included task. This becomes part of the immutable
+        // Candidate scope, so a proof change between Prepare and Verify invalidates the
+        // candidate rather than silently changing its provenance.
+        List<ReviewRun> reviewProofs = [];
+        List<LandingAttempt> landingAttempts = [];
+        List<RemoteLandingProof> remoteProofs = [];
+        if (taskIds.Length > 0)
+        {
+            reviewProofs = await db.ReviewRuns.AsNoTracking()
+                .Where(run => run.ProjectId == release.ProjectId
+                    && taskIds.Contains(run.TaskId))
+                .ToListAsync(ct);
+            landingAttempts = await db.LandingAttempts.AsNoTracking()
+                .Where(attempt => attempt.ProjectId == release.ProjectId
+                    && taskIds.Contains(attempt.TaskId))
+                .ToListAsync(ct);
+            remoteProofs = await db.RemoteLandingProofs.AsNoTracking()
+                .Where(proof => proof.ProjectId == release.ProjectId
+                    && taskIds.Contains(proof.TaskId))
+                .ToListAsync(ct);
+        }
+
+        var latestReviewProofByTask = reviewProofs
+            .Where(run => run.IsCheckProof())
+            .GroupBy(run => run.TaskId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.OrderByDescending(run => run.CompletedAt ?? run.StartedAt)
+                    .ThenByDescending(run => run.Id)
+                    .First());
+        var latestLandingByTask = landingAttempts
+            .GroupBy(attempt => attempt.TaskId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.OrderByDescending(attempt => attempt.UpdatedAt)
+                    .ThenByDescending(attempt => attempt.Id)
+                    .First());
+        var latestRemoteProofByTask = remoteProofs
+            .GroupBy(proof => proof.TaskId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.OrderByDescending(proof => proof.VerifiedAtUtc)
+                    .ThenByDescending(proof => proof.Id)
+                    .First());
+
         var warnings = new List<string>();
         var milestoneSnapshots = new List<object>();
         foreach (var milestone in milestones)
@@ -79,6 +126,14 @@ internal static class ReleasePreparePayload
                     warnings.Add(string.Equals(task.VersionImpactReviewStatus, "Challenged", StringComparison.Ordinal)
                         ? $"Task {task.Id:D} has a challenged version-impact declaration."
                         : $"Task {task.Id:D} version impact has not been confirmed by Reviewer.");
+
+                latestReviewProofByTask.TryGetValue(task.Id, out var reviewProof);
+                latestLandingByTask.TryGetValue(task.Id, out var localLanding);
+                latestRemoteProofByTask.TryGetValue(task.Id, out var externalMerge);
+                if (reviewProof is null)
+                    warnings.Add($"Task {task.Id:D} has no completed ReviewRun check proof in the Candidate snapshot.");
+                if (localLanding is null && externalMerge is null)
+                    warnings.Add($"Task {task.Id:D} has no recorded local landing attempt or verified external GitHub merge.");
 
                 taskSnapshots.Add(new
                 {
@@ -111,7 +166,47 @@ internal static class ReleasePreparePayload
                     versionImpactReviewStatus = task.VersionImpactReviewStatus,
                     versionImpactReviewNote = task.VersionImpactReviewNote,
                     versionImpactReviewedAt = task.VersionImpactReviewedAt,
-                    completedAt = task.CompletedAt
+                    completedAt = task.CompletedAt,
+                    evidence = new
+                    {
+                        reviewProof = reviewProof is null ? null : new
+                        {
+                            reviewRunId = reviewProof.Id,
+                            status = reviewProof.Status.ToString(),
+                            reviewerType = reviewProof.ReviewerType.ToString(),
+                            isLandingProof = reviewProof.IsLandingProof(),
+                            sourceSha = reviewProof.CheckedSourceSha,
+                            treeSha = reviewProof.CheckedTreeSha,
+                            baseBranch = reviewProof.CheckedBaseBranch,
+                            completedAtUtc = reviewProof.CompletedAt
+                        },
+                        localLanding = localLanding is null ? null : new
+                        {
+                            landingAttemptId = localLanding.Id,
+                            reviewRunId = localLanding.ReviewRunId,
+                            status = localLanding.Status.ToString(),
+                            sourceSha = localLanding.SourceSha,
+                            targetBranch = localLanding.TargetBranch,
+                            candidateTreeSha = localLanding.CandidateTreeSha,
+                            mergeCommitSha = localLanding.MergeCommitSha,
+                            postMergeCheckExitCode = localLanding.PostMergeCheckExitCode,
+                            updatedAtUtc = localLanding.UpdatedAt
+                        },
+                        externalMerge = externalMerge is null ? null : new
+                        {
+                            remoteLandingProofId = externalMerge.Id,
+                            reviewRunId = externalMerge.ReviewRunId,
+                            repository = externalMerge.GitHubRepository,
+                            pullRequestNumber = externalMerge.PullRequestNumber,
+                            pullRequestUrl = externalMerge.PullRequestUrl,
+                            sourceSha = externalMerge.SourceSha,
+                            targetBranch = externalMerge.TargetBranch,
+                            mergeCommitSha = externalMerge.MergeCommitSha,
+                            remoteBaseSha = externalMerge.RemoteBaseSha,
+                            mergedAtUtc = externalMerge.MergedAtUtc,
+                            verifiedAtUtc = externalMerge.VerifiedAtUtc
+                        }
+                    }
                 });
             }
 
@@ -130,7 +225,7 @@ internal static class ReleasePreparePayload
         var taskCount = milestones.Sum(milestone => milestone.Tasks.Count);
         var snapshot = new
         {
-            schemaVersion = 1,
+            schemaVersion = 2,
             capturedAtUtc = DateTime.UtcNow,
             projectId = project.Id,
             projectName = project.Name,
