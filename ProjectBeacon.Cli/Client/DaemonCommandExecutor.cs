@@ -449,7 +449,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
 
         var readiness = await runtime.EnsureReadyAsync(command.LocalRoot, ct);
         if (!readiness.Ready)
-            return (false, null, readiness.Error ?? "The native agent runtime is not ready.");
+            return (false, null, readiness.Error ?? "The selected agent runtime is not ready.");
 
         var originalProjectRoot = readiness.WorkingDirectory ?? Path.GetFullPath(command.LocalRoot);
         var workstationSettings = _loadSettings();
