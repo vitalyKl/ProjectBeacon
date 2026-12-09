@@ -63,7 +63,7 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                 return Result.Failure<PipelineSessionDto>(initialPermission);
 
             var projectLocked = await db.Projects.IgnoreQueryFilters()
-                .Where(project => project.Id == initialTask.ProjectId)
+                .Where(project => project.Id == initialTask.ProjectId && project.DeletedAtUtc == null)
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(project => project.Revision, project => project.Revision), ct);
             if (projectLocked != 1)
@@ -121,11 +121,7 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                 return Result.Failure<PipelineSessionDto>(
                     "GitSync is still pending or running on the workstation pinned to this task. Wait for it to finish before starting the pipeline.",
                     ErrorKind.Conflict);
-
-            // Validate the domain transition before resolving/spawning the model. A repeated
-            // Start must not call the spawner again after another request has already started
-            // this task. The task was loaded AsNoTracking, so this is only an in-memory precheck;
-            // the guarded database transition below remains the durable concurrency boundary.
+            // Validate the domain transition before resolving the model; the guarded update below remains the durable concurrency boundary.
             var expectedStatus = task.Status;
             try
             {
@@ -136,8 +132,6 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                 return Result.Failure<PipelineSessionDto>(exception.Message, ErrorKind.Conflict);
             }
 
-            // Resolve the Planner backend before making the task's workstation pin permanent.
-            // Provider credentials and local model assets are user-owned by the workstation owner.
             SpawnedSession spawned;
             try
             {
@@ -154,6 +148,7 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                     throw;
                 return Result.Failure<PipelineSessionDto>(exception.Message, ErrorCodes.InternalError);
             }
+
 
             var plannerBackendOwnerId = await db.LocalModelBackends
                 .Where(backend => backend.Id == spawned.ModelBackendId.Value)
@@ -266,6 +261,12 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                 db, task.ProjectId, [task.MilestoneId], ct);
             if (releaseBlock is not null)
                 return Result.Failure<PipelineSessionDto>(releaseBlock, ErrorKind.Conflict);
+
+            if (await PipelineSupport.HasRunningPipelineCommandForTaskAsync(
+                db, task.ProjectId, task.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "A previous Pipeline workstation command is still running. Wait for its stop acknowledgement or command recovery before launching another session.",
+                    ErrorKind.Conflict);
 
             if (session.Role == PipelineRole.Planner)
             {
@@ -392,6 +393,7 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                 .FirstOrDefaultAsync(b => b.Id == backendId, ct);
             if (backend is null)
                 return Result.Failure<PipelineSessionDto>("The configured pipeline model backend was not found.");
+
             if (backend.UserId != selectedDevice.UserId)
             {
                 const string mismatchReason =
@@ -434,13 +436,13 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                     ErrorKind.Conflict);
             }
 
-            if (backend.ContextSize <= 0)
-                return Result.Failure<PipelineSessionDto>("PipelineContextSizeInvalid");
-
             if (!await ProjectGitSyncPreflight.TryPinTaskWorkstationAsync(db, task.Id, selectedDevice.Id, ct))
                 return Result.Failure<PipelineSessionDto>(
                     "The task was pinned to a different workstation concurrently. Reload the task before launching the pipeline session.",
                     ErrorKind.Conflict);
+
+            if (backend.ContextSize <= 0)
+                return Result.Failure<PipelineSessionDto>("PipelineContextSizeInvalid");
 
             var model = ChatModelSelection.ResolveBackendModelId(
                 backend.BackendType, backend.Name, backend.ProviderModelId);
@@ -872,6 +874,12 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
                 db, task.ProjectId, [task.MilestoneId], ct);
             if (releaseBlock is not null)
                 return Result.Failure<PipelineSessionDto>(releaseBlock, ErrorKind.Conflict);
+
+            if (await PipelineSupport.HasRunningPipelineCommandForTaskAsync(
+                db, task.ProjectId, task.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "A previous Pipeline workstation command is still running. Wait for its stop acknowledgement or command recovery before retrying a session.",
+                    ErrorKind.Conflict);
 
             var expectedStage = previous.Role switch
             {
