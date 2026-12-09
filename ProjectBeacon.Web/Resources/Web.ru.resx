@@ -4035,4 +4035,26 @@
   <data name="RuntimeDiagnosticsChooseTarget" xml:space="preserve"><value>К проекту подключено несколько работающих станций. Выберите одну перед обновлением статуса или отправкой команд.</value></data>
   <data name="RuntimeDiagnosticsNoOnlineRuntime" xml:space="preserve"><value>Нет работающей станции, привязанной к проекту. Запустите её или подключите станцию в настройках проекта.</value></data>
   <data name="RuntimeDiagnosticsTargetHint" xml:space="preserve"><value>Выберите привязанную к проекту станцию, состояние которой нужно проверить или которой нужно управлять.</value></data>
+  <data name="ExternalMergeProofTitle" xml:space="preserve"><value>Подтверждённое слияние GitHub</value></data>
+  <data name="ExternalMergeProofTarget" xml:space="preserve"><value>Целевая ветка</value></data>
+  <data name="ExternalMergeProofSourceCommit" xml:space="preserve"><value>Проверенный исходный коммит</value></data>
+  <data name="ExternalMergeProofMergeCommit" xml:space="preserve"><value>Коммит слияния GitHub</value></data>
+  <data name="ExternalMergeProofMergedAt" xml:space="preserve"><value>Слито</value></data>
+  <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>Проверено рабочей станцией</value></data>
+  <data name="ExternalMergeProofSourceBranch" xml:space="preserve"><value>Исходная ветка</value></data>
+  <data name="ExternalMergeProofRemoteBaseSha" xml:space="preserve"><value>Полученный коммит целевой ветки</value></data>
+  <data name="ReviewRunEvidenceTitle" xml:space="preserve"><value>Подтверждение проверки</value></data>
+  <data name="ReviewRunStatusStarted" xml:space="preserve"><value>Запущено</value></data>
+  <data name="ReviewRunStatusCompleted" xml:space="preserve"><value>Завершено</value></data>
+  <data name="ReviewRunStatusFailed" xml:space="preserve"><value>Ошибка</value></data>
+  <data name="ReviewRunReviewerAgent" xml:space="preserve"><value>Агент</value></data>
+  <data name="ReviewRunReviewerHuman" xml:space="preserve"><value>Человек</value></data>
+  <data name="ReviewRunLandingProof" xml:space="preserve"><value>Проверка точного исходного коммита</value></data>
+  <data name="ReviewRunCheckProof" xml:space="preserve"><value>Проверка задачи завершена</value></data>
+  <data name="ReviewRunArtifactOnly" xml:space="preserve"><value>Только артефакт ревью</value></data>
+  <data name="ReviewRunStartedAt" xml:space="preserve"><value>Начато</value></data>
+  <data name="ReviewRunCompletedAt" xml:space="preserve"><value>Завершено</value></data>
+  <data name="ReviewRunTargetBranch" xml:space="preserve"><value>Проверенная целевая ветка</value></data>
+  <data name="ReviewRunSourceSha" xml:space="preserve"><value>Проверенный исходный SHA</value></data>
+  <data name="ReviewRunTreeSha" xml:space="preserve"><value>Проверенный SHA дерева</value></data>
 </root>
