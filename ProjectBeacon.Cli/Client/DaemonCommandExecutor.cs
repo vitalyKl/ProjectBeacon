@@ -217,7 +217,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                     // Snapshot remains the default until phase 5. Keep existing review checks
                     // usable there, but this legacy result intentionally contains no checked
                     // task-branch SHA/tree and therefore cannot authorize a landing.
-                    var snapshotReview = WorkstationEval.RunReviewCheck(command.LocalRoot, payload);
+                    var snapshotReview = WorkstationEval.RunReviewCheck(command.LocalRoot, payload, ct);
                     if (!snapshotReview.Success)
                         return (false, null, snapshotReview.Error);
                     return (true, snapshotReview.Value, null);
