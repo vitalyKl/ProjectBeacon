@@ -4035,4 +4035,18 @@
   <data name="RuntimeDiagnosticsChooseTarget" xml:space="preserve"><value>К проекту подключено несколько работающих станций. Выберите одну перед обновлением статуса или отправкой команд.</value></data>
   <data name="RuntimeDiagnosticsNoOnlineRuntime" xml:space="preserve"><value>Нет работающей станции, привязанной к проекту. Запустите её или подключите станцию в настройках проекта.</value></data>
   <data name="RuntimeDiagnosticsTargetHint" xml:space="preserve"><value>Выберите привязанную к проекту станцию, состояние которой нужно проверить или которой нужно управлять.</value></data>
+  <data name="TaskWorkspaceTitle" xml:space="preserve"><value>Рабочая среда задач</value></data>
+  <data name="TaskWorkspaceMode" xml:space="preserve"><value>Режим рабочей среды</value></data>
+  <data name="TaskWorkspaceBranch" xml:space="preserve"><value>Постоянные ветки задач</value></data>
+  <data name="TaskWorkspaceSnapshot" xml:space="preserve"><value>Изолированные снимки</value></data>
+  <data name="TaskWorkspaceModeHelp" xml:space="preserve"><value>В режиме веток для каждой задачи сохраняется отдельная локальная рабочая копия. В режиме снимков создаётся временная изолированная среда.</value></data>
+  <data name="TaskWorktreeRoot" xml:space="preserve"><value>Каталог рабочих копий задач</value></data>
+  <data name="TaskWorktreeRootHelp" xml:space="preserve"><value>Необязательный абсолютный путь. Оставьте поле пустым, чтобы использовать каталог ProjectBeacon по умолчанию на этой рабочей станции.</value></data>
+  <data name="TaskWorktreeRetentionDays" xml:space="preserve"><value>Срок хранения объединённых рабочих копий (дней)</value></data>
+  <data name="TaskWorktreeRetentionHelp" xml:space="preserve"><value>Значение 0 отключает возможность очистки. Очистка предлагает только чистые, неактивные рабочие копии с подтверждённым слиянием, срок хранения которых истёк.</value></data>
+  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve"><value>Автономность landing, автоматическое слияние и откат после проверки настраиваются отдельно для каждого проекта в разделе «Настройки проекта» → «Доставка».</value></data>
+  <data name="PipelineNoSupportedWorkstation" xml:space="preserve"><value>К проекту не привязана рабочая станция с поддерживаемой средой агента.</value></data>
+  <data name="PipelineWorkstationOffline" xml:space="preserve"><value>Рабочая станция, закреплённая за конвейером задач, не в сети.</value></data>
+  <data name="PipelinePreflightNoSupportedWorkstation" xml:space="preserve"><value>К проекту не привязана поддерживаемая рабочая станция агента. Выберите Native или экспериментальный MAF и подключите её.</value></data>
+  <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve"><value>Закреплённая за задачей станция больше не сообщает о поддерживаемой среде агента. Включите Native или экспериментальный MAF либо явно перенесите рабочую копию задачи.</value></data>
 </root>

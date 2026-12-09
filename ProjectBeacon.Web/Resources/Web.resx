@@ -4079,4 +4079,18 @@ No Beacon-hosted coding agent.</value>
   <data name="RuntimeDiagnosticsChooseTarget" xml:space="preserve"><value>Multiple attached workstations are online. Select one before refreshing status or sending controls.</value></data>
   <data name="RuntimeDiagnosticsNoOnlineRuntime" xml:space="preserve"><value>No attached project workstation is online. Start one or attach an online workstation in Project Settings.</value></data>
   <data name="RuntimeDiagnosticsTargetHint" xml:space="preserve"><value>Choose the project-attached workstation whose runtime status or controls you want to use.</value></data>
+  <data name="TaskWorkspaceTitle" xml:space="preserve"><value>Task workspace</value></data>
+  <data name="TaskWorkspaceMode" xml:space="preserve"><value>Workspace mode</value></data>
+  <data name="TaskWorkspaceBranch" xml:space="preserve"><value>Persistent task branches</value></data>
+  <data name="TaskWorkspaceSnapshot" xml:space="preserve"><value>Isolated snapshots</value></data>
+  <data name="TaskWorkspaceModeHelp" xml:space="preserve"><value>Branch mode keeps a separate local worktree for each task. Snapshot mode creates a temporary isolated workspace.</value></data>
+  <data name="TaskWorktreeRoot" xml:space="preserve"><value>Task worktree directory</value></data>
+  <data name="TaskWorktreeRootHelp" xml:space="preserve"><value>Optional absolute path. Leave empty to use the default ProjectBeacon worktree directory on this workstation.</value></data>
+  <data name="TaskWorktreeRetentionDays" xml:space="preserve"><value>Merged worktree retention (days)</value></data>
+  <data name="TaskWorktreeRetentionHelp" xml:space="preserve"><value>Zero disables cleanup eligibility. Cleanup only offers clean, inactive task worktrees whose landing was verified and whose retention period has expired.</value></data>
+  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve"><value>Configure landing autonomy, automatic merge, and post-merge revert for each project under Project settings → Delivery.</value></data>
+  <data name="PipelineNoSupportedWorkstation" xml:space="preserve"><value>No supported agent workstation is attached to this project.</value></data>
+  <data name="PipelineWorkstationOffline" xml:space="preserve"><value>The assigned pipeline workstation is offline.</value></data>
+  <data name="PipelinePreflightNoSupportedWorkstation" xml:space="preserve"><value>No supported agent workstation is assigned to this project. Configure the workstation to use Native or experimental MAF and bring it online.</value></data>
+  <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve"><value>The workstation pinned to this task no longer advertises a supported agent runtime. Enable Native or experimental MAF, or explicitly migrate the task worktree.</value></data>
 </root>
