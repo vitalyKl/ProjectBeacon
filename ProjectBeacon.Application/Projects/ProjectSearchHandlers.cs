@@ -21,6 +21,14 @@ public enum ProjectSearchResultKind
     Report
 }
 
+/// <summary>Identifies which source timestamp is shown in a search result.</summary>
+public enum ProjectSearchTimestampKind
+{
+    Created,
+    Updated,
+    Completed
+}
+
 /// <summary>Bounded search request. Query text is never interpreted as an expression or a filesystem path.</summary>
 public sealed record ProjectSearchRequest(Guid ProjectId, string Query, int Limit = 20);
 
@@ -35,7 +43,8 @@ public sealed record ProjectSearchResultDto(
     string Title,
     string Snippet,
     string Href,
-    DateTime UpdatedAt);
+    DateTime Timestamp,
+    ProjectSearchTimestampKind TimestampKind);
 
 /// <summary>
 /// Performs deterministic substring search over the current project's persisted domain content.
@@ -100,7 +109,8 @@ public sealed class ProjectSearchHandler
                 item.Name,
                 item.Description ?? string.Empty,
                 "/project/settings",
-                item.UpdatedAt ?? item.CreatedAt))
+                item.UpdatedAt ?? item.CreatedAt,
+                item.UpdatedAt is null ? ProjectSearchTimestampKind.Created : ProjectSearchTimestampKind.Updated))
             .FirstOrDefaultAsync(ct);
         if (project is not null)
             matches.Add(project);
@@ -110,7 +120,9 @@ public sealed class ProjectSearchHandler
                 && (item.Title.ToLower().Contains(needle)
                     || (item.Description != null && item.Description.ToLower().Contains(needle))
                     || (item.ReviewNotes != null && item.ReviewNotes.ToLower().Contains(needle))))
-            .OrderByDescending(item => item.CreatedAt)
+            .OrderByDescending(item => item.Title.ToLower().StartsWith(needle))
+            .ThenByDescending(item => item.Title.ToLower().Contains(needle))
+            .ThenByDescending(item => item.CreatedAt)
             .Take(limit)
             .Select(item => new SearchCandidate(
                 ProjectSearchResultKind.Task,
@@ -118,7 +130,8 @@ public sealed class ProjectSearchHandler
                 item.Title,
                 (item.Description ?? string.Empty) + " " + (item.ReviewNotes ?? string.Empty),
                 $"/task/{item.Id}",
-                item.CompletedAt ?? item.CreatedAt))
+                item.CompletedAt ?? item.CreatedAt,
+                item.CompletedAt is null ? ProjectSearchTimestampKind.Created : ProjectSearchTimestampKind.Completed))
             .ToListAsync(ct);
         matches.AddRange(tasks);
 
@@ -126,7 +139,9 @@ public sealed class ProjectSearchHandler
             .Where(item => item.ProjectId == request.ProjectId
                 && (item.Title.ToLower().Contains(needle)
                     || item.SectionsText.ToLower().Contains(needle)))
-            .OrderByDescending(item => item.UpdatedAt)
+            .OrderByDescending(item => item.Title.ToLower().StartsWith(needle))
+            .ThenByDescending(item => item.Title.ToLower().Contains(needle))
+            .ThenByDescending(item => item.UpdatedAt)
             .Take(limit)
             .Select(item => new SearchCandidate(
                 ProjectSearchResultKind.Context,
@@ -134,7 +149,8 @@ public sealed class ProjectSearchHandler
                 item.Title,
                 item.SectionsText,
                 "/context",
-                item.UpdatedAt))
+                item.UpdatedAt,
+                ProjectSearchTimestampKind.Updated))
             .ToListAsync(ct);
         matches.AddRange(context);
 
@@ -144,7 +160,9 @@ public sealed class ProjectSearchHandler
                     || item.Context.ToLower().Contains(needle)
                     || item.DecisionBody.ToLower().Contains(needle)
                     || (item.Consequences != null && item.Consequences.ToLower().Contains(needle))))
-            .OrderByDescending(item => item.CreatedAt)
+            .OrderByDescending(item => item.Title.ToLower().StartsWith(needle))
+            .ThenByDescending(item => item.Title.ToLower().Contains(needle))
+            .ThenByDescending(item => item.CreatedAt)
             .Take(limit)
             .Select(item => new SearchCandidate(
                 ProjectSearchResultKind.Decision,
@@ -152,7 +170,8 @@ public sealed class ProjectSearchHandler
                 item.Title,
                 item.Context + " " + item.DecisionBody + " " + (item.Consequences ?? string.Empty),
                 "/decisions",
-                item.CreatedAt))
+                item.CreatedAt,
+                ProjectSearchTimestampKind.Created))
             .ToListAsync(ct);
         matches.AddRange(decisions);
 
@@ -168,7 +187,9 @@ public sealed class ProjectSearchHandler
                         || (item.Description != null && item.Description.ToLower().Contains(needle))
                         || (item.TargetVersion != null && item.TargetVersion.ToLower().Contains(needle))
                         || item.TargetBranch.ToLower().Contains(needle)))
-                .OrderByDescending(item => item.UpdatedAt ?? item.CreatedAt)
+                .OrderByDescending(item => item.Title.ToLower().StartsWith(needle))
+                .ThenByDescending(item => item.Title.ToLower().Contains(needle))
+                .ThenByDescending(item => item.UpdatedAt ?? item.CreatedAt)
                 .Take(limit)
                 .Select(item => new SearchCandidate(
                     ProjectSearchResultKind.Release,
@@ -176,7 +197,8 @@ public sealed class ProjectSearchHandler
                     item.Name,
                     (item.Description ?? string.Empty) + " " + (item.TargetVersion ?? string.Empty) + " " + item.TargetBranch,
                     "/roadmap",
-                    item.UpdatedAt ?? item.CreatedAt))
+                    item.UpdatedAt ?? item.CreatedAt,
+                    item.UpdatedAt is null ? ProjectSearchTimestampKind.Created : ProjectSearchTimestampKind.Updated))
                 .ToListAsync(ct);
             matches.AddRange(releases);
         }
@@ -185,7 +207,9 @@ public sealed class ProjectSearchHandler
             .Where(item => item.ProjectId == request.ProjectId
                 && (item.Title.ToLower().Contains(needle)
                     || item.BodyMarkdown.ToLower().Contains(needle)))
-            .OrderByDescending(item => item.CreatedAt)
+            .OrderByDescending(item => item.Title.ToLower().StartsWith(needle))
+            .ThenByDescending(item => item.Title.ToLower().Contains(needle))
+            .ThenByDescending(item => item.CreatedAt)
             .Take(limit)
             .Select(item => new SearchCandidate(
                 ProjectSearchResultKind.Report,
@@ -193,13 +217,14 @@ public sealed class ProjectSearchHandler
                 item.Title,
                 item.BodyMarkdown,
                 "/reports",
-                item.CreatedAt))
+                item.CreatedAt,
+                ProjectSearchTimestampKind.Created))
             .ToListAsync(ct);
         matches.AddRange(reports);
 
         var results = matches
             .OrderByDescending(item => TitleScore(item.Title, query))
-            .ThenByDescending(item => item.UpdatedAt)
+            .ThenByDescending(item => item.Timestamp)
             .ThenBy(item => item.Kind)
             .Take(limit)
             .Select(item => new ProjectSearchResultDto(
@@ -208,7 +233,8 @@ public sealed class ProjectSearchHandler
                 item.Title,
                 CreateSnippet(item.Title, item.Content, query),
                 item.Href,
-                item.UpdatedAt))
+                item.Timestamp,
+                item.TimestampKind))
             .ToList();
 
         return Result.Ok<IReadOnlyList<ProjectSearchResultDto>>(results);
@@ -247,5 +273,6 @@ public sealed class ProjectSearchHandler
         string Title,
         string Content,
         string Href,
-        DateTime UpdatedAt);
+        DateTime Timestamp,
+        ProjectSearchTimestampKind TimestampKind);
 }
