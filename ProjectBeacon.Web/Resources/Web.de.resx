@@ -4094,4 +4094,12 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ReviewRunTargetBranch" xml:space="preserve"><value>Geprüfter Zielbranch</value></data>
   <data name="ReviewRunSourceSha" xml:space="preserve"><value>Geprüfte Source-SHA</value></data>
   <data name="ReviewRunTreeSha" xml:space="preserve"><value>Geprüfte Tree-SHA</value></data>
+  <data name="VerifiedCandidateEvidence" xml:space="preserve"><value>Verifizierter Candidate-Nachweis</value></data>
+  <data name="CandidateBaseSha" xml:space="preserve"><value>Basis-Commit-SHA</value></data>
+  <data name="CandidatePreparedCommitSha" xml:space="preserve"><value>Vorbereiteter Commit-SHA</value></data>
+  <data name="CandidateSha" xml:space="preserve"><value>Candidate-Commit-SHA</value></data>
+  <data name="CandidateTreeSha" xml:space="preserve"><value>Candidate-Tree-SHA</value></data>
+  <data name="CandidateManifestSha256" xml:space="preserve"><value>Manifest-SHA-256</value></data>
+  <data name="CandidatePreparedAt" xml:space="preserve"><value>Vorbereitet am</value></data>
+  <data name="CandidateEvidenceUnavailable" xml:space="preserve"><value>Der Candidate-Nachweis konnte nicht geladen werden. Die Veröffentlichung bleibt deaktiviert, bis der verifizierte Nachweis verfügbar ist.</value></data>
 </root>

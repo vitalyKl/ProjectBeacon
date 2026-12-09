@@ -56,7 +56,10 @@ internal static class ReleaseAuthorization
 
 internal static class ReleaseMapping
 {
-    public static ReleaseDto ToDto(Release release, int milestoneCount) =>
+    public static ReleaseDto ToDto(
+        Release release,
+        int milestoneCount,
+        ReleaseCandidateProofDto? candidateProof = null) =>
         new(
             release.Id, release.ProjectId, release.Name, release.Description,
             release.TargetVersion, release.TargetBranch, release.Status, release.Order,
@@ -66,7 +69,23 @@ internal static class ReleaseMapping
             release.VerificationCommandId, release.PreparationResultJson, release.PreparationError,
             release.PublicationStatus, release.PublicationRevision, release.PublicationTagPushed,
             release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
-            release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc);
+            release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha,
+            release.DeployedAtUtc, candidateProof);
+
+    public static ReleaseCandidateProofDto ToCandidateProofDto(ReleaseCandidateSnapshot snapshot) =>
+        new(
+            snapshot.CandidateId,
+            snapshot.Version,
+            snapshot.TagName,
+            snapshot.TargetBranch,
+            snapshot.BaseSha,
+            snapshot.PreparedCommitSha,
+            snapshot.CandidateSha,
+            snapshot.CandidateTreeSha,
+            snapshot.VersionPolicyRevision,
+            snapshot.ReleaseRevision,
+            snapshot.ManifestSha256,
+            snapshot.PreparedAtUtc);
 }
 
 public sealed class ListProjectReleasesHandler
@@ -113,7 +132,31 @@ public sealed class ListProjectReleasesHandler
                 release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
                 release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc))
             .ToArrayAsync(ct);
-        return Result.Ok<IReadOnlyList<ReleaseDto>>(releases);
+        var candidateProofs = await db.ReleaseCandidateSnapshots.AsNoTracking()
+            .Where(snapshot => snapshot.ProjectId == projectId)
+            .Select(snapshot => new
+            {
+                snapshot.ReleaseId,
+                Proof = new ReleaseCandidateProofDto(
+                    snapshot.CandidateId,
+                    snapshot.Version,
+                    snapshot.TagName,
+                    snapshot.TargetBranch,
+                    snapshot.BaseSha,
+                    snapshot.PreparedCommitSha,
+                    snapshot.CandidateSha,
+                    snapshot.CandidateTreeSha,
+                    snapshot.VersionPolicyRevision,
+                    snapshot.ReleaseRevision,
+                    snapshot.ManifestSha256,
+                    snapshot.PreparedAtUtc)
+            })
+            .ToDictionaryAsync(item => item.ReleaseId, item => item.Proof, ct);
+        var withCandidateProof = releases.Select(release =>
+            candidateProofs.TryGetValue(release.Id, out var proof)
+                ? release with { CandidateProof = proof }
+                : release).ToArray();
+        return Result.Ok<IReadOnlyList<ReleaseDto>>(withCandidateProof);
     }
 }
 
@@ -159,9 +202,27 @@ public sealed class GetReleaseHandler
                 release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
                 release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc))
             .FirstOrDefaultAsync(ct);
-        return dto is null
-            ? Result.Failure<ReleaseDto>("Release not found.", ErrorKind.NotFound)
-            : Result.Ok(dto);
+        if (dto is null)
+            return Result.Failure<ReleaseDto>("Release not found.", ErrorKind.NotFound);
+
+        var candidateProof = await db.ReleaseCandidateSnapshots.AsNoTracking()
+            .Where(snapshot => snapshot.ProjectId == request.ProjectId
+                && snapshot.ReleaseId == request.ReleaseId)
+            .Select(snapshot => new ReleaseCandidateProofDto(
+                snapshot.CandidateId,
+                snapshot.Version,
+                snapshot.TagName,
+                snapshot.TargetBranch,
+                snapshot.BaseSha,
+                snapshot.PreparedCommitSha,
+                snapshot.CandidateSha,
+                snapshot.CandidateTreeSha,
+                snapshot.VersionPolicyRevision,
+                snapshot.ReleaseRevision,
+                snapshot.ManifestSha256,
+                snapshot.PreparedAtUtc))
+            .FirstOrDefaultAsync(ct);
+        return Result.Ok(dto with { CandidateProof = candidateProof });
     }
 }
 
