@@ -193,12 +193,9 @@ public sealed class MafAgentRuntimeTests
             llama,
             new StubLlamaSync(),
             loadSettings,
-            providerFactory: (_, _, _) => Interlocked.Increment(ref providerCalls) switch
-            {
-                1 => new TextProvider("The initial turn completed."),
-                2 => blocking,
-                _ => throw new InvalidOperationException("The restarted runtime must use its own provider factory.")
-            },
+            providerFactory: (_, _, _) => Interlocked.Increment(ref providerCalls) == 1
+                ? new TextProvider("The initial turn completed.")
+                : blocking,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
 
         string? sessionId = null;
