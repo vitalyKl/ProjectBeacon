@@ -23,7 +23,7 @@ public sealed record ReleaseDto(
     Guid? CandidateId = null,
     Guid? PreparationCommandId = null,
     Guid? VerificationCommandId = null,
-    string? PreparationResultJson = null,
+    string? PreparationPullRequestUrl = null,
     string? PreparationError = null,
     ReleasePublicationStatus PublicationStatus = ReleasePublicationStatus.NotStarted,
     int PublicationRevision = 1,
