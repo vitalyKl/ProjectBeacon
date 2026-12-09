@@ -1077,6 +1077,7 @@ public sealed class RunPipelineSessionDispatchTests
             yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Pipeline agent completed.");
             yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 12, CompletionTokens: 7);
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: finishReason);
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
             await Task.CompletedTask;
         }
     }

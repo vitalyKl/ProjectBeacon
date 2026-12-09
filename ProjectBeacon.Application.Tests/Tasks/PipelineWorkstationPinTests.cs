@@ -635,15 +635,17 @@ public sealed partial class PipelineHandlerTests
         return device;
     }
 
-    private async Task<DaemonDevice> AddMafWorkstationAsync(Guid projectId, string name)
+    private async Task<DaemonDevice> AddMafWorkstationAsync(
+        Guid projectId, string name, Guid? ownerId = null)
     {
-        var user = User.Create(
+        User? newUser = null;
+        var runtimeOwnerId = ownerId ?? (newUser = User.Create(
             "pipeline-maf-workstation-" + Guid.NewGuid().ToString("N"),
             $"pipeline-maf-workstation-{Guid.NewGuid():N}@beacon.local",
-            "hash");
+            "hash")).Id;
         var device = DaemonDevice.Create(
             name,
-            user.Id,
+            runtimeOwnerId,
             "fp-" + Guid.NewGuid().ToString("N"),
             "hash-" + Guid.NewGuid().ToString("N"),
             "bcd_" + Guid.NewGuid().ToString("N"));
@@ -653,7 +655,8 @@ public sealed partial class PipelineHandlerTests
 
         using (TenantScope.EnterUnscoped())
         {
-            _db.Users.Add(user);
+            if (newUser is not null)
+                _db.Users.Add(newUser);
             _db.DaemonDevices.Add(device);
             _db.ProjectRuntimes.Add(ProjectRuntime.Create(projectId, device.Id, Path.GetTempPath()));
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -772,7 +775,20 @@ public sealed partial class PipelineHandlerTests
     public async Task SelectedMafWorkstationDoesNotSetLegacyOnlineNativeFlagWhenNativeIsAlsoAttached()
     {
         var (projectId, task) = await SeedTaskAsync("Mixed Native and MAF workstations");
-        var mafDevice = await AddMafWorkstationAsync(projectId, "Selected MAF workstation");
+        Guid plannerModelOwnerId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var nativeDeviceId = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == projectId)
+                .Select(runtime => runtime.DeviceId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+            plannerModelOwnerId = await _db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.Id == nativeDeviceId)
+                .Select(device => device.UserId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+        }
+        var mafDevice = await AddMafWorkstationAsync(
+            projectId, "Selected MAF workstation", plannerModelOwnerId);
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
 
         var started = await new StartPipelineHandler(factory, new FakeSpawner())
