@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Cli.Client.AgentHarness;
 
+using System.Diagnostics;
 using System.Text.Json.Nodes;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client.ModelSwapping;
