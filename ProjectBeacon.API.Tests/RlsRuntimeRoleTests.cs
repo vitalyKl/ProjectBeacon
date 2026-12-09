@@ -209,6 +209,23 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         var currentTenant = new TenantContext();
         currentTenant.Assign(null, s_orgB, unscoped: false);
         var factory = new BeaconDbFactory(NewAppOptions(_appConn), currentTenant);
+        var globalTenant = new TenantContext();
+        globalTenant.Assign(null, null, unscoped: true);
+
+        // Verify the exact database session used by the handler has an explicit
+        // unscoped RLS window and can see the seeded membership rows. EF
+        // IgnoreQueryFilters alone must never be treated as an RLS bypass.
+        await using (var probe = factory.CreateDbContext(globalTenant))
+        {
+            await using var command = probe.Database.GetDbConnection().CreateCommand();
+            command.CommandText = "SELECT current_setting('app.tenant_unscoped', true), (SELECT count(*) FROM \"OrgMembers\")";
+            await probe.Database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+            await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+            Assert.True(await reader.ReadAsync(TestContext.Current.CancellationToken));
+            Assert.Equal("true", reader.GetString(0));
+            Assert.Equal(2L, reader.GetInt64(1));
+        }
+
         var handler = new ListAdministrableOrgsHandler(factory);
         var actor = new ActorContext(
             ActorType.Human, _user, false, null, null, null, null, ApiTokenCapability.None);
