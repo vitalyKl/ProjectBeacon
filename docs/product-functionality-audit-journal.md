@@ -683,3 +683,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - When that token is cancelled, `ProcessRunner` kills the entire child process tree, waits for the direct process to exit and drains stdout/stderr before returning the cancellation to the caller. This preserves the invariant that an isolated worktree is not cleaned up while the check process is still using it.
 - Added a cross-platform regression test using a long-running shell command and a short cancellation window.
 - This does not implement generic Pipeline model-turn Stop/Ack; that remains a separate protocol from local eval/review-check execution.
+
+
+## 2026-12-09 — Typed review and delivery evidence in Task Detail
+
+- Task Detail previously showed LandingAttempt details but did not expose a safe read model for the exact latest ReviewRun or immutable external GitHub merge proof.
+- `PipelineStateDto` now exposes a limited `ReviewRunProofDto` without `ArtifactRef`, actor/device IDs or check command hash. It separately exposes `RemoteLandingProofDto` only when the proof is tied to the exact latest LandingAttempt or to the latest approved landing ReviewRun for a closed task without a Beacon LandingAttempt.
+- The match includes ProjectId, TaskId, ReviewRunId, source SHA, device and target branch; a proof from a different task/review/attempt is not attached by TaskId alone.
+- TaskPipelinePanel distinguishes Review Check Evidence from Verified GitHub Merge. Review Notes remain the task-level human/agent summary and are not overwritten by this projection.
+- Regression tests cover exact task binding, external merge without LandingAttempt, mismatched ReviewRun, and UI non-disclosure of local artifact/actor details. No schema change.
