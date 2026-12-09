@@ -653,3 +653,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Dashboard labels each value as `Created` or `Completed` and emits an ISO `datetime` attribute while retaining local display formatting. The panel is named Recent Tasks rather than Recent Activity.
 - The same distinction is asserted for the overview DTO and the project-list DTO. Labels are localized in EN/DE/JA/RU/ZH.
 - This is intentionally not presented as a complete activity history. A true last-activity date needs a persisted task update/activity source; until that exists the UI identifies the actual timestamp rather than implying edits or status changes.
+
+
+## 2026-12-09 — Propagate cancellation into local eval/review-check processes
+
+### Confirmed issue and correction
+- `WorkstationEval` invoked `EvalCheck.Execute` synchronously without passing its cancellation token. Cancelling an Eval or ReviewCheck command therefore cancelled the server/daemon wait path but could leave the child check process running against the temporary worktree.
+- `EvalCheck.Execute` now passes the token into `ProcessRunner.RunAsync`; all three call sites in `WorkstationEval` pass the original command token, and the legacy `RunReviewCheck` entry point also accepts and forwards the token from `DaemonCommandExecutor`.
+- When that token is cancelled, `ProcessRunner` kills the entire child process tree, waits for the direct process to exit and drains stdout/stderr before returning the cancellation to the caller. This preserves the invariant that an isolated worktree is not cleaned up while the check process is still using it.
+- Added a cross-platform regression test using a long-running shell command and a short cancellation window.
+- This does not implement generic Pipeline model-turn Stop/Ack; that remains a separate protocol from local eval/review-check execution.
