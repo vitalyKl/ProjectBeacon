@@ -225,6 +225,80 @@ public sealed partial class PipelineHandlerTests
         }
     }
 
+
+    [Fact]
+    public async Task PipelineState_DoesNotAttachRemoteProofWhenLandingDeviceOrTargetDoesNotMatch()
+    {
+        var (projectId, task) = await SeedTaskAsync("Mismatched landing target");
+        Guid deviceId;
+        Guid userId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var runtime = await _db.ProjectRuntimes.SingleAsync(
+                item => item.ProjectId == projectId,
+                TestContext.Current.CancellationToken);
+            var device = await _db.DaemonDevices.SingleAsync(
+                item => item.Id == runtime.DeviceId,
+                TestContext.Current.CancellationToken);
+            deviceId = device.Id;
+            userId = device.UserId;
+        }
+
+        var reviewRunId = Guid.NewGuid();
+        var sourceSha = new string('a', 40);
+        var attempt = LandingAttempt.Start(
+            projectId,
+            task.Id,
+            reviewRunId,
+            userId,
+            deviceId,
+            "main",
+            sourceSha,
+            new string('b', 40),
+            new string('f', 64),
+            "Approved task branch ready for landing.");
+        attempt.RecordPreview("main", new string('c', 40), new string('d', 40), null, 0, null);
+        attempt.MarkExecutePending();
+        attempt.RecordLanded(new string('e', 40), new string('d', 40), 0, new string('1', 64));
+
+        // Reuse the exact review and source SHA but deliberately forge a different
+        // device/target identity. The UI projection must not treat it as this attempt's proof.
+        var mismatchedProof = RemoteLandingProof.Create(
+            projectId,
+            task.Id,
+            Guid.NewGuid(),
+            reviewRunId,
+            "acme/project",
+            44,
+            "https://github.com/acme/project/pull/44",
+            $"beacon/task/{task.Id:N}",
+            "release",
+            sourceSha,
+            new string('e', 40),
+            new string('c', 40),
+            DateTime.UtcNow.AddMinutes(-1),
+            DateTime.UtcNow);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.LandingAttempts.Add(attempt);
+            _db.RemoteLandingProofs.Add(mismatchedProof);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var persistedTask = await _db.Tasks.SingleAsync(
+                item => item.Id == task.Id,
+                TestContext.Current.CancellationToken);
+            var state = await PipelineSupport.StateAsync(
+                _db,
+                persistedTask,
+                TestContext.Current.CancellationToken);
+
+            Assert.NotNull(state.LatestLandingAttempt);
+            Assert.Equal(reviewRunId, state.LatestLandingAttempt!.ReviewRunId);
+            Assert.Null(state.RemoteLandingProof);
+        }
+    }
+
     [Fact]
     public async Task PipelineState_DoesNotAttachProofFromAnotherReviewRun()
     {
