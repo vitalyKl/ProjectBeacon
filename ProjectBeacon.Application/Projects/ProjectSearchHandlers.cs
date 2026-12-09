@@ -110,7 +110,7 @@ public sealed class ProjectSearchHandler
                 item.Description ?? string.Empty,
                 "/project/settings",
                 item.UpdatedAt ?? item.CreatedAt,
-                item.UpdatedAt is null ? ProjectSearchTimestampKind.Created : ProjectSearchTimestampKind.Updated))
+                item.UpdatedAt == null ? ProjectSearchTimestampKind.Created : ProjectSearchTimestampKind.Updated))
             .FirstOrDefaultAsync(ct);
         if (project is not null)
             matches.Add(project);
@@ -131,7 +131,7 @@ public sealed class ProjectSearchHandler
                 (item.Description ?? string.Empty) + " " + (item.ReviewNotes ?? string.Empty),
                 $"/task/{item.Id}",
                 item.CompletedAt ?? item.CreatedAt,
-                item.CompletedAt is null ? ProjectSearchTimestampKind.Created : ProjectSearchTimestampKind.Completed))
+                item.CompletedAt == null ? ProjectSearchTimestampKind.Created : ProjectSearchTimestampKind.Completed))
             .ToListAsync(ct);
         matches.AddRange(tasks);
 
@@ -187,8 +187,8 @@ public sealed class ProjectSearchHandler
                         || (item.Description != null && item.Description.ToLower().Contains(needle))
                         || (item.TargetVersion != null && item.TargetVersion.ToLower().Contains(needle))
                         || item.TargetBranch.ToLower().Contains(needle)))
-                .OrderByDescending(item => item.Title.ToLower().StartsWith(needle))
-                .ThenByDescending(item => item.Title.ToLower().Contains(needle))
+                .OrderByDescending(item => item.Name.ToLower().StartsWith(needle))
+                .ThenByDescending(item => item.Name.ToLower().Contains(needle))
                 .ThenByDescending(item => item.UpdatedAt ?? item.CreatedAt)
                 .Take(limit)
                 .Select(item => new SearchCandidate(
