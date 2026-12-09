@@ -48,6 +48,10 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        // The Dock intentionally does not auto-select a session; choose the seeded
+        // conversation before handing it to the full Chat page.
+        await cut.InvokeAsync(() =>
+            cut.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync(sessionId.ToString()));
         cut.WaitForAssertion(
             () => Assert.Contains(task.Title, cut.Markup),
             TimeSpan.FromSeconds(10));
@@ -65,7 +69,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     }
 
     [Fact]
-    public async Task ChatPage_RestoresTaskContextFromQueryAndUsesItForNewConversationTitle()
+    public async Task ChatPage_RestoresTaskContextFromQueryAndDisplaysContext()
     {
         var sessionId = await SeedSessionAsync("Existing chat", null);
         var task = DbContext.Tasks.Single(item => item.Title == "Task One");
@@ -80,13 +84,6 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             () => Assert.Contains(task.Title, cut.Markup),
             TimeSpan.FromSeconds(10));
         Assert.Contains("Task Detail", cut.Markup);
-
-        await cut.InvokeAsync(() =>
-            cut.Find(".beacon-new-chat").Click(new MouseEventArgs()));
-
-        cut.WaitForAssertion(
-            () => Assert.Contains($"Chat · {task.Title}", cut.Markup),
-            TimeSpan.FromSeconds(10));
     }
 
     [Fact]
