@@ -67,6 +67,7 @@ Customer route: /chat. A global ChatDock is also hosted in MainLayout.
 - NativeAgentRuntime runs locally inside beacon client and implements the IAgentRuntime contract.
 - The runtime composes a session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor.
 - Configured Anthropic and OpenAI-compatible provider paths and local models served through the workstation model proxy are supported by the native provider layer.
+- Model runtime diagnostics reads and controls only online workstations explicitly attached to the current project. If several are online, the user selects the target; implicit targeting is allowed only when exactly one attached runtime is online. This is separate from Pipeline's task-pinned workstation.
 - Provider errors, usage, tool calls, live deltas and session state are surfaced back to the Web UI.
 - Context compaction has a bounded retry for provider context-length rejection.
 - The server does not host the agent loop or expose an inbound workstation execution port.

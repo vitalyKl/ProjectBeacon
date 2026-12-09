@@ -352,7 +352,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 
 Функции рядом, но их нельзя механически объединять:
 
-- **Agents / Runtime Diagnostics** читает model runtime (LlamaSwap status), показывает загруженную модель и host load, позволяет refresh/reload/unload. Это состояние model execution.
+- **Agents / Runtime Diagnostics** читает model runtime (LlamaSwap status), показывает загруженную модель и host load, позволяет refresh/reload/unload только для online ProjectRuntime, подключённой к активному проекту. При нескольких online workstation пользователь должен выбрать одну; автоматический выбор допустим только при единственной online runtime. Это состояние model execution, отдельно от task workstation pinning в Pipeline.
 - **Workstations / Probe** показывает last probe/capabilities конкретной машины, доступность runtime/toolchain и поддерживает install prerequisites. Это состояние workstation/daemon.
 - **Agents / Apply on Device** применяет пользовательскую agent-конфигурацию к выбранному project runtime device.
 - **Project Settings / Project folder** привязывает конкретный проектный каталог к устройству. Это другой объект и другой scope.

@@ -4060,46 +4060,10 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="RecentTasks" xml:space="preserve"><value>最近のタスク</value></data>
   <data name="NoRecentTasks" xml:space="preserve"><value>最近のタスクはありません。</value></data>
   <data name="ChatNeedsOwnedWorkstation" xml:space="preserve"><value>チャットではワークステーション所有者の個人用プロバイダー接続を使用します。プロジェクト設定 → プロジェクトフォルダーで、ご自身のワークステーションをこのプロジェクトに接続してください。</value></data>
-  <data name="TaskWorkspaceTitle" xml:space="preserve">
-    <value>タスクのワークスペース</value>
-  </data>
-  <data name="TaskWorkspaceMode" xml:space="preserve">
-    <value>ワークスペースモード</value>
-  </data>
-  <data name="TaskWorkspaceBranch" xml:space="preserve">
-    <value>タスクごとの永続ブランチ</value>
-  </data>
-  <data name="TaskWorkspaceSnapshot" xml:space="preserve">
-    <value>分離されたスナップショット</value>
-  </data>
-  <data name="TaskWorkspaceModeHelp" xml:space="preserve">
-    <value>ブランチモードではタスクごとにローカルのワークツリーを保持します。スナップショットモードでは一時的な分離ワークスペースを作成します。</value>
-  </data>
-  <data name="TaskWorktreeRoot" xml:space="preserve">
-    <value>タスクのワークツリーディレクトリ</value>
-  </data>
-  <data name="TaskWorktreeRootHelp" xml:space="preserve">
-    <value>任意の絶対パスです。空欄の場合、このワークステーションの ProjectBeacon 既定ディレクトリを使用します。</value>
-  </data>
-  <data name="TaskWorktreeRetentionDays" xml:space="preserve">
-    <value>マージ済みワークツリーの保持期間（日）</value>
-  </data>
-  <data name="TaskWorktreeRetentionHelp" xml:space="preserve">
-    <value>0 にするとクリーンアップ対象になりません。保持期間を過ぎた、マージ確認済みで未使用かつ変更のないワークツリーのみが削除候補になります。</value>
-  </data>
-  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve">
-    <value>ランディングの自動化レベル、自動マージ、マージ後チェック失敗時のリバートは、プロジェクト設定 → 配信でプロジェクトごとに設定します。</value>
-  </data>
-  <data name="PipelineNoSupportedWorkstation" xml:space="preserve">
-      <value>このプロジェクトに対応するエージェントのワークステーションが割り当てられていません。</value>
-    </data>
-  <data name="PipelineWorkstationOffline" xml:space="preserve">
-      <value>割り当てられたパイプライン用ワークステーションはオフラインです。</value>
-    </data>
-  <data name="PipelinePreflightNoSupportedWorkstation" xml:space="preserve">
-      <value>このプロジェクトに対応するエージェントのワークステーションが割り当てられていません。Native または実験的な MAF を設定し、オンラインにしてください。</value>
-    </data>
-  <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
-      <value>このタスクに固定されたワークステーションが対応するエージェントランタイムを報告しなくなりました。Native または実験的な MAF を有効にするか、タスクのワークツリーを明示的に移行してください。</value>
-    </data>
+  <data name="RuntimeDiagnosticsTarget" xml:space="preserve"><value>ワークステーションを選択</value></data>
+  <data name="SelectRuntime" xml:space="preserve"><value>ワークステーションを選択</value></data>
+  <data name="RuntimeDiagnosticsNoProjectRuntime" xml:space="preserve"><value>このプロジェクトにワークステーションが接続されていません。プロジェクト設定 → プロジェクトフォルダーから接続してください。</value></data>
+  <data name="RuntimeDiagnosticsChooseTarget" xml:space="preserve"><value>複数の接続済みワークステーションがオンラインです。状態の更新や操作を行う前に選択してください。</value></data>
+  <data name="RuntimeDiagnosticsNoOnlineRuntime" xml:space="preserve"><value>このプロジェクトに接続されたオンラインのワークステーションがありません。起動するか、プロジェクト設定で接続してください。</value></data>
+  <data name="RuntimeDiagnosticsTargetHint" xml:space="preserve"><value>状態の確認や操作を行う、このプロジェクトに接続されたワークステーションを選択してください。</value></data>
 </root>
