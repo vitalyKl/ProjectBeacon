@@ -3524,3 +3524,9 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Attachment list/download/upload routes already had TaskRead/TaskWrite HTTP filters, but the Web TaskAttachmentsPanel invoked the shared IAttachmentService directly. DatabaseAttachmentService previously did not authorize ListTaskAsync or ReadTaskAsync and treated the upload actor only as creator metadata.
 - The service now requires an ActorContext on list/read and enforces exact Task/Read for metadata/binary reads and Task/Update for writes. Upload checks before consuming the stream and rechecks inside the write transaction. API endpoints, Blazor and Organization Data Export pass the authenticated/authorized actor.
 - Regression coverage verifies a non-member cannot list/read/upload and a TaskRead-only API token cannot upload. Existing upload validation, storage/quota behavior and download headers are unchanged.
+
+### Propagate cancellation into local eval/review-check processes
+
+- `EvalCheck.Execute` accepts and forwards the command cancellation token to `ProcessRunner`; all three `WorkstationEval` call sites now pass it.
+- On cancellation, `ProcessRunner` kills the entire child process tree, waits for exit and drains redirected output before the caller can clean up the isolated worktree.
+- Added a cross-platform long-running-process cancellation regression test. This is local check-process cancellation, not generic Planner/Actor Stop/Ack.
