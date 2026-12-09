@@ -344,6 +344,12 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                     $"The configured and active workstation runtimes do not match. Configured: '{configuredRuntime ?? "unknown"}'; active: '{activeRuntime ?? "unknown"}'. Restart the workstation client after changing its runtime.",
                     ErrorKind.Conflict);
             }
+            if (!ProjectGitSyncPreflight.IsActiveAgentRuntimeReady(selectedDevice.ProbeJson))
+            {
+                return Result.Failure<PipelineSessionDto>(
+                    $"The active '{activeRuntime}' workstation runtime reports that it is unavailable or unhealthy. Check runtime diagnostics and retry after it becomes ready.",
+                    ErrorKind.Conflict);
+            }
             if (session.Role == PipelineRole.Actor && session.SubtaskId is { } mcpSubtaskId)
             {
                 var actorGrants = await db.Subtasks.AsNoTracking()
