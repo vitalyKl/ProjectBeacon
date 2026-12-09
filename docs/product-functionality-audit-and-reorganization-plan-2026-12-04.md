@@ -169,8 +169,8 @@ Control Plane сюда не включается. Он остаётся отде
 | Pipeline actions | TaskDetail / PipelineDialog | SIMPLIFY PRESENTATION | Сгруппировать primary, secondary и destructive действия; не убирать retry/cancel/reopen/force-close без замены сценария |
 | Pipeline activity | PipelineActivityPanel / PipelinePendingFormsPanel | KEEP + SPLIT PRESENTATION | Оставить ленту активности по сессиям; интерактивные формы вынести в отдельную область Agent Requests, не теряя answer state |
 | Context brief | TaskContextPanel | KEEP | Оставить предварительный просмотр собранного контекста и бюджета в задаче |
-| ChatDock | MainLayout / ChatDock | SIMPLIFY | Сделать quick interaction: текущий диалог, короткий prompt, краткий статус и переход в /chat. Убрать дублирующие полноценные controls по мере проверки parity |
-| Full Chat | /chat | KEEP | Единственное полное рабочее место для истории, сессий, модели, streaming, tool calls, forms, Plan/Act, retry и abort |
+| ChatDock | MainLayout / ChatDock | SIMPLIFY | Сделать quick interaction: текущий диалог, короткий prompt, краткий статус и переход в /chat. Убрать дублирующие полноценные controls по мере проверки parity. Создание новой сессии использует только онлайн-станцию текущего пользователя, явно подключённую к проекту; при отсутствии показывать понятный переход к настройкам проекта. |
+| Full Chat | /chat | KEEP | Единственное полное рабочее место для истории, сессий, модели, streaming, tool calls, forms, Plan/Act, retry и abort. Новая сессия использует только онлайн-станцию, принадлежащую вызывающему пользователю и подключённую к текущему проекту. |
 | Global command palette | CommandPalette | RENAME / CLARIFY | Называть Navigate/Commands или явно обозначить навигационное назначение. Не обещать поиск содержимого |
 | Global data search | отсутствует как полноценный сценарий | GAP | Добавить поиск по задачам, проектам, Context, Decisions, Releases и Reports |
 

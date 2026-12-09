@@ -4057,4 +4057,5 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="SearchResultReport" xml:space="preserve">
     <value>レポート</value>
   </data>
+  <data name="ChatNeedsOwnedWorkstation" xml:space="preserve"><value>Chat はワークステーション所有者の個人用プロバイダー接続を使用します。プロジェクト設定 → プロジェクトフォルダーで自分のワークステーションを接続してください。</value></data>
 </root>

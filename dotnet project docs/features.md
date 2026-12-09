@@ -62,7 +62,7 @@ Current detailed contract: task-pipeline-local-agents.md. UI components include 
 
 Customer route: /chat. A global ChatDock is also hosted in MainLayout.
 
-- Chat supports persistent sessions, streaming text/reasoning/tool parts, model selection, usage/context display, Plan/Act switching, reasoning effort, interactive forms, abort and retry.
+- Chat supports persistent sessions, streaming text/reasoning/tool parts, model selection, usage/context display, Plan/Act switching, reasoning effort, interactive forms, abort and retry. New sessions use only an online workstation owned by the caller and explicitly attached to the current project; another member's runtime is never a fallback.
 - ChatPane is shared between the full /chat page and ChatDock. The current Dock still exposes a large subset of the full chat workflow; it is not yet limited to a minimal quick-prompt interaction.
 - NativeAgentRuntime runs locally inside beacon client and implements the IAgentRuntime contract.
 - The runtime composes a session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor.

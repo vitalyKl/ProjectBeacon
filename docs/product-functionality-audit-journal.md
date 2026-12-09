@@ -643,3 +643,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Workstation commands carry optional RequestedByUserId; older/system-generated commands without a requester need an explicit fallback policy, not a broadcast to project members. Provider connection and MCP CRUD currently do not persist a last-tested health result.
 - The proposal requires source references rather than content copies, recipient-scoped idempotency, transactional/outbox delivery, source reauthorization on open, independent read/dismiss state, explicit retention/erasure decisions, exact RLS tests and credential-owner checks for opt-in readiness diagnostics.
 - The new proposal is not final product approval: event kinds/recipients, Pipeline responder policy, retention, readiness visibility and refresh mechanism remain open. No notification table, event producers, bell, SignalR channel or readiness test action was added.
+
+
+## 2026-12-09 — Chat workstation ownership and runtime consent
+
+### Confirmed trust boundary
+- A ProjectRuntime is an explicit sharing relationship; Project membership alone is not consent to run interactive Chat on another member's workstation or use that workstation owner's private provider connection.
+- `CreateChatSessionHandler` now selects the oldest online, non-revoked ProjectRuntime owned by the authenticated caller. It no longer selects the oldest project runtime without checking its owner.
+- If the project has runtimes but none owned by the caller, creation fails with a dedicated `OwnedWorkstationRequired` reason before enqueueing any workstation command. If the caller owns an attached runtime but it is offline, the existing client-offline error is preserved.
+- The API constructs the request user id from `HttpContext.GetActor()`; the Web page and ChatDock construct it from the authenticated principal. The handler's owner filter is therefore applied to the authenticated caller, not an arbitrary target user supplied by the UI.
+- Both /chat and ChatDock explain the missing-owned-workstation state and link to Project Settings. Regression tests prove that an older runtime belonging to another project member is skipped, and that no command/session is created when the caller has no own attached runtime.
+- No project runtime ownership is transferred. Explicit attach/detach remains the consent mechanism; the new path does not alter org or project membership.

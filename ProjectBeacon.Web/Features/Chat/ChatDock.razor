@@ -88,6 +88,12 @@
             {
                 <MudAlert Severity="Severity.Info" Dense="true">@L["ChatNeedsClient"]</MudAlert>
             }
+            else if (_block == "workstation")
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">@L["ChatNeedsOwnedWorkstation"]</MudAlert>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                           Class="mt-2" Href="/project/settings">@L["ProjectFolder"]</MudButton>
+            }
             else
             {
                 @if (_sessions.Count > 0)
@@ -441,6 +447,7 @@
             {
                 CreateChatSessionHandler.ProjectFolderRequired => "folder",
                 CreateChatSessionHandler.ClientRequired => "client",
+                CreateChatSessionHandler.OwnedWorkstationRequired => "workstation",
                 _ => null
             };
             Notifications.Failure(created, L["Chat"].Value, L["Create"].Value);
