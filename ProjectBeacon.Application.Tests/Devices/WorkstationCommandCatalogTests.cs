@@ -26,6 +26,8 @@ public sealed class WorkstationCommandCatalogTests
             WorkstationCommandKind.ChatEnsureSession,
             WorkstationCommandKind.ChatPrompt,
             WorkstationCommandKind.RunEvalTurn,
+            WorkstationCommandKind.ReloadProxy,
+            WorkstationCommandKind.UnloadProxy,
             WorkstationCommandKind.RunReviewCheck,
             WorkstationCommandKind.RunPipelineSession,
             WorkstationCommandKind.GitSync,
@@ -41,6 +43,19 @@ public sealed class WorkstationCommandCatalogTests
             Assert.Equal(expected.Contains(kind), scope == WorkstationCommandScope.ProjectRuntime);
             Assert.Equal(scope == WorkstationCommandScope.ProjectRuntime, CommandSandbox.IsProjectKind(kind));
         }
+    }
+
+
+    [Fact]
+    public void ModelProxyControls_AreProjectRuntimeCommands()
+    {
+        var reload = WorkstationCommandCatalog.Get(WorkstationCommandKind.ReloadProxy);
+        var unload = WorkstationCommandCatalog.Get(WorkstationCommandKind.UnloadProxy);
+
+        Assert.Equal(WorkstationCommandScope.ProjectRuntime, reload.Scope);
+        Assert.Equal(WorkstationCommandScope.ProjectRuntime, unload.Scope);
+        Assert.True(CommandSandbox.IsProjectKind(WorkstationCommandKind.ReloadProxy));
+        Assert.True(CommandSandbox.IsProjectKind(WorkstationCommandKind.UnloadProxy));
     }
 
     [Fact]
