@@ -178,7 +178,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         var concurrentTask = !isLocalModel || _llama.IsModelConcurrent(localModelName);
         var task = _llamaSync.RunModelTaskAsync(
             concurrentTask,
-            taskLease => RunTurnAsync(session, turnNumber, selectedModel, text, controls, taskLease, turnCts.Token),
+            taskLease => RunTurnAsync(session, turnNumber, selectedModel, text, previousTurnStatus, controls, taskLease, turnCts.Token),
             turnCts.Token);
         lock (session.Sync)
             session.ActiveTask = task;
@@ -189,6 +189,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         int turnNumber,
         string model,
         string prompt,
+        AgentTurnStatus? previousTurnStatus,
         AgentPromptControls? controls,
         IModelTaskLease taskLease,
         CancellationToken ct)
@@ -230,7 +231,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 BuildHarnessOptions(session, providerSession, controls, toolCatalog, toolBatch));
             var frameworkSession = await MafSessionPersistence.LoadOrCreateAsync(agent, session, ct);
 
-            var runPrompt = prompt;
+            var runPrompt = BuildRunPrompt(prompt, previousTurnStatus);
             var continuationCount = 0;
             while (true)
             {
@@ -373,6 +374,23 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             await _turnFinalizer.FinalizeTurnAsync(
                 session, turnNumber, messageId, finish, error, firstTokenAt, ct);
         }
+    }
+
+    internal static string BuildRunPrompt(string prompt, AgentTurnStatus? previousTurnStatus)
+    {
+        if (previousTurnStatus is not { Ended: true }
+            || previousTurnStatus.Finish is not ("aborted" or "error"))
+            return prompt;
+
+        const string recoveryNotice =
+            "The previous ProjectBeacon turn ended before its MAF session state was committed. " +
+            "Some tool side effects may have occurred and their latest durable evidence is in the Beacon transcript/tool journal. " +
+            "Do not blindly repeat mutating operations. First inspect the current project/worktree state and recent tool results, " +
+            "reconcile what completed, and only then continue the current request.";
+
+        return recoveryNotice + Environment.NewLine + Environment.NewLine
+            + "## Current user request" + Environment.NewLine + Environment.NewLine
+            + prompt;
     }
 
     private HarnessAgentOptions BuildHarnessOptions(
