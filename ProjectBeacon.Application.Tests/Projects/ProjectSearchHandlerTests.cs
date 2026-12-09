@@ -84,12 +84,43 @@ public sealed class ProjectSearchHandlerTests : IDisposable
         Assert.True(result.Success, result.Error);
         Assert.Equal(5, result.Value!.Count);
         Assert.Contains(result.Value, item => item.Kind == ProjectSearchResultKind.Task && item.Href == $"/task/{item.Id}");
+        Assert.Equal(ProjectSearchTimestampKind.Created, result.Value.Single(item => item.Kind == ProjectSearchResultKind.Task).TimestampKind);
+        Assert.Equal(ProjectSearchTimestampKind.Updated, result.Value.Single(item => item.Kind == ProjectSearchResultKind.Context).TimestampKind);
+        Assert.Equal(ProjectSearchTimestampKind.Created, result.Value.Single(item => item.Kind == ProjectSearchResultKind.Decision).TimestampKind);
+        Assert.Equal(ProjectSearchTimestampKind.Created, result.Value.Single(item => item.Kind == ProjectSearchResultKind.Report).TimestampKind);
         Assert.Contains(result.Value, item => item.Kind == ProjectSearchResultKind.Context);
         Assert.Contains(result.Value, item => item.Kind == ProjectSearchResultKind.Decision);
         Assert.Contains(result.Value, item => item.Kind == ProjectSearchResultKind.Release);
         Assert.Contains(result.Value, item => item.Kind == ProjectSearchResultKind.Report);
         Assert.DoesNotContain(result.Value, item => item.Title == "Other project needle");
         Assert.All(result.Value, item => Assert.False(string.IsNullOrWhiteSpace(item.Snippet)));
+    }
+
+
+    [Fact]
+    public async Task Search_RanksTitleMatchesBeforeNewerContentMatches()
+    {
+        var titleMatch = TaskItem.Create(
+            "ranktarget title match", _projectId, description: "Older title match.");
+        var contentMatch = TaskItem.Create(
+            "Recent unrelated task", _projectId, description: "ranktarget appears only in this description.");
+        _db.Tasks.AddRange(titleMatch, contentMatch);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        _db.Entry(titleMatch).Property(item => item.CreatedAt).CurrentValue = DateTime.UtcNow.AddDays(-2);
+        _db.Entry(contentMatch).Property(item => item.CreatedAt).CurrentValue = DateTime.UtcNow;
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ProjectSearchHandler(
+            HandlerSqlite.Factory(_connection), new AuthorizationService());
+        var result = await handler.HandleAsync(
+            new ProjectSearchCommand(new ProjectSearchRequest(_projectId, "ranktarget", 1), _actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        var only = Assert.Single(result.Value!);
+        Assert.Equal(titleMatch.Id, only.Id);
+        Assert.Equal(ProjectSearchResultKind.Task, only.Kind);
     }
 
     [Fact]
