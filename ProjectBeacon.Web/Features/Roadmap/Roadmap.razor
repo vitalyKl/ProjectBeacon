@@ -154,6 +154,19 @@ else
                                 <MudText Typo="Typo.caption" Class="mt-2">@L["ReleaseTargetVersion"]: @(release.TargetVersion ?? "—")</MudText>
                                 <MudText Typo="Typo.caption">@L["ReleaseTargetBranch"]: @release.TargetBranch</MudText>
                                 <MudText Typo="Typo.caption">@L["Milestones"]: @release.MilestoneCount</MudText>
+                                @if (release.Status == ReleaseStatus.Candidate && release.CandidateProof is { } candidateProof)
+                                {
+                                    <MudDivider Class="my-2" />
+                                    <MudText Typo="Typo.subtitle2">@L["VerifiedCandidateEvidence"]</MudText>
+                                    <MudStack Spacing="1" Class="mt-1">
+                                        <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">@L["CandidateBaseSha"]: @candidateProof.BaseSha</MudText>
+                                        <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">@L["CandidatePreparedCommitSha"]: @candidateProof.PreparedCommitSha</MudText>
+                                        <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">@L["CandidateSha"]: @candidateProof.CandidateSha</MudText>
+                                        <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">@L["CandidateTreeSha"]: @candidateProof.CandidateTreeSha</MudText>
+                                        <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">@L["CandidateManifestSha256"]: @candidateProof.ManifestSha256</MudText>
+                                        <MudText Typo="Typo.caption">@L["CandidatePreparedAt"]: <LocalTime Value="candidateProof.PreparedAtUtc" /></MudText>
+                                    </MudStack>
+                                }
                                 @if (release.Status == ReleaseStatus.Published
                                     && release.PublicationStatus == ReleasePublicationStatus.Published
                                     && release.PublicationTagPushed)
