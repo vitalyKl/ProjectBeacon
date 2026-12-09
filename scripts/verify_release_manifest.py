@@ -520,8 +520,12 @@ def validate_release_snapshot(
         snapshot = json.loads(snapshot_json)
     except json.JSONDecodeError as exc:
         fail(f"release manifest snapshotJson is invalid JSON: {exc}")
-    if not isinstance(snapshot, dict) or type(snapshot.get("schemaVersion")) is not int or snapshot["schemaVersion"] != 1:
-        fail("release manifest snapshotJson must contain an object with schemaVersion=1")
+    if (
+        not isinstance(snapshot, dict)
+        or type(snapshot.get("schemaVersion")) is not int
+        or snapshot["schemaVersion"] not in (1, 2)
+    ):
+        fail("release manifest snapshotJson must contain an object with supported schemaVersion=1 or 2")
 
     try:
         snapshot_project_id = str(uuid.UUID(str(snapshot.get("projectId"))))
