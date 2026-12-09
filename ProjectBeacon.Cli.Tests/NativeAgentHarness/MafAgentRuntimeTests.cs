@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Cli.Tests.NativeAgentHarness;
 
 using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Cli.Client.AgentHarness;
@@ -171,6 +172,144 @@ public sealed class MafAgentRuntimeTests
         }
     }
 
+    [Fact]
+    public async Task RecoveryPromptIncludesSafeToolJournalEvidenceWithoutReplayingMcpPayloads()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-tool-recovery-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
+            LlamaSwapPort = 8080
+        };
+        Func<WorkstationSettings> loadSettings = () => settings;
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        var blocking = new ToolThenBlockingProvider();
+        var providerCalls = 0;
+        var mcp = new RecoveryMcpToolClient();
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        var runtime = new MafAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            loadSettings,
+            providerFactory: (_, _, _) => Interlocked.Increment(ref providerCalls) switch
+            {
+                1 => new TextProvider("The initial turn completed."),
+                2 => blocking,
+                _ => throw new InvalidOperationException("The restarted runtime must use its own provider factory.")
+            },
+            mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
+
+        string? sessionId = null;
+        string? transcriptPath = null;
+        string? mafSessionPath = null;
+        var runtimeDisposed = false;
+        try
+        {
+            sessionId = await runtime.CreateSessionAsync("MAF interrupted MCP tool recovery", CancellationToken.None);
+            transcriptPath = Path.Combine(
+                Path.GetDirectoryName(Path.GetFullPath(settings.AgentDataDir))!,
+                "sessions",
+                sessionId + ".json");
+            mafSessionPath = transcriptPath + ".maf-session.json";
+
+            await runtime.SendPromptAsync(
+                sessionId,
+                "Complete the initial task.",
+                "beacon-local/test-model",
+                CancellationToken.None);
+            var firstStatus = await WaitForTurnAsync(runtime, sessionId, TimeSpan.FromSeconds(15));
+            Assert.Equal("stop", firstStatus.Finish);
+            Assert.True(File.Exists(mafSessionPath));
+            var committedMafSnapshot = await File.ReadAllTextAsync(mafSessionPath);
+
+            var authorization = new AgentHarnessAuthorization(
+                "https://beacon.test",
+                "ephemeral-token",
+                Guid.NewGuid(),
+                null,
+                Guid.NewGuid(),
+                1,
+                temp,
+                DateTime.UtcNow.AddMinutes(2));
+            await runtime.SendPromptAsync(
+                sessionId,
+                "Inspect the private configuration and update the project safely.",
+                "beacon-local/test-model",
+                CancellationToken.None,
+                new AgentPromptControls(null, "medium", null)
+                {
+                    HarnessAuthorization = authorization
+                });
+
+            await blocking.BlockedAfterTool.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(1, mcp.CallCount);
+            Assert.Equal("private/config.json", mcp.LastPath);
+
+            await runtime.AbortAsync(sessionId, CancellationToken.None);
+            var abortedStatus = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
+            Assert.True(abortedStatus!.Ended);
+            Assert.Equal("aborted", abortedStatus.Finish);
+            Assert.True(blocking.CancellationObserved);
+            Assert.Equal(committedMafSnapshot, await File.ReadAllTextAsync(mafSessionPath));
+
+            await runtime.DisposeAsync();
+            runtimeDisposed = true;
+
+            string? observedPrompt = null;
+            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+            var restartedRuntime = new MafAgentRuntime(
+                control,
+                restartedLlama,
+                new StubLlamaSync(),
+                loadSettings,
+                providerFactory: (_, _, _) => new TextProvider("Recovered safely.", request =>
+                {
+                    observedPrompt = request.Messages
+                        .Select(message => message?["content"]?.GetValue<string>() ?? string.Empty)
+                        .FirstOrDefault(value => value.Contains("## Current user request", StringComparison.Ordinal));
+                }));
+
+            try
+            {
+                await restartedRuntime.SendPromptAsync(
+                    sessionId,
+                    "Continue with the current task and verify the project state.",
+                    "beacon-local/test-model",
+                    CancellationToken.None);
+                var resumedStatus = await WaitForTurnAsync(restartedRuntime, sessionId, TimeSpan.FromSeconds(15));
+
+                Assert.Equal("stop", resumedStatus.Finish);
+                Assert.NotNull(observedPrompt);
+                Assert.Contains("previous ProjectBeacon turn ended before its MAF session state was committed",
+                    observedPrompt, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("## Interrupted previous request", observedPrompt, StringComparison.Ordinal);
+                Assert.Contains("Inspect the private configuration and update the project safely.",
+                    observedPrompt, StringComparison.Ordinal);
+                Assert.Contains("## Durable tool journal summary from interrupted turn",
+                    observedPrompt, StringComparison.Ordinal);
+                Assert.Contains("read_file", observedPrompt, StringComparison.Ordinal);
+                Assert.Contains("returned without an execution error", observedPrompt, StringComparison.Ordinal);
+                Assert.DoesNotContain("private/config.json", observedPrompt, StringComparison.Ordinal);
+                Assert.DoesNotContain("PRIVATE_MCP_RESULT_DO_NOT_REPLAY", observedPrompt, StringComparison.Ordinal);
+                Assert.DoesNotContain("private-file-contents", observedPrompt, StringComparison.Ordinal);
+                Assert.EndsWith("Continue with the current task and verify the project state.",
+                    observedPrompt, StringComparison.Ordinal);
+            }
+            finally
+            {
+                await restartedRuntime.DisposeAsync();
+            }
+        }
+        finally
+        {
+            if (!runtimeDisposed)
+                await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
     private static async Task<AgentTurnStatus> WaitForTurnAsync(
         MafAgentRuntime runtime,
         string sessionId,
@@ -187,6 +326,88 @@ public sealed class MafAgentRuntimeTests
 
         var last = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
         throw new TimeoutException(last?.Error ?? "The MAF agent turn did not finish before the test deadline.");
+    }
+
+    private sealed class RecoveryMcpToolClient : IMcpToolClient
+    {
+        public int CallCount { get; private set; }
+        public string? LastPath { get; private set; }
+
+        public JsonArray OpenAiTools => new()
+        {
+            new JsonObject
+            {
+                ["type"] = "function",
+                ["function"] = new JsonObject
+                {
+                    ["name"] = "read_file",
+                    ["description"] = "Read a project file.",
+                    ["parameters"] = new JsonObject
+                    {
+                        ["type"] = "object",
+                        ["properties"] = new JsonObject
+                        {
+                            ["path"] = new JsonObject { ["type"] = "string" }
+                        }
+                    }
+                }
+            }
+        };
+
+        public Task<McpToolResult> CallToolAsync(string name, JsonObject arguments, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Assert.Equal("read_file", name);
+            CallCount++;
+            LastPath = arguments["path"]?.GetValue<string>();
+            return Task.FromResult(new McpToolResult(false, "PRIVATE_MCP_RESULT_DO_NOT_REPLAY: private-file-contents"));
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ToolThenBlockingProvider : IChatProvider
+    {
+        private int _requestCount;
+
+        public TaskCompletionSource BlockedAfterTool { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool CancellationObserved { get; private set; }
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            var number = Interlocked.Increment(ref _requestCount);
+            if (number == 1)
+            {
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.ToolCallDelta,
+                    ToolIndex: 0,
+                    ToolCallId: "maf-recovery-tool-call",
+                    ToolName: "beacon_execute_tool_batch",
+                    ToolArguments: """{"calls":[{"name":"read_file","arguments":{"path":"private/config.json"}}]}""");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "tool_calls");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+                yield break;
+            }
+
+            Assert.Contains(request.Messages, message =>
+                message?["role"]?.GetValue<string>() == "tool"
+                && message["content"]?.GetValue<string>()?.Contains(
+                    "PRIVATE_MCP_RESULT_DO_NOT_REPLAY", StringComparison.Ordinal) == true);
+            BlockedAfterTool.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                CancellationObserved = true;
+                throw;
+            }
+        }
     }
 
     private sealed class RepeatedLengthProvider : IChatProvider
