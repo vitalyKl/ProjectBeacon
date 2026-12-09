@@ -4109,4 +4109,5 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="CandidateTreeSha" xml:space="preserve"><value>CandidateツリーSHA</value></data>
   <data name="CandidateManifestSha256" xml:space="preserve"><value>マニフェストSHA-256</value></data>
   <data name="CandidatePreparedAt" xml:space="preserve"><value>準備日時</value></data>
+  <data name="CandidateEvidenceUnavailable" xml:space="preserve"><value>Candidateの証跡を読み込めませんでした。検証済みの証跡が利用可能になるまで公開は無効です。</value></data>
 </root>
