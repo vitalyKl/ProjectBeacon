@@ -231,7 +231,7 @@ Task UI прошёл отдельную компоновочную работу.
 |---|---|---|---|
 | Milestones | Roadmap | KEEP | Сохранить |
 | Releases | Roadmap | KEEP | Сохранить |
-| Release preparation / publish / verification | Roadmap + CLI/server handlers | KEEP | Показывать целостный lifecycle и реальные результаты проверок |
+| Release preparation / publish / verification | Roadmap + CLI/server handlers | KEEP | Показывать целостный lifecycle и реальные результаты проверок; Candidate schema v2 pins per-task ReviewRun, local LandingAttempt and external RemoteLandingProof IDs/SHAs; Roadmap exposes only a safe typed Candidate summary and warnings. Legacy v1 candidates remain readable with an explicit evidence-coverage warning. |
 | Hotfix / forward-port | Roadmap + TaskDetail | KEEP | Сохранить как обычные задачи со связью на исходный release |
 | Version Policy | Project Settings | GROUP | Оставить настройкой проекта, дать точку входа из Delivery |
 | Task version impact | TaskDetail | KEEP | Сохранять на задаче, связывать с Release candidate |
