@@ -643,3 +643,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Workstation commands carry optional RequestedByUserId; older/system-generated commands without a requester need an explicit fallback policy, not a broadcast to project members. Provider connection and MCP CRUD currently do not persist a last-tested health result.
 - The proposal requires source references rather than content copies, recipient-scoped idempotency, transactional/outbox delivery, source reauthorization on open, independent read/dismiss state, explicit retention/erasure decisions, exact RLS tests and credential-owner checks for opt-in readiness diagnostics.
 - The new proposal is not final product approval: event kinds/recipients, Pipeline responder policy, retention, readiness visibility and refresh mechanism remain open. No notification table, event producers, bell, SignalR channel or readiness test action was added.
+
+
+## 2026-12-09 — Dashboard recent-task date provenance
+
+### Confirmed behavior and correction
+- The Dashboard recent-task list previously displayed `CompletedAt ?? CreatedAt` as an unlabeled timestamp. For an unfinished task, that is its creation time, not its last update or last activity.
+- `RecentTaskDto` now carries `IsCompletionTimestamp`; both `ListMyProjectsHandler` and `GetProjectOverviewHandler` set it from `CompletedAt.HasValue`.
+- Dashboard labels each value as `Created` or `Completed` and emits an ISO `datetime` attribute while retaining local display formatting. The panel is named Recent Tasks rather than Recent Activity.
+- The same distinction is asserted for the overview DTO and the project-list DTO. Labels are localized in EN/DE/JA/RU/ZH.
+- This is intentionally not presented as a complete activity history. A true last-activity date needs a persisted task update/activity source; until that exists the UI identifies the actual timestamp rather than implying edits or status changes.

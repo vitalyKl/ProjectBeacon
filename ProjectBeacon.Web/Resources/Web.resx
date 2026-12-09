@@ -4070,4 +4070,6 @@ No Beacon-hosted coding agent.</value>
   <data name="SearchResultReport" xml:space="preserve">
     <value>Report</value>
   </data>
+  <data name="RecentTasks" xml:space="preserve"><value>Recent tasks</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>No recent tasks.</value></data>
 </root>
