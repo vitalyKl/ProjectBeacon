@@ -263,11 +263,18 @@ else
                                         }
                                         @if (release.Status == ReleaseStatus.Candidate)
                                         {
-                                            @if (release.PublicationStatus == ReleasePublicationStatus.Queued)
+                                            @if (release.CandidateProof is null)
+                                        {
+                                            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">
+                                                @L["CandidateEvidenceUnavailable"]
+                                            </MudAlert>
+                                        }
+                                        @if (release.PublicationStatus == ReleasePublicationStatus.Queued)
                                             {
                                                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ReleasePublicationQueued"]</MudText>
                                             }
-                                            else if (release.PublicationStatus != ReleasePublicationStatus.Published)
+                                            else if (release.PublicationStatus != ReleasePublicationStatus.Published
+                                                && release.CandidateProof is not null)
                                             {
                                                 <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary"
                                                            Disabled="@_releaseBusy" OnClick="() => PublishReleaseAsync(release)">
