@@ -111,11 +111,26 @@ public sealed class MafRuntimeRecoveryTests
     }
 
     [Fact]
-    public void BuildRunPromptDoesNotTreatAnActiveTurnAsACompletedInterruption()
+    public void BuildRunPromptTreatsAnUnfinishedPersistedTurnAsInterruptedAfterRestart()
     {
+        // SendPromptAsync has already verified that no in-memory turn is active.
+        // An unended status loaded from disk therefore indicates a process interruption.
         var status = new AgentTurnStatus(false, null, null, "message-1");
+        const string previousRequest = "Apply the schema migration and verify the database.";
+        const string toolEvidence = "- \\"run_command\\": returned without an execution error";
 
-        Assert.Equal("Continue implementing the feature.", MafAgentRuntime.BuildRunPrompt(
-            "Continue implementing the feature.", status));
+        var prompt = MafAgentRuntime.BuildRunPrompt(
+            "Continue safely.",
+            status,
+            previousRequest,
+            toolEvidence);
+
+        Assert.Contains("previous ProjectBeacon turn ended before its MAF session state was committed",
+            prompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("## Interrupted previous request", prompt, StringComparison.Ordinal);
+        Assert.Contains(previousRequest, prompt, StringComparison.Ordinal);
+        Assert.Contains("## Durable tool journal summary from interrupted turn", prompt, StringComparison.Ordinal);
+        Assert.Contains("run_command", prompt, StringComparison.Ordinal);
+        Assert.EndsWith("Continue safely.", prompt, StringComparison.Ordinal);
     }
 }

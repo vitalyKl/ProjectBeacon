@@ -119,10 +119,9 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             interruptedUserPrompt = session.Messages
                 .LastOrDefault(message => string.Equals(
                     message["role"]?.GetValue<string>(), "user", StringComparison.OrdinalIgnoreCase))?["content"]?.GetValue<string>();
-            interruptedToolEvidence = previousTurnStatus is { Ended: true }
-                && previousTurnStatus.Finish is ("aborted" or "error")
-                    ? BuildToolJournalRecoveryEvidence(session.ToolJournal, session.TurnNumber)
-                    : null;
+            interruptedToolEvidence = IsInterruptedOrIncompleteTurn(previousTurnStatus)
+                ? BuildToolJournalRecoveryEvidence(session.ToolJournal, session.TurnNumber)
+                : null;
             previousModel = session.LastModel;
             previousContextLimit = session.ContextLimit;
 
@@ -427,14 +426,19 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         return builder.ToString().TrimEnd();
     }
 
+    internal static bool IsInterruptedOrIncompleteTurn(AgentTurnStatus? status) =>
+        status is { } previous
+            && (!previous.Ended || previous.Finish is "aborted" or "error");
+
     internal static string BuildRunPrompt(
         string prompt,
         AgentTurnStatus? previousTurnStatus,
         string? interruptedUserPrompt = null,
         string? interruptedToolEvidence = null)
     {
-        if (previousTurnStatus is not { Ended: true }
-            || previousTurnStatus.Finish is not ("aborted" or "error"))
+        // SendPromptAsync rejects a turn that is active in this process. A persisted, unended
+        // status here therefore means the previous daemon exited before finalizing that turn.
+        if (!IsInterruptedOrIncompleteTurn(previousTurnStatus))
             return prompt;
 
         const int maxInterruptedPromptCharacters = 12_000;
