@@ -153,19 +153,66 @@ public sealed class ListWaitingPipelineTasksHandler
             return Result.Failure<IReadOnlyList<WaitingPipelineTaskDto>>("Forbidden.", ErrorKind.Forbidden);
 
         await using var db = _dbFactory.CreateDbContext();
-        var rows = await (
+        // Keep the ordinary Project query filter in this join. Pipeline/task/member rows
+        // are read with explicit identifiers for this user's waiting list, but a soft-deleted
+        // or lifecycle-hidden Project must never be surfaced through the ChatDock summary.
+        var candidates = await (
             from session in db.PipelineSessions.IgnoreQueryFilters()
             join member in db.ProjectMembers.IgnoreQueryFilters()
                 on session.ProjectId equals member.ProjectId
             join task in db.Tasks.IgnoreQueryFilters()
                 on session.TaskId equals task.Id
+            join project in db.Projects
+                on session.ProjectId equals project.Id
             where member.UserId == userId
                 && session.Status == SessionStatus.WaitingForUser
             orderby session.LaunchedAt descending
-            select new WaitingPipelineTaskDto(task.Id, task.Title, session.Id, session.LaunchedAt))
-            .Take(20)
+            select new
+            {
+                Task = new WaitingPipelineTaskDto(task.Id, task.Title, session.Id, session.LaunchedAt),
+                session.ActivityJson
+            })
+            .Take(100)
             .ToListAsync(ct);
 
-        return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)rows);
+        // A WaitingForUser session is not necessarily actionable by every Project Member.
+        // ReplyPipelineFormHandler requires direct Project membership plus ownership of the
+        // exact, non-revoked device pinned in the activity snapshot. Filter the summary by the
+        // same recipient rule before it can create a ChatDock badge or waiting-task shortcut.
+        var pending = new List<(WaitingPipelineTaskDto Task, Guid DeviceId)>();
+        foreach (var candidate in candidates)
+        {
+            if (!PipelineActivityV1.TryParse(candidate.ActivityJson, out var activity)
+                || activity is null
+                || string.IsNullOrWhiteSpace(activity.ExternalSessionId)
+                || !Guid.TryParse(activity.DeviceId, out var deviceId)
+                || deviceId == Guid.Empty
+                || !activity.Forms.Any(form =>
+                    !string.IsNullOrWhiteSpace(form.Id) && form.Answer is null))
+                continue;
+
+            pending.Add((candidate.Task, deviceId));
+        }
+
+        if (pending.Count == 0)
+            return Result.Ok<IReadOnlyList<WaitingPipelineTaskDto>>([]);
+
+        var candidateDeviceIds = pending.Select(item => item.DeviceId).Distinct().ToArray();
+        var ownedDeviceIds = await db.DaemonDevices.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(device => device.UserId == userId
+                && device.RevokedAt == null
+                && candidateDeviceIds.Contains(device.Id))
+            .Select(device => device.Id)
+            .ToListAsync(ct);
+        var owned = ownedDeviceIds.ToHashSet();
+
+        var rows = pending
+            .Where(item => owned.Contains(item.DeviceId))
+            .Take(20)
+            .Select(item => item.Task)
+            .ToArray();
+
+        return Result.Ok<IReadOnlyList<WaitingPipelineTaskDto>>(rows);
     }
 }
