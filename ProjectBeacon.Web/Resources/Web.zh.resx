@@ -4059,6 +4059,7 @@
   </data>
   <data name="RecentTasks" xml:space="preserve"><value>最近任务</value></data>
   <data name="NoRecentTasks" xml:space="preserve"><value>没有最近的任务。</value></data>
+  <data name="ChatNeedsOwnedWorkstation" xml:space="preserve"><value>聊天使用工作站所有者的私人提供商连接。请在项目设置 → 项目文件夹中将您自己的工作站连接到此项目。</value></data>
   <data name="TaskWorkspaceTitle" xml:space="preserve">
     <value>任务工作区</value>
   </data>

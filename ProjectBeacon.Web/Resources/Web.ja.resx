@@ -4059,6 +4059,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   </data>
   <data name="RecentTasks" xml:space="preserve"><value>最近のタスク</value></data>
   <data name="NoRecentTasks" xml:space="preserve"><value>最近のタスクはありません。</value></data>
+  <data name="ChatNeedsOwnedWorkstation" xml:space="preserve"><value>チャットではワークステーション所有者の個人用プロバイダー接続を使用します。プロジェクト設定 → プロジェクトフォルダーで、ご自身のワークステーションをこのプロジェクトに接続してください。</value></data>
   <data name="TaskWorkspaceTitle" xml:space="preserve">
     <value>タスクのワークスペース</value>
   </data>

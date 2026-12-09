@@ -13,13 +13,13 @@ Each role is a new session. Prompt text is `SessionPrompts`.
 
 ## Execution
 
-Pipeline execution runs on an online attached workstation using the selected workstation-local runtime: Native by default or the opt-in experimental Microsoft Agent Framework (MAF) runtime. Both runtimes must satisfy the same project/task authorization, Harness token, task-worktree, role policy and command boundaries. The relevant pipeline role must resolve to an existing model backend (the semantic task phase when phases are configured, otherwise the project role binding). A missing legacy runtime field resolves to Native; unsupported runtime values are rejected. Old transcript-directory settings are read only as a migration alias.
+Pipeline execution uses the Native workstation runtime only. A project must have an online attached workstation, and the relevant pipeline role must resolve to an existing model backend (the semantic task phase when phases are configured, otherwise the project role binding). There is no runtime selector; legacy runtime selector values are ignored and old transcript-directory settings are read only as a migration alias.
 
-`ManualSessionSpawner` is the `ISessionSpawner` registered for pipeline sessions. It resolves the role model and prepares the launch spec; it does not spawn a process. `StartPipeline` creates the planner session and the task page immediately launches it. The workstation command `RunPipelineSession` is then claimed and executed by the daemon's selected runtime (`NativeAgentRuntime` or `MafAgentRuntime`). The same command path is used for Planner, Actor and Review sessions; the server does not host the agent loop.
+`ManualSessionSpawner` is the `ISessionSpawner` registered for pipeline sessions. It resolves the role model and prepares the launch spec; it does not spawn a process. `StartPipeline` creates the planner session and the task page immediately launches it. The workstation command `RunPipelineSession` is then claimed and executed by the daemon's NativeAgentRuntime. The same command path is used for actor and review sessions.
 
-`LaunchSessionHandler` must reject a session if no online workstation executor or model is available. It must never change `Ready` to `Active` without enqueuing a real workstation command. NativeAgentRuntime is the default runtime. MafAgentRuntime is experimental and opt-in; it uses the same Beacon authorization and worktree contracts.
+`LaunchSessionHandler` must reject a session if no online workstation executor or model is available. It must never change `Ready` to `Active` without enqueuing a real workstation command. NativeAgentRuntime is the only supported chat and pipeline runtime.
 
-The task pipeline query exposes server-computed preflight state. The UI disables Start/Launch actions when the required workstation or role model is missing and displays the reason. Workstation preflight accepts both Native and MAF. Missing legacy runtime fields retain the Native default; unsupported runtime values are rejected.
+The task pipeline query exposes server-computed preflight state. The UI disables Start/Launch actions when the required workstation or role model is missing and displays the reason. Legacy workstation settings are migrated to the Native runtime.
 
 Progress snapshots are posted by the daemon while an agent turn runs. They update `PipelineSession.ActivityJson` and `LastActivityAt`; a missing recent signal is displayed as stale rather than as active work. A command that is still Pending is shown as queued, not as an agent actively generating. Command completion persists `FailureReason`. A failed Actor command also marks its still-InProgress subtask Failed, so review and retry logic cannot be blocked by an orphaned status. Retrying a failed session creates a new session using the current role binding and preserves the previous attempt for diagnosis.
 
@@ -42,6 +42,7 @@ Pipeline turns use a 75-minute server lease. Workstation settings expose a 15–
 ## Not the same as cold diff review
 
 Pipeline review is the product's reviewer session and verdict. `Skills/cold-diff-review.md` is an isolated reading of a git diff before push. One does not substitute for the other.
+
 
 ### Completed task and delivery proof lifecycle
 

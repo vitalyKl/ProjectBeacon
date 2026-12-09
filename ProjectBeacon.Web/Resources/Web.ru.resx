@@ -4028,6 +4028,7 @@
   </data>
   <data name="RecentTasks" xml:space="preserve"><value>Последние задачи</value></data>
   <data name="NoRecentTasks" xml:space="preserve"><value>Недавних задач нет。</value></data>
+  <data name="ChatNeedsOwnedWorkstation" xml:space="preserve"><value>Чат использует личное подключение к провайдеру владельца рабочей станции. Подключите к проекту собственную станцию в настройках проекта → Папка проекта.</value></data>
   <data name="TaskWorkspaceTitle" xml:space="preserve">
     <value>Рабочая среда задач</value>
   </data>
