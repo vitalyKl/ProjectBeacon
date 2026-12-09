@@ -3540,3 +3540,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Delivery proof remains historical evidence and is never deleted or relabeled during restart. Continue post-delivery work in a follow-up task or hotfix flow.
 - Added regression coverage for both the normal Done/Closed state and a defensive inconsistent-state case where the immutable proof exists while mutable task state is still active.
 - No migration, proof mutation, or UI state change.
+
+
+### Explicit workstation selection for model runtime diagnostics
+
+- Agents → Runtime Diagnostics now targets an explicitly selected online workstation when multiple online ProjectRuntime bindings exist. A target is auto-selected only when exactly one attached runtime is online; an ambiguous request without `deviceId` returns unavailable and sends no command.
+- The API accepts optional `deviceId` for status/reload/unload. `DeviceLlamaSwapProxy` resolves that exact device only when the exact ambient project has an online ProjectRuntime binding; no project/member-device fallback is allowed.
+- Reload/Unload remain Project/Admin-only and project-runtime-scoped. The exact ProjectId is carried into enqueue and revalidated under the project mutation lock, so detach/revocation serializes with the command.
+- Localized workstation selection, offline/no-runtime guidance and the multiple-online selection requirement in EN/DE/JA/RU/ZH. No schema change.
