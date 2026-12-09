@@ -1,0 +1,219 @@
+@page "/search"
+@layout MainLayout
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Components.Authorization
+@using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Projects
+@using ProjectBeacon.Web.Features.Chat
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject AuthenticationStateProvider Auth
+@inject GetCurrentProjectHandler CurrentProject
+@inject ProjectSearchHandler ProjectSearch
+@inject NavigationManager Navigation
+
+<PageTitle>@L["SearchProjectData"]</PageTitle>
+<PageHeader Title="@L["SearchProjectData"]" />
+
+@if (_projectLoadErrorMessage is not null)
+{
+    <ErrorState Message="@_projectLoadErrorMessage" />
+}
+else if (_projectLoading)
+{
+    <LoadingState />
+}
+else if (_project is null)
+{
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/projects/new">
+        @L["CreateProject"]
+    </MudButton>
+}
+else
+{
+    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
+        <form @onsubmit="RunSearch" @onsubmit:preventDefault="true">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                <MudTextField T="string"
+                              @bind-Value="_query"
+                              Immediate="true"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Placeholder="@L["SearchProjectDataPlaceholder"]"
+                              Class="flex-grow-1" />
+                <MudButton ButtonType="ButtonType.Submit"
+                           Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           Disabled="_loading || _query.Trim().Length < 2">
+                    @L["Search"]
+                </MudButton>
+            </MudStack>
+        </form>
+        <MudText Typo="Typo.caption" Class="mt-2">@_project.Name</MudText>
+    </MudPaper>
+
+    @if (_searchErrorMessage is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_searchErrorMessage</MudAlert>
+    }
+
+    @if (_loading)
+    {
+        <LoadingState />
+    }
+    else if (_searched && _results.Count == 0 && _searchErrorMessage is null)
+    {
+        <EmptyState>@L["NoSearchResults"]</EmptyState>
+    }
+    else if (_results.Count > 0)
+    {
+        <MudStack Spacing="2">
+            <MudText Typo="Typo.caption">@string.Format(L["SearchResultsCount"].Value, _results.Count)</MudText>
+            @foreach (var result in _results)
+            {
+                <MudPaper @key="result.Id" Elevation="0" Outlined="true" Class="beacon-card pa-3">
+                    <MudStack Row="true" AlignItems="AlignItems.Start" Spacing="3">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default">
+                            @KindLabel(result.Kind)
+                        </MudChip>
+                        <div class="flex-grow-1">
+                            <MudLink Href="@result.Href" Underline="Underline.Hover">@result.Title</MudLink>
+                            <MudText Typo="Typo.body2" Class="mt-1">@result.Snippet</MudText>
+                            <MudText Typo="Typo.caption" Class="mt-1">
+                                @TimestampLabel(result.TimestampKind) · <LocalTime Value="result.Timestamp" Format="g" />
+                            </MudText>
+                        </div>
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => Open(result)">
+                            @L["Open"]
+                        </MudButton>
+                    </MudStack>
+                </MudPaper>
+            }
+        </MudStack>
+    }
+}
+
+@code {
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Query { get; set; }
+
+    private ProjectDto? _project;
+    private ActorContext _actor = ActorContext.Anonymous;
+    private string _query = string.Empty;
+    private string? _lastSearchedQuery;
+    private List<ProjectSearchResultDto> _results = [];
+    private bool _projectLoading = true;
+    private bool _loading;
+    private bool _searched;
+    private string? _projectLoadErrorMessage;
+    private string? _searchErrorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+            var current = await CurrentProject.HandleAsync(_actor);
+            if (!current.Success)
+            {
+                _projectLoadErrorMessage = Notifications.FormatFailure(
+                    current, L["Projects"].Value, L["Load"].Value);
+                return;
+            }
+
+            _project = current.Value;
+        }
+        finally
+        {
+            _projectLoading = false;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var query = Query?.Trim() ?? string.Empty;
+        if (string.Equals(query, _lastSearchedQuery, StringComparison.Ordinal))
+            return;
+
+        _query = query;
+        if (query.Length < 2)
+        {
+            _lastSearchedQuery = query;
+            _results = [];
+            _searchErrorMessage = null;
+            _searched = false;
+            return;
+        }
+
+        await SearchAsync(query);
+    }
+
+    private async Task RunSearch()
+    {
+        var query = _query.Trim();
+        if (query.Length < 2)
+        {
+            _searchErrorMessage = L["SearchNeedsTwoCharacters"].Value;
+            _results = [];
+            _searched = false;
+            return;
+        }
+
+        await SearchAsync(query);
+        Navigation.NavigateTo($"/search?q={Uri.EscapeDataString(query)}", replace: true);
+    }
+
+    private async Task SearchAsync(string query)
+    {
+        _lastSearchedQuery = query;
+        _loading = true;
+        _searchErrorMessage = null;
+        _searched = true;
+        try
+        {
+            if (_project is null)
+            {
+                _results = [];
+                return;
+            }
+
+            var result = await ProjectSearch.HandleAsync(new ProjectSearchCommand(
+                new ProjectSearchRequest(_project.Id, query, 30),
+                _actor));
+            if (!result.Success)
+            {
+                _results = [];
+                _searchErrorMessage = Notifications.FormatFailure(
+                    result, L["SearchProjectData"].Value, L["Search"].Value);
+                return;
+            }
+
+            _results = result.Value?.ToList() ?? [];
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private string KindLabel(ProjectSearchResultKind kind) => kind switch
+    {
+        ProjectSearchResultKind.Project => L["SearchResultProject"].Value,
+        ProjectSearchResultKind.Task => L["SearchResultTask"].Value,
+        ProjectSearchResultKind.Context => L["SearchResultContext"].Value,
+        ProjectSearchResultKind.Decision => L["SearchResultDecision"].Value,
+        ProjectSearchResultKind.Release => L["SearchResultRelease"].Value,
+        ProjectSearchResultKind.Report => L["SearchResultReport"].Value,
+        _ => kind.ToString()
+    };
+
+    private string TimestampLabel(ProjectSearchTimestampKind kind) => kind switch
+    {
+        ProjectSearchTimestampKind.Created => L["Created"].Value,
+        ProjectSearchTimestampKind.Updated => L["Updated"].Value,
+        ProjectSearchTimestampKind.Completed => L["Completed"].Value,
+        _ => L["Created"].Value
+    };
+
+    private void Open(ProjectSearchResultDto result) => Navigation.NavigateTo(result.Href);
+}

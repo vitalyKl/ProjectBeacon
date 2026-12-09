@@ -4060,4 +4060,44 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
       <value>The workstation pinned to this task no longer advertises a supported agent runtime. Enable Native or experimental MAF, or explicitly migrate the task worktree.</value>
     </data>
+
+    <data name="SearchProjectData" xml:space="preserve">
+    <value>Search project data</value>
+  </data>
+    <data name="SearchProjectDataSubtitle" xml:space="preserve">
+    <value>Search tasks, Context, decisions, releases and reports in this project.</value>
+  </data>
+    <data name="SearchProjectDataPlaceholder" xml:space="preserve">
+    <value>Search project data</value>
+  </data>
+    <data name="SearchProjectDataFor" xml:space="preserve">
+    <value>Search project data for "{0}"</value>
+  </data>
+    <data name="SearchNeedsTwoCharacters" xml:space="preserve">
+    <value>Enter at least two characters to search.</value>
+  </data>
+    <data name="NoSearchResults" xml:space="preserve">
+    <value>No matches found.</value>
+  </data>
+    <data name="SearchResultsCount" xml:space="preserve">
+    <value>{0} results</value>
+  </data>
+    <data name="SearchResultProject" xml:space="preserve">
+    <value>Project</value>
+  </data>
+    <data name="SearchResultTask" xml:space="preserve">
+    <value>Task</value>
+  </data>
+    <data name="SearchResultContext" xml:space="preserve">
+    <value>Context</value>
+  </data>
+    <data name="SearchResultDecision" xml:space="preserve">
+    <value>Decision</value>
+  </data>
+    <data name="SearchResultRelease" xml:space="preserve">
+    <value>Release</value>
+  </data>
+    <data name="SearchResultReport" xml:space="preserve">
+    <value>Report</value>
+  </data>
 </root>

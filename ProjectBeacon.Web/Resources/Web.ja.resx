@@ -4047,4 +4047,44 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
       <value>このタスクに固定されたワークステーションが対応するエージェントランタイムを報告しなくなりました。Native または実験的な MAF を有効にするか、タスクのワークツリーを明示的に移行してください。</value>
     </data>
+
+    <data name="SearchProjectData" xml:space="preserve">
+    <value>プロジェクトデータを検索</value>
+  </data>
+    <data name="SearchProjectDataSubtitle" xml:space="preserve">
+    <value>このプロジェクトのタスク、Context、決定、リリース、レポートを検索します。</value>
+  </data>
+    <data name="SearchProjectDataPlaceholder" xml:space="preserve">
+    <value>プロジェクトデータを検索</value>
+  </data>
+    <data name="SearchProjectDataFor" xml:space="preserve">
+    <value>プロジェクトデータで「{0}」を検索</value>
+  </data>
+    <data name="SearchNeedsTwoCharacters" xml:space="preserve">
+    <value>2文字以上入力してください。</value>
+  </data>
+    <data name="NoSearchResults" xml:space="preserve">
+    <value>一致する結果はありません。</value>
+  </data>
+    <data name="SearchResultsCount" xml:space="preserve">
+    <value>{0} 件の結果</value>
+  </data>
+    <data name="SearchResultProject" xml:space="preserve">
+    <value>プロジェクト</value>
+  </data>
+    <data name="SearchResultTask" xml:space="preserve">
+    <value>タスク</value>
+  </data>
+    <data name="SearchResultContext" xml:space="preserve">
+    <value>Context</value>
+  </data>
+    <data name="SearchResultDecision" xml:space="preserve">
+    <value>決定</value>
+  </data>
+    <data name="SearchResultRelease" xml:space="preserve">
+    <value>リリース</value>
+  </data>
+    <data name="SearchResultReport" xml:space="preserve">
+    <value>レポート</value>
+  </data>
 </root>
