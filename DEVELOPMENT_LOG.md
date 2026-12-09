@@ -3580,3 +3580,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - TaskPipelinePanel shows separate Review Check Evidence and Verified GitHub Merge sections. The latter links the exact PR and shows source/target branch, reviewed source, merge commit, fetched target SHA and merge/verification timestamps. User-authored Review Notes remain separate.
 - Added Application and BUnit tests for exact-task proof scoping, external merge without a Beacon LandingAttempt, mismatched ReviewRun rejection, and the absence of local artifact/actor metadata from the UI.
 - Added EN/DE/JA/RU/ZH labels. No schema change.
+
+
+### Preserve task context when opening full Chat from Dock
+
+- `ChatDock.OpenFullChat` now carries its selected `sessionId` and current authorized `taskId` in the `/chat` URL. The full Chat page restores the task through the authenticated actor, shows the context and sends subsequent prompts with the same TaskId and route/title context.
+- A missing or inaccessible task context is displayed as a warning and is not attached to later prompts; the server independently verifies any supplied TaskId against the chat session's project.
+- Disable the handoff button while the Dock is resolving task context to avoid racing the lookup. Added bUnit coverage for the handoff query and full-page context restoration.
+- Confirmed existing Dock polling already pauses all reads while hidden on /chat; no polling behavior changed. No schema/API change.
