@@ -34,6 +34,12 @@ public class EnqueueCommandHandler : ICommandHandler<EnqueueCommandCommand, Resu
         if (command.Request.Kind == WorkstationCommandKind.GitSync)
             return Result.Forbidden<WorkstationCommandDto>(
                 "GitSync must be requested through the project GitSync endpoint.");
+        if (command.Request.Kind == WorkstationCommandKind.RunPipelineSession)
+            return Result.Forbidden<WorkstationCommandDto>(
+                "Pipeline session commands can only be queued by trusted Pipeline lifecycle workflows.");
+        if (command.Request.Kind == WorkstationCommandKind.CancelRunningCommand)
+            return Result.Forbidden<WorkstationCommandDto>(
+                "Cancellation commands can only be queued by trusted server cancellation workflows.");
         if (command.Request.Kind == WorkstationCommandKind.GitLand && !command.Request.TrustedGitLand)
             return Result.Forbidden<WorkstationCommandDto>(
                 "GitLand commands can only be queued by the landing workflow.");
@@ -219,6 +225,7 @@ public class EnqueueCommandHandler : ICommandHandler<EnqueueCommandCommand, Resu
         return Result.Ok(MapCommand(queued, localRoot));
     }
 
+
     private static async Task<bool> HasProjectRuntimeAccessAsync(
         IBeaconDb db, Guid projectId, Guid userId, CancellationToken ct)
     {
@@ -305,7 +312,8 @@ public class ClaimNextCommandHandler : ICommandHandler<ClaimNextCommandCommand, 
                 pending = pending.Where(c =>
                     c.Kind == WorkstationCommandKind.ChatAbort
                     || c.Kind == WorkstationCommandKind.ChatSwitchAgent
-                    || c.Kind == WorkstationCommandKind.ChatReplyForm);
+                    || c.Kind == WorkstationCommandKind.ChatReplyForm
+                    || c.Kind == WorkstationCommandKind.CancelRunningCommand);
             }
             var next = await pending.OrderBy(c => c.CreatedAt).FirstOrDefaultAsync(ct);
             if (next is null)
@@ -403,10 +411,20 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
         var strategy = db.Database.CreateExecutionStrategy();
         Guid? dispatchTaskId = null;
         Guid? completedSessionId = null;
+        Guid? pipelineSessionTaskId = null;
+        Guid? pipelineSessionSubtaskId = null;
+        PipelineRole? pipelineSessionRoleBeforeCompletion = null;
+        SessionStatus? pipelineSessionStatusBeforeCompletion = null;
 
         var result = await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
+            dispatchTaskId = null;
+            completedSessionId = null;
+            pipelineSessionTaskId = null;
+            pipelineSessionSubtaskId = null;
+            pipelineSessionRoleBeforeCompletion = null;
+            pipelineSessionStatusBeforeCompletion = null;
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
             var row = await db.WorkstationCommands.AsNoTracking()
@@ -417,12 +435,37 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
                 return Result.Failure<WorkstationCommandDto>("Command generation mismatch.");
 
             var expectedStatus = row.Status;
-            var error = command.Request.Success
-                ? null
-                : string.IsNullOrWhiteSpace(command.Request.Error) ? "Command failed." : command.Request.Error;
+            if (command.Request.Cancelled)
+            {
+                if (command.Request.Success || row.Status != WorkstationCommandStatus.Running)
+                    return Result.Failure<WorkstationCommandDto>("Only a running command can acknowledge cancellation.");
+                if (row.Kind != WorkstationCommandKind.RunPipelineSession || row.ProjectId is null)
+                    return Result.Failure<WorkstationCommandDto>("This command kind does not support stop acknowledgement.");
+
+                var cancellationProjectId = row.ProjectId.Value;
+                var cancellationGeneration = command.Request.Generation ?? row.Attempts + 1;
+                var stopWasRequested = await PipelineSupport.HasMatchingStopRequestAsync(
+                    db,
+                    cancellationProjectId,
+                    row.DeviceId,
+                    row.Id,
+                    cancellationGeneration,
+                    ct);
+                if (!stopWasRequested)
+                    return Result.Failure<WorkstationCommandDto>(
+                        "No matching server-issued cancellation request exists for this command generation.");
+            }
+
+            var error = command.Request.Cancelled
+                ? "The workstation acknowledged that the command stopped."
+                : command.Request.Success
+                    ? null
+                    : string.IsNullOrWhiteSpace(command.Request.Error) ? "Command failed." : command.Request.Error;
             try
             {
-                if (command.Request.Success)
+                if (command.Request.Cancelled)
+                    row.Cancel();
+                else if (command.Request.Success)
                     row.Succeed(command.Request.ResultJson);
                 else
                     row.Fail(error!);
@@ -454,12 +497,46 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             if (row.Kind == WorkstationCommandKind.RunPipelineSession)
             {
                 completedSessionId = DevicePayloadReader.ReadGuid(row.PayloadJson, "sessionId");
-                if (completedSessionId is { } sessionId)
+                if (completedSessionId is { } pipelineSessionId)
                 {
-                    dispatchTaskId = await db.PipelineSessions.IgnoreQueryFilters()
-                        .Where(s => s.Id == sessionId && s.ProjectId == row.ProjectId)
-                        .Select(s => (Guid?)s.TaskId)
+                    var pipelineSession = await db.PipelineSessions
+                        .Where(session => session.Id == pipelineSessionId && session.ProjectId == row.ProjectId)
+                        .Select(session => new
+                        {
+                            session.TaskId,
+                            session.SubtaskId,
+                            session.Role,
+                            session.Status
+                        })
                         .FirstOrDefaultAsync(ct);
+                    pipelineSessionTaskId = pipelineSession?.TaskId;
+                    pipelineSessionSubtaskId = pipelineSession?.SubtaskId;
+                    pipelineSessionRoleBeforeCompletion = pipelineSession?.Role;
+                    pipelineSessionStatusBeforeCompletion = pipelineSession?.Status;
+
+                    // A manually cancelled Planner, Review or completed Actor subtask
+                    // releases its queue only after this exact command has acknowledged its
+                    // stop. Other running commands in the same role continue to block it.
+                    if (command.Request.Cancelled
+                        && pipelineSession is { Status: SessionStatus.Closed } closedPipelineSession)
+                    {
+                        var mayReleaseQueue = closedPipelineSession.Role is PipelineRole.Planner or PipelineRole.Review;
+                        if (closedPipelineSession.Role == PipelineRole.Actor
+                            && closedPipelineSession.SubtaskId is { } actorSubtaskId)
+                        {
+                            var actorSubtaskStatus = await db.Subtasks
+                                .Where(subtask => subtask.Id == actorSubtaskId
+                                    && subtask.TaskId == closedPipelineSession.TaskId)
+                                .Select(subtask => (SubtaskStatus?)subtask.Status)
+                                .FirstOrDefaultAsync(ct);
+                            mayReleaseQueue = actorSubtaskStatus is SubtaskStatus.Done or SubtaskStatus.Failed;
+                        }
+
+                        if (mayReleaseQueue
+                            && !await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                                db, row.ProjectId!.Value, closedPipelineSession.TaskId, closedPipelineSession.Role, ct))
+                            dispatchTaskId = closedPipelineSession.TaskId;
+                    }
                 }
             }
             else if (row.Kind == WorkstationCommandKind.ApplyProposalPatch)
@@ -480,11 +557,53 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             try
             {
                 await CommandCompletions.ApplyAsync(
-                    db, row, command.Request.Success, command.Request.ResultJson, error, ct);
+                    db, row, command.Request.Success && !command.Request.Cancelled,
+                    command.Request.ResultJson, error, ct);
             }
             catch (InvalidOperationException ex)
             {
                 return Result.Failure<WorkstationCommandDto>(ex.Message);
+            }
+
+            // A normal completion may arrive for a session already closed by a verdict
+            // or manual cancellation. The completed command proves the local turn has exited;
+            // it may release Planner/Review queues or a Done/Failed Actor subtask, but never
+            // auto-restarts an Actor subtask that was returned to Pending by cancellation.
+            if (!command.Request.Cancelled
+                && row.Kind == WorkstationCommandKind.RunPipelineSession
+                && completedSessionId is { } finishedSessionId
+                && pipelineSessionRoleBeforeCompletion is { } completedRole
+                && pipelineSessionTaskId is { } pipelineTaskId)
+            {
+                var persistedStatus = await db.PipelineSessions
+                    .Where(session => session.Id == finishedSessionId && session.ProjectId == row.ProjectId)
+                    .Select(session => (SessionStatus?)session.Status)
+                    .FirstOrDefaultAsync(ct);
+                var wasOpen = pipelineSessionStatusBeforeCompletion is
+                    (SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser);
+                var wasClosedPlannerOrReview = pipelineSessionStatusBeforeCompletion is
+                    (SessionStatus.Closed or SessionStatus.Failed)
+                    && (completedRole is PipelineRole.Planner or PipelineRole.Review);
+                var actorWasHumanCompleted = false;
+                if (completedRole == PipelineRole.Actor
+                    && pipelineSessionSubtaskId is { } completedActorSubtaskId)
+                {
+                    var actorSubtaskStatus = await db.Subtasks
+                        .Where(subtask => subtask.Id == completedActorSubtaskId
+                            && subtask.TaskId == pipelineTaskId)
+                        .Select(subtask => (SubtaskStatus?)subtask.Status)
+                        .FirstOrDefaultAsync(ct);
+                    actorWasHumanCompleted = pipelineSessionStatusBeforeCompletion is
+                        (SessionStatus.Closed or SessionStatus.Failed)
+                        && (actorSubtaskStatus is SubtaskStatus.Done or SubtaskStatus.Failed);
+                }
+
+                var isTerminal = persistedStatus is SessionStatus.Closed or SessionStatus.Failed;
+                if (isTerminal
+                    && (wasOpen || wasClosedPlannerOrReview || actorWasHumanCompleted)
+                    && !await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                        db, row.ProjectId!.Value, pipelineTaskId, completedRole, ct))
+                    dispatchTaskId = pipelineTaskId;
             }
 
             // The command terminal state, revoked harness token, pipeline transition and
@@ -496,7 +615,8 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
             return Result.Ok(EnqueueCommandHandler.MapCommand(row, localRoot));
         });
 
-        if (result.Success && dispatchTaskId is { } taskId && completedSessionId is { } sessionId
+        if (result.Success
+            && dispatchTaskId is { } taskId && completedSessionId is { } sessionId
             && _pipelineQueue is not null)
             await _pipelineQueue.DispatchNextAsync(taskId, sessionId, ct);
 
