@@ -66,6 +66,12 @@ public sealed class PipelineActorQueueDispatcher
         if (task is null)
             return;
 
+        // A closed session can still have a local process draining after a human verdict or
+        // cancellation. Never release the FIFO queue while another command of this role runs.
+        if (await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                db, task.ProjectId, taskId, completed.Role, ct))
+            return;
+
         // A completed initial Planner may still be in Planning when it produced no subtasks.
         // Subtask creation moves the task to Executing before any Actor can be queued.
         if (completed.Role == PipelineRole.Planner)
@@ -196,6 +202,13 @@ public sealed class PipelineActorQueueDispatcher
         var task = await db.Tasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == taskId, ct);
         if (task is null || task.PipelineStage is not (TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision))
             return;
+        if (await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                db, task.ProjectId, taskId, PipelineRole.Planner, ct)
+            || await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                db, task.ProjectId, taskId, PipelineRole.Review, ct)
+            || await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                db, task.ProjectId, taskId, PipelineRole.Actor, ct))
+            return;
 
         var activeActors = await db.PipelineSessions.AsNoTracking()
             .AnyAsync(s => s.TaskId == taskId && s.Role == PipelineRole.Actor
@@ -255,6 +268,13 @@ public sealed class PipelineActorQueueDispatcher
         await using var db = _dbFactory.CreateDbContext();
         var task = await db.Tasks.AsNoTracking().FirstOrDefaultAsync(t => t.Id == taskId, ct);
         if (task is null || task.PipelineStage is not (TaskPipelineStage.Executing or TaskPipelineStage.ReopenedForRevision))
+            return;
+        if (await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                db, task.ProjectId, taskId, PipelineRole.Planner, ct)
+            || await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                db, task.ProjectId, taskId, PipelineRole.Review, ct)
+            || await PipelineSupport.HasRunningPipelineCommandForRoleAsync(
+                db, task.ProjectId, taskId, PipelineRole.Actor, ct))
             return;
 
         // Never start an Actor while any Planner turn is open, including a Ready
@@ -539,6 +559,7 @@ public sealed class PipelineActorQueueDispatcher
             .ExecuteUpdateAsync(update => update
                 .SetProperty(s => s.WakePlannerAfter, false)
                 .SetProperty(s => s.UpdatedAt, DateTime.UtcNow), ct);
+
 
     private async Task RecordActorAttentionAsync(
         Guid taskId, Guid subtaskId, string content, CancellationToken ct)
