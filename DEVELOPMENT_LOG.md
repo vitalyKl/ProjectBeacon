@@ -3548,3 +3548,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - If a project has runtimes but none owned by the caller, Chat returns an explicit ownership requirement instead of queuing work on another member's device. `/chat` and ChatDock point to Project Settings; API/Web continue to derive UserId from the authenticated principal.
 - Added regression coverage for caller-owned selection when another member's runtime is older, and for rejection without side effects when only another member's runtime exists.
 - No schema migration; ProjectRuntime attachment semantics are unchanged.
+
+
+### Preserve human review notes during GitHub landing reconciliation
+
+- `ReconcileDeviceRemoteLandingHandler` now keeps existing non-empty human/agent `ReviewNotes` rather than replacing them with a generated GitHub PR/SHA summary. The immutable `RemoteLandingProof` remains the typed merge trace.
+- If no review notes exist, the generated merge summary is stored and versioned as Device-authored content. Existing human notes are not rewritten or spuriously revisioned.
+- Added regression coverage for preservation and generated fallback versioning. No schema or GitHub merge behavior change.
