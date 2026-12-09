@@ -254,9 +254,18 @@
 
     private string SelectedSessionId => _session?.Id.ToString() ?? string.Empty;
 
-    private string FullChatHref => _session is { } session
-        ? $"/chat?sessionId={session.Id:D}"
-        : "/chat";
+    private string FullChatHref
+    {
+        get
+        {
+            var query = new List<string>();
+            if (_session is { } session)
+                query.Add($"sessionId={session.Id:D}");
+            if (_contextTaskId is { } taskId)
+                query.Add($"taskId={taskId:D}");
+            return query.Count == 0 ? "/chat" : $"/chat?{string.Join("&", query)}";
+        }
+    }
 
     private void OpenFullChat()
     {
