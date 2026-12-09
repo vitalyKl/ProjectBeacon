@@ -64,9 +64,13 @@ public sealed class PipelineFormDeviceQueryTests
             revokedDevice.Revoke();
 
             var ownedTask = TaskItem.Create("Owned device question", project.Id);
+            ownedTask.PinPipelineDevice(ownedDevice.Id);
             var collaboratorTask = TaskItem.Create("Collaborator device question", project.Id);
+            collaboratorTask.PinPipelineDevice(collaboratorDevice.Id);
             var revokedTask = TaskItem.Create("Revoked device question", project.Id);
+            revokedTask.PinPipelineDevice(revokedDevice.Id);
             var emptyTask = TaskItem.Create("No unanswered form", project.Id);
+            emptyTask.PinPipelineDevice(ownedDevice.Id);
 
             static PipelineSession WaitingSession(
                 TaskItem task,
