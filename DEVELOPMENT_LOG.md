@@ -3461,6 +3461,63 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Post-deployment acceptance remains required: operator browser verification of `/admin/audit`, live ControlPlane heartbeat on Operations, DockerLogProxy access boundaries, and a disposable-database migration rollback test.
 
 
+### Revoke command-bound Pipeline credentials on server cancellation
+
+- `PipelineSupport.CancelPipelineCommandsAsync` now explicitly revokes every unrevoked Harness API token bound to the exact matching Pipeline command ids before transitioning Pending/Running commands to terminal Cancelled.
+- The API token middleware already rejects a Harness token once the bound command is no longer Running; the explicit `RevokedAt` transition makes credential invalidation durable and consistent with runtime access revocation, rather than relying only on a later command-state lookup.
+- Added regression coverage for both cancellation entry points: canceling a full Pipeline with two claimed session commands, and canceling one Actor subtask with its command-bound Harness token. Both tests verify terminal command state and persisted `RevokedAt` from no-tracking database reads.
+- Both regression paths use no-tracking database reads after the helper's `ExecuteUpdateAsync` calls; assertions verify persisted command/token state rather than stale tracked entity instances.
+- This does **not** stop a local workstation process. The generic daemon Stop/Ack protocol remains unimplemented; cancellation UI wording must continue to say that an already-running process may continue until it exits.
+
+## 2026-12-08 — Pipeline stop/ack and legacy daemon compatibility
+
+- Replaced server-only Pipeline command cancellation with an exact-generation workstation stop/ack path for long-running `RunPipelineSession` commands. Ordinary ChatPrompt cancellation continues through `ChatAbort`.
+- The new `CancelRunningCommand` is device-scoped and uses the existing control lane. Its payload carries the target command id and claim generation; stale requests cannot cancel a later attempt.
+- The daemon now owns a linked execution `CancellationTokenSource` per in-flight prompt. A matching request cancels the exact turn, waits for NativeAgentRuntime cleanup, and requires managed-service process exit confirmation before the original command posts `Cancelled=true` through the normal completion endpoint. A `stop-failed` service leaves the command Running for at-most-once Recovery rather than producing a false acknowledgement.
+- Running command rows remain Running until that acknowledgement is accepted. Pending commands still cancel immediately through a guarded update. Harness tokens are revoked immediately in either case.
+- Planner, Review and Actor queue transitions now remain blocked while a closed session still has a Running workstation command. A manually cancelled Planner/Review or a human-completed/failed Actor releases the queue only after the exact stop acknowledgement; Pending commands can be cancelled and released immediately. Manual Launch/Retry reject a new session while any previous Pipeline command on the task remains Running, and Restart is blocked until the prior command is acknowledged or recovered.
+- Added heartbeat capability `pipeline-stop-ack-v1`. New daemons advertise it regardless of Git availability. The server queues the new control enum only to capable devices, preventing older clients from claiming an enum they cannot deserialize.
+- For a legacy daemon, Beacon revokes Harness access, records that local stop is unconfirmed, keeps the original row Running and does not advance the queue prematurely. The existing at-most-once recovery path eventually fails that stale generation and performs the usual queue dispatch.
+- Regression tests cover exact-generation daemon cancellation, Pending vs Running cancellation, completion acknowledgement guards, Planner and Review queue ordering, human Actor result/failure ordering, late success after cancellation, and legacy-daemon capability fallback. Cross-platform exact-head CI remains the merge gate.
+- `RunReviewCheck` is intentionally not delivered a stop-control command yet: Pending checks are cancelled and their ReviewRun is failed; Running checks remain Running with an explicit unconfirmed-stop diagnostic until their normal completion or at-most-once Recovery. `RestartPipeline` and task deletion return Conflict while such a check remains Running, so a new iteration cannot overlap it or remove its owning task. The same mutation guards block restart/delete while a Pipeline agent command still awaits stop acknowledgement or command recovery. Guarded status writes use normal tenant filters; the PipelineSupport RLS-bypass count is 9 and matches the security allowlist. GitLand, RepoPatch, client update and other long operations still need explicit per-command cancellation contracts. No database migration or SaaS billing/Control Plane change was introduced.
+- The generic user-facing device-command enqueue path explicitly rejects both `RunPipelineSession` and `CancelRunningCommand`; only trusted Pipeline lifecycle/cancellation handlers create execution and stop rows. Completion verifies a server-issued stop row bound to the exact project, device, command id and generation before accepting `Cancelled=true`; Pending, Running and Succeeded control rows are valid so a requeued idempotent request does not invalidate a late target acknowledgement. Added generic-enqueue and forged-ack rejection coverage.
+- Follow-up transaction audit: every server-issued stop request is now persisted before the caller commits. This covers direct Planner/Actor/Subtask cancellation, whole-Pipeline cancellation, human Review verdict cancellation, and the shared Actor stop helper. Regression tests assert the queued control row survives handler commit and is claimable by the daemon.
+- Cancellation now re-reads the command and uses guarded `Status + Attempts` updates to reconcile with concurrent Recovery/claim/completion. A raced Pending command is still cancelled, a newly claimed generation receives a stop request for its exact generation, and a terminal command is not given a stale stop request. Repeated state churn aborts the transaction instead of leaving a partial cancellation.
+## 2026-12-08 — Follow-up hardening for destructive task operations
+
+- RestartPipeline and DeleteTask now re-check Running Pipeline/ReviewCheck commands after the guarded cancellation helper and before deleting session, subtask or ReviewRun records. If a daemon claims a Pending command during that window, the handler returns Conflict and the surrounding transaction rolls back.
+- ReviewCheck guards now match by the command payload's project-scoped taskId as well as an existing ReviewRun ID. This also detects legacy orphaned Running ReviewCheck commands whose ReviewRun was removed by an older implementation.
+- PipelineSupport has 9 reviewed `IgnoreQueryFilters()` call sites. The exact ReviewRun cleanup update is guarded by ProjectId, ReviewRun ID and Started status; the current allowlist records that additional scoped lookup.
+- `DeleteProjectHandler` now returns Conflict while any project-scoped `RunPipelineSession` or `RunReviewCheck` command is Pending/Running. This protects task/session data from hard deletion while a workstation process is active or claimable; project deletion does not send stop/cleanup commands to user workstations.
+- Added lifecycle theory coverage for both command kinds in Pending and Running states. Existing deletion behavior and Release-history restrictions remain unchanged.
+- Manual `ChangeTaskStatusHandler` transitions now return Conflict while the task has a Ready/Active/WaitingForUser PipelineSession or Pending/Running `RunPipelineSession`/`RunReviewCheck` command. This prevents manual Done/Todo changes from outliving an open local agent session; the agent's normal `FinishWork` path remains unchanged.
+- Added regression tests for a Ready Planner session with no command yet and a queued ReviewCheck.
+
+
+## 2026-12-08 — Experimental Microsoft Agent Framework harness
+
+**Branch:** feature/maf-harness  
+**Base:** main at 0c64ae2f3b6ae6991e506644188873a2125c9690  
+**Implementation commit:** 130483ad5aeb7fcc6840fa6a848cd7074008e0a3
+
+- Added Microsoft.Agents.AI.Harness 1.28.0 as a CLI-only dependency; target framework remains net9.0.
+- Added IBeaconAgentRuntime as the workstation-only runtime/capability boundary and adapted Native Runtime to implement it without changing IAgentRuntime.
+- Added opt-in MafAgentRuntime; the initial PoC selected it through a process environment override. The follow-up Workstation UI entry below moves selection to persisted workstation settings; Native remains the default.
+- Added MafChatClient over the existing NativeAgentProviderSession / IChatProvider adapters. Provider credentials and llama.cpp model swapping remain owned by Beacon.
+- Added one MAF-visible batch function. Nested calls are validated against the turn-specific Beacon catalog and executed by NativeAgentToolCoordinator / NativeAgentToolExecutor; Beacon remains authoritative for MCP scope, command approvals, task role, Plan mode, Git and worktree access.
+- Disabled MAF web search, file memory, skills, TODO and agent-mode providers. Added an isolated, versioned MAF session sidecar that is saved only after completed runs.
+- Added adapter tests for system instructions, function-call conversion and tool-result round-tripping, plus docs/maf-harness-experiment.md.
+
+**Validation:** GitHub CI has not yet been triggered for this head. Local build/test could not run because this execution environment has no .NET SDK. The repository's Context7 tool is not exposed here; versioned upstream MAF 1.28.0 and Microsoft.Extensions.AI source files were inspected directly instead. Do not treat the implementation as CI-verified until the draft PR checks complete.
+
+
+## 2026-12-08 — Workstation UI for agent harness selection
+
+- Added a persistent Native / Microsoft Agent Framework (experimental) selector to Workstations settings, persisted through the existing `SaveWorkstation` desired-state command and local `workstation.json`.
+- The daemon now selects its runtime from the persisted workstation setting; Native remains the safe default. Runtime selection is applied on the next daemon start, and diagnostics show the active runtime/version and warn when a restart is needed.
+- Legacy or unsupported runtime selector values normalize to Native. Added persistence/normalization coverage and fixed the missing `AgentHarness` namespace import in the runtime status gate discovered by CI.
+
+
 ### Project Runtime consent for model proxy status and control
 
 - Removed the fallback that selected the newest online device owned by any ProjectMember when the current project had no online ProjectRuntime. Project membership does not consent to reading host/proxy status or controlling another user's workstation.
