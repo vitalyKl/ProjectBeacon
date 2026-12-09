@@ -101,6 +101,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             throw new InvalidOperationException("Select a model before sending a prompt.");
 
         CancellationTokenSource turnCts;
+        TaskCompletionSource<bool> activeTaskCompletion;
         int turnNumber;
         AgentTurnStatus? previousTurnStatus;
         string? interruptedUserPrompt;
@@ -127,6 +128,8 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 
             turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             session.ActiveTurn = turnCts;
+            activeTaskCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            session.ActiveTask = activeTaskCompletion.Task;
             var modelChanged = !string.Equals(previousModel, selectedModel, StringComparison.Ordinal);
             if (modelChanged)
             {
@@ -176,22 +179,110 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                     session.ContextLimit = previousContextLimit;
                     session.Messages.Remove(userMessage);
                 }
+                if (ReferenceEquals(session.ActiveTask, activeTaskCompletion.Task))
+                    session.ActiveTask = null;
             }
             turnCts.Dispose();
+            activeTaskCompletion.TrySetResult(true);
             throw;
         }
 
         var isLocalModel = selectedModel.StartsWith("beacon-local/", StringComparison.OrdinalIgnoreCase);
         var localModelName = isLocalModel ? selectedModel["beacon-local/".Length..] : string.Empty;
         var concurrentTask = !isLocalModel || _llama.IsModelConcurrent(localModelName);
-        var task = _llamaSync.RunModelTaskAsync(
-            concurrentTask,
-            taskLease => RunTurnAsync(
-                session, turnNumber, selectedModel, text, previousTurnStatus, interruptedUserPrompt,
-                interruptedToolEvidence, controls, taskLease, turnCts.Token),
-            turnCts.Token);
+        Task scheduledTask;
+        try
+        {
+            scheduledTask = _llamaSync.RunModelTaskAsync(
+                concurrentTask,
+                taskLease => RunTurnAsync(
+                    session, turnNumber, selectedModel, text, previousTurnStatus, interruptedUserPrompt,
+                    interruptedToolEvidence, controls, taskLease, turnCts.Token),
+                turnCts.Token);
+        }
+        catch (Exception ex)
+        {
+            scheduledTask = Task.FromException(ex);
+        }
+
+        _ = ObserveScheduledTurnAsync(
+            session,
+            turnNumber,
+            $"maf:{session.Id}:{turnNumber}:startup",
+            turnCts,
+            scheduledTask,
+            activeTaskCompletion);
+    }
+
+    private async Task ObserveScheduledTurnAsync(
+        NativeAgentSessionState session,
+        int turnNumber,
+        string fallbackMessageId,
+        CancellationTokenSource turnCts,
+        Task scheduledTask,
+        TaskCompletionSource<bool> completion)
+    {
+        try
+        {
+            await scheduledTask.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex)
+        {
+            var aborted = turnCts.IsCancellationRequested;
+            await FinalizeScheduledTurnAsync(
+                session,
+                turnNumber,
+                fallbackMessageId,
+                turnCts,
+                aborted ? "aborted" : "error",
+                aborted ? "Agent turn was aborted." : ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke($"MAF model task failed before turn completion session={session.Id} turn={turnNumber}: {ex.GetType().Name}: {ex.Message}");
+            await FinalizeScheduledTurnAsync(
+                session,
+                turnNumber,
+                fallbackMessageId,
+                turnCts,
+                "error",
+                ex.Message);
+        }
+        finally
+        {
+            completion.TrySetResult(true);
+        }
+    }
+
+    private async Task FinalizeScheduledTurnAsync(
+        NativeAgentSessionState session,
+        int turnNumber,
+        string messageId,
+        CancellationTokenSource turnCts,
+        string finish,
+        string? error)
+    {
         lock (session.Sync)
-            session.ActiveTask = task;
+        {
+            if (!ReferenceEquals(session.ActiveTurn, turnCts))
+                return;
+        }
+
+        if (finish == "error" && !string.IsNullOrWhiteSpace(error))
+        {
+            try
+            {
+                await _turnFinalizer.AppendErrorAsync(
+                    session, turnNumber, messageId, error, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                _log?.Invoke($"MAF scheduler failure could not be appended to transcript: {ex.Message}");
+            }
+        }
+
+        await _turnFinalizer.FinalizeTurnAsync(
+            session, turnNumber, messageId, finish, error, 0, turnCts.Token);
     }
 
     private async Task RunTurnAsync(
