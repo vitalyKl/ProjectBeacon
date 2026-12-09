@@ -103,16 +103,18 @@ public static class ModelEndpoints
             : null;
     }
 
-    private static async Task<IResult> GetProxyStatus(GetProxyStatusHandler handler, CancellationToken ct)
+    private static async Task<IResult> GetProxyStatus(
+        Guid? deviceId, GetProxyStatusHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(new GetProxyStatusCommand(), ct);
+        var result = await handler.HandleAsync(new GetProxyStatusCommand(deviceId), ct);
         return Results.Ok(result.Value);
     }
 
-    private static async Task<IResult> ReloadProxy(HttpContext ctx, ReloadProxyHandler handler, CancellationToken ct)
+    private static async Task<IResult> ReloadProxy(
+        HttpContext ctx, Guid? deviceId, ReloadProxyHandler handler, CancellationToken ct)
     {
         var result = await handler.HandleAsync(
-            new ReloadProxyCommand(ctx.GetActor(), RequestedProjectId(ctx)), ct);
+            new ReloadProxyCommand(ctx.GetActor(), RequestedProjectId(ctx), deviceId), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.Kind == ErrorKind.Forbidden
@@ -120,10 +122,11 @@ public static class ModelEndpoints
                 : result.FromResult(503);
     }
 
-    private static async Task<IResult> UnloadProxy(HttpContext ctx, UnloadProxyHandler handler, CancellationToken ct)
+    private static async Task<IResult> UnloadProxy(
+        HttpContext ctx, Guid? deviceId, UnloadProxyHandler handler, CancellationToken ct)
     {
         var result = await handler.HandleAsync(
-            new UnloadProxyCommand(ctx.GetActor(), RequestedProjectId(ctx)), ct);
+            new UnloadProxyCommand(ctx.GetActor(), RequestedProjectId(ctx), deviceId), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.Kind == ErrorKind.Forbidden
