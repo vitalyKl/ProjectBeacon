@@ -206,6 +206,7 @@ public sealed class RunPipelineSessionDispatchTests
                 WorkspaceModeConfigured = true
             };
             Func<WorkstationSettings> settingsLoader = () => settings;
+            var outputLimitProvider = new OutputLimitThenCompletionProvider();
             AgentHarnessAuthorization? capturedAuthorization = null;
             MafAgentRuntime? runtime = null;
             var deps = new DaemonDependencies(
@@ -219,7 +220,7 @@ public sealed class RunPipelineSessionDispatchTests
                         llama,
                         llamaSync,
                         settingsLoader,
-                        providerFactory: (_, _, _) => new StubProvider(_ => { }),
+                        providerFactory: (_, _, _) => outputLimitProvider,
                         mcpClientFactory: (authorization, _) =>
                         {
                             capturedAuthorization = authorization;
@@ -271,6 +272,9 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.NotEqual(Path.GetFullPath(projectRoot), Path.GetFullPath(capturedAuthorization.WorkingDirectory));
             Assert.Equal("test-short-lived-token", capturedAuthorization.ApiToken);
             Assert.True(tokenHandler.ProgressRequests > 0);
+            Assert.Equal(2, outputLimitProvider.Requests);
+            Assert.True(outputLimitProvider.ContinuationPromptSeen,
+                "The second MAF request must contain the bounded output-continuation prompt.");
 
             var transcriptPath = Path.Combine(temp, "sessions", externalSessionId + ".json");
             var mafSessionPath = transcriptPath + ".maf-session.json";
@@ -931,6 +935,42 @@ public sealed class RunPipelineSessionDispatchTests
             yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Started.");
 
             await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+        }
+    }
+
+    private sealed class OutputLimitThenCompletionProvider : IChatProvider
+    {
+        private int _requests;
+        private int _continuationPromptSeen;
+
+        public int Requests => Volatile.Read(ref _requests);
+        public bool ContinuationPromptSeen => Volatile.Read(ref _continuationPromptSeen) == 1;
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            var requestNumber = Interlocked.Increment(ref _requests);
+            if (requestNumber == 2
+                && request.Messages.ToJsonString().Contains(
+                    "Continue from the exact point where it ended",
+                    StringComparison.OrdinalIgnoreCase))
+                Volatile.Write(ref _continuationPromptSeen, 1);
+
+            if (requestNumber == 1)
+            {
+                yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Partial response.");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 10, CompletionTokens: 20);
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "length");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+                yield break;
+            }
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Continuation completed.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 18, CompletionTokens: 8);
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
         }
     }
 
