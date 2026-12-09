@@ -7,7 +7,7 @@ namespace ProjectBeacon.Web.Tests.Bunit;
 public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
 {
     [Fact]
-    public void PendingActor_IsDisabledWhenProjectHasNoOnlineNativeWorkstation()
+    public void PendingActor_IsDisabledWhenProjectHasNoOnlineSupportedWorkstation()
     {
         var taskId = Guid.NewGuid();
         var subtask = new SubtaskDto(
@@ -38,6 +38,34 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
 
         Assert.Contains("disabled", cut.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("offline", cut.Markup, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void PendingActor_CanStartOnMafOnlyWorkstation()
+    {
+        var subtask = new SubtaskDto(
+            Guid.NewGuid(), "Collect evidence", SubtaskStatus.Pending,
+            null, null, 0, [], [], DateTime.UtcNow, null);
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskSubtaskCard>(parameters => parameters
+            .Add(component => component.TaskId, Guid.NewGuid())
+            .Add(component => component.Subtask, subtask)
+            .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
+            .Add(component => component.Preflight, new PipelinePreflightDto(
+                HasNativeWorkstation: false,
+                HasOnlineNativeWorkstation: false,
+                HasSupportedWorkstation: true,
+                HasOnlineSupportedWorkstation: true,
+                PlannerModelConfigured: true,
+                ActorModelConfigured: true,
+                ReviewModelConfigured: true)));
+
+        var button = cut.Find("button");
+        Assert.Contains(
+            Bunit.Services.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>()
+                ["StartActorSession"].Value,
+            button.TextContent);
+        Assert.False(button.HasAttribute("disabled"));
     }
 
     [Fact]
