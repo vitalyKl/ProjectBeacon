@@ -51,7 +51,7 @@ public sealed record ReleaseTaskLocalLandingDto(
     string? CandidateTreeSha,
     string? MergeCommitSha,
     int? PostMergeCheckExitCode,
-    DateTime UpdatedAtUtc);
+    DateTime? UpdatedAtUtc);
 
 public sealed record ReleaseTaskExternalMergeDto(
     Guid RemoteLandingProofId,
@@ -63,8 +63,8 @@ public sealed record ReleaseTaskExternalMergeDto(
     string TargetBranch,
     string MergeCommitSha,
     string RemoteBaseSha,
-    DateTime MergedAtUtc,
-    DateTime VerifiedAtUtc);
+    DateTime? MergedAtUtc,
+    DateTime? VerifiedAtUtc);
 
 internal static class ReleaseCandidateEvidenceProjection
 {
@@ -88,7 +88,8 @@ internal static class ReleaseCandidateEvidenceProjection
 
                 foreach (var task in taskArray.EnumerateArray())
                 {
-                    if (ReadGuid(task, "taskId") is not { } taskId || taskId == Guid.Empty)
+                    var taskId = ReadGuid(task, "taskId");
+                    if (taskId == Guid.Empty)
                         continue;
 
                     var evidence = TryGet(task, "evidence");
@@ -167,7 +168,7 @@ internal static class ReleaseCandidateEvidenceProjection
             ReadString(value, "candidateTreeSha"),
             ReadString(value, "mergeCommitSha"),
             ReadNullableInt(value, "postMergeCheckExitCode"),
-            ReadDate(value, "updatedAtUtc") ?? DateTime.UnixEpoch);
+            ReadDate(value, "updatedAtUtc"));
     }
 
     private static ReleaseTaskExternalMergeDto? MapExternalMerge(JsonElement? element)
@@ -187,8 +188,8 @@ internal static class ReleaseCandidateEvidenceProjection
             ReadString(value, "targetBranch") ?? string.Empty,
             ReadString(value, "mergeCommitSha") ?? string.Empty,
             ReadString(value, "remoteBaseSha") ?? string.Empty,
-            ReadDate(value, "mergedAtUtc") ?? DateTime.UnixEpoch,
-            ReadDate(value, "verifiedAtUtc") ?? DateTime.UnixEpoch);
+            ReadDate(value, "mergedAtUtc"),
+            ReadDate(value, "verifiedAtUtc"));
     }
 
     private static JsonElement? TryGet(JsonElement element, string property) =>
@@ -223,11 +224,11 @@ internal static class ReleaseCandidateEvidenceProjection
     private static IEnumerable<string> ReadStrings(JsonElement element, string property)
     {
         if (TryGet(element, property) is not { ValueKind: JsonValueKind.Array } array)
-            return [];
+            return Array.Empty<string>();
         return array.EnumerateArray()
             .Where(item => item.ValueKind == JsonValueKind.String)
             .Select(item => item.GetString())
-            .Where(value => !string.IsNullOrWhiteSpace(value))!
-            .Select(value => value!);
+            .OfType<string>()
+            .Where(value => !string.IsNullOrWhiteSpace(value));
     }
 }
