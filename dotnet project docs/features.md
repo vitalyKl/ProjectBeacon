@@ -127,7 +127,7 @@ Customer routes: /roadmap and /reports; task-specific delivery details are in /t
 - Native Git tools include bounded git_info, git_commit, git_integrate, git_publish and git_pr operations. git_publish creates/returns a task PR but does not merge it.
 - forge_read exposes bounded read-only PR/review/check feedback for the daemon-authorized task branch.
 - GitLand performs server-authorized Preview, Execute and Revert for reviewed task-branch landing.
-- ReleasePrepare and PublishRelease prepare/verify release candidates and create explicitly authorized immutable publication tags; release workflow and configured deployed version/SHA are observed.
+- ReleasePrepare and PublishRelease prepare/verify release candidates and create explicitly authorized immutable publication tags; release workflow and configured deployed version/SHA are observed. Candidate snapshot schema v2 pins per-task completed ReviewRun, local LandingAttempt and external RemoteLandingProof references. Roadmap exposes only a safe typed Candidate summary (candidate/prepared/tree/base SHAs, manifest hash, warnings and per-task delivery evidence); legacy v1 snapshots are identified without inventing missing proof.
 - Reports supports generated and persisted reports. ContextCostReport compares measured/estimated context use for selected task runs.
 
 The complete user-facing visibility from task branch through PR/checks/GitLand to release is spread across Task Detail and Roadmap. A unified read-only Delivery overview is not currently present.
