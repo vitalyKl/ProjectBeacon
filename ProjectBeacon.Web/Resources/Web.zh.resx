@@ -4109,4 +4109,5 @@
   <data name="CandidateTreeSha" xml:space="preserve"><value>Candidate 树 SHA</value></data>
   <data name="CandidateManifestSha256" xml:space="preserve"><value>清单 SHA-256</value></data>
   <data name="CandidatePreparedAt" xml:space="preserve"><value>准备时间</value></data>
+  <data name="CandidateEvidenceUnavailable" xml:space="preserve"><value>无法加载 Candidate 证据。在可获取已验证证据之前，发布功能将保持禁用。</value></data>
 </root>
