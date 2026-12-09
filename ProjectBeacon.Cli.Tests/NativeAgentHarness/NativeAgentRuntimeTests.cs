@@ -2377,6 +2377,81 @@ public sealed class NativeAgentRuntimeTests
     }
 
     [Fact]
+    public async Task NativeRuntimeAbortWaitsForScheduledTaskThatHasNotEnteredTurnCoordinatorYet()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-native-abort-before-turn-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
+            LlamaSwapPort = 8080
+        };
+        using var control = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("[]", Encoding.UTF8, "application/json")
+        }))
+        {
+            BaseAddress = new Uri("https://beacon.test/")
+        };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        var scheduler = new CancelFirstModelTaskLlamaSync();
+        var providerCalls = 0;
+        var runtime = new NativeAgentRuntime(
+            control,
+            llama,
+            scheduler,
+            () => settings,
+            providerFactory: (_, _, _) =>
+            {
+                Interlocked.Increment(ref providerCalls);
+                return new StubProvider();
+            });
+
+        try
+        {
+            var sessionId = await runtime.CreateSessionAsync("Native queued abort", CancellationToken.None);
+            await runtime.SendPromptAsync(
+                sessionId,
+                "This turn is cancelled before the model action starts.",
+                "beacon-local/test-model",
+                CancellationToken.None);
+
+            await scheduler.FirstTaskStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await runtime.AbortAsync(sessionId, CancellationToken.None);
+
+            var aborted = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
+            Assert.True(aborted!.Ended);
+            Assert.Equal("aborted", aborted.Finish);
+            Assert.Equal(0, providerCalls);
+
+            await runtime.SendPromptAsync(
+                sessionId,
+                "Run a fresh turn in the same session.",
+                "beacon-local/test-model",
+                CancellationToken.None);
+
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            AgentTurnStatus? completed = null;
+            while (DateTime.UtcNow < deadline)
+            {
+                completed = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
+                if (completed is { Ended: true })
+                    break;
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+
+            Assert.True(completed?.Ended, completed?.Error ?? "The follow-up Native turn did not finish.");
+            Assert.Equal("stop", completed!.Finish);
+            Assert.Equal(1, providerCalls);
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task NativeRuntimeAbortCancelsProviderAndEndsTurnAsAborted()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-native-abort-" + Guid.NewGuid().ToString("N"));
@@ -3216,6 +3291,34 @@ public sealed class NativeAgentRuntimeTests
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class CancelFirstModelTaskLlamaSync : IDaemonLlamaSync
+    {
+        private readonly IDaemonLlamaSync _fallback = new StubLlamaSync();
+        private int _taskCount;
+
+        public TaskCompletionSource FirstTaskStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task RunModelTaskAsync(bool concurrent, Func<IModelTaskLease, Task> action, CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref _taskCount) == 1)
+                return WaitForCancellationAsync(ct);
+            return _fallback.RunModelTaskAsync(concurrent, action, ct);
+        }
+
+        private async Task WaitForCancellationAsync(CancellationToken ct)
+        {
+            FirstTaskStarted.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+        }
+
+        public Task SyncAsync(WorkstationSettings settings, CancellationToken ct) => _fallback.SyncAsync(settings, ct);
+        public Task RunLockedAsync(Func<Task> action, CancellationToken ct) => _fallback.RunLockedAsync(action, ct);
+        public Task ReloadAsync(CancellationToken ct) => _fallback.ReloadAsync(ct);
+        public Task UnloadAsync(CancellationToken ct) => _fallback.UnloadAsync(ct);
+        public Task SyncNowAsync(CancellationToken ct) => _fallback.SyncNowAsync(ct);
+        public void Release() => _fallback.Release();
     }
 
     private sealed class StubLlamaSync : IDaemonLlamaSync
