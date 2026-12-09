@@ -52,23 +52,23 @@ The task pipeline has Planner, Actor and Review roles.
 - Pipeline status exposes queued/running/waiting/completed/failed session lifecycle, timestamps, failure reason and activity snapshots.
 - Pending user forms suspend applicable idle/absolute timeout accounting until answered.
 - Pipeline turns have a server lease and workstation absolute/no-progress limits.
-- Pipeline sessions execute on an online enrolled workstation through RunPipelineSession and NativeAgentRuntime. The Worker does not run the pipeline.
+- Pipeline sessions execute on an online enrolled workstation through RunPipelineSession and its selected runtime: Native by default or opt-in experimental MAF. The Worker does not run the pipeline.
 - Subtask profiles define behavior/mode/tool/path policy; effective profiles are snapshotted on the subtask.
 - AllowedMcpTools and AllowedPaths are conveyed to the Actor and are enforced by the API-backed MCP tool boundary described in mcp-host.md. Empty lists mean unrestricted for that scope dimension.
 
 Current detailed contract: task-pipeline-local-agents.md. UI components include TaskPipelinePanel, TaskWorkPanel, TaskSubtaskCard, PipelineActivityPanel, PipelinePendingFormsPanel and PipelineDialog. Task Detail also provides an Agent Results & Findings tab for shared Planner/Actor/Review reports and verdict notes.
 
-## Chat and native agent runtime
+## Chat and workstation agent runtimes
 
 Customer route: /chat. A global ChatDock is also hosted in MainLayout.
 
 - Chat supports persistent sessions, streaming text/reasoning/tool parts, model selection, usage/context display, Plan/Act switching, reasoning effort, interactive forms, abort and retry.
 - ChatPane is shared between the full /chat page and ChatDock. The current Dock still exposes a large subset of the full chat workflow; it is not yet limited to a minimal quick-prompt interaction.
-- NativeAgentRuntime runs locally inside beacon client and implements the IAgentRuntime contract.
-- The runtime composes a session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor.
-- Configured Anthropic and OpenAI-compatible provider paths and local models served through the workstation model proxy are supported by the native provider layer.
+- NativeAgentRuntime is the default local implementation of IAgentRuntime. MafAgentRuntime is an opt-in experimental alternative selected in Workstation settings; both execute inside beacon client.
+- Native composes a session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor. MAF uses Microsoft Agent Framework Harness over Beacon's existing provider and tool-execution boundary.
+- Both runtime paths reuse the configured Anthropic and OpenAI-compatible provider adapters and local models served through the workstation model proxy.
 - Provider errors, usage, tool calls, live deltas and session state are surfaced back to the Web UI.
-- Context compaction has a bounded retry for provider context-length rejection.
+- Native uses a bounded retry for provider context-length rejection; MAF context compaction is experimental and separately configured through the Harness runtime.
 - The server does not host the agent loop or expose an inbound workstation execution port.
 
 ChatDock simplification and the single-primary-chat workflow remain an identified UI consolidation item.
@@ -166,10 +166,10 @@ Privileged mutations require operator permissions and current TOTP step-up as co
 
 ## CLI, MCP and background services
 
-- beacon client enrolls, heartbeats, polls device commands, hosts NativeAgentRuntime and local model lifecycle, performs workstation operations and reports runtime health.
+- beacon client enrolls, heartbeats, polls device commands, hosts NativeAgentRuntime by default or opt-in experimental MafAgentRuntime, owns local model lifecycle, performs workstation operations and reports runtime health.
 - beacon mcp is stdio only. Local file/index tools operate under the supplied project root. Control-plane tools use the authenticated /v1 API path and fail closed when API credentials are absent.
 - MCP tools cover project tasks, task steps/comments/dependencies, context compilation, decisions, constraints, milestones, labels, reports, model/pipeline operations, workspace operations and supported Git/Forge interactions. Full tool inventory and authorization semantics are in mcp-host.md.
-- Native harness command execution is separate from the MCP server shell surface. It uses a local command policy, argv execution, path validation, reduced environment, timeouts, output caps and session worktree boundaries.
+- Beacon-owned command execution is separate from the MCP server shell surface and is shared by Native and MAF. It uses the local command policy, argv execution, path validation, reduced environment, timeouts, output caps and session worktree boundaries.
 - ProjectBeacon.Worker handles expiry and stale command recovery/lease processing; it does not execute agent turns or workstation commands.
 - ProjectBeacon.OpsAgent and DockerLogProxy expose bounded operational log access in the documented single-host topology. They are not customer workstation agents.
 
