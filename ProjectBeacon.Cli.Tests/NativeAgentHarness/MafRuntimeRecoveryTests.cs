@@ -92,7 +92,7 @@ public sealed class MafRuntimeRecoveryTests
         var evidence = MafAgentRuntime.BuildToolJournalRecoveryEvidence(journal, interruptedTurnNumber: 5);
 
         Assert.Contains("6 oldest tool journal entries were omitted", evidence, StringComparison.Ordinal);
-        Assert.DoesNotContain("\\\"tool_1\\\"", evidence, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"tool_1\"", evidence, StringComparison.Ordinal);
         Assert.Contains("tool_30", evidence, StringComparison.Ordinal);
     }
 
