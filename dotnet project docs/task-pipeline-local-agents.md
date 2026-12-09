@@ -42,3 +42,10 @@ Pipeline turns use a 75-minute server lease. Workstation settings expose a 15–
 ## Not the same as cold diff review
 
 Pipeline review is the product's reviewer session and verdict. `Skills/cold-diff-review.md` is an isolated reading of a git diff before push. One does not substitute for the other.
+
+
+### Completed task and delivery proof lifecycle
+
+- `RestartPipeline` is for an incomplete pipeline run. The server rejects the request when the task is `Done` or the pipeline is `Closed`, matching the Task Detail affordance.
+- A successful external GitHub merge creates an immutable `RemoteLandingProof` unique to that project/task and closes the pipeline. That proof is historical delivery evidence; it is not cleared or relabeled as evidence for a later run.
+- Continue work after a verified delivery in a follow-up task or hotfix flow. Do not restart/reset a completed task to erase its delivery identity.
