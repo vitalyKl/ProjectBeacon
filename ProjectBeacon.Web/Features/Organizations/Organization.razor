@@ -10,6 +10,7 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject AuthenticationStateProvider Auth
 @inject GetOrgHandler GetOrg
+@inject ListOrgsHandler ListOrgs
 @inject UpdateOrgHandler UpdateOrg
 @inject ListOrgMembersHandler ListMembers
 @inject ChangeOrgMemberRoleHandler ChangeMemberRole
@@ -34,6 +35,19 @@
         </MudButton>
     }
 </PageHeader>
+
+@if (!_loading && _organizations.Count > 1)
+{
+    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4" data-testid="organization-switcher">
+        <MudSelect T="Guid" Value="_selectedOrgId" ValueChanged="SelectOrganization"
+                   Label="@L["Organization"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+            @foreach (var organization in _organizations)
+            {
+                <MudSelectItem Value="@organization.Id">@organization.Name</MudSelectItem>
+            }
+        </MudSelect>
+    </MudPaper>
+}
 
 @if (_loading)
 {
@@ -235,6 +249,8 @@ else
 @code {
     private ActorContext _actor = ActorContext.Anonymous;
     private OrgDto? _org;
+    private List<OrgDto> _organizations = [];
+    private Guid _selectedOrgId;
     private List<OrgMemberDto> _members = [];
     private List<InviteListDto> _invites = [];
     private string _name = string.Empty;
@@ -261,6 +277,7 @@ else
         _invitesError = null;
         _actor = ActorContext.Anonymous;
         _org = null;
+        _organizations.Clear();
         _members.Clear();
         _invites.Clear();
         _canManage = false;
@@ -271,15 +288,40 @@ else
         {
             var principal = (await Auth.GetAuthenticationStateAsync()).User;
             _actor = ActorContextFactory.FromPrincipal(principal);
-            var activeOrgId = _actor.OrgId ?? Tenant.OrgId;
-            if (!_actor.IsHuman || activeOrgId is not { } orgId || orgId == Guid.Empty)
+            if (!_actor.IsHuman || _actor.UserId is not { } userId || userId == Guid.Empty)
             {
                 _loadErrorMessage = L["NoActiveOrganization"].Value;
                 return;
             }
 
-            // The active organization can be bound by the authenticated tenant context
-            // even when an older session token does not carry an OrgId claim.
+            // This list is constrained to exact OrgMember rows for the authenticated
+            // UserId; it does not create an Org-only tenant context or expose projects.
+            var organizationList = await ListOrgs.HandleAsync(
+                new ListOrgsCommand(new ListOrgsRequest(), _actor));
+            if (!organizationList.Success)
+            {
+                _loadErrorMessage = Notifications.FormatFailure(
+                    organizationList, L["Organization"].Value, L["Load"].Value);
+                return;
+            }
+
+            _organizations = organizationList.Value!.ToList();
+            var preferredOrgId = _actor.OrgId ?? Tenant.OrgId;
+            var selectedOrgId = preferredOrgId is { } preferred
+                && _organizations.Any(organization => organization.Id == preferred)
+                    ? preferred
+                    : _organizations.Any(organization => organization.Id == _selectedOrgId)
+                        ? _selectedOrgId
+                        : _organizations.FirstOrDefault()?.Id ?? Guid.Empty;
+
+            if (selectedOrgId == Guid.Empty)
+            {
+                _loadErrorMessage = L["NoActiveOrganization"].Value;
+                return;
+            }
+
+            _selectedOrgId = selectedOrgId;
+            var orgId = selectedOrgId;
             _actor = _actor with { OrgId = orgId };
             var orgResult = await GetOrg.HandleAsync(
                 new GetOrgCommand(new GetOrgRequest(orgId), _actor));
@@ -294,7 +336,12 @@ else
             _name = _org.Name;
             _description = _org.Description;
 
-            await using var db = DbFactory.CreateDbContext();
+            // Authorization is evaluated in the selected Org-only scope. No ProjectId
+            // is inherited, so an Org Member without projects can read their profile
+            // without gaining visibility into the organization's project collection.
+            var orgTenant = new TenantContext();
+            orgTenant.Assign(null, orgId, unscoped: false);
+            await using var db = DbFactory.CreateDbContext(orgTenant);
             var manage = await Authorization.CanAsync(
                 db, _actor, ResourceType.Org, AuthAction.Administer, orgId: orgId);
             _canManage = manage.Success;
@@ -334,6 +381,15 @@ else
         {
             _loading = false;
         }
+    }
+
+    private async Task SelectOrganization(Guid orgId)
+    {
+        if (_saving || !_organizations.Any(organization => organization.Id == orgId))
+            return;
+
+        _selectedOrgId = orgId;
+        await Reload();
     }
 
     private async Task LeaveOrganizationAsync()
