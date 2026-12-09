@@ -156,6 +156,8 @@ public sealed class ListWaitingPipelineTasksHandler
         // Keep the ordinary Project query filter in this join. Pipeline/task/member rows
         // are read with explicit identifiers for this user's waiting list, but a soft-deleted
         // or lifecycle-hidden Project must never be surfaced through the ChatDock summary.
+        // Task.PipelineDeviceId is the server-owned immutable workstation pin, so the exact
+        // device-owner check can be applied in SQL without an additional unscoped device read.
         var candidates = await (
             from session in db.PipelineSessions.IgnoreQueryFilters()
             join member in db.ProjectMembers.IgnoreQueryFilters()
@@ -164,12 +166,17 @@ public sealed class ListWaitingPipelineTasksHandler
                 on session.TaskId equals task.Id
             join project in db.Projects
                 on session.ProjectId equals project.Id
+            join device in db.DaemonDevices
+                on task.PipelineDeviceId equals (Guid?)device.Id
             where member.UserId == userId
+                && device.UserId == userId
+                && device.RevokedAt == null
                 && session.Status == SessionStatus.WaitingForUser
             orderby session.LaunchedAt descending
             select new
             {
                 Task = new WaitingPipelineTaskDto(task.Id, task.Title, session.Id, session.LaunchedAt),
+                PinnedDeviceId = device.Id,
                 session.ActivityJson
             })
             .Take(100)
@@ -177,42 +184,24 @@ public sealed class ListWaitingPipelineTasksHandler
 
         // A WaitingForUser session is not necessarily actionable by every Project Member.
         // ReplyPipelineFormHandler requires direct Project membership plus ownership of the
-        // exact, non-revoked device pinned in the activity snapshot. Filter the summary by the
-        // same recipient rule before it can create a ChatDock badge or waiting-task shortcut.
-        var pending = new List<(WaitingPipelineTaskDto Task, Guid DeviceId)>();
+        // exact, non-revoked task-pinned device. Keep the ChatDock badge aligned with that rule.
+        var rows = new List<WaitingPipelineTaskDto>(20);
         foreach (var candidate in candidates)
         {
             if (!PipelineActivityV1.TryParse(candidate.ActivityJson, out var activity)
                 || activity is null
                 || string.IsNullOrWhiteSpace(activity.ExternalSessionId)
-                || !Guid.TryParse(activity.DeviceId, out var deviceId)
-                || deviceId == Guid.Empty
+                || !Guid.TryParse(activity.DeviceId, out var activityDeviceId)
+                || activityDeviceId != candidate.PinnedDeviceId
                 || !activity.Forms.Any(form =>
                     !string.IsNullOrWhiteSpace(form.Id) && form.Answer is null))
                 continue;
 
-            pending.Add((candidate.Task, deviceId));
+            rows.Add(candidate.Task);
+            if (rows.Count == 20)
+                break;
         }
 
-        if (pending.Count == 0)
-            return Result.Ok<IReadOnlyList<WaitingPipelineTaskDto>>([]);
-
-        var candidateDeviceIds = pending.Select(item => item.DeviceId).Distinct().ToArray();
-        var ownedDeviceIds = await db.DaemonDevices.IgnoreQueryFilters()
-            .AsNoTracking()
-            .Where(device => device.UserId == userId
-                && device.RevokedAt == null
-                && candidateDeviceIds.Contains(device.Id))
-            .Select(device => device.Id)
-            .ToListAsync(ct);
-        var owned = ownedDeviceIds.ToHashSet();
-
-        var rows = pending
-            .Where(item => owned.Contains(item.DeviceId))
-            .Take(20)
-            .Select(item => item.Task)
-            .ToArray();
-
-        return Result.Ok<IReadOnlyList<WaitingPipelineTaskDto>>(rows);
+        return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)rows);
     }
 }
