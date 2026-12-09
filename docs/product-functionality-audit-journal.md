@@ -673,3 +673,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - `/chat` and ChatDock display the workstation-ownership explanation and link to Project Settings. API derives UserId from authenticated ActorContext; Web derives it from the authenticated principal.
 - Regression tests cover selecting the caller's runtime when another member's older runtime is attached first, and rejecting a caller with no owned runtime without queuing a command or creating a ChatSession.
 - Project runtime attachment remains explicit sharing of workspace access, not transfer or sharing of private provider credentials.
+
+
+## 2026-12-09 — Preserve human review notes during GitHub landing reconciliation
+
+### Confirmed data-loss path and correction
+- External GitHub merge reconciliation previously generated a PR/SHA trace and passed it unconditionally to `TaskItem.ClosePipeline`, replacing any existing human/agent `ReviewNotes`.
+- Reconciliation now preserves non-empty Review Notes and only uses the generated merge trace when no review summary exists. The immutable `RemoteLandingProof` remains the authoritative typed merge/delivery record.
+- When the fallback trace is newly written, the handler records a revisioned `ContentVersion` with Device attribution. Existing human notes remain unchanged and do not receive a spurious new content revision.
+- Regression tests cover preserving a versioned human summary and recording a generated fallback note with Device attribution. No schema or GitHub merge behavior changes.
