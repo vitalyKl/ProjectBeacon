@@ -900,21 +900,16 @@ public sealed class RunPipelineSessionDispatchTests
             ChatProviderRequest request,
             [EnumeratorCancellation] CancellationToken ct)
         {
+            // Observe cancellation as soon as the provider receives its turn token. The
+            // progress-revocation test can cancel immediately after this startup handshake,
+            // before the iterator is resumed after its first yielded event.
+            using var cancellationRegistration = ct.Register(
+                () => Volatile.Write(ref _cancellationObserved, 1));
             _started.TrySetResult();
-            if (ct.IsCancellationRequested)
-                Volatile.Write(ref _cancellationObserved, 1);
             ct.ThrowIfCancellationRequested();
             yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Started.");
 
-            try
-            {
-                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
-            }
-            catch (OperationCanceledException)
-            {
-                Volatile.Write(ref _cancellationObserved, 1);
-                throw;
-            }
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
         }
     }
 
