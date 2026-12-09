@@ -606,7 +606,7 @@ Scope and sequence:
 
 - [x] Описать parity matrix /chat vs ChatDock (код проверен 04.12.2026).
 - [ ] Ограничить Dock quick-access сценарием после parity tests и извлечения общего controller/state.
-- [ ] Сохранить session identity и возможность продолжить сессию в /chat.
+- [x] Сохранить session identity и возможность продолжить сессию в /chat; bUnit verifies Open full chat navigates with the selected sessionId. Task context remains explicit in ChatDock and is not claimed to be injected into later /chat prompts.
 - [ ] Не потерять abort, retry, pending forms, Plan/Act, reasoning effort, tool outputs и usage в полном Chat.
 - [ ] Проверить mobile Chat, visual viewport и экранную клавиатуру.
 
