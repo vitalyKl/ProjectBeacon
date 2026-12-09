@@ -61,6 +61,60 @@ public sealed class MafAgentRuntimeTests
     }
 
     [Fact]
+    public async Task PreservesTextAndReasoningPartOrderAcrossInterleavedMafUpdates()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-part-order-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
+            LlamaSwapPort = 8080
+        };
+        Func<WorkstationSettings> loadSettings = () => settings;
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        var runtime = new MafAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            loadSettings,
+            providerFactory: (_, _, _) => new InterleavedContentProvider());
+
+        try
+        {
+            var sessionId = await runtime.CreateSessionAsync("MAF ordered stream", CancellationToken.None);
+            await runtime.SendPromptAsync(
+                sessionId,
+                "Preserve the order of the streamed response.",
+                "beacon-local/test-model",
+                CancellationToken.None);
+
+            var status = await WaitForTurnAsync(runtime, sessionId, TimeSpan.FromSeconds(15));
+            Assert.Equal("stop", status.Finish);
+
+            var parts = new List<AgentMessagePart>();
+            await foreach (var part in runtime.StreamPartsAsync(sessionId, TestContext.Current.CancellationToken))
+                parts.Add(part);
+
+            var responseParts = parts
+                .Where(part => part.Role == "assistant" && part.Kind is "text" or "reasoning")
+                .ToArray();
+
+            Assert.Equal(new[] { "text", "reasoning", "text" }, responseParts.Select(part => part.Kind));
+            Assert.Equal(new[] { "First text.", "Reasoning note.", "Second text." },
+                responseParts.Select(part => part.Body));
+            Assert.EndsWith(":text:0", responseParts[0].ExternalId, StringComparison.Ordinal);
+            Assert.EndsWith(":reasoning:0", responseParts[1].ExternalId, StringComparison.Ordinal);
+            Assert.EndsWith(":text:1", responseParts[2].ExternalId, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task PersistsCompletedMafTurnAndRecoversAfterRestartWithoutReplayingInterruptedTurn()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-recovery-" + Guid.NewGuid().ToString("N"));
@@ -438,6 +492,22 @@ public sealed class MafAgentRuntimeTests
             yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 12, CompletionTokens: 5);
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+        }
+    }
+
+    private sealed class InterleavedContentProvider : IChatProvider
+    {
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "First text.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.ReasoningDelta, Text: "Reasoning note.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Second text.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+            await Task.CompletedTask;
         }
     }
 

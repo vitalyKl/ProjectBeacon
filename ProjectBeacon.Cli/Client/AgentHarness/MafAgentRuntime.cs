@@ -214,6 +214,23 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         NativeAgentProviderSession? providerSession = null;
         MafChatClient? chatClient = null;
         var messageIds = new HashSet<string>(StringComparer.Ordinal) { messageId };
+        var partOrdinals = new Dictionary<(string MessageId, string Kind), int>();
+        var currentPartKinds = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        int GetPartOrdinal(string targetMessageId, string kind)
+        {
+            if (currentPartKinds.TryGetValue(targetMessageId, out var currentKind)
+                && string.Equals(currentKind, kind, StringComparison.Ordinal))
+                return partOrdinals[(targetMessageId, kind)];
+
+            var key = (targetMessageId, kind);
+            var ordinal = partOrdinals.TryGetValue(key, out var previousOrdinal)
+                ? previousOrdinal + 1
+                : 0;
+            partOrdinals[key] = ordinal;
+            currentPartKinds[targetMessageId] = kind;
+            return ordinal;
+        }
 
         try
         {
@@ -268,12 +285,14 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                         {
                             case TextContent textContent when !string.IsNullOrEmpty(textContent.Text):
                                 await _turnFinalizer.AppendDeltaAsync(
-                                    session, turnNumber, updateMessageId, "text", 0, textContent.Text, ct);
+                                    session, turnNumber, updateMessageId, "text",
+                                    GetPartOrdinal(updateMessageId, "text"), textContent.Text, ct);
                                 break;
 
                             case TextReasoningContent reasoningContent when !string.IsNullOrEmpty(reasoningContent.Text):
                                 await _turnFinalizer.AppendDeltaAsync(
-                                    session, turnNumber, updateMessageId, "reasoning", 0, reasoningContent.Text, ct);
+                                    session, turnNumber, updateMessageId, "reasoning",
+                                    GetPartOrdinal(updateMessageId, "reasoning"), reasoningContent.Text, ct);
                                 break;
                         }
                     }
