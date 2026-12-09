@@ -22,30 +22,40 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
         _dispatcher = dispatcher;
     }
 
-    public async Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default)
+    public Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default) =>
+        GetStatusAsync(null, ct);
+
+    public async Task<LlamaSwapStatusDto> GetStatusAsync(Guid? deviceId, CancellationToken ct = default)
     {
-        var runtime = await FindOnlineRuntimeAsync(ct);
-        if (runtime is null)
-            return new LlamaSwapStatusDto(false, false, null, null, null, "Attach an online workstation to this project to see runtime status.");
-        var parsed = ParseProbe(runtime.Value.Device.ProbeJson) ?? new LlamaSwapStatusDto(false, false, null, null, null,
+        var resolution = await FindOnlineRuntimeAsync(deviceId, ct);
+        if (resolution.Device is null)
+            return new LlamaSwapStatusDto(false, false, null, null, null, resolution.Error);
+        var parsed = ParseProbe(resolution.Device.ProbeJson) ?? new LlamaSwapStatusDto(false, false, null, null, null,
             "Connected project runtime has not reported llama-swap status.");
-        return parsed with { DeviceName = runtime.Value.Device.Name };
+        return parsed with { DeviceName = resolution.Device.Name };
     }
 
     public Task<bool> ReloadAsync(CancellationToken ct = default) =>
-        SendAsync(WorkstationCommandKind.ReloadProxy, ct);
+        ReloadAsync(null, ct);
+
+    public Task<bool> ReloadAsync(Guid? deviceId, CancellationToken ct = default) =>
+        SendAsync(WorkstationCommandKind.ReloadProxy, deviceId, ct);
 
     public Task<bool> UnloadAsync(CancellationToken ct = default) =>
-        SendAsync(WorkstationCommandKind.UnloadProxy, ct);
+        UnloadAsync(null, ct);
 
-    private async Task<bool> SendAsync(WorkstationCommandKind kind, CancellationToken ct)
+    public Task<bool> UnloadAsync(Guid? deviceId, CancellationToken ct = default) =>
+        SendAsync(WorkstationCommandKind.UnloadProxy, deviceId, ct);
+
+    private async Task<bool> SendAsync(WorkstationCommandKind kind, Guid? deviceId, CancellationToken ct)
     {
-        var runtime = await FindOnlineRuntimeAsync(ct);
-        if (runtime is null)
+        var resolution = await FindOnlineRuntimeAsync(deviceId, ct);
+        if (resolution.Device is null)
             return false;
-        var device = runtime.Value.Device;
+        var runtime = (ProjectId: resolution.ProjectId!.Value, Device: resolution.Device);
+        var device = runtime.Device;
         var queued = await _dispatcher.SendAsync<Result<WorkstationCommandDto>>(
-            new EnqueueCommandCommand(new EnqueueCommandRequest(device.Id, device.UserId, kind, "{}", runtime.Value.ProjectId)), ct);
+            new EnqueueCommandCommand(new EnqueueCommandRequest(device.Id, device.UserId, kind, "{}", runtime.ProjectId)), ct);
         if (!queued.Success)
             return false;
         for (var i = 0; i < 40; i++)
@@ -63,31 +73,56 @@ public sealed class DeviceLlamaSwapProxy : ILlamaSwapProxy
         return false;
     }
 
-    private async Task<(Guid ProjectId, Domain.Entities.Devices.DaemonDevice Device)?> FindOnlineRuntimeAsync(
-        CancellationToken ct)
+    private sealed record RuntimeResolution(
+        Guid? ProjectId,
+        Domain.Entities.Devices.DaemonDevice? Device,
+        string? Error);
+
+    private async Task<RuntimeResolution> FindOnlineRuntimeAsync(Guid? requestedDeviceId, CancellationToken ct)
     {
         await using var db = _dbFactory.CreateDbContext();
         if (db.FilterProjectId is not { } projectId || projectId == Guid.Empty)
-            return null;
+            return new RuntimeResolution(null, null, "Select a project before inspecting its workstation runtime.");
 
         var runtimeIds = await db.ProjectRuntimes.IgnoreQueryFilters()
             .Where(runtime => runtime.ProjectId == projectId)
             .Select(runtime => runtime.DeviceId)
             .ToListAsync(ct);
         if (runtimeIds.Count == 0)
-            return null;
+            return new RuntimeResolution(projectId, null, "Attach a workstation to this project before inspecting runtime status.");
+
+        if (requestedDeviceId is { } requested && !runtimeIds.Contains(requested))
+            return new RuntimeResolution(projectId, null, "The selected workstation is not attached to this project.");
 
         // Project membership alone is not consent to inspect or control a user's
-        // workstation. Only an explicit ProjectRuntime binding makes a device
-        // available to the project; if all attached runtimes are offline, fail closed.
+        // workstation. Only an exact ProjectRuntime binding is eligible.
+        var eligibleIds = requestedDeviceId is { } selected
+            ? new[] { selected }
+            : runtimeIds.ToArray();
         var runtimeDevices = await db.DaemonDevices
-            .Where(device => runtimeIds.Contains(device.Id))
+            .Where(device => eligibleIds.Contains(device.Id))
             .ToListAsync(ct);
-        var onlineRuntime = runtimeDevices
+        var onlineRuntimes = runtimeDevices
             .Where(device => device.IsOnline(DateTime.UtcNow))
-            .OrderByDescending(device => device.LastHeartbeatAt)
-            .FirstOrDefault();
-        return onlineRuntime is null ? null : (projectId, onlineRuntime);
+            .ToList();
+
+        if (requestedDeviceId is { } requestedId)
+        {
+            var selectedDevice = onlineRuntimes.FirstOrDefault(device => device.Id == requestedId);
+            return selectedDevice is null
+                ? new RuntimeResolution(projectId, null, "The selected project workstation is offline.")
+                : new RuntimeResolution(projectId, selectedDevice, null);
+        }
+
+        if (onlineRuntimes.Count > 1)
+            return new RuntimeResolution(
+                projectId, null,
+                "Multiple project workstations are online. Select the workstation to inspect or control.");
+
+        if (onlineRuntimes.Count == 0)
+            return new RuntimeResolution(projectId, null, "No attached project workstation is online.");
+
+        return new RuntimeResolution(projectId, onlineRuntimes[0], null);
     }
 
     public static LlamaSwapStatusDto? ParseProbe(string probeJson)
