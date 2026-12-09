@@ -2104,6 +2104,9 @@
 <data name="AgentRuntimeNative" xml:space="preserve">
     <value>原生运行环境</value>
   </data>
+<data name="AgentRuntimeMaf" xml:space="preserve">
+    <value>Microsoft Agent Framework（实验性）</value>
+  </data>
 <data name="AgentRuntimeRestartHint" xml:space="preserve">
     <value>重启工作站客户端后，运行时更改才会生效。</value>
   </data>
@@ -3434,14 +3437,14 @@
   <data name="DeleteProject" xml:space="preserve">
     <value>删除项目</value>
   </data>
-  <data name="DeleteProjectConfirm" xml:space="preserve">
-    <value>删除 {0}？其任务、上下文和成员也会被删除。</value>
+    <data name="DeleteProjectConfirm" xml:space="preserve">
+    <value>将项目 {0} 移入回收站？项目会立即隐藏，并在 30 天后永久删除。不会触及设备上的本地文件夹或 worktree。</value>
   </data>
   <data name="ProjectRenamed" xml:space="preserve">
     <value>项目已保存。</value>
   </data>
-  <data name="ProjectDeleted" xml:space="preserve">
-    <value>项目已删除。</value>
+    <data name="ProjectDeleted" xml:space="preserve">
+    <value>项目已移入回收站。</value>
   </data>
   <data name="ProjectNameRequired" xml:space="preserve">
     <value>项目名称不能为空。</value>
@@ -3951,6 +3954,57 @@
   <data name="PipelineWorkstationSelectionInvalid" xml:space="preserve">
     <value>所选工作站无效。</value>
   </data>
-  <data name="RecentTasks" xml:space="preserve"><value>最近的任务</value></data>
-  <data name="NoRecentTasks" xml:space="preserve"><value>暂无最近任务。</value></data>
+  <data name="ProjectTrash" xml:space="preserve">
+    <value>项目回收站</value>
+  </data>
+
+  <data name="ProjectTrashLead" xml:space="preserve">
+    <value>组织所有者或系统管理员可在 30 天内恢复已删除的项目。恢复后 API 令牌仍保持撤销状态，邀请仍保持过期状态。</value>
+  </data>
+
+  <data name="ProjectTrashEmpty" xml:space="preserve">
+    <value>没有已删除的项目。</value>
+  </data>
+
+  <data name="ProjectTrashDeletedAt" xml:space="preserve">
+    <value>删除时间</value>
+  </data>
+
+  <data name="ProjectTrashPurgeAt" xml:space="preserve">
+    <value>永久删除时间</value>
+  </data>
+
+  <data name="RestoreProject" xml:space="preserve">
+    <value>恢复项目</value>
+  </data>
+
+  <data name="RestoreProjectConfirm" xml:space="preserve">
+    <value>将 {0} 恢复到活动工作区？API 令牌仍保持撤销状态，邀请仍保持过期状态。</value>
+  </data>
+
+  <data name="ProjectRestored" xml:space="preserve">
+    <value>项目已恢复。</value>
+  </data>
+
+  <data name="ProjectTrashOrganization" xml:space="preserve">
+    <value>组织</value>
+  </data>
+
+  <data name="CreateProjectOrganization" xml:space="preserve">
+    <value>创建项目的组织</value>
+  </data>
+
+  <data name="CreateProjectOrganizationHint" xml:space="preserve">
+    <value>这里只显示您拥有 Owner 或 Admin 权限的有效组织。创建项目时，服务器会再次验证权限。</value>
+  </data>
+
+  <data name="CreateNewOrganization" xml:space="preserve">
+    <value>改为创建新组织</value>
+  </data>
+
+  <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
+    <value>无法加载您可管理的组织。要在现有组织中创建项目，请刷新页面。</value>
+  </data>
+  <data name="RecentTasks" xml:space="preserve"><value>最近任务</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>没有最近的任务。</value></data>
 </root>
