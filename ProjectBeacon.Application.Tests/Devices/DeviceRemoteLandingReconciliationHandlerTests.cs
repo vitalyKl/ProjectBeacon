@@ -5,6 +5,7 @@ using System.Text;
 using Application.Common;
 using Application.Devices;
 using Application.Projects;
+using Application.Persistence;
 using Domain.Entities.Audit;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
@@ -77,6 +78,75 @@ public sealed class DeviceRemoteLandingReconciliationHandlerTests : IDisposable
                 .SingleAsync(item => item.Action == "task.remote_landing.reconciled", TestContext.Current.CancellationToken);
             Assert.Equal(AuditActorKind.Device, audit.ActorKind);
             Assert.Equal(setup.DeviceId, audit.ActorDeviceId);
+        }
+    }
+
+    [Fact]
+    public async Task ReconciliationPreservesExistingHumanReviewNotes()
+    {
+        var setup = await CreateApprovedTaskAsync(autoSyncEnabled: true);
+        const string humanReviewNotes = "Reviewer summary: behavior is correct and regression tests pass.";
+
+        using (TenantScope.EnterUnscoped())
+        {
+            await using var seed = Factory().CreateDbContext();
+            var task = await seed.Tasks.SingleAsync(
+                item => item.Id == setup.TaskId,
+                TestContext.Current.CancellationToken);
+            task.SetReviewNotes(humanReviewNotes);
+            new ContentWriter().AddVersion(seed, task, "Human", setup.UserId.ToString("D"));
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var handler = new ReconcileDeviceRemoteLandingHandler(Factory());
+            var result = await handler.HandleAsync(
+                setup.DeviceId, Request(setup), TestContext.Current.CancellationToken);
+            Assert.True(result.Success, result.Error);
+
+            await using var verify = Factory().CreateDbContext();
+            var persisted = await verify.Tasks.AsNoTracking().SingleAsync(
+                item => item.Id == setup.TaskId,
+                TestContext.Current.CancellationToken);
+            Assert.Equal(humanReviewNotes, persisted.ReviewNotes);
+            Assert.Equal(TaskItemStatus.Done, persisted.Status);
+            Assert.Equal(TaskPipelineStage.Closed, persisted.PipelineStage);
+
+            var history = await verify.ContentVersions.AsNoTracking()
+                .Where(version => version.TargetId == setup.TaskId)
+                .ToListAsync(TestContext.Current.CancellationToken);
+            var snapshot = Assert.Single(history);
+            Assert.Contains(humanReviewNotes, snapshot.ContentJson, StringComparison.Ordinal);
+
+            var proof = await verify.RemoteLandingProofs.AsNoTracking().SingleAsync(
+                item => item.TaskId == setup.TaskId,
+                TestContext.Current.CancellationToken);
+            Assert.Equal(42, proof.PullRequestNumber);
+        }
+    }
+
+    [Fact]
+    public async Task ReconciliationVersionsGeneratedMergeNoteWhenNoReviewNotesExist()
+    {
+        var setup = await CreateApprovedTaskAsync(autoSyncEnabled: true);
+        using (TenantScope.EnterUnscoped())
+        {
+            var handler = new ReconcileDeviceRemoteLandingHandler(Factory());
+            var result = await handler.HandleAsync(
+                setup.DeviceId, Request(setup), TestContext.Current.CancellationToken);
+            Assert.True(result.Success, result.Error);
+
+            await using var verify = Factory().CreateDbContext();
+            var task = await verify.Tasks.AsNoTracking().SingleAsync(
+                item => item.Id == setup.TaskId,
+                TestContext.Current.CancellationToken);
+            Assert.Contains("GitHub PR #42", task.ReviewNotes, StringComparison.Ordinal);
+
+            var history = await verify.ContentVersions.AsNoTracking()
+                .Where(version => version.TargetId == setup.TaskId)
+                .ToListAsync(TestContext.Current.CancellationToken);
+            var snapshot = Assert.Single(history);
+            Assert.Contains("GitHub PR #42", snapshot.ContentJson, StringComparison.Ordinal);
+            Assert.Equal("Device", snapshot.ChangedByType);
+            Assert.Equal(setup.DeviceId.ToString("D"), snapshot.ChangedById);
         }
     }
 
