@@ -361,7 +361,9 @@ public sealed partial class PipelineHandlerTests
     [Fact]
     public async Task LaunchSession_RejectsLegacyTaskWithRunsOnMultipleWorkstations()
     {
-        var (projectId, task) = await SeedTaskAsync("Ambiguous legacy task workspace");
+        var (projectId, task) = await SeedTaskAsync(
+            "Ambiguous legacy task workspace",
+            pipelineAgentRuntime: "maf");
         await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
         Guid firstDeviceId;
         Guid plannerBackendId;
@@ -377,7 +379,7 @@ public sealed partial class PipelineHandlerTests
                 .SingleAsync(TestContext.Current.CancellationToken);
         }
 
-        var secondDevice = await AddNativeWorkstationAsync(projectId, "Second historical workstation");
+        var secondDevice = await AddMafWorkstationAsync(projectId, "Second historical MAF workstation");
         var firstRun = WorkstationCommand.Create(
             firstDeviceId,
             WorkstationCommandKind.RunPipelineSession,
@@ -420,6 +422,12 @@ public sealed partial class PipelineHandlerTests
         Assert.False(pipeline.Value!.CanStart);
         Assert.Equal("PipelineWorkstationHistoryAmbiguous",
             pipeline.Value.Preflight!.PipelineWorkstationBlockedReason);
+        // Preserve the legacy API contract: ambiguous history historically set this
+        // flag even when the previous agent runtime was not Native.
+        Assert.True(pipeline.Value.Preflight.HasNativeWorkstation);
+        Assert.False(pipeline.Value.Preflight.HasOnlineNativeWorkstation);
+        Assert.True(pipeline.Value.Preflight.HasSupportedWorkstation);
+        Assert.True(pipeline.Value.Preflight.HasOnlineSupportedWorkstation);
         using (TenantScope.EnterUnscoped())
         {
             var persistedTask = await _db.Tasks.IgnoreQueryFilters().AsNoTracking()
@@ -445,6 +453,31 @@ public sealed partial class PipelineHandlerTests
             "hash-" + Guid.NewGuid().ToString("N"),
             "bcd_" + Guid.NewGuid().ToString("N"));
         device.Heartbeat("{}", """{"agentRuntime":"native"}""");
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.Users.Add(user);
+            _db.DaemonDevices.Add(device);
+            _db.ProjectRuntimes.Add(ProjectRuntime.Create(projectId, device.Id, Path.GetTempPath()));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        return device;
+    }
+
+    private async Task<DaemonDevice> AddMafWorkstationAsync(Guid projectId, string name)
+    {
+        var user = User.Create(
+            "pipeline-maf-workstation-" + Guid.NewGuid().ToString("N"),
+            $"pipeline-maf-workstation-{Guid.NewGuid():N}@beacon.local",
+            "hash");
+        var device = DaemonDevice.Create(
+            name,
+            user.Id,
+            "fp-" + Guid.NewGuid().ToString("N"),
+            "hash-" + Guid.NewGuid().ToString("N"),
+            "bcd_" + Guid.NewGuid().ToString("N"));
+        device.Heartbeat("{}", """{"agentRuntime":"maf"}""");
 
         using (TenantScope.EnterUnscoped())
         {
