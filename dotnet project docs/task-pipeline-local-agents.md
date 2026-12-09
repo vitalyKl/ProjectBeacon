@@ -49,3 +49,10 @@ Pipeline review is the product's reviewer session and verdict. `Skills/cold-diff
 - `RestartPipeline` is for an incomplete pipeline run. The server rejects the request when the task is `Done`, the pipeline is `Closed`, or an immutable `RemoteLandingProof` exists for that project/task.
 - A successful external GitHub merge creates a proof unique to the project/task and closes the pipeline. That proof is historical delivery evidence; it is not cleared or relabeled as evidence for a later run.
 - Continue work after a verified delivery in a follow-up task or hotfix flow. Do not restart/reset a completed task to erase its delivery identity.
+
+
+### Task Detail review and delivery evidence
+
+- The Pipeline read model exposes typed metadata for the latest ReviewRun and immutable external GitHub merge proof. Review evidence includes only status/type/timestamps and exact checked source/tree SHA + target branch; private artifact paths, reviewer actor IDs, findings and command hashes are excluded.
+- External delivery proof is projected only when it matches the exact task's latest approved ReviewRun/LandingAttempt, including source SHA and pinned device/target branch where applicable.
+- TaskPipelinePanel renders review-check evidence separately from the verified GitHub merge record. These are provenance views, not mutable approval controls.
