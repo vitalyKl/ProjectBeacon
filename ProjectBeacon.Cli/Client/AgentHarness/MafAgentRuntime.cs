@@ -293,10 +293,11 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                     $"MAF output reached provider token limit; continuing response ({continuationCount}/{MaxOutputContinuations})");
             }
 
-            // Persist only a completed agent session. A half-completed MAF function-call request is
-            // never restored and replayed after a workstation crash; Beacon's durable tool journal
-            // remains the at-most-once source of truth for calls that began execution.
-            await MafSessionPersistence.SaveAsync(agent, frameworkSession, session, model, ct);
+            // Persist only a fully completed agent session. A failed/incomplete turn must not
+            // advance the MAF checkpoint: recovery needs to start from the last committed state,
+            // while Beacon's transcript/tool journal preserve evidence of partial output and effects.
+            if (error is null)
+                await MafSessionPersistence.SaveAsync(agent, frameworkSession, session, model, ct);
 
             if (error is not null)
             {

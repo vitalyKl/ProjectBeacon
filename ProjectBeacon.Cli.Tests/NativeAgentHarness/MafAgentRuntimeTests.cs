@@ -9,6 +9,57 @@ using ProjectBeacon.Cli.Client.ModelSwapping;
 public sealed class MafAgentRuntimeTests
 {
     [Fact]
+    public async Task DoesNotCommitMafSidecarWhenOutputContinuationLimitIsExhausted()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-incomplete-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
+            LlamaSwapPort = 8080
+        };
+        Func<WorkstationSettings> loadSettings = () => settings;
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        var provider = new RepeatedLengthProvider();
+        var runtime = new MafAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            loadSettings,
+            providerFactory: (_, _, _) => provider);
+
+        try
+        {
+            var sessionId = await runtime.CreateSessionAsync("MAF incomplete output", CancellationToken.None);
+            var transcriptPath = Path.Combine(
+                Path.GetDirectoryName(Path.GetFullPath(settings.AgentDataDir))!,
+                "sessions",
+                sessionId + ".json");
+            var mafSessionPath = transcriptPath + ".maf-session.json";
+
+            await runtime.SendPromptAsync(
+                sessionId,
+                "Produce the complete answer without truncation.",
+                "beacon-local/test-model",
+                CancellationToken.None);
+
+            var status = await WaitForTurnAsync(runtime, sessionId, TimeSpan.FromSeconds(15));
+
+            Assert.Equal("error", status.Finish);
+            Assert.Contains("output-token limit", status.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(4, provider.RequestCount);
+            Assert.False(File.Exists(mafSessionPath));
+            Assert.True(File.Exists(transcriptPath));
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task PersistsCompletedMafTurnAndRecoversAfterRestartWithoutReplayingInterruptedTurn()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-recovery-" + Guid.NewGuid().ToString("N"));
@@ -136,6 +187,23 @@ public sealed class MafAgentRuntimeTests
 
         var last = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
         throw new TimeoutException(last?.Error ?? "The MAF agent turn did not finish before the test deadline.");
+    }
+
+    private sealed class RepeatedLengthProvider : IChatProvider
+    {
+        public int RequestCount { get; private set; }
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            RequestCount++;
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Partial output.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "length");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+            await Task.CompletedTask;
+        }
     }
 
     private sealed class TextProvider(string response, Action<ChatProviderRequest>? onRequest = null) : IChatProvider
