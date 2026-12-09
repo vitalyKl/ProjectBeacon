@@ -595,6 +595,9 @@ public sealed partial class PipelineHandlerTests
                 .Where(command => command.ProjectId == projectId
                     && command.Kind == WorkstationCommandKind.RunPipelineSession)
                 .ToListAsync(TestContext.Current.CancellationToken));
+            var persistedSession = await _db.PipelineSessions.IgnoreQueryFilters()
+                .SingleAsync(session => session.Id == started.Value!.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(SessionStatus.Ready, persistedSession.Status);
         }
     }
 
