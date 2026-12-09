@@ -1,4 +1,5 @@
 using Bunit;
+using Bunit.TestDoubles;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Common;
 using ProjectBeacon.Application.Organizations;
