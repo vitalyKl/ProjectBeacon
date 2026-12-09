@@ -272,7 +272,9 @@ public sealed class RunPipelineSessionDispatchTests
             var taskId = Guid.NewGuid();
             var commandId = Guid.NewGuid();
             const int generation = 1;
-            var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation, rejectProgress: true);
+            var tokenHandler = new HarnessTokenHandler(
+                projectId, commandId, generation, rejectProgress: true,
+                beforeRejectProgressAsync: provider.WaitUntilStartedAsync);
             var provider = new BlockingProvider();
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
             await using var llama = new ClientLlamaSwap
@@ -697,7 +699,8 @@ public sealed class RunPipelineSessionDispatchTests
         int generation,
         bool failFirstProgress = false,
         bool timeoutFirstProgress = false,
-        bool rejectProgress = false) : HttpMessageHandler
+        bool rejectProgress = false,
+        Func<CancellationToken, Task>? beforeRejectProgressAsync = null) : HttpMessageHandler
     {
         public int? RequestedGeneration { get; private set; }
 
@@ -706,6 +709,7 @@ public sealed class RunPipelineSessionDispatchTests
         private int _failFirstProgress = failFirstProgress ? 1 : 0;
         private readonly bool _timeoutFirstProgress = timeoutFirstProgress;
         private readonly bool _rejectProgress = rejectProgress;
+        private readonly Func<CancellationToken, Task>? _beforeRejectProgressAsync = beforeRejectProgressAsync;
         public int ProgressRequests => Volatile.Read(ref _progressRequests);
         public int FailedProgressRequests => Volatile.Read(ref _failedProgressRequests);
 
@@ -731,6 +735,8 @@ public sealed class RunPipelineSessionDispatchTests
 
                 if (_rejectProgress)
                 {
+                    if (_beforeRejectProgressAsync is not null)
+                        await _beforeRejectProgressAsync(cancellationToken);
                     Interlocked.Increment(ref _progressRequests);
                     return new HttpResponseMessage(HttpStatusCode.Unauthorized);
                 }
@@ -772,13 +778,18 @@ public sealed class RunPipelineSessionDispatchTests
 
     private sealed class BlockingProvider : IChatProvider
     {
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _cancellationObserved;
         public bool CancellationObserved => Volatile.Read(ref _cancellationObserved) == 1;
+
+        public Task WaitUntilStartedAsync(CancellationToken ct)
+            => _started.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
 
         public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
             ChatProviderRequest request,
             [EnumeratorCancellation] CancellationToken ct)
         {
+            _started.TrySetResult();
             if (ct.IsCancellationRequested)
                 Volatile.Write(ref _cancellationObserved, 1);
             ct.ThrowIfCancellationRequested();
