@@ -494,9 +494,12 @@
             _agentRuntime = string.Equals(Str(root, "agentRuntime"), "maf", StringComparison.OrdinalIgnoreCase)
                 ? "maf"
                 : "native";
-            _taskWorkspaceMode = string.Equals(Str(root, "workspaceMode"), "Snapshot", StringComparison.OrdinalIgnoreCase)
-                ? "Snapshot"
-                : "Branch";
+            var workspaceModeConfigured = root.TryGetProperty("workspaceModeConfigured", out var configuredMode)
+                && configuredMode.ValueKind == JsonValueKind.True;
+            _taskWorkspaceMode = workspaceModeConfigured
+                && string.Equals(Str(root, "workspaceMode"), "Snapshot", StringComparison.OrdinalIgnoreCase)
+                    ? "Snapshot"
+                    : "Branch";
             _worktreeRoot = Str(root, "worktreeRoot");
             _taskWorktreeRetentionDays = root.TryGetProperty("taskWorktreeRetentionDays", out var retentionDays)
                 && retentionDays.TryGetInt32(out var days) ? Math.Clamp(days, 0, 3650) : 30;
