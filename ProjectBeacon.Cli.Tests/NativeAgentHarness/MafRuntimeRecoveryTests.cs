@@ -35,11 +35,49 @@ public sealed class MafRuntimeRecoveryTests
         Assert.Contains(interrupted, prompt, StringComparison.Ordinal);
         Assert.EndsWith("Continue and verify the feature.", prompt, StringComparison.Ordinal);
 
+        var evidence = "- \\"write_file\\": returned without an execution error";
+        var withEvidence = MafAgentRuntime.BuildRunPrompt(
+            "Continue and verify the feature.",
+            status,
+            interrupted,
+            evidence);
+        Assert.Contains("## Durable tool journal summary from interrupted turn", withEvidence, StringComparison.Ordinal);
+        Assert.Contains("write_file", withEvidence, StringComparison.Ordinal);
+
         var oversizedPrompt = new string('x', 12_100);
         var bounded = MafAgentRuntime.BuildRunPrompt("Continue.", status, oversizedPrompt);
         Assert.Contains("[The interrupted request was truncated for recovery context.]", bounded, StringComparison.Ordinal);
         Assert.DoesNotContain(new string('x', 12_100), bounded, StringComparison.Ordinal);
         Assert.EndsWith("Continue.", bounded, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildToolJournalRecoveryEvidenceIncludesOnlyInterruptedTurnMetadata()
+    {
+        var timestamp = DateTimeOffset.UtcNow;
+        var journal = new[]
+        {
+            new NativeToolJournalEntry(
+                3, "read_file", """{"path":"private-source.txt"}""",
+                "raw file contents must not be replayed", false, true, timestamp),
+            new NativeToolJournalEntry(
+                4, "write_file", """{"path":"private-output.txt","content":"secret-input"}""",
+                "private tool output", false, false, timestamp),
+            new NativeToolJournalEntry(
+                4, "run_command", """{"argv":["deploy","--token","secret-token"]}""",
+                "token=secret-token", true, false, timestamp)
+        };
+
+        var evidence = MafAgentRuntime.BuildToolJournalRecoveryEvidence(journal, interruptedTurnNumber: 4);
+
+        Assert.Contains("write_file", evidence, StringComparison.Ordinal);
+        Assert.Contains("run_command", evidence, StringComparison.Ordinal);
+        Assert.Contains("reported an execution error", evidence, StringComparison.Ordinal);
+        Assert.DoesNotContain("read_file", evidence, StringComparison.Ordinal);
+        Assert.DoesNotContain("private-output.txt", evidence, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-input", evidence, StringComparison.Ordinal);
+        Assert.DoesNotContain("private tool output", evidence, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-token", evidence, StringComparison.Ordinal);
     }
 
     [Theory]

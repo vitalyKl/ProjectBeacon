@@ -104,6 +104,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         int turnNumber;
         AgentTurnStatus? previousTurnStatus;
         string? interruptedUserPrompt;
+        string? interruptedToolEvidence;
         string? previousModel;
         int? previousContextLimit;
         JsonObject userMessage;
@@ -118,6 +119,10 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             interruptedUserPrompt = session.Messages
                 .LastOrDefault(message => string.Equals(
                     message["role"]?.GetValue<string>(), "user", StringComparison.OrdinalIgnoreCase))?["content"]?.GetValue<string>();
+            interruptedToolEvidence = previousTurnStatus is { Ended: true }
+                && previousTurnStatus.Finish is "aborted" or "error"
+                    ? BuildToolJournalRecoveryEvidence(session.ToolJournal, session.TurnNumber)
+                    : null;
             previousModel = session.LastModel;
             previousContextLimit = session.ContextLimit;
 
@@ -236,7 +241,8 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 BuildHarnessOptions(session, providerSession, controls, toolCatalog, toolBatch));
             var frameworkSession = await MafSessionPersistence.LoadOrCreateAsync(agent, session, ct);
 
-            var runPrompt = BuildRunPrompt(prompt, previousTurnStatus, interruptedUserPrompt);
+            var runPrompt = BuildRunPrompt(
+                prompt, previousTurnStatus, interruptedUserPrompt, interruptedToolEvidence);
             var continuationCount = 0;
             while (true)
             {
@@ -382,10 +388,44 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         }
     }
 
+    internal static string BuildToolJournalRecoveryEvidence(
+        IEnumerable<NativeToolJournalEntry> journal,
+        int interruptedTurnNumber)
+    {
+        const int maxEntries = 24;
+        const int maxToolNameCharacters = 120;
+
+        var entries = journal
+            .Where(entry => entry.TurnNumber == interruptedTurnNumber)
+            .TakeLast(maxEntries)
+            .ToArray();
+        if (entries.Length == 0)
+            return string.Empty;
+
+        var builder = new StringBuilder();
+        foreach (var entry in entries)
+        {
+            var toolName = string.IsNullOrWhiteSpace(entry.Tool) ? "unknown_tool" : entry.Tool.Trim();
+            if (toolName.Length > maxToolNameCharacters)
+                toolName = toolName[..maxToolNameCharacters] + "…";
+
+            builder.Append("- ")
+                .Append(JsonSerializer.Serialize(toolName))
+                .Append(": ")
+                .Append(entry.IsError ? "reported an execution error" : "returned without an execution error");
+            if (entry.CacheHit)
+                builder.Append(" (read cache hit)");
+            builder.AppendLine();
+        }
+
+        return builder.ToString().TrimEnd();
+    }
+
     internal static string BuildRunPrompt(
         string prompt,
         AgentTurnStatus? previousTurnStatus,
-        string? interruptedUserPrompt = null)
+        string? interruptedUserPrompt = null,
+        string? interruptedToolEvidence = null)
     {
         if (previousTurnStatus is not { Ended: true }
             || previousTurnStatus.Finish is not ("aborted" or "error"))
@@ -394,9 +434,9 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         const int maxInterruptedPromptCharacters = 12_000;
         const string recoveryNotice =
             "The previous ProjectBeacon turn ended before its MAF session state was committed. " +
-            "Some tool side effects may have occurred and their latest durable evidence is in the Beacon transcript/tool journal. " +
-            "Do not blindly repeat mutating operations. First inspect the current project/worktree state and recent tool results, " +
-            "reconcile what completed, and only then continue the interrupted task and the current request.";
+            "Some tool side effects may have occurred. The journal summary below lists only tool names and recorded execution status; " +
+            "arguments and result bodies are omitted. Do not blindly repeat mutating operations. Inspect the current project/worktree state, " +
+            "reconcile the recorded tool activity, and only then continue the interrupted task and the current request.";
 
         var builder = new StringBuilder();
         builder.AppendLine(recoveryNotice);
@@ -408,6 +448,10 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                     + Environment.NewLine + "[The interrupted request was truncated for recovery context.]";
             builder.AppendLine().AppendLine("## Interrupted previous request").AppendLine().AppendLine(previousRequest);
         }
+
+        if (!string.IsNullOrWhiteSpace(interruptedToolEvidence))
+            builder.AppendLine().AppendLine("## Durable tool journal summary from interrupted turn")
+                .AppendLine().AppendLine(interruptedToolEvidence.Trim());
 
         return builder.AppendLine()
             .AppendLine("## Current user request")
