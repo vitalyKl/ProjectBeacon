@@ -4066,4 +4066,26 @@
   <data name="RuntimeDiagnosticsChooseTarget" xml:space="preserve"><value>有多个已连接的工作站处于在线状态。请先选择一个，再刷新状态或发送控制命令。</value></data>
   <data name="RuntimeDiagnosticsNoOnlineRuntime" xml:space="preserve"><value>没有已连接到此项目的在线工作站。请启动工作站，或在项目设置中连接一台在线工作站。</value></data>
   <data name="RuntimeDiagnosticsTargetHint" xml:space="preserve"><value>选择已连接到此项目、用于查看运行状态或执行控制的工作站。</value></data>
+  <data name="ExternalMergeProofTitle" xml:space="preserve"><value>已验证的 GitHub 合并</value></data>
+  <data name="ExternalMergeProofTarget" xml:space="preserve"><value>目标分支</value></data>
+  <data name="ExternalMergeProofSourceCommit" xml:space="preserve"><value>已审核的源提交</value></data>
+  <data name="ExternalMergeProofMergeCommit" xml:space="preserve"><value>GitHub 合并提交</value></data>
+  <data name="ExternalMergeProofMergedAt" xml:space="preserve"><value>合并时间</value></data>
+  <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>工作站验证时间</value></data>
+  <data name="ExternalMergeProofSourceBranch" xml:space="preserve"><value>源分支</value></data>
+  <data name="ExternalMergeProofRemoteBaseSha" xml:space="preserve"><value>获取的目标提交</value></data>
+  <data name="ReviewRunEvidenceTitle" xml:space="preserve"><value>审查验证证据</value></data>
+  <data name="ReviewRunStatusStarted" xml:space="preserve"><value>已开始</value></data>
+  <data name="ReviewRunStatusCompleted" xml:space="preserve"><value>已完成</value></data>
+  <data name="ReviewRunStatusFailed" xml:space="preserve"><value>失败</value></data>
+  <data name="ReviewRunReviewerAgent" xml:space="preserve"><value>代理</value></data>
+  <data name="ReviewRunReviewerHuman" xml:space="preserve"><value>人工</value></data>
+  <data name="ReviewRunLandingProof" xml:space="preserve"><value>精确源提交已验证</value></data>
+  <data name="ReviewRunCheckProof" xml:space="preserve"><value>任务检查已完成</value></data>
+  <data name="ReviewRunArtifactOnly" xml:space="preserve"><value>仅审查产物</value></data>
+  <data name="ReviewRunStartedAt" xml:space="preserve"><value>开始时间</value></data>
+  <data name="ReviewRunCompletedAt" xml:space="preserve"><value>完成时间</value></data>
+  <data name="ReviewRunTargetBranch" xml:space="preserve"><value>已检查的目标分支</value></data>
+  <data name="ReviewRunSourceSha" xml:space="preserve"><value>已检查的源 SHA</value></data>
+  <data name="ReviewRunTreeSha" xml:space="preserve"><value>已检查的树 SHA</value></data>
 </root>
