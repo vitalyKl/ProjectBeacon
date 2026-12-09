@@ -243,7 +243,7 @@ public static class WorkstationEval
             var check = ReadCheckCommand(payload, controls);
             if (!string.IsNullOrWhiteSpace(check))
             {
-                var checkResult = EvalCheck.Execute(evalDirectory, check);
+                var checkResult = EvalCheck.Execute(evalDirectory, check, ct);
                 exitCode = checkResult.ExitCode;
                 checkOutput = checkResult.Output;
             }
@@ -382,7 +382,7 @@ public static class WorkstationEval
             if (!validatedPath.Success)
                 return Result.Failure<string>(validatedPath.Error ?? "path is not inside the task project.");
 
-            var checkResult = EvalCheck.Execute(validatedPath.Value!, checkCommand);
+            var checkResult = EvalCheck.Execute(validatedPath.Value!, checkCommand, ct);
             var headAfter = await AgentSessionWorktree.RunGitAsync(
                 taskRepositoryRoot, ct, disabledFilters, "-C", temporaryWorktree, "rev-parse", "--verify", "HEAD");
             var diffAfter = await AgentSessionWorktree.RunGitAsync(
