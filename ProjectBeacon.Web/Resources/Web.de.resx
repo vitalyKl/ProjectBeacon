@@ -2350,11 +2350,11 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="TaskCurrentActivity" xml:space="preserve">
     <value>Aktuelle Aktivität</value>
   </data>
-  <data name="PipelineNoSupportedWorkstation" xml:space="preserve">
-    <value>Diesem Projekt ist keine unterstützte Agent-Workstation zugeordnet.</value>
+  <data name="PipelineNoNativeWorkstation" xml:space="preserve">
+    <value>Diesem Projekt ist keine Workstation mit nativem Runtime zugeordnet.</value>
   </data>
-  <data name="PipelineWorkstationOffline" xml:space="preserve">
-    <value>Die zugewiesene Pipeline-Workstation ist offline.</value>
+  <data name="PipelineNativeWorkstationOffline" xml:space="preserve">
+    <value>Die für diese Aufgabe festgelegte native Workstation ist offline.</value>
   </data>
   <data name="PipelineNoPlannerModelConfigured" xml:space="preserve">
     <value>Für die Planner-Rolle ist kein Modell konfiguriert.</value>
@@ -2386,8 +2386,8 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PipelineJustNow" xml:space="preserve">
     <value>gerade eben</value>
   </data>
-  <data name="PipelinePreflightNoSupportedWorkstation" xml:space="preserve">
-    <value>Diesem Projekt ist keine unterstützte Agent-Workstation zugeordnet. Aktivieren Sie Native oder das experimentelle MAF und verbinden Sie die Workstation.</value>
+  <data name="PipelinePreflightNoNativeWorkstation" xml:space="preserve">
+    <value>Diesem Projekt ist keine Online-Workstation mit nativem Runtime zugeordnet. Setzen Sie AgentRuntime auf native und verbinden Sie die Workstation.</value>
   </data>
   <data name="PipelinePreflightNoPlannerModel" xml:space="preserve">
     <value>Für die Planner-Rolle ist kein Modell konfiguriert. Konfigurieren Sie die Understand-Phase oder die Planner-Rollenbindung.</value>
@@ -3351,8 +3351,8 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PipelineWorkstationNotAttached" xml:space="preserve">
     <value>Die für diese Aufgabe festgelegte Workstation ist dem Projekt nicht mehr zugeordnet. Ordnen Sie sie erneut zu oder migrieren Sie den Task-Worktree ausdrücklich; eine automatische Umleitung ist deaktiviert.</value>
   </data>
-  <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
-    <value>Die für diese Aufgabe festgelegte Workstation meldet keine unterstützte Agent-Laufzeit mehr. Aktivieren Sie Native oder das experimentelle MAF oder migrieren Sie den Task-Worktree ausdrücklich.</value>
+  <data name="PipelineWorkstationNotNative" xml:space="preserve">
+    <value>Die für diese Aufgabe festgelegte Workstation meldet keine native Runtime mehr. Stellen Sie die native Runtime wieder her oder migrieren Sie den Task-Worktree ausdrücklich.</value>
   </data>
   <data name="GitSyncStatusRefreshFailed" xml:space="preserve">
     <value>Die Repository-Synchronisierung läuft möglicherweise weiter, aber ihr Status konnte nicht aktualisiert werden. Die Workstation verarbeitet den Befehl eventuell noch. Prüfen Sie den Befehlsverlauf, bevor Sie es erneut versuchen.</value>
@@ -3982,4 +3982,31 @@ Kein von Beacon gehosteter Coding-Agent.</value>
     <value>Organisation</value>
   </data>
 
+  <data name="CreateProjectOrganization" xml:space="preserve">
+    <value>Organisation für das neue Projekt</value>
+  </data>
+
+  <data name="CreateProjectOrganizationHint" xml:space="preserve">
+    <value>Angezeigt werden nur aktive Organisationen, in denen Sie Owner- oder Admin-Rechte haben. Der Server prüft Ihre Berechtigung beim Erstellen erneut.</value>
+  </data>
+
+  <data name="CreateNewOrganization" xml:space="preserve">
+    <value>Stattdessen eine neue Organisation erstellen</value>
+  </data>
+
+  <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
+    <value>Die verwaltbaren Organisationen konnten nicht geladen werden. Laden Sie die Seite neu, bevor Sie ein Projekt in einer bestehenden Organisation erstellen.</value>
+  </data>
+  <data name="PipelineNoSupportedWorkstation" xml:space="preserve">
+      <value>Diesem Projekt ist keine unterstützte Agent-Workstation zugeordnet.</value>
+    </data>
+  <data name="PipelineWorkstationOffline" xml:space="preserve">
+      <value>Die zugewiesene Pipeline-Workstation ist offline.</value>
+    </data>
+  <data name="PipelinePreflightNoSupportedWorkstation" xml:space="preserve">
+      <value>Diesem Projekt ist keine unterstützte Agent-Workstation zugeordnet. Aktivieren Sie Native oder das experimentelle MAF und verbinden Sie die Workstation.</value>
+    </data>
+  <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
+      <value>Die für diese Aufgabe festgelegte Workstation meldet keine unterstützte Agent-Laufzeit mehr. Aktivieren Sie Native oder das experimentelle MAF oder migrieren Sie den Task-Worktree ausdrücklich.</value>
+    </data>
 </root>

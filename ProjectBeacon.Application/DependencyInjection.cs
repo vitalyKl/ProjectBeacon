@@ -59,6 +59,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<UpdateOrgHandler>();
         services.AddTransient<GetOrgHandler>();
         services.AddTransient<ListOrgsHandler>();
+        services.AddTransient<ListAdministrableOrgsHandler>();
         services.AddTransient<ListOrgMembersHandler>();
         services.AddTransient<ChangeOrgMemberRoleHandler>();
         services.AddTransient<RemoveOrgMemberHandler>();

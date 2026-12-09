@@ -2358,11 +2358,11 @@
   <data name="TaskCurrentActivity" xml:space="preserve">
     <value>当前活动</value>
   </data>
-  <data name="PipelineNoSupportedWorkstation" xml:space="preserve">
-    <value>此项目未关联受支持的代理工作站。</value>
+  <data name="PipelineNoNativeWorkstation" xml:space="preserve">
+    <value>此项目未分配 native 工作站。</value>
   </data>
-  <data name="PipelineWorkstationOffline" xml:space="preserve">
-    <value>分配的任务流水线工作站当前离线。</value>
+  <data name="PipelineNativeWorkstationOffline" xml:space="preserve">
+    <value>固定到此任务的 native 工作站当前离线。</value>
   </data>
   <data name="PipelineNoPlannerModelConfigured" xml:space="preserve">
     <value>尚未为 Planner 角色配置模型。</value>
@@ -2394,8 +2394,8 @@
   <data name="PipelineJustNow" xml:space="preserve">
     <value>刚刚</value>
   </data>
-  <data name="PipelinePreflightNoSupportedWorkstation" xml:space="preserve">
-    <value>此项目未分配受支持的代理工作站。请将工作站设置为 Native 或实验性 MAF 并使其上线。</value>
+  <data name="PipelinePreflightNoNativeWorkstation" xml:space="preserve">
+    <value>此项目未分配在线 native 工作站。请将 AgentRuntime 设置为 native，并使工作站上线。</value>
   </data>
   <data name="PipelinePreflightNoPlannerModel" xml:space="preserve">
     <value>尚未为 Planner 角色配置模型。请配置 Understand 阶段或 Planner 角色绑定。</value>
@@ -3359,8 +3359,8 @@
   <data name="PipelineWorkstationNotAttached" xml:space="preserve">
     <value>固定到此任务的工作站已不再关联此项目。请重新关联该工作站，或明确迁移任务工作树；系统不会自动切换工作站。</value>
   </data>
-  <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
-    <value>固定到此任务的工作站不再报告受支持的代理运行时。请启用 Native 或实验性 MAF，或明确迁移任务工作树。</value>
+  <data name="PipelineWorkstationNotNative" xml:space="preserve">
+    <value>固定到此任务的工作站已不再报告 native runtime。请恢复 native runtime，或明确迁移任务工作树。</value>
   </data>
   <data name="GitSyncStatusRefreshFailed" xml:space="preserve">
     <value>仓库同步可能仍在运行，但无法刷新其状态。工作站可能仍在处理该命令；重试前请检查命令历史记录。</value>
@@ -3990,4 +3990,31 @@
     <value>组织</value>
   </data>
 
+  <data name="CreateProjectOrganization" xml:space="preserve">
+    <value>创建项目的组织</value>
+  </data>
+
+  <data name="CreateProjectOrganizationHint" xml:space="preserve">
+    <value>这里只显示您拥有 Owner 或 Admin 权限的有效组织。创建项目时，服务器会再次验证权限。</value>
+  </data>
+
+  <data name="CreateNewOrganization" xml:space="preserve">
+    <value>改为创建新组织</value>
+  </data>
+
+  <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
+    <value>无法加载您可管理的组织。要在现有组织中创建项目，请刷新页面。</value>
+  </data>
+  <data name="PipelineNoSupportedWorkstation" xml:space="preserve">
+      <value>此项目未关联受支持的代理工作站。</value>
+    </data>
+  <data name="PipelineWorkstationOffline" xml:space="preserve">
+      <value>分配的任务流水线工作站当前离线。</value>
+    </data>
+  <data name="PipelinePreflightNoSupportedWorkstation" xml:space="preserve">
+      <value>此项目未分配受支持的代理工作站。请将工作站设置为 Native 或实验性 MAF 并使其上线。</value>
+    </data>
+  <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
+      <value>固定到此任务的工作站不再报告受支持的代理运行时。请启用 Native 或实验性 MAF，或明确迁移任务工作树。</value>
+    </data>
 </root>

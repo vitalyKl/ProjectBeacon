@@ -77,18 +77,21 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
     {
         var orgId = command.Request.OrgId;
 
-        await using var db = _dbFactory.CreateDbContext();
-        var orgExists = await db.Orgs.AnyAsync(o => o.Id == orgId, ct);
+        // Bind to the explicitly requested organization, not the circuit's current project.
+        // This permits project creation in any organization the actor administers while
+        // preserving the separate tenant context used by the rest of the circuit.
+        var window = new TenantContext();
+        window.Assign(null, orgId, unscoped: false);
+        await using var authDb = _dbFactory.CreateDbContext(window);
+
+        var orgExists = await authDb.Orgs.AnyAsync(org => org.Id == orgId, ct);
         if (!orgExists)
             return Result.Failure<ProjectDto>("Org not found.");
 
         if (command.Actor.UserId is { } userId
-            && !await db.Users.AnyAsync(u => u.Id == userId, ct))
+            && !await authDb.Users.AnyAsync(user => user.Id == userId, ct))
             return Result.Failure<ProjectDto>("User not found.");
 
-        var window = new TenantContext();
-        window.Assign(_tenant.ProjectId, orgId, _tenant.Unscoped);
-        await using var authDb = _dbFactory.CreateDbContext(window);
         if (!await CanCreateInOrgAsync(authDb, command.Actor, orgId, ct))
             return Result.Forbidden<ProjectDto>("You need Owner or Admin rights in this org to create a project.");
 
@@ -105,6 +108,8 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
 
         if (_entitlements is not null)
         {
+            // Projects in Trash do not consume active project capacity. The same
+            // organization lock serializes this reservation with other capacity writers.
             var currentUsage = await authDb.Projects.IgnoreQueryFilters()
                 .LongCountAsync(item => item.OrgId == orgId && item.DeletedAtUtc == null, ct);
             var quota = await _entitlements.EvaluateAsync(
@@ -171,10 +176,6 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
         return Result.Ok(MapToDto(project));
     }
 
-    // The membership rows are tenant-scoped, so the check must run inside the RLS window
-    // for the target org. Delegates to IAuthorizationService when one was injected; a
-    // direct construction without it (e.g. tests) applies the same rule: org Owner/Admin
-    // or system admin.
     private async Task<bool> CanCreateInOrgAsync(IBeaconDb db, ActorContext actor, Guid orgId, CancellationToken ct)
     {
         if (actor.UserId is not { } userId)
