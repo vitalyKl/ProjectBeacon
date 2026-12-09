@@ -235,9 +235,9 @@ public sealed class RunPipelineSessionDispatchTests
                 ChatMaxDuration = TimeSpan.FromSeconds(5)
             };
             await using var services = DaemonServices.Build(deps, timing, state);
+            var executor = services.GetRequiredService<IDaemonCommandExecutor>();
             var externalSessionId = await runtime!.CreateSessionAsync(
                 "MAF chat dispatch test", TestContext.Current.CancellationToken);
-            var executor = services.GetRequiredService<IDaemonCommandExecutor>();
             var payload = JsonSerializer.Serialize(new
             {
                 chatSessionId,
