@@ -52,8 +52,7 @@ public sealed class PostgresWebFixture : IAsyncLifetime
             }
             else
             {
-                _container = new PostgreSqlBuilder()
-                    .WithImage(TestcontainersImage)
+                _container = new PostgreSqlBuilder(TestcontainersImage)
                     .WithDatabase("beacon")
                     .WithUsername("beacon")
                     .WithPassword("beacon")

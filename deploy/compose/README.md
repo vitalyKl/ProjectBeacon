@@ -342,8 +342,8 @@ configured key material (fail-closed).
 | Caddy 502/503 | Upstream health (`health_uri /health`) failed: Caddy answers 503 "no upstreams available" once it marks web down. Check web container state and `docker compose logs web` |
 | Log: "Failed to determine the https port for redirect" | Expected: web binds `http://8080` only, so the app-level redirect cannot build a URL; Caddy does the HTTP→HTTPS 308 instead. No action needed |
 | No certificate / site down on 443 | DNS not propagated, or 80/443 not open (ACME HTTP-01): `docker compose logs caddy` |
-| Secure cookies / HTTPS redirect missing | `FORWARDEDHEADERS__KNOWNNETWORKS__0` must equal the docker subnet (172.29.0.0/16); check `docker inspect --format '{{range $n, $i := .Networks}}{{$n}}: {{$i.IPAddress}}{{end}}' beacon-alpha-caddy` (prints `beacon-alpha_beacon-alpha-internal: 172.29.0.x`) |
-| Rate limits hit by everyone at once | Check FORWARDEDHEADERS__KNOWNNETWORKS__0 first: anonymous requests use trusted client-IP buckets; authenticated auth and upload requests also have independent per-user buckets, but an incorrect trust list collapses the IP bucket to Caddy's address |
+| Secure cookies / HTTPS redirect missing | `FORWARDEDHEADERS__KNOWNIPNETWORKS__0` must equal the docker subnet (172.29.0.0/16); check `docker inspect --format '{{range $n, $i := .Networks}}{{$n}}: {{$i.IPAddress}}{{end}}' beacon-alpha-caddy` (prints `beacon-alpha_beacon-alpha-internal: 172.29.0.x`) |
+| Rate limits hit by everyone at once | Check FORWARDEDHEADERS__KNOWNIPNETWORKS__0 first: anonymous requests use trusted client-IP buckets; authenticated auth and upload requests also have independent per-user buckets, but an incorrect trust list collapses the IP bucket to Caddy's address |
 | Invite emails not sent | `MAIL__Host`/`MAIL__From` unset or SMTP auth failing: `docker compose logs web` |
 | Container logs unavailable | `docker compose logs ops-agent docker-log-proxy`; verify both services are up and the Docker socket bind mount exists |
 | Worker not cleaning expired records | `docker compose logs worker` — role guard or connection failure; the first tick is up to 30 min after start |

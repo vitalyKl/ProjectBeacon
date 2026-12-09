@@ -3,6 +3,7 @@ using ProjectBeacon.Application.Common;
 using ProjectBeacon.Application.Organizations;
 using ProjectBeacon.Domain.Entities.Devices;
 using ProjectBeacon.Domain.Entities.Identity;
+using Organization = ProjectBeacon.Domain.Entities.Identity.Org;
 using ProjectBeacon.Domain.Entities.Projects;
 using ProjectBeacon.Domain.Entities.Tasks;
 using ProjectBeacon.Domain.Enums;
@@ -107,7 +108,7 @@ public abstract class BUnitRenderBase : IDisposable
 
     private static void SeedData(BeaconDbContext context)
     {
-        var org = Org.Create("Acme");
+        var org = Organization.Create("Acme");
         context.Orgs.Add(org);
 
         var user = User.Create("tester", "t@example.com", "pw_hashed");

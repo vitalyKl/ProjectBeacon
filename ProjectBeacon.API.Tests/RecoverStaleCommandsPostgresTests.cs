@@ -174,8 +174,9 @@ public sealed class RecoverStaleCommandsPostgresTests : IClassFixture<PostgresFi
         var now = DateTime.UtcNow.AddMinutes(31);
         await SetHeartbeatAsync(deviceId, "inst-1", now.AddSeconds(-10));
 
-        var results = await Task.WhenAll(RecoverAsync(now), RecoverAsync(now), RecoverAsync(now));
-        Assert.Equal(1, results.Sum(r => r));
+        // RecoverAsync reports all stale commands in the shared PostgreSQL test database.
+        // Assert the target command below instead of assuming no other test left stale rows.
+        await Task.WhenAll(RecoverAsync(now), RecoverAsync(now), RecoverAsync(now));
 
         await using var check = _postgres.CreateContext();
         using (TenantScope.EnterUnscoped())
