@@ -245,10 +245,23 @@ public sealed class ListAdministrableOrgsHandler
 
         if (!command.Actor.IsAdmin)
         {
-            query = query.Where(org => db.OrgMembers.IgnoreQueryFilters().Any(member =>
-                member.OrgId == org.Id
-                && member.UserId == userId
-                && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin)));
+            // Read the caller's exact administrative memberships first, then use that
+            // bounded id set to select organizations. Besides making the authorization
+            // predicate explicit, this avoids a correlated cross-table EXISTS under
+            // PostgreSQL FORCE RLS, where the subquery can be filtered independently
+            // from the organization query.
+            var administrableOrgIds = await db.OrgMembers.IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(member => member.UserId == userId
+                    && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))
+                .Select(member => member.OrgId)
+                .Distinct()
+                .ToListAsync(ct);
+
+            if (administrableOrgIds.Count == 0)
+                return Result.Ok<IReadOnlyList<OrgDto>>([]);
+
+            query = query.Where(org => administrableOrgIds.Contains(org.Id));
         }
 
         var organizations = await query
