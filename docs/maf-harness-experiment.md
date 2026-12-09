@@ -103,7 +103,7 @@ MAF `AgentSession` сериализуется в отдельный локаль
 
 Минимальный набор сценариев: обычный ответ без инструментов; несколько read-only calls; смешанный read/write batch; Actor, который изменяет файл и вызывает `subtask_report_result`; длинный контекст с одинаковыми лимитами и включённой для обоих runtime compaction. Для каждого сценария отдельно проверяются ожидаемый результат и фактический diff — скорость не компенсирует неправильное выполнение.
 
-Для MAF каждый завершённый или прерванный turn пишет privacy-safe строку `maf metrics`: число provider requests, TTFT от запуска первого provider request до первого text/reasoning/tool-call события, длительность каждого provider request и aggregate input/output tokens. В строке нет prompt, tool arguments, tool results, session IDs или credentials. Native продолжает отдавать свои per-step usage logs; wall-clock и process/host metrics собираются на уровне benchmark harness.
+Каждый Native и MAF turn пишет privacy-safe строку метрик. `native metrics` и `maf metrics` имеют одинаковые поля: число provider requests, TTFT от запуска первого provider request до первого text/reasoning/tool-call события и длительность каждого provider request; Native collector включает context-summary requests и transient retries. Token usage Native дополнительно остаётся в per-step `native usage` logs, а MAF aggregate input/output tokens входят в `maf metrics`. Строки не содержат prompt, tool arguments, tool results, session IDs или credentials. Wall-clock и process/host metrics собираются на уровне benchmark harness.
 
 Собирать следующие значения:
 

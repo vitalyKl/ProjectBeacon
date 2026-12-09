@@ -48,12 +48,13 @@ internal sealed class NativeAgentTurnCoordinator(
         lock (session.Sync)
             agentMode = session.AgentMode;
         var firstTokenAt = 0L;
+        var providerMetrics = new NativeAgentProviderMetricsCollector();
         var finish = "stop";
         string? error = null;
         var emittedContent = false;
         try
         {
-            await using var providerSession = await _providerService.OpenSessionAsync(model, ct);
+            await using var providerSession = await _providerService.OpenSessionAsync(model, ct, providerMetrics);
             await using var mcpClient = controls?.HarnessAuthorization is { } harnessAuthorization
                 ? await _mcpClientFactory(harnessAuthorization, ct)
                 : null;
@@ -80,6 +81,7 @@ internal sealed class NativeAgentTurnCoordinator(
                     providerSession.SummarizeAsync,
                     providerSession.CreateProvider,
                     providerSession.RunModelRequestAsync,
+                    providerSession.MarkFirstOutput,
                     firstTokenAt,
                     emittedContent,
                     ct);
@@ -211,6 +213,24 @@ internal sealed class NativeAgentTurnCoordinator(
         {
             await _turnFinalizer.FinalizeTurnAsync(
                 session, turnNumber, messageId, finish, error, firstTokenAt, ct);
+
+            var metrics = providerMetrics.Read();
+            if (metrics.ProviderRequestCount > 0)
+            {
+                var firstOutputTimestamp = metrics.FirstOutputTimestamp;
+                var ttft = metrics.FirstProviderRequestStartedAt > 0 && firstOutputTimestamp > 0
+                    ? Stopwatch.GetElapsedTime(
+                        metrics.FirstProviderRequestStartedAt, firstOutputTimestamp).TotalMilliseconds
+                        .ToString("F0", System.Globalization.CultureInfo.InvariantCulture)
+                    : "n/a";
+                var durations = string.Join(
+                    ",",
+                    metrics.ProviderRequestDurationsMilliseconds.Select(value =>
+                        value.ToString("F0", System.Globalization.CultureInfo.InvariantCulture)));
+                _log?.Invoke(
+                    $"native metrics turn={turnNumber} provider_requests={metrics.ProviderRequestCount} " +
+                    $"ttft_ms={ttft} provider_request_ms=[{durations}]");
+            }
         }
     }
 

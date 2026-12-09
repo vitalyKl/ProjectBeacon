@@ -590,6 +590,7 @@ public sealed class NativeAgentRuntimeTests
         Directory.CreateDirectory(project);
         var provider = new InterleavedTranscriptProvider();
         var mcp = new StubMcpToolClient();
+        var diagnosticLogs = new List<string>();
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         await using var llama = new ClientLlamaSwap();
         var runtime = new NativeAgentRuntime(
@@ -597,6 +598,7 @@ public sealed class NativeAgentRuntimeTests
             llama,
             new StubLlamaSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
+            diagnosticLogs.Add,
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
         try
@@ -628,6 +630,12 @@ public sealed class NativeAgentRuntimeTests
             Assert.Equal("stop", status!.Finish);
             Assert.Equal(3, provider.RequestCount);
             Assert.Equal(2, mcp.CallCount);
+            var metricsLog = Assert.Single(diagnosticLogs, line =>
+                line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal));
+            Assert.Contains("provider_requests=3", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("ttft_ms=", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("provider_request_ms=[", metricsLog, StringComparison.Ordinal);
+            Assert.DoesNotContain("Inspect two files and explain the result.", metricsLog, StringComparison.Ordinal);
 
             var parts = await CollectRuntimePartsAsync(runtime, session);
             Assert.Equal(
@@ -670,11 +678,13 @@ public sealed class NativeAgentRuntimeTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         var provider = new TransientThenSuccessProvider();
+        var diagnosticLogs = new List<string>();
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         await using var llama = new ClientLlamaSwap();
         var runtime = new NativeAgentRuntime(
             control, llama, new StubLlamaSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
+            diagnosticLogs.Add,
             providerFactory: (_, _, _) => provider);
         try
         {
@@ -691,6 +701,11 @@ public sealed class NativeAgentRuntimeTests
             Assert.True(status?.Ended);
             Assert.Equal("stop", status!.Finish);
             Assert.Equal(2, provider.CallCount);
+            var metricsLog = Assert.Single(diagnosticLogs, line =>
+                line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal));
+            Assert.Contains("provider_requests=2", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("ttft_ms=", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("provider_request_ms=[", metricsLog, StringComparison.Ordinal);
             var parts = new List<AgentMessagePart>();
             await foreach (var part in runtime.StreamPartsAsync(session, CancellationToken.None)) parts.Add(part);
             Assert.Contains(parts, part => part.Kind == "text" && part.Body == "Retry succeeded.");

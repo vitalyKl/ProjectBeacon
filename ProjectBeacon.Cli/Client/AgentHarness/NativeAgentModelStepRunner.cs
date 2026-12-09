@@ -31,6 +31,7 @@ internal sealed class NativeAgentModelStepRunner(
         Func<ChatProviderRequest, CancellationToken, Task<string>> summarize,
         Func<IChatProvider> createProvider,
         Func<Func<Task>, CancellationToken, Task> runModelRequest,
+        Action markFirstOutput,
         long firstTokenAt,
         bool emittedContent,
         CancellationToken ct)
@@ -86,6 +87,7 @@ internal sealed class NativeAgentModelStepRunner(
                     switch (item.Kind)
                     {
                         case ChatProviderEventKind.TextDelta when !string.IsNullOrEmpty(item.Text):
+                            markFirstOutput();
                             firstTokenAt = firstTokenAt == 0 ? Stopwatch.GetTimestamp() : firstTokenAt;
                             stepEmittedContent = true;
                             emittedContent = true;
@@ -96,6 +98,7 @@ internal sealed class NativeAgentModelStepRunner(
                             break;
 
                         case ChatProviderEventKind.ReasoningDelta when !string.IsNullOrEmpty(item.Text):
+                            markFirstOutput();
                             firstTokenAt = firstTokenAt == 0 ? Stopwatch.GetTimestamp() : firstTokenAt;
                             stepEmittedContent = true;
                             emittedContent = true;
@@ -131,6 +134,7 @@ internal sealed class NativeAgentModelStepRunner(
                             break;
 
                         case ChatProviderEventKind.ToolCallDelta:
+                            markFirstOutput();
                             stepEmittedContent = true;
                             emittedContent = true;
                             var index = item.ToolIndex ?? 0;
