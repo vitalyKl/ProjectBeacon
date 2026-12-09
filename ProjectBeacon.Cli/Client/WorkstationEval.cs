@@ -462,7 +462,7 @@ public static class WorkstationEval
         return normalized.Length <= 500 ? normalized : normalized[..500];
     }
 
-    public static Result<string> RunReviewCheck(string root, string payloadJson)
+    public static Result<string> RunReviewCheck(string root, string payloadJson, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(root))
             return Result.Failure<string>("root is required.");
