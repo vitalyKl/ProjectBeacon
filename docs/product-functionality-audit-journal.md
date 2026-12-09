@@ -627,3 +627,9 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added the Search page and Ctrl+K entry. A review found the Command Palette trigger is hidden below 960px; Search is now also present in the desktop sidebar and mobile More menu, with BUnit navigation assertions.
 - A snippet correction retains matching Review Notes and Release target-version/branch text when those fields produced the match.
 - PR #411's original exact head passed Linux/PostgreSQL, Windows and macOS, including all seven test modules, EF model guard and formatting. The subsequent mobile-navigation/snippet refinement has triggered a new exact-head CI; do not merge until those checks pass.
+
+## 2026-12-09 — OpenCode documentation drift rechecked
+
+- Current `dotnet project docs/mcp-host.md` describes `NativeAgentRuntime` running locally in `beacon client`, states that there is no `opencode serve` dependency or OpenCode compatibility runtime, and says `InitProject` does not write OpenCode configuration.
+- Current `SECURITY.md` contains no OpenCode runtime/config or credential entry. Old mentions in historical migration/ADR/archive material are intentionally retained as historical records.
+- The two stale-document rows in the product audit's drift inventory are now marked RESOLVED. This closes the documentation-only scope of PR #408; it does not claim that every historical OpenCode string has been removed from the repository.
