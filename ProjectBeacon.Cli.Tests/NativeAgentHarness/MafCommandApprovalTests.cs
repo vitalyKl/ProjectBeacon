@@ -196,7 +196,12 @@ public sealed class MafCommandApprovalTests
             Assert.True(status?.Ended, status?.Error ?? "The approved MAF command turn did not finish.");
             Assert.Equal("stop", status!.Finish);
             Assert.Equal(1, provider.FinalRequests);
-            Assert.Contains("\"exitCode\":0", provider.LastToolResult, StringComparison.Ordinal);
+            using var batchResult = JsonDocument.Parse(provider.LastToolResult);
+            var executedCommand = Assert.Single(batchResult.RootElement.GetProperty("calls").EnumerateArray());
+            Assert.Equal("run_command", executedCommand.GetProperty("tool").GetString());
+            Assert.False(executedCommand.GetProperty("error").GetBoolean());
+            using var commandResult = JsonDocument.Parse(executedCommand.GetProperty("result").GetString()!);
+            Assert.Equal(0, commandResult.RootElement.GetProperty("exitCode").GetInt32());
             Assert.Empty(await runtime.ListPendingFormsAsync(session, CancellationToken.None));
             Assert.DoesNotContain("dotnet --version", CommandExecutionPolicy.GetManuallyApprovedPrefixes(project));
         }
