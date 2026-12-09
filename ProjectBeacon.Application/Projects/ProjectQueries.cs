@@ -56,7 +56,7 @@ public class GetCurrentProjectHandler
                 return Result.Ok<ProjectDto?>(null);
 
             var found = await db.Projects.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(p => p.Id == projectId.Value, ct);
+                .FirstOrDefaultAsync(p => p.Id == projectId.Value && p.DeletedAtUtc == null, ct);
             if (found is null)
                 return Result.Ok<ProjectDto?>(null);
 
@@ -131,8 +131,7 @@ public record ProjectSummaryDto(
     int Done,
     DateTime LastActivity);
 /// <summary>
-/// A recent task with the known date source. ActivityAt is either CreatedAt or CompletedAt;
-/// it is not a last-modified timestamp and must not be presented as a complete activity history.
+/// A task row for the recent-activity list.
 /// </summary>
 public record RecentTaskDto(
     Guid Id,
@@ -168,15 +167,18 @@ public class ListMyProjectsHandler
     {
         await using var db = _dbFactory.CreateDbContext();
         var projectIds = isAdmin
-            ? await db.Projects.IgnoreQueryFilters().Select(p => p.Id).ToListAsync(ct)
+            ? await db.Projects.IgnoreQueryFilters()
+                .Where(project => project.DeletedAtUtc == null)
+                .Select(p => p.Id)
+                .ToListAsync(ct)
             : await db.Projects.IgnoreQueryFilters()
-                .Where(project =>
-                    db.ProjectMembers.IgnoreQueryFilters().Any(member =>
+                .Where(project => project.DeletedAtUtc == null
+                    && (db.ProjectMembers.IgnoreQueryFilters().Any(member =>
                         member.UserId == userId && member.ProjectId == project.Id)
                     || db.OrgMembers.IgnoreQueryFilters().Any(member =>
                         member.UserId == userId
                         && member.OrgId == project.OrgId
-                        && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin)))
+                        && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))))
                 .Select(project => project.Id)
                 .Distinct()
                 .ToListAsync(ct);
@@ -185,7 +187,7 @@ public class ListMyProjectsHandler
             return Result.Ok(new ListMyProjectsDto(0, 0, 0, 0, [], []));
 
         var projects = await db.Projects.IgnoreQueryFilters()
-            .Where(p => projectIds.Contains(p.Id))
+            .Where(p => p.DeletedAtUtc == null && projectIds.Contains(p.Id))
             .OrderBy(p => p.CreatedAt)
             .ToListAsync(ct);
 
@@ -275,7 +277,7 @@ public class GetProjectOverviewHandler
             return Result.Ok<ProjectOverviewDto?>(null);
 
         var project = await db.Projects.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.Id == projectId, ct);
+            .FirstOrDefaultAsync(p => p.Id == projectId && p.DeletedAtUtc == null, ct);
         if (project is null)
             return Result.Ok<ProjectOverviewDto?>(null);
 
@@ -357,7 +359,7 @@ public class GetProjectPulseHandler
             return Result.Ok<ProjectPulseDto?>(null);
 
         var project = await db.Projects.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.Id == projectId.Value, ct);
+            .FirstOrDefaultAsync(p => p.Id == projectId.Value && p.DeletedAtUtc == null, ct);
         if (project is null)
             return Result.Ok<ProjectPulseDto?>(null);
 
