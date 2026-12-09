@@ -339,7 +339,8 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.False(ok);
             Assert.Null(resultJson);
             Assert.Contains("server no longer accepts progress", error!, StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(1, tokenHandler.ProgressRequests);
+            Assert.True(tokenHandler.ProgressRequests >= 1,
+                "The initial progress request must be rejected; the terminal best-effort report may also be rejected.");
             Assert.True(provider.CancellationObserved);
         }
         finally
