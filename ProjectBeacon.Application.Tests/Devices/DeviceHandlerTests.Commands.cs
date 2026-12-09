@@ -945,10 +945,7 @@ public sealed partial class DeviceHandlerTests
         var instanceId = "eval-maf-instance-" + Guid.NewGuid().ToString("N");
         await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
-                deviceId,
-                """{"agentRuntime":{"runtime":"maf","available":true,"healthy":true}}""",
-                """{"agentRuntime":"maf"}""",
-                instanceId)),
+                deviceId, "{}", """{"agentRuntime":"maf"}""", instanceId)),
             TestContext.Current.CancellationToken);
 
         var task = TaskItem.Create("MAF eval task", project.Id);
@@ -979,7 +976,22 @@ public sealed partial class DeviceHandlerTests
 
         var actor = new Application.Authorization.ActorContext(
             ActorType.Device, owner.Id, false, null, deviceId, null, null, ApiTokenCapability.None);
-        var issued = await new IssueHarnessTokenHandler(Factory(), TestProtectors.Dev()).HandleAsync(
+        var tokenHandler = new IssueHarnessTokenHandler(Factory(), TestProtectors.Dev());
+
+        var staleRuntime = await tokenHandler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(staleRuntime.Success);
+        Assert.Contains("configured and active workstation runtimes", staleRuntime.Error, StringComparison.OrdinalIgnoreCase);
+
+        await new HeartbeatDeviceHandler(Factory()).HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                deviceId,
+                """{"agentRuntime":{"runtime":"maf","available":true,"healthy":true}}""",
+                """{"agentRuntime":"maf"}""",
+                instanceId)),
+            TestContext.Current.CancellationToken);
+
+        var issued = await tokenHandler.HandleAsync(
             new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
 
         Assert.True(issued.Success, issued.Error);
