@@ -663,3 +663,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - `RestartPipelineHandler` now rejects Done tasks, Closed pipelines, and any task that already has an immutable RemoteLandingProof. The check runs after the project mutation gate and task reread, before mutable state reset.
 - Regression tests verify that closed delivery state and proof remain unchanged, and that a proof also blocks reset if mutable Task status/stage ever become inconsistent.
 - Continue work after delivery in a follow-up task/hotfix flow. No proof mutation/deletion or schema change.
+
+
+## 2026-12-09 — Explicit target for model runtime diagnostics
+
+### Confirmed ambiguity and correction
+- ProjectRuntime consent prevents reading or controlling an unattached member workstation, but when multiple attached workstations were online the proxy still selected one by heartbeat ordering. That made status/control target ambiguous and could send reload/unload to an unintended shared runtime.
+- The model proxy now accepts an optional `deviceId` and resolves it only against online ProjectRuntime rows for the exact ambient project. With no requested device it proceeds only when exactly one attached runtime is online; zero or multiple candidates fail closed.
+- The Agents → Runtime Diagnostics panel lists attached workstations, defaults only when one is online, and requires explicit selection when several are available. Reload/Unload pass the chosen device and remain Project/Admin-only.
+- API endpoints and Application commands carry the optional target; default proxy implementations fail closed for explicit selection they do not support. Regression tests cover multiple online runtimes and verify status/reload/unload forward the selected target.
+- This is distinct from Pipeline workstation pinning: diagnostics selects a project-attached model runtime; Pipeline pins one execution workstation for a task.
