@@ -136,14 +136,20 @@ internal static class ReleasePreparePayload
                 // Prefer the ReviewRun referenced by the delivery proof. Fall back to the
                 // latest completed check proof only when neither landing route references one.
                 Domain.Entities.Evals.ReviewRun? reviewProof = null;
-                if (externalMerge is not null
-                    && reviewProofsById.TryGetValue(externalMerge.ReviewRunId, out var externalReview))
-                    reviewProof = externalReview;
-                else if (localLanding is not null
-                    && reviewProofsById.TryGetValue(localLanding.ReviewRunId, out var landingReview))
-                    reviewProof = landingReview;
+                if (externalMerge is not null)
+                {
+                    if (reviewProofsById.TryGetValue(externalMerge.ReviewRunId, out var externalReview))
+                        reviewProof = externalReview;
+                }
+                else if (localLanding is not null)
+                {
+                    if (reviewProofsById.TryGetValue(localLanding.ReviewRunId, out var landingReview))
+                        reviewProof = landingReview;
+                }
                 else
+                {
                     latestReviewProofByTask.TryGetValue(task.Id, out reviewProof);
+                }
 
                 if (reviewProof is null)
                     warnings.Add($"Task {task.Id:D} has no completed ReviewRun check proof linked to the Candidate.");
