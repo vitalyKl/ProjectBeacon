@@ -18,6 +18,13 @@ using ProjectBeacon.Cli.Client.ModelSwapping;
 /// </summary>
 internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 {
+    private const int MaxOutputContinuations = 3;
+    private const string OutputContinuationPrompt =
+        "The previous assistant response stopped because the output-token limit was reached. " +
+        "Continue from the exact point where it ended. Do not repeat content already provided. " +
+        "Preserve every requirement from the original task, complete any remaining requested work, " +
+        "and do not claim the task is complete until all requested parts are addressed.";
+
     private readonly ClientLlamaSwap _llama;
     private readonly IDaemonLlamaSync _llamaSync;
     private readonly Func<WorkstationSettings> _loadSettings;
@@ -223,43 +230,80 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 BuildHarnessOptions(session, providerSession, controls, toolCatalog, toolBatch));
             var frameworkSession = await MafSessionPersistence.LoadOrCreateAsync(agent, session, ct);
 
-            await foreach (var update in agent.RunStreamingAsync(prompt, frameworkSession, cancellationToken: ct)
-                .WithCancellation(ct).ConfigureAwait(false))
+            var runPrompt = prompt;
+            var continuationCount = 0;
+            while (true)
             {
-                if (firstTokenAt == 0 && update.Contents.Count > 0)
-                    firstTokenAt = Stopwatch.GetTimestamp();
-
-                if (!string.IsNullOrWhiteSpace(update.MessageId))
-                    messageIds.Add(update.MessageId);
-
-                var updateMessageId = string.IsNullOrWhiteSpace(update.MessageId)
-                    ? messageId
-                    : update.MessageId;
-
-                foreach (var content in update.Contents)
+                var runFinish = "stop";
+                await foreach (var update in agent.RunStreamingAsync(runPrompt, frameworkSession, cancellationToken: ct)
+                    .WithCancellation(ct).ConfigureAwait(false))
                 {
-                    switch (content)
-                    {
-                        case TextContent textContent when !string.IsNullOrEmpty(textContent.Text):
-                            await _turnFinalizer.AppendDeltaAsync(
-                                session, turnNumber, updateMessageId, "text", 0, textContent.Text, ct);
-                            break;
+                    if (firstTokenAt == 0 && update.Contents.Count > 0)
+                        firstTokenAt = Stopwatch.GetTimestamp();
 
-                        case TextReasoningContent reasoningContent when !string.IsNullOrEmpty(reasoningContent.Text):
-                            await _turnFinalizer.AppendDeltaAsync(
-                                session, turnNumber, updateMessageId, "reasoning", 0, reasoningContent.Text, ct);
-                            break;
+                    if (!string.IsNullOrWhiteSpace(update.MessageId))
+                        messageIds.Add(update.MessageId);
+
+                    var updateMessageId = string.IsNullOrWhiteSpace(update.MessageId)
+                        ? messageId
+                        : update.MessageId;
+
+                    foreach (var content in update.Contents)
+                    {
+                        switch (content)
+                        {
+                            case TextContent textContent when !string.IsNullOrEmpty(textContent.Text):
+                                await _turnFinalizer.AppendDeltaAsync(
+                                    session, turnNumber, updateMessageId, "text", 0, textContent.Text, ct);
+                                break;
+
+                            case TextReasoningContent reasoningContent when !string.IsNullOrEmpty(reasoningContent.Text):
+                                await _turnFinalizer.AppendDeltaAsync(
+                                    session, turnNumber, updateMessageId, "reasoning", 0, reasoningContent.Text, ct);
+                                break;
+                        }
                     }
+
+                    if (update.FinishReason is { } finishReason)
+                        runFinish = finishReason.Value;
                 }
 
-                if (update.FinishReason is { } finishReason)
-                    finish = finishReason.Value;
+                finish = runFinish;
+                if (!string.Equals(runFinish, "length", StringComparison.OrdinalIgnoreCase))
+                    break;
+
+                if (continuationCount >= MaxOutputContinuations)
+                {
+                    finish = "error";
+                    error = "The model repeatedly reached its output-token limit. The answer may be incomplete; increase the response token limit or split the task.";
+                    _log?.Invoke(
+                        $"MAF output reached provider token limit {MaxOutputContinuations + 1} times; marking the turn incomplete");
+                    break;
+                }
+
+                continuationCount++;
+                runPrompt = OutputContinuationPrompt;
+                _log?.Invoke(
+                    $"MAF output reached provider token limit; continuing response ({continuationCount}/{MaxOutputContinuations})");
             }
 
             // Persist only a completed agent session. A half-completed MAF function-call request is
             // never restored and replayed after a workstation crash; Beacon's durable tool journal
             // remains the at-most-once source of truth for calls that began execution.
             await MafSessionPersistence.SaveAsync(agent, frameworkSession, session, model, ct);
+
+            if (error is not null)
+            {
+                try
+                {
+                    await _turnFinalizer.AppendErrorAsync(
+                        session, turnNumber, messageId, error, CancellationToken.None);
+                }
+                catch
+                {
+                    // Finalization still records the incomplete turn state.
+                }
+            }
 
             if (chatClient is not null)
             {
