@@ -8,11 +8,13 @@
 @using ProjectBeacon.Application.Agents
 @using ProjectBeacon.Application.Chat
 @using ProjectBeacon.Application.Projects
+@using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Application.Runtime
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject AuthenticationStateProvider Auth
 @inject GetCurrentProjectHandler CurrentProject
+@inject GetTaskHandler GetTask
 @inject CreateChatSessionHandler CreateSession
 @inject ListChatSessionsHandler ListSessions
 @inject ListChatPartsHandler ListParts
@@ -42,6 +44,16 @@ else if (_project is null)
 else
 {
     <div class="beacon-chat-page">
+        @if (_contextTaskErrorMessage is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_contextTaskErrorMessage</MudAlert>
+        }
+        else if (_contextTaskId is { } contextTaskId && !string.IsNullOrWhiteSpace(_contextTaskTitle))
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                @L["TaskDetail"]: <a href="@($"/task/{contextTaskId:D}")">@_contextTaskTitle</a>
+            </MudAlert>
+        }
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-chat-sessions">
             <MudText Typo="Typo.caption" Class="beacon-chat-project">@_project.Name</MudText>
             <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="NewChat" Disabled="_busy" Class="beacon-new-chat">@L["NewChat"]</MudButton>
@@ -178,6 +190,14 @@ else
     [SupplyParameterFromQuery(Name = "sessionId")]
     public Guid? RequestedSessionId { get; set; }
 
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "taskId")]
+    public Guid? RequestedTaskId { get; set; }
+
+    private ActorContext _actorContext = ActorContext.Anonymous;
+    private Guid? _contextTaskId;
+    private string? _contextTaskTitle;
+    private string? _contextTaskErrorMessage;
     private Guid _userId;
     private string? _block;
     private ProjectDto? _project;
@@ -203,6 +223,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+        _actorContext = actor;
         if (actor.UserId is not null)
             _userId = actor.UserId.Value;
         var current = await CurrentProject.HandleAsync(actor);
@@ -214,6 +235,8 @@ else
         _project = current.Value;
         if (_project is null)
             return;
+
+        await LoadRequestedTaskContextAsync();
 
         var registry = await GetRegistry.HandleAsync(new GetModelRegistryCommand(_userId));
         if (registry.Success)
@@ -241,6 +264,47 @@ else
         else if (_sessions.Count > 0)
             await Select(_sessions[0]);
         _ = PollAsync();
+    }
+
+    private async Task LoadRequestedTaskContextAsync()
+    {
+        _contextTaskId = null;
+        _contextTaskTitle = null;
+        _contextTaskErrorMessage = null;
+        if (RequestedTaskId is not { } taskId || taskId == Guid.Empty)
+            return;
+
+        try
+        {
+            var task = await GetTask.HandleAsync(
+                new GetTaskCommand(new GetTaskRequest(taskId), _actorContext));
+            if (!task.Success)
+            {
+                _contextTaskErrorMessage = Notifications.FormatFailure(
+                    task, L["Tasks"].Value, L["Load"].Value,
+                    new { TaskId = taskId, Resource = "chat context" });
+                return;
+            }
+
+            if (task.Value is null)
+            {
+                _contextTaskErrorMessage = L["ChatTaskContextUnavailable"].Value;
+                return;
+            }
+
+            _contextTaskId = task.Value.Id;
+            _contextTaskTitle = task.Value.Title;
+        }
+        catch (Exception exception)
+        {
+            var diagnosticId = Notifications.LogException(
+                exception,
+                "load task context for full chat",
+                new { TaskId = taskId });
+            _contextTaskErrorMessage = Notifications.FormatDiagnosticMessage(
+                "ChatTaskContextUnavailable",
+                diagnosticId);
+        }
     }
 
     private async Task ReloadSessions()
@@ -361,7 +425,11 @@ else
         _failed = false;
         try
         {
-            var sent = await SendPrompt.HandleAsync(new SendChatPromptCommand(new SendChatPromptRequest(_selected.Id, _userId, _draft, _model, _effort)));
+            var contextualText = _contextTaskId is { } taskId
+                ? $"Automatic ProjectBeacon workspace context (location only):\\nPage: {L["TaskDetail"].Value}: {_contextTaskTitle}\\nRoute: /task/{taskId:D}\\n\\nUser message:\\n{_draft}"
+                : _draft;
+            var sent = await SendPrompt.HandleAsync(new SendChatPromptCommand(
+                new SendChatPromptRequest(_selected.Id, _userId, contextualText, _model, _effort, _contextTaskId)));
             if (!sent.Success)
             {
                 _failed = true;
