@@ -35,6 +35,60 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         cut.WaitForElement(".beacon-chat-part", TimeSpan.FromSeconds(10));
         Assert.Contains("recovered-marker", cut.Markup);
     }
+
+    [Fact]
+    public async Task ChatDock_OpenFullChatForwardsSelectedSessionAndCurrentTaskContext()
+    {
+        var sessionId = await SeedSessionAsync("Context session", null);
+        var task = DbContext.Tasks.Single(item => item.Title == "Task One");
+        AuthAsSeededUser();
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/task/{task.Id:D}");
+
+        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () => Assert.Contains(task.Title, cut.Markup),
+            TimeSpan.FromSeconds(10));
+
+        await cut.InvokeAsync(() =>
+            cut.FindAll("button").Single(button =>
+                button.TextContent.Contains("Open full chat", StringComparison.Ordinal))
+                .Click(new MouseEventArgs()));
+
+        var uri = navigation.ToAbsoluteUri(navigation.Uri);
+        Assert.Equal("/chat", uri.AbsolutePath);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+        Assert.Equal(sessionId.ToString("D"), query["sessionId"].ToString());
+        Assert.Equal(task.Id.ToString("D"), query["taskId"].ToString());
+    }
+
+    [Fact]
+    public async Task ChatPage_RestoresTaskContextFromQueryAndUsesItForNewConversationTitle()
+    {
+        var sessionId = await SeedSessionAsync("Existing chat", null);
+        var task = DbContext.Tasks.Single(item => item.Title == "Task One");
+        AuthAsSeededUser();
+        Bunit.Services.GetRequiredService<NavigationManager>()
+            .NavigateTo($"/chat?sessionId={sessionId:D}&taskId={task.Id:D}");
+
+        var cut = Bunit.RenderComponent<Chat>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+
+        cut.WaitForAssertion(
+            () => Assert.Contains(task.Title, cut.Markup),
+            TimeSpan.FromSeconds(10));
+        Assert.Contains("Task Detail", cut.Markup);
+
+        await cut.InvokeAsync(() =>
+            cut.Find(".beacon-new-chat").Click(new MouseEventArgs()));
+
+        cut.WaitForAssertion(
+            () => Assert.Contains($"Chat · {task.Title}", cut.Markup),
+            TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public async Task ChatDock_PollSurvivesTransientFailure()
     {
