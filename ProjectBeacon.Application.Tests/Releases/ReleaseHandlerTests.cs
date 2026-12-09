@@ -80,6 +80,83 @@ public sealed class ReleaseHandlerTests : IDisposable
         new(Factory(), new AuthorizationService(), new EfAuditWriter());
 
     [Fact]
+    public async Task ReleaseReadProjectsSafePreparationPullRequestUrlWithoutRawResultSnapshot()
+    {
+        const string privateDescription = "PRIVATE_RELEASE_TASK_DESCRIPTION_SHOULD_NOT_LEAVE_SERVER";
+        const string githubUrl = "https://github.com/acme/project-beacon/pull/42";
+
+        Release CreatePreparedRelease(string name, string pullRequestUrl, int order)
+        {
+            var release = Release.Create(name, null, _projectId, "0.7.5.9", "main", order);
+            release.TransitionTo(ReleaseStatus.InProgress);
+            var deviceId = Guid.NewGuid();
+            var candidateId = Guid.NewGuid();
+            var commandId = Guid.NewGuid();
+            var snapshotJson = JsonSerializer.Serialize(new
+            {
+                schemaVersion = 2,
+                milestones = new[]
+                {
+                    new
+                    {
+                        tasks = new[]
+                        {
+                            new { title = "Private task", description = privateDescription }
+                        }
+                    }
+                }
+            });
+            release.BeginPreparation(
+                deviceId,
+                candidateId,
+                commandId,
+                JsonSerializer.Serialize(new { snapshotJson }));
+            release.RecordPrepareSuccess(
+                commandId,
+                JsonSerializer.Serialize(new
+                {
+                    action = "Prepare",
+                    pullRequestUrl,
+                    snapshotJson
+                }));
+            return release;
+        }
+
+        var safeRelease = CreatePreparedRelease("Prepared release", githubUrl, 1);
+        var unsafeRelease = CreatePreparedRelease(
+            "Unexpected host release",
+            "https://github.example.invalid/acme/project-beacon/pull/43",
+            2);
+        _db.Releases.AddRange(safeRelease, unsafeRelease);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var listed = await new ListProjectReleasesHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new ListProjectReleasesCommand(
+                new ListProjectReleasesRequest(_projectId),
+                OwnerActor()),
+                TestContext.Current.CancellationToken);
+        Assert.True(listed.Success, listed.Error);
+
+        var safeListEntry = Assert.Single(listed.Value!, release => release.Id == safeRelease.Id);
+        var unsafeListEntry = Assert.Single(listed.Value!, release => release.Id == unsafeRelease.Id);
+        Assert.Equal(githubUrl, safeListEntry.PreparationPullRequestUrl);
+        Assert.Null(unsafeListEntry.PreparationPullRequestUrl);
+
+        var detail = await new GetReleaseHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new GetReleaseCommand(
+                new GetReleaseRequest(safeRelease.Id, _projectId),
+                OwnerActor()),
+                TestContext.Current.CancellationToken);
+        Assert.True(detail.Success, detail.Error);
+        Assert.Equal(githubUrl, detail.Value!.PreparationPullRequestUrl);
+
+        var serialized = JsonSerializer.Serialize(listed.Value);
+        Assert.DoesNotContain("PreparationResultJson", serialized, StringComparison.Ordinal);
+        Assert.DoesNotContain("snapshotJson", serialized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(privateDescription, serialized, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task OwnerCreatesRelease_MemberReads_AndMilestonesRemainAfterReleaseDeletion()
     {
         var created = await CreateHandler().HandleAsync(new CreateReleaseCommand(
