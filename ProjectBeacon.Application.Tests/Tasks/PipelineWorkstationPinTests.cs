@@ -576,7 +576,7 @@ public sealed partial class PipelineHandlerTests
                 .SingleAsync(TestContext.Current.CancellationToken);
             var device = await _db.DaemonDevices.IgnoreQueryFilters()
                 .SingleAsync(item => item.Id == deviceId, TestContext.Current.CancellationToken);
-            device.Heartbeat(probeJson: """{"agentRuntime":{"runtime":"native","available":true,"healthy":true}}""");
+            device.Heartbeat(probeJson: """{"capabilities":["pipeline-stop-ack-v1"],"agentRuntime":{"runtime":"native","available":true,"healthy":true}}""");
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
