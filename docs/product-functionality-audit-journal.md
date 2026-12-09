@@ -683,3 +683,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - When that token is cancelled, `ProcessRunner` kills the entire child process tree, waits for the direct process to exit and drains stdout/stderr before returning the cancellation to the caller. This preserves the invariant that an isolated worktree is not cleaned up while the check process is still using it.
 - Added a cross-platform regression test using a long-running shell command and a short cancellation window.
 - This does not implement generic Pipeline model-turn Stop/Ack; that remains a separate protocol from local eval/review-check execution.
+
+
+## 2026-12-09 — Explicit target for model runtime diagnostics
+
+### Confirmed ambiguity and correction
+- ProjectRuntime consent prevents reading or controlling an unattached member workstation, but when multiple attached workstations were online the proxy still selected one by heartbeat ordering. That made status/control target ambiguous and could send reload/unload to an unintended shared runtime.
+- The model proxy now accepts an optional `deviceId` and resolves it only against online ProjectRuntime rows for the exact ambient project. With no requested device it proceeds only when exactly one attached runtime is online; zero or multiple candidates fail closed.
+- The Agents → Runtime Diagnostics panel lists attached workstations, defaults only when one is online, and requires explicit selection when several are available. Reload/Unload pass the chosen device and remain Project/Admin-only.
+- API endpoints and Application commands carry the optional target; default proxy implementations fail closed for explicit selection they do not support. Regression tests cover multiple online runtimes and verify status/reload/unload forward the selected target.
+- This is distinct from Pipeline workstation pinning: diagnostics selects a project-attached model runtime; Pipeline pins one execution workstation for a task.
