@@ -147,130 +147,130 @@ public static class WorkstationEval
                 HarnessAuthorization = evalAuthorization
             });
 
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var maxQuiet = Math.Max(1, (int)Math.Ceiling(idleTimeout / pollInterval));
-        var maxIterations = Math.Max(1, (int)Math.Ceiling(maxDuration / pollInterval));
-        var quiet = 0;
-        var idle = false;
-        var turnEnded = false;
-        try
-        {
-            for (var i = 0; i < maxIterations && !ct.IsCancellationRequested; i++)
-            {
-                var parts = new List<AgentMessagePart>();
-                await foreach (var part in runtime.StreamPartsAsync(sessionId, ct))
-                    parts.Add(part);
-                var added = 0;
-                foreach (var part in parts)
-                {
-                    if (string.Equals(part.Role, "user", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    var key = part.ExternalId ?? $"{part.Role}|{part.Kind}|{part.Body}";
-                    if (seen.Add(key))
-                        added++;
-                }
-                var turnStatus = await runtime.GetTurnStatusAsync(sessionId, ct);
-                if (turnStatus is { Ended: true })
-                {
-                    turnEnded = true;
-                    if (string.Equals(turnStatus.Finish, "error", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(turnStatus.Finish, "aborted", StringComparison.OrdinalIgnoreCase))
-                        return Result.Failure<string>(turnStatus.Error ?? $"Eval agent turn ended with '{turnStatus.Finish}'.");
-                    idle = seen.Count > 0;
-                    break;
-                }
-                if (turnStatus is { Ended: false })
-                    quiet = 0;
-                else
-                    quiet = added > 0 ? 0 : quiet + 1;
-
-                if (turnStatus is null && quiet >= maxQuiet && seen.Count > 0)
-                {
-                    idle = true;
-                    break;
-                }
-                await Task.Delay(pollInterval, ct);
-            }
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // Do not let cancellation dispose the isolated checkout before the runtime has
-            // acknowledged an abort. The cancellation is rethrown after cleanup is safe.
-        }
-
-        // A timeout or caller cancellation must stop the provider before the isolated worktree
-        // is removed. Native AbortAsync waits for the active turn. Never delete the workspace while a turn may still be using it.
-        if (!turnEnded && !idle)
-        {
-            using var abortTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            using var abortCts = CancellationTokenSource.CreateLinkedTokenSource(
-                CancellationToken.None,
-                abortTimeout.Token);
-            abortAttempted = true;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var maxQuiet = Math.Max(1, (int)Math.Ceiling(idleTimeout / pollInterval));
+            var maxIterations = Math.Max(1, (int)Math.Ceiling(maxDuration / pollInterval));
+            var quiet = 0;
+            var idle = false;
+            var turnEnded = false;
             try
             {
-                await runtime.AbortAsync(sessionId, abortCts.Token);
+                for (var i = 0; i < maxIterations && !ct.IsCancellationRequested; i++)
+                {
+                    var parts = new List<AgentMessagePart>();
+                    await foreach (var part in runtime.StreamPartsAsync(sessionId, ct))
+                        parts.Add(part);
+                    var added = 0;
+                    foreach (var part in parts)
+                    {
+                        if (string.Equals(part.Role, "user", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var key = part.ExternalId ?? $"{part.Role}|{part.Kind}|{part.Body}";
+                        if (seen.Add(key))
+                            added++;
+                    }
+                    var turnStatus = await runtime.GetTurnStatusAsync(sessionId, ct);
+                    if (turnStatus is { Ended: true })
+                    {
+                        turnEnded = true;
+                        if (string.Equals(turnStatus.Finish, "error", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(turnStatus.Finish, "aborted", StringComparison.OrdinalIgnoreCase))
+                            return Result.Failure<string>(turnStatus.Error ?? $"Eval agent turn ended with '{turnStatus.Finish}'.");
+                        idle = seen.Count > 0;
+                        break;
+                    }
+                    if (turnStatus is { Ended: false })
+                        quiet = 0;
+                    else
+                        quiet = added > 0 ? 0 : quiet + 1;
+
+                    if (turnStatus is null && quiet >= maxQuiet && seen.Count > 0)
+                    {
+                        idle = true;
+                        break;
+                    }
+                    await Task.Delay(pollInterval, ct);
+                }
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                evalWorkspace.Preserve();
-                return Result.Failure<string>(
-                    $"Eval turn could not be stopped. Its isolated workspace was preserved at '{evalDirectory}' for safe recovery. {ex.Message}");
+                // Do not let cancellation dispose the isolated checkout before the runtime has
+                // acknowledged an abort. The cancellation is rethrown after cleanup is safe.
             }
 
-            var stopDeadline = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * 10);
-            while (Stopwatch.GetTimestamp() < stopDeadline)
+            // A timeout or caller cancellation must stop the provider before the isolated worktree
+            // is removed. Native AbortAsync waits for the active turn. Never delete the workspace while a turn may still be using it.
+            if (!turnEnded && !idle)
             {
-                var status = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
-                if (status is { Ended: true })
-                {
-                    turnEnded = true;
-                    break;
-                }
+                using var abortTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                using var abortCts = CancellationTokenSource.CreateLinkedTokenSource(
+                    CancellationToken.None,
+                    abortTimeout.Token);
+                abortAttempted = true;
                 try
                 {
-                    await Task.Delay(pollInterval, abortTimeout.Token);
+                    await runtime.AbortAsync(sessionId, abortCts.Token);
                 }
-                catch (OperationCanceledException) when (abortTimeout.IsCancellationRequested)
+                catch (Exception ex)
                 {
-                    break;
+                    evalWorkspace.Preserve();
+                    return Result.Failure<string>(
+                        $"Eval turn could not be stopped. Its isolated workspace was preserved at '{evalDirectory}' for safe recovery. {ex.Message}");
+                }
+
+                var stopDeadline = Stopwatch.GetTimestamp() + (long)(Stopwatch.Frequency * 10);
+                while (Stopwatch.GetTimestamp() < stopDeadline)
+                {
+                    var status = await runtime.GetTurnStatusAsync(sessionId, CancellationToken.None);
+                    if (status is { Ended: true })
+                    {
+                        turnEnded = true;
+                        break;
+                    }
+                    try
+                    {
+                        await Task.Delay(pollInterval, abortTimeout.Token);
+                    }
+                    catch (OperationCanceledException) when (abortTimeout.IsCancellationRequested)
+                    {
+                        break;
+                    }
+                }
+
+                if (!turnEnded)
+                {
+                    evalWorkspace.Preserve();
+                    return Result.Failure<string>(
+                        $"Eval turn did not acknowledge abort. Its isolated workspace was preserved at '{evalDirectory}' for safe recovery.");
                 }
             }
 
-            if (!turnEnded)
+            ct.ThrowIfCancellationRequested();
+            var usage = await runtime.ReadUsageAsync(sessionId, CancellationToken.None);
+            int? exitCode = null;
+            string? checkOutput = null;
+            if (idle && seen.Count > 0)
             {
-                evalWorkspace.Preserve();
-                return Result.Failure<string>(
-                    $"Eval turn did not acknowledge abort. Its isolated workspace was preserved at '{evalDirectory}' for safe recovery.");
+                var check = ReadCheckCommand(payload, controls);
+                if (!string.IsNullOrWhiteSpace(check))
+                {
+                    var checkResult = EvalCheck.Execute(evalDirectory, check);
+                    exitCode = checkResult.ExitCode;
+                    checkOutput = checkResult.Output;
+                }
             }
-        }
-
-        ct.ThrowIfCancellationRequested();
-        var usage = await runtime.ReadUsageAsync(sessionId, CancellationToken.None);
-        int? exitCode = null;
-        string? checkOutput = null;
-        if (idle && seen.Count > 0)
-        {
-            var check = ReadCheckCommand(payload, controls);
-            if (!string.IsNullOrWhiteSpace(check))
+            var result = new
             {
-                var checkResult = EvalCheck.Execute(evalDirectory, check);
-                exitCode = checkResult.ExitCode;
-                checkOutput = checkResult.Output;
-            }
-        }
-        var result = new
-        {
-            evalRunId,
-            sessionId,
-            promptTokens = usage.PromptTokens,
-            completionTokens = usage.CompletionTokens,
-            turnCount = Math.Max(usage.AssistantMessages, seen.Count),
-            exitCode,
-            checkOutput,
-            interrupted = !idle,
-            transcriptRef = $"{requestedRuntime}:session/{sessionId}"
-        };
+                evalRunId,
+                sessionId,
+                promptTokens = usage.PromptTokens,
+                completionTokens = usage.CompletionTokens,
+                turnCount = Math.Max(usage.AssistantMessages, seen.Count),
+                exitCode,
+                checkOutput,
+                interrupted = !idle,
+                transcriptRef = $"{requestedRuntime}:session/{sessionId}"
+            };
             return Result.Ok(JsonSerializer.Serialize(result));
         }
         finally
@@ -279,11 +279,11 @@ public static class WorkstationEval
             // checkout is disposed; if shutdown cannot be verified, keep the workspace for recovery.
             // AbortAsync already waits for the active turn and verifies managed-service shutdown.
             // Avoid retrying StopAll on disposed process handles after a cancelled turn.
-            if (!abortAttempted && runtime is IBeaconAgentRuntime beaconRuntime)
+            if (!abortAttempted && runtime is IBeaconAgentRuntime)
             {
                 try
                 {
-                    await beaconRuntime.StopServicesAsync(sessionId, CancellationToken.None);
+                    await ((IBeaconAgentRuntime)runtime).StopServicesAsync(sessionId, CancellationToken.None);
                 }
                 catch (Exception ex)
                 {
