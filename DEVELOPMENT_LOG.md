@@ -3532,3 +3532,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Classified `ReloadProxy` and `UnloadProxy` as ProjectRuntime commands. The proxy now queues them with the exact ProjectId; the shared enqueue path takes the project mutation lock, rechecks direct or inherited Org Owner/Admin access for the device owner, resolves the exact runtime binding and persists a project-scoped command. Runtime detach/revocation therefore serializes with enqueue and includes these commands in pending-command cancellation.
 - Added regression coverage for (a) an online private member device with no ProjectRuntime, (b) an offline attached runtime while another member's private device is online, and (c) a device owner with inherited Org Admin access but no direct ProjectMember. Updated the command catalog scope test and the `docs/ignore-query-filters.allowlist` rationale/counts.
 - No schema migration or UI change. The normal project runtime attach/detach flow remains the explicit consent control.
+
+
+### Propagate cancellation into local eval/review-check processes
+
+- `EvalCheck.Execute` accepts and forwards the command cancellation token to `ProcessRunner`; all three `WorkstationEval` call sites pass it, and the legacy ReviewCheck path forwards it from `DaemonCommandExecutor`.
+- On cancellation, `ProcessRunner` kills the entire child process tree, waits for exit and drains redirected output before the caller can clean up the isolated worktree.
+- Added a cross-platform long-running-process cancellation regression test. This is local check-process cancellation, not generic Planner/Actor Stop/Ack.
