@@ -274,6 +274,96 @@ else
                                                     </MudText>
                                                 </MudAlert>
                                             }
+                                            @if (release.CandidateEvidence is { } candidateEvidence)
+                                            {
+                                                <MudPaper Elevation="0" Outlined="true" Class="mt-2 pa-3" data-testid="release-candidate-evidence">
+                                                    <MudText Typo="Typo.subtitle2">@L["CandidateEvidence"]</MudText>
+                                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["CandidateEvidenceScopeHint"]</MudText>
+                                                    <MudGrid Class="mt-1">
+                                                        <MudItem xs="12" md="6">
+                                                            <MudText Typo="Typo.caption">@L["CandidateSha"]</MudText>
+                                                            <MudText Typo="Typo.body2" Style="overflow-wrap:anywhere">@candidateEvidence.CandidateSha</MudText>
+                                                        </MudItem>
+                                                        <MudItem xs="12" md="6">
+                                                            <MudText Typo="Typo.caption">@L["CandidateTreeSha"]</MudText>
+                                                            <MudText Typo="Typo.body2" Style="overflow-wrap:anywhere">@candidateEvidence.CandidateTreeSha</MudText>
+                                                        </MudItem>
+                                                        <MudItem xs="12" md="6">
+                                                            <MudText Typo="Typo.caption">@L["PreparedCommitSha"]</MudText>
+                                                            <MudText Typo="Typo.body2" Style="overflow-wrap:anywhere">@candidateEvidence.PreparedCommitSha</MudText>
+                                                        </MudItem>
+                                                        <MudItem xs="12" md="6">
+                                                            <MudText Typo="Typo.caption">@L["ManifestSha256"]</MudText>
+                                                            <MudText Typo="Typo.body2" Style="overflow-wrap:anywhere">@candidateEvidence.ManifestSha256</MudText>
+                                                        </MudItem>
+                                                        <MudItem xs="12">
+                                                            <MudText Typo="Typo.caption">@L["CandidatePreparedAt"]</MudText>
+                                                            <LocalTime Value="@candidateEvidence.PreparedAtUtc" />
+                                                        </MudItem>
+                                                    </MudGrid>
+                                                    @if (candidateEvidence.Warnings.Count > 0)
+                                                    {
+                                                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
+                                                            @foreach (var warning in candidateEvidence.Warnings)
+                                                            {
+                                                                <MudText Typo="Typo.caption">@warning</MudText>
+                                                            }
+                                                        </MudAlert>
+                                                    }
+                                                    @if (candidateEvidence.Tasks.Count > 0)
+                                                    {
+                                                        <MudDivider Class="my-2" />
+                                                        <MudText Typo="Typo.subtitle2">@L["CandidateTaskEvidence"]</MudText>
+                                                        @foreach (var taskEvidence in candidateEvidence.Tasks)
+                                                        {
+                                                            <MudStack Spacing="1" Class="py-2" data-testid="candidate-task-evidence">
+                                                                <MudText Typo="Typo.body2">@taskEvidence.Title · @taskEvidence.Status</MudText>
+                                                                @if (taskEvidence.LatestReviewRun is { } reviewEvidence)
+                                                                {
+                                                                    <MudText Typo="Typo.caption">
+                                                                        @L["ReviewRunEvidence"]: @reviewEvidence.Status · @reviewEvidence.ReviewerType
+                                                                        @if (!string.IsNullOrWhiteSpace(reviewEvidence.CheckedSourceSha))
+                                                                        {
+                                                                            <span> · @reviewEvidence.CheckedSourceSha</span>
+                                                                        }
+                                                                    </MudText>
+                                                                }
+                                                                @if (taskEvidence.LatestLocalLandingAttempt is { } localLanding)
+                                                                {
+                                                                    <MudText Typo="Typo.caption">
+                                                                        @L["LocalLandingEvidence"]: @localLanding.Status · @localLanding.TargetBranch
+                                                                        @if (!string.IsNullOrWhiteSpace(localLanding.MergeCommitSha))
+                                                                        {
+                                                                            <span> · @localLanding.MergeCommitSha</span>
+                                                                        }
+                                                                        @if (!string.IsNullOrWhiteSpace(localLanding.RevertCommitSha))
+                                                                        {
+                                                                            <span> · @localLanding.RevertCommitSha</span>
+                                                                        }
+                                                                    </MudText>
+                                                                }
+                                                                @if (taskEvidence.ExternalMergeProof is { } externalMerge)
+                                                                {
+                                                                    <MudText Typo="Typo.caption">
+                                                                        @L["ExternalMergeEvidence"]: @externalMerge.Repository · PR #@externalMerge.PullRequestNumber
+                                                                    </MudText>
+                                                                    <MudLink Href="@externalMerge.PullRequestUrl" Target="_blank" Rel="noopener noreferrer">
+                                                                        @externalMerge.PullRequestUrl
+                                                                    </MudLink>
+                                                                    <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">@externalMerge.MergeCommitSha</MudText>
+                                                                }
+                                                                @if (taskEvidence.LatestReviewRun is null
+                                                                    && taskEvidence.LatestLocalLandingAttempt is null
+                                                                    && taskEvidence.ExternalMergeProof is null)
+                                                                {
+                                                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["NoCandidateTaskEvidence"]</MudText>
+                                                                }
+                                                            </MudStack>
+                                                            <MudDivider />
+                                                        }
+                                                    }
+                                                </MudPaper>
+                                            }
                                             @if (release.PublicationStatus is ReleasePublicationStatus.NotStarted or ReleasePublicationStatus.FailedBeforeTag)
                                             {
                                                 <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Disabled="@_releaseBusy"
