@@ -111,7 +111,8 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
             if (!device.IsOnline(DateTime.UtcNow))
                 return Result.Failure<EvalPairResult>("Device is not connected.", ErrorKind.Conflict);
 
-            if (!ProjectGitSyncPreflight.IsNativeRuntime(device.WorkstationJson))
+            if (!ProjectGitSyncPreflight.IsSupportedAgentRuntime(device.WorkstationJson)
+                || !ProjectGitSyncPreflight.IsNativeRuntime(device.WorkstationJson))
                 return Result.Failure<EvalPairResult>(
                     "Eval pairs currently support only the Native workstation runtime. Switch this workstation to Native and restart its daemon before starting an evaluation.",
                     ErrorKind.Conflict);
