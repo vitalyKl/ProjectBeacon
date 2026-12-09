@@ -49,7 +49,7 @@ services:
       # The docker network subnet below. An explicit list is the COMPLETE trust set
       # (the framework loopback default is dropped) — required for X-Forwarded-Proto
       # (Secure cookies, HTTPS redirect) and for per-client-IP rate limiting.
-      FORWARDEDHEADERS__KNOWNNETWORKS__0: "172.29.0.0/16"
+      FORWARDEDHEADERS__KNOWNIPNETWORKS__0: "172.29.0.0/16"
       BEACON_PUBLIC_URL: "https://${BEACON_DOMAIN:?set BEACON_DOMAIN in .env}"
       OpsAgent__BaseUrl: "http://ops-agent:8080"
       OpsAgent__SharedSecret: ${OPS_AGENT_SHARED_SECRET:?set OPS_AGENT_SHARED_SECRET in .env}
@@ -89,7 +89,7 @@ services:
       ConnectionStrings__Migration: ""
       POSTGRES_PASSWORD: ""
       POSTGRES_APP_PASSWORD: ""
-      FORWARDEDHEADERS__KNOWNNETWORKS__0: "172.29.0.0/16"
+      FORWARDEDHEADERS__KNOWNIPNETWORKS__0: "172.29.0.0/16"
       BEACON_PUBLIC_URL: "https://${BEACON_DOMAIN:?set BEACON_DOMAIN in .env}"
       OpsAgent__BaseUrl: "http://ops-agent:8080"
       OpsAgent__SharedSecret: ${OPS_AGENT_SHARED_SECRET:?set OPS_AGENT_SHARED_SECRET in .env}

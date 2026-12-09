@@ -25,7 +25,7 @@ public static class GuardedTransition
         IQueryable<TEntity> query,
         Expression<Func<TEntity, bool>> fromPredicate,
         Expression<Func<TEntity, bool>> targetPredicate,
-        Expression<Func<SetPropertyCalls<TEntity>, SetPropertyCalls<TEntity>>> setProperties,
+        Action<UpdateSettersBuilder<TEntity>> setProperties,
         CancellationToken cancellationToken = default)
         where TEntity : class
     {

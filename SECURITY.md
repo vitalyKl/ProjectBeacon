@@ -147,7 +147,7 @@ Authentication lifecycle and abuse protection:
   IP-only because there is no authenticated identity yet. The API token identity stage
   runs after token validation; the early IP gate remains before token lookup.
 - Web and standalone API hosts share `ForwardedHeadersOptionsFactory`. Explicit
-  `KnownProxies`/`KnownNetworks` replace the framework loopback defaults as the
+  `KnownProxies`/`KnownIPNetworks` replace the framework loopback defaults as the
   complete trust set; untrusted `X-Forwarded-For` values are ignored. Regression tests
   cover trusted/untrusted peers, IP isolation, human identity partitions, API-token
   creator partitions, and independent policy buckets.

@@ -209,7 +209,7 @@ public sealed class CallerTests
             File.WriteAllText(Path.Combine(root, "demo.csproj"),
                 "<Project Sdk=\"Microsoft.NET.Sdk\">\n" +
                 "  <PropertyGroup>\n" +
-                "    <TargetFramework>net9.0</TargetFramework>\n" +
+                "    <TargetFramework>net10.0</TargetFramework>\n" +
                 "    <ImplicitUsings>enable</ImplicitUsings>\n" +
                 "    <Nullable>enable</Nullable>\n" +
                 "  </PropertyGroup>\n" +
@@ -355,7 +355,7 @@ public sealed class CallerTests
             File.WriteAllText(Path.Combine(root, "proj", "demo.csproj"),
                 "<Project Sdk=\"Microsoft.NET.Sdk\">\n" +
                 "  <PropertyGroup>\n" +
-                "    <TargetFramework>net9.0</TargetFramework>\n" +
+                "    <TargetFramework>net10.0</TargetFramework>\n" +
                 "    <ImplicitUsings>enable</ImplicitUsings>\n" +
                 "    <Nullable>enable</Nullable>\n" +
                 "  </PropertyGroup>\n" +
@@ -435,7 +435,7 @@ public sealed class CallerTests
             File.WriteAllText(Path.Combine(src, "lib.csproj"),
                 "<Project Sdk=\"Microsoft.NET.Sdk\">\n" +
                 "  <PropertyGroup>\n" +
-                "    <TargetFramework>net9.0</TargetFramework>\n" +
+                "    <TargetFramework>net10.0</TargetFramework>\n" +
                 "    <ImplicitUsings>enable</ImplicitUsings>\n" +
                 "    <Nullable>enable</Nullable>\n" +
                 "  </PropertyGroup>\n" +
@@ -503,7 +503,7 @@ public sealed class CallerTests
         File.WriteAllText(Path.Combine(root, "demo.csproj"),
             "<Project Sdk=\"Microsoft.NET.Sdk\">\n" +
             "  <PropertyGroup>\n" +
-            "    <TargetFramework>net9.0</TargetFramework>\n" +
+            "    <TargetFramework>net10.0</TargetFramework>\n" +
             "    <ImplicitUsings>enable</ImplicitUsings>\n" +
             "    <Nullable>enable</Nullable>\n" +
             "  </PropertyGroup>\n" +

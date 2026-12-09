@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Infrastructure.Http;
 
+using System.Globalization;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -22,21 +23,42 @@ public static class ForwardedHeadersOptionsFactory
         };
 
         var section = configuration.GetSection("ForwardedHeaders");
-        section.Bind(options);
+
+        // Bind scalar/header options explicitly. Do not bind the obsolete
+        // KnownNetworks collection: .NET 10 replaces it with KnownIPNetworks.
+        if (int.TryParse(section["ForwardLimit"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var forwardLimit))
+            options.ForwardLimit = forwardLimit;
+        if (bool.TryParse(section["RequireHeaderSymmetry"], out var requireHeaderSymmetry))
+            options.RequireHeaderSymmetry = requireHeaderSymmetry;
+
+        options.ForwardedForHeaderName = section["ForwardedForHeaderName"] ?? options.ForwardedForHeaderName;
+        options.ForwardedProtoHeaderName = section["ForwardedProtoHeaderName"] ?? options.ForwardedProtoHeaderName;
+        options.ForwardedHostHeaderName = section["ForwardedHostHeaderName"] ?? options.ForwardedHostHeaderName;
+        options.ForwardedPrefixHeaderName = section["ForwardedPrefixHeaderName"] ?? options.ForwardedPrefixHeaderName;
+        options.OriginalForHeaderName = section["OriginalForHeaderName"] ?? options.OriginalForHeaderName;
+        options.OriginalProtoHeaderName = section["OriginalProtoHeaderName"] ?? options.OriginalProtoHeaderName;
+        options.OriginalHostHeaderName = section["OriginalHostHeaderName"] ?? options.OriginalHostHeaderName;
+        options.OriginalPrefixHeaderName = section["OriginalPrefixHeaderName"] ?? options.OriginalPrefixHeaderName;
 
         var knownProxies = Values(section, "KnownProxies").ToList();
-        var knownNetworks = Values(section, "KnownNetworks").ToList();
+        // Keep the former key readable during deployments that still have the older
+        // environment variable, while documenting and emitting KnownIPNetworks going forward.
+        var knownNetworks = Values(section, "KnownIPNetworks")
+            .Concat(Values(section, "KnownNetworks"))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         if (knownProxies.Count > 0 || knownNetworks.Count > 0)
         {
             // An explicitly configured trust list replaces, rather than extends, the
             // framework loopback defaults.
             options.KnownProxies.Clear();
-            options.KnownNetworks.Clear();
+            options.KnownIPNetworks.Clear();
 
             foreach (var value in knownProxies)
                 options.KnownProxies.Add(IPAddress.Parse(value));
             foreach (var value in knownNetworks)
-                options.KnownNetworks.Add(Microsoft.AspNetCore.HttpOverrides.IPNetwork.Parse(value));
+                options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(value));
         }
 
         return options;

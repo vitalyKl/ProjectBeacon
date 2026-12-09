@@ -90,7 +90,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p TestResults/ProjectBeacon.Cli.Tests
-          dotnet ProjectBeacon.Cli.Tests/bin/Debug/net9.0/ProjectBeacon.Cli.Tests.dll ProjectBeacon.Cli.Tests/testconfig.json -longRunning 30 -diagnostics -internalDiagnostics -showLiveOutput -trait- "Lane=Gpu" -result-trx TestResults/ProjectBeacon.Cli.Tests/test-results.trx
+          dotnet ProjectBeacon.Cli.Tests/bin/Debug/net10.0/ProjectBeacon.Cli.Tests.dll ProjectBeacon.Cli.Tests/testconfig.json -longRunning 30 -diagnostics -internalDiagnostics -showLiveOutput -trait- "Lane=Gpu" -result-trx TestResults/ProjectBeacon.Cli.Tests/test-results.trx
       - name: Test — Domain
         if: ${{ !cancelled() && steps.release_manifest.outcome == 'success' && steps.setup_dotnet.outcome == 'success' && steps.restore_dependencies.outcome == 'success' && steps.build_solution.outcome == 'success' }}
         timeout-minutes: 8
