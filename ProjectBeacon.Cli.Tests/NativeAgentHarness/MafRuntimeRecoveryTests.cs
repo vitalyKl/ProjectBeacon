@@ -80,6 +80,22 @@ public sealed class MafRuntimeRecoveryTests
         Assert.DoesNotContain("secret-token", evidence, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void BuildToolJournalRecoveryEvidenceReportsWhenOlderEntriesWereOmitted()
+    {
+        var timestamp = DateTimeOffset.UtcNow;
+        var journal = Enumerable.Range(1, 30)
+            .Select(index => new NativeToolJournalEntry(
+                5, $"tool_{index}", "{}", "result", false, false, timestamp))
+            .ToArray();
+
+        var evidence = MafAgentRuntime.BuildToolJournalRecoveryEvidence(journal, interruptedTurnNumber: 5);
+
+        Assert.Contains("6 oldest tool journal entries were omitted", evidence, StringComparison.Ordinal);
+        Assert.DoesNotContain("tool_1", evidence, StringComparison.Ordinal);
+        Assert.Contains("tool_30", evidence, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("stop")]
     [InlineData("length")]
@@ -89,7 +105,9 @@ public sealed class MafRuntimeRecoveryTests
         var status = new AgentTurnStatus(true, finish, null, "message-1");
 
         Assert.Equal("Continue implementing the feature.", MafAgentRuntime.BuildRunPrompt(
-            "Continue implementing the feature.", status));
+            "Continue implementing the feature.", status,
+            "An old interrupted request.",
+            "- write_file: returned without an execution error"));
     }
 
     [Fact]

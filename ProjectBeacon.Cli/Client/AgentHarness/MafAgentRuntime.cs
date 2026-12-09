@@ -398,14 +398,17 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         const int maxEntries = 24;
         const int maxToolNameCharacters = 120;
 
-        var entries = journal
+        var turnEntries = journal
             .Where(entry => entry.TurnNumber == interruptedTurnNumber)
-            .TakeLast(maxEntries)
             .ToArray();
-        if (entries.Length == 0)
+        if (turnEntries.Length == 0)
             return string.Empty;
 
+        var omittedEntries = Math.Max(0, turnEntries.Length - maxEntries);
+        var entries = turnEntries.TakeLast(maxEntries);
         var builder = new StringBuilder();
+        if (omittedEntries > 0)
+            builder.AppendLine($"[The {omittedEntries} oldest tool journal entries were omitted; only the most recent {maxEntries} are shown.]");
         foreach (var entry in entries)
         {
             var toolName = string.IsNullOrWhiteSpace(entry.Tool) ? "unknown_tool" : entry.Tool.Trim();
@@ -437,7 +440,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         const int maxInterruptedPromptCharacters = 12_000;
         const string recoveryNotice =
             "The previous ProjectBeacon turn ended before its MAF session state was committed. " +
-            "Some tool side effects may have occurred. The journal summary below lists only tool names and recorded execution status; " +
+            "Some tool side effects may have occurred. When present, the journal summary below lists only tool names and recorded execution status; " +
             "arguments and result bodies are omitted. Do not blindly repeat mutating operations. Inspect the current project/worktree state, " +
             "reconcile the recorded tool activity, and only then continue the interrupted task and the current request.";
 
