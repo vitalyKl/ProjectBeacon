@@ -213,10 +213,14 @@ public sealed partial class PipelineHandlerTests
         }
     }
 
-    [Fact]
-    public async Task LaunchSession_DoesNotReroutePinnedTaskWhenItsWorkstationIsOffline()
+    [Theory]
+    [InlineData("native")]
+    [InlineData("maf")]
+    public async Task LaunchSession_DoesNotReroutePinnedTaskWhenItsWorkstationIsOffline(string pinnedRuntime)
     {
-        var (projectId, task) = await SeedTaskAsync("Pinned workstation offline");
+        var (projectId, task) = await SeedTaskAsync(
+            "Pinned workstation offline",
+            pipelineAgentRuntime: pinnedRuntime);
         var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
         var planner = await new StartPipelineHandler(factory, new FakeSpawner())
             .HandleAsync(
