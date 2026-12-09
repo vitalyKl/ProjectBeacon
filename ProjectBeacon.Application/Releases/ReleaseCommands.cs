@@ -34,7 +34,8 @@ public sealed record ReleaseDto(
     string? DeploymentWorkflowRunUrl = null,
     string? DeployedVersion = null,
     string? DeployedCommitSha = null,
-    DateTime? DeployedAtUtc = null);
+    DateTime? DeployedAtUtc = null,
+    ReleaseCandidateEvidenceDto? CandidateEvidence = null);
 
 public sealed record CreateReleaseRequest(
     string Name,
