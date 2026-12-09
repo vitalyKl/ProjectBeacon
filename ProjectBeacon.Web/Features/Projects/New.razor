@@ -12,14 +12,11 @@
 @using ProjectBeacon.Application.Devices
 @using ProjectBeacon.Application.Identity
 @using ProjectBeacon.Application.Projects
-@using ProjectBeacon.Application.Persistence
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject CreateOrgHandler CreateOrg
 @inject CreateProjectHandler CreateProject
-@inject GetOrgHandler GetOrg
-@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
-@inject IBeaconDbFactory DbFactory
+@inject ListAdministrableOrgsHandler ListAdministrableOrgs
 @inject IConfiguration Configuration
 @inject IHostEnvironment HostEnvironment
 @inject AuthenticationStateProvider Auth
@@ -34,34 +31,41 @@
 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-form">
     <MudText Typo="Typo.subtitle2">1. @L["CreateProjectStepNames"]</MudText>
     <MudTextField @bind-Value="_projectName" Label="@L["ProjectName"]" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
+    @if (_administrableOrganizations.Count > 0 && !_createNewOrganization)
+    {
+        <MudSelect T="Guid?" Value="_selectedOrganizationId" ValueChanged="OnOrganizationChanged"
+                   Label="@L["CreateProjectOrganization"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                   Class="mt-2" data-testid="create-project-org-select">
+            @foreach (var organization in _administrableOrganizations)
+            {
+                <MudSelectItem Value="@((Guid?)organization.Id)">@organization.Name</MudSelectItem>
+            }
+        </MudSelect>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1">
+            @L["CreateProjectOrganizationHint"]
+        </MudText>
+    }
     @if (_organizationCreationAllowed)
     {
-        @if (_canCreateInCurrentOrg)
+        @if (_administrableOrganizations.Count > 0)
         {
-            <MudCheckBox T="bool" @bind-Value="_createInCurrentOrg"
-                         Label="@string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName)"
-                         data-testid="create-project-in-current-org" Class="mt-2" />
-            @if (_createInCurrentOrg)
-            {
-                <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1">
-                    @L["CreateProjectInCurrentOrganizationHint"]
-                </MudText>
-            }
+            <MudCheckBox T="bool" @bind-Value="_createNewOrganization"
+                         Label="@L["CreateNewOrganization"]"
+                         data-testid="create-project-new-organization" Class="mt-2" />
         }
-        @if (!_createInCurrentOrg)
+        @if (_createNewOrganization)
         {
             <MudTextField @bind-Value="_orgName" Label="@L["OrgName"]" Variant="Variant.Outlined"
                           Margin="Margin.Dense" Class="mt-2" HelperText="@L["OrgNameHint"]" />
         }
     }
-    else if (_canCreateInCurrentOrg)
+    @if (_organizationsLoadFailed)
     {
-        <MudAlert Severity="Severity.Info" Class="mt-2">
-            @string.Format(L["CreateProjectInCurrentOrganization"].Value, _currentOrgName)
-            <MudText Typo="Typo.caption" Class="mt-1">@L["CreateProjectInCurrentOrganizationHint"]</MudText>
+        <MudAlert Severity="Severity.Warning" Class="mt-2">
+            @L["AdministrableOrganizationsLoadFailed"]
         </MudAlert>
     }
-    else
+    @if (!_organizationCreationAllowed && _administrableOrganizations.Count == 0)
     {
         <MudAlert Severity="Severity.Warning" Class="mt-2" data-testid="org-provisioning-required">
             @L["OrganizationCreationOperatorOnly"]
@@ -107,7 +111,7 @@
     <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["InitializeOnDeviceHint"]</MudText>
 
     <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" OnClick="Create"
-               Disabled="_saving || (!_organizationCreationAllowed && !_canCreateInCurrentOrg)"
+               Disabled="_saving || (!CanCreateProjectInSelectedOrganization)"
                data-testid="create-project-submit">
         @L["Create"]
     </MudButton>
@@ -120,11 +124,11 @@
 @code {
     private string _orgName = string.Empty;
     private string _projectName = string.Empty;
-    private Guid? _currentOrgId;
-    private string _currentOrgName = string.Empty;
-    private bool _canCreateInCurrentOrg;
-    private bool _createInCurrentOrg;
+    private bool _createNewOrganization;
     private bool _organizationCreationAllowed;
+    private bool _organizationsLoadFailed;
+    private List<OrgDto> _administrableOrganizations = [];
+    private Guid? _selectedOrganizationId;
     private ActorContext _actorContext = ActorContext.Anonymous;
     private string? _description;
     private string? _error;
@@ -148,9 +152,18 @@
             _userId = id;
         if (_userId == Guid.Empty) return;
 
-        await LoadCurrentOrganizationOptionAsync();
-        if (!_organizationCreationAllowed && _canCreateInCurrentOrg)
-            _createInCurrentOrg = true;
+        await LoadAdministrableOrganizationsAsync();
+        if (_administrableOrganizations.Count == 0)
+        {
+            _createNewOrganization = _organizationCreationAllowed;
+        }
+        else
+        {
+            _selectedOrganizationId = _actorContext.OrgId is { } currentOrgId
+                && _administrableOrganizations.Any(org => org.Id == currentOrgId)
+                    ? currentOrgId
+                    : _administrableOrganizations[0].Id;
+        }
 
         var listed = await ListDevices.HandleAsync(new ListDevicesCommand(new ListDevicesRequest(_userId)));
         if (!listed.Success)
@@ -169,40 +182,55 @@
             await OnDeviceChanged(online.Id);
     }
 
-    private async Task LoadCurrentOrganizationOptionAsync()
+    private async Task LoadAdministrableOrganizationsAsync()
     {
-        _currentOrgId = null;
-        _currentOrgName = string.Empty;
-        _canCreateInCurrentOrg = false;
-
-        if (_actorContext.OrgId is not { } orgId || orgId == Guid.Empty)
-            return;
-
         try
         {
-            await using var db = DbFactory.CreateDbContext();
-            var permission = await Authorization.CanAsync(
-                db, _actorContext, ResourceType.Org, AuthAction.Administer,
-                orgId: orgId, ct: CancellationToken.None);
-            if (!permission.Success)
+            var result = await ListAdministrableOrgs.HandleAsync(
+                new ListAdministrableOrgsCommand(_actorContext));
+            if (!result.Success || result.Value is null)
+            {
+                _organizationsLoadFailed = true;
+                Notifications.ReportException(
+                    new InvalidOperationException(result.Error ?? "Managed organizations could not be loaded."),
+                    "AdministrableOrganizationsUnavailable",
+                    "load organizations available for project creation",
+                    new { UserId = _userId });
                 return;
+            }
 
-            var organization = await GetOrg.HandleAsync(
-                new GetOrgCommand(new GetOrgRequest(orgId), _actorContext));
-            if (!organization.Success || organization.Value is null)
-                return;
-
-            _currentOrgId = organization.Value.Id;
-            _currentOrgName = organization.Value.Name;
-            _canCreateInCurrentOrg = true;
+            _administrableOrganizations = result.Value.ToList();
         }
         catch (Exception exception)
         {
+            _organizationsLoadFailed = true;
             Notifications.ReportException(
                 exception,
-                "CurrentOrganizationCreateOptionUnavailable",
-                "load current organization create permission",
-                new { OrgId = orgId });
+                "AdministrableOrganizationsUnavailable",
+                "load organizations available for project creation",
+                new { UserId = _userId });
+        }
+    }
+
+    private Task OnOrganizationChanged(Guid? organizationId)
+    {
+        _selectedOrganizationId = organizationId is { } id
+            && _administrableOrganizations.Any(org => org.Id == id)
+                ? id
+                : null;
+        return Task.CompletedTask;
+    }
+
+    private bool CanCreateProjectInSelectedOrganization
+    {
+        get
+        {
+            if (_organizationCreationAllowed && _createNewOrganization)
+                return true;
+
+            return !_organizationsLoadFailed
+                && _selectedOrganizationId is { } selectedId
+                && _administrableOrganizations.Any(org => org.Id == selectedId);
         }
     }
 
@@ -254,24 +282,8 @@
         {
             var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
             Guid targetOrgId;
-            if (_createInCurrentOrg)
+            if (_organizationCreationAllowed && _createNewOrganization)
             {
-                if (!_canCreateInCurrentOrg || _currentOrgId is not { } currentOrgId)
-                {
-                    _error = L["CurrentOrganizationUnavailable"].Value;
-                    return;
-                }
-
-                targetOrgId = currentOrgId;
-            }
-            else
-            {
-                if (!_organizationCreationAllowed)
-                {
-                    _error = L["OrganizationCreationOperatorOnly"].Value;
-                    return;
-                }
-
                 var orgName = string.IsNullOrWhiteSpace(_orgName) ? _projectName : _orgName;
                 var org = await CreateOrg.HandleAsync(new CreateOrgCommand(new CreateOrgRequest(orgName, null), actor));
                 if (!org.Success)
@@ -281,6 +293,18 @@
                 }
 
                 targetOrgId = org.Value!.Id;
+            }
+            else
+            {
+                if (_selectedOrganizationId is not { } selectedOrgId
+                    || !_administrableOrganizations.Any(org => org.Id == selectedOrgId))
+                {
+                    _error = L["CurrentOrganizationUnavailable"].Value;
+                    return;
+                }
+
+                // The handler checks Org/Administer again; the client-side list is only a picker.
+                targetOrgId = selectedOrgId;
             }
 
             var project = await CreateProject.HandleAsync(new CreateProjectCommand(new CreateProjectRequest(

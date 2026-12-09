@@ -28,6 +28,8 @@ public static class OrgEndpoints
         app.MapPut("/v1/orgs/{orgId:guid}", UpdateOrg).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/orgs/{orgId:guid}", GetOrg).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/orgs", ListOrgs).RequireAuthorization().DisableAntiforgery().RequireHuman();
+        app.MapGet("/v1/orgs/administrable", ListAdministrableOrgs)
+            .RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/orgs/{orgId:guid}/export.zip", ExportOrganizationData)
             .RequireAuthorization().DisableAntiforgery().RequireHuman().RequireRateLimiting("auth-read");
         app.MapGet("/v1/orgs/{orgId:guid}/members", ListMembers).RequireAuthorization().DisableAntiforgery().RequireHuman();
@@ -82,6 +84,19 @@ public static class OrgEndpoints
 
         return result.Success
             ? Results.Ok(result.Value?.Select(MapOrgResponse))
+            : result.FromResult();
+    }
+
+    private static async Task<IResult> ListAdministrableOrgs(
+        ListAdministrableOrgsHandler handler,
+        HttpContext ctx,
+        CancellationToken ct)
+    {
+        var result = await handler.HandleAsync(
+            new ListAdministrableOrgsCommand(ctx.GetActor()), ct);
+
+        return result.Success
+            ? Results.Ok(result.Value)
             : result.FromResult();
     }
 

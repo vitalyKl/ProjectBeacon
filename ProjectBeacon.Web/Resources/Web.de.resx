@@ -3982,4 +3982,19 @@ Kein von Beacon gehosteter Coding-Agent.</value>
     <value>Organisation</value>
   </data>
 
+  <data name="CreateProjectOrganization" xml:space="preserve">
+    <value>Organisation für das neue Projekt</value>
+  </data>
+
+  <data name="CreateProjectOrganizationHint" xml:space="preserve">
+    <value>Angezeigt werden nur aktive Organisationen, in denen Sie Owner- oder Admin-Rechte haben. Der Server prüft Ihre Berechtigung beim Erstellen erneut.</value>
+  </data>
+
+  <data name="CreateNewOrganization" xml:space="preserve">
+    <value>Stattdessen eine neue Organisation erstellen</value>
+  </data>
+
+  <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
+    <value>Die verwaltbaren Organisationen konnten nicht geladen werden. Laden Sie die Seite neu, bevor Sie ein Projekt in einer bestehenden Organisation erstellen.</value>
+  </data>
 </root>

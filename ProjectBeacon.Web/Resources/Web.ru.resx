@@ -3959,4 +3959,19 @@
     <value>Организация</value>
   </data>
 
+  <data name="CreateProjectOrganization" xml:space="preserve">
+    <value>Организация для нового проекта</value>
+  </data>
+
+  <data name="CreateProjectOrganizationHint" xml:space="preserve">
+    <value>В списке показаны только активные организации, где у вас есть права Owner или Admin. Сервер повторно проверит права при создании проекта.</value>
+  </data>
+
+  <data name="CreateNewOrganization" xml:space="preserve">
+    <value>Создать новую организацию</value>
+  </data>
+
+  <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
+    <value>Не удалось загрузить организации, которыми вы можете управлять. Обновите страницу перед созданием проекта в существующей организации.</value>
+  </data>
 </root>
