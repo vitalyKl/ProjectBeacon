@@ -605,3 +605,17 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - [ASP.NET Core 10 forwarded-header breaking change](https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/10/ipnetwork-knownnetworks-obsolete?view=aspnetcore-10.0)
 - [EF Core 10 breaking changes](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/breaking-changes)
 - [Default .NET 10 container images use Ubuntu](https://learn.microsoft.com/en-us/dotnet/core/compatibility/containers/10.0/default-images-use-ubuntu)
+
+## 2026-12-09 — .NET 10 LTS migration merged; operational rollout remains
+
+- PR #400 merged to `main` as `5dd1afd1d2e9b2194a94adddf59aac8c53d47ca9`.
+- Exact source head `20aa749905c2a22fb6adb7b9644675ded078e4dd` passed Linux/PostgreSQL, Windows and macOS in workflow run [#48156115292](https://github.com/vitalyKl/ProjectBeacon/actions/runs/48156115292). The same head passed all seven test modules, format verification and EF Core `has-pending-model-changes`.
+- All 16 projects now target `net10.0`; SDK, EF Core/Npgsql/tooling, CLI test paths, Docker SDK/runtime images, Compose/Kubernetes references and ASP.NET forwarded-header handling were aligned. The migration required no database schema change.
+- PR #404 was closed as a duplicate subset of #400; there is one merged platform migration.
+- Operational acceptance is still separate: staging image rollout, migration startup/upgrade and rollback rehearsal, service/Control Plane smoke tests, Worker purge/cleanup service verification, OpsAgent/DockerLogProxy path and heartbeat checks, then production deployment.
+- Rechecked the active workstation/runtime documentation: `dotnet project docs/mcp-host.md` documents `NativeAgentRuntime` and explicitly states there is no `opencode serve` dependency; current `SECURITY.md` contains no OpenCode runtime/config entry. Marked the corresponding stale Phase 0 findings closed in the audit plan.
+
+## 2026-12-09 — Active P1 implementation workstreams
+
+- PR #401 merged to `main` as `93b4470ffb1408451a24b998f69d9f3983143bec`. Exact-head run [#48228210781](https://github.com/vitalyKl/ProjectBeacon/actions/runs/48228210781) passed Linux/PostgreSQL, Windows and macOS, including the corrected Org Owner/Admin RLS discovery test, all seven test modules, TRX guards, EF model-drift and formatting.
+- PR #407 was rebased onto the post-#401 `main` as `c6ef4c63360f37aa78266c8f92d1f678c2acd363`. It implements deterministic, bounded current-project search across Project, Task, Context, Decision, Release and Report data, with per-resource read authorization, a project-bound API route, localized UI and Command Palette action. Exact-head Linux/PostgreSQL, Windows and macOS CI is running.
