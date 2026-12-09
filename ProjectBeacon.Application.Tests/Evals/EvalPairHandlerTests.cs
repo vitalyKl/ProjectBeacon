@@ -210,6 +210,35 @@ public sealed class EvalPairHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Pair_MafConfiguredAndActiveButUnhealthy_IsRejectedBeforeCreatingRunsOrCommands()
+    {
+        var (user, project, task, device) = await SeedAsync();
+        await MakeOnlineAsync(
+            device,
+            project,
+            user,
+            """{"agentRuntime":"maf"}""",
+            """{"agentRuntime":{"runtime":"maf","available":false,"healthy":false,"error":"MAF runtime is not ready"}}""");
+
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(
+                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                HumanActor(user.Id, project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Conflict, result.Kind);
+        Assert.Contains("reports that it is unavailable or unhealthy", result.Error, StringComparison.Ordinal);
+
+        var runs = await new ListEvalRunsHandler(Factory()).HandleAsync(
+            new ListEvalRunsRequest(project.Id, task.Id),
+            TestContext.Current.CancellationToken);
+        Assert.True(runs.Success, runs.Error);
+        Assert.Empty(runs.Value!);
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Pair_MafWorkstationPinsBothRunsAndCommandsToMaf()
     {
         var (user, project, task, device) = await SeedAsync();

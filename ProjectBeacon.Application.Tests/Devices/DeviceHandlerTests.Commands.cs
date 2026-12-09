@@ -1121,6 +1121,20 @@ public sealed partial class DeviceHandlerTests
         await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
                 deviceId,
+                """{"agentRuntime":{"runtime":"native","available":false,"healthy":false,"error":"Runtime health check failed"}}""",
+                """{"agentRuntime":"native"}""",
+                instanceId)),
+            TestContext.Current.CancellationToken);
+
+        var unhealthyRuntime = await handler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(unhealthyRuntime.Success);
+        Assert.Equal(ErrorKind.Forbidden, unhealthyRuntime.Kind);
+        Assert.Contains("unavailable or unhealthy", unhealthyRuntime.Error, StringComparison.OrdinalIgnoreCase);
+
+        await new HeartbeatDeviceHandler(Factory()).HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                deviceId,
                 """{"agentRuntime":{"runtime":"native","available":true,"healthy":true}}""",
                 """{"agentRuntime":"native"}""",
                 instanceId)),
