@@ -81,7 +81,6 @@ public sealed class DeviceRemoteLandingReconciliationHandlerTests : IDisposable
         }
     }
 
-
     [Fact]
     public async Task ReconciliationPreservesExistingHumanReviewNotes()
     {
