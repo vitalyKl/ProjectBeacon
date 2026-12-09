@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Domain.Entities.Agents;
 using Domain.Entities.Devices;
+using Domain.Entities.Evals;
 using Domain.Common;
 using Application.Common;
 using Application.Devices;
@@ -250,9 +251,92 @@ internal static class PipelineSupport
             .OrderByDescending(attempt => attempt.CreatedAt)
             .ThenByDescending(attempt => attempt.Id)
             .FirstOrDefaultAsync(ct);
+
+        var latestReviewRun = await db.ReviewRuns.AsNoTracking()
+            .Where(run => run.ProjectId == task.ProjectId && run.TaskId == task.Id)
+            .OrderByDescending(run => run.StartedAt)
+            .ThenByDescending(run => run.Id)
+            .FirstOrDefaultAsync(ct);
+        var latestReviewRunDto = latestReviewRun is null
+            ? null
+            : new ReviewRunProofDto(
+                latestReviewRun.Id,
+                latestReviewRun.ReviewerType,
+                latestReviewRun.Status,
+                latestReviewRun.StartedAt,
+                latestReviewRun.CompletedAt,
+                latestReviewRun.IsCheckProof(),
+                latestReviewRun.IsLandingProof(),
+                latestReviewRun.CheckedSourceSha,
+                latestReviewRun.CheckedTreeSha,
+                latestReviewRun.CheckedBaseBranch);
+
+        // A task can retain immutable proof after later task transitions. Bind the read
+        // model to the exact latest attempt/review identity; never attach proof by TaskId alone.
+        RemoteLandingProofDto? remoteLandingProof = null;
+        if (latestLanding is not null)
+        {
+            remoteLandingProof = await db.RemoteLandingProofs.AsNoTracking()
+                .Where(proof => proof.ProjectId == task.ProjectId
+                    && proof.TaskId == task.Id
+                    && proof.ReviewRunId == latestLanding.ReviewRunId
+                    && proof.SourceSha == latestLanding.SourceSha
+                    && proof.DeviceId == latestLanding.DeviceId
+                    && proof.TargetBranch == latestLanding.TargetBranch)
+                .Select(proof => new RemoteLandingProofDto(
+                    proof.GitHubRepository,
+                    proof.PullRequestNumber,
+                    proof.PullRequestUrl,
+                    proof.SourceBranch,
+                    proof.TargetBranch,
+                    proof.SourceSha,
+                    proof.MergeCommitSha,
+                    proof.RemoteBaseSha,
+                    proof.MergedAtUtc,
+                    proof.VerifiedAtUtc))
+                .SingleOrDefaultAsync(ct);
+        }
+        else if (task.Status == TaskItemStatus.Done
+            && task.PipelineStage == TaskPipelineStage.Closed
+            && latestReviewRun is not null)
+        {
+            var latestVerdict = await db.ReviewVerdicts.AsNoTracking()
+                .Where(verdict => verdict.ProjectId == task.ProjectId && verdict.TaskId == task.Id)
+                .OrderByDescending(verdict => verdict.CreatedAt)
+                .ThenByDescending(verdict => verdict.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (latestReviewRun.IsLandingProof()
+                && latestVerdict?.Kind == ReviewVerdictKind.Approve
+                && latestReviewRun.StartedAt >= latestVerdict.CreatedAt)
+            {
+                remoteLandingProof = await db.RemoteLandingProofs.AsNoTracking()
+                    .Where(proof => proof.ProjectId == task.ProjectId
+                        && proof.TaskId == task.Id
+                        && proof.ReviewRunId == latestReviewRun.Id
+                        && proof.SourceSha == latestReviewRun.CheckedSourceSha
+                        && proof.DeviceId == latestReviewRun.CheckedDeviceId
+                        && proof.TargetBranch == latestReviewRun.CheckedBaseBranch)
+                    .Select(proof => new RemoteLandingProofDto(
+                        proof.GitHubRepository,
+                        proof.PullRequestNumber,
+                        proof.PullRequestUrl,
+                        proof.SourceBranch,
+                        proof.TargetBranch,
+                        proof.SourceSha,
+                        proof.MergeCommitSha,
+                        proof.RemoteBaseSha,
+                        proof.MergedAtUtc,
+                        proof.VerifiedAtUtc))
+                    .SingleOrDefaultAsync(ct);
+            }
+        }
+
         return state with
         {
             LatestLandingAttempt = latestLanding is null ? null : RequestLandingHandler.ToDto(latestLanding),
+            RemoteLandingProof = remoteLandingProof,
+            LatestReviewRun = latestReviewRunDto,
             CanStart = startBlockedReason is null,
             StartBlockedReason = startBlockedReason,
             Sessions = sessions.Select(session =>
