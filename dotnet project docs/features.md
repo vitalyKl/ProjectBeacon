@@ -64,6 +64,7 @@ Customer route: /chat. A global ChatDock is also hosted in MainLayout.
 
 - Chat supports persistent sessions, streaming text/reasoning/tool parts, model selection, usage/context display, Plan/Act switching, reasoning effort, interactive forms, abort and retry.
 - ChatPane is shared between the full /chat page and ChatDock. New Chat sessions run only on an online, non-revoked workstation owned by the requesting user; a project runtime attached by another member does not share that owner's private provider credentials. The Dock still exposes a large subset of the full chat workflow; it is not yet limited to a minimal quick-prompt interaction.
+- Opening full Chat from the Dock preserves both the selected `sessionId` and current task `taskId`. The full page reloads the task through the authenticated actor, displays the active context and keeps the task association on subsequent prompts; inaccessible/stale context remains optional and does not block ordinary chat.
 - NativeAgentRuntime runs locally inside beacon client and implements the IAgentRuntime contract.
 - The runtime composes a session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor.
 - Configured Anthropic and OpenAI-compatible provider paths and local models served through the workstation model proxy are supported by the native provider layer.
