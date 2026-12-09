@@ -9,6 +9,7 @@ using Application.Releases;
 using Application.Tasks;
 using Domain.Common;
 using Domain.Entities.Devices;
+using Domain.Entities.Evals;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Entities.Roadmap;
@@ -18,6 +19,7 @@ using ProjectBeacon.Infrastructure.Audit;
 using ProjectBeacon.Infrastructure.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 public sealed class ReleaseHandlerTests : IDisposable
@@ -288,6 +290,151 @@ public sealed class ReleaseHandlerTests : IDisposable
             _db, release, project, policy, TestContext.Current.CancellationToken);
         Assert.Null(changed.Error);
         Assert.False(ReleasePreparePayload.MatchesSnapshot(prepared.Json, changed.Json));
+    }
+
+    [Fact]
+    public async Task CandidateSnapshotPinsPerTaskDeliveryEvidenceAndReleaseReadProjectsSafeSummary()
+    {
+        var project = await _db.Projects.SingleAsync(
+            item => item.Id == _projectId, TestContext.Current.CancellationToken);
+        var release = Release.Create("Evidence candidate", null, _projectId, "0.7.5.9", "main", 1);
+        release.TransitionTo(ReleaseStatus.InProgress);
+        var milestone = Milestone.Create("Included work", null, _projectId, 1);
+        milestone.AssignRelease(release.Id);
+        var task = TaskItem.Create("Externally delivered task", _projectId, description: "Private task description.");
+        task.SetMilestone(milestone.Id);
+        var device = DaemonDevice.Create(
+            "candidate-evidence-device",
+            _ownerId,
+            "candidate-evidence-fingerprint",
+            "candidate-evidence-token-hash",
+            "bcd_candidate_evidence");
+        device.Heartbeat("{}", "{}");
+
+        var reviewRun = ReviewRun.Start(
+            _projectId, task.Id, ReviewerType.Agent, targetRunId: Guid.NewGuid(),
+            reviewerActorId: "private-reviewer-actor");
+        reviewRun.SetCheckCommandHash(new string('d', 64));
+        var sourceSha = new string('a', 40);
+        var treeSha = new string('b', 40);
+        reviewRun.CompleteCheck(
+            "PRIVATE_REVIEW_FINDINGS_MUST_NOT_BE_PROJECTED",
+            "workspace://private-review-artifact",
+            sourceSha,
+            treeSha,
+            device.Id,
+            "main");
+        var remoteProof = RemoteLandingProof.Create(
+            _projectId,
+            task.Id,
+            device.Id,
+            reviewRun.Id,
+            "acme/project-beacon",
+            42,
+            "https://github.com/acme/project-beacon/pull/42",
+            $"beacon/task/{task.Id:N}",
+            "main",
+            sourceSha,
+            new string('c', 40),
+            new string('e', 40),
+            DateTime.UtcNow.AddMinutes(-2),
+            DateTime.UtcNow);
+
+        _db.Releases.Add(release);
+        _db.Milestones.Add(milestone);
+        _db.Tasks.Add(task);
+        _db.DaemonDevices.Add(device);
+        _db.ReviewRuns.Add(reviewRun);
+        _db.RemoteLandingProofs.Add(remoteProof);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(ProjectVersionPolicyCatalog.TryRead(
+            project.VersionPolicyJson, out var policy, out var policyError), policyError);
+        var prepared = await ReleasePreparePayload.BuildSnapshotAsync(
+            _db, release, project, policy, TestContext.Current.CancellationToken);
+        Assert.Null(prepared.Error);
+        Assert.NotNull(prepared.Json);
+
+        using (var snapshotDocument = JsonDocument.Parse(prepared.Json!))
+        {
+            var root = snapshotDocument.RootElement;
+            Assert.Equal(2, root.GetProperty("schemaVersion").GetInt32());
+            var taskEvidence = root.GetProperty("milestones")[0]
+                .GetProperty("tasks")[0].GetProperty("evidence");
+            Assert.Equal(
+                reviewRun.Id,
+                taskEvidence.GetProperty("reviewProof").GetProperty("reviewRunId").GetGuid());
+            Assert.Equal(
+                remoteProof.Id,
+                taskEvidence.GetProperty("externalMerge").GetProperty("remoteLandingProofId").GetGuid());
+            Assert.Equal(
+                42,
+                taskEvidence.GetProperty("externalMerge").GetProperty("pullRequestNumber").GetInt32());
+            Assert.DoesNotContain("PRIVATE_REVIEW_FINDINGS_MUST_NOT_BE_PROJECTED", prepared.Json!, StringComparison.Ordinal);
+            Assert.DoesNotContain("workspace://private-review-artifact", prepared.Json!, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-reviewer-actor", prepared.Json!, StringComparison.Ordinal);
+            Assert.DoesNotContain(device.Id.ToString("D"), prepared.Json!, StringComparison.Ordinal);
+        }
+
+        var candidateId = Guid.NewGuid();
+        var prepareCommandId = Guid.NewGuid();
+        var verifyCommandId = Guid.NewGuid();
+        release.BeginPreparation(device.Id, candidateId, prepareCommandId, """{"version":"0.7.5.9"}""");
+        release.RecordPrepareSuccess(prepareCommandId, """{"preparedCommitSha":"prepared"}""");
+        release.BeginVerification(device.Id, verifyCommandId);
+        var candidateSha = new string('f', 40);
+        var candidateTreeSha = new string('1', 40);
+        var manifestSha = new string('2', 64);
+        var candidateSnapshot = ReleaseCandidateSnapshot.Create(
+            _projectId,
+            release.Id,
+            candidateId,
+            device.Id,
+            "0.7.5.9",
+            "v0.7.5.9",
+            "main",
+            new string('3', 40),
+            new string('4', 40),
+            candidateSha,
+            candidateTreeSha,
+            project.VersionPolicyRevision,
+            release.Revision,
+            manifestSha,
+            prepared.Json!,
+            DateTime.UtcNow);
+        release.MarkCandidate(candidateSnapshot);
+        _db.ReleaseCandidateSnapshots.Add(candidateSnapshot);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var listed = await new ListProjectReleasesHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new ListProjectReleasesCommand(
+                new ListProjectReleasesRequest(_projectId), OwnerActor()),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(listed.Success, listed.Error);
+        var projectedRelease = Assert.Single(listed.Value!);
+        var evidence = Assert.IsType<ReleaseCandidateEvidenceDto>(projectedRelease.CandidateEvidence);
+        Assert.Equal(2, evidence.SnapshotSchemaVersion);
+        Assert.True(evidence.TaskEvidenceCaptured);
+        Assert.Equal(candidateSha, evidence.CandidateSha);
+        Assert.Equal(candidateTreeSha, evidence.CandidateTreeSha);
+        Assert.Equal(manifestSha, evidence.ManifestSha256);
+        Assert.Contains(evidence.Warnings, warning => warning.Contains("version-impact", StringComparison.OrdinalIgnoreCase));
+        var projectedTask = Assert.Single(evidence.Tasks);
+        Assert.Equal(task.Id, projectedTask.TaskId);
+        Assert.Equal("Externally delivered task", projectedTask.Title);
+        Assert.Equal(reviewRun.Id, projectedTask.ReviewProof!.ReviewRunId);
+        Assert.Equal(sourceSha, projectedTask.ReviewProof.SourceSha);
+        Assert.Equal(remoteProof.Id, projectedTask.ExternalMerge!.RemoteLandingProofId);
+        Assert.Equal(42, projectedTask.ExternalMerge.PullRequestNumber);
+        Assert.Equal(new string('c', 40), projectedTask.ExternalMerge.MergeCommitSha);
+
+        var safeJson = JsonSerializer.Serialize(evidence);
+        Assert.DoesNotContain("PRIVATE_REVIEW_FINDINGS_MUST_NOT_BE_PROJECTED", safeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("workspace://private-review-artifact", safeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("private-reviewer-actor", safeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain(device.Id.ToString("D"), safeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Private task description", safeJson, StringComparison.Ordinal);
     }
 
     [Fact]
