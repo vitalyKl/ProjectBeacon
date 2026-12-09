@@ -68,6 +68,8 @@ public sealed class ShellChromeTests : BUnitRenderBase
         // Narrow screens hide the sidebar and command trigger; the mobile More menu
         // must keep every secondary planning/integration destination reachable.
         Assert.Contains("beacon-mobile-more-trigger", markup);
+        Assert.Contains("href=\"/search\"", cut.Find(".beacon-nav").InnerHtml);
+        Assert.Contains("href=\"/search\"", markup);
         Assert.Contains("href=\"/backlog\"", cut.Find(".beacon-nav").InnerHtml);
         Assert.Contains("href=\"/roadmap\"", markup);
         Assert.Contains("href=\"/decisions\"", markup);
