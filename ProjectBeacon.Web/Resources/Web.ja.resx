@@ -4059,4 +4059,10 @@ Beacon がホストするコーディングエージェントは置かない。<
   </data>
   <data name="RecentTasks" xml:space="preserve"><value>最近のタスク</value></data>
   <data name="NoRecentTasks" xml:space="preserve"><value>最近のタスクはありません。</value></data>
+  <data name="RuntimeDiagnosticsTarget" xml:space="preserve"><value>ワークステーション</value></data>
+  <data name="SelectRuntime" xml:space="preserve"><value>ワークステーションを選択</value></data>
+  <data name="RuntimeDiagnosticsNoProjectRuntime" xml:space="preserve"><value>このプロジェクトにワークステーションが接続されていません。プロジェクト設定 → プロジェクトフォルダーから接続してください。</value></data>
+  <data name="RuntimeDiagnosticsChooseTarget" xml:space="preserve"><value>複数の接続済みワークステーションがオンラインです。状態の更新や操作を行う前に選択してください。</value></data>
+  <data name="RuntimeDiagnosticsNoOnlineRuntime" xml:space="preserve"><value>このプロジェクトに接続されたオンラインのワークステーションがありません。起動するか、プロジェクト設定で接続してください。</value></data>
+  <data name="RuntimeDiagnosticsTargetHint" xml:space="preserve"><value>状態の確認や操作を行う、このプロジェクトに接続されたワークステーションを選択してください。</value></data>
 </root>
