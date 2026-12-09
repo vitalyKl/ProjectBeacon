@@ -709,3 +709,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The match includes ProjectId, TaskId, ReviewRunId, source SHA, device and target branch; a proof from a different task/review/attempt is not attached by TaskId alone.
 - TaskPipelinePanel distinguishes Review Check Evidence from Verified GitHub Merge. Review Notes remain the task-level human/agent summary and are not overwritten by this projection.
 - Regression tests cover exact task binding, external merge without LandingAttempt, mismatched ReviewRun, and UI non-disclosure of local artifact/actor details. No schema change.
+
+
+## 2026-12-09 — Preserve task context when opening full Chat from Dock
+
+### Confirmed issue and correction
+- ChatDock already attached the current task ID to prompt requests, but its `OpenFullChat` URL carried only `sessionId`. The full `/chat` page therefore continued the same conversation without the task identity; subsequent prompts lost the task association.
+- The Dock now includes both `sessionId` and the authorized current `taskId` in the handoff URL. The full Chat page reloads the task through the authenticated `ActorContext`, displays the active task context, and passes the same `TaskId` plus bounded route/title context into subsequent prompt requests.
+- The task ID remains optional. A missing, inaccessible or stale task context is shown as a warning and the conversation can continue without attaching an invalid task ID. The server still validates that any supplied TaskId belongs to the chat session's project before queueing.
+- The handoff control is disabled while Dock is resolving the current task, preventing a click from racing the async context lookup.
+- Confirmed separately that Dock waiting-task/session polling already pauses while hidden on `/chat`; no polling change was needed.
+- Added bUnit coverage for Dock URL handoff and full-page task-context restoration. No schema/API change.
