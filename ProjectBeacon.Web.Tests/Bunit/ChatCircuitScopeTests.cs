@@ -84,7 +84,13 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
         var openLabel = Bunit.Services.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizer<ProjectBeacon.Web.Resources.Web>>()
             ["ChatOpenFull"].Value;
         cut.WaitForAssertion(
-            () => Assert.Contains(openLabel, cut.Markup),
+            () =>
+            {
+                Assert.Contains(openLabel, cut.Markup);
+                var openButton = cut.FindAll("button")
+                    .Single(button => button.TextContent.Contains(openLabel, StringComparison.Ordinal));
+                Assert.False(openButton.HasAttribute("disabled"));
+            },
             TimeSpan.FromSeconds(5));
 
         cut.FindAll("button")
