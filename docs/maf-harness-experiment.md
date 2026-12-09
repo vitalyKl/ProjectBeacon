@@ -73,6 +73,7 @@ MAF `AgentSession` сериализуется в отдельный локаль
 ## Ограничения PoC
 
 - MAF tool execution проходит через одну batch-функцию. Это сохраняет Beacon security contract, но пока не использует MAF-native approval UX для каждого отдельного инструмента.
+- После терминального Pipeline tool Native завершает turn сразу после результата Beacon coordinator. Harness MAF продолжает стандартный function-calling цикл ещё одним provider request после возврата batch-функции; сама batch-функция уже запрещает следующие tool calls. Это потенциальная дополнительная latency/модельная стоимость, которую benchmark должен считать отдельно. Не включаем `FunctionInvocationContext.Terminate` как shortcut: в текущей Harness persistence-цепочке раннее завершение может оставить сериализованную tool history без соответствующего function result. Пересматривать это можно только вместе с отдельной проверкой восстановления сессии.
 - MAF compaction включается только когда Beacon передаёт `ContextLimit` и output reserve. API контекстной compaction в Harness отмечен Microsoft как experimental; текущий Beacon compaction остаётся в Native runtime и не является fallback для MAF sidecar.
 - `reasoning_effort=medium` для Qwen4 нормализуется в `high`, так как локальный Qwen4 chat template принимает `low`, `high`, `xhigh`.
 - MAF и Native используют одни provider adapters; MAF не ускоряет саму генерацию токенов. Измерять нужно число model round-trips, суммарные токены и полную длительность задачи.
