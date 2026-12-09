@@ -114,6 +114,6 @@ MAF `AgentSession` сериализуется в отдельный локаль
 5. Local models: llama.cpp, Qwen4 reasoning levels, context compaction на длинной сессии.
 6. Сравнение MAF и Native на одинаковой модели/задаче: wall-clock, TTFT, число model requests, input/output tokens, CPU/RAM и orchestration overhead.
 
-`RunEvalTurn` пока остаётся Native-only. Pipeline dispatch для MAF покрывается CI-тестами, но live acceptance с локальной моделью, реальными MCP grants и отменой всё ещё обязателен перед решением о production.
+`RunEvalTurn` и EvalPair пока остаются Native-only. Серверный EvalPair handler проверяет фактически применённый `agentRuntime` на выбранной workstation и отклоняет MAF до создания EvalRun/команд, чтобы не ставить заведомо невыполнимые eval-команды в очередь. Pipeline dispatch для MAF покрывается CI-тестами, но live acceptance с локальной моделью, реальными MCP grants и отменой всё ещё обязателен перед решением о production.
 
 MAF можно считать кандидатом на production только после зелёного CI и выполнения этих acceptance checks. До этого Native остаётся единственным default runtime.
