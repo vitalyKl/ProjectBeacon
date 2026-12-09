@@ -3580,3 +3580,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - TaskPipelinePanel shows separate Review Check Evidence and Verified GitHub Merge sections. The latter links the exact PR and shows source/target branch, reviewed source, merge commit, fetched target SHA and merge/verification timestamps. User-authored Review Notes remain separate.
 - Added Application and BUnit tests for exact-task proof scoping, external merge without a Beacon LandingAttempt, mismatched ReviewRun rejection, and the absence of local artifact/actor metadata from the UI.
 - Added EN/DE/JA/RU/ZH labels. No schema change.
+
+
+### Pin per-task delivery evidence in immutable Release Candidates
+
+- Release Candidate snapshot schema is now v2. It includes the latest completed ReviewRun check proof and the latest local LandingAttempt and external RemoteLandingProof for every included task, with exact IDs, source/tree/merge SHAs, PR number and verification timestamps.
+- When a landing proof exists, the referenced ReviewRun is selected; mismatched source SHA and missing review/landing evidence are retained as warnings. VerifyLanding rebuilds the same scope and rejects changed provenance.
+- Release DTO reads project a safe typed Candidate summary and per-task evidence to Roadmap without returning raw SnapshotJson, task descriptions/review notes, Review findings, artifact/transcript references, command hashes or actor/workstation IDs.
+- Existing schema v1 Candidate records remain readable and are explicitly marked as lacking per-task evidence capture. No database migration or executor change.
