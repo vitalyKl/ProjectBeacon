@@ -31,7 +31,7 @@ MAF не получает прямой доступ к файловой сист
 
 Неизвестные/устаревшие значения (включая старый selector `opencode`) нормализуются в `native`. MAF остаётся экспериментальным и не меняет SaaS, Control Plane или pipeline lifecycle.
 
-Выбор `agentRuntime` применяется к обычным chat и pipeline command paths. `RunEvalTurn` и EvalPair остаются Native-only до отдельной реализации и проверки MAF evaluation path.
+Выбор `agentRuntime` применяется к chat, pipeline и EvalPair. Обе стороны EvalPair закрепляют runtime в EvalRun и команде; daemon отказывается выполнять Eval, если runtime payload не совпадает с фактически активным runtime. Eval Harness token остаётся read-only (ContextRead + TaskRead), без pipeline lifecycle и внешних MCP grants. Transcript reference сохраняет префикс выбранного runtime (`native:session/...` или `maf:session/...`).
 
 ## Как устроен адаптер
 

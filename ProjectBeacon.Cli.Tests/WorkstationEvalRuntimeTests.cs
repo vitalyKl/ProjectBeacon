@@ -61,6 +61,43 @@ public sealed class WorkstationEvalRuntimeTests
     }
 
     [Fact]
+    public async Task RunEvalTurn_WithMafRuntime_UsesMafTranscriptReference()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "beacon-eval-maf-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var runtime = new CapturingRuntime();
+
+        try
+        {
+            var payload = JsonSerializer.Serialize(new
+            {
+                evalRunId = Guid.NewGuid(),
+                prompt = "Read a file and report.",
+                path = ".",
+                model = "beacon-local/test-model",
+                runtime = "maf"
+            });
+
+            var result = await WorkstationEval.RunEvalTurnAsync(
+                root,
+                payload,
+                runtime,
+                TimeSpan.FromMilliseconds(1),
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5),
+                TestContext.Current.CancellationToken);
+
+            Assert.True(result.Success, result.Error);
+            using var document = JsonDocument.Parse(result.Value!);
+            Assert.StartsWith("maf:session/", document.RootElement.GetProperty("transcriptRef").GetString());
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
     public async Task RunEvalTurn_AbortsRuntimeWhenMaximumDurationExpires()
     {
         var root = Path.Combine(Path.GetTempPath(), "beacon-eval-timeout-" + Guid.NewGuid().ToString("N"));

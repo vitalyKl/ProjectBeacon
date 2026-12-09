@@ -64,9 +64,28 @@ public sealed class WorkstationCommandPayloadsTests
     }
 
     [Theory]
+    [InlineData("maf")]
+    [InlineData(" MAF ")]
+    public void EvalTurn_AcceptsMafRuntime(string runtime)
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            evalRunId = Guid.NewGuid(),
+            taskId = Guid.NewGuid(),
+            runtime
+        });
+
+        var parsed = WorkstationCommandPayloads.TryReadEvalTurn(json, out var payload);
+
+        Assert.True(parsed);
+        Assert.Equal("maf", payload.Runtime);
+    }
+
+    [Theory]
     [InlineData("shell")]
     [InlineData("opencode")]
-    public void EvalTurn_RejectsNonNativeRuntime(string runtime)
+    [InlineData("unknown")]
+    public void EvalTurn_RejectsUnsupportedRuntime(string runtime)
     {
         var json = JsonSerializer.Serialize(new
         {

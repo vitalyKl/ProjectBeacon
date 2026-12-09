@@ -153,10 +153,9 @@ public sealed class EvalPairHandlerTests : IDisposable
     }
 
     [Theory]
-    [InlineData("""{"agentRuntime":"maf"}""")]
     [InlineData("""{"agentRuntime":"opencode"}""")]
     [InlineData("""{"agentRuntime":"native","AgentRuntime":"native"}""")]
-    public async Task Pair_NonNativeOrInvalidWorkstationRuntime_IsRejectedBeforeCreatingRunsOrCommands(string workstationJson)
+    public async Task Pair_InvalidWorkstationRuntime_IsRejectedBeforeCreatingRunsOrCommands(string workstationJson)
     {
         var (user, project, task, device) = await SeedAsync();
         await MakeOnlineAsync(device, project, user, workstationJson);
@@ -168,7 +167,7 @@ public sealed class EvalPairHandlerTests : IDisposable
             TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
-        Assert.Contains("only the Native workstation runtime", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("supported Native or MAF workstation runtime", result.Error, StringComparison.OrdinalIgnoreCase);
 
         var runs = await new ListEvalRunsHandler(Factory()).HandleAsync(
             new ListEvalRunsRequest(project.Id, task.Id),
@@ -176,6 +175,39 @@ public sealed class EvalPairHandlerTests : IDisposable
         Assert.True(runs.Success, runs.Error);
         Assert.Empty(runs.Value!);
         Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Pair_MafWorkstationPinsBothRunsAndCommandsToMaf()
+    {
+        var (user, project, task, device) = await SeedAsync();
+        await MakeOnlineAsync(device, project, user, """{"agentRuntime":"maf"}""");
+
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(
+                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                HumanActor(user.Id, project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        var pair = result.Value!;
+        var withCommand = await new GetCommandHandler(Factory()).HandleAsync(
+            new GetCommandCommand(new GetCommandRequest(pair.WithBriefCommandId, user.Id)),
+            TestContext.Current.CancellationToken);
+        var withoutCommand = await new GetCommandHandler(Factory()).HandleAsync(
+            new GetCommandCommand(new GetCommandRequest(pair.WithoutBriefCommandId, user.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(withCommand.Success, withCommand.Error);
+        Assert.True(withoutCommand.Success, withoutCommand.Error);
+        Assert.Equal("maf", JsonNode.Parse(withCommand.Value!.PayloadJson)!["runtime"]!.GetValue<string>());
+        Assert.Equal("maf", JsonNode.Parse(withoutCommand.Value!.PayloadJson)!["runtime"]!.GetValue<string>());
+
+        var storedRuns = await _db.EvalRuns
+            .Where(run => run.PairId == pair.PairId)
+            .ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(2, storedRuns.Count);
+        Assert.All(storedRuns, run => Assert.Equal("maf", run.Runtime));
     }
 
     [Fact]
