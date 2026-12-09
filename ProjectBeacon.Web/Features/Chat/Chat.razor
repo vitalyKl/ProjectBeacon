@@ -9,6 +9,7 @@
 @using ProjectBeacon.Application.Chat
 @using ProjectBeacon.Application.Projects
 @using ProjectBeacon.Application.Runtime
+@using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject AuthenticationStateProvider Auth
@@ -23,6 +24,7 @@
 @inject ArchiveChatSessionHandler ArchiveSession
 @inject GetModelRegistryHandler GetRegistry
 @inject GetChatModelHandler GetChatModel
+@inject GetTaskHandler GetTask
 @inject GetProxyStatusHandler GetStatus
 @inject ChatEventSignal Events
 @inject IDialogService DialogService
@@ -106,6 +108,18 @@ else
             }
         </div>
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel beacon-chat-pane">
+            @if (_contextTaskId is not null && _contextTaskTitle is not null)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mb-2">
+                    @L["TaskDetail"]: @_contextTaskTitle
+                </MudAlert>
+            }
+            else if (_taskContextErrorMessage is not null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined" Class="mb-2">
+                    @_taskContextErrorMessage
+                </MudAlert>
+            }
             @if (_sessionsLoadErrorMessage is not null)
             {
                 <MudAlert Severity="Severity.Error" Dense="true" Class="mb-2">@_sessionsLoadErrorMessage</MudAlert>
@@ -178,10 +192,16 @@ else
     [SupplyParameterFromQuery(Name = "sessionId")]
     public Guid? RequestedSessionId { get; set; }
 
+    [SupplyParameterFromQuery(Name = "taskId")]
+    public Guid? RequestedTaskId { get; set; }
+
     private Guid _userId;
     private string? _block;
     private ProjectDto? _project;
     private string? _projectLoadErrorMessage;
+    private Guid? _contextTaskId;
+    private string? _contextTaskTitle;
+    private string? _taskContextErrorMessage;
     private List<ChatSessionDto> _sessions = [];
     private ChatSessionDto? _selected;
     private List<ChatPartDto> _parts = [];
@@ -215,6 +235,8 @@ else
         if (_project is null)
             return;
 
+        await LoadTaskContextAsync(actor);
+
         var registry = await GetRegistry.HandleAsync(new GetModelRegistryCommand(_userId));
         if (registry.Success)
         {
@@ -241,6 +263,26 @@ else
         else if (_sessions.Count > 0)
             await Select(_sessions[0]);
         _ = PollAsync();
+    }
+
+    private async Task LoadTaskContextAsync(ProjectBeacon.Application.Authorization.ActorContext actor)
+    {
+        _contextTaskId = null;
+        _contextTaskTitle = null;
+        _taskContextErrorMessage = null;
+        if (RequestedTaskId is not { } requestedTaskId)
+            return;
+
+        var task = await GetTask.HandleAsync(
+            new GetTaskCommand(new GetTaskRequest(requestedTaskId, _project!.Id), actor));
+        if (!task.Success || task.Value is null || task.Value.ProjectId != _project.Id)
+        {
+            _taskContextErrorMessage = L["ChatTaskContextUnavailable"].Value;
+            return;
+        }
+
+        _contextTaskId = task.Value.Id;
+        _contextTaskTitle = task.Value.Title;
     }
 
     private async Task ReloadSessions()
@@ -300,7 +342,10 @@ else
         _busy = true;
         try
         {
-            var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(new CreateChatSessionRequest(_userId, L["Chat"].Value)));
+            var title = _contextTaskTitle is { Length: > 0 } taskTitle
+                ? $"{L["Chat"].Value} · {taskTitle}"
+                : L["Chat"].Value;
+            var created = await CreateSession.HandleAsync(new CreateChatSessionCommand(new CreateChatSessionRequest(_userId, title)));
             if (!created.Success)
             {
                 _block = created.Error switch
@@ -361,7 +406,8 @@ else
         _failed = false;
         try
         {
-            var sent = await SendPrompt.HandleAsync(new SendChatPromptCommand(new SendChatPromptRequest(_selected.Id, _userId, _draft, _model, _effort)));
+            var sent = await SendPrompt.HandleAsync(new SendChatPromptCommand(
+                new SendChatPromptRequest(_selected.Id, _userId, _draft, _model, _effort, _contextTaskId)));
             if (!sent.Success)
             {
                 _failed = true;

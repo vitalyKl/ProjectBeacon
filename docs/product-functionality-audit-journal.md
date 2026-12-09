@@ -709,3 +709,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The match includes ProjectId, TaskId, ReviewRunId, source SHA, device and target branch; a proof from a different task/review/attempt is not attached by TaskId alone.
 - TaskPipelinePanel distinguishes Review Check Evidence from Verified GitHub Merge. Review Notes remain the task-level human/agent summary and are not overwritten by this projection.
 - Regression tests cover exact task binding, external merge without LandingAttempt, mismatched ReviewRun, and UI non-disclosure of local artifact/actor details. No schema change.
+
+
+## 2026-12-10 — Preserve Task context when handing ChatDock to full Chat
+
+### Confirmed issue and correction
+- ChatDock already sends the current `TaskId` with each prompt, and `SendChatPromptHandler` validates that the task belongs to the chat session's project. The `Open full chat` link previously forwarded only `sessionId`; `Chat.razor` did not restore or send the TaskId, so subsequent messages after handoff lost task context.
+- `ChatDock.FullChatHref` now carries both the explicitly selected sessionId and current route TaskId. The full Chat page reads the optional taskId query, revalidates it through `GetTaskHandler` using the authenticated actor and exact current project, displays the active context, and forwards the validated ID on every prompt. New sessions created from that contextual full Chat page retain the task title.
+- Added bUnit coverage for Dock session/task query handoff and full Chat context restoration.
+- The separate hidden-polling concern is already addressed: `ChatDock.PollAsync` checks `_visible` before any waiting-task/session reads, and `ChatDock_PausesBackgroundReadsWhileHiddenOnFullChat_AndRefreshesWhenVisible` verifies no DB reads while hidden and resumption after return.
+- No ChatSession schema change. Context remains an explicit per-prompt association rather than silently mutating the persisted conversation.
