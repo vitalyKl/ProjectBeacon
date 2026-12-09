@@ -95,8 +95,7 @@ public sealed class ProjectSearchHandlerTests : IDisposable
     [Fact]
     public async Task Search_DoesNotExposeReleasesWhenReleaseManagementIsDisabled()
     {
-        var project = await _db.Projects.FirstAsync(
-            item => item.Id == _projectId, TestContext.Current.CancellationToken);
+        var project = _db.Projects.Single(item => item.Id == _projectId);
         project.SetVersionPolicyJson(ProjectVersionPolicyDefaults.Json);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
