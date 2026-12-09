@@ -84,7 +84,7 @@ Desired and applied revisions exist so the client can reconcile configuration. C
 
 `IAgentRuntime` (`CreateSession`, `SendPrompt`, `StreamParts`, `Abort`, `ReadUsage`) is implemented on the workstation client by `NativeAgentRuntime` (default) and the opt-in experimental `MafAgentRuntime`. Both runtimes preserve Beacon-owned authorization and tool execution; MAF does not receive direct filesystem, shell, Git or MCP-executor access.
 
-Pipeline role sessions still use `ManualSessionSpawner` (`ISessionSpawner` in Application) to resolve role models and prepare launch specs. The resulting `RunPipelineSession` command is executed by the selected workstation runtime (`NativeAgentRuntime` by default, or experimental `MafAgentRuntime`). `RunEvalTurn` remains Native-only in the current experiment.
+Pipeline role sessions still use `ManualSessionSpawner` (`ISessionSpawner` in Application) to resolve role models and prepare launch specs. The resulting `RunPipelineSession` command is executed by the selected workstation runtime (`NativeAgentRuntime` by default, or experimental `MafAgentRuntime`). `EvalPair` and `RunEvalTurn` support Native or opt-in experimental MAF. The selected runtime is pinned to both EvalRun records and command payloads; server token issuance and daemon dispatch recheck that the configured and active workstation runtime still match. Eval Harness tokens remain read-only and do not include pipeline lifecycle or external MCP grants.
 
 Pipeline phases, each a new session:
 
