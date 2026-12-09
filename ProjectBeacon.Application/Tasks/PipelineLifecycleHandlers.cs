@@ -121,11 +121,7 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                 return Result.Failure<PipelineSessionDto>(
                     "GitSync is still pending or running on the workstation pinned to this task. Wait for it to finish before starting the pipeline.",
                     ErrorKind.Conflict);
-            if (!await ProjectGitSyncPreflight.TryPinTaskWorkstationAsync(db, task.Id, pipelineDevice.Id, ct))
-                return Result.Failure<PipelineSessionDto>(
-                    "The task was pinned to a different workstation concurrently. Reload the task before starting the pipeline.",
-                    ErrorKind.Conflict);
-
+            // Validate the domain transition before resolving the model; the guarded update below remains the durable concurrency boundary.
             var expectedStatus = task.Status;
             try
             {
@@ -133,22 +129,8 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
             }
             catch (InvalidOperationException exception)
             {
-                return Result.Failure<PipelineSessionDto>(exception.Message, ErrorCodes.InternalError);
+                return Result.Failure<PipelineSessionDto>(exception.Message, ErrorKind.Conflict);
             }
-
-            // Retain the guarded update as a defense against task-state changes by writers
-            // that do not participate in the project-level GitSync lock.
-            var transition = await GuardedTransition.TryAsync(
-                db.Tasks.Where(candidate => candidate.Id == task.Id),
-                candidate => candidate.PipelineStage == null && candidate.Status == expectedStatus,
-                candidate => candidate.PipelineStage == task.PipelineStage && candidate.Status == task.Status,
-                update => update
-                    .SetProperty(candidate => candidate.PipelineStage, candidate => task.PipelineStage)
-                    .SetProperty(candidate => candidate.Status, candidate => task.Status),
-                ct);
-            if (transition != GuardedTransitionResult.Applied)
-                return Result.Failure<PipelineSessionDto>(
-                    "Pipeline state changed while starting; retry.", ErrorKind.Conflict);
 
             SpawnedSession spawned;
             try
@@ -166,6 +148,35 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                     throw;
                 return Result.Failure<PipelineSessionDto>(exception.Message, ErrorCodes.InternalError);
             }
+
+
+            var plannerBackendOwnerId = await db.LocalModelBackends
+                .Where(backend => backend.Id == spawned.ModelBackendId.Value)
+                .Select(backend => (Guid?)backend.UserId)
+                .FirstOrDefaultAsync(ct);
+            if (plannerBackendOwnerId is { } backendOwnerId && backendOwnerId != pipelineDevice.UserId)
+                return Result.Failure<PipelineSessionDto>(
+                    "The selected workstation belongs to a different user than the configured Planner model backend. Select a workstation owned by the model owner, or bind a model owned by the selected workstation user before starting this task.",
+                    ErrorCodes.PipelineModelRuntimeOwnerMismatch, ErrorKind.Conflict);
+
+            if (!await ProjectGitSyncPreflight.TryPinTaskWorkstationAsync(db, task.Id, pipelineDevice.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "The task was pinned to a different workstation concurrently. Reload the task before starting the pipeline.",
+                    ErrorKind.Conflict);
+
+            // Retain the guarded update as a defense against task-state changes by writers
+            // that do not participate in the project-level GitSync lock.
+            var transition = await GuardedTransition.TryAsync(
+                db.Tasks.Where(candidate => candidate.Id == task.Id),
+                candidate => candidate.PipelineStage == null && candidate.Status == expectedStatus,
+                candidate => candidate.PipelineStage == task.PipelineStage && candidate.Status == task.Status,
+                update => update
+                    .SetProperty(candidate => candidate.PipelineStage, candidate => task.PipelineStage)
+                    .SetProperty(candidate => candidate.Status, candidate => task.Status),
+                ct);
+            if (transition != GuardedTransitionResult.Applied)
+                return Result.Failure<PipelineSessionDto>(
+                    "Pipeline state changed while starting; retry.", ErrorKind.Conflict);
 
             var projectName = await PipelineSupport.ProjectNameAsync(db, task.ProjectId, ct);
             var profileInstructions = await PipelineSupport.RoleInstructionsAsync(
@@ -386,17 +397,60 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                 return Result.Failure<PipelineSessionDto>(
                     "GitSync is still pending or running on the workstation pinned to this task. Wait for it to finish before launching the pipeline session.",
                     ErrorKind.Conflict);
-            if (!await ProjectGitSyncPreflight.TryPinTaskWorkstationAsync(db, task.Id, selectedDevice.Id, ct))
-                return Result.Failure<PipelineSessionDto>(
-                    "The task was pinned to a different workstation concurrently. Reload the task before launching the pipeline session.",
-                    ErrorKind.Conflict);
-
             if (session.ModelBackendId is not { } backendId)
                 return Result.Failure<PipelineSessionDto>("No model backend is configured for this pipeline session.");
             var backend = await db.LocalModelBackends
                 .FirstOrDefaultAsync(b => b.Id == backendId, ct);
             if (backend is null)
                 return Result.Failure<PipelineSessionDto>("The configured pipeline model backend was not found.");
+
+            if (backend.UserId != selectedDevice.UserId)
+            {
+                const string mismatchReason =
+                    "The selected workstation is owned by a different user than this session's model backend. " +
+                    "Bind a model owned by the pinned workstation user; provider credentials and local model assets are not shared across users.";
+
+                var failedSession = await db.PipelineSessions
+                    .FirstOrDefaultAsync(row => row.Id == session.Id && row.Status == SessionStatus.Ready, ct);
+                if (failedSession is null)
+                    return Result.Failure<PipelineSessionDto>(
+                        "Session state changed while validating model ownership; reload before retrying.",
+                        ErrorKind.Conflict);
+                failedSession.Fail(mismatchReason);
+
+                if (session.Role == PipelineRole.Actor && session.SubtaskId is { } mismatchedActorSubtaskId)
+                {
+                    var actorSubtask = await db.Subtasks
+                        .FirstOrDefaultAsync(row => row.Id == mismatchedActorSubtaskId && row.TaskId == task.Id, ct);
+                    if (actorSubtask is not null
+                        && actorSubtask.Status is not (SubtaskStatus.Done or SubtaskStatus.Failed))
+                    {
+                        actorSubtask.ForceFail(mismatchReason);
+                        var reportAttempt = await db.TaskWorkspaceSections.CountAsync(section =>
+                            section.TaskId == task.Id
+                            && section.AuthorSubtaskId == actorSubtask.Id
+                            && section.Kind == "Report", ct) + 1;
+                        db.TaskWorkspaceSections.Add(TaskWorkspaceReports.Create(
+                            task.Id, task.ProjectId, actorSubtask.Id, reportAttempt,
+                            mismatchReason, null, failedSession.Id, actorSubtask.ProfileKey));
+                        await PipelineSupport.StopActorSessionsAndCancelCommandsAsync(
+                            db, task.ProjectId, task.Id, actorSubtask.Id, ct);
+                    }
+                }
+
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                return Result.Failure<PipelineSessionDto>(
+                    mismatchReason,
+                    ErrorCodes.PipelineModelRuntimeOwnerMismatch,
+                    ErrorKind.Conflict);
+            }
+
+            if (!await ProjectGitSyncPreflight.TryPinTaskWorkstationAsync(db, task.Id, selectedDevice.Id, ct))
+                return Result.Failure<PipelineSessionDto>(
+                    "The task was pinned to a different workstation concurrently. Reload the task before launching the pipeline session.",
+                    ErrorKind.Conflict);
+
             if (backend.ContextSize <= 0)
                 return Result.Failure<PipelineSessionDto>("PipelineContextSizeInvalid");
 

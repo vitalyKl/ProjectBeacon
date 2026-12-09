@@ -51,13 +51,13 @@ public sealed class DatabaseAttachmentServiceTests : IDisposable
         Assert.Equal(bytes, payload.Content);
 
         var listed = await service.ListTaskAsync(
-            fixture.Project.Id, fixture.Task.Id, TestContext.Current.CancellationToken);
+            fixture.Project.Id, fixture.Task.Id, fixture.Actor, TestContext.Current.CancellationToken);
         var listedAttachment = Assert.Single(listed);
         Assert.Equal(uploaded.Id, listedAttachment.Id);
         Assert.Equal("notes.txt", listedAttachment.FileName);
 
         var downloaded = await service.ReadTaskAsync(
-            fixture.Project.Id, fixture.Task.Id, uploaded.Id, TestContext.Current.CancellationToken);
+            fixture.Project.Id, fixture.Task.Id, uploaded.Id, fixture.Actor, TestContext.Current.CancellationToken);
         Assert.NotNull(downloaded);
         Assert.Equal(bytes, downloaded.Value.Content);
         Assert.Equal("text/plain; charset=utf-8", downloaded.Value.Attachment.ContentType);
@@ -175,12 +175,55 @@ public sealed class DatabaseAttachmentServiceTests : IDisposable
         Assert.NotNull(uploaded);
 
         await Assert.ThrowsAsync<AttachmentReadLimitExceededException>(() => service.ReadTaskAsync(
-            fixture.Project.Id, fixture.Task.Id, uploaded.Id, TestContext.Current.CancellationToken, 4));
+            fixture.Project.Id, fixture.Task.Id, uploaded.Id, fixture.Actor, TestContext.Current.CancellationToken, 4));
 
         var downloaded = await service.ReadTaskAsync(
-            fixture.Project.Id, fixture.Task.Id, uploaded.Id, TestContext.Current.CancellationToken, bytes.Length);
+            fixture.Project.Id, fixture.Task.Id, uploaded.Id, fixture.Actor, TestContext.Current.CancellationToken, bytes.Length);
         Assert.NotNull(downloaded);
         Assert.Equal(bytes, downloaded.Value.Content);
+    }
+
+    [Fact]
+    public async Task ServiceEnforcesTaskReadAndWriteForEveryAttachmentOperation()
+    {
+        var fixture = await CreateTaskAsync();
+        var service = new DatabaseAttachmentService(fixture.Factory);
+        var bytes = Encoding.UTF8.GetBytes("private project attachment");
+        await using var permittedUpload = new MemoryStream(bytes);
+        var uploaded = await service.UploadTaskAsync(
+            fixture.Project.Id, fixture.Task.Id, fixture.Actor, permittedUpload,
+            "private.txt", "text/plain", bytes.Length, TestContext.Current.CancellationToken);
+        Assert.NotNull(uploaded);
+
+        var outsider = new ActorContext(
+            ActorType.Human, Guid.NewGuid(), false, null, null,
+            fixture.Project.Id, fixture.Project.OrgId, ApiTokenCapability.None);
+
+        Assert.Empty(await service.ListTaskAsync(
+            fixture.Project.Id, fixture.Task.Id, outsider, TestContext.Current.CancellationToken));
+        Assert.Null(await service.ReadTaskAsync(
+            fixture.Project.Id, fixture.Task.Id, uploaded.Id, outsider, TestContext.Current.CancellationToken));
+
+        await using var outsiderUpload = new MemoryStream(Encoding.UTF8.GetBytes("must not persist"));
+        var deniedUpload = await service.UploadTaskAsync(
+            fixture.Project.Id, fixture.Task.Id, outsider, outsiderUpload,
+            "denied.txt", "text/plain", outsiderUpload.Length, TestContext.Current.CancellationToken);
+        Assert.Null(deniedUpload);
+
+        var readOnlyToken = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            fixture.Project.Id, fixture.Project.OrgId, ApiTokenCapability.TaskRead);
+        var tokenVisible = await service.ListTaskAsync(
+            fixture.Project.Id, fixture.Task.Id, readOnlyToken, TestContext.Current.CancellationToken);
+        Assert.Single(tokenVisible);
+        await using var tokenUpload = new MemoryStream(Encoding.UTF8.GetBytes("task read is not task write"));
+        var deniedTokenUpload = await service.UploadTaskAsync(
+            fixture.Project.Id, fixture.Task.Id, readOnlyToken, tokenUpload,
+            "read-only.txt", "text/plain", tokenUpload.Length, TestContext.Current.CancellationToken);
+        Assert.Null(deniedTokenUpload);
+
+        Assert.Single(await _db.TaskAttachments.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Single(await _db.TaskAttachmentContents.ToListAsync(TestContext.Current.CancellationToken));
     }
 
     private async Task<AttachmentFixture> CreateTaskAsync()
@@ -190,13 +233,16 @@ public sealed class DatabaseAttachmentServiceTests : IDisposable
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var project = Project.Create("Attachments", null, org.Id);
-        _db.Projects.Add(project);
+        var user = User.Create("attachment-user", "attachment-user@example.test", "test-password-hash");
         var task = TaskItem.Create("Attachment task", project.Id);
+        _db.Projects.Add(project);
+        _db.Users.Add(user);
         _db.Tasks.Add(task);
+        _db.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var actor = new ActorContext(
-            ActorType.Human, Guid.NewGuid(), false, null, null, project.Id, org.Id, ApiTokenCapability.None);
+            ActorType.Human, user.Id, false, null, null, project.Id, org.Id, ApiTokenCapability.None);
         return new AttachmentFixture(project, task, actor, HandlerSqlite.Factory(_connection));
     }
 

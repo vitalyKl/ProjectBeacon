@@ -135,27 +135,33 @@ public sealed partial class PipelineHandlerTests : IDisposable
 
     private async Task<Guid> SeedNativeRuntimeAsync(Guid projectId)
     {
-        // Seed an additional backend for the scenario. SeedTaskAsync already creates
-        // the one native workstation/runtime used by the project; adding another runtime
-        // here makes single-workstation assertions nondeterministic.
-        var user = User.Create("native", $"native-{Guid.NewGuid():N}@beacon.local", "hash");
-        var backend = LocalModelBackend.Create(
-            "native-test-model",
-            ModelBackendType.LlamaCpp,
-            "llama-server -m model.gguf",
-            8192,
-            60,
-            user.Id);
-
+        // Add another model for the same owner of the task's pinned workstation.
+        // Backend credentials and local model assets are user-owned; unrelated test owners
+        // would now correctly be rejected by Pipeline launch compatibility checks.
         using (TenantScope.EnterUnscoped())
         {
-            _db.Users.Add(user);
+            var runtime = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(item => item.ProjectId == projectId)
+                .OrderBy(item => item.CreatedAt)
+                .ThenBy(item => item.DeviceId)
+                .FirstAsync(TestContext.Current.CancellationToken);
+            var ownerId = await _db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.Id == runtime.DeviceId)
+                .Select(device => device.UserId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+            var backend = LocalModelBackend.Create(
+                "native-test-model",
+                ModelBackendType.LlamaCpp,
+                "llama-server -m model.gguf",
+                8192,
+                60,
+                ownerId);
             _db.LocalModelBackends.Add(backend);
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            return backend.Id;
         }
-
-        return backend.Id;
     }
+
     private async Task ProveReviewAsync(Guid projectId, Guid taskId, BeaconDbFactory factory, int exitCode)
     {
         User user;

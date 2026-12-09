@@ -55,15 +55,22 @@ public sealed partial class PipelineHandlerTests
         return user.Id;
     }
 
-    private async Task<(User User, DaemonDevice Device)> SeedOnlineRuntimeAsync(Guid projectId)
+    private async Task<(User User, DaemonDevice Device)> SeedOnlineRuntimeAsync(
+        Guid projectId, Guid? ownerId = null)
     {
         User user;
         DaemonDevice device;
         using (TenantScope.EnterUnscoped())
         {
-            user = User.Create("rc", $"rc-{Guid.NewGuid():N}@beacon.local", "hash");
-            _db.Users.Add(user);
-            _db.ProjectMembers.Add(ProjectMember.Create(projectId, user.Id, MemberRole.Owner));
+            user = ownerId is { } existingOwnerId
+                ? await _db.Users.IgnoreQueryFilters().SingleAsync(item => item.Id == existingOwnerId)
+                : User.Create("rc", $"rc-{Guid.NewGuid():N}@beacon.local", "hash");
+            if (ownerId is null)
+                _db.Users.Add(user);
+            var alreadyMember = await _db.ProjectMembers.IgnoreQueryFilters()
+                .AnyAsync(member => member.ProjectId == projectId && member.UserId == user.Id);
+            if (!alreadyMember)
+                _db.ProjectMembers.Add(ProjectMember.Create(projectId, user.Id, MemberRole.Owner));
             device = DaemonDevice.Create("rc", user.Id, "fp-" + Guid.NewGuid().ToString("N"), "hash", "bcd_" + Guid.NewGuid().ToString("N"));
             _db.DaemonDevices.Add(device);
             await _db.SaveChangesAsync();
@@ -247,7 +254,7 @@ public sealed partial class PipelineHandlerTests
         // Add a second native station, then explicitly bind the task to the intended
         // workspace. A later review check must not substitute the other attached station.
         await Task.Delay(TimeSpan.FromMilliseconds(25), TestContext.Current.CancellationToken);
-        var (_, pinnedDevice) = await SeedOnlineRuntimeAsync(projectId);
+        var (_, pinnedDevice) = await SeedOnlineRuntimeAsync(projectId, originalOwnerId);
         var pin = await new StartPipelineHandler(factory, new FakeSpawner())
             .HandleAsync(
                 new StartPipelineCommand(
