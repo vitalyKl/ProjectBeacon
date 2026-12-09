@@ -94,6 +94,9 @@ internal static class ReleasePreparePayload
                 group => group.OrderByDescending(run => run.CompletedAt ?? run.StartedAt)
                     .ThenByDescending(run => run.Id)
                     .First());
+        var reviewProofsById = reviewProofs
+            .Where(run => run.IsCheckProof())
+            .ToDictionary(run => run.Id);
         var latestLandingByTask = landingAttempts
             .GroupBy(attempt => attempt.TaskId)
             .ToDictionary(
@@ -127,13 +130,31 @@ internal static class ReleasePreparePayload
                         ? $"Task {task.Id:D} has a challenged version-impact declaration."
                         : $"Task {task.Id:D} version impact has not been confirmed by Reviewer.");
 
-                latestReviewProofByTask.TryGetValue(task.Id, out var reviewProof);
                 latestLandingByTask.TryGetValue(task.Id, out var localLanding);
                 latestRemoteProofByTask.TryGetValue(task.Id, out var externalMerge);
+
+                // Prefer the ReviewRun referenced by the delivery proof. Fall back to the
+                // latest completed check proof only when neither landing route references one.
+                Domain.Entities.Evals.ReviewRun? reviewProof = null;
+                if (externalMerge is not null
+                    && reviewProofsById.TryGetValue(externalMerge.ReviewRunId, out var externalReview))
+                    reviewProof = externalReview;
+                else if (localLanding is not null
+                    && reviewProofsById.TryGetValue(localLanding.ReviewRunId, out var landingReview))
+                    reviewProof = landingReview;
+                else
+                    latestReviewProofByTask.TryGetValue(task.Id, out reviewProof);
+
                 if (reviewProof is null)
-                    warnings.Add($"Task {task.Id:D} has no completed ReviewRun check proof in the Candidate snapshot.");
+                    warnings.Add($"Task {task.Id:D} has no completed ReviewRun check proof linked to the Candidate.");
                 if (localLanding is null && externalMerge is null)
                     warnings.Add($"Task {task.Id:D} has no recorded local landing attempt or verified external GitHub merge.");
+                if (externalMerge is not null && reviewProof is not null
+                    && !string.Equals(reviewProof.CheckedSourceSha, externalMerge.SourceSha, StringComparison.OrdinalIgnoreCase))
+                    warnings.Add($"Task {task.Id:D} external merge proof does not match the captured ReviewRun source SHA.");
+                if (localLanding is not null && reviewProof is not null
+                    && !string.Equals(reviewProof.CheckedSourceSha, localLanding.SourceSha, StringComparison.OrdinalIgnoreCase))
+                    warnings.Add($"Task {task.Id:D} local landing attempt does not match the captured ReviewRun source SHA.");
 
                 taskSnapshots.Add(new
                 {
