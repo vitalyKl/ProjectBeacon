@@ -718,13 +718,22 @@ internal static class MafSessionPersistence
         var temporaryPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
         try
         {
-            await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(snapshot, JsonOptions), ct);
-            if (!OperatingSystem.IsWindows())
+            var fileOptions = new FileStreamOptions
             {
-                File.SetUnixFileMode(
-                    temporaryPath,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+                Options = FileOptions.Asynchronous
+            };
+            if (!OperatingSystem.IsWindows())
+                fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+            await using (var stream = new FileStream(temporaryPath, fileOptions))
+            {
+                await JsonSerializer.SerializeAsync(stream, snapshot, JsonOptions, ct);
+                await stream.FlushAsync(ct);
             }
+
             File.Move(temporaryPath, path, overwrite: true);
         }
         catch
