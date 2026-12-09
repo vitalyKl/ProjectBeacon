@@ -66,7 +66,7 @@ On the control-plane path the caller is the authenticated principal.
 
 ## What MCP is not
 
-`beacon mcp` is not `IAgentRuntime`. The workstation-local `NativeAgentRuntime` implements `IAgentRuntime` for chat and pipeline turns. Pipeline role sessions are prepared server-side by `ManualSessionSpawner`, delivered as workstation commands, and executed by the daemon's NativeAgentRuntime. An MCP tool call does not spawn a separate agent turn.
+`beacon mcp` is not `IAgentRuntime`. The workstation-local runtime implements `IAgentRuntime`: `NativeAgentRuntime` is the default, while `MafAgentRuntime` is an opt-in experimental alternative selected in Workstation settings. Chat prompts and Pipeline role sessions execute through the daemon's selected runtime. Pipeline role sessions are prepared server-side by `ManualSessionSpawner` and delivered as workstation commands. An MCP tool call does not spawn a separate agent turn.
 
 Subtask ID, `AllowedMcpTools` and `AllowedPaths` are stored on the subtask and copied into the actor prompt (`SessionPrompts`). Actor lifecycle tools (`subtask_report_result` and `pipeline_fail_subtask`) accept an omitted `subtaskId`; the stdio server fills it from the session-bound `BEACON_SUBTASK_ID`. An explicitly supplied different ID is rejected. In API-backed MCP mode, `SubtaskScopeGuard` also enforces these lists at the stdio tool boundary: restricted in-progress subtasks limit tool names and requested relative paths, and non-Actor sessions with multiple restricted in-progress subtasks require an explicit `subtaskId`. Empty lists mean unrestricted for that dimension. The pipeline scope is loaded from the API and must be readable before a restricted tool call is allowed.
 
@@ -74,7 +74,7 @@ Subtask ID, `AllowedMcpTools` and `AllowedPaths` are stored on the subtask and c
 
 Device commands run only inside `beacon client` (section below). The Web host does not read the user tree and does not start the model process. Chat prompts execute on the enrolled device. File tools never leave `--root`. The ProjectBeacon MCP server exposes no shell tool, and no HTTP MCP server is included. The native workstation harness has a separate client-side `run_command` tool; it is omitted unless the local `AllowedCommandPrefixes` setting is non-empty. It launches an allowlisted executable directly with argv (never through a shell), uses the selected project directory as its working directory, rejects absolute and parent-traversal path arguments, enforces a timeout and output cap, and starts with a reduced environment.
 
-`beacon client` owns the native agent loop on the enrolled workstation. `NativeAgentRuntime` composes a persistent session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor. It supports the configured Anthropic and OpenAI-compatible provider paths, plus local models served through the workstation's llama-swap implementation. It streams text, reasoning, tool-call parts and usage; supports abort, interactive forms, agent mode switching and reasoning-effort controls; and performs a bounded context-compaction retry when the provider rejects an oversized prompt. The harness executes locally: the Web/API/Worker processes do not host the agent loop or run project code. There is no `opencode serve` dependency or OpenCode 1.x/2.x compatibility runtime.
+`beacon client` owns the agent loop on the enrolled workstation. `NativeAgentRuntime` is the default implementation; it composes Beacon's persistent session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor. The opt-in experimental `MafAgentRuntime` runs Microsoft Agent Framework Harness over Beacon's existing provider and tool-execution boundary; it delegates nested tool calls through the same Beacon coordinator and executor rather than granting MAF direct filesystem, shell, Git or MCP-executor access. Both runtime paths use the configured Anthropic and OpenAI-compatible provider adapters, plus local models served through the workstation's llama-swap implementation. MAF context compaction remains experimental and separate from the Native retry path. The harness executes locally: the Web/API/Worker processes do not host the agent loop or run project code. There is no `opencode serve` dependency or OpenCode 1.x/2.x compatibility runtime.
 
 ## Control-plane tools
 
@@ -160,14 +160,14 @@ Kind values are the `WorkstationCommandKind` names. JSON uses those names (`Json
 | `ScanGguf` | Discover local GGUF model files under the configured models root. |
 | `ReloadProxy` / `UnloadProxy` / `SwapModel` | Control the workstation's local model proxy and model residency. |
 | `SaveWorkstation` | Persist the workstation's current paths, local model runtime and execution-policy settings. |
-| `ChatEnsureSession` / `ChatPrompt` | Ensure a session and execute a prompt through the workstation-local NativeAgentRuntime. |
+| `ChatEnsureSession` / `ChatPrompt` | Ensure a session and execute a prompt through the selected workstation runtime (Native by default; experimental MAF is opt-in). |
 | `ChatAbort` / `ChatSwitchAgent` / `ChatReplyForm` | Abort a running turn, switch its Plan/Act agent mode, or answer a pending interactive form through the control lane. |
 | `CancelRunningCommand` | Stop one exact in-flight `RunPipelineSession` generation through the control lane. Ordinary `ChatPrompt` cancellation continues to use the existing `ChatAbort` control command. Delivered only to daemons advertising `pipeline-stop-ack-v1`; the original Running command becomes Cancelled only after the matching completion acknowledgement. |
 | `RetiredProviderSync` | Disabled legacy external-agent provider synchronization command. The daemon rejects it. |
-| `RunEvalTurn` | Execute one evaluation turn on the workstation. |
+| `RunEvalTurn` | Execute one Native-only evaluation turn on the workstation. EvalPair refuses a MAF-selected or invalidly configured workstation before it creates runs or queues commands. |
 | `ReconcileDesired` | Reconcile the current desired workstation configuration and model-proxy state. |
 | `RunReviewCheck` | Run the trusted project review check for the specified review run. The server supplies the trusted command; the caller cannot override it with an arbitrary payload command. |
-| `RunPipelineSession` | Execute one Planner, Actor or Review session through NativeAgentRuntime on the workstation. Created only by trusted Pipeline lifecycle handlers; the generic user-facing device-command enqueue endpoint rejects this kind. |
+| `RunPipelineSession` | Execute one Planner, Actor or Review session through the selected workstation runtime (Native by default; experimental MAF is opt-in). Created only by trusted Pipeline lifecycle handlers; the generic user-facing device-command enqueue endpoint rejects this kind. |
 | `CheckClientUpdate` / `UpdateClient` | Check and install a signed-off workstation client release. |
 | `GitSync` | Inspect or fast-forward the configured project repository under project Git policy. |
 | `ApplyProposalPatch` | Apply an approved documentation-only proposal patch under the server-authorized path/hash policy. |
@@ -187,7 +187,7 @@ Do not add an inbound listen port on the device. Do not use the flagged-off WSS 
 
 ## External agent clients with Beacon MCP
 
-When an external agent client exposes its own file tools, disable those tools for a Beacon-managed project session and use the Beacon MCP workspace tools as the controlled file surface. Client-specific configuration varies; do not copy an external-client policy into NativeAgentRuntime, which has its own workstation-local tool catalog and execution policy.
+When an external agent client exposes its own file tools, disable those tools for a Beacon-managed project session and use the Beacon MCP workspace tools as the controlled file surface. Client-specific configuration varies; do not copy an external-client policy into Beacon's Native or MAF runtime, which has its own workstation-local tool catalog and execution policy.
 
 Grok (`~/.grok/config.toml`), stdio only:
 
