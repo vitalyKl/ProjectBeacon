@@ -156,7 +156,7 @@ Control Plane сюда не включается. Он остаётся отде
 | Оперативный Dashboard | Dashboard | KEEP | Сохранить как обзор текущей работы, не возвращать туда административные формы проекта. В Recent Tasks показывать источник даты (Created/Completed); не называть его историей последней активности, пока нет полноценной истории изменений Task. |
 | Kanban Board | Board | KEEP | Сохранить как основной оперативный способ менять статусы |
 | Backlog | Backlog | KEEP | Сохранить как список для сортировки, фильтрации и планирования; не сливать с Board |
-| Task Detail | TaskDetail | KEEP + STRUCTURE | Оставить центральной страницей задачи; сохранить primary actions, Work, Pipeline, Context, Discussion, Workspace и Agent Results & Findings; вынести ожидающие agent forms в отдельную область Requests |
+| Task Detail | TaskDetail | KEEP + STRUCTURE | Оставить центральной страницей задачи; сохранить primary actions, Work, Pipeline, Context, Discussion, Workspace и Agent Results & Findings; внутри Pipeline отдельно показывать safe ReviewRun evidence и immutable RemoteLandingProof, не смешивая их с пользовательскими Review Notes; вынести ожидающие agent forms в отдельную область Requests |
 | Task steps | TaskDetail | KEEP | Оставить небольшими чек-листами внутри задачи |
 | Dependencies | Task/Task API/MCP | KEEP | Должны быть видны в контексте задачи и учитываться при планировании; не превращать в отдельный task tracker |
 | Comments / Discussion | TaskDiscussionPanel | KEEP + CLARIFY | Оставить для разговорной истории и замечаний участников |

@@ -4080,4 +4080,26 @@
   <data name="PipelineWorkstationOffline" xml:space="preserve"><value>分配的任务流水线工作站当前离线。</value></data>
   <data name="PipelinePreflightNoSupportedWorkstation" xml:space="preserve"><value>此项目未分配受支持的代理工作站。请将工作站设置为 Native 或实验性 MAF 并使其上线。</value></data>
   <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve"><value>固定到此任务的工作站不再报告受支持的代理运行时。请启用 Native 或实验性 MAF，或明确迁移任务工作树。</value></data>
+  <data name="ExternalMergeProofTitle" xml:space="preserve"><value>已验证的 GitHub 合并</value></data>
+  <data name="ExternalMergeProofTarget" xml:space="preserve"><value>目标分支</value></data>
+  <data name="ExternalMergeProofSourceCommit" xml:space="preserve"><value>已审核的源提交</value></data>
+  <data name="ExternalMergeProofMergeCommit" xml:space="preserve"><value>GitHub 合并提交</value></data>
+  <data name="ExternalMergeProofMergedAt" xml:space="preserve"><value>合并时间</value></data>
+  <data name="ExternalMergeProofVerifiedAt" xml:space="preserve"><value>工作站验证时间</value></data>
+  <data name="ExternalMergeProofSourceBranch" xml:space="preserve"><value>源分支</value></data>
+  <data name="ExternalMergeProofRemoteBaseSha" xml:space="preserve"><value>获取的目标提交</value></data>
+  <data name="ReviewRunEvidenceTitle" xml:space="preserve"><value>审查验证证据</value></data>
+  <data name="ReviewRunStatusStarted" xml:space="preserve"><value>已开始</value></data>
+  <data name="ReviewRunStatusCompleted" xml:space="preserve"><value>已完成</value></data>
+  <data name="ReviewRunStatusFailed" xml:space="preserve"><value>失败</value></data>
+  <data name="ReviewRunReviewerAgent" xml:space="preserve"><value>代理</value></data>
+  <data name="ReviewRunReviewerHuman" xml:space="preserve"><value>人工</value></data>
+  <data name="ReviewRunLandingProof" xml:space="preserve"><value>精确源提交已验证</value></data>
+  <data name="ReviewRunCheckProof" xml:space="preserve"><value>任务检查已完成</value></data>
+  <data name="ReviewRunArtifactOnly" xml:space="preserve"><value>仅审查产物</value></data>
+  <data name="ReviewRunStartedAt" xml:space="preserve"><value>开始时间</value></data>
+  <data name="ReviewRunCompletedAt" xml:space="preserve"><value>完成时间</value></data>
+  <data name="ReviewRunTargetBranch" xml:space="preserve"><value>已检查的目标分支</value></data>
+  <data name="ReviewRunSourceSha" xml:space="preserve"><value>已检查的源 SHA</value></data>
+  <data name="ReviewRunTreeSha" xml:space="preserve"><value>已检查的树 SHA</value></data>
 </root>

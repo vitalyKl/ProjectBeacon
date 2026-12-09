@@ -54,7 +54,35 @@ public record ReviewVerdictDto(
     string Note,
     DateTime CreatedAt);
 
-/// <summary>Task pipeline snapshot: stage, subtasks, sessions, and verdicts.</summary>
+/// <summary>
+/// Safe metadata for a task's latest review run. Local artifact references and actor identifiers are excluded.
+/// </summary>
+public record ReviewRunProofDto(
+    Guid Id,
+    ReviewerType ReviewerType,
+    ReviewRunStatus Status,
+    DateTime StartedAt,
+    DateTime? CompletedAt,
+    bool IsCheckProof,
+    bool IsLandingProof,
+    string? CheckedSourceSha,
+    string? CheckedTreeSha,
+    string? CheckedBaseBranch);
+
+/// <summary>Immutable external GitHub merge evidence for a task's reviewed branch.</summary>
+public record RemoteLandingProofDto(
+    string GitHubRepository,
+    int PullRequestNumber,
+    string PullRequestUrl,
+    string SourceBranch,
+    string TargetBranch,
+    string SourceSha,
+    string MergeCommitSha,
+    string RemoteBaseSha,
+    DateTime MergedAtUtc,
+    DateTime VerifiedAtUtc);
+
+/// <summary>Task pipeline snapshot: stage, subtasks, sessions, verdicts, and delivery proof.</summary>
 public record PipelineStateDto(
     Guid TaskId,
     string Title,
@@ -67,7 +95,9 @@ public record PipelineStateDto(
     bool CanStart = false,
     string? StartBlockedReason = null,
     PipelinePreflightDto? Preflight = null,
-    LandingAttemptDto? LatestLandingAttempt = null);
+    LandingAttemptDto? LatestLandingAttempt = null,
+    RemoteLandingProofDto? RemoteLandingProof = null,
+    ReviewRunProofDto? LatestReviewRun = null);
 
 /// <summary>Server-computed availability of a supported workstation executor and role models.</summary>
 public record PipelineWorkstationOptionDto(
