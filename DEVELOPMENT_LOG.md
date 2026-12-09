@@ -3540,3 +3540,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Delivery proof remains historical evidence and is never deleted or relabeled during restart. Continue post-delivery work in a follow-up task or hotfix flow.
 - Added regression coverage for both the normal Done/Closed state and a defensive inconsistent-state case where the immutable proof exists while mutable task state is still active.
 - No migration, proof mutation, or UI state change.
+
+
+### Typed review and external merge evidence in Task Detail
+
+- `PipelineStateDto` now exposes safe `LatestReviewRun` metadata and immutable `RemoteLandingProof` for the exact task. The UI shows reviewer type/status, proof kind, checked source/tree SHA and branch, plus GitHub repository/PR URL, source/target branch, source/merge/remote-base SHAs and merged/verified timestamps.
+- Read DTO excludes local artifact references, private findings, reviewer actor IDs and check-command hashes.
+- Remote proof projection requires exact task/review/source identity and, for LandingAttempt flows, the pinned device and target branch. AutoSync flows without a LandingAttempt require a closed task with the latest approved landing ReviewRun matching the proof.
+- Added Application and BUnit tests for task scoping, exact proof matching and absence of private artifact/actor metadata.
