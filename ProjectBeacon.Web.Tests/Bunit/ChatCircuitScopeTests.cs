@@ -76,11 +76,20 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
     public void ChatDock_OpenFullChat_PreservesCurrentTaskContext()
     {
         var task = DbContext.Tasks.Single(item => item.Title == "Task One");
+        var project = DbContext.Projects.Single();
+        var device = DbContext.Set<ProjectBeacon.Domain.Entities.Devices.DaemonDevice>().Single();
+        var session = ChatSession.Create(project.Id, device.Id, "Task conversation", "/workspace/project");
+        session.SetExternalSessionId("external-task-context");
+        DbContext.ChatSessions.Add(session);
+        DbContext.SaveChanges();
+
         var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo($"/task/{task.Id:D}");
 
         var cut = Bunit.RenderComponent<ChatDock>();
         cut.Find(".beacon-chat-fab").Click();
+        await cut.InvokeAsync(() =>
+            cut.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync(session.Id.ToString()));
         var openLabel = Bunit.Services.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizer<ProjectBeacon.Web.Resources.Web>>()
             ["ChatOpenFull"].Value;
         cut.WaitForAssertion(
@@ -97,6 +106,7 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
             .Single(button => button.TextContent.Contains(openLabel, StringComparison.Ordinal))
             .Click();
 
+        Assert.Contains($"sessionId={session.Id:D}", navigation.Uri);
         Assert.Contains($"taskId={task.Id:D}", navigation.Uri);
     }
 
