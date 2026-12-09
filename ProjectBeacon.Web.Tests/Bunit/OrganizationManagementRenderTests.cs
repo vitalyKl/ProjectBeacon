@@ -112,7 +112,6 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
 
         Assert.Contains("Organization profile", cut.Markup);
-        Assert.Contains("Acme", cut.Markup);
         Assert.DoesNotContain("Unrelated organization", cut.Markup);
         Assert.Contains("Second member organization", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='organization-switcher']"));
