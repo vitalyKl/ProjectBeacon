@@ -56,7 +56,10 @@ internal static class ReleaseAuthorization
 
 internal static class ReleaseMapping
 {
-    public static ReleaseDto ToDto(Release release, int milestoneCount) =>
+    public static ReleaseDto ToDto(
+        Release release,
+        int milestoneCount,
+        ReleaseCandidateSnapshot? candidateSnapshot = null) =>
         new(
             release.Id, release.ProjectId, release.Name, release.Description,
             release.TargetVersion, release.TargetBranch, release.Status, release.Order,
@@ -66,7 +69,8 @@ internal static class ReleaseMapping
             release.VerificationCommandId, release.PreparationResultJson, release.PreparationError,
             release.PublicationStatus, release.PublicationRevision, release.PublicationTagPushed,
             release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
-            release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc);
+            release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc,
+            candidateSnapshot is null ? null : ReleaseCandidateEvidenceMapper.ToDto(candidateSnapshot));
 }
 
 public sealed class ListProjectReleasesHandler
@@ -98,21 +102,26 @@ public sealed class ListProjectReleasesHandler
         if (!enabled.Success)
             return Result.Failure<IReadOnlyList<ReleaseDto>>(enabled.Error ?? "Release Management is unavailable.", enabled.Kind);
 
-        var releases = await db.Releases.AsNoTracking()
+        var rows = await db.Releases.AsNoTracking()
             .Where(release => release.ProjectId == projectId)
             .OrderBy(release => release.Order)
             .ThenBy(release => release.CreatedAt)
-            .Select(release => new ReleaseDto(
-                release.Id, release.ProjectId, release.Name, release.Description,
-                release.TargetVersion, release.TargetBranch, release.Status, release.Order,
-                release.CreatedAt, release.UpdatedAt, release.PublishedAt, release.Revision,
-                release.Milestones.Count, release.PreparationStatus, release.PreparationRevision,
-                release.PreparationDeviceId, release.CandidateId, release.PreparationCommandId,
-                release.VerificationCommandId, release.PreparationResultJson, release.PreparationError,
-                release.PublicationStatus, release.PublicationRevision, release.PublicationTagPushed,
-                release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
-                release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc))
+            .Select(release => new
+            {
+                Release = release,
+                MilestoneCount = release.Milestones.Count
+            })
             .ToArrayAsync(ct);
+        var releaseIds = rows.Select(row => row.Release.Id).ToArray();
+        var candidateSnapshots = releaseIds.Length == 0
+            ? new Dictionary<Guid, ReleaseCandidateSnapshot>()
+            : await db.ReleaseCandidateSnapshots.AsNoTracking()
+                .Where(snapshot => snapshot.ProjectId == projectId && releaseIds.Contains(snapshot.ReleaseId))
+                .ToDictionaryAsync(snapshot => snapshot.ReleaseId, ct);
+        var releases = rows.Select(row => ReleaseMapping.ToDto(
+            row.Release,
+            row.MilestoneCount,
+            candidateSnapshots.GetValueOrDefault(row.Release.Id))).ToArray();
         return Result.Ok<IReadOnlyList<ReleaseDto>>(releases);
     }
 }
@@ -146,22 +155,21 @@ public sealed class GetReleaseHandler
         if (!enabled.Success)
             return Result.Failure<ReleaseDto>(enabled.Error ?? "Release Management is unavailable.", enabled.Kind);
 
-        var dto = await db.Releases.AsNoTracking()
+        var row = await db.Releases.AsNoTracking()
             .Where(release => release.Id == request.ReleaseId && release.ProjectId == request.ProjectId)
-            .Select(release => new ReleaseDto(
-                release.Id, release.ProjectId, release.Name, release.Description,
-                release.TargetVersion, release.TargetBranch, release.Status, release.Order,
-                release.CreatedAt, release.UpdatedAt, release.PublishedAt, release.Revision,
-                release.Milestones.Count, release.PreparationStatus, release.PreparationRevision,
-                release.PreparationDeviceId, release.CandidateId, release.PreparationCommandId,
-                release.VerificationCommandId, release.PreparationResultJson, release.PreparationError,
-                release.PublicationStatus, release.PublicationRevision, release.PublicationTagPushed,
-                release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
-                release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc))
+            .Select(release => new
+            {
+                Release = release,
+                MilestoneCount = release.Milestones.Count
+            })
             .FirstOrDefaultAsync(ct);
-        return dto is null
-            ? Result.Failure<ReleaseDto>("Release not found.", ErrorKind.NotFound)
-            : Result.Ok(dto);
+        if (row is null)
+            return Result.Failure<ReleaseDto>("Release not found.", ErrorKind.NotFound);
+
+        var candidateSnapshot = await db.ReleaseCandidateSnapshots.AsNoTracking()
+            .FirstOrDefaultAsync(snapshot =>
+                snapshot.ProjectId == request.ProjectId && snapshot.ReleaseId == request.ReleaseId, ct);
+        return Result.Ok(ReleaseMapping.ToDto(row.Release, row.MilestoneCount, candidateSnapshot));
     }
 }
 
