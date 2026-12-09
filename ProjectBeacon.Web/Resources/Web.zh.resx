@@ -4005,4 +4005,6 @@
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>无法加载您可管理的组织。要在现有组织中创建项目，请刷新页面。</value>
   </data>
+  <data name="RecentTasks" xml:space="preserve"><value>最近任务</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>没有最近的任务。</value></data>
 </root>

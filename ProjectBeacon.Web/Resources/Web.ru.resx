@@ -3974,4 +3974,6 @@
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>Не удалось загрузить организации, которыми вы можете управлять. Обновите страницу перед созданием проекта в существующей организации.</value>
   </data>
+  <data name="RecentTasks" xml:space="preserve"><value>Последние задачи</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>Недавних задач нет.</value></data>
 </root>

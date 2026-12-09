@@ -3997,4 +3997,6 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>Die verwaltbaren Organisationen konnten nicht geladen werden. Laden Sie die Seite neu, bevor Sie ein Projekt in einer bestehenden Organisation erstellen.</value>
   </data>
+  <data name="RecentTasks" xml:space="preserve"><value>Letzte Aufgaben</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>Keine aktuellen Aufgaben.</value></data>
 </root>

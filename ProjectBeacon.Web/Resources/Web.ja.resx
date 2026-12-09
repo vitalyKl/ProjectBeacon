@@ -4005,4 +4005,6 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>管理可能な組織を読み込めませんでした。既存の組織にプロジェクトを作成する前にページを再読み込みしてください。</value>
   </data>
+  <data name="RecentTasks" xml:space="preserve"><value>最近のタスク</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>最近のタスクはありません。</value></data>
 </root>

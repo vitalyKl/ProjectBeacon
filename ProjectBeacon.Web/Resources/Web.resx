@@ -4018,4 +4018,6 @@ No Beacon-hosted coding agent.</value>
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>Could not load organizations you can manage. Reload the page before creating a project in an existing organization.</value>
   </data>
+  <data name="RecentTasks" xml:space="preserve"><value>Recent tasks</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>No recent tasks.</value></data>
 </root>
