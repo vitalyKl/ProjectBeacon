@@ -709,3 +709,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The match includes ProjectId, TaskId, ReviewRunId, source SHA, device and target branch; a proof from a different task/review/attempt is not attached by TaskId alone.
 - TaskPipelinePanel distinguishes Review Check Evidence from Verified GitHub Merge. Review Notes remain the task-level human/agent summary and are not overwritten by this projection.
 - Regression tests cover exact task binding, external merge without LandingAttempt, mismatched ReviewRun, and UI non-disclosure of local artifact/actor details. No schema change.
+
+
+## 2026-12-09 — Candidate snapshot pins per-task delivery evidence
+
+### Confirmed traceability gap and correction
+- Immutable `ReleaseCandidateSnapshot` schema v1 pinned milestone/task content and candidate/version/branch/base/prepared/candidate/tree/manifest SHAs, but it did not bind each included task to the exact completed `ReviewRun`, local `LandingAttempt`, or external `RemoteLandingProof`.
+- Candidate schema v2 now captures the latest completed ReviewRun check proof and the latest local/external landing evidence per task. When a landing proof exists, its referenced ReviewRun is preferred; a source-SHA mismatch is recorded as a Candidate warning. Missing review/landing evidence remains a warning, not a new hard block.
+- The same evidence scope is rebuilt at VerifyLanding, so changes to task review/landing evidence after Prepare invalidate the Candidate instead of silently changing its provenance.
+- Release list/detail read models now expose a typed, safe Candidate summary: version, tag, branch, base/prepared/candidate/tree SHAs, manifest hash, preparation time, warnings, and per-task review/local/external delivery status. Raw SnapshotJson, task descriptions/review notes, findings, artifact/transcript references, command hashes and actor/workstation IDs are not projected.
+- Roadmap shows the immutable Candidate summary and task delivery evidence for Candidate/Published releases. Existing schema v1 Candidates remain readable and display that per-task evidence capture was not available at preparation time.
+- Added an integration regression test covering external GitHub proof pinning, Release read projection and privacy exclusions. No database migration or new executor.
