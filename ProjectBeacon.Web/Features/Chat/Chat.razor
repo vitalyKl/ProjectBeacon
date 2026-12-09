@@ -426,7 +426,7 @@ else
         try
         {
             var contextualText = _contextTaskId is { } taskId
-                ? $"Automatic ProjectBeacon workspace context (location only):\\nPage: {L["TaskDetail"].Value}: {_contextTaskTitle}\\nRoute: /task/{taskId:D}\\n\\nUser message:\\n{_draft}"
+                ? $"Automatic ProjectBeacon workspace context (location only):\nPage: {L["TaskDetail"].Value}: {_contextTaskTitle}\nRoute: /task/{taskId:D}\n\nUser message:\n{_draft}"
                 : _draft;
             var sent = await SendPrompt.HandleAsync(new SendChatPromptCommand(
                 new SendChatPromptRequest(_selected.Id, _userId, contextualText, _model, _effort, _contextTaskId)));
