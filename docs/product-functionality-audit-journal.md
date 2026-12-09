@@ -643,3 +643,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Workstation commands carry optional RequestedByUserId; older/system-generated commands without a requester need an explicit fallback policy, not a broadcast to project members. Provider connection and MCP CRUD currently do not persist a last-tested health result.
 - The proposal requires source references rather than content copies, recipient-scoped idempotency, transactional/outbox delivery, source reauthorization on open, independent read/dismiss state, explicit retention/erasure decisions, exact RLS tests and credential-owner checks for opt-in readiness diagnostics.
 - The new proposal is not final product approval: event kinds/recipients, Pipeline responder policy, retention, readiness visibility and refresh mechanism remain open. No notification table, event producers, bell, SignalR channel or readiness test action was added.
+
+
+## 2026-12-09 — Propagate cancellation into local eval/review-check processes
+
+### Confirmed issue and correction
+- `WorkstationEval` invoked `EvalCheck.Execute` synchronously without passing its cancellation token. Cancelling an Eval or ReviewCheck command therefore cancelled the server/daemon wait path but could leave the child check process running against the temporary worktree.
+- `EvalCheck.Execute` now passes the token into `ProcessRunner.RunAsync`; all three call sites in `WorkstationEval` pass the original command token.
+- When that token is cancelled, `ProcessRunner` kills the entire child process tree, waits for the direct process to exit and drains stdout/stderr before returning the cancellation to the caller. This preserves the invariant that an isolated worktree is not cleaned up while the check process is still using it.
+- Added a cross-platform regression test using a long-running shell command and a short cancellation window.
+- This does not implement generic Pipeline model-turn Stop/Ack; that remains a separate protocol from local eval/review-check execution.
