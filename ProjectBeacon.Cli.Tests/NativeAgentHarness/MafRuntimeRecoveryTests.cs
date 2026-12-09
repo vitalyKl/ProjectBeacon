@@ -35,7 +35,7 @@ public sealed class MafRuntimeRecoveryTests
         Assert.Contains(interrupted, prompt, StringComparison.Ordinal);
         Assert.EndsWith("Continue and verify the feature.", prompt, StringComparison.Ordinal);
 
-        var evidence = "- \\"write_file\\": returned without an execution error";
+        var evidence = "- \"write_file\": returned without an execution error";
         var withEvidence = MafAgentRuntime.BuildRunPrompt(
             "Continue and verify the feature.",
             status,
