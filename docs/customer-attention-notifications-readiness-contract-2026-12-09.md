@@ -1,0 +1,167 @@
+# Customer Attention, Notifications and Readiness — verified contract proposal
+
+Status: design proposal; no runtime behavior or schema changes are included.
+
+This document closes the source inventory for Phase 6 of the product-functionality audit. It deliberately separates immediate UI feedback, durable user attention and security/operator audit evidence. Readiness diagnostics are a fourth concern and must not silently become a notification or an execution gate.
+
+## 1. Verified current behavior
+
+| Existing surface | What it owns | What it does not provide |
+|---|---|---|
+| IUiNotificationService / UiNotificationService | Transient Snackbar feedback for an operation in the current UI circuit, including localized failures and diagnostic IDs | No durable record, recipient, unread state, cross-device feed or delivery retry |
+| Proposal Inbox (/inbox) | Project review workflow for Proposals, conflicts, proposed Decisions/Constraints and legacy Context drafts | Not a general notification store; each source retains its own authorization, revision and action semantics |
+| Inbox summary in MainLayout | A project-scoped count assembled by GetProposalInboxSummaryHandler; current handler requires ProposalProjectAuthorization.CanWriteAsync | Does not count pipeline waits, workstation health, release delivery or account/billing attention; it is not per-user notification state |
+| Pipeline Activity (PipelineActivityV1) | Durable, versioned workstation activity snapshot including text/tool parts and interactive forms | Is task/session execution data, not a notification payload; its body/tool fields must not be copied to a user feed |
+| Pipeline Pending Forms / ListWaitingPipelineTasksHandler | Locates sessions in WaitingForUser and renders actionable forms in Task Detail/Chat surfaces | Recipient semantics are not yet a durable user-notification contract. ReplyPipelineFormHandler also requires the replying user to own the device associated with the form. A feed must not assume every Project Member can answer a form merely because they can read its task |
+| Workstation heartbeat/probe and device command status | Device availability and execution diagnostics in Workstations/Agents/Task Detail | A device heartbeat is not proof that a provider or MCP server is healthy; a command row is device-scoped and RequestedByUserId may be absent on older/system-generated commands |
+| AuditEvents | Append-only security/operator evidence, with allowlisted metadata and explicit audit retention | Not a customer activity stream or notification source. It may contain IP, User-Agent and TraceId, and intentionally excludes prompt/task/context/code content |
+
+The UI design contract explicitly says not to add a notification bell until a real notification source exists. Keep that rule: do not surface a decorative bell or label Snackbar feedback as a notification center.
+
+## 2. Required separation of concepts
+
+### 2.1 Transient operation feedback
+
+Keep IUiNotificationService as the immediate result of the action currently being performed. It has no durable read/dismiss semantics and should not be inserted into a notification table. A successful/failed operation should continue to update its source screen and show a Snackbar where useful.
+
+### 2.2 Actionable user attention
+
+A durable notification is a per-user pointer to a current source record that may need that user's attention. It is not a copy of the source record and is not an alternate action workflow.
+
+A notification item may contain only:
+- recipient UserId;
+- event/category code from a closed allowlist;
+- source kind and source identifier;
+- optional source revision/state revision used for idempotency and stale-item detection;
+- OrgId and optional ProjectId for tenant partitioning and diagnostics;
+- creation time and per-recipient read/dismiss timestamps;
+- optional expiry/resolution metadata only after a product retention rule is approved.
+
+Do not store copied proposal rationale, decision bodies, task descriptions, pipeline transcript, tool input/output, command payload/result, provider response, credentials, local paths, IP, User-Agent or TraceId in a customer notification.
+
+A source reference is not authorization. Every source open/action must re-run the source's ordinary Application authorization and load its current state. If the source was deleted, expired, resolved or is no longer visible to the recipient, the feed must not leak its old content or allow a stale action.
+
+### 2.3 Security and operator audit
+
+Keep AuditEvents append-only and separate. A customer feed must never query raw AuditEvents or infer that an audit record is safe because it is project-scoped. Security evidence has its own access policy, retention and privacy boundary.
+
+## 3. Source and recipient inventory
+
+Recipient assignment is a product/security contract, not a broadcast rule. “All project members” is not a safe default.
+
+| Candidate source | Existing source of truth | Recipient rule that must be implemented and tested before enabling an event |
+|---|---|---|
+| Proposal awaiting review / conflicted proposal | Proposal status, source revision, author identity and Proposal Inbox handlers | Use the same exact project membership/Owner/Admin policy as the specific Inbox action. Do not send Decision/Constraint/Milestone governance items to a broader audience than their review permission allows. Exclude expired/resolved/superseded sources. |
+| Proposed Decision / Constraint / Context draft | Decision/Constraint/ContextSection state and the existing governance/review handlers | Re-evaluate the exact source's read/review permission. Decision/Constraint approval is manager-only where the Application handler requires Project/Administer; ordinary membership is not approval authority. |
+| Pipeline form waiting for a human | PipelineSession status and the matching PipelineActivityV1.Forms entry | Resolve the intended human explicitly. Current form reply requires Project membership and that the replying user owns the form's workstation. ListWaitingPipelineTasksHandler currently lists waits for project members more broadly, so this discrepancy must be resolved before treating a wait as a personal notification. Never copy form fields/answers or activity transcript into the feed. |
+| Workstation command failed/cancelled | WorkstationCommand status and completion metadata | Prefer the authenticated RequestedByUserId when it is present and still enabled. For legacy/system commands without a requester, do not guess a recipient from project membership; define a device-owner or operator policy per command kind first. Never include PayloadJson/ResultJson/Error wholesale. |
+| Workstation offline / probe or runtime degraded | DaemonDevice heartbeat and Probe result | Device owner is the default recipient. A project administrator may receive only a sanitized project-runtime availability signal when the owner has explicitly attached that device to the project. Do not expose host telemetry, local root, machine identity, credentials or another user's personal workstation diagnostics. |
+| Release candidate verified / publication failed / deployed | Release and immutable Candidate/Publication evidence | Define the subscribed audience and role boundary first. Publication state is not identical to task completion; use Release's authoritative state and exact candidate/deployed SHA. A notification must not create a second Publish/Retry action; link to Roadmap's existing Release workflow. |
+| Invitation accepted/expired | OrgInvite/ProjectInvite lifecycle and inviter identity | Notify only the inviter/authorized invite manager and only when a reliable recipient identity exists. Project invite acceptance must not imply Org invite acceptance or Org role consent. |
+| Billing/entitlement action required | Workspace subscription/entitlement and invoice records | Notify only the user(s) with the explicit billing role/payer authority. Do not expose invoice or payment metadata to ordinary Project Members. Manual operator-entered receipt references are not verified fund collection. |
+
+The initial implementation should select one narrow source family (for example, Inbox review items) and prove recipient calculation, idempotency and source authorization before adding additional event types.
+
+## 4. Persistence and lifecycle proposal
+
+A candidate implementation may use a recipient-scoped table plus a transactional outbox, but schema design remains blocked on the decisions below. The following invariants are required regardless of table shape:
+
+1. Per-recipient uniqueness. Repeated processing of the same source transition must not create duplicate feed rows. Use a deterministic idempotency key derived from source kind/id, event code, source revision/state revision and recipient UserId; enforce it with a unique database constraint.
+2. Transactional creation. If the source mutation and notification are in the same database transaction, stage the notification in the same unit of work. For external/asynchronous producers, use a durable outbox and an idempotent dispatcher; do not make a best-effort in-memory callback the only delivery path.
+3. Per-user state. Read and dismiss are recipient-specific. Marking an item read must not resolve the source. Dismissing an item must not approve/reject a Proposal, answer a Pipeline form, acknowledge a Release or mutate any underlying workflow.
+4. Source-driven resolution. The source remains authoritative. On list/open, detect whether the source is still action-required and visible. A stale pointer must become inert/hidden; it must never replay a previously valid action.
+5. No global broadcast. Tenant membership does not imply project access. Derive recipients from exact source permissions and revalidate on every request.
+6. Bounded reads. Use cursor pagination, a bounded page size, stable ordering and an unread count query. Do not load all user history in a customer shell render.
+7. Privacy-preserving deletion. Project deletion/restore, account disable/erasure and Org membership changes must define how feed pointers are hidden, revoked or purged. Notification data must not keep deleted source content alive.
+
+### Read versus dismiss
+
+- ReadAt means the recipient has opened/seen the item.
+- DismissedAt means the recipient no longer wants it in their active feed.
+- Neither timestamp changes the source record.
+- Actionable state is determined from the source record, not from an unread flag.
+- A source that is no longer actionable may be shown in a separate history view only if retention and privacy rules permit it; otherwise remove the pointer after the approved retention window.
+
+### Retention decisions still required
+
+Do not invent a default expiry such as 30/90 days. The Project Trash 30-day recovery policy is not a general notification retention rule. Product/legal owners must decide:
+- retention for actionable pointers after source resolution;
+- retention for read/dismissed history;
+- behavior when a user is disabled, leaves an Org, loses Project access, or requests account erasure;
+- behavior when a Project is soft-deleted/restored/purged;
+- whether system/security events are excluded completely (recommended) or represented by a separate sanitized customer-facing source.
+
+## 5. Query and UI authorization
+
+- Derive the recipient UserId from the authenticated actor; never accept an arbitrary UserId from a request body/query as the feed owner.
+- List only the caller's notifications. Filter by exact OrgId/ProjectId where relevant and use standard EF query filters and PostgreSQL RLS.
+- For every result, run the source-specific read/action authorization again before returning source metadata or allowing navigation/action.
+- A stale notification must not disclose a title/snippet after the caller lost access. Return a generic “item unavailable” state or omit the entry.
+- IgnoreQueryFilters is not a substitute for authorization; no unscoped cross-project source lookups in the customer feed.
+- Keep Proposal Inbox as its existing review surface, Task Detail as the form/pipeline action surface, Roadmap as the Release action surface and Workstations as device diagnostics. The feed links into these screens; it must not duplicate their mutation buttons.
+- The first UI surface may be a dedicated /attention route and a real unread count once the backend exists. Do not add a bell/badge before an authoritative source and recipient semantics are shipped.
+- Refresh behavior (on navigation, bounded polling, circuit notification or push) must be selected after measuring current Blazor circuit behavior. Do not introduce a new SignalR/push channel merely to refresh a badge.
+
+## 6. Readiness is a separate, non-blocking diagnostic
+
+Readiness answers “is this user's/project's configured execution path ready?” It is not an actionable notification and must not stop task creation, task editing, chat or other normal work.
+
+### Existing inputs
+
+- Workstations: enrollment, heartbeat, Probe and local prerequisite/runtime diagnostics.
+- Project Settings → Project Folder: actual project-to-workstation runtime binding.
+- Agents: profile/template/mode, model registry, role bindings and runtime diagnostics.
+- Provider Connections: configuration CRUD and safe secret-presence metadata; no provider Test/Verify health result is currently persisted.
+- Project MCP definitions: project-side enabled/configured state.
+- Workstation MCP consent/local approval and agent profile tool grants: additional independent gates on effective MCP access.
+
+### Proposed diagnostic contract
+
+- Run tests only after explicit user action, with an opt-in confirmation that explains which credential-owning workstation/provider will be contacted.
+- Provider auth checks must run on the user/device that owns the credentials; never copy a member's credential to another user's workstation to make a shared project appear ready.
+- MCP checks must respect Project Enabled, workstation/local consent and actor/profile tool grants. A successful transport handshake does not prove that the current task role is authorized to call each tool.
+- Tests must be bounded, non-destructive and rate-limited. Use minimal authentication/initialization and list operations; do not execute arbitrary tools, run code, mutate repositories or create billable work unless the user explicitly confirms that specific test.
+- Persist only sanitized metadata: status enum, failure category/reason code, tested-at, check version and safe target reference. Never persist or render secret values, provider response bodies, prompts, MCP tool results, command PayloadJson or raw exception messages.
+- Invalidate last-tested state when endpoint/model/credential-presence, project MCP enabled state, workstation consent, device binding or profile grants change.
+- Separate account-owned readiness from project-shared readiness. A user should not see another member's provider account health or private workstation telemetry. Shared project readiness may expose only the minimum sanitized capability/availability result needed to explain whether a project task can launch.
+
+### Suggested readiness states
+
+NotConfigured, NotTested, Checking, Ready, Degraded, Failed, BlockedByPolicy, Unavailable, Stale.
+
+The checklist is explanatory, not an all-or-nothing gate. Each item must link to the authoritative configuration screen or workstation diagnostics surface.
+
+## 7. Required decisions before schema or implementation
+
+- Which event kinds are first-release actionable, and who exactly receives each one?
+- Is a Proposal/Inbox event broadcast to all authorized reviewers or assigned to specific reviewers? There is no generic reviewer-assignment contract yet.
+- Who is the intended responder for a Pipeline form when the pinned device belongs to a different Project Member? Align listing, recipient resolution and reply authorization before sending personal attention.
+- Which command kinds can safely generate requester notifications, and what is the fallback where RequestedByUserId is null?
+- Are Release/publication events personal to the initiator, sent to project managers, or delivered to an explicit subscription list?
+- What are the retention/deletion rules for pointers after read, dismiss, source resolution, Project purge, Org access loss and account erasure?
+- Should readiness results be private to the credential owner, shared as a sanitized project signal, or both with separate scopes?
+- Which opt-in diagnostics may create provider cost or touch external services, and how is that consent recorded?
+- Which refresh mechanism is justified for the first release?
+
+## 8. Acceptance gates for the implementation phase
+
+- Recipient resolver tests cover every enabled event kind and prove no default “all project members” broadcast.
+- PostgreSQL runtime-role/RLS tests prove cross-Org and cross-Project notifications cannot be listed or opened.
+- Removing Project/Org access immediately hides the affected source pointer even when a cached notification row remains.
+- Duplicate event delivery creates one record per source transition and recipient.
+- Read/dismiss state is isolated per recipient and never changes the source state.
+- Source deletion, expiry, project soft-delete/purge and user disable/erasure have tested behavior.
+- Pipeline form recipient tests prove that the selected user can actually answer using the bound device; no event is sent to a user who can see but cannot act.
+- Readiness tests verify secret redaction, bounded/non-destructive behavior, credential-owner enforcement, consent enforcement and invalidation on configuration changes.
+- No audit IP/User-Agent/TraceId, prompt, code diff, task content or workstation payload leaks into the customer feed.
+
+## 9. Scope and implementation order
+
+1. Close Search v1 and reconcile the feature/audit indexes.
+2. Build an event-source/recipient matrix and resolve the Pipeline form responder mismatch before any new notification recipient is enabled.
+3. Approve retention and erasure rules; then implement a minimal recipient-scoped notification reference plus transactional outbox and source reauthorization.
+4. Add one event family at a time, beginning with a well-defined Inbox transition; retain the Inbox as its action surface.
+5. Design readiness as a separate opt-in diagnostic surface, first for provider/MCP health, with tests on the credential-owning device.
+6. Add the Attention UI only when a durable source, recipient, read/dismiss model and refresh path are actually shipped.
+
+This proposal changes no runtime behavior, database schema, billing, audit retention, Control Plane permissions or workstation command protocol.
