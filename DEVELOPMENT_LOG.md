@@ -3548,3 +3548,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - If a project has runtimes but none owned by the caller, Chat returns an explicit ownership requirement instead of queuing work on another member's device. `/chat` and ChatDock point to Project Settings; API/Web continue to derive UserId from the authenticated principal.
 - Added regression coverage for caller-owned selection when another member's runtime is older, and for rejection without side effects when only another member's runtime exists.
 - No schema migration; ProjectRuntime attachment semantics are unchanged.
+
+
+### Propagate cancellation into local eval/review-check processes
+
+- `EvalCheck.Execute` accepts and forwards the command cancellation token to `ProcessRunner`; all three `WorkstationEval` call sites pass it, and the legacy ReviewCheck path forwards it from `DaemonCommandExecutor`.
+- On cancellation, `ProcessRunner` kills the entire child process tree, waits for exit and drains redirected output before the caller can clean up the isolated worktree.
+- Added a cross-platform long-running-process cancellation regression test. This is local check-process cancellation, not generic Planner/Actor Stop/Ack.
