@@ -72,10 +72,11 @@ public sealed class EvalPairHandlerTests : IDisposable
         }
     }
 
-    private async Task MakeOnlineAsync(DaemonDevice device, Project project, User user)
+    private async Task MakeOnlineAsync(
+        DaemonDevice device, Project project, User user, string workstationJson = "{}")
     {
         var beat = await new HeartbeatDeviceHandler(Factory()).HandleAsync(
-            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(device.Id, "{}", "{}")));
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(device.Id, "{}", workstationJson)));
         Assert.True(beat.Success, beat.Error);
 
         var attach = await new AttachRuntimeHandler(Factory()).HandleAsync(
@@ -149,6 +150,29 @@ public sealed class EvalPairHandlerTests : IDisposable
         Assert.Equal(0.2, stored.Temperature);
         Assert.Equal("abc123", stored.RepoRevision);
         Assert.Equal("dotnet test", stored.CheckCommand);
+    }
+
+    [Fact]
+    public async Task Pair_MafWorkstation_IsRejectedBeforeCreatingRunsOrCommands()
+    {
+        var (user, project, task, device) = await SeedAsync();
+        await MakeOnlineAsync(device, project, user, """{"agentRuntime":"maf"}""");
+
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(
+                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                HumanActor(user.Id, project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("only the Native workstation runtime", result.Error, StringComparison.OrdinalIgnoreCase);
+
+        var runs = await new ListEvalRunsHandler(Factory()).HandleAsync(
+            new ListEvalRunsRequest(project.Id, task.Id),
+            TestContext.Current.CancellationToken);
+        Assert.True(runs.Success, runs.Error);
+        Assert.Empty(runs.Value!);
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
