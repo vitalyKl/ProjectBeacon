@@ -4,6 +4,7 @@ using Bunit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using MudBlazor;
 using TestContext = Bunit.TestContext;
 
 namespace ProjectBeacon.Web.Tests.Bunit;
