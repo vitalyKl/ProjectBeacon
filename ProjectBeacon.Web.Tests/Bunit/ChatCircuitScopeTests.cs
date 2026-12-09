@@ -71,6 +71,48 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
         Assert.DoesNotContain("beacon-session-active", newerRow.GetAttribute("class"));
     }
 
+
+    [Fact]
+    public void ChatDock_OpenFullChat_PreservesCurrentTaskContext()
+    {
+        var task = DbContext.Tasks.Single(item => item.Title == "Task One");
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/task/{task.Id:D}");
+
+        var cut = Bunit.RenderComponent<ChatDock>();
+        cut.Find(".beacon-chat-fab").Click();
+        var openLabel = Bunit.Services.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizer<ProjectBeacon.Web.Resources.Web>>()
+            ["ChatOpenFull"].Value;
+        cut.WaitForAssertion(
+            () => Assert.Contains(openLabel, cut.Markup),
+            TimeSpan.FromSeconds(5));
+
+        cut.FindAll("button")
+            .Single(button => button.TextContent.Contains(openLabel, StringComparison.Ordinal))
+            .Click();
+
+        Assert.Contains($"taskId={task.Id:D}", navigation.Uri);
+    }
+
+    [Fact]
+    public void ChatPage_RestoresTaskContextFromFullChatHandoffQuery()
+    {
+        var task = DbContext.Tasks.Single(item => item.Title == "Task One");
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"/chat?taskId={task.Id:D}");
+
+        var cut = Bunit.RenderComponent<Chat>();
+        cut.WaitForAssertion(
+            () =>
+            {
+                Assert.Contains(task.Title, cut.Markup);
+                Assert.Contains(Bunit.Services.GetRequiredService<Microsoft.Extensions.Localization.IStringLocalizer<ProjectBeacon.Web.Resources.Web>>()
+                    ["TaskDetail"].Value, cut.Markup);
+                Assert.Contains($"/task/{task.Id:D}", cut.Markup);
+            },
+            TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public void ChatDock_ClosesWhenNavigatingToFullChatAndDoesNotReopenOnReturn()
     {
