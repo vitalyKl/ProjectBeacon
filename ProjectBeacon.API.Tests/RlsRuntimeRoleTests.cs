@@ -112,6 +112,13 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
                     seed.Users.Add(user);
                     await seed.SaveChangesAsync();
 
+                    // Discovery must include the exact organization Owner and exclude an
+                    // ordinary Org Member, even though both organizations are in the same
+                    // unscoped RLS window used by the handler.
+                    seed.OrgMembers.Add(OrgMember.Create(orgA.Id, user.Id, MemberRole.Owner));
+                    seed.OrgMembers.Add(OrgMember.Create(orgB.Id, user.Id, MemberRole.Member));
+                    await seed.SaveChangesAsync();
+
                     // ApiTokens is FORCE-RLS protected. This known token lets the test run the
                     // actual bootstrap middleware as beacon_runtime, without depending on JWT auth.
                     const string rawApiToken = "bcn_rls_bootstrap_test_token";
