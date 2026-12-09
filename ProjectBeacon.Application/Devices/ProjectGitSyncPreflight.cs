@@ -370,6 +370,47 @@ internal static class ProjectGitSyncPreflight
         }
     }
 
+    /// <summary>
+    /// Reads the runtime actually loaded by the daemon from its heartbeat probe.
+    /// Older daemons did not report runtime status and can only have been Native; a present but
+    /// malformed or unsupported status fails closed.
+    /// </summary>
+    public static string? ReadActiveAgentRuntime(string? probeJson)
+    {
+        if (string.IsNullOrWhiteSpace(probeJson))
+            return "native";
+
+        try
+        {
+            using var document = JsonDocument.Parse(probeJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return null;
+
+            var statusProperties = document.RootElement.EnumerateObject()
+                .Where(property => string.Equals(
+                    property.Name, "agentRuntime", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (statusProperties.Length == 0)
+                return "native";
+            if (statusProperties.Length != 1 || statusProperties[0].Value.ValueKind != JsonValueKind.Object)
+                return null;
+
+            var runtimeProperties = statusProperties[0].Value.EnumerateObject()
+                .Where(property => string.Equals(
+                    property.Name, "runtime", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (runtimeProperties.Length != 1 || runtimeProperties[0].Value.ValueKind != JsonValueKind.String)
+                return null;
+
+            var runtime = runtimeProperties[0].Value.GetString()?.Trim().ToLowerInvariant();
+            return runtime is "native" or "maf" ? runtime : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Identifies Native for preferred selection; missing legacy values retain the Native default.</summary>
     public static bool IsNativeRuntime(string? workstationJson) =>
         string.Equals(ReadAgentRuntime(workstationJson), "native", StringComparison.Ordinal);

@@ -945,7 +945,10 @@ public sealed partial class DeviceHandlerTests
         var instanceId = "eval-maf-instance-" + Guid.NewGuid().ToString("N");
         await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
-                deviceId, "{}", """{"agentRuntime":"maf"}""", instanceId)),
+                deviceId,
+                """{"agentRuntime":{"runtime":"maf","available":true,"healthy":true}}""",
+                """{"agentRuntime":"maf"}""",
+                instanceId)),
             TestContext.Current.CancellationToken);
 
         var task = TaskItem.Create("MAF eval task", project.Id);

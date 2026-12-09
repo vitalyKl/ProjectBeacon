@@ -16,6 +16,29 @@ public sealed class ProjectGitSyncPreflightRuntimeTests
     }
 
     [Theory]
+    [InlineData(null, "native")]
+    [InlineData("", "native")]
+    [InlineData("{}", "native")]
+    [InlineData("""{"agentRuntime":{"runtime":"native"}}""", "native")]
+    [InlineData("""{"agentRuntime":{"runtime":" MAF "}}""", "maf")]
+    public void ReadActiveAgentRuntime_ReturnsSupportedRuntime(string? probeJson, string expected)
+    {
+        Assert.Equal(expected, ProjectGitSyncPreflight.ReadActiveAgentRuntime(probeJson));
+    }
+
+    [Theory]
+    [InlineData("""{"agentRuntime":"maf"}""")]
+    [InlineData("""{"agentRuntime":{"runtime":"opencode"}}""")]
+    [InlineData("""{"agentRuntime":{"runtime":"native","Runtime":"maf"}}""")]
+    [InlineData("""{"agentRuntime":{"available":true}}""")]
+    [InlineData("[]")]
+    [InlineData("{")]
+    public void ReadActiveAgentRuntime_RejectsUnknownOrAmbiguousStatus(string probeJson)
+    {
+        Assert.Null(ProjectGitSyncPreflight.ReadActiveAgentRuntime(probeJson));
+    }
+
+    [Theory]
     [InlineData("""{"agentRuntime":"opencode"}""")]
     [InlineData("""{"agentRuntime":"native","AgentRuntime":"native"}""")]
     [InlineData("""{"agentRuntime":null}""")]

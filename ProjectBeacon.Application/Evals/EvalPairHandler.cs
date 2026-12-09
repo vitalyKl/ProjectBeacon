@@ -112,11 +112,17 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
             if (!device.IsOnline(DateTime.UtcNow))
                 return Result.Failure<EvalPairResult>("Device is not connected.", ErrorKind.Conflict);
 
-            runtime = ProjectGitSyncPreflight.ReadAgentRuntime(device.WorkstationJson)!;
-            if (runtime is not ("native" or "maf"))
+            var configuredRuntime = ProjectGitSyncPreflight.ReadAgentRuntime(device.WorkstationJson);
+            var activeRuntime = ProjectGitSyncPreflight.ReadActiveAgentRuntime(device.ProbeJson);
+            if (configuredRuntime is null
+                || activeRuntime is null
+                || !string.Equals(configuredRuntime, activeRuntime, StringComparison.Ordinal))
+            {
                 return Result.Failure<EvalPairResult>(
-                    "Eval pairs require a supported Native or MAF workstation runtime. Check the workstation runtime setting and restart its daemon.",
+                    $"Eval requires the configured and active workstation runtimes to match. Configured: '{configuredRuntime ?? "unknown"}'; active: '{activeRuntime ?? "unknown"}'. Restart the workstation client after changing its runtime.",
                     ErrorKind.Conflict);
+            }
+            runtime = configuredRuntime;
         }
 
         var briefResult = await _compileBrief.HandleAsync(

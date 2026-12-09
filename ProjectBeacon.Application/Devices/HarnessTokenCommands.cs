@@ -195,12 +195,14 @@ public sealed class IssueHarnessTokenHandler(
                 .FirstOrDefaultAsync(run => run.Id == evalScope.EvalRunId
                     && run.ProjectId == projectId
                     && run.TaskId == evalScope.TaskId, ct);
-            var deviceRuntime = ProjectGitSyncPreflight.ReadAgentRuntime(device.WorkstationJson);
+            var configuredRuntime = ProjectGitSyncPreflight.ReadAgentRuntime(device.WorkstationJson);
+            var activeRuntime = ProjectGitSyncPreflight.ReadActiveAgentRuntime(device.ProbeJson);
             if (evalRun is null
                 || !string.Equals(evalRun.Runtime, evalScope.Runtime, StringComparison.Ordinal)
-                || !string.Equals(deviceRuntime, evalScope.Runtime, StringComparison.Ordinal))
+                || !string.Equals(configuredRuntime, evalScope.Runtime, StringComparison.Ordinal)
+                || !string.Equals(activeRuntime, evalScope.Runtime, StringComparison.Ordinal))
                 return Result.Failure<HarnessTokenDto>(
-                    "The eval run is missing, out of scope, or its pinned runtime does not match the active workstation runtime.",
+                    "The eval run is missing, out of scope, or its pinned runtime does not match the configured and active workstation runtimes.",
                     ErrorKind.Forbidden);
         }
 
