@@ -605,3 +605,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - [ASP.NET Core 10 forwarded-header breaking change](https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/10/ipnetwork-knownnetworks-obsolete?view=aspnetcore-10.0)
 - [EF Core 10 breaking changes](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/breaking-changes)
 - [Default .NET 10 container images use Ubuntu](https://learn.microsoft.com/en-us/dotnet/core/compatibility/containers/10.0/default-images-use-ubuntu)
+
+## 2026-12-09 — Customer Attention, Notifications and Readiness contract inventory
+
+- Added docs/customer-attention-notifications-readiness-contract-2026-12-09.md as a design proposal; no runtime behavior or schema changes were made.
+- Confirmed the current boundaries: IUiNotificationService is transient Snackbar feedback; Proposal Inbox is a separate review workflow with project-specific authorization; PipelineActivityV1 is task/session execution data; AuditEvents are security/operator evidence and must not be surfaced directly in customer attention.
+- Current MainLayout attention badge counts only the Proposal Inbox aggregate; there is no persisted per-user notification/read/dismiss store or general attention feed.
+- The source/recipient inventory identifies a concrete Pipeline Forms mismatch: ListWaitingPipelineTasksHandler lists waiting sessions for project members, while ReplyPipelineFormHandler also requires the replying user to own the workstation bound to that form. Do not send personal notifications until the recipient and answer-authorization contracts agree.
+- Workstation commands carry optional RequestedByUserId; older/system-generated commands without a requester need an explicit fallback policy, not a broadcast to project members. Provider connection and MCP CRUD currently do not persist a last-tested health result.
+- The proposal requires source references rather than content copies, recipient-scoped idempotency, transactional/outbox delivery, source reauthorization on open, independent read/dismiss state, explicit retention/erasure decisions, exact RLS tests and credential-owner checks for opt-in readiness diagnostics.
+- The new proposal is not final product approval: event kinds/recipients, Pipeline responder policy, retention, readiness visibility and refresh mechanism remain open. No notification table, event producers, bell, SignalR channel or readiness test action was added.

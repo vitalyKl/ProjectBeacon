@@ -178,8 +178,8 @@ Privileged mutations require operator permissions and current TOTP step-up as co
 - Customer self-hosted deployment, self-host licensing and offline activation.
 - Server-hosted agent execution, hosted clone, HTTP/SSE MCP, inbound workstation tunnel and WSS file tunnel.
 - Public self-service registration in deployed SaaS mode.
-- Full-text search across project content.
-- Unified customer notification/attention center.
+- Full-text search across project content (v1 implementation and PostgreSQL runtime-role authorization are under exact-head CI in PR #411; not yet shipped).
+- Unified customer notification/attention center (design/source inventory only; no durable feed/read/dismiss store or UI yet; see [Attention/Notifications/Readiness contract proposal](../docs/customer-attention-notifications-readiness-contract-2026-12-09.md)).
 - Unified read-only Delivery overview across branch, PR, checks, GitLand and release.
 - Broad task/model/delivery analytics beyond existing Dashboard and Reports features.
 - Payment provider adapters, checkout/portal, verified webhooks, fund verification, refunds and automated reconciliation.
