@@ -52,7 +52,7 @@ public static class WorkstationCommandPayloads
             return false;
 
         var runtime = runtimeValue.GetString()?.Trim().ToLowerInvariant();
-        if (!string.Equals(runtime, "native", StringComparison.Ordinal))
+        if (runtime is not ("native" or "maf"))
             return false;
 
         payload = new EvalTurn(evalRunId, taskId, runtime);

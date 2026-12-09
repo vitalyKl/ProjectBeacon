@@ -46,6 +46,13 @@ public static class WorkstationEval
             return Result.Failure<string>("payload must be valid JSON.");
         }
 
+        var requestedRuntime = payload.TryGetProperty("runtime", out var runtimeElement)
+            && runtimeElement.ValueKind == JsonValueKind.String
+                ? runtimeElement.GetString()?.Trim().ToLowerInvariant()
+                : "native";
+        if (requestedRuntime is not ("native" or "maf"))
+            return Result.Failure<string>("Eval requires the Native or MAF workstation runtime.");
+
         var evalRunId = payload.TryGetProperty("evalRunId", out var runIdElement) && runIdElement.ValueKind == JsonValueKind.String
             && Guid.TryParse(runIdElement.GetString(), out var runId)
                 ? runId
@@ -126,10 +133,10 @@ public static class WorkstationEval
             : harnessAuthorization with { WorkingDirectory = evalDirectory };
 
         if (runtime is not IAgentRuntimeCapabilities capabilities)
-            return Result.Failure<string>("The native agent runtime does not expose readiness checks.");
+            return Result.Failure<string>("The selected agent runtime does not expose readiness checks.");
         var readiness = await capabilities.EnsureReadyAsync(evalDirectory, ct);
         if (!readiness.Ready)
-            return Result.Failure<string>(readiness.Error ?? "The native agent runtime is not ready.");
+            return Result.Failure<string>(readiness.Error ?? "The selected agent runtime is not ready.");
 
         var sessionId = await runtime.CreateSessionAsync(string.IsNullOrWhiteSpace(title) ? "Beacon eval" : title, ct);
         await runtime.SendPromptAsync(sessionId, prompt, model, ct, new AgentPromptControls(temperature, reasoningEffort, toolPermissions)
@@ -248,13 +255,6 @@ public static class WorkstationEval
                 checkOutput = checkResult.Output;
             }
         }
-        var requestedRuntime = payload.TryGetProperty("runtime", out var runtimeElement)
-            && runtimeElement.ValueKind == JsonValueKind.String
-                ? runtimeElement.GetString()
-                : "native";
-        if (!string.Equals(requestedRuntime, "native", StringComparison.Ordinal))
-            return Result.Failure<string>("Only the native agent runtime is supported.");
-
         var result = new
         {
             evalRunId,
@@ -265,7 +265,7 @@ public static class WorkstationEval
             exitCode,
             checkOutput,
             interrupted = !idle,
-            transcriptRef = $"native:session/{sessionId}"
+            transcriptRef = $"{requestedRuntime}:session/{sessionId}"
         };
         return Result.Ok(JsonSerializer.Serialize(result));
     }

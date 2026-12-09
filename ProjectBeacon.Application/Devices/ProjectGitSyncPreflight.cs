@@ -340,55 +340,43 @@ internal static class ProjectGitSyncPreflight
         _ => "The task's pinned pipeline workstation is unavailable."
     };
 
-    /// <summary>Identifies Native for preferred selection; missing legacy values retain the Native default.</summary>
-    public static bool IsNativeRuntime(string? workstationJson)
+    /// <summary>
+    /// Reads the single configured workstation runtime. Legacy settings without a selector
+    /// retain the Native default; malformed, duplicated or unknown selectors fail closed.
+    /// </summary>
+    public static string? ReadAgentRuntime(string? workstationJson)
     {
         if (string.IsNullOrWhiteSpace(workstationJson))
-            return true;
+            return "native";
         try
         {
             using var document = JsonDocument.Parse(workstationJson);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
-                return false;
+                return null;
             var runtimeProperties = document.RootElement.EnumerateObject()
                 .Where(property => string.Equals(
                     property.Name, "agentRuntime", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
-            return runtimeProperties.Length == 0
-                || runtimeProperties.All(property => property.Value.ValueKind == JsonValueKind.String
-                    && string.Equals(property.Value.GetString(), "native", StringComparison.OrdinalIgnoreCase));
+            if (runtimeProperties.Length == 0)
+                return "native";
+            if (runtimeProperties.Length != 1 || runtimeProperties[0].Value.ValueKind != JsonValueKind.String)
+                return null;
+            var runtime = runtimeProperties[0].Value.GetString()?.Trim().ToLowerInvariant();
+            return runtime is "native" or "maf" ? runtime : null;
         }
         catch (JsonException)
         {
-            return false;
+            return null;
         }
     }
 
+    /// <summary>Identifies Native for preferred selection; missing legacy values retain the Native default.</summary>
+    public static bool IsNativeRuntime(string? workstationJson) =>
+        string.Equals(ReadAgentRuntime(workstationJson), "native", StringComparison.Ordinal);
+
     /// <summary>Accepts the workstation-local Native and experimental MAF agent runtimes.</summary>
-    public static bool IsSupportedAgentRuntime(string? workstationJson)
-    {
-        if (string.IsNullOrWhiteSpace(workstationJson))
-            return true;
-        try
-        {
-            using var document = JsonDocument.Parse(workstationJson);
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-                return false;
-            var runtimeProperties = document.RootElement.EnumerateObject()
-                .Where(property => string.Equals(
-                    property.Name, "agentRuntime", StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            return runtimeProperties.Length == 0
-                || runtimeProperties.Length == 1
-                    && runtimeProperties[0].Value.ValueKind == JsonValueKind.String
-                    && (string.Equals(runtimeProperties[0].Value.GetString(), "native", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(runtimeProperties[0].Value.GetString(), "maf", StringComparison.OrdinalIgnoreCase));
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
+    public static bool IsSupportedAgentRuntime(string? workstationJson) =>
+        ReadAgentRuntime(workstationJson) is not null;
 
     public static async Task<State> EvaluateAsync(
         IBeaconDb db,

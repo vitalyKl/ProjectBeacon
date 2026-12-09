@@ -195,10 +195,13 @@ public sealed class IssueHarnessTokenHandler(
                 .FirstOrDefaultAsync(run => run.Id == evalScope.EvalRunId
                     && run.ProjectId == projectId
                     && run.TaskId == evalScope.TaskId, ct);
+            var deviceRuntime = ProjectGitSyncPreflight.ReadAgentRuntime(device.WorkstationJson);
             if (evalRun is null
-                || !string.Equals(evalRun.Runtime, "native", StringComparison.Ordinal)
-                || !string.Equals(evalScope.Runtime, "native", StringComparison.Ordinal))
-                return Result.Failure<HarnessTokenDto>("The eval run is missing, out of scope, or its pinned runtime does not match the command.", ErrorKind.Forbidden);
+                || !string.Equals(evalRun.Runtime, evalScope.Runtime, StringComparison.Ordinal)
+                || !string.Equals(deviceRuntime, evalScope.Runtime, StringComparison.Ordinal))
+                return Result.Failure<HarnessTokenDto>(
+                    "The eval run is missing, out of scope, or its pinned runtime does not match the active workstation runtime.",
+                    ErrorKind.Forbidden);
         }
 
         // Project MCP secrets are released to a device only after its authenticated heartbeat

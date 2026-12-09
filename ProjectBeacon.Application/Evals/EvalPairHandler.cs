@@ -89,6 +89,7 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
             return Result.Failure<EvalPairResult>("Eval controls must pin model, temperature, reasoning, tools, revision, check, and timeout.");
 
         string? taskTitle;
+        string runtime;
         await using (var db = _dbFactory.CreateDbContext())
         {
             taskTitle = await db.Tasks.IgnoreQueryFilters()
@@ -111,10 +112,10 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
             if (!device.IsOnline(DateTime.UtcNow))
                 return Result.Failure<EvalPairResult>("Device is not connected.", ErrorKind.Conflict);
 
-            if (!ProjectGitSyncPreflight.IsSupportedAgentRuntime(device.WorkstationJson)
-                || !ProjectGitSyncPreflight.IsNativeRuntime(device.WorkstationJson))
+            runtime = ProjectGitSyncPreflight.ReadAgentRuntime(device.WorkstationJson)!;
+            if (runtime is not ("native" or "maf"))
                 return Result.Failure<EvalPairResult>(
-                    "Eval pairs currently support only the Native workstation runtime. Switch this workstation to Native and restart its daemon before starting an evaluation.",
+                    "Eval pairs require a supported Native or MAF workstation runtime. Check the workstation runtime setting and restart its daemon.",
                     ErrorKind.Conflict);
         }
 
@@ -135,8 +136,8 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
 
         var variants = new (EvalCondition Condition, string Runtime, string Prompt)[]
         {
-            (EvalCondition.WithBrief, "native", withBriefPrompt),
-            (EvalCondition.WithoutBrief, "native", withoutBriefPrompt)
+            (EvalCondition.WithBrief, runtime, withBriefPrompt),
+            (EvalCondition.WithoutBrief, runtime, withoutBriefPrompt)
         };
 
         var completed = new List<(EvalCondition Condition, string Runtime, Guid RunId, Guid CommandId)>(2);
