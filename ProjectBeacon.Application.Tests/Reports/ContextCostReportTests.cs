@@ -59,12 +59,16 @@ public sealed class ContextCostReportTests : IDisposable
     }
 
     private async Task<Guid> RecordAndCompleteAsync(Guid projectId, Guid taskId, string pairId, EvalCondition condition,
-        int promptTokens, int completionTokens, int turnCount, bool passed)
+        int promptTokens, int completionTokens, int turnCount, bool passed, string runtime = "native")
     {
         var record = new RecordEvalRunHandler(Factory());
         var rec = await record.HandleAsync(new RecordEvalRunCommand(
             new RecordEvalRunRequest(projectId, taskId, pairId, condition)));
         Assert.True(rec.Success, rec.Error);
+
+        var evalRun = await _db.EvalRuns.SingleAsync(run => run.Id == rec.Value!.Id);
+        evalRun.Pin("test-model", 0.2, "high", "workspace-read", 300, "test-revision", "dotnet test", runtime);
+        await _db.SaveChangesAsync();
 
         var complete = new CompleteEvalRunHandler(Factory());
         var done = await complete.HandleAsync(new CompleteEvalRunCommand(
@@ -116,6 +120,25 @@ public sealed class ContextCostReportTests : IDisposable
         Assert.Equal(50, pair.PromptTokensDelta);
         Assert.Equal(100, pair.CompletionTokensDelta);
         Assert.Equal(2, pair.TurnCountDelta);
+    }
+
+    [Fact]
+    public async Task Report_MafPair_ExposesRuntimeForBothVariants()
+    {
+        var (project, task, actor) = await SeedProjectAndTaskAsync("P1-MAF", "MAF report task");
+        var pairId = Guid.NewGuid().ToString("n");
+
+        await RecordAndCompleteAsync(project.Id, task.Id, pairId, EvalCondition.WithBrief, 100, 200, 5, true, "maf");
+        await RecordAndCompleteAsync(project.Id, task.Id, pairId, EvalCondition.WithoutBrief, 50, 100, 3, true, "maf");
+
+        var result = await Handler().HandleAsync(
+            new GetContextCostReportRequest(task.Id, project.Id, actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        var pair = Assert.Single(result.Value!.Pairs);
+        Assert.Equal("maf", pair.WithBrief!.Runtime);
+        Assert.Equal("maf", pair.WithoutBrief!.Runtime);
     }
 
     [Fact]

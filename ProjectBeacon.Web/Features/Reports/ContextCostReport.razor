@@ -128,8 +128,18 @@
 
     private string FormatRun(EvalRunDto? run)
     {
-        if (run is null || run.CompletedAt is null)
+        if (run is null)
             return L["Pending"].Value;
+
+        var runtimePrefix = run.Runtime?.Trim().ToLowerInvariant() switch
+        {
+            "native" => "Native · ",
+            "maf" => "MAF · ",
+            _ => string.Empty
+        };
+
+        if (run.CompletedAt is null)
+            return $"{runtimePrefix}{L["Pending"].Value}";
 
         var status = run.Passed switch
         {
@@ -137,7 +147,7 @@
             false => L["EvalFailed"].Value,
             _ => L["Completed"].Value
         };
-        return $"{run.PromptTokens} / {run.CompletionTokens} / {run.TurnCount} / {status}";
+        return $"{runtimePrefix}{run.PromptTokens} / {run.CompletionTokens} / {run.TurnCount} / {status}";
     }
 
     private string FormatDelta(int? delta) => delta is null ? "—" : delta.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);

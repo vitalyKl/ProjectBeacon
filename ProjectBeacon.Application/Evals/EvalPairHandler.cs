@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Nodes;
 
 /// <summary>
-/// Pins the existing with/without-brief evaluation pair for the native workstation runtime.
+/// Pins the existing with/without-brief evaluation pair for a supported Native or MAF workstation runtime.
 /// </summary>
 public record EvalPairRequest(
     Guid ProjectId,
