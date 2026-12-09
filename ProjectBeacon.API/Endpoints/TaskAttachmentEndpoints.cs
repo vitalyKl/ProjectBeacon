@@ -28,8 +28,9 @@ public static class TaskAttachmentEndpoints
     }
 
     private static async Task<IResult> List(
-        Guid projectId, Guid taskId, IAttachmentService attachments, CancellationToken ct)
-        => Results.Ok(await attachments.ListTaskAsync(projectId, taskId, ct));
+        Guid projectId, Guid taskId, IAttachmentService attachments,
+        HttpContext context, CancellationToken ct)
+        => Results.Ok(await attachments.ListTaskAsync(projectId, taskId, context.GetActor(), ct));
 
     private static async Task<IResult> Upload(
         Guid projectId, Guid taskId, IAttachmentService attachments,
@@ -162,7 +163,7 @@ public static class TaskAttachmentEndpoints
         (TaskAttachmentDto Attachment, byte[] Content)? result;
         try
         {
-            result = await attachments.ReadTaskAsync(projectId, taskId, attachmentId, ct, maxBytes);
+            result = await attachments.ReadTaskAsync(projectId, taskId, attachmentId, context.GetActor(), ct, maxBytes);
         }
         catch (AttachmentReadLimitExceededException ex)
         {
