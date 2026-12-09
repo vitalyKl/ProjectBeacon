@@ -1062,7 +1062,11 @@ public sealed partial class DeviceHandlerTests
         var deviceId = device.Value!.Id;
         var instanceId = "harness-instance-" + Guid.NewGuid().ToString("N");
         await new HeartbeatDeviceHandler(Factory()).HandleAsync(
-            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", "{}", instanceId)),
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                deviceId,
+                """{"agentRuntime":{"runtime":"maf","available":true,"healthy":true}}""",
+                """{"agentRuntime":"native"}""",
+                instanceId)),
             TestContext.Current.CancellationToken);
 
         var task = TaskItem.Create("Native pipeline task", project.Id);
@@ -1083,6 +1087,7 @@ public sealed partial class DeviceHandlerTests
             subtaskId = subtask.Id,
             sessionId = session.Id,
             role = "Actor",
+            runtime = "native",
             prompt = session.PromptContext,
             model = "beacon-local/test-model"
         });
@@ -1105,7 +1110,23 @@ public sealed partial class DeviceHandlerTests
 
         var actor = new Application.Authorization.ActorContext(
             ActorType.Device, owner.Id, false, null, deviceId, null, null, ApiTokenCapability.None);
-        var issued = await new IssueHarnessTokenHandler(Factory(), TestProtectors.Dev()).HandleAsync(
+        var handler = new IssueHarnessTokenHandler(Factory(), TestProtectors.Dev());
+
+        var staleRuntime = await handler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(staleRuntime.Success);
+        Assert.Equal(ErrorKind.Forbidden, staleRuntime.Kind);
+        Assert.Contains("configured and active workstation runtimes", staleRuntime.Error, StringComparison.OrdinalIgnoreCase);
+
+        await new HeartbeatDeviceHandler(Factory()).HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                deviceId,
+                """{"agentRuntime":{"runtime":"native","available":true,"healthy":true}}""",
+                """{"agentRuntime":"native"}""",
+                instanceId)),
+            TestContext.Current.CancellationToken);
+
+        var issued = await handler.HandleAsync(
             new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
 
         Assert.True(issued.Success, issued.Error);
