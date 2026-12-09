@@ -643,3 +643,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Workstation commands carry optional RequestedByUserId; older/system-generated commands without a requester need an explicit fallback policy, not a broadcast to project members. Provider connection and MCP CRUD currently do not persist a last-tested health result.
 - The proposal requires source references rather than content copies, recipient-scoped idempotency, transactional/outbox delivery, source reauthorization on open, independent read/dismiss state, explicit retention/erasure decisions, exact RLS tests and credential-owner checks for opt-in readiness diagnostics.
 - The new proposal is not final product approval: event kinds/recipients, Pipeline responder policy, retention, readiness visibility and refresh mechanism remain open. No notification table, event producers, bell, SignalR channel or readiness test action was added.
+
+
+## 2026-12-09 — ChatDock/full Chat continuation parity tests
+
+- Added a bUnit test that opens an existing ChatDock conversation, selects it, clicks Open full chat and verifies navigation carries the exact same `sessionId`.
+- Added a bUnit test that opens ChatDock from Task Detail and verifies the current task is visibly identified as the Dock workspace context.
+- These tests cover session continuation identity and contextual entry affordance only. They do not claim that Task context is automatically propagated to prompts sent after handoff to `/chat`; that remains a separate parity gap.
+- The tests are compatible with the merged hidden-Dock polling fix and do not change runtime behavior.
