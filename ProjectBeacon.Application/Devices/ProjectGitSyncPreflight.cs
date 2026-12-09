@@ -120,11 +120,13 @@ internal static class ProjectGitSyncPreflight
         PipelineWorkstationResolution CreateResolution(
             DaemonDevice? device,
             string? blockedReason,
-            bool isWorkstationFixed)
+            bool isWorkstationFixed,
+            bool? hasNativeWorkstation = null,
+            bool? hasOnlineNativeWorkstation = null)
             => new(
                 device,
-                nativeDevices.Count > 0,
-                onlineNativeDevices.Count > 0,
+                hasNativeWorkstation ?? nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation ?? onlineNativeDevices.Count > 0,
                 supportedDevices.Count > 0,
                 onlineSupportedDevices.Count > 0,
                 blockedReason,
@@ -166,7 +168,9 @@ internal static class ProjectGitSyncPreflight
                 return CreateResolution(
                     null,
                     "PipelineWorkstationHistoryAmbiguous",
-                    true);
+                    true,
+                    hasNativeWorkstation: true,
+                    hasOnlineNativeWorkstation: false);
             }
 
             if (historicalDeviceIds.Length == 1)
