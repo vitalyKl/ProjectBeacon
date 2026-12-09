@@ -189,7 +189,19 @@ public sealed partial class PipelineHandlerTests
     public async Task ActorSession_BindsBackendAndBuildsLlamaCppLaunchSpec()
     {
         var (projectId, task) = await SeedTaskAsync("T");
-        var backend = LocalModelBackend.Create("local-model", ModelBackendType.LlamaCpp, "llama-server -m m.gguf --port ${PORT}", 4096, 60, projectId);
+        Guid runtimeOwnerId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var runtimeDeviceId = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == projectId)
+                .Select(runtime => runtime.DeviceId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+            runtimeOwnerId = await _db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.Id == runtimeDeviceId)
+                .Select(device => device.UserId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+        }
+        var backend = LocalModelBackend.Create("local-model", ModelBackendType.LlamaCpp, "llama-server -m m.gguf --port ${PORT}", 4096, 60, runtimeOwnerId);
         using (TenantScope.EnterUnscoped())
         {
             _db.LocalModelBackends.Add(backend);
@@ -222,7 +234,19 @@ public sealed partial class PipelineHandlerTests
     public async Task LaunchSpec_OpenAiCompatible_DoesNotCreateLlamaSwapLaunchSpec()
     {
         var (projectId, task) = await SeedTaskAsync("T");
-        var backend = LocalModelBackend.Create("openai-compat", ModelBackendType.OpenAiCompatible, "server --port ${PORT}", 0, 0, projectId);
+        Guid runtimeOwnerId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var runtimeDeviceId = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == projectId)
+                .Select(runtime => runtime.DeviceId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+            runtimeOwnerId = await _db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.Id == runtimeDeviceId)
+                .Select(device => device.UserId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+        }
+        var backend = LocalModelBackend.Create("openai-compat", ModelBackendType.OpenAiCompatible, "server --port ${PORT}", 0, 0, runtimeOwnerId);
         using (TenantScope.EnterUnscoped())
         {
             _db.LocalModelBackends.Add(backend);
