@@ -176,6 +176,88 @@ public sealed class RunPipelineSessionDispatchTests
     }
 
     [Fact]
+    public async Task RunPipelineSession_RejectsMafPinWhenNativeRuntimeIsActiveBeforeIssuingToken()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-runtime-pin-" + Guid.NewGuid().ToString("N"));
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var commandId = Guid.NewGuid();
+        const int generation = 1;
+
+        var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation);
+        using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
+        await using var llama = new ClientLlamaSwap
+        {
+            SkipRealProcess = true,
+            UseOwnSwapper = false,
+            ConfigFile = Path.Combine(temp, "llamaswap.yaml")
+        };
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, "native-data"),
+            LlamaSwapPort = 8080,
+            WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
+            WorkspaceModeConfigured = true
+        };
+        Func<WorkstationSettings> settingsLoader = () => settings;
+        var deps = new DaemonDependencies(
+            http,
+            llama,
+            settingsLoader,
+            runtimeFactory: llamaSync => new NativeAgentRuntime(
+                http,
+                llama,
+                llamaSync,
+                settingsLoader,
+                providerFactory: (_, _, _) => new StubProvider(_ => { }),
+                mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient())));
+        var state = new DaemonRuntimeState("http://localhost", null);
+        var timing = new DaemonTiming
+        {
+            ChatPollInterval = TimeSpan.FromMilliseconds(1),
+            ChatMaxDuration = TimeSpan.FromSeconds(5)
+        };
+
+        try
+        {
+            await using var services = DaemonServices.Build(deps, timing, state);
+            var executor = services.GetRequiredService<IDaemonCommandExecutor>();
+            var payload = JsonSerializer.Serialize(new
+            {
+                projectId,
+                taskId,
+                sessionId,
+                role = "Planner",
+                runtime = "maf",
+                title = "Stale MAF pipeline command",
+                prompt = "This command must not run on Native.",
+                model = "beacon-local/test-model"
+            });
+
+            var (ok, resultJson, error) = await executor.ExecuteAsync(new WorkstationDaemon.CommandWire
+            {
+                Id = commandId,
+                Kind = WorkstationCommandKind.RunPipelineSession,
+                Generation = generation,
+                LocalRoot = temp,
+                PayloadJson = payload
+            }, TestContext.Current.CancellationToken);
+
+            Assert.False(ok);
+            Assert.Null(resultJson);
+            Assert.Contains("pinned to 'maf'", error, StringComparison.OrdinalIgnoreCase);
+            Assert.Null(tokenHandler.RequestedGeneration);
+            Assert.Equal(0, tokenHandler.ProgressRequests);
+            Assert.False(Directory.Exists(Path.Combine(temp, "native-data")));
+        }
+        finally
+        {
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task ChatPrompt_DispatchesToMafWithScopedHarnessAuthorization()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-chat-maf-dispatch-" + Guid.NewGuid().ToString("N"));
