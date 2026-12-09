@@ -386,9 +386,9 @@ All model routes are Human-only at the API boundary. Personal backend registry o
 | DELETE | `/v1/models/{id}` | Human-only | — | UserId; delete own unbound backend | user | |
 | POST | `/v1/models/bind` | Human-only | — | `Pipeline/Update` / Project Administer | project | The route is Human-only; do not describe it as an API-token TaskWrite route. |
 | DELETE | `/v1/models/bind/{role}` | Human-only | — | `Pipeline/Update` / Project Administer | project | |
-| GET | `/v1/models/proxy/status` | Human-only | — | No actor or project argument reaches `GetProxyStatusHandler`; it returns proxy status directly | server proxy | The route is authenticated, but handler-level tenant/project isolation is not demonstrated by this endpoint. Keep as an explicit review item until the proxy ownership/scope is proven. |
-| POST | `/v1/models/proxy/reload` | Human-only | — | `ModelProjectScope.CanAdministerProxyAsync` → Project/Administer | project header | Project/Org Owner/Admin only. |
-| POST | `/v1/models/proxy/unload` | Human-only | — | `ModelProjectScope.CanAdministerProxyAsync` → Project/Administer | project header | Project/Org Owner/Admin only. |
+| GET | `/v1/models/proxy/status` | Human-only | — | `GetProxyStatusHandler` consumes the request's ambient tenant scope; API `TenantIsolationMiddleware` validates the selected ProjectId against direct ProjectMember or inherited Org Owner/Admin, and Web binds the current actor/project. `DeviceLlamaSwapProxy` returns status only from an online `ProjectRuntime` in that exact project; no member-device fallback | selected project | No project scope or no online attached runtime returns unavailable without device/host details. The handler itself is actorless, so calls outside a bound project fail closed. |
+| POST | `/v1/models/proxy/reload` | Human-only | — | `ModelProjectScope.CanAdministerProxyAsync` → Project/Administer; command is ProjectRuntime-scoped, queued with exact ProjectId, project-row lock and runtime re-resolution | selected project + online attached runtime | Requires an explicit ProjectRuntime binding. Pending command is included in runtime detach/revocation cancellation. |
+| POST | `/v1/models/proxy/unload` | Human-only | — | `ModelProjectScope.CanAdministerProxyAsync` → Project/Administer; command is ProjectRuntime-scoped, queued with exact ProjectId, project-row lock and runtime re-resolution | selected project + online attached runtime | Requires an explicit ProjectRuntime binding. Pending command is included in runtime detach/revocation cancellation. |
 
 ### 4.14 Eval (`EvalEndpoints.cs`)
 
@@ -455,7 +455,7 @@ The initial endpoint inventory contained findings that were valid against an old
 The following points remain open for explicit verification; they are not yet confirmed authorization defects:
 
 1. **Project metadata read scope.** `GetProjectHandler` relies on the request tenant/query-filter scope rather than calling `Project/Read` directly. Verify how API route/header scope is established and prove that a Human cannot select an unrelated project ID and read its metadata.
-2. **Model proxy status scope.** `GET /v1/models/proxy/status` is Human-only, but the handler receives no Actor or project id and returns the proxy status directly. Verify that the proxy is bound to the caller's own workstation/context in the hosted multi-tenant deployment; otherwise add explicit owner/project scoping.
+2. **Model proxy status/control device selection — closed by the current runtime-consent hardening PR.** API tenant middleware (and Web TenantContext binding) supplies a validated exact project scope. `DeviceLlamaSwapProxy` now reads only an online device referenced by that project's ProjectRuntime; membership alone is not consent. Reload/Unload are ProjectRuntime-scoped commands queued with ProjectId under the project mutation lock, so detach/revocation serializes with enqueue and cancels pending commands. Regression tests cover no binding, offline attached runtime with another member device online, and inherited Org Admin ownership.
 3. **Project membership / seat accounting.** `AddProjectMemberHandler` does not call `OrgMemberCapacity`; pending ProjectInvites do not reserve seats; the accepted Personal/Team seat contract is not implemented. See the functional audit journal for the approved model.
 
 ### GitSync route

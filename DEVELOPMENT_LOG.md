@@ -3516,3 +3516,19 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Added a persistent Native / Microsoft Agent Framework (experimental) selector to Workstations settings, persisted through the existing `SaveWorkstation` desired-state command and local `workstation.json`.
 - The daemon now selects its runtime from the persisted workstation setting; Native remains the safe default. Runtime selection is applied on the next daemon start, and diagnostics show the active runtime/version and warn when a restart is needed.
 - Legacy or unsupported runtime selector values normalize to Native. Added persistence/normalization coverage and fixed the missing `AgentHarness` namespace import in the runtime status gate discovered by CI.
+
+
+
+### Task attachment service authorization
+
+- Attachment list/download/upload routes already had TaskRead/TaskWrite HTTP filters, but the Web TaskAttachmentsPanel invoked the shared IAttachmentService directly. DatabaseAttachmentService previously did not authorize ListTaskAsync or ReadTaskAsync and treated the upload actor only as creator metadata.
+- The service now requires an ActorContext on list/read and enforces exact Task/Read for metadata/binary reads and Task/Update for writes. Upload checks before consuming the stream and rechecks inside the write transaction. API endpoints, Blazor and Organization Data Export pass the authenticated/authorized actor.
+- Regression coverage verifies a non-member cannot list/read/upload and a TaskRead-only API token cannot upload. Existing upload validation, storage/quota behavior and download headers are unchanged.
+
+### Project Runtime consent for model proxy status and control
+
+- Removed the fallback that selected the newest online device owned by any ProjectMember when the current project had no online ProjectRuntime. Project membership does not consent to reading host/proxy status or controlling another user's workstation.
+- `DeviceLlamaSwapProxy` now resolves only an online device referenced by `ProjectRuntime` rows for the exact ambient project. No selected project or no online attached runtime returns an unavailable result without exposing device name, loaded model or host-load details.
+- Classified `ReloadProxy` and `UnloadProxy` as ProjectRuntime commands. The proxy now queues them with the exact ProjectId; the shared enqueue path takes the project mutation lock, rechecks direct or inherited Org Owner/Admin access for the device owner, resolves the exact runtime binding and persists a project-scoped command. Runtime detach/revocation therefore serializes with enqueue and includes these commands in pending-command cancellation.
+- Added regression coverage for (a) an online private member device with no ProjectRuntime, (b) an offline attached runtime while another member's private device is online, and (c) a device owner with inherited Org Admin access but no direct ProjectMember. Updated the command catalog scope test and the `docs/ignore-query-filters.allowlist` rationale/counts.
+- No schema migration or UI change. The normal project runtime attach/detach flow remains the explicit consent control.
