@@ -3524,3 +3524,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Attachment list/download/upload routes already had TaskRead/TaskWrite HTTP filters, but the Web TaskAttachmentsPanel invoked the shared IAttachmentService directly. DatabaseAttachmentService previously did not authorize ListTaskAsync or ReadTaskAsync and treated the upload actor only as creator metadata.
 - The service now requires an ActorContext on list/read and enforces exact Task/Read for metadata/binary reads and Task/Update for writes. Upload checks before consuming the stream and rechecks inside the write transaction. API endpoints, Blazor and Organization Data Export pass the authenticated/authorized actor.
 - Regression coverage verifies a non-member cannot list/read/upload and a TaskRead-only API token cannot upload. Existing upload validation, storage/quota behavior and download headers are unchanged.
+
+### Chat session runtime ownership
+
+- Chat session creation now selects an online, non-revoked workstation owned by the authenticated caller. A project runtime attached by another member is not a source of private provider credentials for the caller.
+- If a project has runtimes but none owned by the caller, Chat returns an explicit ownership requirement instead of queuing work on another member's device. `/chat` and ChatDock point to Project Settings; API/Web continue to derive UserId from the authenticated principal.
+- Added regression coverage for caller-owned selection when another member's runtime is older, and for rejection without side effects when only another member's runtime exists.
+- No schema migration; ProjectRuntime attachment semantics are unchanged.
