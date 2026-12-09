@@ -2,6 +2,7 @@ using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using ProjectBeacon.Application.Authorization;
+using ProjectBeacon.Application.Identity;
 using ProjectBeacon.Application.Persistence;
 using ProjectBeacon.Application.Projects;
 using ProjectBeacon.Domain.Entities.Identity;
@@ -20,6 +21,8 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
             })
             .Build());
         Bunit.Services.AddScoped<IAuthorizationService, AuthorizationService>();
+        Bunit.Services.AddTransient<ListAdministrableOrgsHandler>(services =>
+            new ListAdministrableOrgsHandler(services.GetRequiredService<IBeaconDbFactory>()));
         Bunit.Services.AddSingleton<ITenantContext>(services =>
             services.GetRequiredService<TenantContext>());
         Bunit.Services.AddTransient<CreateProjectHandler>(services => new CreateProjectHandler(
@@ -38,8 +41,10 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
-        Assert.Contains("Create this project in the current organization (Acme)", cut.Markup);
-        Assert.Contains("Organization name", cut.Markup);
+        Assert.Contains("Organization to create the project in", cut.Markup);
+        Assert.Contains("Acme", cut.Markup);
+        Assert.DoesNotContain("Organization name", cut.Markup);
+        Assert.Contains("Create a new organization instead", cut.Markup);
     }
 
     [Fact]
@@ -52,12 +57,12 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
-        Assert.DoesNotContain("Create this project in the current organization (Acme)", cut.Markup);
+        Assert.DoesNotContain("create-project-org-select", cut.Markup);
         Assert.Contains("Organization name", cut.Markup);
     }
 
     [Fact]
-    public async Task NewProject_SelectingCurrentOrganizationHidesNewOrganizationNameField()
+    public async Task NewProject_SelectingCreateNewOrganizationShowsOrganizationNameField()
     {
         var user = DbContext.Users.Single();
         var org = DbContext.Orgs.Single();
@@ -66,11 +71,11 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
-        Assert.Contains("Organization name", cut.Markup);
+        Assert.DoesNotContain("Organization name", cut.Markup);
+        Assert.Contains("Only active organizations where you have Owner or Admin rights are listed.", cut.Markup);
         var checkbox = cut.FindComponent<MudBlazor.MudCheckBox<bool>>();
         await cut.InvokeAsync(() => checkbox.Instance.ValueChanged.InvokeAsync(true));
 
-        Assert.DoesNotContain("Organization name", cut.Markup);
-        Assert.Contains("The project will be added to this organization.", cut.Markup);
+        Assert.Contains("Organization name", cut.Markup);
     }
 }

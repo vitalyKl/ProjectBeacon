@@ -107,6 +107,97 @@ public sealed class CreateProjectWizardTests : IDisposable
         Assert.False(scoped.Unscoped);
     }
 
+    [Fact]
+    public async Task ListAdministrableOrgs_ReturnsOnlyActiveOwnerAndAdminOrganizations()
+    {
+        var user = User.Create("multi-org-admin", "multi-org-admin@example.com", "hash");
+        var other = User.Create("other-owner", "other-owner@example.com", "hash");
+        var ownerOrg = Domain.Entities.Identity.Org.Create("Owner workspace");
+        var adminOrg = Domain.Entities.Identity.Org.Create("Admin workspace");
+        var memberOrg = Domain.Entities.Identity.Org.Create("Member only workspace");
+        var otherOrg = Domain.Entities.Identity.Org.Create("Other user's workspace");
+        var suspendedOrg = Domain.Entities.Identity.Org.Create("Suspended workspace");
+        suspendedOrg.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+
+        _db.Users.AddRange(user, other);
+        _db.Orgs.AddRange(ownerOrg, adminOrg, memberOrg, otherOrg, suspendedOrg);
+        _db.OrgMembers.AddRange(
+            OrgMember.Create(ownerOrg.Id, user.Id, MemberRole.Owner),
+            OrgMember.Create(adminOrg.Id, user.Id, MemberRole.Admin),
+            OrgMember.Create(memberOrg.Id, user.Id, MemberRole.Member),
+            OrgMember.Create(otherOrg.Id, other.Id, MemberRole.Owner),
+            OrgMember.Create(suspendedOrg.Id, user.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.Human, user.Id, false, null, null, null, null, ApiTokenCapability.None);
+        var handler = new ListAdministrableOrgsHandler(HandlerSqlite.Factory(_connection));
+
+        var result = await handler.HandleAsync(
+            new ListAdministrableOrgsCommand(actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(
+            new[] { "Admin workspace", "Owner workspace" },
+            result.Value!.Select(org => org.Name).ToArray());
+        Assert.DoesNotContain(result.Value, org => org.Id == memberOrg.Id);
+        Assert.DoesNotContain(result.Value, org => org.Id == otherOrg.Id);
+        Assert.DoesNotContain(result.Value, org => org.Id == suspendedOrg.Id);
+    }
+
+    [Fact]
+    public async Task ListAdministrableOrgs_RejectsNonHumanActor()
+    {
+        var handler = new ListAdministrableOrgsHandler(HandlerSqlite.Factory(_connection));
+        var result = await handler.HandleAsync(
+            new ListAdministrableOrgsCommand(ActorContext.Anonymous),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+    }
+
+    [Fact]
+    public async Task CreateProject_CanTargetAnotherOrganizationWhereActorIsOwner()
+    {
+        var user = User.Create("multi-org-owner", "multi-org-owner@example.com", "hash");
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.Human, user.Id, false, null, null, null, null, ApiTokenCapability.None);
+        var tenant = new TenantContext();
+        var factory = HandlerSqlite.Factory(_connection);
+        var createOrg = HandlerSqlite.CreateOrgHandler(factory, tenant);
+
+        var firstOrg = await createOrg.HandleAsync(
+            new CreateOrgCommand(new CreateOrgRequest("First workspace", null), actor),
+            TestContext.Current.CancellationToken);
+        var targetOrg = await createOrg.HandleAsync(
+            new CreateOrgCommand(new CreateOrgRequest("Second workspace", null), actor),
+            TestContext.Current.CancellationToken);
+        Assert.True(firstOrg.Success, firstOrg.Error);
+        Assert.True(targetOrg.Success, targetOrg.Error);
+
+        // Simulate a Blazor circuit whose active organization differs from the selected target.
+        tenant.Assign(null, firstOrg.Value!.Id, unscoped: false);
+
+        var result = await new CreateProjectHandler(
+                factory, auth: new AuthorizationService(), tenant)
+            .HandleAsync(
+                new CreateProjectCommand(
+                    new CreateProjectRequest("Second workspace project", null, targetOrg.Value!.Id),
+                    actor),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(targetOrg.Value.Id, result.Value!.OrgId);
+        Assert.Null(tenant.ProjectId);
+        Assert.Equal(firstOrg.Value.Id, tenant.OrgId);
+        Assert.False(tenant.Unscoped);
+    }
+
     private sealed class CapturingFactory : IBeaconDbFactory
     {
         private readonly IBeaconDbFactory _inner;

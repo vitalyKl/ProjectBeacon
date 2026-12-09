@@ -212,3 +212,51 @@ public class ListOrgsHandler : ICommandHandler<ListOrgsCommand, Result<IList<Org
         return Result.Ok((IList<OrgDto>)orgs);
     }
 }
+
+/// <summary>
+/// Lists active organizations where the caller is an exact Org Owner/Admin.
+/// SystemAdministrators may target any active organization. The unscoped read is
+/// bounded by the authenticated UserId and the two role keys; it never exposes
+/// ordinary member-only organizations.
+/// </summary>
+public sealed class ListAdministrableOrgsHandler
+    : ICommandHandler<ListAdministrableOrgsCommand, Result<IReadOnlyList<OrgDto>>>
+{
+    private readonly IBeaconDbFactory _dbFactory;
+
+    public ListAdministrableOrgsHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+
+    public async Task<Result<IReadOnlyList<OrgDto>>> HandleAsync(
+        ListAdministrableOrgsCommand command,
+        CancellationToken ct = default)
+    {
+        if (!command.Actor.IsHuman
+            || command.Actor.UserId is not { } userId
+            || userId == Guid.Empty)
+            return Result.Forbidden<IReadOnlyList<OrgDto>>();
+
+        var tenant = new TenantContext();
+        tenant.Assign(null, null, unscoped: true);
+        await using var db = _dbFactory.CreateDbContext(tenant);
+
+        var query = db.Orgs.IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(org => org.LifecycleStatus == OrganizationLifecycleStatus.Active);
+
+        if (!command.Actor.IsAdmin)
+        {
+            query = query.Where(org => db.OrgMembers.IgnoreQueryFilters().Any(member =>
+                member.OrgId == org.Id
+                && member.UserId == userId
+                && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin)));
+        }
+
+        var organizations = await query
+            .OrderBy(org => org.Name)
+            .Select(org => new OrgDto(
+                org.Id, org.Name, org.Description, org.CreatedAt, org.UpdatedAt))
+            .ToListAsync(ct);
+
+        return Result.Ok<IReadOnlyList<OrgDto>>(organizations);
+    }
+}

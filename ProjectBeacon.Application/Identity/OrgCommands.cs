@@ -34,6 +34,10 @@ public record ListOrgsRequest;
 /// Command for list orgs.
 /// </summary>
 public record ListOrgsCommand(ListOrgsRequest Request, ActorContext Actor) : ICommand<Result<IList<OrgDto>>>;
+/// <summary>Lists active organizations where the current human can create a project.</summary>
+public record ListAdministrableOrgsCommand(ActorContext Actor)
+    : ICommand<Result<IReadOnlyList<OrgDto>>>;
+
 /// <summary>
 /// An org's id, name, description, and timestamps.
 /// </summary>

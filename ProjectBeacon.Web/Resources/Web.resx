@@ -4003,4 +4003,19 @@ No Beacon-hosted coding agent.</value>
     <value>Organization</value>
   </data>
 
+  <data name="CreateProjectOrganization" xml:space="preserve">
+    <value>Organization to create the project in</value>
+  </data>
+
+  <data name="CreateProjectOrganizationHint" xml:space="preserve">
+    <value>Only active organizations where you have Owner or Admin rights are listed. The server verifies your permission again when creating the project.</value>
+  </data>
+
+  <data name="CreateNewOrganization" xml:space="preserve">
+    <value>Create a new organization instead</value>
+  </data>
+
+  <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
+    <value>Could not load organizations you can manage. Reload the page before creating a project in an existing organization.</value>
+  </data>
 </root>

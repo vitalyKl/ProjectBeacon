@@ -1,6 +1,7 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Application.Authorization;
+using ProjectBeacon.Application.Identity;
 using ProjectBeacon.Application.Persistence;
 using ProjectBeacon.Application.Projects;
 using ProjectBeacon.Domain.Entities.Identity;
@@ -13,6 +14,8 @@ public sealed class NewProjectInviteOnlyRenderTests : BUnitRenderBase
     public NewProjectInviteOnlyRenderTests()
     {
         Bunit.Services.AddScoped<IAuthorizationService, AuthorizationService>();
+        Bunit.Services.AddTransient<ListAdministrableOrgsHandler>(services =>
+            new ListAdministrableOrgsHandler(services.GetRequiredService<IBeaconDbFactory>()));
         Bunit.Services.AddSingleton<ITenantContext>(services =>
             services.GetRequiredService<TenantContext>());
         Bunit.Services.AddTransient<CreateProjectHandler>(services => new CreateProjectHandler(
@@ -31,8 +34,9 @@ public sealed class NewProjectInviteOnlyRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Projects.New>();
 
-        Assert.Contains("Create this project in the current organization (Acme)", cut.Markup);
-        Assert.Contains("The project will be added to this organization.", cut.Markup);
+        Assert.Contains("Organization to create the project in", cut.Markup);
+        Assert.Contains("Acme", cut.Markup);
+        Assert.Contains("Only active organizations where you have Owner or Admin rights are listed.", cut.Markup);
         Assert.DoesNotContain("Organization name", cut.Markup);
         Assert.DoesNotContain("Organizations are provisioned by the ProjectBeacon platform operator", cut.Markup);
         Assert.False(cut.Find("[data-testid='create-project-submit']").HasAttribute("disabled"));

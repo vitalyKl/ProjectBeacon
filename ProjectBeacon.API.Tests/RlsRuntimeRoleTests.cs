@@ -18,6 +18,7 @@ using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Billing;
 using ProjectBeacon.Application.Common;
 using ProjectBeacon.Application.Entitlements;
+using ProjectBeacon.Application.Identity;
 using ProjectBeacon.Application.Persistence;
 using ProjectBeacon.Infrastructure.Audit;
 using ProjectBeacon.Infrastructure.Entitlements;
@@ -188,6 +189,31 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         _depCross = s_depCross;
         _decisionA = s_decisionA;
         _decisionB = s_decisionB;
+    }
+
+    [Fact]
+    public async Task AdministrableOrgDiscovery_RuntimeRole_UsesUnscopedWindowButReturnsOnlyActorOwnerOrAdminMemberships()
+    {
+        _postgres.RequirePostgres();
+
+        // Simulate a live circuit bound to organization B. The handler must create its
+        // own cross-organization membership discovery scope, but still constrain the
+        // result to this authenticated user's exact Owner/Admin memberships.
+        var currentTenant = new TenantContext();
+        currentTenant.Assign(null, s_orgB, unscoped: false);
+        var factory = new BeaconDbFactory(NewAppOptions(_appConn), currentTenant);
+        var handler = new ListAdministrableOrgsHandler(factory);
+        var actor = new ActorContext(
+            ActorType.Human, _user, false, null, null, null, null, ApiTokenCapability.None);
+
+        var result = await handler.HandleAsync(
+            new ListAdministrableOrgsCommand(actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        var organizations = result.Value!;
+        Assert.Single(organizations);
+        Assert.Equal(s_orgA, organizations[0].Id);
     }
 
     [Fact]

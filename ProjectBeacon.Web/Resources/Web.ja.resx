@@ -3990,4 +3990,19 @@ Beacon がホストするコーディングエージェントは置かない。<
     <value>組織</value>
   </data>
 
+  <data name="CreateProjectOrganization" xml:space="preserve">
+    <value>プロジェクトを作成する組織</value>
+  </data>
+
+  <data name="CreateProjectOrganizationHint" xml:space="preserve">
+    <value>Owner または Admin 権限を持つ有効な組織のみ表示されます。プロジェクト作成時にサーバーが権限を再確認します。</value>
+  </data>
+
+  <data name="CreateNewOrganization" xml:space="preserve">
+    <value>新しい組織を作成する</value>
+  </data>
+
+  <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
+    <value>管理可能な組織を読み込めませんでした。既存の組織にプロジェクトを作成する前にページを再読み込みしてください。</value>
+  </data>
 </root>
