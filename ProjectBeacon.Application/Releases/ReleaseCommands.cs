@@ -34,7 +34,80 @@ public sealed record ReleaseDto(
     string? DeploymentWorkflowRunUrl = null,
     string? DeployedVersion = null,
     string? DeployedCommitSha = null,
-    DateTime? DeployedAtUtc = null);
+    DateTime? DeployedAtUtc = null,
+    ReleaseCandidateEvidenceDto? CandidateEvidence = null);
+
+public sealed record ReleaseCandidateEvidenceDto(
+    Guid CandidateId,
+    string Version,
+    string TagName,
+    string TargetBranch,
+    string BaseSha,
+    string PreparedCommitSha,
+    string CandidateSha,
+    string CandidateTreeSha,
+    int VersionPolicyRevision,
+    int ReleaseRevision,
+    string ManifestSha256,
+    DateTime PreparedAtUtc,
+    int SchemaVersion,
+    int MilestoneCount,
+    int TaskCount,
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<ReleaseCandidateTaskEvidenceDto> Tasks);
+
+public sealed record ReleaseCandidateTaskEvidenceDto(
+    Guid TaskId,
+    Guid MilestoneId,
+    string Title,
+    string Status,
+    ReleaseReviewEvidenceDto? LatestReviewRun,
+    ReleaseLocalLandingEvidenceDto? LatestLocalLandingAttempt,
+    ReleaseExternalMergeEvidenceDto? ExternalMergeProof);
+
+public sealed record ReleaseReviewEvidenceDto(
+    Guid Id,
+    string Status,
+    string ReviewerType,
+    DateTime StartedAt,
+    DateTime? CompletedAt,
+    bool IsCheckProof,
+    bool IsLandingProof,
+    string? CheckedSourceSha,
+    string? CheckedTreeSha,
+    string? CheckedBaseBranch);
+
+public sealed record ReleaseLocalLandingEvidenceDto(
+    Guid Id,
+    Guid ReviewRunId,
+    string Status,
+    string SourceBranch,
+    string SourceSha,
+    string TargetBranch,
+    string? TargetHeadSha,
+    string? CandidateTreeSha,
+    string? MergeCommitSha,
+    string? RevertCommitSha,
+    int? PostMergeCheckExitCode,
+    DateTime CreatedAt,
+    DateTime UpdatedAt,
+    DateTime? PreviewedAt,
+    DateTime? ExecutedAt,
+    DateTime? RevertedAt);
+
+public sealed record ReleaseExternalMergeEvidenceDto(
+    Guid Id,
+    Guid ReviewRunId,
+    string Repository,
+    int PullRequestNumber,
+    string PullRequestUrl,
+    string SourceBranch,
+    string TargetBranch,
+    string SourceSha,
+    string MergeCommitSha,
+    string RemoteBaseSha,
+    DateTime MergedAtUtc,
+    DateTime VerifiedAtUtc);
 
 public sealed record CreateReleaseRequest(
     string Name,
