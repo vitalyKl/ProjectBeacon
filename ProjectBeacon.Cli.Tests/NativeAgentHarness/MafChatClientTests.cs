@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Cli.Tests.NativeAgentHarness;
 
+using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
@@ -165,6 +166,52 @@ public sealed class MafChatClientTests
 
         await provider.DisposedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(provider.Disposed);
+    }
+
+    [Fact]
+    public async Task RecordsFailedProviderRequestDurationWithoutInventingFirstOutputLatency()
+    {
+        await using var llama = new ClientLlamaSwap();
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => new FailingProvider());
+        using var client = new MafChatClient(providerSession);
+
+        await Assert.ThrowsAsync<ChatProviderException>(async () =>
+        {
+            await foreach (var _ in client.GetStreamingResponseAsync(
+                [new ChatMessage(ChatRole.User, "This request fails before output.")],
+                cancellationToken: TestContext.Current.CancellationToken))
+            {
+            }
+        });
+
+        var metrics = client.ReadMetrics();
+        Assert.Equal(1, metrics.ProviderRequestCount);
+        Assert.Single(metrics.ProviderRequestDurationsMilliseconds);
+        Assert.True(metrics.ProviderRequestDurationsMilliseconds[0] >= 0);
+        Assert.Null(metrics.FirstOutputLatencyMilliseconds);
+    }
+
+    private sealed class FailingProvider : IChatProvider
+    {
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return new ChatProviderEvent(
+                ChatProviderEventKind.Usage,
+                PromptTokens: 7,
+                CompletionTokens: 0);
+            await Task.Yield();
+            throw new ChatProviderException(
+                "Synthetic provider failure before first output.",
+                (int)HttpStatusCode.BadGateway,
+                retryable: false);
+        }
     }
 
     private sealed class RecordingProvider : IChatProvider
