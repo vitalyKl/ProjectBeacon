@@ -3,6 +3,7 @@ namespace ProjectBeacon.Application.Projects;
 using Application.Authorization;
 using Application.Common;
 using Application.Persistence;
+using Application.Releases;
 using Domain.Entities.Context;
 using Domain.Entities.Reports;
 using Domain.Entities.Roadmap;
@@ -155,23 +156,30 @@ public sealed class ProjectSearchHandler
             .ToListAsync(ct);
         matches.AddRange(decisions);
 
-        var releases = await db.Releases.AsNoTracking()
-            .Where(item => item.ProjectId == request.ProjectId
-                && (item.Name.ToLower().Contains(needle)
-                    || (item.Description != null && item.Description.ToLower().Contains(needle))
-                    || (item.TargetVersion != null && item.TargetVersion.ToLower().Contains(needle))
-                    || item.TargetBranch.ToLower().Contains(needle)))
-            .OrderByDescending(item => item.UpdatedAt ?? item.CreatedAt)
-            .Take(limit)
-            .Select(item => new SearchCandidate(
-                ProjectSearchResultKind.Release,
-                item.Id,
-                item.Name,
-                (item.Description ?? string.Empty) + " " + (item.TargetVersion ?? string.Empty) + " " + item.TargetBranch,
-                "/roadmap",
-                item.UpdatedAt ?? item.CreatedAt))
-            .ToListAsync(ct);
-        matches.AddRange(releases);
+        // Releases are a separately feature-gated project capability. Use the same
+        // policy gate as the Roadmap/API rather than exposing stored release rows when
+        // Release Management is disabled.
+        var releaseAccess = await ReleaseAuthorization.RequireEnabledAsync(db, request.ProjectId, ct);
+        if (releaseAccess.Success)
+        {
+            var releases = await db.Releases.AsNoTracking()
+                .Where(item => item.ProjectId == request.ProjectId
+                    && (item.Name.ToLower().Contains(needle)
+                        || (item.Description != null && item.Description.ToLower().Contains(needle))
+                        || (item.TargetVersion != null && item.TargetVersion.ToLower().Contains(needle))
+                        || item.TargetBranch.ToLower().Contains(needle)))
+                .OrderByDescending(item => item.UpdatedAt ?? item.CreatedAt)
+                .Take(limit)
+                .Select(item => new SearchCandidate(
+                    ProjectSearchResultKind.Release,
+                    item.Id,
+                    item.Name,
+                    (item.Description ?? string.Empty) + " " + (item.TargetVersion ?? string.Empty) + " " + item.TargetBranch,
+                    "/roadmap",
+                    item.UpdatedAt ?? item.CreatedAt))
+                .ToListAsync(ct);
+            matches.AddRange(releases);
+        }
 
         var reports = await db.Reports.AsNoTracking()
             .Where(item => item.ProjectId == request.ProjectId
