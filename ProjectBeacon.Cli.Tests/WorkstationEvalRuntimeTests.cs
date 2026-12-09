@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
+using ProjectBeacon.Cli.Client.AgentHarness;
 
 public sealed class WorkstationEvalRuntimeTests
 {
@@ -50,9 +51,48 @@ public sealed class WorkstationEvalRuntimeTests
             Assert.True(result.Success, result.Error);
             Assert.Equal(authorization, runtime.Controls!.HarnessAuthorization);
             Assert.Equal("beacon-local/test-model", runtime.Model);
+            Assert.Equal(1, runtime.StopServicesCount);
             using var document = JsonDocument.Parse(result.Value!);
             Assert.StartsWith("native:session/", document.RootElement.GetProperty("transcriptRef").GetString());
             Assert.False(document.RootElement.GetProperty("interrupted").GetBoolean());
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public async Task RunEvalTurn_WithMafRuntime_UsesMafTranscriptReference()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "beacon-eval-maf-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var runtime = new CapturingRuntime(runtimeId: "maf");
+
+        try
+        {
+            var payload = JsonSerializer.Serialize(new
+            {
+                evalRunId = Guid.NewGuid(),
+                prompt = "Read a file and report.",
+                path = ".",
+                model = "beacon-local/test-model",
+                runtime = "maf"
+            });
+
+            var result = await WorkstationEval.RunEvalTurnAsync(
+                root,
+                payload,
+                runtime,
+                TimeSpan.FromMilliseconds(1),
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5),
+                TestContext.Current.CancellationToken);
+
+            Assert.True(result.Success, result.Error);
+            Assert.Equal(1, runtime.StopServicesCount);
+            using var document = JsonDocument.Parse(result.Value!);
+            Assert.StartsWith("maf:session/", document.RootElement.GetProperty("transcriptRef").GetString());
         }
         finally
         {
@@ -88,6 +128,7 @@ public sealed class WorkstationEvalRuntimeTests
 
             Assert.True(result.Success, result.Error);
             Assert.Equal(1, runtime.AbortCount);
+            Assert.Equal(1, runtime.StopServicesCount);
             using var document = JsonDocument.Parse(result.Value!);
             Assert.True(document.RootElement.GetProperty("interrupted").GetBoolean());
         }
@@ -238,16 +279,26 @@ public sealed class WorkstationEvalRuntimeTests
         return result.StdOut.Trim();
     }
 
-    private sealed class CapturingRuntime : IAgentRuntime, IAgentRuntimeCapabilities
+    private sealed class CapturingRuntime : IBeaconAgentRuntime
     {
         private readonly bool _writeEvalFile;
         private readonly bool _waitUntilAbort;
+        private readonly string _runtimeId;
         private bool _aborted;
 
-        public CapturingRuntime(bool writeEvalFile = false, bool waitUntilAbort = false)
+        public CapturingRuntime(bool writeEvalFile = false, bool waitUntilAbort = false, string runtimeId = "native")
         {
             _writeEvalFile = writeEvalFile;
             _waitUntilAbort = waitUntilAbort;
+            _runtimeId = runtimeId;
+        }
+        public string RuntimeId => _runtimeId;
+        public string RuntimeVersion => _runtimeId == "maf" ? "test-maf" : "native";
+        public int StopServicesCount { get; private set; }
+        public Task StopServicesAsync(string sessionId, CancellationToken ct = default)
+        {
+            StopServicesCount++;
+            return Task.CompletedTask;
         }
         public int AbortCount { get; private set; }
         public AgentPromptControls? Controls { get; private set; }
@@ -290,6 +341,7 @@ public sealed class WorkstationEvalRuntimeTests
         public Task AbortAsync(string sessionId, CancellationToken ct)
         {
             AbortCount++;
+            StopServicesCount++;
             _aborted = true;
             return Task.CompletedTask;
         }

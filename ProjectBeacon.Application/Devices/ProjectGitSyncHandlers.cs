@@ -92,13 +92,12 @@ public sealed class EnqueueProjectGitSyncHandler
                     (runtime, device) => new { Runtime = runtime, Device = device })
                 .Where(candidate => candidate.Device.IsOnline(now)
                     && WorkstationCapabilities.Supports(candidate.Device.ProbeJson, WorkstationCapabilities.GitSyncV1)
-                    && (targetDeviceId is null
-                        || ProjectGitSyncPreflight.IsNativeRuntime(candidate.Device.WorkstationJson)))
+                    && ProjectGitSyncPreflight.IsSupportedAgentRuntime(candidate.Device.WorkstationJson))
                 .ToList();
 
             // Match the pipeline's default target when settings initiates a project-wide sync:
-            // prefer a native runtime over a newer external-agent runtime. An explicit target
-            // from TaskDetail always wins and must be used exactly as requested.
+            // prefer the stable Native default when both Native and experimental MAF are online.
+            // An explicit target from TaskDetail always wins and must be used exactly as requested.
             var selected = targetDeviceId is { } requestedDeviceId
                 ? compatible.FirstOrDefault(candidate => candidate.Device.Id == requestedDeviceId)
                 : compatible.OrderByDescending(candidate =>
@@ -324,8 +323,8 @@ public sealed class GetProjectGitSyncCommandHandler
             return Result.Ok<WorkstationCommandDto?>(EnqueueCommandHandler.MapCommand(running));
 
         // Pending commands can be restored only when they still have a live, attached daemon
-        // capable of claiming them. Without an explicit target, use the same native-first
-        // selection as EnqueueProjectGitSyncHandler so project settings tracks the command
+        // capable of claiming them. Without an explicit target, use the same Native-first
+        // selection across supported Native/MAF workstations as EnqueueProjectGitSyncHandler so project settings tracks the command
         // that a new request would actually reuse.
         var attachedDeviceIds = await db.ProjectRuntimes.IgnoreQueryFilters()
             .Where(runtime => runtime.ProjectId == projectId)
@@ -341,7 +340,8 @@ public sealed class GetProjectGitSyncCommandHandler
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var eligibleDevices = devices
             .Where(device => device.IsOnline(now)
-                && WorkstationCapabilities.Supports(device.ProbeJson, WorkstationCapabilities.GitSyncV1))
+                && WorkstationCapabilities.Supports(device.ProbeJson, WorkstationCapabilities.GitSyncV1)
+                && ProjectGitSyncPreflight.IsSupportedAgentRuntime(device.WorkstationJson))
             .OrderByDescending(device => ProjectGitSyncPreflight.IsNativeRuntime(device.WorkstationJson))
             .ThenByDescending(device => device.LastHeartbeatAt)
             .ThenBy(device => device.Id)

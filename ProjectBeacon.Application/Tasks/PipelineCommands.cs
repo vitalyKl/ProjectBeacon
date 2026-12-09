@@ -99,7 +99,7 @@ public record PipelineStateDto(
     RemoteLandingProofDto? RemoteLandingProof = null,
     ReviewRunProofDto? LatestReviewRun = null);
 
-/// <summary>Server-computed availability of the native executor and role models.</summary>
+/// <summary>Server-computed availability of a supported workstation executor and role models.</summary>
 public record PipelineWorkstationOptionDto(
     Guid DeviceId,
     string DeviceName,
@@ -121,7 +121,9 @@ public record PipelinePreflightDto(
     GitSyncRefusalCode? LastKnownRepositoryReasonCode = null,
     string? PipelineWorkstationBlockedReason = null,
     IReadOnlyList<PipelineWorkstationOptionDto>? AvailableWorkstations = null,
-    bool IsWorkstationFixed = false);
+    bool IsWorkstationFixed = false,
+    bool HasSupportedWorkstation = false,
+    bool HasOnlineSupportedWorkstation = false);
 
 /// <summary>Finds the most recently active pipeline for the current project.</summary>
 public record GetLivePipelineTaskRequest(Guid ProjectId);

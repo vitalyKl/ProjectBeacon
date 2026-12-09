@@ -133,7 +133,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                         return await _chat.EnsureAsync(resolved.Value!, payload, ct);
 
                     AgentHarnessAuthorization? harnessAuthorization = null;
-                    if (_gate.Runtime is NativeAgentRuntime)
+                    if (_gate.Runtime is IBeaconAgentRuntime)
                     {
                         if (_http.BaseAddress is null)
                             return (false, null, "The daemon API base URL is not configured.");
@@ -331,12 +331,15 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
             && runtimeElement.ValueKind == JsonValueKind.String
                 ? runtimeElement.GetString()?.Trim().ToLowerInvariant()
                 : "native";
-        if (!string.Equals(requestedRuntime, "native", StringComparison.Ordinal))
-            return (false, null, "Only the native agent runtime is supported.");
+        if (requestedRuntime is not ("native" or "maf"))
+            return (false, null, "Eval requires the Native or MAF workstation runtime.");
         if (string.IsNullOrWhiteSpace(command.LocalRoot))
             return (false, null, CommandSandbox.RuntimeRequired);
-        if (_gate.Runtime is not NativeAgentRuntime runtime)
-            return (false, null, "The native agent runtime is unavailable.");
+        if (_gate.Runtime is not IBeaconAgentRuntime runtime)
+            return (false, null, "The selected workstation runtime does not support Beacon harness execution.");
+        if (!string.Equals(runtime.RuntimeId, requestedRuntime, StringComparison.Ordinal))
+            return (false, null,
+                $"Eval is pinned to '{requestedRuntime}', but the active workstation runtime is '{runtime.RuntimeId}'. Restart the workstation client after changing its runtime.");
         if (_http.BaseAddress is null)
             return (false, null, "The daemon API base URL is not configured.");
 
@@ -393,8 +396,8 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         string payload,
         CancellationToken ct)
     {
-        if (_gate.Runtime is not NativeAgentRuntime runtime)
-            return (false, null, "Pipeline sessions require AgentRuntime=native.");
+        if (_gate.Runtime is not IBeaconAgentRuntime runtime)
+            return (false, null, "The selected workstation runtime does not support pipeline execution.");
 
         using var doc = JsonDocument.Parse(payload);
         var root = doc.RootElement;
@@ -447,9 +450,16 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         if (string.IsNullOrWhiteSpace(command.LocalRoot))
             return (false, null, CommandSandbox.RuntimeRequired);
 
+        if (!WorkstationCommandPayloads.TryReadPipelineSession(payload, out var pinnedScope))
+            return (false, null, "Pipeline command has an invalid or unsupported runtime pin.");
+
+        if (!string.Equals(runtime.RuntimeId, pinnedScope.Runtime, StringComparison.Ordinal))
+            return (false, null,
+                $"Pipeline is pinned to '{pinnedScope.Runtime}', but the active workstation runtime is '{runtime.RuntimeId}'. Restart the workstation client after changing its runtime.");
+
         var readiness = await runtime.EnsureReadyAsync(command.LocalRoot, ct);
         if (!readiness.Ready)
-            return (false, null, readiness.Error ?? "The native agent runtime is not ready.");
+            return (false, null, readiness.Error ?? "The selected agent runtime is not ready.");
 
         var originalProjectRoot = readiness.WorkingDirectory ?? Path.GetFullPath(command.LocalRoot);
         var workstationSettings = _loadSettings();

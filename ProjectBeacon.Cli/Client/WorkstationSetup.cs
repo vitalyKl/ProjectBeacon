@@ -50,6 +50,43 @@ public static class WorkstationSetup
             settings.LlamaSwapPort = p;
         if (root.TryGetProperty("agentRuntime", out var agentRuntime) && agentRuntime.ValueKind == JsonValueKind.String)
             settings.AgentRuntime = WorkstationSettings.NormalizeAgentRuntime(agentRuntime.GetString());
+        if (root.TryGetProperty("workspaceMode", out var workspaceMode))
+        {
+            if (workspaceMode.ValueKind != JsonValueKind.String)
+                throw new InvalidOperationException("workspaceMode must be Branch or Snapshot.");
+            var requestedMode = workspaceMode.GetString()?.Trim();
+            if (string.Equals(requestedMode, "Branch", StringComparison.OrdinalIgnoreCase))
+                settings.WorkspaceMode = "Branch";
+            else if (string.Equals(requestedMode, "Snapshot", StringComparison.OrdinalIgnoreCase))
+                settings.WorkspaceMode = "Snapshot";
+            else
+                throw new InvalidOperationException("workspaceMode must be Branch or Snapshot.");
+            settings.WorkspaceModeConfigured = true;
+        }
+        if (root.TryGetProperty("worktreeRoot", out var worktreeRoot))
+        {
+            if (worktreeRoot.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+                throw new InvalidOperationException("worktreeRoot must be an absolute path or empty.");
+            var requestedRoot = worktreeRoot.ValueKind == JsonValueKind.String
+                ? worktreeRoot.GetString()?.Trim()
+                : null;
+            if (string.IsNullOrWhiteSpace(requestedRoot))
+            {
+                settings.WorktreeRoot = null;
+            }
+            else
+            {
+                if (!Path.IsPathFullyQualified(requestedRoot))
+                    throw new InvalidOperationException("Task worktree root must be an absolute path.");
+                settings.WorktreeRoot = Path.GetFullPath(requestedRoot);
+            }
+        }
+        if (root.TryGetProperty("taskWorktreeRetentionDays", out var retentionDays))
+        {
+            if (!retentionDays.TryGetInt32(out var days))
+                throw new InvalidOperationException("taskWorktreeRetentionDays must be an integer.");
+            settings.TaskWorktreeRetentionDays = Math.Clamp(days, 0, 3650);
+        }
         if (root.TryGetProperty("useOwnSwapper", out var own) &&
             (own.ValueKind == JsonValueKind.True || own.ValueKind == JsonValueKind.False))
             settings.UseOwnSwapper = own.GetBoolean();

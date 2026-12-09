@@ -14,14 +14,20 @@ using ProjectBeacon.Cli.Client.AgentHarness;
 public sealed class RunPipelineSessionDispatchTests
 {
     [Theory]
-    [InlineData("Planner", false)]
-    [InlineData("Actor", false)]
-    [InlineData("Review", false)]
-    [InlineData("Planner", true)]
-    [InlineData("Actor", true)]
-    [InlineData("Review", true)]
-    public async Task RunPipelineSession_ExecutesNativeTurn_WithScopedHarnessAuthorization(
-        string role, bool timeoutFirstProgress)
+    [InlineData("Planner", false, false)]
+    [InlineData("Actor", false, false)]
+    [InlineData("Review", false, false)]
+    [InlineData("Planner", true, false)]
+    [InlineData("Actor", true, false)]
+    [InlineData("Review", true, false)]
+    [InlineData("Planner", false, true)]
+    [InlineData("Actor", false, true)]
+    [InlineData("Review", false, true)]
+    [InlineData("Planner", true, true)]
+    [InlineData("Actor", true, true)]
+    [InlineData("Review", true, true)]
+    public async Task RunPipelineSession_ExecutesSelectedRuntime_WithScopedHarnessAuthorization(
+        string role, bool timeoutFirstProgress, bool useMaf)
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-dispatch-" + Guid.NewGuid().ToString("N"));
         var projectRoot = Path.Combine(temp, "project");
@@ -62,17 +68,30 @@ public sealed class RunPipelineSessionDispatchTests
                 http,
                 llama,
                 settingsLoader,
-                runtimeFactory: llamaSync => new NativeAgentRuntime(
-                    http,
-                    llama,
-                    llamaSync,
-                    settingsLoader,
-                    providerFactory: (_, _, _) => new StubProvider(model => requestedModel = model),
-                    mcpClientFactory: (authorization, _) =>
-                    {
-                        capturedAuthorization = authorization;
-                        return Task.FromResult<IMcpToolClient>(new StubMcpToolClient());
-                    }));
+                runtimeFactory: llamaSync => useMaf
+                    ? new MafAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        msg => { },
+                        providerFactory: (_, _, _) => new StubProvider(model => requestedModel = model),
+                        mcpClientFactory: (authorization, _) =>
+                        {
+                            capturedAuthorization = authorization;
+                            return Task.FromResult<IMcpToolClient>(new StubMcpToolClient());
+                        })
+                    : new NativeAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        providerFactory: (_, _, _) => new StubProvider(model => requestedModel = model),
+                        mcpClientFactory: (authorization, _) =>
+                        {
+                            capturedAuthorization = authorization;
+                            return Task.FromResult<IMcpToolClient>(new StubMcpToolClient());
+                        }));
             var state = new DaemonRuntimeState("http://localhost", null);
             var timing = new DaemonTiming
             {
@@ -89,8 +108,9 @@ public sealed class RunPipelineSessionDispatchTests
                 sessionId,
                 role,
                 subtaskId,
+                runtime = useMaf ? "maf" : "native",
                 reportsDiff = false,
-                title = "Native pipeline dispatch test",
+                title = useMaf ? "MAF pipeline dispatch test" : "Native pipeline dispatch test",
                 prompt = "Respond with the completion marker.",
                 model = "beacon-local/test-model",
                 contextLimit = 4096,
@@ -156,6 +176,220 @@ public sealed class RunPipelineSessionDispatchTests
     }
 
     [Fact]
+    public async Task RunPipelineSession_RejectsMafPinWhenNativeRuntimeIsActiveBeforeIssuingToken()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-runtime-pin-" + Guid.NewGuid().ToString("N"));
+        var projectId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var commandId = Guid.NewGuid();
+        const int generation = 1;
+
+        var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation);
+        using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
+        await using var llama = new ClientLlamaSwap
+        {
+            SkipRealProcess = true,
+            UseOwnSwapper = false,
+            ConfigFile = Path.Combine(temp, "llamaswap.yaml")
+        };
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, "native-data"),
+            LlamaSwapPort = 8080,
+            WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
+            WorkspaceModeConfigured = true
+        };
+        Func<WorkstationSettings> settingsLoader = () => settings;
+        var deps = new DaemonDependencies(
+            http,
+            llama,
+            settingsLoader,
+            runtimeFactory: llamaSync => new NativeAgentRuntime(
+                http,
+                llama,
+                llamaSync,
+                settingsLoader,
+                providerFactory: (_, _, _) => new StubProvider(_ => { }),
+                mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient())));
+        var state = new DaemonRuntimeState("http://localhost", null);
+        var timing = new DaemonTiming
+        {
+            ChatPollInterval = TimeSpan.FromMilliseconds(1),
+            ChatMaxDuration = TimeSpan.FromSeconds(5)
+        };
+
+        try
+        {
+            await using var services = DaemonServices.Build(deps, timing, state);
+            var executor = services.GetRequiredService<IDaemonCommandExecutor>();
+            var payload = JsonSerializer.Serialize(new
+            {
+                projectId,
+                taskId,
+                sessionId,
+                role = "Planner",
+                runtime = "maf",
+                title = "Stale MAF pipeline command",
+                prompt = "This command must not run on Native.",
+                model = "beacon-local/test-model"
+            });
+
+            var (ok, resultJson, error) = await executor.ExecuteAsync(new WorkstationDaemon.CommandWire
+            {
+                Id = commandId,
+                Kind = WorkstationCommandKind.RunPipelineSession,
+                Generation = generation,
+                LocalRoot = temp,
+                PayloadJson = payload
+            }, TestContext.Current.CancellationToken);
+
+            Assert.False(ok);
+            Assert.Null(resultJson);
+            Assert.Contains("pinned to 'maf'", error, StringComparison.OrdinalIgnoreCase);
+            Assert.Null(tokenHandler.RequestedGeneration);
+            Assert.Equal(0, tokenHandler.ProgressRequests);
+        }
+        finally
+        {
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task ChatPrompt_DispatchesToMafWithScopedHarnessAuthorization()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-chat-maf-dispatch-" + Guid.NewGuid().ToString("N"));
+        var projectRoot = Path.Combine(temp, "project");
+        var chatSessionId = Guid.NewGuid();
+        Directory.CreateDirectory(projectRoot);
+
+        try
+        {
+            await InitializeGitRepositoryAsync(projectRoot, TestContext.Current.CancellationToken);
+            var projectId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var commandId = Guid.NewGuid();
+            const int generation = 7;
+            var tokenHandler = new HarnessTokenHandler(projectId, commandId, generation);
+            using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
+            await using var llama = new ClientLlamaSwap
+            {
+                SkipRealProcess = true,
+                UseOwnSwapper = false,
+                ConfigFile = Path.Combine(temp, "llamaswap.yaml")
+            };
+            var settings = new WorkstationSettings
+            {
+                AgentDataDir = Path.Combine(temp, "maf-data"),
+                LlamaSwapPort = 8080,
+                CommandPolicy = "off",
+                WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
+                WorkspaceModeConfigured = true
+            };
+            Func<WorkstationSettings> settingsLoader = () => settings;
+            var outputLimitProvider = new OutputLimitThenCompletionProvider();
+            AgentHarnessAuthorization? capturedAuthorization = null;
+            MafAgentRuntime? runtime = null;
+            var deps = new DaemonDependencies(
+                http,
+                llama,
+                settingsLoader,
+                runtimeFactory: llamaSync =>
+                {
+                    runtime = new MafAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        providerFactory: (_, _, _) => outputLimitProvider,
+                        mcpClientFactory: (authorization, _) =>
+                        {
+                            capturedAuthorization = authorization;
+                            return Task.FromResult<IMcpToolClient>(new StubMcpToolClient());
+                        });
+                    return runtime;
+                });
+            var state = new DaemonRuntimeState("http://localhost", null);
+            var timing = new DaemonTiming
+            {
+                ChatPollInterval = TimeSpan.FromMilliseconds(1),
+                ChatIdleTimeout = TimeSpan.FromSeconds(5),
+                ChatMaxDuration = TimeSpan.FromSeconds(5)
+            };
+            await using var services = DaemonServices.Build(deps, timing, state);
+            var executor = services.GetRequiredService<IDaemonCommandExecutor>();
+            var externalSessionId = await runtime!.CreateSessionAsync(
+                "MAF chat dispatch test", TestContext.Current.CancellationToken);
+            var payload = JsonSerializer.Serialize(new
+            {
+                chatSessionId,
+                externalSessionId,
+                projectId,
+                taskId,
+                text = "Respond with the completion marker.",
+                model = "beacon-local/qwen4-35b-a3b",
+                contextLimit = 4096,
+                reasoningEffort = "medium"
+            });
+
+            var (ok, resultJson, error) = await executor.ExecuteAsync(new WorkstationDaemon.CommandWire
+            {
+                Id = commandId,
+                Kind = WorkstationCommandKind.ChatPrompt,
+                Generation = generation,
+                LocalRoot = projectRoot,
+                PayloadJson = payload
+            }, TestContext.Current.CancellationToken);
+
+            Assert.True(ok, error);
+            Assert.NotNull(resultJson);
+            Assert.NotNull(capturedAuthorization);
+            Assert.Equal(projectId, capturedAuthorization!.ProjectId);
+            Assert.Equal(taskId, capturedAuthorization.TaskId);
+            Assert.Equal(commandId, capturedAuthorization.CommandId);
+            Assert.Equal(generation, capturedAuthorization.Generation);
+            Assert.True(capturedAuthorization.IsolatedWorkspace);
+            Assert.Equal(Path.GetFullPath(projectRoot), Path.GetFullPath(capturedAuthorization.ProjectRoot!));
+            Assert.NotEqual(Path.GetFullPath(projectRoot), Path.GetFullPath(capturedAuthorization.WorkingDirectory));
+            Assert.Equal("test-short-lived-token", capturedAuthorization.ApiToken);
+            Assert.True(tokenHandler.ProgressRequests > 0);
+            Assert.Equal(2, outputLimitProvider.Requests);
+            Assert.True(outputLimitProvider.ContinuationPromptSeen,
+                "The second MAF request must contain the bounded output-continuation prompt.");
+            Assert.True(
+                string.Equals("high", outputLimitProvider.ReceivedReasoningEffort, StringComparison.Ordinal),
+                "Qwen4 does not accept medium reasoning effort through the local chat template.");
+
+            var transcriptPath = Path.Combine(temp, "sessions", externalSessionId + ".json");
+            var mafSessionPath = transcriptPath + ".maf-session.json";
+            Assert.True(File.Exists(mafSessionPath));
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Equal(
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                    File.GetUnixFileMode(mafSessionPath));
+            }
+
+            // Abort must clean the temporary command-run directory shared with Native tools.
+            var commandSessionDirectory = NativeCommandRunner.SessionHomePath(externalSessionId);
+            Directory.CreateDirectory(commandSessionDirectory);
+            await File.WriteAllTextAsync(
+                Path.Combine(commandSessionDirectory, "cleanup-sentinel.txt"),
+                "temporary command-session artifact",
+                TestContext.Current.CancellationToken);
+
+            await runtime!.AbortAsync(externalSessionId, TestContext.Current.CancellationToken);
+            Assert.False(Directory.Exists(commandSessionDirectory));
+        }
+        finally
+        {
+            await RemovePreservedWorktreesAsync(projectRoot, chatSessionId);
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task RunPipelineSession_ReturnsFailureWhenNativeTurnWasAborted()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-aborted-" + Guid.NewGuid().ToString("N"));
@@ -211,6 +445,7 @@ public sealed class RunPipelineSessionDispatchTests
                 taskId,
                 sessionId,
                 role = "Planner",
+                runtime = "native",
                 title = "Aborted pipeline dispatch test",
                 prompt = "Start and abort.",
                 model = "beacon-local/test-model"
@@ -236,8 +471,108 @@ public sealed class RunPipelineSessionDispatchTests
         }
     }
 
-    [Fact]
-    public async Task RunPipelineSession_ContinuesAndAppliesWorktreeWhenProgressFailsAfterActorReportedDone()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunPipelineSession_AbortsSelectedRuntimeWhenProgressAuthorizationIsRevoked(bool useMaf)
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-progress-revoked-" + Guid.NewGuid().ToString("N"));
+        var projectRoot = Path.Combine(temp, "project");
+        var sessionId = Guid.NewGuid();
+        Directory.CreateDirectory(projectRoot);
+
+        try
+        {
+            await InitializeGitRepositoryAsync(projectRoot, TestContext.Current.CancellationToken);
+            var projectId = Guid.NewGuid();
+            var taskId = Guid.NewGuid();
+            var commandId = Guid.NewGuid();
+            const int generation = 1;
+            var provider = new BlockingProvider();
+            var tokenHandler = new HarnessTokenHandler(
+                projectId, commandId, generation, rejectProgress: true,
+                beforeRejectProgressAsync: provider.WaitUntilStartedAsync);
+            using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
+            await using var llama = new ClientLlamaSwap
+            {
+                SkipRealProcess = true,
+                UseOwnSwapper = false,
+                ConfigFile = Path.Combine(temp, "llamaswap.yaml")
+            };
+            var settings = new WorkstationSettings
+            {
+                AgentDataDir = Path.Combine(temp, "native-data"),
+                LlamaSwapPort = 8080,
+                WorkspaceMode = WorkstationWorkspaceMode.Snapshot,
+                WorkspaceModeConfigured = true
+            };
+            Func<WorkstationSettings> settingsLoader = () => settings;
+            var deps = new DaemonDependencies(
+                http,
+                llama,
+                settingsLoader,
+                runtimeFactory: llamaSync => useMaf
+                    ? new MafAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        providerFactory: (_, _, _) => provider,
+                        mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient()))
+                    : new NativeAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        providerFactory: (_, _, _) => provider,
+                        mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(new StubMcpToolClient())));
+            var state = new DaemonRuntimeState("http://localhost", null);
+            var timing = new DaemonTiming
+            {
+                ChatPollInterval = TimeSpan.FromMilliseconds(1),
+                ChatMaxDuration = TimeSpan.FromSeconds(5)
+            };
+            await using var services = DaemonServices.Build(deps, timing, state);
+            var executor = services.GetRequiredService<IDaemonCommandExecutor>();
+            var payload = JsonSerializer.Serialize(new
+            {
+                projectId,
+                taskId,
+                sessionId,
+                role = "Planner",
+                runtime = useMaf ? "maf" : "native",
+                title = useMaf ? "MAF progress revocation test" : "Native progress revocation test",
+                prompt = "Keep working until the command is cancelled.",
+                model = "beacon-local/test-model"
+            });
+
+            var (ok, resultJson, error) = await executor.ExecuteAsync(new WorkstationDaemon.CommandWire
+            {
+                Id = commandId,
+                Kind = WorkstationCommandKind.RunPipelineSession,
+                Generation = generation,
+                LocalRoot = projectRoot,
+                PayloadJson = payload
+            }, TestContext.Current.CancellationToken);
+
+            Assert.False(ok);
+            Assert.Null(resultJson);
+            Assert.Contains("server no longer accepts progress", error!, StringComparison.OrdinalIgnoreCase);
+            Assert.True(tokenHandler.ProgressRequests >= 1,
+                "The initial progress request must be rejected; the terminal best-effort report may also be rejected.");
+            Assert.True(provider.CancellationObserved);
+        }
+        finally
+        {
+            await RemovePreservedWorktreesAsync(projectRoot, sessionId);
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunPipelineSession_ContinuesAndAppliesWorktreeWhenProgressFailsAfterActorReportedDone(bool useMaf)
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-pipeline-done-after-error-" + Guid.NewGuid().ToString("N"));
         var projectRoot = Path.Combine(temp, "project");
@@ -273,14 +608,23 @@ public sealed class RunPipelineSessionDispatchTests
                 http,
                 llama,
                 settingsLoader,
-                runtimeFactory: llamaSync => new NativeAgentRuntime(
-                    http,
-                    llama,
-                    llamaSync,
-                    settingsLoader,
-                    providerFactory: (_, _, _) => new ActorReportProvider(),
-                    mcpClientFactory: (authorization, _) => Task.FromResult<IMcpToolClient>(
-                        new ReportAndEditMcpToolClient(authorization.WorkingDirectory, tokenHandler.MarkSubtaskReported))));
+                runtimeFactory: llamaSync => useMaf
+                    ? new MafAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        providerFactory: (_, _, _) => new MafActorReportProvider(),
+                        mcpClientFactory: (authorization, _) => Task.FromResult<IMcpToolClient>(
+                            new ReportAndEditMcpToolClient(authorization.WorkingDirectory, tokenHandler.MarkSubtaskReported)))
+                    : new NativeAgentRuntime(
+                        http,
+                        llama,
+                        llamaSync,
+                        settingsLoader,
+                        providerFactory: (_, _, _) => new ActorReportProvider(),
+                        mcpClientFactory: (authorization, _) => Task.FromResult<IMcpToolClient>(
+                            new ReportAndEditMcpToolClient(authorization.WorkingDirectory, tokenHandler.MarkSubtaskReported))));
             var state = new DaemonRuntimeState("http://localhost", null);
             var timing = new DaemonTiming
             {
@@ -297,7 +641,8 @@ public sealed class RunPipelineSessionDispatchTests
                 sessionId = pipelineSessionId,
                 subtaskId,
                 role = "Actor",
-                title = "Actor progress transport resilience test",
+                runtime = useMaf ? "maf" : "native",
+                title = useMaf ? "MAF Actor tool batch resilience test" : "Native Actor progress transport resilience test",
                 prompt = "Make the assigned change and report it.",
                 model = "beacon-local/test-model",
                 reportsDiff = true
@@ -485,6 +830,50 @@ public sealed class RunPipelineSessionDispatchTests
         }
     }
 
+    private sealed class MafActorReportProvider : IChatProvider
+    {
+        private int _requests;
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (Interlocked.Increment(ref _requests) == 1)
+            {
+                var functionName = request.Tools
+                    .Select(tool => tool?["function"]?["name"]?.GetValue<string>())
+                    .FirstOrDefault(name => string.Equals(name, "beacon_execute_tool_batch", StringComparison.Ordinal));
+                if (functionName is null)
+                    throw new InvalidOperationException("MAF did not expose the Beacon batch function to the model provider.");
+
+                var batchSchema = request.Tools
+                    .First(tool => string.Equals(
+                        tool?["function"]?["name"]?.GetValue<string>(),
+                        "beacon_execute_tool_batch",
+                        StringComparison.Ordinal));
+                var names = batchSchema["function"]?["parameters"]?["properties"]?["calls"]?["items"]?["properties"]?["name"]?["enum"] as JsonArray;
+                if (names?.Any(name => string.Equals(name?.GetValue<string>(), "subtask_report_result", StringComparison.Ordinal)) != true)
+                    throw new InvalidOperationException("MAF did not expose the scoped Actor result tool in its batch schema.");
+
+                yield return new ChatProviderEvent(
+                    ChatProviderEventKind.ToolCallDelta,
+                    ToolIndex: 0,
+                    ToolCallId: "maf-actor-report",
+                    ToolName: "beacon_execute_tool_batch",
+                    ToolArguments: """{"calls":[{"name":"subtask_report_result","arguments":{"summary":"The change is complete.","diffRef":""}}]}""");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "tool_calls");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+                yield break;
+            }
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "The Actor result is recorded.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 24, CompletionTokens: 8);
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+        }
+    }
+
     private sealed class ReportAndEditMcpToolClient(string workingDirectory, Action onReported) : IMcpToolClient
     {
         public JsonArray OpenAiTools { get; } =
@@ -527,7 +916,9 @@ public sealed class RunPipelineSessionDispatchTests
         Guid commandId,
         int generation,
         bool failFirstProgress = false,
-        bool timeoutFirstProgress = false) : HttpMessageHandler
+        bool timeoutFirstProgress = false,
+        bool rejectProgress = false,
+        Func<CancellationToken, Task>? beforeRejectProgressAsync = null) : HttpMessageHandler
     {
         public int? RequestedGeneration { get; private set; }
 
@@ -535,6 +926,8 @@ public sealed class RunPipelineSessionDispatchTests
         private int _failedProgressRequests;
         private int _failFirstProgress = failFirstProgress ? 1 : 0;
         private readonly bool _timeoutFirstProgress = timeoutFirstProgress;
+        private readonly bool _rejectProgress = rejectProgress;
+        private readonly Func<CancellationToken, Task>? _beforeRejectProgressAsync = beforeRejectProgressAsync;
         public int ProgressRequests => Volatile.Read(ref _progressRequests);
         public int FailedProgressRequests => Volatile.Read(ref _failedProgressRequests);
 
@@ -558,6 +951,14 @@ public sealed class RunPipelineSessionDispatchTests
                 if (progress.RootElement.GetProperty("generation").GetInt32() != generation)
                     return new HttpResponseMessage(HttpStatusCode.Conflict);
 
+                if (_rejectProgress)
+                {
+                    if (_beforeRejectProgressAsync is not null)
+                        await _beforeRejectProgressAsync(cancellationToken);
+                    Interlocked.Increment(ref _progressRequests);
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                }
+
                 if (Interlocked.Exchange(ref _failFirstProgress, 0) == 1)
                 {
                     Interlocked.Increment(ref _failedProgressRequests);
@@ -569,6 +970,12 @@ public sealed class RunPipelineSessionDispatchTests
                 Interlocked.Increment(ref _progressRequests);
                 return new HttpResponseMessage(HttpStatusCode.OK);
             }
+
+            if (path?.StartsWith("/v1/chat/sessions/", StringComparison.OrdinalIgnoreCase) == true)
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{}")
+                };
 
             if (path != $"/v1/commands/{commandId:D}/harness-token")
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -593,6 +1000,72 @@ public sealed class RunPipelineSessionDispatchTests
         }
     }
 
+    private sealed class BlockingProvider : IChatProvider
+    {
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _cancellationObserved;
+        public bool CancellationObserved => Volatile.Read(ref _cancellationObserved) == 1;
+
+        public Task WaitUntilStartedAsync(CancellationToken ct)
+            => _started.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            // Observe cancellation as soon as the provider receives its turn token. The
+            // progress-revocation test can cancel immediately after this startup handshake,
+            // before the iterator is resumed after its first yielded event.
+            using var cancellationRegistration = ct.Register(
+                () => Volatile.Write(ref _cancellationObserved, 1));
+            _started.TrySetResult();
+            ct.ThrowIfCancellationRequested();
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Started.");
+
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+        }
+    }
+
+    private sealed class OutputLimitThenCompletionProvider : IChatProvider
+    {
+        private int _requests;
+        private int _continuationPromptSeen;
+
+        public int Requests => Volatile.Read(ref _requests);
+        public bool ContinuationPromptSeen => Volatile.Read(ref _continuationPromptSeen) == 1;
+        public string? ReceivedReasoningEffort { get; private set; }
+
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            var requestNumber = Interlocked.Increment(ref _requests);
+            if (requestNumber == 1)
+                ReceivedReasoningEffort = request.ReasoningEffort;
+            if (requestNumber == 2
+                && request.Messages.ToJsonString().Contains(
+                    "Continue from the exact point where it ended",
+                    StringComparison.OrdinalIgnoreCase))
+                Volatile.Write(ref _continuationPromptSeen, 1);
+
+            if (requestNumber == 1)
+            {
+                yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Partial response.");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 10, CompletionTokens: 20);
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "max_tokens");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+                yield break;
+            }
+
+            yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Continuation completed.");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 18, CompletionTokens: 8);
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+            await Task.CompletedTask;
+        }
+    }
+
     private sealed class StubProvider(Action<string> setModel, string finishReason = "stop") : IChatProvider
     {
         public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
@@ -604,6 +1077,7 @@ public sealed class RunPipelineSessionDispatchTests
             yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Pipeline agent completed.");
             yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 12, CompletionTokens: 7);
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: finishReason);
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
             await Task.CompletedTask;
         }
     }

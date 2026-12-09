@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Cli.Client.AgentHarness;
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -135,6 +136,58 @@ internal sealed class NativeToolCallAccumulator(int index)
         catch (JsonException)
         {
             return false;
+        }
+    }
+}
+
+internal sealed record NativeAgentProviderMetrics(
+    int ProviderRequestCount,
+    long FirstProviderRequestStartedAt,
+    long FirstOutputTimestamp,
+    IReadOnlyList<double> ProviderRequestDurationsMilliseconds);
+
+internal sealed class NativeAgentProviderMetricsCollector
+{
+    private readonly object _sync = new();
+    private readonly List<double> _durationsMilliseconds = [];
+    private int _providerRequestCount;
+    private long _firstProviderRequestStartedAt;
+    private long _firstOutputTimestamp;
+
+    public async Task RunRequestAsync(Func<Task> request)
+    {
+        var startedAt = Stopwatch.GetTimestamp();
+        lock (_sync)
+        {
+            _providerRequestCount++;
+            if (_firstProviderRequestStartedAt == 0)
+                _firstProviderRequestStartedAt = startedAt;
+        }
+
+        try
+        {
+            await request();
+        }
+        finally
+        {
+            var duration = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+            lock (_sync)
+                _durationsMilliseconds.Add(duration);
+        }
+    }
+
+    public void MarkFirstOutput()
+        => Interlocked.CompareExchange(ref _firstOutputTimestamp, Stopwatch.GetTimestamp(), 0);
+
+    public NativeAgentProviderMetrics Read()
+    {
+        lock (_sync)
+        {
+            return new NativeAgentProviderMetrics(
+                _providerRequestCount,
+                _firstProviderRequestStartedAt,
+                Interlocked.Read(ref _firstOutputTimestamp),
+                _durationsMilliseconds.ToArray());
         }
     }
 }

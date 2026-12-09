@@ -61,6 +61,28 @@ public sealed class EvalRunTests
     }
 
     [Fact]
+    public void Pin_AcceptsMafRuntime()
+    {
+        var run = EvalRun.Create(Guid.NewGuid(), Guid.NewGuid(), "pair-maf", EvalCondition.WithBrief);
+
+        run.Pin("provider/test", 0.2, "high", "read", 120, "revision", "dotnet test", " MAF ");
+
+        Assert.Equal("maf", run.Runtime);
+        Assert.Equal("provider/test", run.Model);
+    }
+
+    [Theory]
+    [InlineData("opencode")]
+    [InlineData("shell")]
+    public void Pin_RejectsUnsupportedRuntime(string runtime)
+    {
+        var run = EvalRun.Create(Guid.NewGuid(), Guid.NewGuid(), "pair-invalid", EvalCondition.WithBrief);
+
+        Assert.Throws<ArgumentException>(() =>
+            run.Pin("provider/test", 0.2, "low", "read", 120, "revision", "dotnet test", runtime));
+    }
+
+    [Fact]
     public void Complete_SetsFailedState()
     {
         var run = EvalRun.Create(Guid.NewGuid(), Guid.NewGuid(), "pair-2", EvalCondition.WithoutBrief);

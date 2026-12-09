@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Cli.Client.AgentHarness;
 
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -14,11 +15,43 @@ using ProjectBeacon.Cli.Client.ModelSwapping;
 /// Provider selection, credentials, local-model swapping, request scheduling and SSE parsing
 /// remain owned by Beacon.
 /// </summary>
+internal sealed record MafChatClientMetrics(
+    int ProviderRequestCount,
+    double? FirstOutputLatencyMilliseconds,
+    IReadOnlyList<double> ProviderRequestDurationsMilliseconds);
+
 internal sealed class MafChatClient(NativeAgentProviderSession providerSession) : IChatClient
 {
+    internal const int MaxBufferedUpdates = 64;
+
     private readonly NativeAgentProviderSession _providerSession = providerSession;
     private readonly object _usageLock = new();
     private readonly UsageDetails _usage = new();
+    private readonly object _metricsLock = new();
+    private readonly List<double> _providerRequestDurationsMilliseconds = [];
+    private int _providerRequestCount;
+    private long _firstProviderRequestStartedAt;
+    private long _firstOutputTimestamp;
+
+    internal long FirstOutputTimestamp => Interlocked.Read(ref _firstOutputTimestamp);
+
+    internal MafChatClientMetrics ReadMetrics()
+    {
+        lock (_metricsLock)
+        {
+            var firstOutputTimestamp = Interlocked.Read(ref _firstOutputTimestamp);
+            var firstOutputLatency = _firstProviderRequestStartedAt > 0 && firstOutputTimestamp > 0
+                ? Stopwatch.GetElapsedTime(_firstProviderRequestStartedAt, firstOutputTimestamp).TotalMilliseconds
+                : (double?)null;
+            return new MafChatClientMetrics(
+                _providerRequestCount,
+                firstOutputLatency,
+                _providerRequestDurationsMilliseconds.ToArray());
+        }
+    }
+
+    private void MarkFirstOutput()
+        => Interlocked.CompareExchange(ref _firstOutputTimestamp, Stopwatch.GetTimestamp(), 0);
 
     public UsageDetails ReadUsage()
     {
@@ -73,17 +106,34 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var request = BuildRequest(messages, options);
-        var channel = Channel.CreateUnbounded<ChatResponseUpdate>(
-            new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
+        // Transcript persistence and Harness orchestration can be slower than provider token
+        // delivery. Keep a bounded queue so a fast local model cannot accumulate an unbounded
+        // number of pending text/reasoning updates in memory.
+        var channel = Channel.CreateBounded<ChatResponseUpdate>(
+            new BoundedChannelOptions(MaxBufferedUpdates)
+            {
+                FullMode = BoundedChannelFullMode.Wait,
+                SingleReader = true,
+                SingleWriter = true
+            });
         using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         var requestTask = _providerSession.RunModelRequestAsync(async () =>
         {
+            var requestStartedAt = Stopwatch.GetTimestamp();
+            lock (_metricsLock)
+            {
+                _providerRequestCount++;
+                if (_firstProviderRequestStartedAt == 0)
+                    _firstProviderRequestStartedAt = requestStartedAt;
+            }
+
             try
             {
                 var provider = _providerSession.CreateProvider();
                 var toolCalls = new SortedDictionary<int, NativeToolCallAccumulator>();
                 string? finishReason = null;
+                var streamCompleted = false;
 
                 await foreach (var item in provider.StreamAsync(request, requestCts.Token)
                     .WithCancellation(requestCts.Token).ConfigureAwait(false))
@@ -93,12 +143,14 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
                     switch (item.Kind)
                     {
                         case ChatProviderEventKind.TextDelta when !string.IsNullOrEmpty(item.Text):
+                            MarkFirstOutput();
                             await channel.Writer.WriteAsync(
                                 new ChatResponseUpdate(ChatRole.Assistant, item.Text),
                                 requestCts.Token);
                             break;
 
                         case ChatProviderEventKind.ReasoningDelta when !string.IsNullOrEmpty(item.Text):
+                            MarkFirstOutput();
                             await channel.Writer.WriteAsync(
                                 new ChatResponseUpdate(
                                     ChatRole.Assistant,
@@ -108,6 +160,7 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
 
                         case ChatProviderEventKind.ToolCallDelta:
                             {
+                                MarkFirstOutput();
                                 var index = item.ToolIndex ?? 0;
                                 if (!toolCalls.TryGetValue(index, out var accumulator))
                                 {
@@ -142,11 +195,19 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
                             }
 
                         case ChatProviderEventKind.Finished:
-                            if (!string.Equals(item.FinishReason, "done", StringComparison.OrdinalIgnoreCase))
+                            if (string.Equals(item.FinishReason, "done", StringComparison.OrdinalIgnoreCase))
+                                streamCompleted = true;
+                            else if (!string.IsNullOrWhiteSpace(item.FinishReason))
                                 finishReason = item.FinishReason;
                             break;
                     }
                 }
+
+                // Do not hand incomplete text or tool-call state to MAF. Built-in providers
+                // enforce their own wire terminators; this adapter guard keeps the IChatProvider
+                // contract fail-closed for alternate and test providers as well.
+                if (!streamCompleted)
+                    throw new InvalidDataException("Chat provider stream ended before its completion marker.");
 
                 if (toolCalls.Count > 0)
                 {
@@ -189,6 +250,12 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
             {
                 channel.Writer.TryComplete(ex);
                 throw;
+            }
+            finally
+            {
+                var duration = Stopwatch.GetElapsedTime(requestStartedAt).TotalMilliseconds;
+                lock (_metricsLock)
+                    _providerRequestDurationsMilliseconds.Add(duration);
             }
         }, requestCts.Token);
 
@@ -394,7 +461,7 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
         => finishReason.Trim().ToLowerInvariant() switch
         {
             "tool_calls" => ChatFinishReason.ToolCalls,
-            "length" => ChatFinishReason.Length,
+            "length" or "max_tokens" or "max_output_tokens" => ChatFinishReason.Length,
             "content_filter" => ChatFinishReason.ContentFilter,
             _ => ChatFinishReason.Stop
         };

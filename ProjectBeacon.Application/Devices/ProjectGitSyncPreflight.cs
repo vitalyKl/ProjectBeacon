@@ -65,6 +65,8 @@ internal static class ProjectGitSyncPreflight
         DaemonDevice? Device,
         bool HasNativeWorkstation,
         bool HasOnlineNativeWorkstation,
+        bool HasSupportedWorkstation,
+        bool HasOnlineSupportedWorkstation,
         string? BlockedReason,
         IReadOnlyList<PipelineWorkstationOption> AvailableWorkstations,
         bool IsWorkstationFixed);
@@ -91,15 +93,15 @@ internal static class ProjectGitSyncPreflight
             : await db.DaemonDevices.IgnoreQueryFilters()
                 .Where(device => runtimeDeviceIds.Contains(device.Id))
                 .ToListAsync(ct);
-        var nativeDevices = devices
-            .Where(device => IsNativeRuntime(device.WorkstationJson))
+        var supportedDevices = devices
+            .Where(device => IsSupportedAgentRuntime(device.WorkstationJson))
             .ToList();
-        var onlineNativeDevices = nativeDevices
+        var onlineSupportedDevices = supportedDevices
             .Where(device => device.IsOnline(utcNow))
             .OrderBy(device => device.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(device => device.Id)
             .ToList();
-        var availableWorkstations = nativeDevices
+        var availableWorkstations = supportedDevices
             .OrderBy(device => device.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(device => device.Id)
             .Select(device => new PipelineWorkstationOption(
@@ -108,14 +110,34 @@ internal static class ProjectGitSyncPreflight
                 device.IsOnline(utcNow)))
             .ToArray();
 
+        var nativeDevices = devices
+            .Where(device => IsNativeRuntime(device.WorkstationJson))
+            .ToList();
+        var onlineNativeDevices = nativeDevices
+            .Where(device => device.IsOnline(utcNow))
+            .ToList();
+
+        PipelineWorkstationResolution CreateResolution(
+            DaemonDevice? device,
+            string? blockedReason,
+            bool isWorkstationFixed,
+            bool? hasNativeWorkstation = null,
+            bool? hasOnlineNativeWorkstation = null)
+            => new(
+                device,
+                hasNativeWorkstation ?? nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation ?? onlineNativeDevices.Count > 0,
+                supportedDevices.Count > 0,
+                onlineSupportedDevices.Count > 0,
+                blockedReason,
+                availableWorkstations,
+                isWorkstationFixed);
+
         if (requestedDeviceId == Guid.Empty)
         {
-            return new PipelineWorkstationResolution(
+            return CreateResolution(
                 null,
-                nativeDevices.Count > 0,
-                onlineNativeDevices.Count > 0,
                 "PipelineWorkstationSelectionInvalid",
-                availableWorkstations,
                 task.PipelineDeviceId is not null);
         }
 
@@ -143,13 +165,12 @@ internal static class ProjectGitSyncPreflight
 
             if (historicalDeviceIds.Length > 1)
             {
-                return new PipelineWorkstationResolution(
+                return CreateResolution(
                     null,
-                    nativeDevices.Count > 0 || historicalDeviceIds.Length > 0,
-                    false,
                     "PipelineWorkstationHistoryAmbiguous",
-                    availableWorkstations,
-                    true);
+                    true,
+                    hasNativeWorkstation: true,
+                    hasOnlineNativeWorkstation: false);
             }
 
             if (historicalDeviceIds.Length == 1)
@@ -164,13 +185,12 @@ internal static class ProjectGitSyncPreflight
             && requestedFixedDeviceId != fixedDeviceId)
         {
             var fixedDevice = devices.FirstOrDefault(device => device.Id == fixedDeviceId);
-            return new PipelineWorkstationResolution(
+            return CreateResolution(
                 fixedDevice,
-                nativeDevices.Count > 0,
-                fixedDevice?.IsOnline(utcNow) == true,
                 "PipelineWorkstationSelectionMismatch",
-                availableWorkstations,
-                true);
+                true,
+                hasNativeWorkstation: nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation: fixedDevice?.IsOnline(utcNow) == true);
         }
 
         if (selectedDeviceId is null && requestedDeviceId is { } explicitlyRequestedDeviceId)
@@ -178,86 +198,75 @@ internal static class ProjectGitSyncPreflight
 
         if (selectedDeviceId is null)
         {
-            if (onlineNativeDevices.Count == 0)
+            if (onlineSupportedDevices.Count == 0)
             {
-                return new PipelineWorkstationResolution(
+                return CreateResolution(
                     null,
-                    nativeDevices.Count > 0,
-                    false,
-                    nativeDevices.Count > 0
-                        ? "PipelineNativeWorkstationOffline"
-                        : "PipelineNoNativeWorkstation",
-                    availableWorkstations,
+                    supportedDevices.Count > 0
+                        ? "PipelineWorkstationOffline"
+                        : "PipelineNoSupportedWorkstation",
                     false);
             }
 
-            if (onlineNativeDevices.Count > 1)
+            if (onlineSupportedDevices.Count > 1)
             {
-                return new PipelineWorkstationResolution(
+                return CreateResolution(
                     null,
-                    true,
-                    true,
                     "PipelineWorkstationSelectionRequired",
-                    availableWorkstations,
                     false);
             }
 
-            selectedDeviceId = onlineNativeDevices[0].Id;
+            selectedDeviceId = onlineSupportedDevices[0].Id;
         }
 
         var selectedDevice = devices.FirstOrDefault(device => device.Id == selectedDeviceId.Value);
         var isAttached = runtimeDeviceIds.Contains(selectedDeviceId.Value);
         if (!isAttached)
         {
-            return new PipelineWorkstationResolution(
+            return CreateResolution(
                 selectedDevice,
-                nativeDevices.Count > 0,
-                false,
                 "PipelineWorkstationNotAttached",
-                availableWorkstations,
-                isWorkstationFixed);
+                isWorkstationFixed,
+                hasNativeWorkstation: nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation: false);
         }
 
         if (selectedDevice is null)
         {
-            return new PipelineWorkstationResolution(
+            return CreateResolution(
                 null,
-                nativeDevices.Count > 0,
-                false,
                 "PipelineWorkstationNotAttached",
-                availableWorkstations,
-                isWorkstationFixed);
+                isWorkstationFixed,
+                hasNativeWorkstation: nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation: false);
         }
 
-        if (!IsNativeRuntime(selectedDevice.WorkstationJson))
+        if (!IsSupportedAgentRuntime(selectedDevice.WorkstationJson))
         {
-            return new PipelineWorkstationResolution(
+            return CreateResolution(
                 selectedDevice,
-                nativeDevices.Count > 0,
-                false,
-                "PipelineWorkstationNotNative",
-                availableWorkstations,
-                isWorkstationFixed);
+                "PipelineWorkstationRuntimeUnsupported",
+                isWorkstationFixed,
+                hasNativeWorkstation: nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation: false);
         }
 
         if (!selectedDevice.IsOnline(utcNow))
         {
-            return new PipelineWorkstationResolution(
+            return CreateResolution(
                 selectedDevice,
-                true,
-                false,
-                "PipelineNativeWorkstationOffline",
-                availableWorkstations,
-                isWorkstationFixed);
+                "PipelineWorkstationOffline",
+                isWorkstationFixed,
+                hasNativeWorkstation: nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation: false);
         }
 
-        return new PipelineWorkstationResolution(
+        return CreateResolution(
             selectedDevice,
-            true,
-            true,
             null,
-            availableWorkstations,
-            isWorkstationFixed);
+            isWorkstationFixed,
+            hasNativeWorkstation: nativeDevices.Count > 0,
+            hasOnlineNativeWorkstation: IsNativeRuntime(selectedDevice.WorkstationJson));
     }
 
     /// <summary>Compare-and-set the immutable task workstation pin inside the caller's transaction.</summary>
@@ -315,45 +324,100 @@ internal static class ProjectGitSyncPreflight
         "PipelineWorkstationHistoryAmbiguous" =>
             "This task has pipeline runs on multiple workstations. Its local task worktree cannot be selected safely; reconcile or migrate the worktree explicitly before continuing.",
         "PipelineWorkstationSelectionRequired" =>
-            "Several native workstations are available. Select the workstation that owns this task's local worktree before starting the pipeline.",
+            "Several supported workstations are available. Select the workstation that owns this task's local worktree before starting the pipeline.",
         "PipelineWorkstationSelectionMismatch" =>
             "This task is already bound to another workstation. Changing its workspace owner requires an explicit migration; the pipeline will not be rerouted automatically.",
         "PipelineWorkstationSelectionInvalid" =>
             "The selected workstation ID is invalid.",
         "PipelineWorkstationNotAttached" =>
             "The workstation pinned to this task is no longer attached to the project. Reattach it or explicitly migrate the task worktree; automatic rerouting is disabled.",
-        "PipelineWorkstationNotNative" =>
-            "The workstation pinned to this task no longer advertises the native runtime. Restore its native runtime or explicitly migrate the task worktree.",
-        "PipelineNativeWorkstationOffline" =>
-            "The native workstation pinned to this task is offline.",
-        "PipelineNoNativeWorkstation" =>
-            "No native workstation is attached to this project.",
+        "PipelineWorkstationRuntimeUnsupported" =>
+            "The workstation pinned to this task no longer advertises a supported agent runtime. Enable Native or experimental MAF, or explicitly migrate the task worktree.",
+        "PipelineWorkstationOffline" =>
+            "The workstation pinned to this task is offline.",
+        "PipelineNoSupportedWorkstation" =>
+            "No supported agent workstation is attached to this project.",
         _ => "The task's pinned pipeline workstation is unavailable."
     };
 
-    /// <summary>Matches the pipeline's native-workstation eligibility rule.</summary>
-    public static bool IsNativeRuntime(string? workstationJson)
+    /// <summary>
+    /// Reads the single configured workstation runtime. Legacy settings without a selector
+    /// retain the Native default; malformed, duplicated or unknown selectors fail closed.
+    /// </summary>
+    public static string? ReadAgentRuntime(string? workstationJson)
     {
         if (string.IsNullOrWhiteSpace(workstationJson))
-            return true;
+            return "native";
         try
         {
             using var document = JsonDocument.Parse(workstationJson);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
-                return false;
+                return null;
             var runtimeProperties = document.RootElement.EnumerateObject()
                 .Where(property => string.Equals(
                     property.Name, "agentRuntime", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
-            return runtimeProperties.Length == 0
-                || runtimeProperties.All(property => property.Value.ValueKind == JsonValueKind.String
-                    && string.Equals(property.Value.GetString(), "native", StringComparison.OrdinalIgnoreCase));
+            if (runtimeProperties.Length == 0)
+                return "native";
+            if (runtimeProperties.Length != 1 || runtimeProperties[0].Value.ValueKind != JsonValueKind.String)
+                return null;
+            var runtime = runtimeProperties[0].Value.GetString()?.Trim().ToLowerInvariant();
+            return runtime is "native" or "maf" ? runtime : null;
         }
         catch (JsonException)
         {
-            return false;
+            return null;
         }
     }
+
+    /// <summary>
+    /// Reads the runtime actually loaded by the daemon from its heartbeat probe.
+    /// Older daemons did not report runtime status and can only have been Native; a present but
+    /// malformed or unsupported status fails closed.
+    /// </summary>
+    public static string? ReadActiveAgentRuntime(string? probeJson)
+    {
+        if (string.IsNullOrWhiteSpace(probeJson))
+            return "native";
+
+        try
+        {
+            using var document = JsonDocument.Parse(probeJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return null;
+
+            var statusProperties = document.RootElement.EnumerateObject()
+                .Where(property => string.Equals(
+                    property.Name, "agentRuntime", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (statusProperties.Length == 0)
+                return "native";
+            if (statusProperties.Length != 1 || statusProperties[0].Value.ValueKind != JsonValueKind.Object)
+                return null;
+
+            var runtimeProperties = statusProperties[0].Value.EnumerateObject()
+                .Where(property => string.Equals(
+                    property.Name, "runtime", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (runtimeProperties.Length != 1 || runtimeProperties[0].Value.ValueKind != JsonValueKind.String)
+                return null;
+
+            var runtime = runtimeProperties[0].Value.GetString()?.Trim().ToLowerInvariant();
+            return runtime is "native" or "maf" ? runtime : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Identifies Native for preferred selection; missing legacy values retain the Native default.</summary>
+    public static bool IsNativeRuntime(string? workstationJson) =>
+        string.Equals(ReadAgentRuntime(workstationJson), "native", StringComparison.Ordinal);
+
+    /// <summary>Accepts the workstation-local Native and experimental MAF agent runtimes.</summary>
+    public static bool IsSupportedAgentRuntime(string? workstationJson) =>
+        ReadAgentRuntime(workstationJson) is not null;
 
     public static async Task<State> EvaluateAsync(
         IBeaconDb db,

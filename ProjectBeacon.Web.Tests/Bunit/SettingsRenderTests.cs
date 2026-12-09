@@ -239,6 +239,18 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void Workstations_RendersTaskWorkspaceControlsAndProjectMergePolicyLink()
+    {
+        var cut = Bunit.RenderComponent<Features.Settings.Workstations>();
+
+        Assert.Contains("Task workspace", cut.Markup);
+        Assert.Contains("Workspace mode", cut.Markup);
+        Assert.Contains("Persistent task branches", cut.Markup);
+        Assert.Contains("Merged worktree retention (days)", cut.Markup);
+        Assert.Contains("href=\"/project/settings\"", cut.Markup);
+    }
+
+    [Fact]
     public void ProjectManage_GroupsSectionsIntoPermissionAwareTabs()
     {
         var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();

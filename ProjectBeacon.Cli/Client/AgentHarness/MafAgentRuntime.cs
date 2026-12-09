@@ -18,6 +18,13 @@ using ProjectBeacon.Cli.Client.ModelSwapping;
 /// </summary>
 internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 {
+    private const int MaxOutputContinuations = 3;
+    private const string OutputContinuationPrompt =
+        "The previous assistant response stopped because the output-token limit was reached. " +
+        "Continue from the exact point where it ended. Do not repeat content already provided. " +
+        "Preserve every requirement from the original task, complete any remaining requested work, " +
+        "and do not claim the task is complete until all requested parts are addressed.";
+
     private readonly ClientLlamaSwap _llama;
     private readonly IDaemonLlamaSync _llamaSync;
     private readonly Func<WorkstationSettings> _loadSettings;
@@ -94,8 +101,11 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             throw new InvalidOperationException("Select a model before sending a prompt.");
 
         CancellationTokenSource turnCts;
+        TaskCompletionSource<bool> activeTaskCompletion;
         int turnNumber;
         AgentTurnStatus? previousTurnStatus;
+        string? interruptedUserPrompt;
+        string? interruptedToolEvidence;
         string? previousModel;
         int? previousContextLimit;
         JsonObject userMessage;
@@ -107,11 +117,19 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 
             NativeAgentSessionStore.RecoverInterruptedToolCalls(session);
             previousTurnStatus = session.TurnStatus;
+            interruptedUserPrompt = session.Messages
+                .LastOrDefault(message => string.Equals(
+                    message["role"]?.GetValue<string>(), "user", StringComparison.OrdinalIgnoreCase))?["content"]?.GetValue<string>();
+            interruptedToolEvidence = IsInterruptedOrIncompleteTurn(previousTurnStatus)
+                ? BuildToolJournalRecoveryEvidence(session.ToolJournal, session.TurnNumber)
+                : null;
             previousModel = session.LastModel;
             previousContextLimit = session.ContextLimit;
 
             turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             session.ActiveTurn = turnCts;
+            activeTaskCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            session.ActiveTask = activeTaskCompletion.Task;
             var modelChanged = !string.Equals(previousModel, selectedModel, StringComparison.Ordinal);
             if (modelChanged)
             {
@@ -161,20 +179,110 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                     session.ContextLimit = previousContextLimit;
                     session.Messages.Remove(userMessage);
                 }
+                if (ReferenceEquals(session.ActiveTask, activeTaskCompletion.Task))
+                    session.ActiveTask = null;
             }
             turnCts.Dispose();
+            activeTaskCompletion.TrySetResult(true);
             throw;
         }
 
         var isLocalModel = selectedModel.StartsWith("beacon-local/", StringComparison.OrdinalIgnoreCase);
         var localModelName = isLocalModel ? selectedModel["beacon-local/".Length..] : string.Empty;
         var concurrentTask = !isLocalModel || _llama.IsModelConcurrent(localModelName);
-        var task = _llamaSync.RunModelTaskAsync(
-            concurrentTask,
-            taskLease => RunTurnAsync(session, turnNumber, selectedModel, text, controls, taskLease, turnCts.Token),
-            turnCts.Token);
+        Task scheduledTask;
+        try
+        {
+            scheduledTask = _llamaSync.RunModelTaskAsync(
+                concurrentTask,
+                taskLease => RunTurnAsync(
+                    session, turnNumber, selectedModel, text, previousTurnStatus, interruptedUserPrompt,
+                    interruptedToolEvidence, controls, taskLease, turnCts.Token),
+                turnCts.Token);
+        }
+        catch (Exception ex)
+        {
+            scheduledTask = Task.FromException(ex);
+        }
+
+        _ = ObserveScheduledTurnAsync(
+            session,
+            turnNumber,
+            $"maf:{session.Id}:{turnNumber}:startup",
+            turnCts,
+            scheduledTask,
+            activeTaskCompletion);
+    }
+
+    private async Task ObserveScheduledTurnAsync(
+        NativeAgentSessionState session,
+        int turnNumber,
+        string fallbackMessageId,
+        CancellationTokenSource turnCts,
+        Task scheduledTask,
+        TaskCompletionSource<bool> completion)
+    {
+        try
+        {
+            await scheduledTask.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex)
+        {
+            var aborted = turnCts.IsCancellationRequested;
+            await FinalizeScheduledTurnAsync(
+                session,
+                turnNumber,
+                fallbackMessageId,
+                turnCts,
+                aborted ? "aborted" : "error",
+                aborted ? "Agent turn was aborted." : ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke($"MAF model task failed before turn completion session={session.Id} turn={turnNumber}: {ex.GetType().Name}: {ex.Message}");
+            await FinalizeScheduledTurnAsync(
+                session,
+                turnNumber,
+                fallbackMessageId,
+                turnCts,
+                "error",
+                ex.Message);
+        }
+        finally
+        {
+            completion.TrySetResult(true);
+        }
+    }
+
+    private async Task FinalizeScheduledTurnAsync(
+        NativeAgentSessionState session,
+        int turnNumber,
+        string messageId,
+        CancellationTokenSource turnCts,
+        string finish,
+        string? error)
+    {
         lock (session.Sync)
-            session.ActiveTask = task;
+        {
+            if (!ReferenceEquals(session.ActiveTurn, turnCts))
+                return;
+        }
+
+        if (finish == "error" && !string.IsNullOrWhiteSpace(error))
+        {
+            try
+            {
+                await _turnFinalizer.AppendErrorAsync(
+                    session, turnNumber, messageId, error, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                _log?.Invoke($"MAF scheduler failure could not be appended to transcript: {ex.Message}");
+            }
+        }
+
+        await _turnFinalizer.FinalizeTurnAsync(
+            session, turnNumber, messageId, finish, error, 0, turnCts.Token);
     }
 
     private async Task RunTurnAsync(
@@ -182,6 +290,9 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         int turnNumber,
         string model,
         string prompt,
+        AgentTurnStatus? previousTurnStatus,
+        string? interruptedUserPrompt,
+        string? interruptedToolEvidence,
         AgentPromptControls? controls,
         IModelTaskLease taskLease,
         CancellationToken ct)
@@ -194,6 +305,23 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         NativeAgentProviderSession? providerSession = null;
         MafChatClient? chatClient = null;
         var messageIds = new HashSet<string>(StringComparer.Ordinal) { messageId };
+        var partOrdinals = new Dictionary<(string MessageId, string Kind), int>();
+        var currentPartKinds = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        int GetPartOrdinal(string targetMessageId, string kind)
+        {
+            if (currentPartKinds.TryGetValue(targetMessageId, out var currentKind)
+                && string.Equals(currentKind, kind, StringComparison.Ordinal))
+                return partOrdinals[(targetMessageId, kind)];
+
+            var key = (targetMessageId, kind);
+            var ordinal = partOrdinals.TryGetValue(key, out var previousOrdinal)
+                ? previousOrdinal + 1
+                : 0;
+            partOrdinals[key] = ordinal;
+            currentPartKinds[targetMessageId] = kind;
+            return ordinal;
+        }
 
         try
         {
@@ -221,45 +349,101 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             var agent = new HarnessAgent(
                 chatClient,
                 BuildHarnessOptions(session, providerSession, controls, toolCatalog, toolBatch));
-            var frameworkSession = await MafSessionPersistence.LoadOrCreateAsync(agent, session, ct);
+            var loadedSession = await MafSessionPersistence.LoadOrCreateAsync(agent, session, ct);
+            var frameworkSession = loadedSession.Session;
 
-            await foreach (var update in agent.RunStreamingAsync(prompt, frameworkSession, cancellationToken: ct)
-                .WithCancellation(ct).ConfigureAwait(false))
+            // The transcript marks the previous turn unfinished before the MAF sidecar is
+            // committed. A crash in the small window after the sidecar rename but before the
+            // transcript finalizer must not replay a turn that the framework already committed.
+            var interruptedTurnNumber = turnNumber - 1;
+            var runPrompt = ShouldRecoverInterruptedTurn(
+                previousTurnStatus,
+                loadedSession.LastCommittedTurnNumber,
+                interruptedTurnNumber)
+                ? BuildRunPrompt(prompt, previousTurnStatus, interruptedUserPrompt, interruptedToolEvidence)
+                : prompt;
+            var continuationCount = 0;
+            while (true)
             {
-                if (firstTokenAt == 0 && update.Contents.Count > 0)
-                    firstTokenAt = Stopwatch.GetTimestamp();
-
-                if (!string.IsNullOrWhiteSpace(update.MessageId))
-                    messageIds.Add(update.MessageId);
-
-                var updateMessageId = string.IsNullOrWhiteSpace(update.MessageId)
-                    ? messageId
-                    : update.MessageId;
-
-                foreach (var content in update.Contents)
+                var runFinish = "stop";
+                await foreach (var update in agent.RunStreamingAsync(runPrompt, frameworkSession, cancellationToken: ct)
+                    .WithCancellation(ct).ConfigureAwait(false))
                 {
-                    switch (content)
+                    if (firstTokenAt == 0 && chatClient is not null)
                     {
-                        case TextContent textContent when !string.IsNullOrEmpty(textContent.Text):
-                            await _turnFinalizer.AppendDeltaAsync(
-                                session, turnNumber, updateMessageId, "text", 0, textContent.Text, ct);
-                            break;
-
-                        case TextReasoningContent reasoningContent when !string.IsNullOrEmpty(reasoningContent.Text):
-                            await _turnFinalizer.AppendDeltaAsync(
-                                session, turnNumber, updateMessageId, "reasoning", 0, reasoningContent.Text, ct);
-                            break;
+                        var firstOutputTimestamp = chatClient.FirstOutputTimestamp;
+                        if (firstOutputTimestamp > 0)
+                            firstTokenAt = firstOutputTimestamp;
                     }
+                    if (firstTokenAt == 0 && update.Contents.Any(content => content is not UsageContent))
+                        firstTokenAt = Stopwatch.GetTimestamp();
+
+                    if (!string.IsNullOrWhiteSpace(update.MessageId))
+                        messageIds.Add(update.MessageId);
+
+                    var updateMessageId = string.IsNullOrWhiteSpace(update.MessageId)
+                        ? messageId
+                        : update.MessageId;
+
+                    foreach (var content in update.Contents)
+                    {
+                        switch (content)
+                        {
+                            case TextContent textContent when !string.IsNullOrEmpty(textContent.Text):
+                                await _turnFinalizer.AppendDeltaAsync(
+                                    session, turnNumber, updateMessageId, "text",
+                                    GetPartOrdinal(updateMessageId, "text"), textContent.Text, ct);
+                                break;
+
+                            case TextReasoningContent reasoningContent when !string.IsNullOrEmpty(reasoningContent.Text):
+                                await _turnFinalizer.AppendDeltaAsync(
+                                    session, turnNumber, updateMessageId, "reasoning",
+                                    GetPartOrdinal(updateMessageId, "reasoning"), reasoningContent.Text, ct);
+                                break;
+                        }
+                    }
+
+                    if (update.FinishReason is { } finishReason)
+                        runFinish = finishReason.Value;
                 }
 
-                if (update.FinishReason is { } finishReason)
-                    finish = finishReason.Value;
+                finish = runFinish;
+                if (!string.Equals(runFinish, "length", StringComparison.OrdinalIgnoreCase))
+                    break;
+
+                if (continuationCount >= MaxOutputContinuations)
+                {
+                    finish = "error";
+                    error = "The model repeatedly reached its output-token limit. The answer may be incomplete; increase the response token limit or split the task.";
+                    _log?.Invoke(
+                        $"MAF output reached provider token limit {MaxOutputContinuations + 1} times; marking the turn incomplete");
+                    break;
+                }
+
+                continuationCount++;
+                runPrompt = OutputContinuationPrompt;
+                _log?.Invoke(
+                    $"MAF output reached provider token limit; continuing response ({continuationCount}/{MaxOutputContinuations})");
             }
 
-            // Persist only a completed agent session. A half-completed MAF function-call request is
-            // never restored and replayed after a workstation crash; Beacon's durable tool journal
-            // remains the at-most-once source of truth for calls that began execution.
-            await MafSessionPersistence.SaveAsync(agent, frameworkSession, session, model, ct);
+            // Persist only a fully completed agent session. A failed/incomplete turn must not
+            // advance the MAF checkpoint: recovery needs to start from the last committed state,
+            // while Beacon's transcript/tool journal preserve evidence of partial output and effects.
+            if (error is null)
+                await MafSessionPersistence.SaveAsync(agent, frameworkSession, session, model, ct);
+
+            if (error is not null)
+            {
+                try
+                {
+                    await _turnFinalizer.AppendErrorAsync(
+                        session, turnNumber, messageId, error, CancellationToken.None);
+                }
+                catch
+                {
+                    // Finalization still records the incomplete turn state.
+                }
+            }
 
             if (chatClient is not null)
             {
@@ -314,6 +498,22 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 }
             }
 
+            if (chatClient is not null)
+            {
+                var metrics = chatClient.ReadMetrics();
+                var usage = chatClient.ReadUsage();
+                var requestDurations = string.Join(
+                    ",",
+                    metrics.ProviderRequestDurationsMilliseconds.Select(value =>
+                        value.ToString("F0", System.Globalization.CultureInfo.InvariantCulture)));
+                var ttft = metrics.FirstOutputLatencyMilliseconds?.ToString(
+                    "F0", System.Globalization.CultureInfo.InvariantCulture) ?? "n/a";
+                _log?.Invoke(
+                    $"maf metrics turn={turnNumber} provider_requests={metrics.ProviderRequestCount} " +
+                    $"ttft_ms={ttft} provider_request_ms=[{requestDurations}] " +
+                    $"input_tokens={usage.InputTokenCount ?? 0} output_tokens={usage.OutputTokenCount ?? 0}");
+            }
+
             if (mcpClient is not null)
             {
                 try { await mcpClient.DisposeAsync(); }
@@ -329,6 +529,92 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             await _turnFinalizer.FinalizeTurnAsync(
                 session, turnNumber, messageId, finish, error, firstTokenAt, ct);
         }
+    }
+
+    internal static string BuildToolJournalRecoveryEvidence(
+        IEnumerable<NativeToolJournalEntry> journal,
+        int interruptedTurnNumber)
+    {
+        const int maxEntries = 24;
+        const int maxToolNameCharacters = 120;
+
+        var turnEntries = journal
+            .Where(entry => entry.TurnNumber == interruptedTurnNumber)
+            .ToArray();
+        if (turnEntries.Length == 0)
+            return string.Empty;
+
+        var omittedEntries = Math.Max(0, turnEntries.Length - maxEntries);
+        var entries = turnEntries.TakeLast(maxEntries);
+        var builder = new StringBuilder();
+        if (omittedEntries > 0)
+            builder.AppendLine($"[The {omittedEntries} oldest tool journal entries were omitted; only the most recent {maxEntries} are shown.]");
+        foreach (var entry in entries)
+        {
+            var toolName = string.IsNullOrWhiteSpace(entry.Tool) ? "unknown_tool" : entry.Tool.Trim();
+            if (toolName.Length > maxToolNameCharacters)
+                toolName = toolName[..maxToolNameCharacters] + "…";
+
+            builder.Append("- ")
+                .Append(JsonSerializer.Serialize(toolName))
+                .Append(": ")
+                .Append(entry.IsError ? "reported an execution error" : "returned without an execution error");
+            if (entry.CacheHit)
+                builder.Append(" (read cache hit)");
+            builder.AppendLine();
+        }
+
+        return builder.ToString().TrimEnd();
+    }
+
+    internal static bool IsInterruptedOrIncompleteTurn(AgentTurnStatus? status) =>
+        status is { } previous
+            && (!previous.Ended || previous.Finish is "aborted" or "error");
+
+    internal static bool ShouldRecoverInterruptedTurn(
+        AgentTurnStatus? previousTurnStatus,
+        int lastCommittedTurnNumber,
+        int interruptedTurnNumber)
+        => IsInterruptedOrIncompleteTurn(previousTurnStatus)
+            && lastCommittedTurnNumber < interruptedTurnNumber;
+
+    internal static string BuildRunPrompt(
+        string prompt,
+        AgentTurnStatus? previousTurnStatus,
+        string? interruptedUserPrompt = null,
+        string? interruptedToolEvidence = null)
+    {
+        // Callers must also confirm that the MAF sidecar does not already contain this turn.
+        if (!IsInterruptedOrIncompleteTurn(previousTurnStatus))
+            return prompt;
+
+        const int maxInterruptedPromptCharacters = 12_000;
+        const string recoveryNotice =
+            "The previous ProjectBeacon turn ended before its MAF session state was committed. " +
+            "Some tool side effects may have occurred. When present, the journal summary below lists only tool names and recorded execution status; " +
+            "arguments and result bodies are omitted. Do not blindly repeat mutating operations. Inspect the current project/worktree state, " +
+            "reconcile the recorded tool activity, and only then continue the interrupted task and the current request.";
+
+        var builder = new StringBuilder();
+        builder.AppendLine(recoveryNotice);
+        if (!string.IsNullOrWhiteSpace(interruptedUserPrompt))
+        {
+            var previousRequest = interruptedUserPrompt.Trim();
+            if (previousRequest.Length > maxInterruptedPromptCharacters)
+                previousRequest = previousRequest[..maxInterruptedPromptCharacters]
+                    + Environment.NewLine + "[The interrupted request was truncated for recovery context.]";
+            builder.AppendLine().AppendLine("## Interrupted previous request").AppendLine().AppendLine(previousRequest);
+        }
+
+        if (!string.IsNullOrWhiteSpace(interruptedToolEvidence))
+            builder.AppendLine().AppendLine("## Durable tool journal summary from interrupted turn")
+                .AppendLine().AppendLine(interruptedToolEvidence.Trim());
+
+        return builder.AppendLine()
+            .AppendLine("## Current user request")
+            .AppendLine()
+            .Append(prompt)
+            .ToString();
     }
 
     private HarnessAgentOptions BuildHarnessOptions(
@@ -401,7 +687,9 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             DisableAgentModeProvider = true,
             DisableTodoProvider = true,
             DisableToolAutoApproval = true,
-            DisableOpenTelemetry = false,
+            // Harness-level tracing is opt-in. Beacon's transcript, tool journal and usage
+            // reporting remain the default diagnostics for this workstation-local runtime.
+            DisableOpenTelemetry = true,
             MaximumIterationsPerRequest = 32
         };
 
@@ -473,14 +761,35 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         }
 
         active?.Cancel();
+
+        Exception? turnFailure = null;
         if (activeTask is not null)
         {
-            try { await activeTask.WaitAsync(ct); }
-            catch (OperationCanceledException) when (active?.IsCancellationRequested == true && !ct.IsCancellationRequested) { }
+            try
+            {
+                await activeTask.WaitAsync(ct);
+            }
+            catch (OperationCanceledException) when (
+                active?.IsCancellationRequested == true && !ct.IsCancellationRequested)
+            {
+                // A server-requested stop is expected to cancel the active turn.
+            }
+            catch (Exception ex)
+            {
+                // Still attempt managed-service shutdown before surfacing a turn failure.
+                turnFailure = ex;
+            }
         }
 
+        // A failure here must propagate: the daemon must not acknowledge cancellation
+        // while any managed service may still be running.
         await _services.StopAllAsync(sessionId, ct);
         NativeCommandRunner.CleanupSession(sessionId);
+
+        if (turnFailure is not null)
+            throw new InvalidOperationException(
+                "The agent turn failed while aborting; managed-service shutdown was attempted.",
+                turnFailure);
     }
 
     public Task StopServicesAsync(string sessionId, CancellationToken ct = default)
@@ -645,15 +954,20 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 /// Only fully completed MAF runs are committed to this sidecar so an interrupted function call
 /// cannot be replayed as a pending MAF request after restart.
 /// </summary>
+internal sealed record LoadedMafSession(
+    AgentSession Session,
+    int LastCommittedTurnNumber);
+
 internal static class MafSessionPersistence
 {
-    private const int CurrentVersion = 1;
+    private const int CurrentVersion = 2;
 
     private sealed record PersistedMafSession(
         int Version,
         string SessionId,
         string Model,
-        JsonElement Session);
+        JsonElement Session,
+        int? TurnNumber = null);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -661,24 +975,29 @@ internal static class MafSessionPersistence
         WriteIndented = true
     };
 
-    public static async Task<AgentSession> LoadOrCreateAsync(
+    public static async Task<LoadedMafSession> LoadOrCreateAsync(
         AIAgent agent,
         NativeAgentSessionState beaconSession,
         CancellationToken ct)
     {
         var path = GetPath(beaconSession);
         if (!File.Exists(path))
-            return await agent.CreateSessionAsync(ct);
+            return new LoadedMafSession(await agent.CreateSessionAsync(ct), LastCommittedTurnNumber: 0);
 
         var json = await File.ReadAllTextAsync(path, ct);
         var persisted = JsonSerializer.Deserialize<PersistedMafSession>(json, JsonOptions)
             ?? throw new InvalidDataException("Stored MAF session is invalid.");
 
-        if (persisted.Version != CurrentVersion
-            || !string.Equals(persisted.SessionId, beaconSession.Id, StringComparison.Ordinal))
+        // Version 1 sidecars predate the turn checkpoint marker. Treat them conservatively
+        // as turn 0: a persisted interrupted transcript will receive recovery context rather
+        // than risk replaying an unproven completed operation.
+        if (persisted.Version is not (1 or CurrentVersion)
+            || !string.Equals(persisted.SessionId, beaconSession.Id, StringComparison.Ordinal)
+            || (persisted.Version == CurrentVersion && persisted.TurnNumber is null))
             throw new InvalidDataException("Stored MAF session does not match the requested Beacon session.");
 
-        return await agent.DeserializeSessionAsync(persisted.Session, cancellationToken: ct);
+        var frameworkSession = await agent.DeserializeSessionAsync(persisted.Session, cancellationToken: ct);
+        return new LoadedMafSession(frameworkSession, persisted.TurnNumber ?? 0);
     }
 
     public static async Task SaveAsync(
@@ -689,7 +1008,8 @@ internal static class MafSessionPersistence
         CancellationToken ct)
     {
         var serialized = await agent.SerializeSessionAsync(frameworkSession, cancellationToken: ct);
-        var snapshot = new PersistedMafSession(CurrentVersion, beaconSession.Id, model, serialized);
+        var snapshot = new PersistedMafSession(
+            CurrentVersion, beaconSession.Id, model, serialized, beaconSession.TurnNumber);
         var path = GetPath(beaconSession);
         var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(directory))
@@ -698,13 +1018,22 @@ internal static class MafSessionPersistence
         var temporaryPath = path + ".tmp-" + Guid.NewGuid().ToString("N");
         try
         {
-            await File.WriteAllTextAsync(temporaryPath, JsonSerializer.Serialize(snapshot, JsonOptions), ct);
-            if (!OperatingSystem.IsWindows())
+            var fileOptions = new FileStreamOptions
             {
-                File.SetUnixFileMode(
-                    temporaryPath,
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+                Options = FileOptions.Asynchronous
+            };
+            if (!OperatingSystem.IsWindows())
+                fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+            await using (var stream = new FileStream(temporaryPath, fileOptions))
+            {
+                await JsonSerializer.SerializeAsync(stream, snapshot, JsonOptions, ct);
+                await stream.FlushAsync(ct);
             }
+
             File.Move(temporaryPath, path, overwrite: true);
         }
         catch

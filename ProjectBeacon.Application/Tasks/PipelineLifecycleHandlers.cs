@@ -91,15 +91,15 @@ public class StartPipelineHandler : ICommandHandler<StartPipelineCommand, Result
                 return Result.Failure<PipelineSessionDto>(releaseBlock, ErrorKind.Conflict);
 
             // Do not rely on the Web button to enforce these prerequisites: API callers
-            // must not be able to move a task into Planning when there is no online native
-            // workstation or no usable Planner backend.
+            // must not be able to move a task into Planning when there is no online supported
+            // agent workstation or no usable Planner backend.
             var readiness = await PipelineSupport.StateAsync(db, task, ct);
             if (!readiness.CanStart)
             {
                 var message = readiness.StartBlockedReason switch
                 {
-                    "PipelineNoNativeWorkstation" => "No native workstation is attached to this project.",
-                    "PipelineNativeWorkstationOffline" => "The native pipeline workstation is offline.",
+                    "PipelineNoSupportedWorkstation" => "No supported agent workstation is attached to this project.",
+                    "PipelineWorkstationOffline" => "The assigned pipeline workstation is offline.",
                     "PipelineNoPlannerModelConfigured" => "No Planner model is configured for this project.",
                     "PipelinePlannerModelMissing" => "The configured Planner model no longer exists.",
                     "PipelineContextSizeInvalid" => "The configured Planner model has an invalid context size.",
@@ -334,6 +334,16 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                     ProjectGitSyncPreflight.WorkstationBlockedMessage(workstation.BlockedReason),
                     ErrorKind.Conflict);
             var selectedDevice = workstation.Device;
+            var configuredRuntime = ProjectGitSyncPreflight.ReadAgentRuntime(selectedDevice.WorkstationJson);
+            var activeRuntime = ProjectGitSyncPreflight.ReadActiveAgentRuntime(selectedDevice.ProbeJson);
+            if (configuredRuntime is null
+                || activeRuntime is null
+                || !string.Equals(configuredRuntime, activeRuntime, StringComparison.Ordinal))
+            {
+                return Result.Failure<PipelineSessionDto>(
+                    $"The configured and active workstation runtimes do not match. Configured: '{configuredRuntime ?? "unknown"}'; active: '{activeRuntime ?? "unknown"}'. Restart the workstation client after changing its runtime.",
+                    ErrorKind.Conflict);
+            }
             if (session.Role == PipelineRole.Actor && session.SubtaskId is { } mcpSubtaskId)
             {
                 var actorGrants = await db.Subtasks.AsNoTracking()
@@ -476,7 +486,8 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                 reasoningEffort,
                 agentMode,
                 commandsEnabled,
-                reportsDiff = profile?.ReportsDiff ?? true
+                reportsDiff = profile?.ReportsDiff ?? true,
+                runtime = configuredRuntime
             });
             var pipelineCommand = WorkstationCommand.Create(
                 selectedDevice.Id,

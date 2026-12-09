@@ -15,7 +15,7 @@ public sealed class EvalRun : Entity, IProjectScoped
     public Guid TaskId { get; private set; }
     public string? PairId { get; private set; }
     public EvalCondition Condition { get; private set; }
-    /// <summary>The runtime pinned for this eval. ProjectBeacon currently supports the native workstation runtime.</summary>
+    /// <summary>The Native or experimental MAF workstation runtime pinned for this eval.</summary>
     public string Runtime { get; private set; } = "native";
     public int PromptTokens { get; private set; }
     public int CompletionTokens { get; private set; }
@@ -48,8 +48,8 @@ public sealed class EvalRun : Entity, IProjectScoped
     public void Pin(string model, double temperature, string reasoningEffort, string toolPermissions, int timeoutSeconds, string repoRevision, string checkCommand, string runtime = "native")
     {
         var normalizedRuntime = runtime.Trim().ToLowerInvariant();
-        if (!string.Equals(normalizedRuntime, "native", StringComparison.Ordinal))
-            throw new ArgumentException("Only the native workstation runtime is supported for eval runs.", nameof(runtime));
+        if (normalizedRuntime is not ("native" or "maf"))
+            throw new ArgumentException("The workstation runtime must be Native or MAF.", nameof(runtime));
 
         Model = model.Trim();
         Temperature = temperature;

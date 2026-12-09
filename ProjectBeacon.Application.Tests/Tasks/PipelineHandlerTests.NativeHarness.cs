@@ -99,7 +99,7 @@ public sealed partial class PipelineHandlerTests
     [Fact]
     public async Task LaunchSession_WithoutOnlineWorkstation_FailsAndLeavesSessionReady()
     {
-        var (projectId, task) = await SeedTaskAsync("Pipeline without native runtime", seedPipelinePrerequisites: false);
+        var (projectId, task) = await SeedTaskAsync("Pipeline without supported runtime", seedPipelinePrerequisites: false);
         await SetPipelineStageForLaunchAsync(task.Id, TaskPipelineStage.Planning);
         var session = PipelineSession.Create(
             task.Id,
@@ -120,7 +120,7 @@ public sealed partial class PipelineHandlerTests
             TestContext.Current.CancellationToken);
 
         Assert.False(launched.Success);
-        Assert.Contains("No native workstation is attached", launched.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("No supported agent workstation is attached", launched.Error, StringComparison.OrdinalIgnoreCase);
         using (TenantScope.EnterUnscoped())
         {
             var persisted = await _db.PipelineSessions.AsNoTracking()

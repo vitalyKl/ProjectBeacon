@@ -79,7 +79,7 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
             // Selection is a separate user input, not a missing pipeline prerequisite.
             // Keep CanStart true when the only remaining step is choosing one of the
             // listed workstations; StartPipeline still enforces the explicit DeviceId.
-            CanStart = state.CanStart && preflight.HasOnlineNativeWorkstation
+            CanStart = state.CanStart && preflight.HasOnlineSupportedWorkstation
                 && !repositorySyncInProgress && !blocksPipelineStart,
             StartBlockedReason = blocksPipelineStart
                 ? preflight.PipelineWorkstationBlockedReason
@@ -147,7 +147,9 @@ public class GetPipelineHandler : ICommandHandler<GetPipelineCommand, Result<Pip
                 option.DeviceId,
                 option.DeviceName,
                 option.IsOnline)).ToArray(),
-            workstation.IsWorkstationFixed);
+            workstation.IsWorkstationFixed,
+            workstation.HasSupportedWorkstation,
+            workstation.HasOnlineSupportedWorkstation);
     }
 
 

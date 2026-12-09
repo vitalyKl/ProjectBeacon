@@ -100,18 +100,18 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
         var session = CreateSession(SessionStatus.Ready, null, "{}") with
         {
             CanLaunch = false,
-            LaunchBlockedReason = "PipelineNoNativeWorkstation"
+            LaunchBlockedReason = "PipelineNoSupportedWorkstation"
         };
         var pipeline = new PipelineStateDto(
             taskId, "Pipeline test", TaskItemStatus.InProgress, TaskPipelineStage.Planning, null,
             [], [session], [], CanStart: false,
-            StartBlockedReason: "PipelineNoNativeWorkstation",
+            StartBlockedReason: "PipelineNoSupportedWorkstation",
             Preflight: new PipelinePreflightDto(false, false, false, false, false));
 
         var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(parameters => parameters
             .Add(component => component.Pipeline, pipeline));
 
-        Assert.Contains("No native workstation is assigned", cut.Markup);
+        Assert.Contains("No supported agent workstation is attached", cut.Markup);
         Assert.Contains("disabled", cut.Markup, StringComparison.OrdinalIgnoreCase);
     }
 

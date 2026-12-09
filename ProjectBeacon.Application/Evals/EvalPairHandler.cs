@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Text.Json.Nodes;
 
 /// <summary>
-/// Pins the existing with/without-brief evaluation pair for the native workstation runtime.
+/// Pins the existing with/without-brief evaluation pair for a supported Native or MAF workstation runtime.
 /// </summary>
 public record EvalPairRequest(
     Guid ProjectId,
@@ -89,6 +89,7 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
             return Result.Failure<EvalPairResult>("Eval controls must pin model, temperature, reasoning, tools, revision, check, and timeout.");
 
         string? taskTitle;
+        string runtime;
         await using (var db = _dbFactory.CreateDbContext())
         {
             taskTitle = await db.Tasks.IgnoreQueryFilters()
@@ -110,6 +111,18 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
 
             if (!device.IsOnline(DateTime.UtcNow))
                 return Result.Failure<EvalPairResult>("Device is not connected.", ErrorKind.Conflict);
+
+            var configuredRuntime = ProjectGitSyncPreflight.ReadAgentRuntime(device.WorkstationJson);
+            var activeRuntime = ProjectGitSyncPreflight.ReadActiveAgentRuntime(device.ProbeJson);
+            if (configuredRuntime is null
+                || activeRuntime is null
+                || !string.Equals(configuredRuntime, activeRuntime, StringComparison.Ordinal))
+            {
+                return Result.Failure<EvalPairResult>(
+                    $"Eval requires the configured and active workstation runtimes to match. Configured: '{configuredRuntime ?? "unknown"}'; active: '{activeRuntime ?? "unknown"}'. Restart the workstation client after changing its runtime.",
+                    ErrorKind.Conflict);
+            }
+            runtime = configuredRuntime;
         }
 
         var briefResult = await _compileBrief.HandleAsync(
@@ -129,8 +142,8 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
 
         var variants = new (EvalCondition Condition, string Runtime, string Prompt)[]
         {
-            (EvalCondition.WithBrief, "native", withBriefPrompt),
-            (EvalCondition.WithoutBrief, "native", withoutBriefPrompt)
+            (EvalCondition.WithBrief, runtime, withBriefPrompt),
+            (EvalCondition.WithoutBrief, runtime, withoutBriefPrompt)
         };
 
         var completed = new List<(EvalCondition Condition, string Runtime, Guid RunId, Guid CommandId)>(2);

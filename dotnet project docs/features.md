@@ -15,7 +15,7 @@ ProjectBeacon is a hosted, multi-tenant project operating system for mixed human
 - Current persistence: an Organization (`Org`) owns members, invitations, projects and entitlement/subscription state. Approved target product model (not yet implemented): Personal workspaces for solo developers and Team workspaces for collaboration share this tenant/project/task model; subscription belongs to a workspace and payer/payment method belongs to a User.
 - A Project is the main customer work scope and contains tasks, project knowledge, labels, milestones, releases, project policies and runtime bindings.
 - A user owns agent configuration, model registry, provider connections and enrolled workstations.
-- A workstation is a user-owned machine running beacon client. It owns the working tree, native agent runtime, local model process and workstation-local credentials. A user-owned workstation may be explicitly attached to a project as a shared runtime; this does not transfer device ownership or expose its local root, credentials or private settings to other project members.
+- A workstation is a user-owned machine running beacon client. It owns the working tree, the selected workstation agent runtime (Native by default, with opt-in experimental MAF), local model process and workstation-local credentials. A user-owned workstation may be explicitly attached to a project as a shared runtime; this does not transfer device ownership or expose its local root, credentials or private settings to other project members.
 - The Web/API/Worker hosts do not read user project disks, host agent turns or execute user project code.
 - The separate Control Plane is for platform operators. It is not part of customer navigation.
 
@@ -37,7 +37,7 @@ Customer routes: /dashboard, /board, /backlog, /task/{taskId}, /chat.
 - Task steps — lightweight checklist items within a task.
 - Milestones and labels — task classification and planning metadata.
 
-Board and Backlog are two views of one task domain. They are intentionally not separate task stores. **Approved target, not yet implemented:** accepting a direct project invitation should create `ProjectMember` without automatically adding `OrgMember`. Current `AcceptInviteHandler` still creates `OrgMember(Member)` when the invite recipient has no membership in the project's organization, so project-only invitations are not yet independent of organization membership. Project task access does not require workstation ownership. Any authorized Project Member can work on tasks and, when Pipeline Execute is allowed, use an attached shared runtime within the existing task/session scope and workstation command/MCP allowlists; attachment does not transfer device ownership, expose local roots/credentials or grant unrestricted shell access. Each task is pinned to one workstation after its first execution; the current first-run resolver automatically selects the online native device with the newest heartbeat, so a first-run picker and an explicit migration flow are still needed when several devices are attached. Current `RemoveProjectMemberHandler` removes only the membership row and leaves the owner's `ProjectRuntime` binding and pending commands intact. `DetachRuntimeHandler` checks `ProjectRuntime/Read` before device ownership, so a former member cannot revoke their own exact binding after losing project access. Target: add an owner-only exact-binding revocation path and suspend that project's binding/cancel pending commands when its owner loses their last effective access to that project; never delete local files or worktrees.
+Board and Backlog are two views of one task domain. They are intentionally not separate task stores. **Approved target, not yet implemented:** accepting a direct project invitation should create `ProjectMember` without automatically adding `OrgMember`. Current `AcceptInviteHandler` still creates `OrgMember(Member)` when the invite recipient has no membership in the project's organization, so project-only invitations are not yet independent of organization membership. Project task access does not require workstation ownership. Any authorized Project Member can work on tasks and, when Pipeline Execute is allowed, use an attached shared runtime within the existing task/session scope and workstation command/MCP allowlists; attachment does not transfer device ownership, expose local roots/credentials or grant unrestricted shell access. Each task is pinned to one workstation after its first execution. On first run Beacon selects implicitly only when exactly one attached supported Native/MAF workstation is online; multiple online choices require explicit selection. Native remains the default runtime and MAF is opt-in experimental. Current `RemoveProjectMemberHandler` removes only the membership row and leaves the owner's `ProjectRuntime` binding and pending commands intact. `DetachRuntimeHandler` checks `ProjectRuntime/Read` before device ownership, so a former member cannot revoke their own exact binding after losing project access. Target: add an owner-only exact-binding revocation path and suspend that project's binding/cancel pending commands when its owner loses their last effective access to that project; never delete local files or worktrees.
 
 ## Task pipeline and agent execution
 
@@ -52,21 +52,21 @@ The task pipeline has Planner, Actor and Review roles.
 - Pipeline status exposes queued/running/waiting/completed/failed session lifecycle, timestamps, failure reason and activity snapshots.
 - Pending user forms suspend applicable idle/absolute timeout accounting until answered.
 - Pipeline turns have a server lease and workstation absolute/no-progress limits.
-- Pipeline sessions execute on an online enrolled workstation through RunPipelineSession and NativeAgentRuntime. The Worker does not run the pipeline.
+- Pipeline sessions execute on an online enrolled workstation through RunPipelineSession and the selected workstation runtime (Native by default, opt-in experimental MAF). The Worker does not run the pipeline.
 - Subtask profiles define behavior/mode/tool/path policy; effective profiles are snapshotted on the subtask.
 - AllowedMcpTools and AllowedPaths are conveyed to the Actor and are enforced by the API-backed MCP tool boundary described in mcp-host.md. Empty lists mean unrestricted for that scope dimension.
 
 Current detailed contract: task-pipeline-local-agents.md. UI components include TaskPipelinePanel, TaskWorkPanel, TaskSubtaskCard, PipelineActivityPanel, PipelinePendingFormsPanel and PipelineDialog. Task Detail also provides an Agent Results & Findings tab for shared Planner/Actor/Review reports and verdict notes.
 
-## Chat and native agent runtime
+## Chat and workstation agent runtimes
 
 Customer route: /chat. A global ChatDock is also hosted in MainLayout.
 
 - Chat supports persistent sessions, streaming text/reasoning/tool parts, model selection, usage/context display, Plan/Act switching, reasoning effort, interactive forms, abort and retry.
 - ChatPane is shared between the full /chat page and ChatDock. New Chat sessions run only on an online, non-revoked workstation owned by the requesting user; a project runtime attached by another member does not share that owner's private provider credentials. The Dock still exposes a large subset of the full chat workflow; it is not yet limited to a minimal quick-prompt interaction.
-- NativeAgentRuntime runs locally inside beacon client and implements the IAgentRuntime contract.
+- NativeAgentRuntime is the default IAgentRuntime implementation; MafAgentRuntime is an opt-in experimental implementation. Both run locally inside beacon client and preserve Beacon-owned authorization and tool execution.
 - The runtime composes a session store, turn coordinator, context builder, model-step runner, provider service, tool catalog, tool coordinator and tool executor.
-- Configured Anthropic and OpenAI-compatible provider paths and local models served through the workstation model proxy are supported by the native provider layer.
+- The shared Beacon provider layer supports configured Anthropic/OpenAI-compatible paths and local models served through the workstation model proxy for both Native and MAF runtimes.
 - Model runtime diagnostics reads and controls only online workstations explicitly attached to the current project. If several are online, the user selects the target; implicit targeting is allowed only when exactly one attached runtime is online. This is separate from Pipeline's task-pinned workstation.
 - Provider errors, usage, tool calls, live deltas and session state are surfaced back to the Web UI.
 - Context compaction has a bounded retry for provider context-length rejection.
@@ -167,7 +167,7 @@ Privileged mutations require operator permissions and current TOTP step-up as co
 
 ## CLI, MCP and background services
 
-- beacon client enrolls, heartbeats, polls device commands, hosts NativeAgentRuntime and local model lifecycle, performs workstation operations and reports runtime health.
+- beacon client enrolls, heartbeats, polls device commands, hosts the selected local agent runtime (Native by default, opt-in experimental MAF) and model lifecycle, performs workstation operations and reports runtime health.
 - beacon mcp is stdio only. Local file/index tools operate under the supplied project root. Control-plane tools use the authenticated /v1 API path and fail closed when API credentials are absent.
 - MCP tools cover project tasks, task steps/comments/dependencies, context compilation, decisions, constraints, milestones, labels, reports, model/pipeline operations, workspace operations and supported Git/Forge interactions. Full tool inventory and authorization semantics are in mcp-host.md.
 - Native harness command execution is separate from the MCP server shell surface. It uses a local command policy, argv execution, path validation, reduced environment, timeouts, output caps and session worktree boundaries.

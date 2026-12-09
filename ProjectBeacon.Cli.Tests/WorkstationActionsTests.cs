@@ -83,6 +83,62 @@ public sealed class WorkstationActionsTests : IDisposable
     }
 
     [Fact]
+    public void SaveWorkstation_PersistsTaskWorkspaceAndMergeRetentionSettings()
+    {
+        var file = Path.Combine(_dir, "workstation.json");
+        var worktreeRoot = Path.Combine(_dir, "task-worktrees");
+
+        WorkstationSetup.SaveWorkstation(
+            JsonSerializer.Serialize(new
+            {
+                workspaceMode = "Snapshot",
+                workspaceModeConfigured = true,
+                worktreeRoot,
+                taskWorktreeRetentionDays = 45
+            }),
+            file);
+
+        var loaded = WorkstationSettings.Load(file);
+        Assert.Equal("Snapshot", loaded.WorkspaceMode);
+        Assert.True(loaded.WorkspaceModeConfigured);
+        Assert.Equal(Path.GetFullPath(worktreeRoot), loaded.WorktreeRoot);
+        Assert.Equal(45, loaded.TaskWorktreeRetentionDays);
+    }
+
+    [Fact]
+    public void SaveWorkstation_RejectsUnsupportedTaskWorkspaceMode()
+    {
+        var file = Path.Combine(_dir, "workstation.json");
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            WorkstationSetup.SaveWorkstation("""{"workspaceMode":"Unknown"}""", file));
+
+        Assert.Contains("Branch or Snapshot", exception.Message);
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
+    public void SaveWorkstation_RejectsRelativeTaskWorktreeRoot()
+    {
+        var file = Path.Combine(_dir, "workstation.json");
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            WorkstationSetup.SaveWorkstation("""{"worktreeRoot":"relative/worktrees"}""", file));
+
+        Assert.Contains("absolute path", exception.Message);
+        Assert.False(File.Exists(file));
+    }
+
+    [Fact]
+    public void SaveWorkstation_ClampsTaskWorktreeRetentionRange()
+    {
+        var file = Path.Combine(_dir, "workstation.json");
+        WorkstationSetup.SaveWorkstation("""{"taskWorktreeRetentionDays":9000}""", file);
+
+        Assert.Equal(3650, WorkstationSettings.Load(file).TaskWorktreeRetentionDays);
+    }
+
+    [Fact]
     public void SaveWorkstation_OverInvalidExistingFile_UsesDefaultsAndSaves()
     {
         var file = Path.Combine(_dir, "workstation.json");

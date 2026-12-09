@@ -77,7 +77,7 @@ public sealed class GitSyncAuthorizationTests
                 "fp-" + Guid.NewGuid().ToString("N"),
                 "hash-" + Guid.NewGuid().ToString("N"),
                 "bcd_" + Guid.NewGuid().ToString("N"));
-            device.Heartbeat(probeJson: """{"capabilities":["git-sync-v1"]}""");
+            device.Heartbeat("""{"capabilities":["git-sync-v1"]}""", """{"agentRuntime":"maf"}""");
 
             db.Orgs.Add(org);
             db.Projects.Add(project);
@@ -102,6 +102,7 @@ public sealed class GitSyncAuthorizationTests
                 project.Id, actor, GitSyncMode.PullFastForward, TestContext.Current.CancellationToken);
 
             Assert.True(first.Success, first.Error);
+            Assert.Equal(device.Id, first.Value!.DeviceId);
             var firstAudit = Assert.Single(auditWriter.Events);
             using (var details = JsonDocument.Parse(firstAudit.DetailsJson!))
                 Assert.Equal("PullFastForward", details.RootElement.GetProperty("mode").GetString());

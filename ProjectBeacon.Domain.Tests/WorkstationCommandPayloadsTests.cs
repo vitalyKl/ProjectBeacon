@@ -24,6 +24,43 @@ public sealed class WorkstationCommandPayloadsTests
         Assert.Equal(sessionId, payload.SessionId);
         Assert.Equal(PipelineRole.Actor, payload.Role);
         Assert.Equal(subtaskId, payload.SubtaskId);
+        Assert.Equal("native", payload.Runtime);
+    }
+
+    [Theory]
+    [InlineData("maf")]
+    [InlineData(" MAF ")]
+    public void PipelineSession_AcceptsAndNormalizesMafRuntime(string runtime)
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            projectId = Guid.NewGuid(),
+            taskId = Guid.NewGuid(),
+            sessionId = Guid.NewGuid(),
+            role = "Planner",
+            runtime
+        });
+
+        Assert.True(WorkstationCommandPayloads.TryReadPipelineSession(json, out var payload));
+        Assert.Equal("maf", payload.Runtime);
+    }
+
+    [Theory]
+    [InlineData("opencode")]
+    [InlineData("shell")]
+    [InlineData("")]
+    public void PipelineSession_RejectsUnsupportedRuntime(string runtime)
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            projectId = Guid.NewGuid(),
+            taskId = Guid.NewGuid(),
+            sessionId = Guid.NewGuid(),
+            role = "Planner",
+            runtime
+        });
+
+        Assert.False(WorkstationCommandPayloads.TryReadPipelineSession(json, out _));
     }
 
     [Fact]
@@ -64,9 +101,28 @@ public sealed class WorkstationCommandPayloadsTests
     }
 
     [Theory]
+    [InlineData("maf")]
+    [InlineData(" MAF ")]
+    public void EvalTurn_AcceptsMafRuntime(string runtime)
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            evalRunId = Guid.NewGuid(),
+            taskId = Guid.NewGuid(),
+            runtime
+        });
+
+        var parsed = WorkstationCommandPayloads.TryReadEvalTurn(json, out var payload);
+
+        Assert.True(parsed);
+        Assert.Equal("maf", payload.Runtime);
+    }
+
+    [Theory]
     [InlineData("shell")]
     [InlineData("opencode")]
-    public void EvalTurn_RejectsNonNativeRuntime(string runtime)
+    [InlineData("unknown")]
+    public void EvalTurn_RejectsUnsupportedRuntime(string runtime)
     {
         var json = JsonSerializer.Serialize(new
         {

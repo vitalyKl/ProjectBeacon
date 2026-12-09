@@ -23,10 +23,13 @@ internal sealed class NativeAgentProviderService(
     private readonly Func<WorkstationSettings> _loadSettings = loadSettings;
     private readonly Func<HttpClient, string, string?, IChatProvider> _providerFactory = providerFactory;
 
-    public async Task<NativeAgentProviderSession> OpenSessionAsync(string model, CancellationToken ct)
+    public async Task<NativeAgentProviderSession> OpenSessionAsync(
+        string model,
+        CancellationToken ct,
+        NativeAgentProviderMetricsCollector? metrics = null)
     {
         var resolved = await ResolveAsync(model, ct);
-        return new NativeAgentProviderSession(resolved, _llama, _llamaSync, _providerFactory);
+        return new NativeAgentProviderSession(resolved, _llama, _llamaSync, _providerFactory, metrics);
     }
 
     private async Task<NativeResolvedProvider> ResolveAsync(string model, CancellationToken ct)
@@ -96,21 +99,26 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
     private readonly ClientLlamaSwap _llama;
     private readonly IDaemonLlamaSync _llamaSync;
     private readonly Func<HttpClient, string, string?, IChatProvider> _providerFactory;
+    private readonly NativeAgentProviderMetricsCollector _metrics;
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     internal NativeAgentProviderSession(
         NativeResolvedProvider resolved,
         ClientLlamaSwap llama,
         IDaemonLlamaSync llamaSync,
-        Func<HttpClient, string, string?, IChatProvider> providerFactory)
+        Func<HttpClient, string, string?, IChatProvider> providerFactory,
+        NativeAgentProviderMetricsCollector? metrics = null)
     {
         _resolved = resolved;
         _llama = llama;
         _llamaSync = llamaSync;
         _providerFactory = providerFactory;
+        _metrics = metrics ?? new NativeAgentProviderMetricsCollector();
     }
 
     public string Model => _resolved.Model;
+
+    internal void MarkFirstOutput() => _metrics.MarkFirstOutput();
 
     public IChatProvider CreateProvider()
     {
@@ -126,7 +134,7 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
     {
         if (!_resolved.IsLocal)
         {
-            await request();
+            await _metrics.RunRequestAsync(request);
             return;
         }
 
@@ -138,7 +146,7 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
                 // models may only be selected once they own the shared model slot.
                 if (_llama.UseOwnSwapper && !_llama.IsModelConcurrent(_resolved.Model))
                     await _llama.EnsureSwapModelAsync(_resolved.Model, requestCt);
-                await request();
+                await _metrics.RunRequestAsync(request);
             },
             requestCt);
     }
@@ -153,8 +161,15 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
             var summaryProvider = CreateProvider();
             await foreach (var item in summaryProvider.StreamAsync(summaryRequest, requestCt))
             {
-                if (item.Kind == ChatProviderEventKind.TextDelta && item.Text is not null)
+                if (item.Kind == ChatProviderEventKind.TextDelta && !string.IsNullOrEmpty(item.Text))
+                {
+                    _metrics.MarkFirstOutput();
                     summary.Append(item.Text);
+                }
+                else if (item.Kind == ChatProviderEventKind.Usage)
+                {
+                    // Summary token usage remains separate from the durable session usage counters.
+                }
                 else if (item.Kind == ChatProviderEventKind.Finished)
                 {
                     if (string.Equals(item.FinishReason, "done", StringComparison.OrdinalIgnoreCase))
