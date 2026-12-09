@@ -3997,4 +3997,64 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>Die verwaltbaren Organisationen konnten nicht geladen werden. Laden Sie die Seite neu, bevor Sie ein Projekt in einer bestehenden Organisation erstellen.</value>
   </data>
+
+  <data name="SearchProjectData" xml:space="preserve">
+    <value>Projektdaten durchsuchen</value>
+  </data>
+
+  <data name="SearchProjectFor" xml:space="preserve">
+    <value>Dieses Projekt nach „{0}“ durchsuchen</value>
+  </data>
+
+  <data name="SearchProjectDataHint" xml:space="preserve">
+    <value>Aufgaben, Kontext, Entscheidungen, Releases und Berichte finden</value>
+  </data>
+
+  <data name="SearchProjectPlaceholder" xml:space="preserve">
+    <value>Aufgaben, Kontext, Entscheidungen, Releases und Berichte durchsuchen</value>
+  </data>
+
+  <data name="SearchProjectButton" xml:space="preserve">
+    <value>Suchen</value>
+  </data>
+
+  <data name="SearchResultsCount" xml:space="preserve">
+    <value>{0} Ergebnisse</value>
+  </data>
+
+  <data name="SearchResultsTruncated" xml:space="preserve">
+    <value>Die ersten {0} Ergebnisse werden angezeigt. Verfeinern Sie Ihre Suche für genauere Treffer.</value>
+  </data>
+
+  <data name="SearchNoResults" xml:space="preserve">
+    <value>Keine passenden Projektinhalte gefunden.</value>
+  </data>
+
+  <data name="SearchProjectHint" xml:space="preserve">
+    <value>Geben Sie mindestens zwei Zeichen ein, um das aktuelle Projekt zu durchsuchen.</value>
+  </data>
+
+  <data name="SearchKindProject" xml:space="preserve">
+    <value>Projekt</value>
+  </data>
+
+  <data name="SearchKindTask" xml:space="preserve">
+    <value>Aufgabe</value>
+  </data>
+
+  <data name="SearchKindContext" xml:space="preserve">
+    <value>Kontext</value>
+  </data>
+
+  <data name="SearchKindDecision" xml:space="preserve">
+    <value>Entscheidung</value>
+  </data>
+
+  <data name="SearchKindRelease" xml:space="preserve">
+    <value>Release</value>
+  </data>
+
+  <data name="SearchKindReport" xml:space="preserve">
+    <value>Bericht</value>
+  </data>
 </root>

@@ -1,0 +1,219 @@
+@page "/search"
+@layout MainLayout
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Components.Authorization
+@using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Projects
+@using ProjectBeacon.Web.Features.Chat
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject AuthenticationStateProvider Auth
+@inject GetCurrentProjectHandler CurrentProject
+@inject SearchProjectHandler SearchProject
+@inject NavigationManager Navigation
+
+<PageTitle>@L["SearchProjectData"]</PageTitle>
+<PageHeader Title="@L["SearchProjectData"]" />
+
+@if (_projectLoadError is not null)
+{
+    <ErrorState Message="@_projectLoadError" />
+}
+else if (_project is null)
+{
+    <EmptyState>@L["CreateProject"]</EmptyState>
+}
+else
+{
+    <div class="beacon-panel">
+        <MudText Typo="Typo.caption" Class="mb-2">@_project.Name · @L["SearchProjectDataHint"]</MudText>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudTextField T="string"
+                          Value="_query"
+                          ValueChanged="OnQueryChanged"
+                          Immediate="true"
+                          Placeholder="@L["SearchProjectPlaceholder"]"
+                          Variant="Variant.Outlined"
+                          Margin="Margin.Dense"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Class="flex-grow-1"
+                          OnKeyDown="OnSearchKeyDown" />
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Disabled="_busy || _query.Trim().Length < 2"
+                       OnClick="RunSearch">
+                @L["SearchProjectButton"]
+            </MudButton>
+        </MudStack>
+
+        @if (_searchError is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">@_searchError</MudAlert>
+        }
+        else if (_busy)
+        {
+            <LoadingState />
+        }
+        else if (_result is not null)
+        {
+            <MudText Typo="Typo.caption" Class="mt-4 mb-2">
+                @string.Format(L["SearchResultsCount"].Value, _result.Items.Count)
+            </MudText>
+            @if (_result.Truncated)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                    @string.Format(L["SearchResultsTruncated"].Value, _result.Items.Count)
+                </MudAlert>
+            }
+            @if (_result.Items.Count == 0)
+            {
+                <EmptyState>@L["SearchNoResults"]</EmptyState>
+            }
+            else
+            {
+                <MudStack Spacing="2" Class="mt-2">
+                    @foreach (var item in _result.Items)
+                    {
+                        <MudPaper @key="item.Id" Elevation="0" Outlined="true" Class="pa-3">
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                                <StatusChip Label="@KindLabel(item.Kind)" Color="Color.Default" />
+                                <MudSpacer />
+                                <MudText Typo="Typo.caption"><LocalTime Value="item.UpdatedAt" Format="g" /></MudText>
+                            </MudStack>
+                            <MudLink Href="@ResultHref(item)" Typo="Typo.subtitle1" Underline="Underline.Hover">
+                                @item.Title
+                            </MudLink>
+                            @if (!string.IsNullOrWhiteSpace(item.Snippet))
+                            {
+                                <MudText Typo="Typo.body2" Class="mt-1">@item.Snippet</MudText>
+                            }
+                        </MudPaper>
+                    }
+                </MudStack>
+            }
+        }
+        else
+        {
+            <EmptyState>@L["SearchProjectHint"]</EmptyState>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Query { get; set; }
+
+    private ProjectDto? _project;
+    private ActorContext _actor = ActorContext.Anonymous;
+    private ProjectSearchResultDto? _result;
+    private string _query = string.Empty;
+    private string? _lastParameter;
+    private string? _projectLoadError;
+    private string? _searchError;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+        var current = await CurrentProject.HandleAsync(_actor);
+        if (!current.Success)
+        {
+            _projectLoadError = Notifications.FormatFailure(
+                current, L["Projects"].Value, L["Load"].Value);
+            return;
+        }
+
+        _project = current.Value;
+        await ApplyQueryAsync(Query);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_project is not null && !string.Equals(Query, _lastParameter, StringComparison.Ordinal))
+            await ApplyQueryAsync(Query);
+    }
+
+    private Task OnQueryChanged(string value)
+    {
+        _query = value;
+        return Task.CompletedTask;
+    }
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+            await RunSearch();
+    }
+
+    private async Task ApplyQueryAsync(string? value)
+    {
+        _lastParameter = value;
+        _query = value ?? string.Empty;
+        _result = null;
+        _searchError = null;
+        if (_query.Trim().Length >= 2)
+            await ExecuteSearchAsync(_query);
+    }
+
+    private async Task RunSearch()
+    {
+        var normalized = _query.Trim();
+        if (normalized.Length < 2 || _busy)
+            return;
+
+        _lastParameter = normalized;
+        await ExecuteSearchAsync(normalized);
+        Navigation.NavigateTo($"/search?q={Uri.EscapeDataString(normalized)}", replace: true);
+    }
+
+    private async Task ExecuteSearchAsync(string query)
+    {
+        if (_project is null)
+            return;
+
+        _busy = true;
+        _searchError = null;
+        try
+        {
+            var result = await SearchProject.HandleAsync(
+                new SearchProjectCommand(
+                    new SearchProjectRequest(_project.Id, query),
+                    _actor));
+            if (!result.Success || result.Value is null)
+            {
+                _result = null;
+                _searchError = Notifications.FormatFailure(
+                    result, L["SearchProjectData"].Value, L["SearchProjectButton"].Value);
+                return;
+            }
+
+            _result = result.Value;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string KindLabel(string kind) => kind switch
+    {
+        "Project" => L["SearchKindProject"].Value,
+        "Task" => L["SearchKindTask"].Value,
+        "Context" => L["SearchKindContext"].Value,
+        "Decision" => L["SearchKindDecision"].Value,
+        "Release" => L["SearchKindRelease"].Value,
+        "Report" => L["SearchKindReport"].Value,
+        _ => kind
+    };
+
+    private static string ResultHref(ProjectSearchItemDto item) => item.Kind switch
+    {
+        "Project" => "/project/settings",
+        "Task" => $"/task/{item.Id:D}",
+        "Context" => "/context",
+        "Decision" => "/decisions",
+        "Release" => "/roadmap",
+        "Report" => "/reports",
+        _ => "/search"
+    };
+}

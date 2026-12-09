@@ -30,6 +30,7 @@ public static class ProjectEndpoints
         app.MapDelete("/v1/projects/{projectId:guid}", DeleteProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPost("/v1/projects/{projectId:guid}/restore", RestoreProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/projects/{projectId:guid}", GetProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
+        app.MapGet("/v1/projects/{projectId:guid}/search", SearchProject).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/projects/{projectId:guid}/git-policy", GetGitPolicy).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapPut("/v1/projects/{projectId:guid}/git-policy", SetGitPolicy).RequireAuthorization().DisableAntiforgery().RequireHuman();
         app.MapGet("/v1/projects/{projectId:guid}/version-policy", GetVersionPolicy).RequireAuthorization().DisableAntiforgery().RequireHumanOrApiToken(ApiTokenCapability.TaskRead);
@@ -157,6 +158,20 @@ public static class ProjectEndpoints
         return result.Success
             ? Results.Ok(MapProjectResponse(result.Value!))
             : result.FromResult(404);
+    }
+
+    private static async Task<IResult> SearchProject(
+        Guid projectId,
+        [FromQuery] string? q,
+        [FromQuery] int? limit,
+        SearchProjectHandler handler,
+        HttpContext ctx,
+        CancellationToken ct)
+    {
+        var result = await handler.HandleAsync(new SearchProjectCommand(
+            new SearchProjectRequest(projectId, q ?? string.Empty, limit),
+            ctx.GetActor()), ct);
+        return result.Success ? Results.Ok(result.Value) : result.FromResult();
     }
 
     private static async Task<IResult> ListProjects(Guid orgId, ListProjectsHandler handler, HttpContext ctx, CancellationToken ct)

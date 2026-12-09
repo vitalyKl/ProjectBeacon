@@ -277,6 +277,7 @@
             var commands = new List<ShellCommand>
             {
                 Cmd(L["Overview"], L["NavOperate"], "/dashboard", Icons.Material.Filled.Dashboard),
+                Cmd(L["SearchProjectData"], L["NavOperate"], "/search", Icons.Material.Filled.Search),
                 Cmd(L["Tasks"], L["NavOperate"], "/board", Icons.Material.Filled.CheckCircle),
                 Cmd(L["Backlog"], L["NavOperate"], "/backlog", Icons.Material.Filled.List),
                 Cmd(L["CreateProject"], L["NavOperate"], "/projects/new", Icons.Material.Filled.CreateNewFolder),
@@ -634,6 +635,7 @@
             "organization" => (L["Organization"].Value, L["OrganizationManagementLead"].Value),
             "settings" => (L["Settings"].Value, L["ShellHintSettings"].Value),
             "task" => (L["TaskDetail"].Value, L["ShellHintTask"].Value),
+            "search" => (L["SearchProjectData"].Value, L["SearchProjectDataHint"].Value),
             "projects" => (L["CreateProject"].Value, L["ShellHintNewProject"].Value),
             _ => (L["ProjectBeacon"].Value, string.Empty)
         };

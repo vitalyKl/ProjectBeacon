@@ -70,6 +70,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<RestoreProjectHandler>();
         services.AddTransient<ListDeletedProjectsHandler>();
         services.AddTransient<GetProjectHandler>();
+        services.AddTransient<SearchProjectHandler>();
         services.AddTransient<ListProjectsHandler>();
 
         services.AddTransient<AddProjectMemberHandler>();

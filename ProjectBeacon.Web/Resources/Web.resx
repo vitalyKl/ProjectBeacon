@@ -4018,4 +4018,64 @@ No Beacon-hosted coding agent.</value>
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>Could not load organizations you can manage. Reload the page before creating a project in an existing organization.</value>
   </data>
+
+  <data name="SearchProjectData" xml:space="preserve">
+    <value>Search project data</value>
+  </data>
+
+  <data name="SearchProjectFor" xml:space="preserve">
+    <value>Search this project for “{0}”</value>
+  </data>
+
+  <data name="SearchProjectDataHint" xml:space="preserve">
+    <value>Find tasks, context, decisions, releases and reports</value>
+  </data>
+
+  <data name="SearchProjectPlaceholder" xml:space="preserve">
+    <value>Search tasks, context, decisions, releases and reports</value>
+  </data>
+
+  <data name="SearchProjectButton" xml:space="preserve">
+    <value>Search</value>
+  </data>
+
+  <data name="SearchResultsCount" xml:space="preserve">
+    <value>{0} results</value>
+  </data>
+
+  <data name="SearchResultsTruncated" xml:space="preserve">
+    <value>Showing the first {0} results. Refine your query for more precise matches.</value>
+  </data>
+
+  <data name="SearchNoResults" xml:space="preserve">
+    <value>No matching project content was found.</value>
+  </data>
+
+  <data name="SearchProjectHint" xml:space="preserve">
+    <value>Enter at least two characters to search the current project.</value>
+  </data>
+
+  <data name="SearchKindProject" xml:space="preserve">
+    <value>Project</value>
+  </data>
+
+  <data name="SearchKindTask" xml:space="preserve">
+    <value>Task</value>
+  </data>
+
+  <data name="SearchKindContext" xml:space="preserve">
+    <value>Context</value>
+  </data>
+
+  <data name="SearchKindDecision" xml:space="preserve">
+    <value>Decision</value>
+  </data>
+
+  <data name="SearchKindRelease" xml:space="preserve">
+    <value>Release</value>
+  </data>
+
+  <data name="SearchKindReport" xml:space="preserve">
+    <value>Report</value>
+  </data>
 </root>

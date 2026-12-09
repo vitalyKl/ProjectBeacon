@@ -4005,4 +4005,64 @@
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>无法加载您可管理的组织。要在现有组织中创建项目，请刷新页面。</value>
   </data>
+
+  <data name="SearchProjectData" xml:space="preserve">
+    <value>搜索项目内容</value>
+  </data>
+
+  <data name="SearchProjectFor" xml:space="preserve">
+    <value>在此项目中搜索“{0}”</value>
+  </data>
+
+  <data name="SearchProjectDataHint" xml:space="preserve">
+    <value>查找任务、上下文、决策、发布和报告</value>
+  </data>
+
+  <data name="SearchProjectPlaceholder" xml:space="preserve">
+    <value>搜索任务、上下文、决策、发布和报告</value>
+  </data>
+
+  <data name="SearchProjectButton" xml:space="preserve">
+    <value>搜索</value>
+  </data>
+
+  <data name="SearchResultsCount" xml:space="preserve">
+    <value>{0} 条结果</value>
+  </data>
+
+  <data name="SearchResultsTruncated" xml:space="preserve">
+    <value>仅显示前 {0} 条结果。请缩小搜索范围以获得更精确的结果。</value>
+  </data>
+
+  <data name="SearchNoResults" xml:space="preserve">
+    <value>未找到匹配的项目内容。</value>
+  </data>
+
+  <data name="SearchProjectHint" xml:space="preserve">
+    <value>请输入至少两个字符以搜索当前项目。</value>
+  </data>
+
+  <data name="SearchKindProject" xml:space="preserve">
+    <value>项目</value>
+  </data>
+
+  <data name="SearchKindTask" xml:space="preserve">
+    <value>任务</value>
+  </data>
+
+  <data name="SearchKindContext" xml:space="preserve">
+    <value>上下文</value>
+  </data>
+
+  <data name="SearchKindDecision" xml:space="preserve">
+    <value>决策</value>
+  </data>
+
+  <data name="SearchKindRelease" xml:space="preserve">
+    <value>发布</value>
+  </data>
+
+  <data name="SearchKindReport" xml:space="preserve">
+    <value>报告</value>
+  </data>
 </root>

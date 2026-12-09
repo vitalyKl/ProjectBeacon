@@ -58,12 +58,29 @@
     private int _index;
     private bool _focused;
 
-    private IReadOnlyList<ShellCommand> Filtered =>
-        string.IsNullOrWhiteSpace(_query)
-            ? Commands
-            : Commands.Where(c =>
-                c.Label.Contains(_query, StringComparison.OrdinalIgnoreCase)
-                || c.Group.Contains(_query, StringComparison.OrdinalIgnoreCase)).ToList();
+    private IReadOnlyList<ShellCommand> Filtered
+    {
+        get
+        {
+            var query = _query.Trim();
+            var matches = string.IsNullOrWhiteSpace(query)
+                ? Commands.ToList()
+                : Commands.Where(c =>
+                    c.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || c.Group.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            if (query.Length >= 2)
+            {
+                matches.Insert(0, new ShellCommand(
+                    string.Format(L["SearchProjectFor"].Value, query),
+                    L["SearchProjectData"].Value,
+                    $"/search?q={Uri.EscapeDataString(query)}",
+                    Icons.Material.Filled.Search));
+            }
+
+            return matches;
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

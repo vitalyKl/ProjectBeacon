@@ -4005,4 +4005,64 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>管理可能な組織を読み込めませんでした。既存の組織にプロジェクトを作成する前にページを再読み込みしてください。</value>
   </data>
+
+  <data name="SearchProjectData" xml:space="preserve">
+    <value>プロジェクト内を検索</value>
+  </data>
+
+  <data name="SearchProjectFor" xml:space="preserve">
+    <value>このプロジェクトで「{0}」を検索</value>
+  </data>
+
+  <data name="SearchProjectDataHint" xml:space="preserve">
+    <value>タスク、コンテキスト、決定、リリース、レポートを検索</value>
+  </data>
+
+  <data name="SearchProjectPlaceholder" xml:space="preserve">
+    <value>タスク、コンテキスト、決定、リリース、レポートを検索</value>
+  </data>
+
+  <data name="SearchProjectButton" xml:space="preserve">
+    <value>検索</value>
+  </data>
+
+  <data name="SearchResultsCount" xml:space="preserve">
+    <value>{0} 件の結果</value>
+  </data>
+
+  <data name="SearchResultsTruncated" xml:space="preserve">
+    <value>最初の {0} 件を表示しています。検索語を絞り込んでください。</value>
+  </data>
+
+  <data name="SearchNoResults" xml:space="preserve">
+    <value>一致するプロジェクトの内容は見つかりませんでした。</value>
+  </data>
+
+  <data name="SearchProjectHint" xml:space="preserve">
+    <value>現在のプロジェクトを検索するには 2 文字以上入力してください。</value>
+  </data>
+
+  <data name="SearchKindProject" xml:space="preserve">
+    <value>プロジェクト</value>
+  </data>
+
+  <data name="SearchKindTask" xml:space="preserve">
+    <value>タスク</value>
+  </data>
+
+  <data name="SearchKindContext" xml:space="preserve">
+    <value>コンテキスト</value>
+  </data>
+
+  <data name="SearchKindDecision" xml:space="preserve">
+    <value>決定</value>
+  </data>
+
+  <data name="SearchKindRelease" xml:space="preserve">
+    <value>リリース</value>
+  </data>
+
+  <data name="SearchKindReport" xml:space="preserve">
+    <value>レポート</value>
+  </data>
 </root>

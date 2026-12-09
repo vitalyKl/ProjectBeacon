@@ -3974,4 +3974,64 @@
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>Не удалось загрузить организации, которыми вы можете управлять. Обновите страницу перед созданием проекта в существующей организации.</value>
   </data>
+
+  <data name="SearchProjectData" xml:space="preserve">
+    <value>Поиск по проекту</value>
+  </data>
+
+  <data name="SearchProjectFor" xml:space="preserve">
+    <value>Найти «{0}» в этом проекте</value>
+  </data>
+
+  <data name="SearchProjectDataHint" xml:space="preserve">
+    <value>Поиск по задачам, контексту, решениям, релизам и отчётам</value>
+  </data>
+
+  <data name="SearchProjectPlaceholder" xml:space="preserve">
+    <value>Задачи, контекст, решения, релизы и отчёты</value>
+  </data>
+
+  <data name="SearchProjectButton" xml:space="preserve">
+    <value>Найти</value>
+  </data>
+
+  <data name="SearchResultsCount" xml:space="preserve">
+    <value>Результатов: {0}</value>
+  </data>
+
+  <data name="SearchResultsTruncated" xml:space="preserve">
+    <value>Показаны первые {0} результатов. Уточните запрос для более точной выдачи.</value>
+  </data>
+
+  <data name="SearchNoResults" xml:space="preserve">
+    <value>Совпадений в содержимом проекта не найдено.</value>
+  </data>
+
+  <data name="SearchProjectHint" xml:space="preserve">
+    <value>Введите не менее двух символов для поиска в текущем проекте.</value>
+  </data>
+
+  <data name="SearchKindProject" xml:space="preserve">
+    <value>Проект</value>
+  </data>
+
+  <data name="SearchKindTask" xml:space="preserve">
+    <value>Задача</value>
+  </data>
+
+  <data name="SearchKindContext" xml:space="preserve">
+    <value>Контекст</value>
+  </data>
+
+  <data name="SearchKindDecision" xml:space="preserve">
+    <value>Решение</value>
+  </data>
+
+  <data name="SearchKindRelease" xml:space="preserve">
+    <value>Релиз</value>
+  </data>
+
+  <data name="SearchKindReport" xml:space="preserve">
+    <value>Отчёт</value>
+  </data>
 </root>
