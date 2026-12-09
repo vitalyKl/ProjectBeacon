@@ -647,13 +647,16 @@ Scope and sequence:
 
 ### Phase 6 — Search, Notifications and onboarding
 
-- [ ] Спроектировать единый поиск с проверкой tenant/project authorization на сервере.
-- [ ] Спроектировать общий attention/notification feed с ссылками на исходные workflows.
-- [ ] Разделить transient toast, actionable notification и audit event.
-- [ ] Добавить readiness checklist без блокирования обычной работы.
+- [ ] Завершить deterministic project search v1: PR #411 contains the backend, /search, Command Palette route and PostgreSQL runtime-role/RLS test; exact-head Linux/PostgreSQL, Windows and macOS verification is pending.
+- [x] Inventory current Attention/Notification/Readiness sources and document a contract proposal in [customer-attention-notifications-readiness-contract-2026-12-09.md](customer-attention-notifications-readiness-contract-2026-12-09.md).
+- [ ] Approve exact event kinds, recipients, deduplication/collapse, read-vs-dismiss, source-resolution and retention/erasure rules before creating a notification table.
+- [ ] Reconcile Pipeline waiting-form listing with reply authorization: the intended recipient must own or otherwise be explicitly authorized for the workstation that can answer the form.
+- [ ] Implement a per-user durable source-reference feed with idempotent transactional creation/outbox, source reauthorization on open, exact tenant/project filtering and bounded pagination. Keep Proposal Inbox and existing task/release screens as action surfaces.
+- [ ] Implement readiness as a separate opt-in, non-blocking diagnostic; tests must run on the credential-owning/authorized device, respect MCP consent/grants, and persist only sanitized status/reason/tested-at metadata.
+- [ ] Keep transient toast, actionable notification and security/operator AuditEvent separate. Do not query raw AuditEvents as a customer feed and do not add a notification bell before a real source exists.
 - [ ] Не использовать LLM для детерминированного поиска, прав доступа или статусов операций.
 
-Критерий выхода: поиск и уведомления ведут пользователя к исходным ресурсам, не копируют их данные и не обходят их authorization.
+Критерий выхода: поиск и уведомления ведут пользователя к исходным workflows, не копируют их содержимое, не меняют source state через dismiss/read и не обходят tenant/project authorization. Readiness diagnostics are optional and never block normal task work.
 
 ### Phase 7 — Verification and documentation closure
 
