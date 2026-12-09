@@ -663,3 +663,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - `RestartPipelineHandler` now rejects Done tasks, Closed pipelines, and any task that already has an immutable RemoteLandingProof. The check runs after the project mutation gate and task reread, before mutable state reset.
 - Regression tests verify that closed delivery state and proof remain unchanged, and that a proof also blocks reset if mutable Task status/stage ever become inconsistent.
 - Continue work after delivery in a follow-up task/hotfix flow. No proof mutation/deletion or schema change.
+
+
+## 2026-12-09 — Propagate cancellation into local eval/review-check processes
+
+### Confirmed issue and correction
+- `WorkstationEval` invoked `EvalCheck.Execute` synchronously without passing its cancellation token. Cancelling an Eval or ReviewCheck command therefore cancelled the server/daemon wait path but could leave the child check process running against the temporary worktree.
+- `EvalCheck.Execute` now passes the token into `ProcessRunner.RunAsync`; all three call sites in `WorkstationEval` pass the original command token, and the legacy `RunReviewCheck` entry point also accepts and forwards the token from `DaemonCommandExecutor`.
+- When that token is cancelled, `ProcessRunner` kills the entire child process tree, waits for the direct process to exit and drains stdout/stderr before returning the cancellation to the caller. This preserves the invariant that an isolated worktree is not cleaned up while the check process is still using it.
+- Added a cross-platform regression test using a long-running shell command and a short cancellation window.
+- This does not implement generic Pipeline model-turn Stop/Ack; that remains a separate protocol from local eval/review-check execution.
