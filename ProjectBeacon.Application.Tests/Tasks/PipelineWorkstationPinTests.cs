@@ -60,6 +60,8 @@ public sealed partial class PipelineHandlerTests
                     && command.Status == WorkstationCommandStatus.Pending,
                     TestContext.Current.CancellationToken);
             Assert.Equal(originalDeviceId, runCommand.DeviceId);
+            using var payload = JsonDocument.Parse(runCommand.PayloadJson);
+            Assert.Equal("native", payload.RootElement.GetProperty("runtime").GetString());
         }
     }
 
@@ -550,6 +552,7 @@ public sealed partial class PipelineHandlerTests
             using var payload = JsonDocument.Parse(command.PayloadJson);
             Assert.Equal(task.Id, payload.RootElement.GetProperty("taskId").GetGuid());
             Assert.Equal("Planner", payload.RootElement.GetProperty("role").GetString());
+            Assert.Equal("maf", payload.RootElement.GetProperty("runtime").GetString());
         }
     }
 
