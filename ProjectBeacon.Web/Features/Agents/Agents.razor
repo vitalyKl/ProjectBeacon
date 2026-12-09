@@ -162,11 +162,34 @@ else
         </MudTabs>
     </MudTabPanel>
     <MudTabPanel Text="@L["RuntimeDiagnostics"]">
-
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4">
         <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ScopeWorkstationHint"]</MudText>
+        <MudText Typo="Typo.subtitle1" Class="mb-2">@L["RuntimeDiagnostics"]</MudText>
+        <MudSelect T="Guid?" Value="_diagnosticsDeviceId" ValueChanged="OnDiagnosticsDeviceChanged"
+                   Label="@L["RuntimeDiagnosticsTarget"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                   Class="mb-3" Disabled="_busy">
+            <MudSelectItem T="Guid?" Value="@((Guid?)null)">@L["SelectRuntime"]</MudSelectItem>
+            @foreach (var runtime in _runtimes)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)runtime.DeviceId)" Disabled="@(!runtime.DeviceOnline)">
+                    @runtime.DeviceName · @(runtime.DeviceOnline ? L["DeviceOnline"].Value : L["DeviceOffline"].Value)
+                </MudSelectItem>
+            }
+        </MudSelect>
+        @if (_runtimes.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@L["RuntimeDiagnosticsNoProjectRuntime"]</MudAlert>
+        }
+        else if (_diagnosticsDeviceId is null && _runtimes.Count(runtime => runtime.DeviceOnline) > 1)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@L["RuntimeDiagnosticsChooseTarget"]</MudAlert>
+        }
+        else if (_diagnosticsDeviceId is null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@L["RuntimeDiagnosticsNoOnlineRuntime"]</MudAlert>
+        }
         <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
-            <MudText Typo="Typo.subtitle1">@L["RuntimeDiagnostics"]</MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["RuntimeDiagnosticsTargetHint"]</MudText>
             <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
                 <MudButton Variant="Variant.Text" Size="Size.Small" Href="/settings/workstations">@L["Workstations"]</MudButton>
                 <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="RefreshStatus" Disabled="_busy || !CanRefresh">@(RuntimeState == "Offline" ? L["Connect"].Value : L["Refresh"].Value)</MudButton>
@@ -174,22 +197,21 @@ else
                 {
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="Reload" Disabled="_busy">@(RuntimeState == "Failed" ? L["Retry"].Value : L["Reload"].Value)</MudButton>
                 }
-                @if (_canManageProxy && (CanUnload || RuntimeState == "Busy"))
+                @if (_canManageProxy && (CanUnload || (_diagnosticsDeviceId is not null && RuntimeState == "Busy")))
                 {
                     <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error" OnClick="Unload" Disabled="@UnloadDisabled">@L["Unload"]</MudButton>
                 }
-
             </MudStack>
         </MudStack>
         @if (!_canManageProxy)
         {
             <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">@L["GovernanceOwnerAdminOnly"]</MudText>
         }
-        @if (_status is null && _runtimePhase is null)
+        @if (_diagnosticsDeviceId is not null && _status is null && _runtimePhase is null)
         {
             <MudText Typo="Typo.body2">@L["Loading"]</MudText>
         }
-        else
+        else if (_diagnosticsDeviceId is not null)
         {
             <StatusChip Color="@ChipPalette.ForRuntime(RuntimeState)" Label="@RuntimeLabel" />
             <MudText Typo="Typo.body2" Class="mt-2">@RuntimeExplanation</MudText>
@@ -233,6 +255,7 @@ else
     private AgentRunMode _mode = AgentRunMode.Solo;
     private Guid? _solo;
     private Guid? _runtimeDeviceId;
+    private Guid? _diagnosticsDeviceId;
     private List<RuntimeSummary> _runtimes = [];
     private string? _runtimePhase;
     private string? _runtimeErrorRaw;
@@ -275,6 +298,7 @@ else
             {
                 _runtimes = runtimes.Value!.ToList();
                 _runtimeDeviceId ??= _runtimes.FirstOrDefault(r => r.DeviceOnline)?.DeviceId ?? _runtimes.FirstOrDefault()?.DeviceId;
+                SelectDefaultDiagnosticsRuntime();
             }
             else
             {
@@ -295,7 +319,7 @@ else
         {
             Notifications.Failure(registry, L["Agents"].Value, L["Load"].Value);
         }
-        var status = await GetStatus.HandleAsync(new GetProxyStatusCommand());
+        var status = await GetStatus.HandleAsync(new GetProxyStatusCommand(_diagnosticsDeviceId));
         if (status.Success)
             SetRuntimeStatus(status.Value);
         else
@@ -554,14 +578,45 @@ else
                 L["Load"].Value, new { DeviceName = status?.DeviceName });
     }
 
-    private bool CanRefresh => RuntimeState is not "Starting" and not "Stopping" and not "Busy";
-    private bool CanReload => _canManageProxy && RuntimeState is ("Ready" or "Failed" or "Degraded");
-    private bool CanUnload => _canManageProxy && RuntimeState == "Ready" && !string.IsNullOrWhiteSpace(_status?.LoadedModel);
+    private bool CanRefresh => _diagnosticsDeviceId is not null && RuntimeState is not "Starting" and not "Stopping" and not "Busy";
+    private bool CanReload => _canManageProxy && _diagnosticsDeviceId is not null && RuntimeState is ("Ready" or "Failed" or "Degraded");
+    private bool CanUnload => _canManageProxy && _diagnosticsDeviceId is not null && RuntimeState == "Ready" && !string.IsNullOrWhiteSpace(_status?.LoadedModel);
     private bool UnloadDisabled => _busy || RuntimeState == "Busy";
+
+    private void SelectDefaultDiagnosticsRuntime()
+    {
+        var online = _runtimes.Where(runtime => runtime.DeviceOnline).ToList();
+        if (_diagnosticsDeviceId is { } current && online.Any(runtime => runtime.DeviceId == current))
+            return;
+
+        // A sole online runtime is unambiguous. Never choose by heartbeat time when
+        // multiple project-owned workstations are online.
+        _diagnosticsDeviceId = online.Count == 1 ? online[0].DeviceId : null;
+    }
+
+    private async Task OnDiagnosticsDeviceChanged(Guid? deviceId)
+    {
+        _diagnosticsDeviceId = deviceId is { } selected
+            && _runtimes.Any(runtime => runtime.DeviceId == selected && runtime.DeviceOnline)
+                ? selected
+                : null;
+        _status = null;
+        _runtimeErrorRaw = null;
+        _runtimeErrorMessage = null;
+        _runtimeErrorCulture = string.Empty;
+        if (_diagnosticsDeviceId is not null)
+            await RefreshStatus();
+    }
 
     private async Task RefreshStatus()
     {
-        var status = await GetStatus.HandleAsync(new GetProxyStatusCommand());
+        if (_diagnosticsDeviceId is null)
+        {
+            _status = null;
+            return;
+        }
+
+        var status = await GetStatus.HandleAsync(new GetProxyStatusCommand(_diagnosticsDeviceId));
         if (status.Success)
             SetRuntimeStatus(status.Value);
         else
@@ -570,14 +625,14 @@ else
 
     private async Task Reload()
     {
-        if (!_canManageProxy || _project is null)
+        if (!_canManageProxy || _project is null || _diagnosticsDeviceId is not { } deviceId)
             return;
 
         _runtimePhase = "Starting";
         _busy = true;
         try
         {
-            var result = await ReloadProxy.HandleAsync(new ReloadProxyCommand(_caller, _project.Id));
+            var result = await ReloadProxy.HandleAsync(new ReloadProxyCommand(_caller, _project.Id, deviceId));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Agents"].Value, L["Reload"].Value);
@@ -597,14 +652,14 @@ else
 
     private async Task Unload()
     {
-        if (!_canManageProxy || _project is null)
+        if (!_canManageProxy || _project is null || _diagnosticsDeviceId is not { } deviceId)
             return;
 
         _runtimePhase = "Stopping";
         _busy = true;
         try
         {
-            var result = await UnloadProxy.HandleAsync(new UnloadProxyCommand(_caller, _project.Id));
+            var result = await UnloadProxy.HandleAsync(new UnloadProxyCommand(_caller, _project.Id, deviceId));
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Agents"].Value, L["Unload"].Value);

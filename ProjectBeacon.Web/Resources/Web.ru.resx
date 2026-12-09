@@ -4028,4 +4028,10 @@
   </data>
   <data name="RecentTasks" xml:space="preserve"><value>Последние задачи</value></data>
   <data name="NoRecentTasks" xml:space="preserve"><value>Недавних задач нет。</value></data>
+  <data name="RuntimeDiagnosticsTarget" xml:space="preserve"><value>Рабочая станция</value></data>
+  <data name="SelectRuntime" xml:space="preserve"><value>Выберите рабочую станцию</value></data>
+  <data name="RuntimeDiagnosticsNoProjectRuntime" xml:space="preserve"><value>К проекту не привязана рабочая станция. Подключите её в настройках проекта → Каталог проекта.</value></data>
+  <data name="RuntimeDiagnosticsChooseTarget" xml:space="preserve"><value>К проекту подключено несколько работающих станций. Выберите одну перед обновлением статуса или отправкой команд.</value></data>
+  <data name="RuntimeDiagnosticsNoOnlineRuntime" xml:space="preserve"><value>Нет работающей станции, привязанной к проекту. Запустите её или подключите станцию в настройках проекта.</value></data>
+  <data name="RuntimeDiagnosticsTargetHint" xml:space="preserve"><value>Выберите привязанную к проекту станцию, состояние которой нужно проверить или которой нужно управлять.</value></data>
 </root>

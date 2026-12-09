@@ -40,9 +40,18 @@ public sealed class ModelBackendHandlerTests : IDisposable
     {
         public int ReloadCalls { get; private set; }
         public int UnloadCalls { get; private set; }
+        public List<Guid?> StatusTargets { get; } = [];
+        public List<Guid?> ReloadTargets { get; } = [];
+        public List<Guid?> UnloadTargets { get; } = [];
 
         public Task<LlamaSwapStatusDto> GetStatusAsync(CancellationToken ct = default) =>
             Task.FromResult(new LlamaSwapStatusDto(true, true, null, null, null, null));
+
+        public Task<LlamaSwapStatusDto> GetStatusAsync(Guid? deviceId, CancellationToken ct = default)
+        {
+            StatusTargets.Add(deviceId);
+            return Task.FromResult(new LlamaSwapStatusDto(true, true, null, null, null, null));
+        }
 
         public Task<bool> ReloadAsync(CancellationToken ct = default)
         {
@@ -50,9 +59,23 @@ public sealed class ModelBackendHandlerTests : IDisposable
             return Task.FromResult(true);
         }
 
+        public Task<bool> ReloadAsync(Guid? deviceId, CancellationToken ct = default)
+        {
+            ReloadCalls++;
+            ReloadTargets.Add(deviceId);
+            return Task.FromResult(true);
+        }
+
         public Task<bool> UnloadAsync(CancellationToken ct = default)
         {
             UnloadCalls++;
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> UnloadAsync(Guid? deviceId, CancellationToken ct = default)
+        {
+            UnloadCalls++;
+            UnloadTargets.Add(deviceId);
             return Task.FromResult(true);
         }
     }
@@ -533,6 +556,36 @@ public sealed class ModelBackendHandlerTests : IDisposable
         Assert.True(ownerUnload.Success, ownerUnload.Error);
         Assert.Equal(1, proxy.ReloadCalls);
         Assert.Equal(1, proxy.UnloadCalls);
+    }
+
+    [Fact]
+    public async Task Proxy_ReadReloadAndUnloadForwardTheExplicitDeviceTarget()
+    {
+        var (_, projectId) = await SeedProjectAsync(_db, "ProxyTargetOrg", "ProxyTargetProject");
+        var ownerId = await SeedOwnerAsync(projectId);
+        var proxy = new RecordingLlamaSwapProxy();
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        var authorization = new AuthorizationService();
+        var status = new GetProxyStatusHandler(proxy);
+        var reload = new ReloadProxyHandler(factory, proxy, authorization);
+        var unload = new UnloadProxyHandler(factory, proxy, authorization);
+        var selectedDeviceId = Guid.NewGuid();
+
+        var read = await status.HandleAsync(
+            new GetProxyStatusCommand(selectedDeviceId), TestContext.Current.CancellationToken);
+        var reloaded = await reload.HandleAsync(
+            new ReloadProxyCommand(ProjectActor(ownerId, projectId), projectId, selectedDeviceId),
+            TestContext.Current.CancellationToken);
+        var unloaded = await unload.HandleAsync(
+            new UnloadProxyCommand(ProjectActor(ownerId, projectId), projectId, selectedDeviceId),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(read.Success, read.Error);
+        Assert.True(reloaded.Success, reloaded.Error);
+        Assert.True(unloaded.Success, unloaded.Error);
+        Assert.Equal(new Guid?[] { selectedDeviceId, selectedDeviceId, selectedDeviceId }, proxy.StatusTargets);
+        Assert.Equal(new Guid?[] { selectedDeviceId }, proxy.ReloadTargets);
+        Assert.Equal(new Guid?[] { selectedDeviceId }, proxy.UnloadTargets);
     }
 
     [Fact]
