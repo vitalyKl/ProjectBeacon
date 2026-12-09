@@ -88,6 +88,11 @@
             {
                 <MudAlert Severity="Severity.Info" Dense="true">@L["ChatNeedsClient"]</MudAlert>
             }
+            else if (_block == "workstation")
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">@L["ChatNeedsOwnedWorkstation"]</MudAlert>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Class="mt-2" Href="/project/settings">@L["ProjectFolder"]</MudButton>
+            }
             else
             {
                 @if (_sessions.Count > 0)
