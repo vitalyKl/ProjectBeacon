@@ -198,7 +198,7 @@ public sealed class ProjectSearchHandler
                     (item.Description ?? string.Empty) + " " + (item.TargetVersion ?? string.Empty) + " " + item.TargetBranch,
                     "/roadmap",
                     item.UpdatedAt ?? item.CreatedAt,
-                    item.UpdatedAt is null ? ProjectSearchTimestampKind.Created : ProjectSearchTimestampKind.Updated))
+                    item.UpdatedAt == null ? ProjectSearchTimestampKind.Created : ProjectSearchTimestampKind.Updated))
                 .ToListAsync(ct);
             matches.AddRange(releases);
         }
