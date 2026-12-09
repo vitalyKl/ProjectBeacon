@@ -74,7 +74,7 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
 
 
     [Fact]
-    public void ChatDock_OpenFullChat_PreservesCurrentTaskContext()
+    public async Task ChatDock_OpenFullChat_PreservesCurrentTaskContext()
     {
         var task = DbContext.Tasks.Single(item => item.Title == "Task One");
         var project = DbContext.Projects.Single();
