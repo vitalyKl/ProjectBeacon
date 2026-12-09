@@ -67,6 +67,37 @@ internal static class ReleaseMapping
             release.PublicationStatus, release.PublicationRevision, release.PublicationTagPushed,
             release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
             release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc);
+
+    public static async Task<IReadOnlyList<ReleaseDto>> AttachCandidateEvidenceAsync(
+        IBeaconDb db,
+        Guid projectId,
+        IReadOnlyList<ReleaseDto> releases,
+        CancellationToken ct)
+    {
+        var candidateReleases = releases
+            .Where(release => release.CandidateId is not null)
+            .ToArray();
+        if (candidateReleases.Length == 0)
+            return releases;
+
+        var releaseIds = candidateReleases.Select(release => release.Id).ToArray();
+        var candidateIds = candidateReleases.Select(release => release.CandidateId!.Value).ToArray();
+        var snapshots = await db.ReleaseCandidateSnapshots.AsNoTracking()
+            .Where(snapshot => snapshot.ProjectId == projectId
+                && releaseIds.Contains(snapshot.ReleaseId)
+                && candidateIds.Contains(snapshot.CandidateId))
+            .ToListAsync(ct);
+        var byRelease = snapshots.ToDictionary(
+            snapshot => (snapshot.ReleaseId, snapshot.CandidateId));
+        return releases.Select(release =>
+            release.CandidateId is { } candidateId
+                && byRelease.TryGetValue((release.Id, candidateId), out var snapshot)
+                    ? release with
+                    {
+                        CandidateEvidence = ReleaseCandidateEvidenceProjection.ToDto(snapshot)
+                    }
+                    : release).ToArray();
+    }
 }
 
 public sealed class ListProjectReleasesHandler
@@ -113,7 +144,9 @@ public sealed class ListProjectReleasesHandler
                 release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
                 release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc))
             .ToArrayAsync(ct);
-        return Result.Ok<IReadOnlyList<ReleaseDto>>(releases);
+        var withCandidateEvidence = await ReleaseMapping.AttachCandidateEvidenceAsync(
+            db, projectId, releases, ct);
+        return Result.Ok(withCandidateEvidence);
     }
 }
 
@@ -159,9 +192,12 @@ public sealed class GetReleaseHandler
                 release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
                 release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc))
             .FirstOrDefaultAsync(ct);
-        return dto is null
-            ? Result.Failure<ReleaseDto>("Release not found.", ErrorKind.NotFound)
-            : Result.Ok(dto);
+        if (dto is null)
+            return Result.Failure<ReleaseDto>("Release not found.", ErrorKind.NotFound);
+
+        var withCandidateEvidence = await ReleaseMapping.AttachCandidateEvidenceAsync(
+            db, request.ProjectId, [dto], ct);
+        return Result.Ok(withCandidateEvidence[0]);
     }
 }
 
