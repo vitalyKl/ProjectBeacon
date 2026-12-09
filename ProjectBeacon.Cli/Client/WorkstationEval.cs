@@ -243,7 +243,7 @@ public static class WorkstationEval
             var check = ReadCheckCommand(payload, controls);
             if (!string.IsNullOrWhiteSpace(check))
             {
-                var checkResult = EvalCheck.Execute(evalDirectory, check);
+                var checkResult = EvalCheck.Execute(evalDirectory, check, ct);
                 exitCode = checkResult.ExitCode;
                 checkOutput = checkResult.Output;
             }
@@ -382,7 +382,7 @@ public static class WorkstationEval
             if (!validatedPath.Success)
                 return Result.Failure<string>(validatedPath.Error ?? "path is not inside the task project.");
 
-            var checkResult = EvalCheck.Execute(validatedPath.Value!, checkCommand);
+            var checkResult = EvalCheck.Execute(validatedPath.Value!, checkCommand, ct);
             var headAfter = await AgentSessionWorktree.RunGitAsync(
                 taskRepositoryRoot, ct, disabledFilters, "-C", temporaryWorktree, "rev-parse", "--verify", "HEAD");
             var diffAfter = await AgentSessionWorktree.RunGitAsync(
@@ -462,7 +462,7 @@ public static class WorkstationEval
         return normalized.Length <= 500 ? normalized : normalized[..500];
     }
 
-    public static Result<string> RunReviewCheck(string root, string payloadJson)
+    public static Result<string> RunReviewCheck(string root, string payloadJson, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(root))
             return Result.Failure<string>("root is required.");
@@ -488,7 +488,7 @@ public static class WorkstationEval
         if (!validatedPath.Success)
             return Result.Failure<string>(validatedPath.Error ?? "path is not inside root.");
 
-        var checkResult = EvalCheck.Execute(validatedPath.Value!, check);
+        var checkResult = EvalCheck.Execute(validatedPath.Value!, check, ct);
         var result = new
         {
             reviewRunId,

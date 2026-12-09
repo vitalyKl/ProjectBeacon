@@ -49,3 +49,9 @@ Pipeline review is the product's reviewer session and verdict. `Skills/cold-diff
 - `RestartPipeline` is for an incomplete pipeline run. The server rejects the request when the task is `Done`, the pipeline is `Closed`, or an immutable `RemoteLandingProof` exists for that project/task.
 - A successful external GitHub merge creates a proof unique to the project/task and closes the pipeline. That proof is historical delivery evidence; it is not cleared or relabeled as evidence for a later run.
 - Continue work after a verified delivery in a follow-up task or hotfix flow. Do not restart/reset a completed task to erase its delivery identity.
+
+
+### Local eval and review-check cancellation
+
+- Eval and review-check subprocesses receive the caller's cancellation token. On cancellation, `ProcessRunner` kills the complete child process tree, waits for the direct process to exit and drains redirected output before the caller can clean up its isolated worktree.
+- This is distinct from Pipeline agent Stop/Ack: it applies to the bounded local eval/review-check process, not to an interactive Planner/Actor model turn.
