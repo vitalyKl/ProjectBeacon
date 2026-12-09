@@ -20,6 +20,7 @@ using ProjectBeacon.Application.Common;
 using ProjectBeacon.Application.Entitlements;
 using ProjectBeacon.Application.Identity;
 using ProjectBeacon.Application.Persistence;
+using ProjectBeacon.Application.Projects;
 using ProjectBeacon.Infrastructure.Audit;
 using ProjectBeacon.Infrastructure.Entitlements;
 using Npgsql;
@@ -238,6 +239,75 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         var organizations = result.Value!;
         Assert.Single(organizations);
         Assert.Equal(s_orgA, organizations[0].Id);
+    }
+
+    [Fact]
+    public async Task ProjectSearch_RuntimeRole_StaysInProjectScope_AndRejectsOrgMemberOnlyAccess()
+    {
+        _postgres.RequirePostgres();
+
+        var tenant = new TenantContext();
+        tenant.Assign(s_projectA, s_orgA, unscoped: false);
+        var factory = new BeaconDbFactory(NewAppOptions(_appConn), tenant);
+        var actor = new ActorContext(
+            ActorType.Human, _user, false, null, null,
+            s_projectA, s_orgA, ApiTokenCapability.None);
+
+        const string marker = "runtime-project-search-isolation-marker";
+        var searchTask = TaskItem.Create(
+            marker, s_projectA, TaskPriority.Medium, TaskType.Task);
+        await using (var seed = factory.CreateDbContext())
+        {
+            seed.Tasks.Add(searchTask);
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        try
+        {
+            var handler = new ProjectSearchHandler(factory, new AuthorizationService());
+            var ownProject = await handler.HandleAsync(
+                new ProjectSearchCommand(
+                    new ProjectSearchRequest(s_projectA, marker, 10),
+                    actor),
+                TestContext.Current.CancellationToken);
+
+            Assert.True(ownProject.Success, ownProject.Error);
+            var result = Assert.Single(ownProject.Value!);
+            Assert.Equal(ProjectSearchResultKind.Task, result.Kind);
+            Assert.Equal(marker, result.Title);
+            Assert.StartsWith("/task/", result.Href, StringComparison.Ordinal);
+
+            // The same identity is only an Org Member in project B's organization.
+            // Querying with an explicit B scope must still fail at Project Read
+            // authorization before any project content can be returned.
+            var otherTenant = new TenantContext();
+            otherTenant.Assign(s_projectB, s_orgB, unscoped: false);
+            var otherFactory = new BeaconDbFactory(NewAppOptions(_appConn), otherTenant);
+            var otherHandler = new ProjectSearchHandler(otherFactory, new AuthorizationService());
+            var otherProject = await otherHandler.HandleAsync(
+                new ProjectSearchCommand(
+                    new ProjectSearchRequest(s_projectB, "Runtime B Task", 10),
+                    actor),
+                TestContext.Current.CancellationToken);
+
+            Assert.False(otherProject.Success);
+            Assert.Equal(ErrorKind.Forbidden, otherProject.Kind);
+            Assert.Null(otherProject.Value);
+        }
+        finally
+        {
+            // RlsRuntimeRoleTests share one isolated PostgreSQL database across
+            // serial test cases. Do not leave this marker behind for exact-count
+            // and connection-pool isolation tests that run afterwards.
+            await using var cleanup = factory.CreateDbContext();
+            var inserted = await cleanup.Tasks
+                .FirstOrDefaultAsync(task => task.Id == searchTask.Id, TestContext.Current.CancellationToken);
+            if (inserted is not null)
+            {
+                cleanup.Tasks.Remove(inserted);
+                await cleanup.SaveChangesAsync(TestContext.Current.CancellationToken);
+            }
+        }
     }
 
     [Fact]
