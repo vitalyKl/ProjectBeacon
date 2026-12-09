@@ -62,6 +62,42 @@ internal static class ReleasePreparePayload
                 .ThenBy(step => step.Id)
                 .ToListAsync(ct);
 
+        // Freeze the latest per-task review and delivery evidence in the same immutable
+        // Candidate scope. Only safe identifiers, timestamps and Git facts are included;
+        // findings, artifact/transcript references, actor/device IDs and command hashes
+        // remain private to the Task/Pipeline read surface.
+        var reviewRuns = taskIds.Length == 0
+            ? []
+            : await db.ReviewRuns.AsNoTracking()
+                .Where(run => run.ProjectId == project.Id && taskIds.Contains(run.TaskId))
+                .OrderByDescending(run => run.StartedAt)
+                .ThenByDescending(run => run.Id)
+                .ToListAsync(ct);
+        var latestReviewRuns = reviewRuns
+            .GroupBy(run => run.TaskId)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        var landingAttempts = taskIds.Length == 0
+            ? []
+            : await db.LandingAttempts.AsNoTracking()
+                .Where(attempt => attempt.ProjectId == project.Id && taskIds.Contains(attempt.TaskId))
+                .OrderByDescending(attempt => attempt.UpdatedAt)
+                .ThenByDescending(attempt => attempt.CreatedAt)
+                .ThenByDescending(attempt => attempt.Id)
+                .ToListAsync(ct);
+        var latestLandingAttempts = landingAttempts
+            .GroupBy(attempt => attempt.TaskId)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        var remoteLandingProofs = taskIds.Length == 0
+            ? []
+            : await db.RemoteLandingProofs.AsNoTracking()
+                .Where(proof => proof.ProjectId == project.Id && taskIds.Contains(proof.TaskId))
+                .ToListAsync(ct);
+        var remoteLandingProofsByTask = remoteLandingProofs
+            .GroupBy(proof => proof.TaskId)
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(proof => proof.VerifiedAtUtc).First());
+
         var warnings = new List<string>();
         var milestoneSnapshots = new List<object>();
         foreach (var milestone in milestones)
@@ -111,7 +147,63 @@ internal static class ReleasePreparePayload
                     versionImpactReviewStatus = task.VersionImpactReviewStatus,
                     versionImpactReviewNote = task.VersionImpactReviewNote,
                     versionImpactReviewedAt = task.VersionImpactReviewedAt,
-                    completedAt = task.CompletedAt
+                    completedAt = task.CompletedAt,
+                    deliveryEvidence = new
+                    {
+                        latestReviewRun = latestReviewRuns.TryGetValue(task.Id, out var latestReview)
+                            ? new
+                            {
+                                id = latestReview.Id,
+                                status = latestReview.Status.ToString(),
+                                reviewerType = latestReview.ReviewerType.ToString(),
+                                startedAt = latestReview.StartedAt,
+                                completedAt = latestReview.CompletedAt,
+                                isCheckProof = latestReview.IsCheckProof(),
+                                isLandingProof = latestReview.IsLandingProof(),
+                                checkedSourceSha = latestReview.CheckedSourceSha,
+                                checkedTreeSha = latestReview.CheckedTreeSha,
+                                checkedBaseBranch = latestReview.CheckedBaseBranch
+                            }
+                            : null,
+                        latestLocalLandingAttempt = latestLandingAttempts.TryGetValue(task.Id, out var latestLanding)
+                            ? new
+                            {
+                                id = latestLanding.Id,
+                                reviewRunId = latestLanding.ReviewRunId,
+                                status = latestLanding.Status.ToString(),
+                                sourceBranch = latestLanding.SourceBranch,
+                                sourceSha = latestLanding.SourceSha,
+                                targetBranch = latestLanding.TargetBranch,
+                                targetHeadSha = latestLanding.TargetHeadSha,
+                                candidateTreeSha = latestLanding.CandidateTreeSha,
+                                mergeCommitSha = latestLanding.MergeCommitSha,
+                                revertCommitSha = latestLanding.RevertCommitSha,
+                                postMergeCheckExitCode = latestLanding.PostMergeCheckExitCode,
+                                createdAt = latestLanding.CreatedAt,
+                                updatedAt = latestLanding.UpdatedAt,
+                                previewedAt = latestLanding.PreviewedAt,
+                                executedAt = latestLanding.ExecutedAt,
+                                revertedAt = latestLanding.RevertedAt
+                            }
+                            : null,
+                        externalMergeProof = remoteLandingProofsByTask.TryGetValue(task.Id, out var remoteProof)
+                            ? new
+                            {
+                                id = remoteProof.Id,
+                                reviewRunId = remoteProof.ReviewRunId,
+                                repository = remoteProof.GitHubRepository,
+                                pullRequestNumber = remoteProof.PullRequestNumber,
+                                pullRequestUrl = remoteProof.PullRequestUrl,
+                                sourceBranch = remoteProof.SourceBranch,
+                                targetBranch = remoteProof.TargetBranch,
+                                sourceSha = remoteProof.SourceSha,
+                                mergeCommitSha = remoteProof.MergeCommitSha,
+                                remoteBaseSha = remoteProof.RemoteBaseSha,
+                                mergedAtUtc = remoteProof.MergedAtUtc,
+                                verifiedAtUtc = remoteProof.VerifiedAtUtc
+                            }
+                            : null
+                    }
                 });
             }
 
@@ -130,7 +222,7 @@ internal static class ReleasePreparePayload
         var taskCount = milestones.Sum(milestone => milestone.Tasks.Count);
         var snapshot = new
         {
-            schemaVersion = 1,
+            schemaVersion = 2,
             capturedAtUtc = DateTime.UtcNow,
             projectId = project.Id,
             projectName = project.Name,
