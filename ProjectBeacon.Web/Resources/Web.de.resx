@@ -2116,36 +2116,6 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="AgentRuntimePendingRestart" xml:space="preserve">
     <value>Die ausgewählte Laufzeit unterscheidet sich von der derzeit auf dieser Workstation ausgeführten Laufzeit. Starten Sie den Workstation-Client neu, um die Auswahl anzuwenden.</value>
   </data>
-  <data name="TaskWorkspaceTitle" xml:space="preserve">
-    <value>Task-Arbeitsbereich</value>
-  </data>
-  <data name="TaskWorkspaceMode" xml:space="preserve">
-    <value>Arbeitsbereichsmodus</value>
-  </data>
-  <data name="TaskWorkspaceBranch" xml:space="preserve">
-    <value>Persistente Task-Branches</value>
-  </data>
-  <data name="TaskWorkspaceSnapshot" xml:space="preserve">
-    <value>Isolierte Snapshots</value>
-  </data>
-  <data name="TaskWorkspaceModeHelp" xml:space="preserve">
-    <value>Im Branch-Modus bleibt für jede Aufgabe ein eigener lokaler Worktree erhalten. Der Snapshot-Modus erstellt einen temporären isolierten Arbeitsbereich.</value>
-  </data>
-  <data name="TaskWorktreeRoot" xml:space="preserve">
-    <value>Verzeichnis der Task-Worktrees</value>
-  </data>
-  <data name="TaskWorktreeRootHelp" xml:space="preserve">
-    <value>Optionaler absoluter Pfad. Leer lassen, um das ProjectBeacon-Standardverzeichnis auf dieser Workstation zu verwenden.</value>
-  </data>
-  <data name="TaskWorktreeRetentionDays" xml:space="preserve">
-    <value>Aufbewahrung gemergter Worktrees (Tage)</value>
-  </data>
-  <data name="TaskWorktreeRetentionHelp" xml:space="preserve">
-    <value>0 deaktiviert die Bereinigung. Zur Bereinigung werden nur saubere, inaktive Worktrees mit bestätigtem Landing angeboten, deren Aufbewahrungsfrist abgelaufen ist.</value>
-  </data>
-  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve">
-    <value>Landing-Autonomie, automatisches Merging und Reverts nach fehlgeschlagenen Prüfungen werden pro Projekt unter Projekteinstellungen → Bereitstellung konfiguriert.</value>
-  </data>
 <data name="AgentRuntimeUnavailable" xml:space="preserve">
     <value>Nicht verfügbar</value>
   </data>
@@ -4027,6 +3997,90 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>Die verwaltbaren Organisationen konnten nicht geladen werden. Laden Sie die Seite neu, bevor Sie ein Projekt in einer bestehenden Organisation erstellen.</value>
   </data>
+
+  <data name="SearchProjectData" xml:space="preserve">
+    <value>Projektdaten durchsuchen</value>
+  </data>
+
+  <data name="SearchProjectDataSubtitle" xml:space="preserve">
+    <value>Aufgaben, Context, Entscheidungen, Releases und Berichte in diesem Projekt durchsuchen.</value>
+  </data>
+
+  <data name="SearchProjectDataPlaceholder" xml:space="preserve">
+    <value>Projektdaten durchsuchen</value>
+  </data>
+
+  <data name="SearchProjectDataFor" xml:space="preserve">
+    <value>Projektdaten nach "{0}" durchsuchen</value>
+  </data>
+
+  <data name="SearchNeedsTwoCharacters" xml:space="preserve">
+    <value>Geben Sie mindestens zwei Zeichen ein.</value>
+  </data>
+
+  <data name="NoSearchResults" xml:space="preserve">
+    <value>Keine Treffer gefunden.</value>
+  </data>
+
+  <data name="SearchResultsCount" xml:space="preserve">
+    <value>{0} Ergebnisse</value>
+  </data>
+
+  <data name="SearchResultProject" xml:space="preserve">
+    <value>Projekt</value>
+  </data>
+
+  <data name="SearchResultTask" xml:space="preserve">
+    <value>Aufgabe</value>
+  </data>
+
+  <data name="SearchResultContext" xml:space="preserve">
+    <value>Context</value>
+  </data>
+
+  <data name="SearchResultDecision" xml:space="preserve">
+    <value>Entscheidung</value>
+  </data>
+
+  <data name="SearchResultRelease" xml:space="preserve">
+    <value>Release</value>
+  </data>
+
+  <data name="SearchResultReport" xml:space="preserve">
+    <value>Bericht</value>
+  </data>
+  <data name="RecentTasks" xml:space="preserve"><value>Letzte Aufgaben</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>Keine aktuellen Aufgaben.</value></data>
+  <data name="TaskWorkspaceTitle" xml:space="preserve">
+    <value>Task-Arbeitsbereich</value>
+  </data>
+  <data name="TaskWorkspaceMode" xml:space="preserve">
+    <value>Arbeitsbereichsmodus</value>
+  </data>
+  <data name="TaskWorkspaceBranch" xml:space="preserve">
+    <value>Persistente Task-Branches</value>
+  </data>
+  <data name="TaskWorkspaceSnapshot" xml:space="preserve">
+    <value>Isolierte Snapshots</value>
+  </data>
+  <data name="TaskWorkspaceModeHelp" xml:space="preserve">
+    <value>Im Branch-Modus bleibt für jede Aufgabe ein eigener lokaler Worktree erhalten. Der Snapshot-Modus erstellt einen temporären isolierten Arbeitsbereich.</value>
+  </data>
+  <data name="TaskWorktreeRoot" xml:space="preserve">
+    <value>Verzeichnis der Task-Worktrees</value>
+  </data>
+  <data name="TaskWorktreeRootHelp" xml:space="preserve">
+    <value>Optionaler absoluter Pfad. Leer lassen, um das ProjectBeacon-Standardverzeichnis auf dieser Workstation zu verwenden.</value>
+  </data>
+  <data name="TaskWorktreeRetentionDays" xml:space="preserve">
+    <value>Aufbewahrung gemergter Worktrees (Tage)</value>
+  </data>
+  <data name="TaskWorktreeRetentionHelp" xml:space="preserve">
+    <value>0 deaktiviert die Bereinigung. Zur Bereinigung werden nur saubere, inaktive Worktrees mit bestätigtem Landing angeboten, deren Aufbewahrungsfrist abgelaufen ist.</value>
+  </data>
+  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve">
+    <value>Landing-Autonomie, automatisches Merging und Reverts nach fehlgeschlagenen Prüfungen werden pro Projekt unter Projekteinstellungen → Bereitstellung konfiguriert.</value>
+  </data>
   <data name="PipelineNoSupportedWorkstation" xml:space="preserve">
       <value>Diesem Projekt ist keine unterstützte Agent-Workstation zugeordnet.</value>
     </data>
@@ -4039,44 +4093,4 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
       <value>Die für diese Aufgabe festgelegte Workstation meldet keine unterstützte Agent-Laufzeit mehr. Aktivieren Sie Native oder das experimentelle MAF oder migrieren Sie den Task-Worktree ausdrücklich.</value>
     </data>
-
-    <data name="SearchProjectData" xml:space="preserve">
-    <value>Projektdaten durchsuchen</value>
-  </data>
-    <data name="SearchProjectDataSubtitle" xml:space="preserve">
-    <value>Aufgaben, Context, Entscheidungen, Releases und Berichte in diesem Projekt durchsuchen.</value>
-  </data>
-    <data name="SearchProjectDataPlaceholder" xml:space="preserve">
-    <value>Projektdaten durchsuchen</value>
-  </data>
-    <data name="SearchProjectDataFor" xml:space="preserve">
-    <value>Projektdaten nach "{0}" durchsuchen</value>
-  </data>
-    <data name="SearchNeedsTwoCharacters" xml:space="preserve">
-    <value>Geben Sie mindestens zwei Zeichen ein.</value>
-  </data>
-    <data name="NoSearchResults" xml:space="preserve">
-    <value>Keine Treffer gefunden.</value>
-  </data>
-    <data name="SearchResultsCount" xml:space="preserve">
-    <value>{0} Ergebnisse</value>
-  </data>
-    <data name="SearchResultProject" xml:space="preserve">
-    <value>Projekt</value>
-  </data>
-    <data name="SearchResultTask" xml:space="preserve">
-    <value>Aufgabe</value>
-  </data>
-    <data name="SearchResultContext" xml:space="preserve">
-    <value>Context</value>
-  </data>
-    <data name="SearchResultDecision" xml:space="preserve">
-    <value>Entscheidung</value>
-  </data>
-    <data name="SearchResultRelease" xml:space="preserve">
-    <value>Release</value>
-  </data>
-    <data name="SearchResultReport" xml:space="preserve">
-    <value>Bericht</value>
-  </data>
 </root>

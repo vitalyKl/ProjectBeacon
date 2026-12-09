@@ -2116,36 +2116,6 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="AgentRuntimePendingRestart" xml:space="preserve">
     <value>選択したランタイムがこのワークステーションで現在実行中のランタイムと異なります。選択を適用するには、ワークステーションクライアントを再起動してください。</value>
   </data>
-  <data name="TaskWorkspaceTitle" xml:space="preserve">
-    <value>タスクのワークスペース</value>
-  </data>
-  <data name="TaskWorkspaceMode" xml:space="preserve">
-    <value>ワークスペースモード</value>
-  </data>
-  <data name="TaskWorkspaceBranch" xml:space="preserve">
-    <value>タスクごとの永続ブランチ</value>
-  </data>
-  <data name="TaskWorkspaceSnapshot" xml:space="preserve">
-    <value>分離されたスナップショット</value>
-  </data>
-  <data name="TaskWorkspaceModeHelp" xml:space="preserve">
-    <value>ブランチモードではタスクごとにローカルのワークツリーを保持します。スナップショットモードでは一時的な分離ワークスペースを作成します。</value>
-  </data>
-  <data name="TaskWorktreeRoot" xml:space="preserve">
-    <value>タスクのワークツリーディレクトリ</value>
-  </data>
-  <data name="TaskWorktreeRootHelp" xml:space="preserve">
-    <value>任意の絶対パスです。空欄の場合、このワークステーションの ProjectBeacon 既定ディレクトリを使用します。</value>
-  </data>
-  <data name="TaskWorktreeRetentionDays" xml:space="preserve">
-    <value>マージ済みワークツリーの保持期間（日）</value>
-  </data>
-  <data name="TaskWorktreeRetentionHelp" xml:space="preserve">
-    <value>0 にするとクリーンアップ対象になりません。保持期間を過ぎた、マージ確認済みで未使用かつ変更のないワークツリーのみが削除候補になります。</value>
-  </data>
-  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve">
-    <value>ランディングの自動化レベル、自動マージ、マージ後チェック失敗時のリバートは、プロジェクト設定 → 配信でプロジェクトごとに設定します。</value>
-  </data>
 <data name="AgentRuntimeUnavailable" xml:space="preserve">
     <value>利用不可</value>
   </data>
@@ -4035,6 +4005,90 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>管理可能な組織を読み込めませんでした。既存の組織にプロジェクトを作成する前にページを再読み込みしてください。</value>
   </data>
+
+  <data name="SearchProjectData" xml:space="preserve">
+    <value>プロジェクトデータを検索</value>
+  </data>
+
+  <data name="SearchProjectDataSubtitle" xml:space="preserve">
+    <value>このプロジェクトのタスク、Context、決定、リリース、レポートを検索します。</value>
+  </data>
+
+  <data name="SearchProjectDataPlaceholder" xml:space="preserve">
+    <value>プロジェクトデータを検索</value>
+  </data>
+
+  <data name="SearchProjectDataFor" xml:space="preserve">
+    <value>プロジェクトデータで「{0}」を検索</value>
+  </data>
+
+  <data name="SearchNeedsTwoCharacters" xml:space="preserve">
+    <value>2文字以上入力してください。</value>
+  </data>
+
+  <data name="NoSearchResults" xml:space="preserve">
+    <value>一致する結果はありません。</value>
+  </data>
+
+  <data name="SearchResultsCount" xml:space="preserve">
+    <value>{0} 件の結果</value>
+  </data>
+
+  <data name="SearchResultProject" xml:space="preserve">
+    <value>プロジェクト</value>
+  </data>
+
+  <data name="SearchResultTask" xml:space="preserve">
+    <value>タスク</value>
+  </data>
+
+  <data name="SearchResultContext" xml:space="preserve">
+    <value>Context</value>
+  </data>
+
+  <data name="SearchResultDecision" xml:space="preserve">
+    <value>決定</value>
+  </data>
+
+  <data name="SearchResultRelease" xml:space="preserve">
+    <value>リリース</value>
+  </data>
+
+  <data name="SearchResultReport" xml:space="preserve">
+    <value>レポート</value>
+  </data>
+  <data name="RecentTasks" xml:space="preserve"><value>最近のタスク</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>最近のタスクはありません。</value></data>
+  <data name="TaskWorkspaceTitle" xml:space="preserve">
+    <value>タスクのワークスペース</value>
+  </data>
+  <data name="TaskWorkspaceMode" xml:space="preserve">
+    <value>ワークスペースモード</value>
+  </data>
+  <data name="TaskWorkspaceBranch" xml:space="preserve">
+    <value>タスクごとの永続ブランチ</value>
+  </data>
+  <data name="TaskWorkspaceSnapshot" xml:space="preserve">
+    <value>分離されたスナップショット</value>
+  </data>
+  <data name="TaskWorkspaceModeHelp" xml:space="preserve">
+    <value>ブランチモードではタスクごとにローカルのワークツリーを保持します。スナップショットモードでは一時的な分離ワークスペースを作成します。</value>
+  </data>
+  <data name="TaskWorktreeRoot" xml:space="preserve">
+    <value>タスクのワークツリーディレクトリ</value>
+  </data>
+  <data name="TaskWorktreeRootHelp" xml:space="preserve">
+    <value>任意の絶対パスです。空欄の場合、このワークステーションの ProjectBeacon 既定ディレクトリを使用します。</value>
+  </data>
+  <data name="TaskWorktreeRetentionDays" xml:space="preserve">
+    <value>マージ済みワークツリーの保持期間（日）</value>
+  </data>
+  <data name="TaskWorktreeRetentionHelp" xml:space="preserve">
+    <value>0 にするとクリーンアップ対象になりません。保持期間を過ぎた、マージ確認済みで未使用かつ変更のないワークツリーのみが削除候補になります。</value>
+  </data>
+  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve">
+    <value>ランディングの自動化レベル、自動マージ、マージ後チェック失敗時のリバートは、プロジェクト設定 → 配信でプロジェクトごとに設定します。</value>
+  </data>
   <data name="PipelineNoSupportedWorkstation" xml:space="preserve">
       <value>このプロジェクトに対応するエージェントのワークステーションが割り当てられていません。</value>
     </data>
@@ -4047,44 +4101,4 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="PipelineWorkstationRuntimeUnsupported" xml:space="preserve">
       <value>このタスクに固定されたワークステーションが対応するエージェントランタイムを報告しなくなりました。Native または実験的な MAF を有効にするか、タスクのワークツリーを明示的に移行してください。</value>
     </data>
-
-    <data name="SearchProjectData" xml:space="preserve">
-    <value>プロジェクトデータを検索</value>
-  </data>
-    <data name="SearchProjectDataSubtitle" xml:space="preserve">
-    <value>このプロジェクトのタスク、Context、決定、リリース、レポートを検索します。</value>
-  </data>
-    <data name="SearchProjectDataPlaceholder" xml:space="preserve">
-    <value>プロジェクトデータを検索</value>
-  </data>
-    <data name="SearchProjectDataFor" xml:space="preserve">
-    <value>プロジェクトデータで「{0}」を検索</value>
-  </data>
-    <data name="SearchNeedsTwoCharacters" xml:space="preserve">
-    <value>2文字以上入力してください。</value>
-  </data>
-    <data name="NoSearchResults" xml:space="preserve">
-    <value>一致する結果はありません。</value>
-  </data>
-    <data name="SearchResultsCount" xml:space="preserve">
-    <value>{0} 件の結果</value>
-  </data>
-    <data name="SearchResultProject" xml:space="preserve">
-    <value>プロジェクト</value>
-  </data>
-    <data name="SearchResultTask" xml:space="preserve">
-    <value>タスク</value>
-  </data>
-    <data name="SearchResultContext" xml:space="preserve">
-    <value>Context</value>
-  </data>
-    <data name="SearchResultDecision" xml:space="preserve">
-    <value>決定</value>
-  </data>
-    <data name="SearchResultRelease" xml:space="preserve">
-    <value>リリース</value>
-  </data>
-    <data name="SearchResultReport" xml:space="preserve">
-    <value>レポート</value>
-  </data>
 </root>

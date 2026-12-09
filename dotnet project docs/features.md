@@ -25,10 +25,10 @@ Customer self-hosted deployments and self-host licensing are not supported produ
 
 Customer routes: /dashboard, /board, /backlog, /task/{taskId}, /chat.
 
-- Dashboard — operational overview of active work, attention items, active pipeline, workstation health, host load, recent activity and project brief.
+- Dashboard — operational overview of active work, attention items, active pipeline, workstation health, host load, recent tasks and project brief. Recent task dates are explicitly labelled Created or Completed; they are not a full task activity/change history.
 - Board — Kanban view of project tasks and status changes.
 - Backlog — tabular/list-oriented view of the same task set, with task creation and project metadata.
-- Task Detail — central task workspace with task description, status and priority, version impact when release management is enabled, steps, phases, subtasks, pipeline sessions, review verdicts, Git landing/sync actions, discussion, review notes, task context and workspace artifacts.
+- Task Detail — central task workspace with task description, status and priority, version impact when release management is enabled, steps, phases, subtasks, pipeline sessions, review verdicts, Git landing/sync actions, discussion, review notes, task context and workspace artifacts. A verified GitHub delivery is immutable evidence; the server rejects Pipeline restart for Done/Closed tasks or any task with a RemoteLandingProof.
 - Task relationships — dependencies and subtask hierarchy are represented in the task/application contracts.
 - Discussion — human comments on a task.
 - Review Notes — structured review material stored on the task; distinct from ordinary discussion.

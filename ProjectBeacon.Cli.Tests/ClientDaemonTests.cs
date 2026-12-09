@@ -367,7 +367,14 @@ public sealed class ClientDaemonTests : IDisposable
         await llama.TickAsync("models: {}\n", 8080, "fake-bin", CancellationToken.None);
         await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
         var (ok, _, error) = await daemon.ExecuteAsync(
-            new WorkstationDaemon.CommandWire { Id = Guid.NewGuid(), Kind = WorkstationCommandKind.ReloadProxy, PayloadJson = "{}" },
+            new WorkstationDaemon.CommandWire
+            {
+                Id = Guid.NewGuid(),
+                Kind = WorkstationCommandKind.ReloadProxy,
+                ProjectId = Guid.NewGuid(),
+                LocalRoot = _dir,
+                PayloadJson = "{}"
+            },
             CancellationToken.None);
         Assert.True(ok, error);
         Assert.Equal(2, llama.StartCount);

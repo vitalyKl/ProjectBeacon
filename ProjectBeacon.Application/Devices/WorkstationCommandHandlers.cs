@@ -56,13 +56,9 @@ public class EnqueueCommandHandler : ICommandHandler<EnqueueCommandCommand, Resu
         if (!device.IsOnline(_timeProvider.GetUtcNow().UtcDateTime))
             return Result.Failure<WorkstationCommandDto>("Device is not connected.", ErrorKind.Conflict);
 
-        if (command.Request.ProjectId is { } projectId)
-        {
-            var member = await db.ProjectMembers.IgnoreQueryFilters()
-                .AnyAsync(m => m.ProjectId == projectId && m.UserId == command.Request.UserId, ct);
-            if (!member)
-                return Result.Failure<WorkstationCommandDto>("Project not found.");
-        }
+        if (command.Request.ProjectId is { } projectId
+            && !await HasProjectRuntimeAccessAsync(db, projectId, command.Request.UserId, ct))
+            return Result.Failure<WorkstationCommandDto>("Project not found.");
 
         string? payloadJson = command.Request.PayloadJson;
         string? localRoot = null;
@@ -147,10 +143,7 @@ public class EnqueueCommandHandler : ICommandHandler<EnqueueCommandCommand, Resu
                 if (!currentDevice.IsOnline(_timeProvider.GetUtcNow().UtcDateTime))
                     return Result.Failure<WorkstationCommandDto>("Device is not connected.", ErrorKind.Conflict);
 
-                var member = await db.ProjectMembers.IgnoreQueryFilters()
-                    .AnyAsync(candidate => candidate.ProjectId == rootedProjectId
-                        && candidate.UserId == command.Request.UserId, ct);
-                if (!member)
+                if (!await HasProjectRuntimeAccessAsync(db, rootedProjectId, command.Request.UserId, ct))
                     return Result.Failure<WorkstationCommandDto>("Project not found.");
 
                 var resolved = await ProjectRuntimeResolver.ResolveAsync(db, rootedProjectId, currentDevice.Id, ct);
@@ -230,6 +223,28 @@ public class EnqueueCommandHandler : ICommandHandler<EnqueueCommandCommand, Resu
         db.WorkstationCommands.Add(queued);
         await db.SaveChangesAsync(ct);
         return Result.Ok(MapCommand(queued, localRoot));
+    }
+
+
+    private static async Task<bool> HasProjectRuntimeAccessAsync(
+        IBeaconDb db, Guid projectId, Guid userId, CancellationToken ct)
+    {
+        if (await db.ProjectMembers.IgnoreQueryFilters()
+            .AnyAsync(member => member.ProjectId == projectId && member.UserId == userId, ct))
+            return true;
+
+        // Organization Owner/Admin inherits project access. This matters when the device
+        // owner has no direct ProjectMember row but their explicitly attached runtime is
+        // still valid under ProjectRuntimeAccessRevocation's effective-access policy.
+        var orgId = await db.Projects
+            .Where(project => project.Id == projectId)
+            .Select(project => (Guid?)project.OrgId)
+            .FirstOrDefaultAsync(ct);
+        return orgId is { } resolvedOrgId
+            && await db.OrgMembers.IgnoreQueryFilters().AnyAsync(member =>
+                member.OrgId == resolvedOrgId
+                && member.UserId == userId
+                && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin), ct);
     }
 
     private static bool IsGitLandRevert(string? payloadJson) =>
