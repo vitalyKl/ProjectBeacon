@@ -272,10 +272,10 @@ public sealed class RunPipelineSessionDispatchTests
             var taskId = Guid.NewGuid();
             var commandId = Guid.NewGuid();
             const int generation = 1;
+            var provider = new BlockingProvider();
             var tokenHandler = new HarnessTokenHandler(
                 projectId, commandId, generation, rejectProgress: true,
                 beforeRejectProgressAsync: provider.WaitUntilStartedAsync);
-            var provider = new BlockingProvider();
             using var http = new HttpClient(tokenHandler) { BaseAddress = new Uri("http://localhost/") };
             await using var llama = new ClientLlamaSwap
             {
