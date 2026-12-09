@@ -115,6 +115,20 @@ public sealed class ProjectSearchHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Search_RejectsQueryLongerThan120Characters()
+    {
+        var handler = new ProjectSearchHandler(
+            HandlerSqlite.Factory(_connection), new AuthorizationService());
+
+        var result = await handler.HandleAsync(
+            new ProjectSearchCommand(new ProjectSearchRequest(_projectId, new string('x', 121)), _actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Validation, result.Kind);
+    }
+
+    [Fact]
     public async Task Search_RejectsUserWithoutProjectAccess()
     {
         var outsider = new ActorContext(
@@ -146,6 +160,24 @@ public sealed class ProjectSearchHandlerTests : IDisposable
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Validation, result.Kind);
+    }
+
+    [Fact]
+    public async Task Search_NeverReturnsMoreThan50Results()
+    {
+        _db.Tasks.AddRange(Enumerable.Range(1, 60).Select(index =>
+            TaskItem.Create($"Needle extra task {index}", _projectId, description: "needle")));
+        _db.SaveChanges();
+
+        var handler = new ProjectSearchHandler(
+            HandlerSqlite.Factory(_connection), new AuthorizationService());
+
+        var result = await handler.HandleAsync(
+            new ProjectSearchCommand(new ProjectSearchRequest(_projectId, "needle", 1000), _actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(50, result.Value!.Count);
     }
 
     [Fact]
