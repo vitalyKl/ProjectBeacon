@@ -152,11 +152,14 @@ public sealed class EvalPairHandlerTests : IDisposable
         Assert.Equal("dotnet test", stored.CheckCommand);
     }
 
-    [Fact]
-    public async Task Pair_MafWorkstation_IsRejectedBeforeCreatingRunsOrCommands()
+    [Theory]
+    [InlineData("""{"agentRuntime":"maf"}""")]
+    [InlineData("""{"agentRuntime":"opencode"}""")]
+    [InlineData("""{"agentRuntime":"native","AgentRuntime":"native"}""")]
+    public async Task Pair_NonNativeOrInvalidWorkstationRuntime_IsRejectedBeforeCreatingRunsOrCommands(string workstationJson)
     {
         var (user, project, task, device) = await SeedAsync();
-        await MakeOnlineAsync(device, project, user, """{"agentRuntime":"maf"}""");
+        await MakeOnlineAsync(device, project, user, workstationJson);
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
