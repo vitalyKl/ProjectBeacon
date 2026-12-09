@@ -43,7 +43,7 @@ Agents are not a project feature. `/agents` redirects to `/settings/agents`. App
 |---|---|---|
 | API | `ProjectBeacon.API` | Thin `/v1` endpoints. Also mapped by the Web host. |
 | Web | `ProjectBeacon.Web` | Blazor Server + MudBlazor. Calls Application handlers in-process. Does not read the user's disk and does not start model processes. `:5083` http / `:7118` https. |
-| Workstation client | `ProjectBeacon.Cli` (`beacon client`) | Outbound HTTPS: enroll, heartbeat, long-poll commands. Owns the working tree, NativeAgentRuntime, provider credentials in memory, and model process. |
+| Workstation client | `ProjectBeacon.Cli` (`beacon client`) | Outbound HTTPS: enroll, heartbeat, long-poll commands. Owns the working tree, NativeAgentRuntime by default or opt-in experimental MafAgentRuntime, provider credentials in memory, and model process. |
 | MCP | `beacon mcp` | Stdio file tools on `--root`, plus control-plane tools when an API URL and token are set. |
 | Worker | `ProjectBeacon.Worker` | Expires sessions, API tokens, password-reset tokens, and invites. Unscoped database role. No workstation commands, no model process, no GitHub sync. |
 
@@ -82,9 +82,9 @@ Desired and applied revisions exist so the client can reconcile configuration. C
 
 ## 7. Agent runtime and pipeline
 
-`IAgentRuntime` (`CreateSession`, `SendPrompt`, `StreamParts`, `Abort`, `ReadUsage`) is implemented on the client by `NativeAgentRuntime`, the only supported workstation chat and agent harness.
+`IAgentRuntime` (`CreateSession`, `SendPrompt`, `StreamParts`, `Abort`, `ReadUsage`) is implemented on the workstation client by `NativeAgentRuntime` (default) and the opt-in experimental `MafAgentRuntime`. Both runtimes preserve Beacon-owned authorization and tool execution; MAF does not receive direct filesystem, shell, Git or MCP-executor access.
 
-Pipeline role sessions still use `ManualSessionSpawner` (`ISessionSpawner` in Application) to resolve role models and prepare launch specs. The resulting workstation command is executed by `NativeAgentRuntime`.
+Pipeline role sessions still use `ManualSessionSpawner` (`ISessionSpawner` in Application) to resolve role models and prepare launch specs. The resulting `RunPipelineSession` command is executed by the selected workstation runtime (`NativeAgentRuntime` by default, or experimental `MafAgentRuntime`). `RunEvalTurn` remains Native-only in the current experiment.
 
 Pipeline phases, each a new session:
 
