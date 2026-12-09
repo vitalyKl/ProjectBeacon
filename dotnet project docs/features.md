@@ -41,7 +41,7 @@ Board and Backlog are two views of one task domain. They are intentionally not s
 
 ## Project-wide search
 
-Customer route: `/search`, also reachable from Ctrl+K and the mobile More menu. The current v1 performs deterministic case-insensitive substring search over project metadata, tasks (title, description and review notes), Context sections, Decisions, Releases and Reports. Results require a verified human and Project Read authorization, are queried only inside the exact active ProjectId, retain EF tenant filters and PostgreSQL RLS, and return bounded snippets with title-first ranking. Query length is 2–120 characters and result limits are capped at 50. It does not search local workstation files, comments, attachments, task workspace artifacts or data from other projects; it does not require RAG/embeddings.
+Customer route: `/search`, also reachable from Ctrl+K, the desktop sidebar and the mobile More menu. The current v1 performs deterministic case-insensitive substring search over project metadata, tasks (title, description and review notes), Context sections, Decisions, Reports and Releases only when the project's `ReleaseManagementEnabled` flag is on. Results require a verified human and Project Read authorization, are queried only inside the exact active ProjectId, retain EF tenant filters and PostgreSQL RLS, and return bounded snippets with title-first ranking. Query length is 2–120 characters and result limits are capped at 50. It does not search local workstation files, comments, attachments, task workspace artifacts or data from other projects; it does not require RAG/embeddings.
 
 ## Task pipeline and agent execution
 
