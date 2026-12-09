@@ -281,6 +281,17 @@ public sealed class RunPipelineSessionDispatchTests
                     UnixFileMode.UserRead | UnixFileMode.UserWrite,
                     File.GetUnixFileMode(mafSessionPath));
             }
+
+            // Abort must clean the temporary command-run directory shared with Native tools.
+            var commandSessionDirectory = NativeCommandRunner.SessionHomePath(externalSessionId);
+            Directory.CreateDirectory(commandSessionDirectory);
+            await File.WriteAllTextAsync(
+                Path.Combine(commandSessionDirectory, "cleanup-sentinel.txt"),
+                "temporary command-session artifact",
+                TestContext.Current.CancellationToken);
+
+            await runtime!.AbortAsync(externalSessionId, TestContext.Current.CancellationToken);
+            Assert.False(Directory.Exists(commandSessionDirectory));
         }
         finally
         {
