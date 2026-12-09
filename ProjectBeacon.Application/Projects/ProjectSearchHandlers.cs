@@ -115,7 +115,7 @@ public sealed class ProjectSearchHandler
                 ProjectSearchResultKind.Task,
                 item.Id,
                 item.Title,
-                item.Description ?? item.ReviewNotes ?? string.Empty,
+                (item.Description ?? string.Empty) + " " + (item.ReviewNotes ?? string.Empty),
                 $"/task/{item.Id}",
                 item.CompletedAt ?? item.CreatedAt))
             .ToListAsync(ct);
@@ -167,7 +167,7 @@ public sealed class ProjectSearchHandler
                 ProjectSearchResultKind.Release,
                 item.Id,
                 item.Name,
-                item.Description ?? item.TargetVersion ?? item.TargetBranch,
+                (item.Description ?? string.Empty) + " " + (item.TargetVersion ?? string.Empty) + " " + item.TargetBranch,
                 "/roadmap",
                 item.UpdatedAt ?? item.CreatedAt))
             .ToListAsync(ct);
