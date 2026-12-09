@@ -3997,4 +3997,56 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>Die verwaltbaren Organisationen konnten nicht geladen werden. Laden Sie die Seite neu, bevor Sie ein Projekt in einer bestehenden Organisation erstellen.</value>
   </data>
+
+  <data name="SearchProjectData" xml:space="preserve">
+    <value>Projektdaten durchsuchen</value>
+  </data>
+
+  <data name="SearchProjectDataSubtitle" xml:space="preserve">
+    <value>Aufgaben, Context, Entscheidungen, Releases und Berichte in diesem Projekt durchsuchen.</value>
+  </data>
+
+  <data name="SearchProjectDataPlaceholder" xml:space="preserve">
+    <value>Projektdaten durchsuchen</value>
+  </data>
+
+  <data name="SearchProjectDataFor" xml:space="preserve">
+    <value>Projektdaten nach "{0}" durchsuchen</value>
+  </data>
+
+  <data name="SearchNeedsTwoCharacters" xml:space="preserve">
+    <value>Geben Sie mindestens zwei Zeichen ein.</value>
+  </data>
+
+  <data name="NoSearchResults" xml:space="preserve">
+    <value>Keine Treffer gefunden.</value>
+  </data>
+
+  <data name="SearchResultsCount" xml:space="preserve">
+    <value>{0} Ergebnisse</value>
+  </data>
+
+  <data name="SearchResultProject" xml:space="preserve">
+    <value>Projekt</value>
+  </data>
+
+  <data name="SearchResultTask" xml:space="preserve">
+    <value>Aufgabe</value>
+  </data>
+
+  <data name="SearchResultContext" xml:space="preserve">
+    <value>Context</value>
+  </data>
+
+  <data name="SearchResultDecision" xml:space="preserve">
+    <value>Entscheidung</value>
+  </data>
+
+  <data name="SearchResultRelease" xml:space="preserve">
+    <value>Release</value>
+  </data>
+
+  <data name="SearchResultReport" xml:space="preserve">
+    <value>Bericht</value>
+  </data>
 </root>

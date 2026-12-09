@@ -4005,4 +4005,56 @@
   <data name="AdministrableOrganizationsLoadFailed" xml:space="preserve">
     <value>无法加载您可管理的组织。要在现有组织中创建项目，请刷新页面。</value>
   </data>
+
+  <data name="SearchProjectData" xml:space="preserve">
+    <value>搜索项目数据</value>
+  </data>
+
+  <data name="SearchProjectDataSubtitle" xml:space="preserve">
+    <value>搜索此项目中的任务、Context、决策、发布和报告。</value>
+  </data>
+
+  <data name="SearchProjectDataPlaceholder" xml:space="preserve">
+    <value>搜索项目数据</value>
+  </data>
+
+  <data name="SearchProjectDataFor" xml:space="preserve">
+    <value>搜索项目数据：“{0}”</value>
+  </data>
+
+  <data name="SearchNeedsTwoCharacters" xml:space="preserve">
+    <value>至少输入两个字符。</value>
+  </data>
+
+  <data name="NoSearchResults" xml:space="preserve">
+    <value>未找到匹配项。</value>
+  </data>
+
+  <data name="SearchResultsCount" xml:space="preserve">
+    <value>{0} 个结果</value>
+  </data>
+
+  <data name="SearchResultProject" xml:space="preserve">
+    <value>项目</value>
+  </data>
+
+  <data name="SearchResultTask" xml:space="preserve">
+    <value>任务</value>
+  </data>
+
+  <data name="SearchResultContext" xml:space="preserve">
+    <value>Context</value>
+  </data>
+
+  <data name="SearchResultDecision" xml:space="preserve">
+    <value>决策</value>
+  </data>
+
+  <data name="SearchResultRelease" xml:space="preserve">
+    <value>发布</value>
+  </data>
+
+  <data name="SearchResultReport" xml:space="preserve">
+    <value>报告</value>
+  </data>
 </root>

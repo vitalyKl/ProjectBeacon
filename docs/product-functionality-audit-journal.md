@@ -606,6 +606,34 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - [EF Core 10 breaking changes](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/breaking-changes)
 - [Default .NET 10 container images use Ubuntu](https://learn.microsoft.com/en-us/dotnet/core/compatibility/containers/10.0/default-images-use-ubuntu)
 
+## 2026-12-09 — .NET 10 LTS, multi-organization project creation and project search
+
+### Platform migration
+
+- PR #400 merged as `5dd1afd1d2e9b2194a94adddf59aac8c53d47ca9`. All 16 production/test projects target `net10.0`; SDK 10.0.402, ASP.NET Core/EF Core packages 10.0.15, Npgsql EF Core 10.0.4, dotnet-ef 10.0.15, compatible MSBuild/Roslyn and Ubuntu Noble Docker runtime are aligned.
+- Exact-head CI on Linux/PostgreSQL, Windows and macOS passed: Build, EF `has-pending-model-changes`, all seven test modules and formatting.
+- This closes the repository/runtime migration prerequisite. Staging smoke, PostgreSQL upgrade/rollback rehearsal, immutable image deployment and production rollback verification remain operational acceptance items.
+
+### Organization selection during project creation
+
+- PR #401 merged as `93b4470ffb1408451a24b998f69d9f3983143bec`. `/projects/new` now lists active organizations administered by the authenticated human and allows creating a project in any selected managed organization.
+- A follow-up fixed PostgreSQL FORCE RLS discovery by first reading only the actor's exact Owner/Admin OrgMember ids in an explicit unscoped RLS window, then selecting active organizations from that bounded id set.
+- Fix commit `279a05ccb91cb49530fd71368dbea39e38900092` passed exact-head Linux/PostgreSQL, Windows and macOS CI. Ordinary Org Members still do not inherit project visibility from Org membership alone.
+
+### Deterministic project-wide search (PR #411)
+
+- Added `ProjectSearchHandler` for project metadata, task title/description/review notes, Context sections, Decisions, Releases and Reports. It requires a verified human plus `Project Read`, and all category queries are constrained to the exact ProjectId while keeping EF filters and PostgreSQL RLS active.
+- The first version uses deterministic case-insensitive substring matching, title-first ranking, 2–120-character query validation, a result cap of 1–50 and bounded display snippets. It does not use embeddings/RAG, local filesystem scanning or cross-tenant/global search.
+- Added the Search page and Ctrl+K entry. A review found the Command Palette trigger is hidden below 960px; Search is now also present in the desktop sidebar and mobile More menu, with BUnit navigation assertions.
+- A snippet correction retains matching Review Notes and Release target-version/branch text when those fields produced the match.
+- PR #411's original exact head passed Linux/PostgreSQL, Windows and macOS, including all seven test modules, EF model guard and formatting. The subsequent mobile-navigation/snippet refinement has triggered a new exact-head CI; do not merge until those checks pass.
+
+## 2026-12-09 — OpenCode documentation drift rechecked
+
+- Current `dotnet project docs/mcp-host.md` describes `NativeAgentRuntime` running locally in `beacon client`, states that there is no `opencode serve` dependency or OpenCode compatibility runtime, and says `InitProject` does not write OpenCode configuration.
+- Current `SECURITY.md` contains no OpenCode runtime/config or credential entry. Old mentions in historical migration/ADR/archive material are intentionally retained as historical records.
+- The two stale-document rows in the product audit's drift inventory are now marked RESOLVED. This closes the documentation-only scope of PR #408; it does not claim that every historical OpenCode string has been removed from the repository.
+
 ## 2026-12-09 — Customer Attention, Notifications and Readiness contract inventory
 
 - Added docs/customer-attention-notifications-readiness-contract-2026-12-09.md as a design proposal; no runtime behavior or schema changes were made.
