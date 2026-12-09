@@ -3540,3 +3540,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Delivery proof remains historical evidence and is never deleted or relabeled during restart. Continue post-delivery work in a follow-up task or hotfix flow.
 - Added regression coverage for both the normal Done/Closed state and a defensive inconsistent-state case where the immutable proof exists while mutable task state is still active.
 - No migration, proof mutation, or UI state change.
+
+
+### Chat session runtime ownership
+
+- Chat session creation now selects an online, non-revoked workstation owned by the authenticated caller. A project runtime attached by another member is not a source of private provider credentials for the caller.
+- If a project has runtimes but none owned by the caller, Chat returns an explicit ownership requirement instead of queuing work on another member's device. `/chat` and ChatDock point to Project Settings; API/Web continue to derive UserId from the authenticated principal.
+- Added regression coverage for caller-owned selection when another member's runtime is older, and for rejection without side effects when only another member's runtime exists.
+- No schema migration; ProjectRuntime attachment semantics are unchanged.
