@@ -3571,3 +3571,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - When no review summary exists, reconciliation still generates the merge note and records a Device-attributed `ContentVersion` only if `ClosePipeline` changed `ContentRevision`.
 - Regression coverage verifies preserving an existing Human-authored review snapshot without creating a duplicate version, and versioning the generated merge note when no notes existed.
 - No migration; immutable RemoteLandingProof semantics are unchanged.
+
+
+### Expose typed review and external delivery evidence in Task Detail
+
+- `PipelineStateDto` now carries a safe `LatestReviewRun` projection: reviewer type/status/timestamps, proof classification, checked source SHA, checked tree SHA and target branch. Local artifact references, command hashes, device ids and actor identifiers are excluded.
+- It also carries `RemoteLandingProof` only when the immutable proof matches the exact task and latest attempt/review identity (ReviewRun, source SHA, device and target branch). For an external merge without a Beacon LandingAttempt, proof is projected only for a closed task whose latest landing ReviewRun follows the latest Approved verdict.
+- TaskPipelinePanel shows separate Review Check Evidence and Verified GitHub Merge sections. The latter links the exact PR and shows source/target branch, reviewed source, merge commit, fetched target SHA and merge/verification timestamps. User-authored Review Notes remain separate.
+- Added Application and BUnit tests for exact-task proof scoping, external merge without a Beacon LandingAttempt, mismatched ReviewRun rejection, and the absence of local artifact/actor metadata from the UI.
+- Added EN/DE/JA/RU/ZH labels. No schema change.
