@@ -86,10 +86,13 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         var user = DbContext.Users.Single();
         var org = DbContext.Orgs.Single();
         var unrelatedOrg = ProjectBeacon.Domain.Entities.Identity.Org.Create("Unrelated organization");
-        DbContext.Orgs.Add(unrelatedOrg);
+        var secondMemberOrg = ProjectBeacon.Domain.Entities.Identity.Org.Create("Second member organization");
+        DbContext.Orgs.AddRange(unrelatedOrg, secondMemberOrg);
         DbContext.ProjectMembers.RemoveRange(
             DbContext.ProjectMembers.Where(item => item.UserId == user.Id));
-        DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
+        DbContext.OrgMembers.AddRange(
+            OrgMember.Create(org.Id, user.Id, MemberRole.Member),
+            OrgMember.Create(secondMemberOrg.Id, user.Id, MemberRole.Member));
         DbContext.SaveChanges();
 
         // Simulate an authenticated Org Member whose circuit has no selected project
@@ -111,6 +114,8 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         Assert.Contains("Organization profile", cut.Markup);
         Assert.Contains("Acme", cut.Markup);
         Assert.DoesNotContain("Unrelated organization", cut.Markup);
+        Assert.Contains("Second member organization", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='organization-switcher']"));
         Assert.DoesNotContain("organization-members-panel", cut.Markup);
         Assert.DoesNotContain("organization-invites-panel", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='organization-leave']"));
