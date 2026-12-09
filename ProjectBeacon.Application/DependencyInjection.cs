@@ -71,6 +71,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ListDeletedProjectsHandler>();
         services.AddTransient<GetProjectHandler>();
         services.AddTransient<ListProjectsHandler>();
+        services.AddTransient<ProjectSearchHandler>();
 
         services.AddTransient<AddProjectMemberHandler>();
         services.AddTransient<ChangeProjectMemberRoleHandler>();
