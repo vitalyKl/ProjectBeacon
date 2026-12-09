@@ -4101,4 +4101,5 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="CandidateTreeSha" xml:space="preserve"><value>Candidate-Tree-SHA</value></data>
   <data name="CandidateManifestSha256" xml:space="preserve"><value>Manifest-SHA-256</value></data>
   <data name="CandidatePreparedAt" xml:space="preserve"><value>Vorbereitet am</value></data>
+  <data name="CandidateEvidenceUnavailable" xml:space="preserve"><value>Der Candidate-Nachweis konnte nicht geladen werden. Die Veröffentlichung bleibt deaktiviert, bis der verifizierte Nachweis verfügbar ist.</value></data>
 </root>
