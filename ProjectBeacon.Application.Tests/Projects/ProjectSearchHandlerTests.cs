@@ -29,6 +29,8 @@ public sealed class ProjectSearchHandlerTests : IDisposable
 
         var org = Org.Create("Search Org");
         var project = Project.Create("Beacon", "Workspace for the Beacon platform", org.Id);
+        project.SetVersionPolicyJson(ProjectVersionPolicyCatalog.Serialize(new ProjectVersionPolicy(
+            "SemVer", 3, null, "v{version}", false, [], ReleaseManagementEnabled: true)));
         var otherProject = Project.Create("Other project", null, org.Id);
         var user = User.Create("search-owner", "search-owner@beacon.local", "hash");
 
@@ -88,6 +90,29 @@ public sealed class ProjectSearchHandlerTests : IDisposable
         Assert.Contains(result.Value, item => item.Kind == ProjectSearchResultKind.Report);
         Assert.DoesNotContain(result.Value, item => item.Title == "Other project needle");
         Assert.All(result.Value, item => Assert.False(string.IsNullOrWhiteSpace(item.Snippet)));
+    }
+
+    [Fact]
+    public async Task Search_DoesNotExposeReleasesWhenReleaseManagementIsDisabled()
+    {
+        var project = await _db.Projects.FirstAsync(
+            item => item.Id == _projectId, TestContext.Current.CancellationToken);
+        project.SetVersionPolicyJson(ProjectVersionPolicyDefaults.Json);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ProjectSearchHandler(
+            HandlerSqlite.Factory(_connection), new AuthorizationService());
+
+        var result = await handler.HandleAsync(
+            new ProjectSearchCommand(new ProjectSearchRequest(_projectId, "needle", 20), _actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.DoesNotContain(result.Value!, item => item.Kind == ProjectSearchResultKind.Release);
+        Assert.Contains(result.Value!, item => item.Kind == ProjectSearchResultKind.Task);
+        Assert.Contains(result.Value!, item => item.Kind == ProjectSearchResultKind.Context);
+        Assert.Contains(result.Value!, item => item.Kind == ProjectSearchResultKind.Decision);
+        Assert.Contains(result.Value!, item => item.Kind == ProjectSearchResultKind.Report);
     }
 
     [Fact]
