@@ -84,6 +84,7 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
                 var provider = _providerSession.CreateProvider();
                 var toolCalls = new SortedDictionary<int, NativeToolCallAccumulator>();
                 string? finishReason = null;
+                var streamCompleted = false;
 
                 await foreach (var item in provider.StreamAsync(request, requestCts.Token)
                     .WithCancellation(requestCts.Token).ConfigureAwait(false))
@@ -142,11 +143,19 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
                             }
 
                         case ChatProviderEventKind.Finished:
-                            if (!string.Equals(item.FinishReason, "done", StringComparison.OrdinalIgnoreCase))
+                            if (string.Equals(item.FinishReason, "done", StringComparison.OrdinalIgnoreCase))
+                                streamCompleted = true;
+                            else if (!string.IsNullOrWhiteSpace(item.FinishReason))
                                 finishReason = item.FinishReason;
                             break;
                     }
                 }
+
+                // Do not hand incomplete text or tool-call state to MAF. Built-in providers
+                // enforce their own wire terminators; this adapter guard keeps the IChatProvider
+                // contract fail-closed for alternate and test providers as well.
+                if (!streamCompleted)
+                    throw new InvalidDataException("Chat provider stream ended before its completion marker.");
 
                 if (toolCalls.Count > 0)
                 {

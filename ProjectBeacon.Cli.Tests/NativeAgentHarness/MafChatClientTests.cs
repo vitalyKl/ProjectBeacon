@@ -79,6 +79,49 @@ public sealed class MafChatClientTests
         Assert.Contains("result", secondRequest.Messages[2]?["content"]?.GetValue<string>() ?? string.Empty);
     }
 
+    [Fact]
+    public async Task RejectsIncompleteProviderStreamBeforeExposingToolCalls()
+    {
+        await using var llama = new ClientLlamaSwap();
+        await using var providerSession = new NativeAgentProviderSession(
+            new NativeResolvedProvider("test-provider", "https://provider.test/v1", null, "test-model", false),
+            llama,
+            new StubLlamaSync(),
+            (_, _, _) => new IncompleteToolCallProvider());
+        using var client = new MafChatClient(providerSession);
+        var options = new ChatOptions { Tools = [new StubFunction()] };
+
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(async () =>
+        {
+            await foreach (var _ in client.GetStreamingResponseAsync(
+                [new ChatMessage(ChatRole.User, "Read the project file.")],
+                options,
+                TestContext.Current.CancellationToken))
+            {
+            }
+        });
+
+        Assert.Contains("ended before its completion marker", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class IncompleteToolCallProvider : IChatProvider
+    {
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return new ChatProviderEvent(
+                ChatProviderEventKind.ToolCallDelta,
+                ToolIndex: 0,
+                ToolCallId: "truncated-call",
+                ToolName: "beacon_execute_tool_batch",
+                ToolArguments: """{"calls":[{"name":"read_file","arguments":{"path":"README.md"}}]}""");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "tool_calls");
+            await Task.CompletedTask;
+        }
+    }
+
     private sealed class RecordingProvider : IChatProvider
     {
         public List<ChatProviderRequest> Requests { get; } = [];
