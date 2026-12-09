@@ -20,6 +20,28 @@ public sealed class MafRuntimeRecoveryTests
         Assert.EndsWith("Continue implementing the feature.", prompt, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void BuildRunPromptRestoresTheInterruptedUserRequestAndBoundsItsSize()
+    {
+        var status = new AgentTurnStatus(true, "aborted", "Interrupted.", "message-1");
+        const string interrupted = "Implement the missing retry logic without replaying completed mutations.";
+
+        var prompt = MafAgentRuntime.BuildRunPrompt(
+            "Continue and verify the feature.",
+            status,
+            interrupted);
+
+        Assert.Contains("## Interrupted previous request", prompt, StringComparison.Ordinal);
+        Assert.Contains(interrupted, prompt, StringComparison.Ordinal);
+        Assert.EndsWith("Continue and verify the feature.", prompt, StringComparison.Ordinal);
+
+        var oversizedPrompt = new string('x', 12_100);
+        var bounded = MafAgentRuntime.BuildRunPrompt("Continue.", status, oversizedPrompt);
+        Assert.Contains("[The interrupted request was truncated for recovery context.]", bounded, StringComparison.Ordinal);
+        Assert.DoesNotContain(new string('x', 12_100), bounded, StringComparison.Ordinal);
+        Assert.EndsWith("Continue.", bounded, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("stop")]
     [InlineData("length")]

@@ -103,6 +103,8 @@ public sealed class MafAgentRuntimeTests
                 Assert.Contains("previous ProjectBeacon turn ended before its MAF session state was committed",
                     observedPrompt, StringComparison.OrdinalIgnoreCase);
                 Assert.Contains("Do not blindly repeat mutating operations", observedPrompt, StringComparison.Ordinal);
+                Assert.Contains("## Interrupted previous request", observedPrompt, StringComparison.Ordinal);
+                Assert.Contains("Start a second task that will be interrupted.", observedPrompt, StringComparison.Ordinal);
                 Assert.EndsWith("Continue with the current task.", observedPrompt, StringComparison.Ordinal);
             }
             finally

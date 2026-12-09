@@ -103,6 +103,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         CancellationTokenSource turnCts;
         int turnNumber;
         AgentTurnStatus? previousTurnStatus;
+        string? interruptedUserPrompt;
         string? previousModel;
         int? previousContextLimit;
         JsonObject userMessage;
@@ -114,6 +115,9 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 
             NativeAgentSessionStore.RecoverInterruptedToolCalls(session);
             previousTurnStatus = session.TurnStatus;
+            interruptedUserPrompt = session.Messages
+                .LastOrDefault(message => string.Equals(
+                    message["role"]?.GetValue<string>(), "user", StringComparison.OrdinalIgnoreCase))?["content"]?.GetValue<string>();
             previousModel = session.LastModel;
             previousContextLimit = session.ContextLimit;
 
@@ -178,7 +182,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         var concurrentTask = !isLocalModel || _llama.IsModelConcurrent(localModelName);
         var task = _llamaSync.RunModelTaskAsync(
             concurrentTask,
-            taskLease => RunTurnAsync(session, turnNumber, selectedModel, text, previousTurnStatus, controls, taskLease, turnCts.Token),
+            taskLease => RunTurnAsync(session, turnNumber, selectedModel, text, previousTurnStatus, interruptedUserPrompt, controls, taskLease, turnCts.Token),
             turnCts.Token);
         lock (session.Sync)
             session.ActiveTask = task;
@@ -190,6 +194,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         string model,
         string prompt,
         AgentTurnStatus? previousTurnStatus,
+        string? interruptedUserPrompt,
         AgentPromptControls? controls,
         IModelTaskLease taskLease,
         CancellationToken ct)
@@ -231,7 +236,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 BuildHarnessOptions(session, providerSession, controls, toolCatalog, toolBatch));
             var frameworkSession = await MafSessionPersistence.LoadOrCreateAsync(agent, session, ct);
 
-            var runPrompt = BuildRunPrompt(prompt, previousTurnStatus);
+            var runPrompt = BuildRunPrompt(prompt, previousTurnStatus, interruptedUserPrompt);
             var continuationCount = 0;
             while (true)
             {
@@ -376,21 +381,38 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         }
     }
 
-    internal static string BuildRunPrompt(string prompt, AgentTurnStatus? previousTurnStatus)
+    internal static string BuildRunPrompt(
+        string prompt,
+        AgentTurnStatus? previousTurnStatus,
+        string? interruptedUserPrompt = null)
     {
         if (previousTurnStatus is not { Ended: true }
             || previousTurnStatus.Finish is not ("aborted" or "error"))
             return prompt;
 
+        const int maxInterruptedPromptCharacters = 12_000;
         const string recoveryNotice =
             "The previous ProjectBeacon turn ended before its MAF session state was committed. " +
             "Some tool side effects may have occurred and their latest durable evidence is in the Beacon transcript/tool journal. " +
             "Do not blindly repeat mutating operations. First inspect the current project/worktree state and recent tool results, " +
-            "reconcile what completed, and only then continue the current request.";
+            "reconcile what completed, and only then continue the interrupted task and the current request.";
 
-        return recoveryNotice + Environment.NewLine + Environment.NewLine
-            + "## Current user request" + Environment.NewLine + Environment.NewLine
-            + prompt;
+        var builder = new StringBuilder();
+        builder.AppendLine(recoveryNotice);
+        if (!string.IsNullOrWhiteSpace(interruptedUserPrompt))
+        {
+            var previousRequest = interruptedUserPrompt.Trim();
+            if (previousRequest.Length > maxInterruptedPromptCharacters)
+                previousRequest = previousRequest[..maxInterruptedPromptCharacters]
+                    + Environment.NewLine + "[The interrupted request was truncated for recovery context.]";
+            builder.AppendLine().AppendLine("## Interrupted previous request").AppendLine().AppendLine(previousRequest);
+        }
+
+        return builder.AppendLine()
+            .AppendLine("## Current user request")
+            .AppendLine()
+            .Append(prompt)
+            .ToString();
     }
 
     private HarnessAgentOptions BuildHarnessOptions(
