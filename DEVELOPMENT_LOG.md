@@ -3540,3 +3540,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Delivery proof remains historical evidence and is never deleted or relabeled during restart. Continue post-delivery work in a follow-up task or hotfix flow.
 - Added regression coverage for both the normal Done/Closed state and a defensive inconsistent-state case where the immutable proof exists while mutable task state is still active.
 - No migration, proof mutation, or UI state change.
+
+
+### Propagate cancellation into local eval/review-check processes
+
+- `EvalCheck.Execute` accepts and forwards the command cancellation token to `ProcessRunner`; all three `WorkstationEval` call sites pass it, and the legacy ReviewCheck path forwards it from `DaemonCommandExecutor`.
+- On cancellation, `ProcessRunner` kills the entire child process tree, waits for exit and drains redirected output before the caller can clean up the isolated worktree.
+- Added a cross-platform long-running-process cancellation regression test. This is local check-process cancellation, not generic Planner/Actor Stop/Ack.
