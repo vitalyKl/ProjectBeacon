@@ -4070,4 +4070,5 @@ No Beacon-hosted coding agent.</value>
   <data name="SearchResultReport" xml:space="preserve">
     <value>Report</value>
   </data>
+  <data name="ChatNeedsOwnedWorkstation" xml:space="preserve"><value>Chat uses the private provider connection of the workstation owner. Attach a workstation that you own in Project Settings → Project folder.</value></data>
 </root>
