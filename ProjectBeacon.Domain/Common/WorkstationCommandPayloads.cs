@@ -15,7 +15,8 @@ public static class WorkstationCommandPayloads
         Guid TaskId,
         Guid SessionId,
         PipelineRole Role,
-        Guid? SubtaskId);
+        Guid? SubtaskId,
+        string Runtime);
 
     public sealed record EvalTurn(Guid EvalRunId, Guid TaskId, string Runtime);
 
@@ -37,7 +38,22 @@ public static class WorkstationCommandPayloads
             || !TryReadNullableGuid(root, "subtaskId", out var subtaskId))
             return false;
 
-        payload = new PipelineSession(projectId, taskId, sessionId, role, subtaskId);
+        var runtimeProperties = root.EnumerateObject()
+            .Where(property => string.Equals(property.Name, "runtime", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        var runtime = "native";
+        if (runtimeProperties.Length > 1)
+            return false;
+        if (runtimeProperties.Length == 1)
+        {
+            if (runtimeProperties[0].Value.ValueKind != JsonValueKind.String)
+                return false;
+            runtime = runtimeProperties[0].Value.GetString()?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (runtime is not ("native" or "maf"))
+                return false;
+        }
+
+        payload = new PipelineSession(projectId, taskId, sessionId, role, subtaskId, runtime);
         return true;
     }
 

@@ -481,7 +481,9 @@ public sealed partial class PipelineHandlerTests
             "fp-" + Guid.NewGuid().ToString("N"),
             "hash-" + Guid.NewGuid().ToString("N"),
             "bcd_" + Guid.NewGuid().ToString("N"));
-        device.Heartbeat("{}", """{"agentRuntime":"maf"}""");
+        device.Heartbeat(
+            """{"agentRuntime":{"runtime":"maf","available":true,"healthy":true}}""",
+            """{"agentRuntime":"maf"}""");
 
         using (TenantScope.EnterUnscoped())
         {

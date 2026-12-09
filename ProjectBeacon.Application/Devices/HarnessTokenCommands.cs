@@ -117,6 +117,14 @@ public sealed class IssueHarnessTokenHandler(
             if (!WorkstationCommandPayloads.TryReadPipelineSession(work.PayloadJson, out var scope) || scope.ProjectId != projectId)
                 return Result.Failure<HarnessTokenDto>("The pipeline command has an invalid session scope.", ErrorKind.Forbidden);
 
+            var configuredRuntime = ProjectGitSyncPreflight.ReadAgentRuntime(device.WorkstationJson);
+            var activeRuntime = ProjectGitSyncPreflight.ReadActiveAgentRuntime(device.ProbeJson);
+            if (!string.Equals(configuredRuntime, scope.Runtime, StringComparison.Ordinal)
+                || !string.Equals(activeRuntime, scope.Runtime, StringComparison.Ordinal))
+                return Result.Failure<HarnessTokenDto>(
+                    "The pipeline command's pinned runtime does not match the configured and active workstation runtimes. Restart the workstation client before retrying.",
+                    ErrorKind.Forbidden);
+
             var session = await db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Id == scope.SessionId && s.ProjectId == projectId, ct);
             var task = await db.Tasks.IgnoreQueryFilters().AsNoTracking()

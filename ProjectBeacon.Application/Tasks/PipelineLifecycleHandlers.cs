@@ -323,6 +323,16 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                     ProjectGitSyncPreflight.WorkstationBlockedMessage(workstation.BlockedReason),
                     ErrorKind.Conflict);
             var selectedDevice = workstation.Device;
+            var configuredRuntime = ProjectGitSyncPreflight.ReadAgentRuntime(selectedDevice.WorkstationJson);
+            var activeRuntime = ProjectGitSyncPreflight.ReadActiveAgentRuntime(selectedDevice.ProbeJson);
+            if (configuredRuntime is null
+                || activeRuntime is null
+                || !string.Equals(configuredRuntime, activeRuntime, StringComparison.Ordinal))
+            {
+                return Result.Failure<PipelineSessionDto>(
+                    $"The configured and active workstation runtimes do not match. Configured: '{configuredRuntime ?? "unknown"}'; active: '{activeRuntime ?? "unknown"}'. Restart the workstation client after changing its runtime.",
+                    ErrorKind.Conflict);
+            }
             if (session.Role == PipelineRole.Actor && session.SubtaskId is { } mcpSubtaskId)
             {
                 var actorGrants = await db.Subtasks.AsNoTracking()
@@ -422,7 +432,8 @@ public class LaunchSessionHandler : ICommandHandler<LaunchSessionCommand, Result
                 reasoningEffort,
                 agentMode,
                 commandsEnabled,
-                reportsDiff = profile?.ReportsDiff ?? true
+                reportsDiff = profile?.ReportsDiff ?? true,
+                runtime = configuredRuntime
             });
             var pipelineCommand = WorkstationCommand.Create(
                 selectedDevice.Id,

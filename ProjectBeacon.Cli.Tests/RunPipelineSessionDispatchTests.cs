@@ -108,6 +108,7 @@ public sealed class RunPipelineSessionDispatchTests
                 sessionId,
                 role,
                 subtaskId,
+                runtime = useMaf ? "maf" : "native",
                 reportsDiff = false,
                 title = useMaf ? "MAF pipeline dispatch test" : "Native pipeline dispatch test",
                 prompt = "Respond with the completion marker.",
@@ -363,6 +364,7 @@ public sealed class RunPipelineSessionDispatchTests
                 taskId,
                 sessionId,
                 role = "Planner",
+                runtime = "native",
                 title = "Aborted pipeline dispatch test",
                 prompt = "Start and abort.",
                 model = "beacon-local/test-model"
@@ -457,6 +459,7 @@ public sealed class RunPipelineSessionDispatchTests
                 taskId,
                 sessionId,
                 role = "Planner",
+                runtime = useMaf ? "maf" : "native",
                 title = useMaf ? "MAF progress revocation test" : "Native progress revocation test",
                 prompt = "Keep working until the command is cancelled.",
                 model = "beacon-local/test-model"
@@ -557,6 +560,7 @@ public sealed class RunPipelineSessionDispatchTests
                 sessionId = pipelineSessionId,
                 subtaskId,
                 role = "Actor",
+                runtime = useMaf ? "maf" : "native",
                 title = useMaf ? "MAF Actor tool batch resilience test" : "Native Actor progress transport resilience test",
                 prompt = "Make the assigned change and report it.",
                 model = "beacon-local/test-model",

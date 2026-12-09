@@ -67,7 +67,13 @@ public sealed partial class PipelineHandlerTests : IDisposable
                     "fp-" + Guid.NewGuid().ToString("N"),
                     "hash-" + Guid.NewGuid().ToString("N"),
                     "bcd_" + Guid.NewGuid().ToString("N"));
-                device.Heartbeat("""{"capabilities":["pipeline-stop-ack-v1"]}""", System.Text.Json.JsonSerializer.Serialize(new { agentRuntime = pipelineAgentRuntime }));
+                device.Heartbeat(
+                    System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        capabilities = new[] { "pipeline-stop-ack-v1" },
+                        agentRuntime = new { runtime = pipelineAgentRuntime, available = true, healthy = true }
+                    }),
+                    System.Text.Json.JsonSerializer.Serialize(new { agentRuntime = pipelineAgentRuntime }));
                 var backend = LocalModelBackend.Create(
                     "pipeline-planner-model",
                     ModelBackendType.LlamaCpp,

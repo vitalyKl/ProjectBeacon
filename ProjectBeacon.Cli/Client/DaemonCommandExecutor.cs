@@ -399,6 +399,13 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         if (_gate.Runtime is not IBeaconAgentRuntime runtime)
             return (false, null, "The selected workstation runtime does not support pipeline execution.");
 
+        if (!WorkstationCommandPayloads.TryReadPipelineSession(payload, out var pinnedScope))
+            return (false, null, "Pipeline command has an invalid or unsupported runtime pin.");
+
+        if (!string.Equals(runtime.RuntimeId, pinnedScope.Runtime, StringComparison.Ordinal))
+            return (false, null,
+                $"Pipeline is pinned to '{pinnedScope.Runtime}', but the active workstation runtime is '{runtime.RuntimeId}'. Restart the workstation client after changing its runtime.");
+
         using var doc = JsonDocument.Parse(payload);
         var root = doc.RootElement;
         var projectId = ReadGuid(root, "projectId");
