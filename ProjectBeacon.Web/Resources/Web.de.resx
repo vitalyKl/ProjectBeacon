@@ -4051,4 +4051,5 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   </data>
   <data name="RecentTasks" xml:space="preserve"><value>Letzte Aufgaben</value></data>
   <data name="NoRecentTasks" xml:space="preserve"><value>Keine aktuellen Aufgaben.</value></data>
+  <data name="ChatNeedsOwnedWorkstation" xml:space="preserve"><value>Der Chat verwendet den privaten Provider-Zugang des Workstation-Eigentümers. Verbinden Sie eine eigene Workstation mit diesem Projekt unter Projekteinstellungen → Projektordner.</value></data>
 </root>
