@@ -8,6 +8,7 @@ using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Application.Tasks;
 using ProjectBeacon.Cli.Client;
 using ProjectBeacon.Cli.Client.AgentHarness;
+using ProjectBeacon.Cli.Client.ModelSwapping;
 using ProjectBeacon.Domain.Common;
 
 public sealed class NativeAgentRuntimeTests
