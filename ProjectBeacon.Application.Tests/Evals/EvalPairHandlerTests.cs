@@ -171,7 +171,7 @@ public sealed class EvalPairHandlerTests : IDisposable
             TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
-        Assert.Contains("supported Native or MAF workstation runtime", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("configured and active workstation runtimes", result.Error, StringComparison.OrdinalIgnoreCase);
 
         var runs = await new ListEvalRunsHandler(Factory()).HandleAsync(
             new ListEvalRunsRequest(project.Id, task.Id),
@@ -190,7 +190,7 @@ public sealed class EvalPairHandlerTests : IDisposable
             project,
             user,
             """{"agentRuntime":"maf"}""",
-            """{"agentRuntime":{"runtime":"maf","available":true,"healthy":true}}""");
+            """{"agentRuntime":{"runtime":"native","available":true,"healthy":true}}""");
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
@@ -213,7 +213,12 @@ public sealed class EvalPairHandlerTests : IDisposable
     public async Task Pair_MafWorkstationPinsBothRunsAndCommandsToMaf()
     {
         var (user, project, task, device) = await SeedAsync();
-        await MakeOnlineAsync(device, project, user, """{"agentRuntime":"maf"}""");
+        await MakeOnlineAsync(
+            device,
+            project,
+            user,
+            """{"agentRuntime":"maf"}""",
+            """{"agentRuntime":{"runtime":"maf","available":true,"healthy":true}}""");
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
