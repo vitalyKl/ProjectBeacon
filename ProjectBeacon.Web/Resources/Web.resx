@@ -4115,4 +4115,11 @@ No Beacon-hosted coding agent.</value>
   <data name="ReviewRunTargetBranch" xml:space="preserve"><value>Checked target branch</value></data>
   <data name="ReviewRunSourceSha" xml:space="preserve"><value>Checked source SHA</value></data>
   <data name="ReviewRunTreeSha" xml:space="preserve"><value>Checked tree SHA</value></data>
+  <data name="VerifiedCandidateEvidence" xml:space="preserve"><value>Verified Candidate evidence</value></data>
+  <data name="CandidateBaseSha" xml:space="preserve"><value>Base commit SHA</value></data>
+  <data name="CandidatePreparedCommitSha" xml:space="preserve"><value>Prepared commit SHA</value></data>
+  <data name="CandidateSha" xml:space="preserve"><value>Candidate commit SHA</value></data>
+  <data name="CandidateTreeSha" xml:space="preserve"><value>Candidate tree SHA</value></data>
+  <data name="CandidateManifestSha256" xml:space="preserve"><value>Manifest SHA-256</value></data>
+  <data name="CandidatePreparedAt" xml:space="preserve"><value>Prepared at</value></data>
 </root>
