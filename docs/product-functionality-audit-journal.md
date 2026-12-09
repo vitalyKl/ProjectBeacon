@@ -663,3 +663,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - `RestartPipelineHandler` now rejects Done tasks, Closed pipelines, and any task that already has an immutable RemoteLandingProof. The check runs after the project mutation gate and task reread, before mutable state reset.
 - Regression tests verify that closed delivery state and proof remain unchanged, and that a proof also blocks reset if mutable Task status/stage ever become inconsistent.
 - Continue work after delivery in a follow-up task/hotfix flow. No proof mutation/deletion or schema change.
+
+
+## 2026-12-09 — Typed review and external merge evidence in Task Detail
+
+### Confirmed presentation gap and correction
+- Task Detail already retained ReviewRun, LandingAttempt and immutable RemoteLandingProof records, but the Pipeline read DTO/UI did not expose a typed review/merge evidence view. Users had to infer proof state from the activity feed and Review Notes.
+- `PipelineStateDto` now carries a safe `LatestReviewRun` projection (reviewer type, status/timestamps, proof flags, checked source/tree SHA and base branch) and `RemoteLandingProof` (repository/PR URL, source branch, target branch, source/merge/remote-base SHAs and merged/verified timestamps).
+- The review DTO intentionally excludes local artifact references, private findings, reviewer actor IDs and check-command hashes.
+- The remote proof projection is bound to the exact latest LandingAttempt/ReviewRun. For a landing attempt it must also match the pinned device and target branch; for AutoSync external merge without a LandingAttempt it is exposed only for a closed task whose latest approved landing ReviewRun matches the proof's source/device/branch.
+- TaskPipelinePanel shows separate Review Check Evidence and Verified GitHub Merge sections. UI tests assert the proof is task-scoped, typed and does not leak artifact/actor metadata.
