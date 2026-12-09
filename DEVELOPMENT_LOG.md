@@ -3555,3 +3555,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - `EvalCheck.Execute` accepts and forwards the command cancellation token to `ProcessRunner`; all three `WorkstationEval` call sites pass it, and the legacy ReviewCheck path forwards it from `DaemonCommandExecutor`.
 - On cancellation, `ProcessRunner` kills the entire child process tree, waits for exit and drains redirected output before the caller can clean up the isolated worktree.
 - Added a cross-platform long-running-process cancellation regression test. This is local check-process cancellation, not generic Planner/Actor Stop/Ack.
+
+
+### Expose typed review and external delivery evidence in Task Detail
+
+- `PipelineStateDto` now carries a safe `LatestReviewRun` projection: reviewer type/status/timestamps, proof classification, checked source SHA, checked tree SHA and target branch. Local artifact references, command hashes, device ids and actor identifiers are excluded.
+- It also carries `RemoteLandingProof` only when the immutable proof matches the exact task and latest attempt/review identity (ReviewRun, source SHA, device and target branch). For an external merge without a Beacon LandingAttempt, proof is projected only for a closed task whose latest landing ReviewRun follows the latest Approved verdict.
+- TaskPipelinePanel shows separate Review Check Evidence and Verified GitHub Merge sections. The latter links the exact PR and shows source/target branch, reviewed source, merge commit, fetched target SHA and merge/verification timestamps. User-authored Review Notes remain separate.
+- Added Application and BUnit tests for exact-task proof scoping, external merge without a Beacon LandingAttempt, mismatched ReviewRun rejection, and the absence of local artifact/actor metadata from the UI.
+- Added EN/DE/JA/RU/ZH labels. No schema change.
