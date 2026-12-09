@@ -193,11 +193,11 @@ else
                 }
             </ChildContent>
         </PbPanel>
-        <PbPanel Surface="section" Title="@L["RecentActivity"]">
+        <PbPanel Surface="section" Title="@L["RecentTasks"]">
             <ChildContent>
                 @if (_recent.Count == 0)
                 {
-                    <p class="beacon-ops-empty">@L["NoRecentActivity"]</p>
+                    <p class="beacon-ops-empty">@L["NoRecentTasks"]</p>
                 }
                 else
                 {
@@ -206,7 +206,9 @@ else
                         <a class="beacon-activity-row" href="@($"/task/{task.Id}")">
                             <StatusChip Color="@ChipPalette.ForStatus(task.Status.ToString())" Label="@ChromeLabels.Status(L, task.Status)" />
                             <span>@task.Title</span>
-                            <time>@task.ActivityAt.ToLocalTime().ToString("g")</time>
+                            <time datetime="@task.ActivityAt.ToString("O")">
+                                @L[task.IsCompletionTimestamp ? "Completed" : "Created"] · @task.ActivityAt.ToLocalTime().ToString("g")
+                            </time>
                         </a>
                     }
                 }
