@@ -131,6 +131,13 @@ else
             {
                 <MudAlert Severity="Severity.Info">@L["ChatNeedsClient"]</MudAlert>
             }
+            else if (_block == "workstation")
+            {
+                <MudAlert Severity="Severity.Info">@L["ChatNeedsOwnedWorkstation"]</MudAlert>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" Href="/project/settings">
+                    @L["ProjectFolder"]
+                </MudButton>
+            }
             else if (_selected is null)
             {
                 <MudAlert Severity="Severity.Info">@L["ChatEmptyHint"]</MudAlert>
@@ -300,6 +307,7 @@ else
                 {
                     CreateChatSessionHandler.ProjectFolderRequired => "folder",
                     CreateChatSessionHandler.ClientRequired => "client",
+                    CreateChatSessionHandler.OwnedWorkstationRequired => "workstation",
                     _ => null
                 };
                 if (_block is null)
