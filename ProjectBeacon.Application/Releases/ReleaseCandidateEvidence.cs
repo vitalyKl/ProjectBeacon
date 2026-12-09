@@ -136,8 +136,9 @@ internal static class ReleaseCandidateEvidenceProjection
 
     private static ReleaseTaskReviewProofDto? MapReview(JsonElement? element)
     {
-        if (element is not { ValueKind: JsonValueKind.Object } value)
+        if (element is null || element.Value.ValueKind != JsonValueKind.Object)
             return null;
+        var value = element.Value;
         var id = ReadGuid(value, "reviewRunId");
         if (id == Guid.Empty)
             return null;
@@ -154,8 +155,9 @@ internal static class ReleaseCandidateEvidenceProjection
 
     private static ReleaseTaskLocalLandingDto? MapLocalLanding(JsonElement? element)
     {
-        if (element is not { ValueKind: JsonValueKind.Object } value)
+        if (element is null || element.Value.ValueKind != JsonValueKind.Object)
             return null;
+        var value = element.Value;
         var id = ReadGuid(value, "landingAttemptId");
         if (id == Guid.Empty)
             return null;
@@ -173,8 +175,9 @@ internal static class ReleaseCandidateEvidenceProjection
 
     private static ReleaseTaskExternalMergeDto? MapExternalMerge(JsonElement? element)
     {
-        if (element is not { ValueKind: JsonValueKind.Object } value)
+        if (element is null || element.Value.ValueKind != JsonValueKind.Object)
             return null;
+        var value = element.Value;
         var id = ReadGuid(value, "remoteLandingProofId");
         if (id == Guid.Empty)
             return null;
@@ -198,34 +201,50 @@ internal static class ReleaseCandidateEvidenceProjection
                 ? value
                 : null;
 
-    private static string? ReadString(JsonElement element, string property) =>
-        TryGet(element, property) is { ValueKind: JsonValueKind.String } value
-            ? value.GetString()
+    private static string? ReadString(JsonElement element, string property)
+    {
+        var value = TryGet(element, property);
+        return value is { } item && item.ValueKind == JsonValueKind.String
+            ? item.GetString()
             : null;
+    }
 
     private static Guid ReadGuid(JsonElement element, string property) =>
         Guid.TryParse(ReadString(element, property), out var value) ? value : Guid.Empty;
 
-    private static int ReadInt(JsonElement element, string property) =>
-        TryGet(element, property) is { ValueKind: JsonValueKind.Number } value
-            && value.TryGetInt32(out var number) ? number : 0;
+    private static int ReadInt(JsonElement element, string property)
+    {
+        var value = TryGet(element, property);
+        return value is { } item && item.ValueKind == JsonValueKind.Number
+            && item.TryGetInt32(out var number) ? number : 0;
+    }
 
-    private static int? ReadNullableInt(JsonElement element, string property) =>
-        TryGet(element, property) is { ValueKind: JsonValueKind.Number } value
-            && value.TryGetInt32(out var number) ? number : null;
+    private static int? ReadNullableInt(JsonElement element, string property)
+    {
+        var value = TryGet(element, property);
+        return value is { } item && item.ValueKind == JsonValueKind.Number
+            && item.TryGetInt32(out var number) ? number : null;
+    }
 
-    private static bool ReadBool(JsonElement element, string property) =>
-        TryGet(element, property) is { ValueKind: JsonValueKind.True };
+    private static bool ReadBool(JsonElement element, string property)
+    {
+        var value = TryGet(element, property);
+        return value is { } item && item.ValueKind == JsonValueKind.True;
+    }
 
-    private static DateTime? ReadDate(JsonElement element, string property) =>
-        TryGet(element, property) is { ValueKind: JsonValueKind.String } value
-            && value.TryGetDateTime(out var date) ? date : null;
+    private static DateTime? ReadDate(JsonElement element, string property)
+    {
+        var value = TryGet(element, property);
+        return value is { } item && item.ValueKind == JsonValueKind.String
+            && item.TryGetDateTime(out var date) ? date : null;
+    }
 
     private static IEnumerable<string> ReadStrings(JsonElement element, string property)
     {
-        if (TryGet(element, property) is not { ValueKind: JsonValueKind.Array } array)
+        var value = TryGet(element, property);
+        if (value is null || value.Value.ValueKind != JsonValueKind.Array)
             return Array.Empty<string>();
-        return array.EnumerateArray()
+        return value.Value.EnumerateArray()
             .Where(item => item.ValueKind == JsonValueKind.String)
             .Select(item => item.GetString())
             .OfType<string>()
