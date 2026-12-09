@@ -547,6 +547,44 @@ public sealed partial class PipelineHandlerTests
         }
     }
 
+    [Fact]
+    public async Task SelectedMafWorkstationDoesNotSetLegacyOnlineNativeFlagWhenNativeIsAlsoAttached()
+    {
+        var (projectId, task) = await SeedTaskAsync("Mixed Native and MAF workstations");
+        var mafDevice = await AddMafWorkstationAsync(projectId, "Selected MAF workstation");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+
+        var started = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(
+                new StartPipelineCommand(
+                    new StartPipelineRequest(task.Id, mafDevice.Id),
+                    PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(started.Success, started.Error);
+        var preflight = await new GetPipelineHandler(factory).HandleAsync(
+            new GetPipelineCommand(
+                new GetPipelineRequest(task.Id, mafDevice.Id),
+                PipelineTestActor.AdminFor(projectId)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(preflight.Success, preflight.Error);
+        Assert.Equal(mafDevice.Id, preflight.Value!.Preflight!.PipelineDeviceId);
+        Assert.True(preflight.Value.Preflight.HasNativeWorkstation);
+        Assert.False(preflight.Value.Preflight.HasOnlineNativeWorkstation);
+        Assert.True(preflight.Value.Preflight.HasSupportedWorkstation);
+        Assert.True(preflight.Value.Preflight.HasOnlineSupportedWorkstation);
+
+        var launched = await new LaunchSessionHandler(factory)
+            .HandleAsync(
+                new LaunchSessionCommand(
+                    new LaunchSessionRequest(started.Value!.Id, mafDevice.Id),
+                    PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(launched.Success, launched.Error);
+    }
+
     [Theory]
     [InlineData("{}", true)]
     [InlineData("{\"agentRuntime\":\"native\"}", true)]
