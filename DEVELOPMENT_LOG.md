@@ -3532,3 +3532,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Classified `ReloadProxy` and `UnloadProxy` as ProjectRuntime commands. The proxy now queues them with the exact ProjectId; the shared enqueue path takes the project mutation lock, rechecks direct or inherited Org Owner/Admin access for the device owner, resolves the exact runtime binding and persists a project-scoped command. Runtime detach/revocation therefore serializes with enqueue and includes these commands in pending-command cancellation.
 - Added regression coverage for (a) an online private member device with no ProjectRuntime, (b) an offline attached runtime while another member's private device is online, and (c) a device owner with inherited Org Admin access but no direct ProjectMember. Updated the command catalog scope test and the `docs/ignore-query-filters.allowlist` rationale/counts.
 - No schema migration or UI change. The normal project runtime attach/detach flow remains the explicit consent control.
+
+
+### Explicit workstation selection for model runtime diagnostics
+
+- Agents → Runtime Diagnostics now targets an explicitly selected online workstation when multiple online ProjectRuntime bindings exist. A target is auto-selected only when exactly one attached runtime is online; an ambiguous request without `deviceId` returns unavailable and sends no command.
+- The API accepts optional `deviceId` for status/reload/unload. `DeviceLlamaSwapProxy` resolves that exact device only when the exact ambient project has an online ProjectRuntime binding; no project/member-device fallback is allowed.
+- Reload/Unload remain Project/Admin-only and project-runtime-scoped. The exact ProjectId is carried into enqueue and revalidated under the project mutation lock, so detach/revocation serializes with the command.
+- Localized workstation selection, offline/no-runtime guidance and the multiple-online selection requirement in EN/DE/JA/RU/ZH. No schema change.
