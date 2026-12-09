@@ -139,6 +139,7 @@ public static class WorkstationEval
             return Result.Failure<string>(readiness.Error ?? "The selected agent runtime is not ready.");
 
         var sessionId = await runtime.CreateSessionAsync(string.IsNullOrWhiteSpace(title) ? "Beacon eval" : title, ct);
+        var abortAttempted = false;
         try
         {
             await runtime.SendPromptAsync(sessionId, prompt, model, ct, new AgentPromptControls(temperature, reasoningEffort, toolPermissions)
@@ -152,7 +153,6 @@ public static class WorkstationEval
         var quiet = 0;
         var idle = false;
         var turnEnded = false;
-        var abortAttempted = false;
         try
         {
             for (var i = 0; i < maxIterations && !ct.IsCancellationRequested; i++)
