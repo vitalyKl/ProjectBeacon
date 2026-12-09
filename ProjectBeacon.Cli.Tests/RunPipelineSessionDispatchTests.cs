@@ -962,7 +962,7 @@ public sealed class RunPipelineSessionDispatchTests
             {
                 yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Partial response.");
                 yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 10, CompletionTokens: 20);
-                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "length");
+                yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "max_tokens");
                 yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
                 yield break;
             }
