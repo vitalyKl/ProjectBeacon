@@ -188,7 +188,9 @@ internal static class ProjectGitSyncPreflight
             return CreateResolution(
                 fixedDevice,
                 "PipelineWorkstationSelectionMismatch",
-                true);
+                true,
+                hasNativeWorkstation: nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation: fixedDevice?.IsOnline(utcNow) == true);
         }
 
         if (selectedDeviceId is null && requestedDeviceId is { } explicitlyRequestedDeviceId)
@@ -224,7 +226,9 @@ internal static class ProjectGitSyncPreflight
             return CreateResolution(
                 selectedDevice,
                 "PipelineWorkstationNotAttached",
-                isWorkstationFixed);
+                isWorkstationFixed,
+                hasNativeWorkstation: nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation: false);
         }
 
         if (selectedDevice is null)
@@ -232,7 +236,9 @@ internal static class ProjectGitSyncPreflight
             return CreateResolution(
                 null,
                 "PipelineWorkstationNotAttached",
-                isWorkstationFixed);
+                isWorkstationFixed,
+                hasNativeWorkstation: nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation: false);
         }
 
         if (!IsSupportedAgentRuntime(selectedDevice.WorkstationJson))
@@ -240,7 +246,9 @@ internal static class ProjectGitSyncPreflight
             return CreateResolution(
                 selectedDevice,
                 "PipelineWorkstationRuntimeUnsupported",
-                isWorkstationFixed);
+                isWorkstationFixed,
+                hasNativeWorkstation: nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation: false);
         }
 
         if (!selectedDevice.IsOnline(utcNow))
@@ -248,13 +256,17 @@ internal static class ProjectGitSyncPreflight
             return CreateResolution(
                 selectedDevice,
                 "PipelineWorkstationOffline",
-                isWorkstationFixed);
+                isWorkstationFixed,
+                hasNativeWorkstation: nativeDevices.Count > 0,
+                hasOnlineNativeWorkstation: false);
         }
 
         return CreateResolution(
             selectedDevice,
             null,
-            isWorkstationFixed);
+            isWorkstationFixed,
+            hasNativeWorkstation: nativeDevices.Count > 0,
+            hasOnlineNativeWorkstation: IsNativeRuntime(selectedDevice.WorkstationJson));
     }
 
     /// <summary>Compare-and-set the immutable task workstation pin inside the caller's transaction.</summary>
