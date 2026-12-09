@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Releases;
 
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Application.Audit;
 using Application.Authorization;
 using Application.Common;
@@ -63,10 +64,45 @@ internal static class ReleaseMapping
             release.CreatedAt, release.UpdatedAt, release.PublishedAt, release.Revision,
             milestoneCount, release.PreparationStatus, release.PreparationRevision,
             release.PreparationDeviceId, release.CandidateId, release.PreparationCommandId,
-            release.VerificationCommandId, release.PreparationResultJson, release.PreparationError,
+            release.VerificationCommandId, ReadPreparationPullRequestUrl(release.PreparationResultJson), release.PreparationError,
             release.PublicationStatus, release.PublicationRevision, release.PublicationTagPushed,
             release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
             release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc);
+
+    private static string? ReadPreparationPullRequestUrl(string? resultJson)
+    {
+        if (string.IsNullOrWhiteSpace(resultJson))
+            return null;
+
+        try
+        {
+            using var document = JsonDocument.Parse(resultJson);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("pullRequestUrl", out var property)
+                || property.ValueKind != JsonValueKind.String)
+                return null;
+
+            var value = property.GetString();
+            return Uri.TryCreate(value, UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps
+                && uri.IsDefaultPort
+                && string.IsNullOrEmpty(uri.UserInfo)
+                && string.IsNullOrEmpty(uri.Query)
+                && string.IsNullOrEmpty(uri.Fragment)
+                && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+                && Regex.IsMatch(
+                    uri.AbsolutePath,
+                    @"^/[^/]+/[^/]+/pull/[1-9][0-9]*$",
+                    RegexOptions.CultureInvariant)
+                    ? uri.GetLeftPart(UriPartial.Path)
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 
     public static async Task<IReadOnlyList<ReleaseDto>> AttachCandidateEvidenceAsync(
         IBeaconDb db,
@@ -129,21 +165,19 @@ public sealed class ListProjectReleasesHandler
         if (!enabled.Success)
             return Result.Failure<IReadOnlyList<ReleaseDto>>(enabled.Error ?? "Release Management is unavailable.", enabled.Kind);
 
-        var releases = await db.Releases.AsNoTracking()
+        var releaseRows = await db.Releases.AsNoTracking()
             .Where(release => release.ProjectId == projectId)
             .OrderBy(release => release.Order)
             .ThenBy(release => release.CreatedAt)
-            .Select(release => new ReleaseDto(
-                release.Id, release.ProjectId, release.Name, release.Description,
-                release.TargetVersion, release.TargetBranch, release.Status, release.Order,
-                release.CreatedAt, release.UpdatedAt, release.PublishedAt, release.Revision,
-                release.Milestones.Count, release.PreparationStatus, release.PreparationRevision,
-                release.PreparationDeviceId, release.CandidateId, release.PreparationCommandId,
-                release.VerificationCommandId, release.PreparationResultJson, release.PreparationError,
-                release.PublicationStatus, release.PublicationRevision, release.PublicationTagPushed,
-                release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
-                release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc))
+            .Select(release => new
+            {
+                Release = release,
+                MilestoneCount = release.Milestones.Count
+            })
             .ToArrayAsync(ct);
+        var releases = releaseRows
+            .Select(row => ReleaseMapping.ToDto(row.Release, row.MilestoneCount))
+            .ToArray();
         var withCandidateEvidence = await ReleaseMapping.AttachCandidateEvidenceAsync(
             db, projectId, releases, ct);
         return Result.Ok(withCandidateEvidence);
@@ -179,21 +213,18 @@ public sealed class GetReleaseHandler
         if (!enabled.Success)
             return Result.Failure<ReleaseDto>(enabled.Error ?? "Release Management is unavailable.", enabled.Kind);
 
-        var dto = await db.Releases.AsNoTracking()
+        var releaseRow = await db.Releases.AsNoTracking()
             .Where(release => release.Id == request.ReleaseId && release.ProjectId == request.ProjectId)
-            .Select(release => new ReleaseDto(
-                release.Id, release.ProjectId, release.Name, release.Description,
-                release.TargetVersion, release.TargetBranch, release.Status, release.Order,
-                release.CreatedAt, release.UpdatedAt, release.PublishedAt, release.Revision,
-                release.Milestones.Count, release.PreparationStatus, release.PreparationRevision,
-                release.PreparationDeviceId, release.CandidateId, release.PreparationCommandId,
-                release.VerificationCommandId, release.PreparationResultJson, release.PreparationError,
-                release.PublicationStatus, release.PublicationRevision, release.PublicationTagPushed,
-                release.PublicationError, release.PublishedTagName, release.DeploymentWorkflowRunId,
-                release.DeploymentWorkflowRunUrl, release.DeployedVersion, release.DeployedCommitSha, release.DeployedAtUtc))
+            .Select(release => new
+            {
+                Release = release,
+                MilestoneCount = release.Milestones.Count
+            })
             .FirstOrDefaultAsync(ct);
-        if (dto is null)
+        if (releaseRow is null)
             return Result.Failure<ReleaseDto>("Release not found.", ErrorKind.NotFound);
+
+        var dto = ReleaseMapping.ToDto(releaseRow.Release, releaseRow.MilestoneCount);
 
         var withCandidateEvidence = await ReleaseMapping.AttachCandidateEvidenceAsync(
             db, request.ProjectId, [dto], ct);
