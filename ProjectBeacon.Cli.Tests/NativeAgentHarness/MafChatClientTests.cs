@@ -134,22 +134,30 @@ public sealed class MafChatClientTests
             (_, _, _) => provider);
         using var client = new MafChatClient(providerSession);
 
-        await using var updates = client.GetStreamingResponseAsync(
+        var updates = client.GetStreamingResponseAsync(
             [new ChatMessage(ChatRole.User, "Stream a long response.")],
             cancellationToken: TestContext.Current.CancellationToken)
             .GetAsyncEnumerator(TestContext.Current.CancellationToken);
 
-        Assert.True(await updates.MoveNextAsync());
-        await provider.BufferFilled.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var emittedAtCapacity = provider.EmittedCount;
+        try
+        {
+            Assert.True(await updates.MoveNextAsync());
+            await provider.BufferFilled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await provider.NextUpdateBlocked.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken);
+            var emittedWhileBlocked = provider.EmittedCount;
+            await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken);
 
-        Assert.Equal(MafChatClient.MaxBufferedUpdates + 1, emittedAtCapacity);
-        Assert.Equal(emittedAtCapacity, provider.EmittedCount);
+            Assert.Equal(MafChatClient.MaxBufferedUpdates + 2, emittedWhileBlocked);
+            Assert.Equal(emittedWhileBlocked, provider.EmittedCount);
+        }
+        finally
+        {
+            await updates.DisposeAsync();
+        }
 
-        await updates.DisposeAsync();
-        Assert.True(provider.CancellationObserved);
+        await provider.DisposedSignal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(provider.Disposed);
     }
 
     private sealed class RecordingProvider : IChatProvider
@@ -193,7 +201,11 @@ public sealed class MafChatClientTests
         public int EmittedCount => Volatile.Read(ref _emittedCount);
         public TaskCompletionSource BufferFilled { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public bool CancellationObserved { get; private set; }
+        public TaskCompletionSource NextUpdateBlocked { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource DisposedSignal { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool Disposed { get; private set; }
 
         public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
             ChatProviderRequest request,
@@ -207,6 +219,8 @@ public sealed class MafChatClientTests
                     Interlocked.Increment(ref _emittedCount);
                     if (index == bufferCapacity + 1)
                         BufferFilled.TrySetResult();
+                    if (index == bufferCapacity + 2)
+                        NextUpdateBlocked.TrySetResult();
                     yield return new ChatProviderEvent(
                         ChatProviderEventKind.TextDelta,
                         Text: $"delta-{index}");
@@ -216,10 +230,10 @@ public sealed class MafChatClientTests
                 yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
                 yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            finally
             {
-                CancellationObserved = true;
-                throw;
+                Disposed = true;
+                DisposedSignal.TrySetResult();
             }
         }
     }
