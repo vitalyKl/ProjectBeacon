@@ -663,3 +663,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - `RestartPipelineHandler` now rejects Done tasks, Closed pipelines, and any task that already has an immutable RemoteLandingProof. The check runs after the project mutation gate and task reread, before mutable state reset.
 - Regression tests verify that closed delivery state and proof remain unchanged, and that a proof also blocks reset if mutable Task status/stage ever become inconsistent.
 - Continue work after delivery in a follow-up task/hotfix flow. No proof mutation/deletion or schema change.
+
+
+## 2026-12-09 — Preserve human review notes during GitHub landing reconciliation
+
+### Confirmed data-loss path and correction
+- External GitHub merge reconciliation previously generated a PR/SHA trace and passed it unconditionally to `TaskItem.ClosePipeline`, replacing any existing human/agent `ReviewNotes`.
+- Reconciliation now preserves non-empty Review Notes and only uses the generated merge trace when no review summary exists. The immutable `RemoteLandingProof` remains the authoritative typed merge/delivery record.
+- When the fallback trace is newly written, the handler records a revisioned `ContentVersion` with Device attribution. Existing human notes remain unchanged and do not receive a spurious new content revision.
+- Regression tests cover preserving a versioned human summary and recording a generated fallback note with Device attribution. No schema or GitHub merge behavior changes.
