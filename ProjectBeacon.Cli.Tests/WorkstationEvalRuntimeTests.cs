@@ -341,6 +341,7 @@ public sealed class WorkstationEvalRuntimeTests
         public Task AbortAsync(string sessionId, CancellationToken ct)
         {
             AbortCount++;
+            StopServicesCount++;
             _aborted = true;
             return Task.CompletedTask;
         }

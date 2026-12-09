@@ -152,6 +152,7 @@ public static class WorkstationEval
         var quiet = 0;
         var idle = false;
         var turnEnded = false;
+        var abortAttempted = false;
         try
         {
             for (var i = 0; i < maxIterations && !ct.IsCancellationRequested; i++)
@@ -205,6 +206,7 @@ public static class WorkstationEval
             using var abortCts = CancellationTokenSource.CreateLinkedTokenSource(
                 CancellationToken.None,
                 abortTimeout.Token);
+            abortAttempted = true;
             try
             {
                 await runtime.AbortAsync(sessionId, abortCts.Token);
@@ -275,7 +277,9 @@ public static class WorkstationEval
         {
             // Eval sessions are one-shot. Stop every managed service before the isolated
             // checkout is disposed; if shutdown cannot be verified, keep the workspace for recovery.
-            if (runtime is IBeaconAgentRuntime beaconRuntime)
+            // AbortAsync already waits for the active turn and verifies managed-service shutdown.
+            // Avoid retrying StopAll on disposed process handles after a cancelled turn.
+            if (!abortAttempted && runtime is IBeaconAgentRuntime beaconRuntime)
             {
                 try
                 {
