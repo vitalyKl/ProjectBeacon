@@ -653,3 +653,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Dashboard labels each value as `Created` or `Completed` and emits an ISO `datetime` attribute while retaining local display formatting. The panel is named Recent Tasks rather than Recent Activity.
 - The same distinction is asserted for the overview DTO and the project-list DTO. Labels are localized in EN/DE/JA/RU/ZH.
 - This is intentionally not presented as a complete activity history. A true last-activity date needs a persisted task update/activity source; until that exists the UI identifies the actual timestamp rather than implying edits or status changes.
+
+
+## 2026-12-09 — Prevent Pipeline reset after verified delivery
+
+### Confirmed risk and correction
+- Task Detail already hides RestartPipeline for Done/Closed tasks, but a direct authorized Application/API call could previously reset a completed task.
+- A verified external GitHub merge is represented by immutable `RemoteLandingProof`, unique per project/task. Reusing the same task after delivery would leave historical proof attached to a later run and prevent recording a second proof under the unique key.
+- `RestartPipelineHandler` now rejects Done tasks, Closed pipelines, and any task that already has an immutable RemoteLandingProof. The check runs after the project mutation gate and task reread, before mutable state reset.
+- Regression tests verify that closed delivery state and proof remain unchanged, and that a proof also blocks reset if mutable Task status/stage ever become inconsistent.
+- Continue work after delivery in a follow-up task/hotfix flow. No proof mutation/deletion or schema change.

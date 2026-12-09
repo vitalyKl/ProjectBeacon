@@ -929,6 +929,120 @@ public sealed partial class PipelineHandlerTests
         }
     }
 
+
+    [Fact]
+    public async Task RestartPipeline_RejectsClosedTaskAndPreservesImmutableRemoteLandingProof()
+    {
+        var (projectId, task) = await SeedTaskAsync("Already delivered task");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        Guid proofId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var storedTask = await _db.Tasks.SingleAsync(
+                item => item.Id == task.Id, TestContext.Current.CancellationToken);
+            storedTask.StartPipeline();
+            storedTask.EnterExecuting();
+            storedTask.EnterReview();
+            storedTask.SetApproved();
+            storedTask.ClosePipeline("Verified GitHub merge was recorded.");
+
+            var proof = RemoteLandingProof.Create(
+                projectId,
+                task.Id,
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                "owner/repository",
+                42,
+                "https://github.com/owner/repository/pull/42",
+                $"beacon/task/{task.Id:N}",
+                "main",
+                new string('a', 40),
+                new string('b', 40),
+                new string('c', 40),
+                DateTime.UtcNow.AddMinutes(-2),
+                DateTime.UtcNow.AddMinutes(-1));
+            proofId = proof.Id;
+            _db.RemoteLandingProofs.Add(proof);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var restarted = await new RestartPipelineHandler(factory)
+            .HandleAsync(
+                new RestartPipelineCommand(
+                    new RestartPipelineRequest(task.Id),
+                    PipelineTestActor.HumanAdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(restarted.Success);
+        Assert.Equal(ErrorKind.Conflict, restarted.Kind);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var preservedTask = await _db.Tasks.AsNoTracking().SingleAsync(
+                item => item.Id == task.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(TaskItemStatus.Done, preservedTask.Status);
+            Assert.Equal(TaskPipelineStage.Closed, preservedTask.PipelineStage);
+            Assert.NotNull(preservedTask.CompletedAt);
+
+            var proof = await _db.RemoteLandingProofs.AsNoTracking().SingleAsync(
+                item => item.Id == proofId, TestContext.Current.CancellationToken);
+            Assert.Equal(task.Id, proof.TaskId);
+            Assert.Equal(42, proof.PullRequestNumber);
+            Assert.Equal(new string('b', 40), proof.MergeCommitSha);
+        }
+    }
+
+    [Fact]
+    public async Task RestartPipeline_RejectsExistingDeliveryProofEvenWhenMutableTaskStateIsNotClosed()
+    {
+        var (projectId, task) = await SeedTaskAsync("Inconsistent delivery state");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+        using (TenantScope.EnterUnscoped())
+        {
+            var storedTask = await _db.Tasks.SingleAsync(
+                item => item.Id == task.Id, TestContext.Current.CancellationToken);
+            storedTask.StartPipeline();
+
+            _db.RemoteLandingProofs.Add(RemoteLandingProof.Create(
+                projectId,
+                task.Id,
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                "owner/repository",
+                43,
+                "https://github.com/owner/repository/pull/43",
+                $"beacon/task/{task.Id:N}",
+                "main",
+                new string('d', 40),
+                new string('e', 40),
+                new string('f', 40),
+                DateTime.UtcNow.AddMinutes(-2),
+                DateTime.UtcNow.AddMinutes(-1)));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var restarted = await new RestartPipelineHandler(factory)
+            .HandleAsync(
+                new RestartPipelineCommand(
+                    new RestartPipelineRequest(task.Id),
+                    PipelineTestActor.HumanAdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(restarted.Success);
+        Assert.Equal(ErrorKind.Conflict, restarted.Kind);
+        using (TenantScope.EnterUnscoped())
+        {
+            var preservedTask = await _db.Tasks.AsNoTracking().SingleAsync(
+                item => item.Id == task.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(TaskItemStatus.InProgress, preservedTask.Status);
+            Assert.Equal(TaskPipelineStage.Planning, preservedTask.PipelineStage);
+            Assert.Null(preservedTask.CompletedAt);
+            Assert.Single(await _db.RemoteLandingProofs.AsNoTracking()
+                .Where(proof => proof.ProjectId == projectId && proof.TaskId == task.Id)
+                .ToListAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
     [Fact]
     public async Task RestartPipeline_RemovesSubtasksAndReviewResults_ButKeepsClosedSessionHistory()
     {
