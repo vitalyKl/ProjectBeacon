@@ -4049,4 +4049,6 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="SearchResultReport" xml:space="preserve">
     <value>Bericht</value>
   </data>
+  <data name="RecentTasks" xml:space="preserve"><value>Letzte Aufgaben</value></data>
+  <data name="NoRecentTasks" xml:space="preserve"><value>Keine aktuellen Aufgaben.</value></data>
 </root>
