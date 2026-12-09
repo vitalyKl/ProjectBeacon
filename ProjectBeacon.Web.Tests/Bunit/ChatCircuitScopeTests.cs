@@ -79,6 +79,9 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
         var task = DbContext.Tasks.Single(item => item.Title == "Task One");
         var project = DbContext.Projects.Single();
         var device = DbContext.Set<ProjectBeacon.Domain.Entities.Devices.DaemonDevice>().Single();
+        device.Heartbeat("{}", "{}");
+        DbContext.ProjectRuntimes.Add(
+            ProjectBeacon.Domain.Entities.Devices.ProjectRuntime.Create(project.Id, device.Id, "/workspace/project"));
         var session = ChatSession.Create(project.Id, device.Id, "Task conversation", "/workspace/project");
         session.SetExternalSessionId("external-task-context");
         DbContext.ChatSessions.Add(session);
