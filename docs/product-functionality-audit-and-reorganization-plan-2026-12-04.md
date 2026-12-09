@@ -312,8 +312,8 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Sessions | Список, выбор, создание, rename, archive/delete | Выпадающий список, создание и выбор |
 | Prompt lifecycle | Send, abort, retry последнего user prompt | Send, abort; без retry |
 | Model/runtime | Registry, preferred model, статус прокси | Независимо загружает тот же registry/preferred model и runtime status |
-| Live updates | Отдельный `PollAsync` + `ChatEventSignal` | Собственный `PollAsync` + `ChatEventSignal`; polling продолжается и при закрытой панели для waiting tasks/recovery |
-| Контекст | Не добавляет автоматически текущий route/task в prompt | Добавляет route label и task title в prompt; передаёт `TaskId` в запрос |
+| Live updates | Отдельный `PollAsync` + `ChatEventSignal` | Собственный `PollAsync` + `ChatEventSignal`; Dock полностью приостанавливает session/parts/waiting-task reads, пока скрыт на `/chat`, и обновляет waiting tasks при возврате на видимый route |
+| Контекст | Не выводит task context при обычном входе; принимает `taskId` при переходе из Dock и передаёт его в prompt | Добавляет текущий route label и task title в prompt; передаёт `TaskId` в запрос и сохраняет его при открытии полной страницы |
 | Pipeline attention | Не показывает список ожидающих pipeline tasks | Показывает задачи, ожидающие продолжения |
 | Entry point | Полноценная страница и управление историей | Глобальный FAB и компактная панель |
 
@@ -324,7 +324,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 - `/chat` — единственное полное рабочее место для сессий, истории, rename/archive, retry и диагностики;
 - Dock остаётся быстрым contextual entry point: открыть/продолжить выбранную сессию, короткий prompt, текущий route/task context, краткий статус и waiting-task links;
 - session identity, model selection, streaming state, forms и abort должны иметь один общий источник состояния и один контракт операций;
-- продолжение полной сессии из Dock открывает `/chat` с той же session identity;
+- продолжение полной сессии из Dock открывает `/chat` с той же session identity и текущим `taskId`, если Dock был открыт на странице задачи;
 - нельзя удалять page/task context или waiting-task list до появления эквивалентного места в новой компоновке;
 - Dock не должен запускать второй независимый poller/модельный загрузчик для той же сессии.
 
