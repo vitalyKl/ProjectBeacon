@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Tests;
 
 using Application.Context;
+using Application.Common;
 using Application.Authorization;
 using Application.Devices;
 using Application.Evals;
