@@ -39,8 +39,9 @@ internal sealed class MafChatClient(NativeAgentProviderSession providerSession) 
     {
         lock (_metricsLock)
         {
-            var firstOutputLatency = _firstProviderRequestStartedAt > 0 && _firstOutputTimestamp > 0
-                ? Stopwatch.GetElapsedTime(_firstProviderRequestStartedAt, _firstOutputTimestamp).TotalMilliseconds
+            var firstOutputTimestamp = Interlocked.Read(ref _firstOutputTimestamp);
+            var firstOutputLatency = _firstProviderRequestStartedAt > 0 && firstOutputTimestamp > 0
+                ? Stopwatch.GetElapsedTime(_firstProviderRequestStartedAt, firstOutputTimestamp).TotalMilliseconds
                 : (double?)null;
             return new MafChatClientMetrics(
                 _providerRequestCount,

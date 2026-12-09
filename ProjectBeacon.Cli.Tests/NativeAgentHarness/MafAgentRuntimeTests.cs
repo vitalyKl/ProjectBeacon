@@ -124,6 +124,57 @@ public sealed class MafAgentRuntimeTests
     }
 
     [Fact]
+    public async Task UsageOnlyProviderUpdateDoesNotCountAsFirstOutputOrGenerationTime()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-usage-only-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        var settings = new WorkstationSettings
+        {
+            AgentDataDir = Path.Combine(temp, ".beacon-agent", "data"),
+            LlamaSwapPort = 8080
+        };
+        Func<WorkstationSettings> loadSettings = () => settings;
+        using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
+        var diagnosticLogs = new List<string>();
+        var runtime = new MafAgentRuntime(
+            control,
+            llama,
+            new StubLlamaSync(),
+            loadSettings,
+            diagnosticLogs.Add,
+            providerFactory: (_, _, _) => new UsageOnlyProvider());
+
+        try
+        {
+            var sessionId = await runtime.CreateSessionAsync("MAF usage-only response", CancellationToken.None);
+            await runtime.SendPromptAsync(
+                sessionId,
+                "This provider reports usage without emitting output.",
+                "beacon-local/test-model",
+                CancellationToken.None);
+
+            var status = await WaitForTurnAsync(runtime, sessionId, TimeSpan.FromSeconds(15));
+            Assert.Equal("stop", status.Finish);
+
+            var usage = await runtime.ReadUsageAsync(sessionId, CancellationToken.None);
+            Assert.Equal(7, usage.PromptTokens);
+            Assert.Equal(0, usage.CompletionTokens);
+            Assert.Equal(0, usage.GenerationSeconds);
+
+            var metricsLog = Assert.Single(diagnosticLogs, line =>
+                line.StartsWith("maf metrics turn=1 ", StringComparison.Ordinal));
+            Assert.Contains("ttft_ms=n/a", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("input_tokens=7 output_tokens=0", metricsLog, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await runtime.DisposeAsync();
+            try { Directory.Delete(temp, true); } catch { }
+        }
+    }
+
+    [Fact]
     public async Task PersistsCompletedMafTurnAndRecoversAfterRestartWithoutReplayingInterruptedTurn()
     {
         var temp = Path.Combine(Path.GetTempPath(), "beacon-maf-recovery-" + Guid.NewGuid().ToString("N"));
@@ -484,6 +535,23 @@ public sealed class MafAgentRuntimeTests
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "length");
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
             await Task.CompletedTask;
+        }
+    }
+
+    private sealed class UsageOnlyProvider : IChatProvider
+    {
+        public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
+            ChatProviderRequest request,
+            [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return new ChatProviderEvent(
+                ChatProviderEventKind.Usage,
+                PromptTokens: 7,
+                CompletionTokens: 0);
+            await Task.Yield();
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
+            yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
         }
     }
 

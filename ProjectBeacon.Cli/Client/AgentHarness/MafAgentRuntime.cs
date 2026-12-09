@@ -279,8 +279,12 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                     .WithCancellation(ct).ConfigureAwait(false))
                 {
                     if (firstTokenAt == 0 && chatClient is not null)
-                        firstTokenAt = chatClient.FirstOutputTimestamp;
-                    if (firstTokenAt == 0 && update.Contents.Count > 0)
+                    {
+                        var firstOutputTimestamp = chatClient.FirstOutputTimestamp;
+                        if (firstOutputTimestamp > 0)
+                            firstTokenAt = firstOutputTimestamp;
+                    }
+                    if (firstTokenAt == 0 && update.Contents.Any(content => content is not UsageContent))
                         firstTokenAt = Stopwatch.GetTimestamp();
 
                     if (!string.IsNullOrWhiteSpace(update.MessageId))
