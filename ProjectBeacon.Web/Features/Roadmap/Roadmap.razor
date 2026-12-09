@@ -303,7 +303,7 @@ else
                                             }
                                             else if (release.PreparationStatus is ReleasePreparationStatus.Prepared or ReleasePreparationStatus.VerifyFailed)
                                             {
-                                                @if (GetPreparationPullRequestUrl(release.PreparationResultJson) is { } pullRequestUrl)
+                                                @if (release.PreparationPullRequestUrl is { } pullRequestUrl)
                                                 {
                                                     <MudLink Href="@pullRequestUrl" Target="_blank">@L["ReleasePreparationPullRequest"]</MudLink>
                                                 }
@@ -998,31 +998,6 @@ else
         finally
         {
             _releaseBusy = false;
-        }
-    }
-
-    private static string? GetPreparationPullRequestUrl(string? resultJson)
-    {
-        if (string.IsNullOrWhiteSpace(resultJson))
-            return null;
-        try
-        {
-            using var document = JsonDocument.Parse(resultJson);
-            if (!document.RootElement.TryGetProperty("pullRequestUrl", out var property)
-                || property.ValueKind != JsonValueKind.String)
-                return null;
-            var value = property.GetString();
-            return Uri.TryCreate(value, UriKind.Absolute, out var uri)
-                && uri.Scheme == Uri.UriSchemeHttps
-                && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
-                && System.Text.RegularExpressions.Regex.IsMatch(
-                    uri.AbsolutePath, @"^/[^/]+/[^/]+/pull/[1-9][0-9]*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
-                    ? uri.AbsoluteUri
-                    : null;
-        }
-        catch (JsonException)
-        {
-            return null;
         }
     }
 
