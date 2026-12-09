@@ -709,3 +709,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The match includes ProjectId, TaskId, ReviewRunId, source SHA, device and target branch; a proof from a different task/review/attempt is not attached by TaskId alone.
 - TaskPipelinePanel distinguishes Review Check Evidence from Verified GitHub Merge. Review Notes remain the task-level human/agent summary and are not overwritten by this projection.
 - Regression tests cover exact task binding, external merge without LandingAttempt, mismatched ReviewRun, and UI non-disclosure of local artifact/actor details. No schema change.
+
+
+## 2026-12-09 — Organization profile for Org Members without projects
+
+### Confirmed tenant/authorization mismatch and correction
+- `Org/Read` already allowed an active Org Member to read the exact organization profile, but `/organization` required a project-bound or Org-bound circuit tenant before it could discover the member's organization.
+- `ListOrgsHandler` now performs a deliberately narrow unscoped read: it derives active OrgIds only from `OrgMember` rows for the authenticated `Actor.UserId`, then returns only those exact organizations. It does not enumerate projects or other tenant data.
+- The Organization page discovers that list, preserves a valid preferred selection, and binds an Org-only TenantContext for the exact selected OrgId. An Org Member without ProjectMember can read the profile and self-leave; roster, invitations and management controls remain Owner/Admin-only.
+- `RemoveOrgMemberHandler` uses the exact Org-only tenant context for self-leave, so the member can leave without a ProjectMember/selected-project scope. Existing last-active-Owner and operator-account guards remain in force; independent ProjectMember rows are not cascaded.
+- BUnit and Application regression tests cover exact membership discovery, outsider exclusion, self-leave and the profile-only UI surface.
+- No general Org-only project access was introduced; no schema change.
