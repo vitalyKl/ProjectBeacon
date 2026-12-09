@@ -246,9 +246,9 @@ public sealed class RunPipelineSessionDispatchTests
                 projectId,
                 taskId,
                 text = "Respond with the completion marker.",
-                model = "beacon-local/test-model",
+                model = "beacon-local/qwen4-35b-a3b",
                 contextLimit = 4096,
-                reasoningEffort = "high"
+                reasoningEffort = "medium"
             });
 
             var (ok, resultJson, error) = await executor.ExecuteAsync(new WorkstationDaemon.CommandWire
@@ -275,6 +275,8 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.Equal(2, outputLimitProvider.Requests);
             Assert.True(outputLimitProvider.ContinuationPromptSeen,
                 "The second MAF request must contain the bounded output-continuation prompt.");
+            Assert.Equal("high", outputLimitProvider.ReceivedReasoningEffort,
+                "Qwen4 does not accept medium reasoning effort through the local chat template.");
 
             var transcriptPath = Path.Combine(temp, "sessions", externalSessionId + ".json");
             var mafSessionPath = transcriptPath + ".maf-session.json";
@@ -945,6 +947,7 @@ public sealed class RunPipelineSessionDispatchTests
 
         public int Requests => Volatile.Read(ref _requests);
         public bool ContinuationPromptSeen => Volatile.Read(ref _continuationPromptSeen) == 1;
+        public string? ReceivedReasoningEffort { get; private set; }
 
         public async IAsyncEnumerable<ChatProviderEvent> StreamAsync(
             ChatProviderRequest request,
@@ -952,6 +955,8 @@ public sealed class RunPipelineSessionDispatchTests
         {
             ct.ThrowIfCancellationRequested();
             var requestNumber = Interlocked.Increment(ref _requests);
+            if (requestNumber == 1)
+                ReceivedReasoningEffort = request.ReasoningEffort;
             if (requestNumber == 2
                 && request.Messages.ToJsonString().Contains(
                     "Continue from the exact point where it ended",
