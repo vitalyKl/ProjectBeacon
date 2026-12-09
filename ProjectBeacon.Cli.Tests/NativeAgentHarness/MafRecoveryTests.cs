@@ -80,7 +80,8 @@ public sealed class MafRecoveryTests
 
         var evidence = MafAgentRuntime.BuildToolJournalRecoveryEvidence([entry], interruptedTurnNumber: 4);
 
-        Assert.Contains(new string('x', 120) + "…", evidence, StringComparison.Ordinal);
+        // JsonSerializer's default encoder emits non-ASCII ellipsis as the JSON escape sequence.
+        Assert.Contains(new string('x', 120) + @"\u2026", evidence, StringComparison.Ordinal);
         Assert.DoesNotContain(new string('x', 121), evidence, StringComparison.Ordinal);
         Assert.DoesNotContain("private args", evidence, StringComparison.Ordinal);
         Assert.DoesNotContain("private result", evidence, StringComparison.Ordinal);
