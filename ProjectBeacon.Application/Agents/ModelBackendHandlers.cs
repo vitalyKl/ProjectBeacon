@@ -404,7 +404,7 @@ public sealed class GetProxyStatusHandler : ICommandHandler<GetProxyStatusComman
 
     public async Task<Result<LlamaSwapStatusDto>> HandleAsync(GetProxyStatusCommand command, CancellationToken ct = default)
     {
-        var status = await _proxy.GetStatusAsync(ct);
+        var status = await _proxy.GetStatusAsync(command.DeviceId, ct);
         return Result.Ok(status);
     }
 }
@@ -434,8 +434,8 @@ public sealed class ReloadProxyHandler : ICommandHandler<ReloadProxyCommand, Res
             return Result.Forbidden<LlamaSwapStatusDto>(
                 "Only a project or organization Owner/Admin can reload the workstation model proxy.");
 
-        var ok = await _proxy.ReloadAsync(ct);
-        var status = await _proxy.GetStatusAsync(ct);
+        var ok = await _proxy.ReloadAsync(command.DeviceId, ct);
+        var status = await _proxy.GetStatusAsync(command.DeviceId, ct);
         if (!ok)
             return Result.Failure<LlamaSwapStatusDto>(status.Error ?? "Proxy reload failed.");
         return Result.Ok(status);
@@ -467,8 +467,8 @@ public sealed class UnloadProxyHandler : ICommandHandler<UnloadProxyCommand, Res
             return Result.Forbidden<LlamaSwapStatusDto>(
                 "Only a project or organization Owner/Admin can unload the workstation model proxy.");
 
-        var ok = await _proxy.UnloadAsync(ct);
-        var status = await _proxy.GetStatusAsync(ct);
+        var ok = await _proxy.UnloadAsync(command.DeviceId, ct);
+        var status = await _proxy.GetStatusAsync(command.DeviceId, ct);
         if (!ok)
             return Result.Failure<LlamaSwapStatusDto>(status.Error ?? "Proxy unload failed.");
         return Result.Ok(status);

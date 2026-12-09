@@ -132,18 +132,23 @@ public record DeleteAgentTemplateRequest(Guid Id, Guid UserId);
 /// </summary>
 public record DeleteAgentTemplateCommand(DeleteAgentTemplateRequest Request) : ICommand<Result>;
 /// <summary>
-/// Asks for the workstation llama-swap status. No arguments.
+/// Reads llama-swap status from one project-attached workstation. When DeviceId is omitted,
+/// the proxy selects automatically only if exactly one attached workstation is online.
 /// </summary>
-public record GetProxyStatusCommand : ICommand<Result<LlamaSwapStatusDto>>;
+public record GetProxyStatusCommand(Guid? DeviceId = null) : ICommand<Result<LlamaSwapStatusDto>>;
 /// <summary>
-/// Asks the workstation to reload llama-swap. Requires a project Owner/Admin.
+/// Asks the selected project-attached workstation to reload llama-swap. If DeviceId is omitted,
+/// the proxy proceeds only when exactly one attached workstation is online. Requires Project Owner/Admin.
 /// </summary>
 public record ReloadProxyCommand(
     ActorContext Actor,
-    Guid? RequestedProjectId = null) : ICommand<Result<LlamaSwapStatusDto>>;
+    Guid? RequestedProjectId = null,
+    Guid? DeviceId = null) : ICommand<Result<LlamaSwapStatusDto>>;
 /// <summary>
-/// Asks the workstation to unload llama-swap. Requires a project Owner/Admin.
+/// Asks the selected project-attached workstation to unload llama-swap. If DeviceId is omitted,
+/// the proxy proceeds only when exactly one attached workstation is online. Requires Project Owner/Admin.
 /// </summary>
 public record UnloadProxyCommand(
     ActorContext Actor,
-    Guid? RequestedProjectId = null) : ICommand<Result<LlamaSwapStatusDto>>;
+    Guid? RequestedProjectId = null,
+    Guid? DeviceId = null) : ICommand<Result<LlamaSwapStatusDto>>;
