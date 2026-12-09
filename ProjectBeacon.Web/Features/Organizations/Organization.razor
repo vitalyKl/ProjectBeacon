@@ -307,11 +307,13 @@ else
 
             _organizations = organizationList.Value!.ToList();
             var preferredOrgId = _actor.OrgId ?? Tenant.OrgId;
-            var selectedOrgId = preferredOrgId is { } preferred
-                && _organizations.Any(organization => organization.Id == preferred)
-                    ? preferred
-                    : _organizations.Any(organization => organization.Id == _selectedOrgId)
-                        ? _selectedOrgId
+            // Keep the user's explicit switcher choice across Reload(). The session's
+            // original OrgId is only the initial preference, not an override of a newer choice.
+            var selectedOrgId = _organizations.Any(organization => organization.Id == _selectedOrgId)
+                ? _selectedOrgId
+                : preferredOrgId is { } preferred
+                    && _organizations.Any(organization => organization.Id == preferred)
+                        ? preferred
                         : _organizations.FirstOrDefault()?.Id ?? Guid.Empty;
 
             if (selectedOrgId == Guid.Empty)
