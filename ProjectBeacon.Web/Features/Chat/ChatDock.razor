@@ -34,7 +34,7 @@
                 <MudText Typo="Typo.subtitle2">@L["Chat"]</MudText>
                 <MudStack Row="true" Spacing="1">
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateNewChat">@L["ChatNew"]</MudButton>
-                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="OpenFullChat">@L["ChatOpenFull"]</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Disabled="_contextLoading" OnClick="OpenFullChat">@L["ChatOpenFull"]</MudButton>
                     <MudIconButton
                         Size="Size.Small"
                         Icon="@Icons.Material.Filled.Close"
@@ -163,6 +163,7 @@
     private readonly UiBackgroundFailureTracker _waitingTasksFailures = new();
     private Guid? _contextTaskId;
     private string? _contextTaskTitle;
+    private bool _contextLoading;
     private string _contextPageLabel = string.Empty;
     private string _contextRoute = string.Empty;
     private List<ChatPartDto> _parts = [];
@@ -254,9 +255,18 @@
 
     private string SelectedSessionId => _session?.Id.ToString() ?? string.Empty;
 
-    private string FullChatHref => _session is { } session
-        ? $"/chat?sessionId={session.Id:D}"
-        : "/chat";
+    private string FullChatHref
+    {
+        get
+        {
+            var query = new List<string>(2);
+            if (_session is { } session)
+                query.Add($"sessionId={session.Id:D}");
+            if (_contextTaskId is { } taskId)
+                query.Add($"taskId={taskId:D}");
+            return query.Count == 0 ? "/chat" : $"/chat?{string.Join("&", query)}";
+        }
+    }
 
     private void OpenFullChat()
     {
@@ -349,6 +359,7 @@
         _contextTaskId = null;
         _contextTaskTitle = null;
         _routeContextErrorMessage = null;
+        _contextLoading = false;
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var pageSegments = segments.Where(segment => !Guid.TryParse(segment, out _)).ToArray();
@@ -358,6 +369,8 @@
         if (segments.Length < 2 || !string.Equals(segments[0], "task", StringComparison.OrdinalIgnoreCase)
             || !Guid.TryParse(segments[1], out var taskId))
             return;
+
+        _contextLoading = true;
         try
         {
             var task = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(taskId), _actorContext));
@@ -388,9 +401,10 @@
                 "ChatTaskContextUnavailable",
                 diagnosticId);
         }
-
-        return;
-
+        finally
+        {
+            _contextLoading = false;
+        }
     }
 
     private static string HumanizeRoute(string route)
