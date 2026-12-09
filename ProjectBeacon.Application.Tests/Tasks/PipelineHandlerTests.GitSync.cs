@@ -15,6 +15,8 @@ using Microsoft.EntityFrameworkCore;
 
 public sealed partial class PipelineHandlerTests
 {
+s
+{
     [Fact]
     public async Task GetPipeline_IncludesTypedExternalLandingProofForExactTask()
     {
@@ -816,13 +818,21 @@ public sealed partial class PipelineHandlerTests
         externalSync.Succeed(JsonSerializer.Serialize(
             verifiedExternalResult, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
 
+        Guid nativeRuntimeOwnerId;
+        using (TenantScope.EnterUnscoped())
+        {
+            nativeRuntimeOwnerId = await _db.DaemonDevices.IgnoreQueryFilters()
+                .Where(device => device.Id == nativeDevice.Id)
+                .Select(device => device.UserId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+        }
         var backend = LocalModelBackend.Create(
             "native-selection-model",
             ModelBackendType.LlamaCpp,
             "llama-server -m model.gguf",
             8192,
             60,
-            externalUser.Id);
+            nativeRuntimeOwnerId);
         var session = PipelineSession.Create(
             task.Id, projectId, PipelineRole.Planner, "Planner prompt", modelBackendId: backend.Id);
 
