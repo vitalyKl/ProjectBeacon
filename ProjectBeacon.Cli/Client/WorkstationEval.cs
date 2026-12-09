@@ -139,10 +139,12 @@ public static class WorkstationEval
             return Result.Failure<string>(readiness.Error ?? "The selected agent runtime is not ready.");
 
         var sessionId = await runtime.CreateSessionAsync(string.IsNullOrWhiteSpace(title) ? "Beacon eval" : title, ct);
-        await runtime.SendPromptAsync(sessionId, prompt, model, ct, new AgentPromptControls(temperature, reasoningEffort, toolPermissions)
+        try
         {
-            HarnessAuthorization = evalAuthorization
-        });
+            await runtime.SendPromptAsync(sessionId, prompt, model, ct, new AgentPromptControls(temperature, reasoningEffort, toolPermissions)
+            {
+                HarnessAuthorization = evalAuthorization
+            });
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var maxQuiet = Math.Max(1, (int)Math.Ceiling(idleTimeout / pollInterval));
@@ -267,7 +269,27 @@ public static class WorkstationEval
             interrupted = !idle,
             transcriptRef = $"{requestedRuntime}:session/{sessionId}"
         };
-        return Result.Ok(JsonSerializer.Serialize(result));
+            return Result.Ok(JsonSerializer.Serialize(result));
+        }
+        finally
+        {
+            // Eval sessions are one-shot. Stop every managed service before the isolated
+            // checkout is disposed; if shutdown cannot be verified, keep the workspace for recovery.
+            if (runtime is IBeaconAgentRuntime beaconRuntime)
+            {
+                try
+                {
+                    await beaconRuntime.StopServicesAsync(sessionId, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    evalWorkspace.Preserve();
+                    throw new InvalidOperationException(
+                        $"Eval services could not be stopped. Its isolated workspace was preserved at '{evalDirectory}'.",
+                        ex);
+                }
+            }
+        }
     }
 
     public static async Task<Result<string>> RunReviewCheckAsync(
