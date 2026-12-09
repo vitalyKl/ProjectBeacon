@@ -643,3 +643,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Workstation commands carry optional RequestedByUserId; older/system-generated commands without a requester need an explicit fallback policy, not a broadcast to project members. Provider connection and MCP CRUD currently do not persist a last-tested health result.
 - The proposal requires source references rather than content copies, recipient-scoped idempotency, transactional/outbox delivery, source reauthorization on open, independent read/dismiss state, explicit retention/erasure decisions, exact RLS tests and credential-owner checks for opt-in readiness diagnostics.
 - The new proposal is not final product approval: event kinds/recipients, Pipeline responder policy, retention, readiness visibility and refresh mechanism remain open. No notification table, event producers, bell, SignalR channel or readiness test action was added.
+
+
+## 2026-12-09 — Chat session runtime ownership
+
+### Confirmed trust-boundary issue and correction
+- `CreateChatSessionHandler` previously selected the oldest `ProjectRuntime` in the project without checking who owns the workstation. If another member attached a runtime first, a caller could create a Chat session on that member's device and use the device owner's private provider connection.
+- Chat creation now joins the exact project's runtime rows to workstation records and selects only a non-revoked device owned by the requesting user. It prefers the oldest caller-owned runtime that is online. If the project has runtimes but none owned by the caller, the handler returns an explicit `OwnedWorkstationRequired` result; if the caller's own runtime is offline, it returns the existing client-offline result.
+- `/chat` and ChatDock display the workstation-ownership explanation and link to Project Settings. API derives UserId from authenticated ActorContext; Web derives it from the authenticated principal.
+- Regression tests cover selecting the caller's runtime when another member's older runtime is attached first, and rejecting a caller with no owned runtime without queuing a command or creating a ChatSession.
+- Project runtime attachment remains explicit sharing of workspace access, not transfer or sharing of private provider credentials.
