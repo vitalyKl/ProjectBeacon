@@ -66,7 +66,7 @@ public sealed partial class PipelineHandlerTests : IDisposable
                     "fp-" + Guid.NewGuid().ToString("N"),
                     "hash-" + Guid.NewGuid().ToString("N"),
                     "bcd_" + Guid.NewGuid().ToString("N"));
-                device.Heartbeat("{}", """{"agentRuntime":"native"}""");
+                device.Heartbeat("""{"capabilities":["pipeline-stop-ack-v1"]}""", """{"agentRuntime":"native"}""");
                 var backend = LocalModelBackend.Create(
                     "pipeline-planner-model",
                     ModelBackendType.LlamaCpp,
@@ -154,6 +154,7 @@ public sealed partial class PipelineHandlerTests : IDisposable
             return backend.Id;
         }
     }
+
     private async Task ProveReviewAsync(Guid projectId, Guid taskId, BeaconDbFactory factory, int exitCode)
     {
         User user;
