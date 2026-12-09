@@ -275,7 +275,8 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.Equal(2, outputLimitProvider.Requests);
             Assert.True(outputLimitProvider.ContinuationPromptSeen,
                 "The second MAF request must contain the bounded output-continuation prompt.");
-            Assert.Equal("high", outputLimitProvider.ReceivedReasoningEffort,
+            Assert.True(
+                string.Equals("high", outputLimitProvider.ReceivedReasoningEffort, StringComparison.Ordinal),
                 "Qwen4 does not accept medium reasoning effort through the local chat template.");
 
             var transcriptPath = Path.Combine(temp, "sessions", externalSessionId + ".json");
