@@ -64,6 +64,17 @@ public sealed class GetProjectOverviewHandlerTests : IDisposable
         Assert.Equal(0, dto.Done);
         Assert.Equal(2, dto.RecentTasks.Count);
         Assert.All(dto.RecentTasks, t => Assert.Equal(project.Id, t.ProjectId));
+        Assert.False(Assert.Single(dto.RecentTasks, t => t.Id == todo.Id).IsCompletionTimestamp);
+        Assert.False(Assert.Single(dto.RecentTasks, t => t.Id == inProgress.Id).IsCompletionTimestamp);
+        Assert.True(Assert.Single(dto.RecentTasks, t => t.Id == completed.Id).IsCompletionTimestamp);
+
+        // Dashboard obtains the same DTO through ListMyProjectsHandler; preserve the
+        // distinction there as well, not only in the project overview query.
+        var list = await new ListMyProjectsHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(alice.Id, isAdmin: false, ct: TestContext.Current.CancellationToken);
+        Assert.True(list.Success, list.Error);
+        Assert.True(Assert.Single(list.Value!.RecentTasks, t => t.Id == completed.Id).IsCompletionTimestamp);
+        Assert.False(Assert.Single(list.Value.RecentTasks, t => t.Id == todo.Id).IsCompletionTimestamp);
     }
 
     [Fact]
