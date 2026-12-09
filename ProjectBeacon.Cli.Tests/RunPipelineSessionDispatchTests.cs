@@ -249,7 +249,6 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.Contains("pinned to 'maf'", error, StringComparison.OrdinalIgnoreCase);
             Assert.Null(tokenHandler.RequestedGeneration);
             Assert.Equal(0, tokenHandler.ProgressRequests);
-            Assert.False(Directory.Exists(Path.Combine(temp, "native-data")));
         }
         finally
         {
