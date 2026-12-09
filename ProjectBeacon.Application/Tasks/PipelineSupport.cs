@@ -280,7 +280,9 @@ internal static class PipelineSupport
                 .Where(proof => proof.ProjectId == task.ProjectId
                     && proof.TaskId == task.Id
                     && proof.ReviewRunId == latestLanding.ReviewRunId
-                    && proof.SourceSha == latestLanding.SourceSha)
+                    && proof.SourceSha == latestLanding.SourceSha
+                    && proof.DeviceId == latestLanding.DeviceId
+                    && proof.TargetBranch == latestLanding.TargetBranch)
                 .Select(proof => new RemoteLandingProofDto(
                     proof.GitHubRepository,
                     proof.PullRequestNumber,
