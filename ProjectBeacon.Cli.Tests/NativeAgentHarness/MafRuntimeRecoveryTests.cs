@@ -117,7 +117,7 @@ public sealed class MafRuntimeRecoveryTests
         // An unended status loaded from disk therefore indicates a process interruption.
         var status = new AgentTurnStatus(false, null, null, "message-1");
         const string previousRequest = "Apply the schema migration and verify the database.";
-        const string toolEvidence = "- \\"run_command\\": returned without an execution error";
+        const string toolEvidence = "- run_command: returned without an execution error";
 
         var prompt = MafAgentRuntime.BuildRunPrompt(
             "Continue safely.",
