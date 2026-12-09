@@ -258,10 +258,19 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             var agent = new HarnessAgent(
                 chatClient,
                 BuildHarnessOptions(session, providerSession, controls, toolCatalog, toolBatch));
-            var frameworkSession = await MafSessionPersistence.LoadOrCreateAsync(agent, session, ct);
+            var loadedSession = await MafSessionPersistence.LoadOrCreateAsync(agent, session, ct);
+            var frameworkSession = loadedSession.Session;
 
-            var runPrompt = BuildRunPrompt(
-                prompt, previousTurnStatus, interruptedUserPrompt, interruptedToolEvidence);
+            // The transcript marks the previous turn unfinished before the MAF sidecar is
+            // committed. A crash in the small window after the sidecar rename but before the
+            // transcript finalizer must not replay a turn that the framework already committed.
+            var interruptedTurnNumber = turnNumber - 1;
+            var runPrompt = ShouldRecoverInterruptedTurn(
+                previousTurnStatus,
+                loadedSession.LastCommittedTurnNumber,
+                interruptedTurnNumber)
+                ? BuildRunPrompt(prompt, previousTurnStatus, interruptedUserPrompt, interruptedToolEvidence)
+                : prompt;
             var continuationCount = 0;
             while (true)
             {
@@ -449,14 +458,20 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         status is { } previous
             && (!previous.Ended || previous.Finish is "aborted" or "error");
 
+    internal static bool ShouldRecoverInterruptedTurn(
+        AgentTurnStatus? previousTurnStatus,
+        int lastCommittedTurnNumber,
+        int interruptedTurnNumber)
+        => IsInterruptedOrIncompleteTurn(previousTurnStatus)
+            && lastCommittedTurnNumber < interruptedTurnNumber;
+
     internal static string BuildRunPrompt(
         string prompt,
         AgentTurnStatus? previousTurnStatus,
         string? interruptedUserPrompt = null,
         string? interruptedToolEvidence = null)
     {
-        // SendPromptAsync rejects a turn that is active in this process. A persisted, unended
-        // status here therefore means the previous daemon exited before finalizing that turn.
+        // Callers must also confirm that the MAF sidecar does not already contain this turn.
         if (!IsInterruptedOrIncompleteTurn(previousTurnStatus))
             return prompt;
 
@@ -826,15 +841,20 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 /// Only fully completed MAF runs are committed to this sidecar so an interrupted function call
 /// cannot be replayed as a pending MAF request after restart.
 /// </summary>
+internal sealed record LoadedMafSession(
+    AgentSession Session,
+    int LastCommittedTurnNumber);
+
 internal static class MafSessionPersistence
 {
-    private const int CurrentVersion = 1;
+    private const int CurrentVersion = 2;
 
     private sealed record PersistedMafSession(
         int Version,
         string SessionId,
         string Model,
-        JsonElement Session);
+        JsonElement Session,
+        int? TurnNumber = null);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -842,24 +862,29 @@ internal static class MafSessionPersistence
         WriteIndented = true
     };
 
-    public static async Task<AgentSession> LoadOrCreateAsync(
+    public static async Task<LoadedMafSession> LoadOrCreateAsync(
         AIAgent agent,
         NativeAgentSessionState beaconSession,
         CancellationToken ct)
     {
         var path = GetPath(beaconSession);
         if (!File.Exists(path))
-            return await agent.CreateSessionAsync(ct);
+            return new LoadedMafSession(await agent.CreateSessionAsync(ct), LastCommittedTurnNumber: 0);
 
         var json = await File.ReadAllTextAsync(path, ct);
         var persisted = JsonSerializer.Deserialize<PersistedMafSession>(json, JsonOptions)
             ?? throw new InvalidDataException("Stored MAF session is invalid.");
 
-        if (persisted.Version != CurrentVersion
-            || !string.Equals(persisted.SessionId, beaconSession.Id, StringComparison.Ordinal))
+        // Version 1 sidecars predate the turn checkpoint marker. Treat them conservatively
+        // as turn 0: a persisted interrupted transcript will receive recovery context rather
+        // than risk replaying an unproven completed operation.
+        if (persisted.Version is not (1 or CurrentVersion)
+            || !string.Equals(persisted.SessionId, beaconSession.Id, StringComparison.Ordinal)
+            || (persisted.Version == CurrentVersion && persisted.TurnNumber is null))
             throw new InvalidDataException("Stored MAF session does not match the requested Beacon session.");
 
-        return await agent.DeserializeSessionAsync(persisted.Session, cancellationToken: ct);
+        var frameworkSession = await agent.DeserializeSessionAsync(persisted.Session, cancellationToken: ct);
+        return new LoadedMafSession(frameworkSession, persisted.TurnNumber ?? 0);
     }
 
     public static async Task SaveAsync(
@@ -870,7 +895,8 @@ internal static class MafSessionPersistence
         CancellationToken ct)
     {
         var serialized = await agent.SerializeSessionAsync(frameworkSession, cancellationToken: ct);
-        var snapshot = new PersistedMafSession(CurrentVersion, beaconSession.Id, model, serialized);
+        var snapshot = new PersistedMafSession(
+            CurrentVersion, beaconSession.Id, model, serialized, beaconSession.TurnNumber);
         var path = GetPath(beaconSession);
         var directory = Path.GetDirectoryName(path);
         if (!string.IsNullOrWhiteSpace(directory))

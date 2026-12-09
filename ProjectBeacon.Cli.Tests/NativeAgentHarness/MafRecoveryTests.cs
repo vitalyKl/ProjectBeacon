@@ -19,6 +19,21 @@ public sealed class MafRecoveryTests
     }
 
     [Fact]
+    public void ShouldRecoverInterruptedTurn_OnlyWhenTheMafCheckpointDoesNotContainIt()
+    {
+        var running = new AgentTurnStatus(false, null, null);
+        var aborted = new AgentTurnStatus(true, "aborted", "cancelled");
+        var completed = new AgentTurnStatus(true, "stop", null);
+
+        Assert.True(MafAgentRuntime.ShouldRecoverInterruptedTurn(running, lastCommittedTurnNumber: 2, interruptedTurnNumber: 3));
+        Assert.True(MafAgentRuntime.ShouldRecoverInterruptedTurn(aborted, lastCommittedTurnNumber: 2, interruptedTurnNumber: 3));
+        Assert.False(MafAgentRuntime.ShouldRecoverInterruptedTurn(running, lastCommittedTurnNumber: 3, interruptedTurnNumber: 3));
+        Assert.False(MafAgentRuntime.ShouldRecoverInterruptedTurn(aborted, lastCommittedTurnNumber: 3, interruptedTurnNumber: 3));
+        Assert.False(MafAgentRuntime.ShouldRecoverInterruptedTurn(completed, lastCommittedTurnNumber: 1, interruptedTurnNumber: 3));
+        Assert.False(MafAgentRuntime.ShouldRecoverInterruptedTurn(null, lastCommittedTurnNumber: 0, interruptedTurnNumber: 3));
+    }
+
+    [Fact]
     public void BuildToolJournalRecoveryEvidence_ContainsOnlyBoundedSanitizedEntriesFromInterruptedTurn()
     {
         var now = DateTimeOffset.UtcNow;
