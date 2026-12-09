@@ -1,6 +1,5 @@
 namespace ProjectBeacon.Cli.Tests.NativeAgentHarness;
 
-using System.Net;
 using System.Runtime.CompilerServices;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
@@ -23,9 +22,10 @@ public sealed class MafAgentRuntimeTests
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         var blocking = new BlockingProvider();
         var providerCalls = 0;
+        await using var llama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
         var runtime = new MafAgentRuntime(
             control,
-            new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false },
+            llama,
             new StubLlamaSync(),
             loadSettings,
             providerFactory: (_, _, _) => Interlocked.Increment(ref providerCalls) switch
@@ -76,9 +76,10 @@ public sealed class MafAgentRuntimeTests
             runtimeDisposed = true;
 
             string? observedPrompt = null;
+            await using var restartedLlama = new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false };
             var restartedRuntime = new MafAgentRuntime(
                 control,
-                new ClientLlamaSwap { SkipRealProcess = true, UseOwnSwapper = false },
+                restartedLlama,
                 new StubLlamaSync(),
                 loadSettings,
                 providerFactory: (_, _, _) => new TextProvider("Recovered safely.", request =>
