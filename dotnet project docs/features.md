@@ -86,6 +86,7 @@ Customer routes: /settings/agents, /settings/workstations, /settings/connections
 - Project MCP Servers configure project-level tool servers and approvals.
 - Workstation registration creates an enrolled device token shown once.
 - Workstation inventory exposes online state, last heartbeat and device revocation.
+- Model runtime diagnostics reads and controls only online workstations explicitly attached to the current project. If several are online, the user selects the target; implicit targeting is allowed only when exactly one attached runtime is online. This is separate from Pipeline's task-pinned workstation.
 - Workstation configuration includes project/model roots, model runtime paths, command policy, project MCP server permission, pipeline timeout settings and context response reserve.
 - FolderPicker is the primary UI for selecting local paths; advanced path fields remain available.
 - Probe reports workstation prerequisites/runtime diagnostics. Supported tool installation is allowlisted.
