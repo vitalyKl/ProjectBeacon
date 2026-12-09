@@ -41,6 +41,69 @@ public sealed class OrgMemberAuthorizationTests : IDisposable
         new(ActorType.Human, userId, false, null, null, null, orgId, ApiTokenCapability.None);
 
     [Fact]
+    public async Task ListOrgsHandler_UsesExactMembershipWithoutProjectTenantScope()
+    {
+        var org = Org.Create("Member-only organization");
+        var unrelatedOrg = Org.Create("Unrelated organization");
+        var member = User.Create("member-without-project", "member-without-project@example.test", "hash");
+        var outsider = User.Create("unrelated-user", "unrelated-user@example.test", "hash");
+        _db.Orgs.AddRange(org, unrelatedOrg);
+        _db.Users.AddRange(member, outsider);
+        _db.OrgMembers.AddRange(
+            OrgMember.Create(org.Id, member.Id, MemberRole.Member),
+            OrgMember.Create(unrelatedOrg.Id, outsider.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var noTenant = new TenantContext();
+        noTenant.Assign(null, null, unscoped: false);
+        var factory = HandlerSqlite.Factory(_connection, noTenant);
+        var handler = new ListOrgsHandler(factory);
+
+        var result = await handler.HandleAsync(
+            new ListOrgsCommand(new ListOrgsRequest(), Human(member.Id, org.Id)),
+            TestContext.Current.CancellationToken);
+        var outsiderResult = await handler.HandleAsync(
+            new ListOrgsCommand(new ListOrgsRequest(), Human(Guid.NewGuid(), org.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        var listed = Assert.Single(result.Value!);
+        Assert.Equal(org.Id, listed.Id);
+        Assert.Equal("Member-only organization", listed.Name);
+        Assert.Empty(outsiderResult.Value!);
+    }
+
+    [Fact]
+    public async Task RemoveOrgMember_MemberWithoutProjectTenantCanSelfLeave()
+    {
+        var org = Org.Create("Member-only self-leave organization");
+        var owner = User.Create("org-owner-for-leave", "org-owner-for-leave@example.test", "hash");
+        var member = User.Create("org-member-for-leave", "org-member-for-leave@example.test", "hash");
+        _db.Orgs.Add(org);
+        _db.Users.AddRange(owner, member);
+        _db.OrgMembers.AddRange(
+            OrgMember.Create(org.Id, owner.Id, MemberRole.Owner),
+            OrgMember.Create(org.Id, member.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var noTenant = new TenantContext();
+        noTenant.Assign(null, null, unscoped: false);
+        var factory = HandlerSqlite.Factory(_connection, noTenant);
+        var handler = new RemoveOrgMemberHandler(factory, new AuthorizationService());
+
+        var left = await handler.HandleAsync(
+            new RemoveOrgMemberCommand(
+                new RemoveOrgMemberRequest(org.Id, member.Id),
+                Human(member.Id, org.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(left.Success, left.Error);
+        Assert.False(await _db.OrgMembers.AnyAsync(
+            item => item.OrgId == org.Id && item.UserId == member.Id,
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ListOrgMembers_AllowsOwnerAndAdmin_ButDeniesOrdinaryMembersAndOutsiders()
     {
         var org = Org.Create("Roster organization");
