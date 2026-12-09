@@ -554,6 +554,51 @@ public sealed partial class PipelineHandlerTests
     }
 
     [Fact]
+    public async Task LaunchSession_RejectsConfiguredMafWhenProbeReportsActiveNative()
+    {
+        var (projectId, task) = await SeedTaskAsync(
+            "MAF runtime restart required",
+            pipelineAgentRuntime: "maf");
+        var factory = HandlerSqlite.Factory(_connection, Scope(projectId));
+
+        var started = await new StartPipelineHandler(factory, new FakeSpawner())
+            .HandleAsync(
+                new StartPipelineCommand(new StartPipelineRequest(task.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(started.Success, started.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var deviceId = await _db.ProjectRuntimes.IgnoreQueryFilters()
+                .Where(runtime => runtime.ProjectId == projectId)
+                .Select(runtime => runtime.DeviceId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+            var device = await _db.DaemonDevices.IgnoreQueryFilters()
+                .SingleAsync(item => item.Id == deviceId, TestContext.Current.CancellationToken);
+            device.Heartbeat(probeJson: """{"agentRuntime":{"runtime":"native","available":true,"healthy":true}}""");
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var launched = await new LaunchSessionHandler(factory)
+            .HandleAsync(
+                new LaunchSessionCommand(new LaunchSessionRequest(started.Value!.Id), PipelineTestActor.AdminFor(projectId)),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(launched.Success);
+        Assert.Equal(ErrorKind.Conflict, launched.Kind);
+        Assert.Contains("Configured: 'maf'; active: 'native'", launched.Error, StringComparison.Ordinal);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            Assert.Empty(await _db.WorkstationCommands.IgnoreQueryFilters()
+                .Where(command => command.ProjectId == projectId
+                    && command.Kind == WorkstationCommandKind.RunPipelineSession)
+                .ToListAsync(TestContext.Current.CancellationToken));
+        }
+    }
+
+    [Fact]
     public async Task SelectedMafWorkstationDoesNotSetLegacyOnlineNativeFlagWhenNativeIsAlsoAttached()
     {
         var (projectId, task) = await SeedTaskAsync("Mixed Native and MAF workstations");
