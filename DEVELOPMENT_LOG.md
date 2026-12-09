@@ -3571,3 +3571,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - When no review summary exists, reconciliation still generates the merge note and records a Device-attributed `ContentVersion` only if `ClosePipeline` changed `ContentRevision`.
 - Regression coverage verifies preserving an existing Human-authored review snapshot without creating a duplicate version, and versioning the generated merge note when no notes existed.
 - No migration; immutable RemoteLandingProof semantics are unchanged.
+
+
+### Allow Org Members without projects to read their own Organization profile
+
+- `ListOrgsHandler` now resolves active OrgIds through an explicitly unscoped read bounded by the authenticated UserId and exact OrgMember rows; only those organizations are returned.
+- `/organization` uses the resulting list and an exact Org-only tenant scope. An Org Member without ProjectMember can read the own organization profile and self-leave, but roster, invitations and management controls remain Owner/Admin-only.
+- `RemoveOrgMemberHandler` binds to the exact OrgId for self-leave; existing last-active-Owner, operator-account and independent ProjectMember protections remain unchanged.
+- Added Application and BUnit tests for exact discovery, outsider exclusion, no-project self-leave and the profile-only UI. Fixed the BUnit test import for the shared FakeAuthenticationStateProvider. No schema change.
