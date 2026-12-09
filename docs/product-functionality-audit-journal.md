@@ -605,3 +605,28 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - [ASP.NET Core 10 forwarded-header breaking change](https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/10/ipnetwork-knownnetworks-obsolete?view=aspnetcore-10.0)
 - [EF Core 10 breaking changes](https://learn.microsoft.com/en-us/ef/core/what-is-new/ef-core-10.0/breaking-changes)
 - [Default .NET 10 container images use Ubuntu](https://learn.microsoft.com/en-us/dotnet/core/compatibility/containers/10.0/default-images-use-ubuntu)
+
+## 2026-12-09 — .NET 10 LTS merge and multi-organization project creation
+
+### .NET platform migration
+
+- PR #400 merged on 2026-12-09 as `5dd1afd1d2e9b2194a94adddf59aac8c53d47ca9`. Its exact source head `20aa749905c2a22fb6adb7b9644675ded078e4dd` passed Linux/PostgreSQL, Windows and macOS CI, including EF Core `has-pending-model-changes` and all seven test modules.
+- PR #404 was closed unmerged as a duplicate of #400; its EF10/MSBuild compatibility corrections had already been consolidated into #400.
+- All active projects, test projects and the Docker runtime now target .NET 10. The migration is merged; remaining deployment acceptance is a staging smoke and PostgreSQL fresh/upgrade/rollback rehearsal, not another framework-code PR.
+
+### Multi-organization project creation
+
+- PR #401 merged on 2026-12-09 as `93b4470ffb1408451a24b998f69d9f3983143bec`. It adds the authenticated user's active Owner/Admin organization list, an organization selector in `/projects/new`, and an explicit server-side authorization check against the requested OrgId before project creation. New-Org creation retains the `InviteOnly` restriction. Project quota counts only active projects (Trash does not consume active project capacity) and uses the existing organization capacity lock.
+- Ordinary Org Members remain excluded from the selector and do not inherit project membership or project access. The selected organization is reauthorized server-side; UI selection is not a security boundary.
+- The merged PR's Linux API lane exposed one runtime-role regression: administrable-org discovery returned an empty list under PostgreSQL FORCE RLS. Follow-up [PR #409](https://github.com/vitalyKl/ProjectBeacon/pull/409) replaced the correlated OrgMember EXISTS with a bounded OrgId list and added a direct assertion of the `app.tenant_unscoped` session GUC and membership visibility. PR #409 merged on 2026-12-09 after exact-head Linux/PostgreSQL, Windows and macOS CI passed; the RLS finding is closed.
+
+### Scope boundary
+
+- This update records merged state and the open RLS follow-up. It does not alter project lifecycle, membership semantics, quotas, Control Plane permissions or the .NET runtime.
+
+## 2026-12-09 — Project-wide search implementation
+
+- Open [PR #411](https://github.com/vitalyKl/ProjectBeacon/pull/411) adds deterministic project-scoped search over project metadata, tasks, Context sections, Decisions, Releases and Reports.
+- The backend checks Project Read for the authenticated human and constrains every query to the exact ProjectId under EF query filters and PostgreSQL RLS. Query text is 2–120 characters; result limit is clamped to 1–50; title matches rank above body matches; result snippets are bounded. No schema/index, RAG/embedding or local filesystem changes are included.
+- The Web surface adds `/search`, links to existing feature routes, five locale resources and a Command Palette entry for a query of at least two characters.
+- Exact-head CI is running on Linux/PostgreSQL, Windows and macOS. Do not mark the search feature complete or merge until all checks pass and SQL translation has been validated by CI.
