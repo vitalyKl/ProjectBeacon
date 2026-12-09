@@ -42,3 +42,9 @@ Pipeline turns use a 75-minute server lease. Workstation settings expose a 15–
 ## Not the same as cold diff review
 
 Pipeline review is the product's reviewer session and verdict. `Skills/cold-diff-review.md` is an isolated reading of a git diff before push. One does not substitute for the other.
+
+
+### Local eval and review-check cancellation
+
+- Eval and review-check subprocesses receive the caller's cancellation token. On cancellation, `ProcessRunner` kills the complete child process tree, waits for the direct process to exit and drains redirected output before the caller can clean up its isolated worktree.
+- This is distinct from Pipeline agent Stop/Ack: it applies to the bounded local eval/review-check process, not to an interactive Planner/Actor model turn.
