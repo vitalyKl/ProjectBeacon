@@ -148,6 +148,25 @@
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@L["AgentRuntimePendingRestart"]</MudAlert>
             }
+            <MudDivider Class="my-3" />
+            <MudText Typo="Typo.subtitle2" Class="mt-2">@L["TaskWorkspaceTitle"]</MudText>
+            <MudSelect T="string" @bind-Value="_taskWorkspaceMode" Label="@L["TaskWorkspaceMode"]"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" Disabled="_busy">
+                <MudSelectItem T="string" Value="@("Branch")">@L["TaskWorkspaceBranch"]</MudSelectItem>
+                <MudSelectItem T="string" Value="@("Snapshot")">@L["TaskWorkspaceSnapshot"]</MudSelectItem>
+            </MudSelect>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["TaskWorkspaceModeHelp"]</MudText>
+            <MudTextField T="string" @bind-Value="_worktreeRoot" InputId="task-worktree-root"
+                          Label="@L["TaskWorktreeRoot"]" HelperText="@L["TaskWorktreeRootHelp"]"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_busy" />
+            <MudNumericField T="int" @bind-Value="_taskWorktreeRetentionDays"
+                             Label="@L["TaskWorktreeRetentionDays"]" Min="0" Max="3650" Step="1"
+                             Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_busy" />
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["TaskWorktreeRetentionHelp"]</MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                <MudLink Href="/project/settings">@L["ProjectSettingsDeliveryTab"]</MudLink>
+                @L["TaskWorkspaceMergePolicyHint"]
+            </MudText>
             <MudNumericField T="int" @bind-Value="_pipelineTurnTimeoutMinutes"
                              Label="@L["PipelineTurnTimeout"]" Min="15" Max="60" Step="5"
                              Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
@@ -281,6 +300,9 @@
     private string _commandPolicy = "ask";
     private string _agentRuntime = "native";
     private bool _allowProjectMcpServers;
+    private string _taskWorkspaceMode = "Branch";
+    private string _worktreeRoot = string.Empty;
+    private int _taskWorktreeRetentionDays = 30;
     private int _pipelineTurnTimeoutMinutes = 60;
     private int _pipelineIdleTimeoutMinutes = 15;
     private int _contextResponseReserveTokens;
@@ -472,6 +494,12 @@
             _agentRuntime = string.Equals(Str(root, "agentRuntime"), "maf", StringComparison.OrdinalIgnoreCase)
                 ? "maf"
                 : "native";
+            _taskWorkspaceMode = string.Equals(Str(root, "workspaceMode"), "Snapshot", StringComparison.OrdinalIgnoreCase)
+                ? "Snapshot"
+                : "Branch";
+            _worktreeRoot = Str(root, "worktreeRoot");
+            _taskWorktreeRetentionDays = root.TryGetProperty("taskWorktreeRetentionDays", out var retentionDays)
+                && retentionDays.TryGetInt32(out var days) ? Math.Clamp(days, 0, 3650) : 30;
             _llamaSwapBin = Str(root, "llamaSwapBin");
             _llamaCppBin = Str(root, "llamaCppBin");
             _pipelineTurnTimeoutMinutes = root.TryGetProperty("pipelineTurnTimeoutMinutes", out var pipelineMax)
@@ -602,6 +630,10 @@
                 commandPolicy = _commandPolicy,
                 agentRuntime = _agentRuntime,
                 allowProjectMcpServers = _allowProjectMcpServers,
+                workspaceMode = _taskWorkspaceMode,
+                workspaceModeConfigured = true,
+                worktreeRoot = _worktreeRoot,
+                taskWorktreeRetentionDays = _taskWorktreeRetentionDays,
                 pipelineTurnTimeoutMinutes = _pipelineTurnTimeoutMinutes,
                 pipelineIdleTimeoutMinutes = _pipelineIdleTimeoutMinutes,
                 contextResponseReserveTokens = _contextResponseReserveTokens,

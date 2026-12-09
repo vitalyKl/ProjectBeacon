@@ -2116,6 +2116,36 @@ Kein von Beacon gehosteter Coding-Agent.</value>
 <data name="AgentRuntimePendingRestart" xml:space="preserve">
     <value>Die ausgewählte Laufzeit unterscheidet sich von der derzeit auf dieser Workstation ausgeführten Laufzeit. Starten Sie den Workstation-Client neu, um die Auswahl anzuwenden.</value>
   </data>
+  <data name="TaskWorkspaceTitle" xml:space="preserve">
+    <value>Task-Arbeitsbereich</value>
+  </data>
+  <data name="TaskWorkspaceMode" xml:space="preserve">
+    <value>Arbeitsbereichsmodus</value>
+  </data>
+  <data name="TaskWorkspaceBranch" xml:space="preserve">
+    <value>Persistente Task-Branches</value>
+  </data>
+  <data name="TaskWorkspaceSnapshot" xml:space="preserve">
+    <value>Isolierte Snapshots</value>
+  </data>
+  <data name="TaskWorkspaceModeHelp" xml:space="preserve">
+    <value>Im Branch-Modus bleibt für jede Aufgabe ein eigener lokaler Worktree erhalten. Der Snapshot-Modus erstellt einen temporären isolierten Arbeitsbereich.</value>
+  </data>
+  <data name="TaskWorktreeRoot" xml:space="preserve">
+    <value>Verzeichnis der Task-Worktrees</value>
+  </data>
+  <data name="TaskWorktreeRootHelp" xml:space="preserve">
+    <value>Optionaler absoluter Pfad. Leer lassen, um das ProjectBeacon-Standardverzeichnis auf dieser Workstation zu verwenden.</value>
+  </data>
+  <data name="TaskWorktreeRetentionDays" xml:space="preserve">
+    <value>Aufbewahrung gemergter Worktrees (Tage)</value>
+  </data>
+  <data name="TaskWorktreeRetentionHelp" xml:space="preserve">
+    <value>0 deaktiviert die Bereinigung. Zur Bereinigung werden nur saubere, inaktive Worktrees mit bestätigtem Landing angeboten, deren Aufbewahrungsfrist abgelaufen ist.</value>
+  </data>
+  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve">
+    <value>Landing-Autonomie, automatisches Merging und Reverts nach fehlgeschlagenen Prüfungen werden pro Projekt unter Projekteinstellungen → Bereitstellung konfiguriert.</value>
+  </data>
 <data name="AgentRuntimeUnavailable" xml:space="preserve">
     <value>Nicht verfügbar</value>
   </data>

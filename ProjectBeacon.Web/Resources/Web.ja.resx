@@ -2116,6 +2116,36 @@ Beacon がホストするコーディングエージェントは置かない。<
 <data name="AgentRuntimePendingRestart" xml:space="preserve">
     <value>選択したランタイムがこのワークステーションで現在実行中のランタイムと異なります。選択を適用するには、ワークステーションクライアントを再起動してください。</value>
   </data>
+  <data name="TaskWorkspaceTitle" xml:space="preserve">
+    <value>タスクのワークスペース</value>
+  </data>
+  <data name="TaskWorkspaceMode" xml:space="preserve">
+    <value>ワークスペースモード</value>
+  </data>
+  <data name="TaskWorkspaceBranch" xml:space="preserve">
+    <value>タスクごとの永続ブランチ</value>
+  </data>
+  <data name="TaskWorkspaceSnapshot" xml:space="preserve">
+    <value>分離されたスナップショット</value>
+  </data>
+  <data name="TaskWorkspaceModeHelp" xml:space="preserve">
+    <value>ブランチモードではタスクごとにローカルのワークツリーを保持します。スナップショットモードでは一時的な分離ワークスペースを作成します。</value>
+  </data>
+  <data name="TaskWorktreeRoot" xml:space="preserve">
+    <value>タスクのワークツリーディレクトリ</value>
+  </data>
+  <data name="TaskWorktreeRootHelp" xml:space="preserve">
+    <value>任意の絶対パスです。空欄の場合、このワークステーションの ProjectBeacon 既定ディレクトリを使用します。</value>
+  </data>
+  <data name="TaskWorktreeRetentionDays" xml:space="preserve">
+    <value>マージ済みワークツリーの保持期間（日）</value>
+  </data>
+  <data name="TaskWorktreeRetentionHelp" xml:space="preserve">
+    <value>0 にするとクリーンアップ対象になりません。保持期間を過ぎた、マージ確認済みで未使用かつ変更のないワークツリーのみが削除候補になります。</value>
+  </data>
+  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve">
+    <value>ランディングの自動化レベル、自動マージ、マージ後チェック失敗時のリバートは、プロジェクト設定 → 配信でプロジェクトごとに設定します。</value>
+  </data>
 <data name="AgentRuntimeUnavailable" xml:space="preserve">
     <value>利用不可</value>
   </data>

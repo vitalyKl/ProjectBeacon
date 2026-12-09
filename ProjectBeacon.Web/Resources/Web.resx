@@ -2337,6 +2337,36 @@ No Beacon-hosted coding agent.</value>
 <data name="AgentRuntimePendingRestart" xml:space="preserve">
     <value>The selected runtime differs from the runtime currently running on this workstation. Restart the workstation client to apply the selection.</value>
   </data>
+  <data name="TaskWorkspaceTitle" xml:space="preserve">
+    <value>Task workspace</value>
+  </data>
+  <data name="TaskWorkspaceMode" xml:space="preserve">
+    <value>Workspace mode</value>
+  </data>
+  <data name="TaskWorkspaceBranch" xml:space="preserve">
+    <value>Persistent task branches</value>
+  </data>
+  <data name="TaskWorkspaceSnapshot" xml:space="preserve">
+    <value>Isolated snapshots</value>
+  </data>
+  <data name="TaskWorkspaceModeHelp" xml:space="preserve">
+    <value>Branch mode keeps a separate local worktree for each task. Snapshot mode creates a temporary isolated workspace.</value>
+  </data>
+  <data name="TaskWorktreeRoot" xml:space="preserve">
+    <value>Task worktree directory</value>
+  </data>
+  <data name="TaskWorktreeRootHelp" xml:space="preserve">
+    <value>Optional absolute path. Leave empty to use the default ProjectBeacon worktree directory on this workstation.</value>
+  </data>
+  <data name="TaskWorktreeRetentionDays" xml:space="preserve">
+    <value>Merged worktree retention (days)</value>
+  </data>
+  <data name="TaskWorktreeRetentionHelp" xml:space="preserve">
+    <value>Zero disables cleanup eligibility. Cleanup only offers clean, inactive task worktrees whose landing was verified and whose retention period has expired.</value>
+  </data>
+  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve">
+    <value>Configure landing autonomy, automatic merge, and post-merge revert for each project under Project settings → Delivery.</value>
+  </data>
 <data name="AgentRuntimeUnavailable" xml:space="preserve">
     <value>Unavailable</value>
   </data>

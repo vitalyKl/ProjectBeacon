@@ -2116,6 +2116,36 @@
 <data name="AgentRuntimePendingRestart" xml:space="preserve">
     <value>所选运行时与当前在该工作站上运行的运行时不同。重启工作站客户端以应用此选择。</value>
   </data>
+  <data name="TaskWorkspaceTitle" xml:space="preserve">
+    <value>任务工作区</value>
+  </data>
+  <data name="TaskWorkspaceMode" xml:space="preserve">
+    <value>工作区模式</value>
+  </data>
+  <data name="TaskWorkspaceBranch" xml:space="preserve">
+    <value>任务持久分支</value>
+  </data>
+  <data name="TaskWorkspaceSnapshot" xml:space="preserve">
+    <value>隔离快照</value>
+  </data>
+  <data name="TaskWorkspaceModeHelp" xml:space="preserve">
+    <value>分支模式会为每个任务保留独立的本地工作树。快照模式会创建临时隔离工作区。</value>
+  </data>
+  <data name="TaskWorktreeRoot" xml:space="preserve">
+    <value>任务工作树目录</value>
+  </data>
+  <data name="TaskWorktreeRootHelp" xml:space="preserve">
+    <value>可选的绝对路径。留空则使用此工作站上的 ProjectBeacon 默认工作树目录。</value>
+  </data>
+  <data name="TaskWorktreeRetentionDays" xml:space="preserve">
+    <value>已合并工作树保留天数</value>
+  </data>
+  <data name="TaskWorktreeRetentionHelp" xml:space="preserve">
+    <value>设为 0 将禁用清理资格。只有已验证合并、干净且不活跃，并且已超过保留期限的任务工作树才会列为清理候选。</value>
+  </data>
+  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve">
+    <value>每个项目的 landing 自动化级别、自动合并及合并后检查失败时的回滚，请在项目设置 → 交付中配置。</value>
+  </data>
 <data name="AgentRuntimeUnavailable" xml:space="preserve">
     <value>不可用</value>
   </data>

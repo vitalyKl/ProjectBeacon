@@ -2147,6 +2147,36 @@
 <data name="AgentRuntimePendingRestart" xml:space="preserve">
     <value>Выбранная среда выполнения отличается от той, которая сейчас запущена на этой рабочей станции. Перезапустите клиент рабочей станции, чтобы применить выбор.</value>
   </data>
+  <data name="TaskWorkspaceTitle" xml:space="preserve">
+    <value>Рабочая среда задач</value>
+  </data>
+  <data name="TaskWorkspaceMode" xml:space="preserve">
+    <value>Режим рабочей среды</value>
+  </data>
+  <data name="TaskWorkspaceBranch" xml:space="preserve">
+    <value>Постоянные ветки задач</value>
+  </data>
+  <data name="TaskWorkspaceSnapshot" xml:space="preserve">
+    <value>Изолированные снимки</value>
+  </data>
+  <data name="TaskWorkspaceModeHelp" xml:space="preserve">
+    <value>В режиме веток для каждой задачи сохраняется отдельная локальная рабочая копия. В режиме снимков создаётся временная изолированная среда.</value>
+  </data>
+  <data name="TaskWorktreeRoot" xml:space="preserve">
+    <value>Каталог рабочих копий задач</value>
+  </data>
+  <data name="TaskWorktreeRootHelp" xml:space="preserve">
+    <value>Необязательный абсолютный путь. Оставьте поле пустым, чтобы использовать каталог ProjectBeacon по умолчанию на этой рабочей станции.</value>
+  </data>
+  <data name="TaskWorktreeRetentionDays" xml:space="preserve">
+    <value>Срок хранения объединённых рабочих копий (дней)</value>
+  </data>
+  <data name="TaskWorktreeRetentionHelp" xml:space="preserve">
+    <value>Значение 0 отключает возможность очистки. Очистка предлагает только чистые, неактивные рабочие копии с подтверждённым слиянием, срок хранения которых истёк.</value>
+  </data>
+  <data name="TaskWorkspaceMergePolicyHint" xml:space="preserve">
+    <value>Автономность landing, автоматическое слияние и откат после проверки настраиваются отдельно для каждого проекта в разделе «Настройки проекта» → «Доставка».</value>
+  </data>
 <data name="AgentRuntimeUnavailable" xml:space="preserve">
     <value>Недоступен</value>
   </data>
