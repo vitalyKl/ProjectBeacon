@@ -3580,3 +3580,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - TaskPipelinePanel shows separate Review Check Evidence and Verified GitHub Merge sections. The latter links the exact PR and shows source/target branch, reviewed source, merge commit, fetched target SHA and merge/verification timestamps. User-authored Review Notes remain separate.
 - Added Application and BUnit tests for exact-task proof scoping, external merge without a Beacon LandingAttempt, mismatched ReviewRun rejection, and the absence of local artifact/actor metadata from the UI.
 - Added EN/DE/JA/RU/ZH labels. No schema change.
+
+
+### Organization profile for Org Members without project membership
+
+- `ListOrgsHandler` now uses a narrow unscoped read bounded by the authenticated `Actor.UserId`: it selects distinct membership OrgIds first and returns only active Org rows in that set.
+- `/organization` discovers only those memberships, supports a local organization selector, and binds Org-only scope to the exact selected OrgId. An ordinary Org Member without ProjectMember can read the profile and self-leave, but cannot list projects, read the roster/invites, or use management controls.
+- `RemoveOrgMemberHandler` uses the exact Org-only scope for self-leave and retains last-active-Owner/operator-account guards. Independent ProjectMember access is not cascaded.
+- Added Application and BUnit tests for exact membership, outsider exclusion, self-leave and profile-only UI. Updated the OrgHandlers query-filter bypass inventory from 4 to 5 with a per-query security justification. No schema change.
