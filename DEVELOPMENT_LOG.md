@@ -3540,3 +3540,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Delivery proof remains historical evidence and is never deleted or relabeled during restart. Continue post-delivery work in a follow-up task or hotfix flow.
 - Added regression coverage for both the normal Done/Closed state and a defensive inconsistent-state case where the immutable proof exists while mutable task state is still active.
 - No migration, proof mutation, or UI state change.
+
+
+### Preserve human review notes during GitHub landing reconciliation
+
+- `ReconcileDeviceRemoteLandingHandler` now keeps existing non-empty human/agent `ReviewNotes` rather than replacing them with a generated GitHub PR/SHA summary. The immutable `RemoteLandingProof` remains the typed merge trace.
+- If no review notes exist, the generated merge summary is stored and versioned as Device-authored content. Existing human notes are not rewritten or spuriously revisioned.
+- Added regression coverage for preservation and generated fallback versioning. No schema or GitHub merge behavior change.
