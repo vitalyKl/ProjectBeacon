@@ -971,6 +971,7 @@ public sealed class RunPipelineSessionDispatchTests
             yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 18, CompletionTokens: 8);
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
             yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "done");
+            await Task.CompletedTask;
         }
     }
 
