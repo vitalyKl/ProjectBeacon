@@ -379,6 +379,7 @@ public sealed class ReleaseHandlerTests : IDisposable
         var milestone = Milestone.Create("Included work", null, _projectId, 1);
         milestone.AssignRelease(release.Id);
         var task = TaskItem.Create("Externally delivered task", _projectId, description: "Private task description.");
+        task.SetReviewNotes("PRIVATE_TASK_REVIEW_NOTES_MUST_NOT_BE_PROJECTED");
         task.SetMilestone(milestone.Id);
         var device = DaemonDevice.Create(
             "candidate-evidence-device",
@@ -526,6 +527,7 @@ public sealed class ReleaseHandlerTests : IDisposable
         Assert.DoesNotContain("private-reviewer-actor", safeJson, StringComparison.Ordinal);
         Assert.DoesNotContain(device.Id.ToString("D"), safeJson, StringComparison.Ordinal);
         Assert.DoesNotContain("Private task description", safeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("PRIVATE_TASK_REVIEW_NOTES_MUST_NOT_BE_PROJECTED", safeJson, StringComparison.Ordinal);
     }
 
 
