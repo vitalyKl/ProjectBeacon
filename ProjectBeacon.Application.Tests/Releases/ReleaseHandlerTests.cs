@@ -401,6 +401,17 @@ public sealed class ReleaseHandlerTests : IDisposable
             treeSha,
             device.Id,
             "main");
+        var localLanding = LandingAttempt.Start(
+            _projectId,
+            task.Id,
+            reviewRun.Id,
+            _ownerId,
+            device.Id,
+            "main",
+            sourceSha,
+            treeSha,
+            new string('d', 64),
+            "Approved task branch ready for landing.");
         var remoteProof = RemoteLandingProof.Create(
             _projectId,
             task.Id,
@@ -422,6 +433,7 @@ public sealed class ReleaseHandlerTests : IDisposable
         _db.Tasks.Add(task);
         _db.DaemonDevices.Add(device);
         _db.ReviewRuns.Add(reviewRun);
+        _db.LandingAttempts.Add(localLanding);
         _db.RemoteLandingProofs.Add(remoteProof);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
@@ -502,6 +514,8 @@ public sealed class ReleaseHandlerTests : IDisposable
         Assert.Equal("Externally delivered task", projectedTask.Title);
         Assert.Equal(reviewRun.Id, projectedTask.ReviewProof!.ReviewRunId);
         Assert.Equal(sourceSha, projectedTask.ReviewProof.SourceSha);
+        Assert.Equal(localLanding.Id, projectedTask.LocalLanding!.LandingAttemptId);
+        Assert.Equal(sourceSha, projectedTask.LocalLanding.SourceSha);
         Assert.Equal(remoteProof.Id, projectedTask.ExternalMerge!.RemoteLandingProofId);
         Assert.Equal(42, projectedTask.ExternalMerge.PullRequestNumber);
         Assert.Equal(new string('c', 40), projectedTask.ExternalMerge.MergeCommitSha);
