@@ -168,7 +168,9 @@ internal sealed class NativeAgentProviderSession : IAsyncDisposable
                 }
                 else if (item.Kind == ChatProviderEventKind.Usage)
                 {
-                    // Summary token usage remains separate from the durable session usage counters.
+                    // Summary usage stays out of the durable chat transcript counters, but
+                    // participates in benchmark totals because the request is model work.
+                    _metrics.RecordSummaryUsage(item.PromptTokens, item.CompletionTokens);
                 }
                 else if (item.Kind == ChatProviderEventKind.Finished)
                 {
