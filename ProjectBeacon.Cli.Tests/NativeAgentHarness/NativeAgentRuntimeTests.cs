@@ -628,7 +628,11 @@ public sealed class NativeAgentRuntimeTests
                 "Inspect two files and explain the result.",
                 "beacon-local/test-model",
                 CancellationToken.None,
-                new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
+                new AgentPromptControls(null, "medium", null)
+                {
+                    HarnessAuthorization = authorization,
+                    MetricsCorrelationId = metricsId
+                });
             await streamTask.WaitAsync(TimeSpan.FromSeconds(10));
 
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
