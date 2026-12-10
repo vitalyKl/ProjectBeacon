@@ -982,15 +982,9 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
             if (spawned.ModelBackendId is null)
                 return Result.Failure<PipelineSessionDto>("No model is configured for this pipeline role. Configure the matching phase or role binding before retrying.");
 
-            var latestAttemptNumber = await db.PipelineSessions
-                .Where(session => session.TaskId == previous.TaskId
-                    && session.SubtaskId == previous.SubtaskId
-                    && session.Role == previous.Role)
-                .Select(session => (int?)session.AttemptNumber)
-                .MaxAsync(ct) ?? 0;
-            if (latestAttemptNumber == int.MaxValue)
+            if (previous.AttemptNumber == int.MaxValue)
                 return Result.Failure<PipelineSessionDto>(
-                    "The Pipeline attempt counter is exhausted for this role/subtask.",
+                    "The Pipeline retry lineage counter is exhausted for this session.",
                     ErrorKind.Conflict);
 
             var retry = PipelineSession.Create(
@@ -1002,7 +996,7 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
                 spawned.ModelBackendId,
                 spawned.LaunchSpec,
                 retryOfSessionId: previous.Id,
-                attemptNumber: latestAttemptNumber + 1);
+                attemptNumber: previous.AttemptNumber + 1);
             db.PipelineSessions.Add(retry);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
