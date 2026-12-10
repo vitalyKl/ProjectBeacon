@@ -71,12 +71,16 @@ public static class WorkstationEval
 
         var model = payload.TryGetProperty("model", out var modelElement) ? modelElement.GetString() : null;
         var title = payload.TryGetProperty("title", out var titleElement) ? titleElement.GetString() : "Beacon eval";
-        var contextLimit = payload.TryGetProperty("contextLimit", out var contextLimitElement)
-            && contextLimitElement.ValueKind == JsonValueKind.Number
-            && contextLimitElement.TryGetInt32(out var parsedContextLimit)
-            && parsedContextLimit > 0
-                ? parsedContextLimit
-                : (int?)null;
+        int? contextLimit = null;
+        if (payload.TryGetProperty("contextLimit", out var contextLimitElement)
+            && contextLimitElement.ValueKind != JsonValueKind.Null)
+        {
+            if (contextLimitElement.ValueKind != JsonValueKind.Number
+                || !contextLimitElement.TryGetInt32(out var parsedContextLimit)
+                || parsedContextLimit <= 0)
+                return Result.Failure<string>("contextLimit must be a positive integer when supplied.");
+            contextLimit = parsedContextLimit;
+        }
         string? pinnedRevision = null;
         var controls = payload.TryGetProperty("controls", out var controlsElement) && controlsElement.ValueKind == JsonValueKind.Object
             ? controlsElement
