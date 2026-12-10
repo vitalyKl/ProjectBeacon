@@ -49,6 +49,9 @@
                 <MudText Typo="Typo.caption" Color="Color.Warning">@SessionLaunchBlockedMessage(session)</MudText>
             }
         }
+        <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Class="mt-1">
+            <StatusChip Color="Color.Default" Label="@string.Format(L["PipelineAttempt"].Value, session.AttemptNumber)" />
+        </MudStack>
         <PipelineActivityPanel TaskId="TaskId" Session="session" />
     }
     @if (CanActOnSubtask && (Subtask.Status is SubtaskStatus.Pending or SubtaskStatus.InProgress or SubtaskStatus.WaitingForUser))
