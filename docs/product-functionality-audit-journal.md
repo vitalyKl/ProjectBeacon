@@ -783,5 +783,6 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 
 - A task can be referenced by a project `ContextSection` with `ScopeType.Task`. `DeleteTaskHandler` previously removed the Task without checking this nullable parent reference, leaving project knowledge attached to a non-existent task.
 - Deletion now fails with Conflict when an exact `ProjectId + TaskId` ContextSection exists. The caller must explicitly remove or re-scope the context first.
+- Task-scoped Context create/update now takes the same project-row mutation lock and transaction as Task deletion. This closes the check/insert race without broadening the Release candidate guard; non-Task Context scopes keep their prior write path.
 - The check executes before any pipeline cancellation, history cleanup or task deletion. Regression coverage verifies that the Task and ContextSection both remain persisted after the rejected delete.
 - This is independent of project Trash/Restore: Project soft-delete retains the full project graph for recovery, while Task deletion remains an immediate destructive action.
