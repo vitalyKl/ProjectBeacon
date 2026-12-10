@@ -23,7 +23,7 @@ public record SubtaskDto(
     string? ProfileName = null,
     string AgentMode = "Act");
 
-/// <summary>One pipeline session, including role, status, and prompt context.</summary>
+/// <summary>One pipeline session, including role, status, prompt context and retry attempt lineage.</summary>
 public record PipelineSessionDto(
     Guid Id,
     Guid TaskId,
