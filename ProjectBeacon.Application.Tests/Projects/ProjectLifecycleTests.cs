@@ -7,8 +7,10 @@ using Application.Entitlements;
 using Application.Identity;
 using Application.Persistence;
 using Application.Projects;
+using Application.Tasks;
 using System.Text.Json;
 using Domain.Entities.Chat;
+using Domain.Entities.Context;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
@@ -595,6 +597,41 @@ public sealed class ProjectLifecycleTests : IDisposable
             .Where(item => item.Id == projectId)
             .Select(item => item.DeletedAtUtc)
             .SingleAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Delete_TaskReferencedByTaskScopedContextReturnsConflict()
+    {
+        var (actor, projectId) = await CreateOwnedProject();
+        var task = TaskItem.Create("Context-bound task", projectId);
+        var section = ContextSection.Create(
+            "task-guidance",
+            "Task guidance",
+            "Guidance for this task.",
+            projectId,
+            ContextScopeType.Task,
+            taskId: task.Id,
+            reviewState: ContextReviewState.Reviewed,
+            updatedByType: "user",
+            updatedById: actor.UserId!.Value.ToString("D"));
+        _db.Tasks.Add(task);
+        _db.ContextSections.Add(section);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var deleted = await new DeleteTaskHandler(HandlerSqlite.Factory(_connection), _auth)
+            .HandleAsync(
+                new DeleteTaskCommand(new DeleteTaskRequest(task.Id), actor),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(deleted.Success);
+        Assert.Equal(ErrorKind.Conflict, deleted.Kind);
+        Assert.Contains("referenced by project context", deleted.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.True(await _db.Tasks.IgnoreQueryFilters()
+            .AnyAsync(item => item.Id == task.Id, TestContext.Current.CancellationToken));
+        var preserved = await _db.ContextSections.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == section.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(task.Id, preserved.TaskId);
+        Assert.Equal(ContextScopeType.Task, preserved.ScopeType);
     }
 
     [Fact]
