@@ -2844,8 +2844,6 @@ public sealed class NativeAgentRuntimeTests
             }
             else
             {
-                if (EmitUsage)
-                    yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 11, CompletionTokens: 3);
                 yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Context test response.");
                 yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
             }
@@ -2897,8 +2895,6 @@ public sealed class NativeAgentRuntimeTests
             if (isSummary)
             {
                 SummaryCalls++;
-                if (EmitUsage)
-                    yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 7, CompletionTokens: 2);
                 yield return new ChatProviderEvent(
                     ChatProviderEventKind.TextDelta,
                     Text: """{"goal":"Preserve the complete original task.","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Finish the original task."}""");
@@ -3008,6 +3004,8 @@ public sealed class NativeAgentRuntimeTests
             if (isSummary)
             {
                 SummaryCalls++;
+                if (EmitUsage)
+                    yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 7, CompletionTokens: 2);
                 yield return new ChatProviderEvent(
                     ChatProviderEventKind.TextDelta,
                     Text: """{"goal":"Preserve earlier user goals and decisions.","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Continue the retained task."}""");
@@ -3015,6 +3013,8 @@ public sealed class NativeAgentRuntimeTests
             }
             else
             {
+                if (EmitUsage)
+                    yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 11, CompletionTokens: 3);
                 yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Context test response.");
                 yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
             }
