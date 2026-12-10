@@ -11,8 +11,7 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
     {
         const string taskPrompt = "Implement the assigned change and verify it with tests.";
         const string followUpPrompt = "Also cover the restart recovery path.";
-        var messages = CreateLongHistory(taskPrompt, followUpPrompt, includeOriginalTask: true);
-        var index = CompactionMessageIndex.Create(messages);
+        var index = CreateLongHistory(taskPrompt, followUpPrompt, includeOriginalTask: true);
         var strategy = new PipelineTaskPreservingCompactionStrategy(1024, 128, taskPrompt);
 
         var compacted = await strategy.CompactAsync(index, cancellationToken: TestContext.Current.CancellationToken);
@@ -36,8 +35,7 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
     {
         const string taskPrompt = "Preserve the complete original task requirements.";
         const string followUpPrompt = "Continue with the remaining verification.";
-        var messages = CreateLongHistory(taskPrompt, followUpPrompt, includeOriginalTask: false);
-        var index = CompactionMessageIndex.Create(messages);
+        var index = CreateLongHistory(taskPrompt, followUpPrompt, includeOriginalTask: false);
         var strategy = new PipelineTaskPreservingCompactionStrategy(1024, 128, taskPrompt);
 
         await strategy.CompactAsync(index, cancellationToken: TestContext.Current.CancellationToken);
@@ -51,29 +49,39 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
         Assert.Equal(new[] { taskPrompt, followUpPrompt }, userPrompts);
     }
 
-    private static List<ChatMessage> CreateLongHistory(
+    private static CompactionMessageIndex CreateLongHistory(
         string taskPrompt,
         string followUpPrompt,
         bool includeOriginalTask)
     {
-        var messages = new List<ChatMessage>
-        {
-            new(ChatRole.System, "Stable Beacon system instructions.")
-        };
-        if (includeOriginalTask)
-            messages.Add(new ChatMessage(ChatRole.User, taskPrompt));
-        else
-            messages.Add(new ChatMessage(ChatRole.User, followUpPrompt));
+        var index = new CompactionMessageIndex(new List<CompactionMessageGroup>());
+        index.AddGroup(
+            CompactionGroupKind.System,
+            [new ChatMessage(ChatRole.System, "Stable Beacon system instructions.")]);
 
-        for (var index = 0; index < 19; index++)
+        var turnIndex = 1;
+        index.AddGroup(
+            CompactionGroupKind.User,
+            [new ChatMessage(ChatRole.User, includeOriginalTask ? taskPrompt : followUpPrompt)],
+            turnIndex);
+
+        for (var item = 0; item < 19; item++)
         {
-            if (includeOriginalTask && index == 9)
-                messages.Add(new ChatMessage(ChatRole.User, followUpPrompt));
-            messages.Add(new ChatMessage(
-                ChatRole.Assistant,
-                $"history-{index:D2}: {new string('x', 600)}"));
+            if (includeOriginalTask && item == 9)
+            {
+                turnIndex++;
+                index.AddGroup(
+                    CompactionGroupKind.User,
+                    [new ChatMessage(ChatRole.User, followUpPrompt)],
+                    turnIndex);
+            }
+
+            index.AddGroup(
+                CompactionGroupKind.AssistantText,
+                [new ChatMessage(ChatRole.Assistant, $"history-{item:D2}: {new string('x', 600)}")],
+                turnIndex);
         }
 
-        return messages;
+        return index;
     }
 }
