@@ -672,7 +672,7 @@ public sealed class VerifyReleaseLandingHandler
                 || !ReleasePreparePayload.MatchesSnapshot(capturedSnapshotJson, currentSnapshot.Json))
                 return Result.Failure<ReleasePrepareOperationDto>(
                     currentSnapshot.Error
-                        ?? "The release task scope, review evidence or delivery proof changed after Prepare. Prepare a new Candidate before verification.",
+                        ?? "The release task scope, review evidence or delivery proof changed after Prepare. Create a new Release and run Prepare before verifying.",
                     ErrorKind.Conflict);
 
             var runtime = await db.ProjectRuntimes.FirstOrDefaultAsync(
