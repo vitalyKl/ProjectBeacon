@@ -4119,4 +4119,6 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>Für diese Aufgabe wurden keine Review- oder Landing-Nachweise erfasst.</value></data>
   <data name="ReleaseTaskDeliveryEvidence" xml:space="preserve"><value>Review- und Delivery-Nachweise pro Aufgabe</value></data>
   <data name="PipelineAttempt" xml:space="preserve"><value>Versuch {0}</value></data>
+  <data name="OtherReviewItems" xml:space="preserve"><value>Weitere Prüfeinträge</value></data>
+  <data name="NoOtherReviewItems" xml:space="preserve"><value>Keine weiteren Prüfeinträge.</value></data>
 </root>
