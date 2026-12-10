@@ -4118,7 +4118,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ReleaseManifestHash" xml:space="preserve"><value>Manifest SHA-256</value></data>
   <data name="ReleaseCandidatePreparedAt" xml:space="preserve"><value>Candidate 検証日時</value></data>
   <data name="ReleaseCandidateWarnings" xml:space="preserve"><value>準備時の警告</value></data>
-  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>この Candidate はタスク単位の証跡を記録する前に作成されています。不変のトップレベル SHA と manifest のみ確認できます。</value></data>
+  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>この Candidate はタスク単位の証跡を記録する前に作成されています。Review と Landing の証跡を固定するため、新しい Release を作成して Prepare を実行してください。</value></data>
   <data name="ReleaseTaskReview" xml:space="preserve"><value>Review 証跡</value></data>
   <data name="ReleaseTaskLocalLanding" xml:space="preserve"><value>ローカル Landing</value></data>
   <data name="ReleaseTaskExternalMerge" xml:space="preserve"><value>外部 Merge</value></data>
