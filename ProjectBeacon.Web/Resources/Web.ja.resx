@@ -4125,4 +4125,5 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ReleaseTaskMergeCommit" xml:space="preserve"><value>Merge コミット</value></data>
   <data name="ReleaseTaskPullRequest" xml:space="preserve"><value>GitHub PR</value></data>
   <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>このタスクの Review または Landing 証跡は記録されていません。</value></data>
+  <data name="ReleaseTaskDeliveryEvidence" xml:space="preserve"><value>タスクごとの Review・Delivery 証跡</value></data>
 </root>
