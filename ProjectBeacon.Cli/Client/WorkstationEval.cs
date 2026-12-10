@@ -71,6 +71,12 @@ public static class WorkstationEval
 
         var model = payload.TryGetProperty("model", out var modelElement) ? modelElement.GetString() : null;
         var title = payload.TryGetProperty("title", out var titleElement) ? titleElement.GetString() : "Beacon eval";
+        var contextLimit = payload.TryGetProperty("contextLimit", out var contextLimitElement)
+            && contextLimitElement.ValueKind == JsonValueKind.Number
+            && contextLimitElement.TryGetInt32(out var parsedContextLimit)
+            && parsedContextLimit > 0
+                ? parsedContextLimit
+                : (int?)null;
         string? pinnedRevision = null;
         var controls = payload.TryGetProperty("controls", out var controlsElement) && controlsElement.ValueKind == JsonValueKind.Object
             ? controlsElement
@@ -144,6 +150,7 @@ public static class WorkstationEval
         {
             await runtime.SendPromptAsync(sessionId, prompt, model, ct, new AgentPromptControls(temperature, reasoningEffort, toolPermissions)
             {
+                ContextLimit = contextLimit,
                 HarnessAuthorization = evalAuthorization
             });
 
