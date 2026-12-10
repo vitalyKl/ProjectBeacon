@@ -27,6 +27,7 @@
             <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mt-1">
                 <StatusChip Color="Color.Default" Label="@RoleLabel(session.Role)" />
                 <StatusChip Color="@SessionStatusColor(session.Status)" Label="@SessionStatusLabel(session.Status)" />
+                <StatusChip Color="Color.Default" Label="@string.Format(L["PipelineAttempt"].Value, session.AttemptNumber)" />
                 <StatusChip Color="Color.Info" Label="@AgentModeLabel(session.AgentMode)" />
                 @if (!string.IsNullOrWhiteSpace(session.ModelName))
                 {
