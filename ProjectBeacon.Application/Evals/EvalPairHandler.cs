@@ -26,7 +26,8 @@ public record EvalPairRequest(
     string? ReasoningEffort = null,
     string? ToolPermissions = null,
     int? TimeoutSeconds = null,
-    string? RepoRevision = null);
+    string? RepoRevision = null,
+    int? ContextLimit = null);
 
 /// <summary>Command for creating paired eval runs.</summary>
 public record EvalPairCommand(EvalPairRequest Request, ActorContext Actor = default) : ICommand<Result<EvalPairResult>>;
@@ -79,6 +80,8 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
 
         if (string.IsNullOrWhiteSpace(request.Prompt))
             return Result.Failure<EvalPairResult>("Prompt is required.");
+        if (request.ContextLimit is <= 0)
+            return Result.Failure<EvalPairResult>("Context limit must be a positive integer when supplied.");
         if (string.IsNullOrWhiteSpace(request.Model)
             || request.Temperature is null
             || string.IsNullOrWhiteSpace(request.ReasoningEffort)
@@ -203,6 +206,7 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
             ["evalRunId"] = runId.ToString("D"),
             ["taskId"] = taskId.ToString("D"),
             ["runtime"] = runtime,
+            ["contextLimit"] = request.ContextLimit,
             ["title"] = $"Beacon eval: {taskTitle}",
             ["prompt"] = prompt,
             ["model"] = request.Model,

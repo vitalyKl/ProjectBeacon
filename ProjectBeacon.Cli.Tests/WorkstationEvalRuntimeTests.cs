@@ -62,6 +62,47 @@ public sealed class WorkstationEvalRuntimeTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task RunEvalTurn_WithInvalidContextLimit_FailsBeforeStartingRuntime(int contextLimit)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "beacon-eval-context-limit-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var runtime = new CapturingRuntime(runtimeId: "maf");
+
+        try
+        {
+            var payload = JsonSerializer.Serialize(new
+            {
+                evalRunId = Guid.NewGuid(),
+                prompt = "Read a file and report.",
+                path = ".",
+                model = "beacon-local/test-model",
+                runtime = "maf",
+                contextLimit
+            });
+
+            var result = await WorkstationEval.RunEvalTurnAsync(
+                root,
+                payload,
+                runtime,
+                TimeSpan.FromMilliseconds(1),
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(5),
+                TestContext.Current.CancellationToken);
+
+            Assert.False(result.Success);
+            Assert.Equal("contextLimit must be a positive integer when supplied.", result.Error);
+            Assert.Null(runtime.Controls);
+            Assert.Equal(0, runtime.StopServicesCount);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
     [Fact]
     public async Task RunEvalTurn_WithMafRuntime_UsesMafTranscriptReference()
     {
@@ -77,7 +118,8 @@ public sealed class WorkstationEvalRuntimeTests
                 prompt = "Read a file and report.",
                 path = ".",
                 model = "beacon-local/test-model",
-                runtime = "maf"
+                runtime = "maf",
+                contextLimit = 8192
             });
 
             var result = await WorkstationEval.RunEvalTurnAsync(
@@ -90,6 +132,7 @@ public sealed class WorkstationEvalRuntimeTests
                 TestContext.Current.CancellationToken);
 
             Assert.True(result.Success, result.Error);
+            Assert.Equal(8192, runtime.Controls!.ContextLimit);
             Assert.Equal(1, runtime.StopServicesCount);
             using var document = JsonDocument.Parse(result.Value!);
             Assert.StartsWith("maf:session/", document.RootElement.GetProperty("transcriptRef").GetString());
