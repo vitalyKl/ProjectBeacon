@@ -2362,6 +2362,11 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
                         .HasColumnType("text")
                         .HasDefaultValue("{}");
 
+                    b.Property<int>("AttemptNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTime?>("ClosedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2389,6 +2394,9 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("RetryOfSessionId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("PromptContext")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2409,7 +2417,11 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("RetryOfSessionId");
+
                     b.HasIndex("TaskId");
+
+                    b.HasIndex("TaskId", "SubtaskId", "Role", "AttemptNumber");
 
                     b.ToTable("PipelineSessions");
                 });
@@ -3537,6 +3549,11 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.PipelineSession", b =>
                 {
+                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.PipelineSession", null)
+                        .WithMany()
+                        .HasForeignKey("RetryOfSessionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
                         .WithMany()
                         .HasForeignKey("TaskId")
