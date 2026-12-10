@@ -626,7 +626,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The first version uses deterministic case-insensitive substring matching, title-first ranking, 2–120-character query validation, a result cap of 1–50 and bounded display snippets. It does not use embeddings/RAG, local filesystem scanning or cross-tenant/global search.
 - Added the Search page and Ctrl+K entry. A review found the Command Palette trigger is hidden below 960px; Search is now also present in the desktop sidebar and mobile More menu, with BUnit navigation assertions.
 - A snippet correction retains matching Review Notes and Release target-version/branch text when those fields produced the match.
-- PR #411's original exact head passed Linux/PostgreSQL, Windows and macOS, including all seven test modules, EF model guard and formatting. The subsequent mobile-navigation/snippet refinement has triggered a new exact-head CI; do not merge until those checks pass.
+- Final PR #411 head `1327540b5d25612a88dff0c60bae0411047e7ef3` passed Linux/PostgreSQL, Windows and macOS, including all seven test modules, EF model guard and formatting (workflow run [#48276026072](https://github.com/vitalyKl/ProjectBeacon/actions/runs/48276026072)). PR #411 merged on 2026-12-09 as `f5bf0abbde4f578585d4fd52182b8232b1797a6d`.
 
 ## 2026-12-09 — OpenCode documentation drift rechecked
 
@@ -770,3 +770,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The API DTO exposes both fields; Task Pipeline, Task Detail Activity and subtask cards show the attempt number. Failed/closed prior sessions remain immutable history.
 - Added a database migration with existing rows backfilled to attempt 1, plus regression assertions for Planner and Actor retry lineage.
 - Usage metrics remain a separate concern: raw workstation result JSON is not promoted into normalized per-attempt usage by this change.
+
+
+## 2026-12-10 — Reconcile current feature index with merged workstreams
+
+- Corrected the feature index to reflect merged PR #396: Project invitations grant ProjectMember only, Org invitations remain independent, and the shared `members` entitlement counts distinct active users across OrgMember/ProjectMember plus unique pending Org/Project invitation emails under the organization transaction lock.
+- Corrected the feature index to reflect merged PR #399: 30-calendar-day Project Trash/Restore, Organization Owner/System Admin lifecycle authorization, EF/RLS hiding and server-side purge are shipped; user-owned devices and workstation files/worktrees are not deleted.
+- Corrected the feature index and audit roadmap to reflect merged PR #411: deterministic exact-project search is shipped and its final Linux/PostgreSQL, Windows and macOS CI passed.
+- These corrections change documentation status only. Personal workspace onboarding/conversion, provider-backed billing, individual data-subject export/erasure, durable customer Attention/Notifications, unified Delivery overview and production/browser acceptance remain separate open workstreams.
