@@ -170,25 +170,7 @@ else
 @if (release.CandidateEvidence is { } candidateEvidence)
                                 {
                                     <MudDivider Class="my-2" />
-                                    <MudText Typo="Typo.subtitle2">@L["ReleaseCandidateEvidence"]</MudText>
-                                    <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
-                                        @L["ReleaseCandidateSha"]: @candidateEvidence.CandidateSha
-                                    </MudText>
-                                    <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
-                                        @L["ReleaseCandidateTree"]: @candidateEvidence.CandidateTreeSha
-                                    </MudText>
-                                    <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
-                                        @L["ReleasePreparedCommit"]: @candidateEvidence.PreparedCommitSha
-                                    </MudText>
-                                    <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
-                                        @L["ReleaseBaseSha"]: @candidateEvidence.BaseSha
-                                    </MudText>
-                                    <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
-                                        @L["ReleaseManifestHash"]: @candidateEvidence.ManifestSha256
-                                    </MudText>
-                                    <MudText Typo="Typo.caption">
-                                        @L["ReleaseCandidatePreparedAt"]: <LocalTime Value="candidateEvidence.PreparedAtUtc" />
-                                    </MudText>
+                                    <MudText Typo="Typo.subtitle2">@L["ReleaseTaskDeliveryEvidence"]</MudText>
                                     @if (!candidateEvidence.TaskEvidenceCaptured)
                                     {
                                         <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
@@ -201,7 +183,7 @@ else
                                             <MudText Typo="Typo.body2">@L["ReleaseCandidateWarnings"]</MudText>
                                             @foreach (var warning in candidateEvidence.Warnings)
                                             {
-                                                <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">• @warning</MudText>
+                                                <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">@warning</MudText>
                                             }
                                         </MudAlert>
                                     }
@@ -216,21 +198,42 @@ else
                                                     @if (taskEvidence.ReviewProof is { } reviewProof)
                                                     {
                                                         <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
-                                                            @L["ReleaseTaskReview"]: @reviewProof.Status · @reviewProof.SourceSha
+                                                            @L["ReleaseTaskReview"]: @reviewProof.Status · @L["ReviewRunSourceSha"]: @reviewProof.SourceSha
                                                         </MudText>
+                                                        @if (!string.IsNullOrWhiteSpace(reviewProof.TreeSha))
+                                                        {
+                                                            <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
+                                                                @L["ReviewRunTreeSha"]: @reviewProof.TreeSha
+                                                            </MudText>
+                                                        }
                                                     }
                                                     @if (taskEvidence.LocalLanding is { } localLanding)
                                                     {
                                                         <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
-                                                            @L["ReleaseTaskLocalLanding"]: @localLanding.Status · @localLanding.MergeCommitSha
+                                                            @L["ReleaseTaskLocalLanding"]: @localLanding.Status · @L["ExternalMergeProofTarget"]: @localLanding.TargetBranch
                                                         </MudText>
+                                                        @if (!string.IsNullOrWhiteSpace(localLanding.CandidateTreeSha))
+                                                        {
+                                                            <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
+                                                                @L["CandidateTreeSha"]: @localLanding.CandidateTreeSha
+                                                            </MudText>
+                                                        }
+                                                        @if (!string.IsNullOrWhiteSpace(localLanding.MergeCommitSha))
+                                                        {
+                                                            <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
+                                                                @L["ExternalMergeProofMergeCommit"]: @localLanding.MergeCommitSha
+                                                            </MudText>
+                                                        }
                                                     }
                                                     @if (taskEvidence.ExternalMerge is { } externalMerge)
                                                     {
                                                         <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
-                                                            @L["ReleaseTaskExternalMerge"]: @externalMerge.Repository · @L["ReleaseTaskMergeCommit"] @externalMerge.MergeCommitSha
+                                                            @L["ReleaseTaskExternalMerge"]: @externalMerge.Repository · @L["ExternalMergeProofSourceCommit"]: @externalMerge.SourceSha
                                                         </MudText>
-                                                        <MudLink Href="@externalMerge.PullRequestUrl" Target="_blank">
+                                                        <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
+                                                            @L["ExternalMergeProofTarget"]: @externalMerge.TargetBranch · @L["ExternalMergeProofMergeCommit"]: @externalMerge.MergeCommitSha
+                                                        </MudText>
+                                                        <MudLink Href="@externalMerge.PullRequestUrl" Target="_blank" rel="noopener noreferrer">
                                                             @L["ReleaseTaskPullRequest"] #@externalMerge.PullRequestNumber
                                                         </MudLink>
                                                     }
@@ -245,6 +248,12 @@ else
                                                 </MudPaper>
                                             }
                                         </MudStack>
+                                    }
+                                    else if (candidateEvidence.TaskEvidenceCaptured)
+                                    {
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">
+                                            @L["ReleaseTaskEvidenceUnavailable"]
+                                        </MudText>
                                     }
                                 }
                                 @if (release.Status == ReleaseStatus.Published
