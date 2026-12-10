@@ -29,9 +29,10 @@ public sealed class WorkstationEvalRuntimeTests
 
         try
         {
+            var evalRunId = Guid.NewGuid();
             var payload = JsonSerializer.Serialize(new
             {
-                evalRunId = Guid.NewGuid(),
+                evalRunId,
                 prompt = "Read a file and report.",
                 path = ".",
                 model = "beacon-local/test-model",
@@ -50,6 +51,7 @@ public sealed class WorkstationEvalRuntimeTests
 
             Assert.True(result.Success, result.Error);
             Assert.Equal(authorization, runtime.Controls!.HarnessAuthorization);
+            Assert.Equal(evalRunId, runtime.Controls.MetricsCorrelationId);
             Assert.Equal("beacon-local/test-model", runtime.Model);
             Assert.Equal(1, runtime.StopServicesCount);
             using var document = JsonDocument.Parse(result.Value!);
@@ -112,9 +114,10 @@ public sealed class WorkstationEvalRuntimeTests
 
         try
         {
+            var evalRunId = Guid.NewGuid();
             var payload = JsonSerializer.Serialize(new
             {
-                evalRunId = Guid.NewGuid(),
+                evalRunId,
                 prompt = "Read a file and report.",
                 path = ".",
                 model = "beacon-local/test-model",
@@ -132,6 +135,7 @@ public sealed class WorkstationEvalRuntimeTests
                 TestContext.Current.CancellationToken);
 
             Assert.True(result.Success, result.Error);
+            Assert.Equal(evalRunId, runtime.Controls!.MetricsCorrelationId);
             Assert.Equal(8192, runtime.Controls!.ContextLimit);
             Assert.Equal(1, runtime.StopServicesCount);
             using var document = JsonDocument.Parse(result.Value!);
