@@ -3626,6 +3626,6 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 ### Persist Pipeline retry attempt lineage
 
 - `PipelineSession` now stores one-based `AttemptNumber` plus `RetryOfSessionId`; a retry inserts a new immutable session linked to the preceding attempt.
-- The retry counter is scoped to the exact Task + Role + optional Subtask stream. Existing session rows are backfilled to attempt 1; no prior failure/activity rows are rewritten.
+- Attempt numbers follow the explicit parent chain, not a task-wide or role-wide counter; independent Planner turns and retries remain distinguishable by their parent session IDs. Existing session rows are backfilled to attempt 1; no prior failure/activity rows are rewritten.
 - Exposed attempt lineage in `PipelineSessionDto` and displayed it in Planner/Review activity and Actor subtask cards. Added Planner and Actor retry regression assertions.
 - Normalized per-attempt usage reporting remains separate.
