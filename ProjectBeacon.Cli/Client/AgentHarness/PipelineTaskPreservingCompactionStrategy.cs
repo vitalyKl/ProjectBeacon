@@ -69,7 +69,8 @@ internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrat
                 item.Group,
                 item.OriginalIndex,
                 originalGroups.Skip(item.OriginalIndex + 1)
-                    .FirstOrDefault(group => group.Kind != CompactionGroupKind.User)))
+                    .Where(group => group.Kind != CompactionGroupKind.User)
+                    .ToArray()))
             .ToArray();
 
         foreach (var placement in userPlacements)
@@ -104,9 +105,17 @@ internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrat
             // original order also preserves consecutive user messages that share the same anchor.
             foreach (var placement in userPlacements.OrderBy(item => item.OriginalIndex))
             {
-                var nextIndex = placement.NextNonUserGroup is null
-                    ? -1
-                    : index.Groups.IndexOf(placement.NextNonUserGroup);
+                // The immediate next non-user group may itself be compacted. Choose the
+                // first surviving later anchor so an earlier user request cannot drift behind
+                // a later follow-up request whose anchor happened to survive.
+                var nextIndex = -1;
+                foreach (var nextGroup in placement.FollowingNonUserGroups)
+                {
+                    nextIndex = index.Groups.IndexOf(nextGroup);
+                    if (nextIndex >= 0)
+                        break;
+                }
+
                 if (nextIndex >= 0)
                     index.Groups.Insert(nextIndex, placement.Group);
                 else
@@ -141,7 +150,7 @@ internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrat
     private sealed record UserGroupPlacement(
         CompactionMessageGroup Group,
         int OriginalIndex,
-        CompactionMessageGroup? NextNonUserGroup);
+        IReadOnlyList<CompactionMessageGroup> FollowingNonUserGroups);
 }
 
 #pragma warning restore MAAI001
