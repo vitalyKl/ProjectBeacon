@@ -144,7 +144,9 @@ internal sealed record NativeAgentProviderMetrics(
     int ProviderRequestCount,
     long FirstProviderRequestStartedAt,
     long FirstOutputTimestamp,
-    IReadOnlyList<double> ProviderRequestDurationsMilliseconds);
+    IReadOnlyList<double> ProviderRequestDurationsMilliseconds,
+    long SummaryInputTokens,
+    long SummaryOutputTokens);
 
 internal sealed class NativeAgentProviderMetricsCollector
 {
@@ -153,6 +155,8 @@ internal sealed class NativeAgentProviderMetricsCollector
     private int _providerRequestCount;
     private long _firstProviderRequestStartedAt;
     private long _firstOutputTimestamp;
+    private long _summaryInputTokens;
+    private long _summaryOutputTokens;
 
     public async Task RunRequestAsync(Func<Task> request)
     {
@@ -176,6 +180,15 @@ internal sealed class NativeAgentProviderMetricsCollector
         }
     }
 
+    public void RecordSummaryUsage(int? promptTokens, int? completionTokens)
+    {
+        lock (_sync)
+        {
+            _summaryInputTokens += Math.Max(0, promptTokens ?? 0);
+            _summaryOutputTokens += Math.Max(0, completionTokens ?? 0);
+        }
+    }
+
     public void MarkFirstOutput()
         => Interlocked.CompareExchange(ref _firstOutputTimestamp, Stopwatch.GetTimestamp(), 0);
 
@@ -187,7 +200,9 @@ internal sealed class NativeAgentProviderMetricsCollector
                 _providerRequestCount,
                 _firstProviderRequestStartedAt,
                 Interlocked.Read(ref _firstOutputTimestamp),
-                _durationsMilliseconds.ToArray());
+                _durationsMilliseconds.ToArray(),
+                _summaryInputTokens,
+                _summaryOutputTokens);
         }
     }
 }
