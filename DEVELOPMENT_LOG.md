@@ -3597,3 +3597,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Roadmap list/detail expose a safe typed Candidate projection: candidate/base/prepared/tree/manifest SHAs, warnings and per-task review/landing/PR evidence. Raw PreparationResultJson/SnapshotJson and task descriptions, review notes/findings, artifact references, command hashes and actor/workstation identifiers are not returned in ReleaseDto.
 - Replaced public raw Prepare-result JSON with a strictly validated HTTPS GitHub PR URL. Updated tag-time manifest validation to support integer schema v1/v2.
 - Added regression tests for schema-v2 task evidence, privacy-safe projections, malformed/external PR URL rejection and changed ReviewRun evidence after Prepare. No schema migration or new executor.
+
+
+### Restrict Dashboard Pulse brief to reviewed Project Context
+
+- The project-wide Dashboard brief now reads only `goals` and `definition_of_done` sections with `ScopeType.Project` and `ReviewState.Reviewed`.
+- Repo-, Path- and Task-scoped guidance is never promoted into project-wide Pulse context, and `NeedsReview` drafts remain out of the Dashboard summary until reviewed.
+- `PickBrief` repeats the scope/review predicates so callers cannot accidentally pass a broader section collection and reintroduce the fallback. Empty or missing reviewed Project sections produce an empty brief.
+- Added regression coverage for draft Project plus Reviewed Repo/Path/Task sections. No Context authoring/review workflow, API shape or schema change.
