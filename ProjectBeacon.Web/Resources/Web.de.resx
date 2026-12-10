@@ -4102,4 +4102,20 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="CandidateManifestSha256" xml:space="preserve"><value>Manifest-SHA-256</value></data>
   <data name="CandidatePreparedAt" xml:space="preserve"><value>Vorbereitet am</value></data>
   <data name="CandidateEvidenceUnavailable" xml:space="preserve"><value>Der Candidate-Nachweis konnte nicht geladen werden. Die Veröffentlichung bleibt deaktiviert, bis der verifizierte Nachweis verfügbar ist.</value></data>
+  <data name="ReleaseCandidateEvidence" xml:space="preserve"><value>Nachweise des verifizierten Candidates</value></data>
+  <data name="ReleaseCandidateSha" xml:space="preserve"><value>Candidate-Commit</value></data>
+  <data name="ReleaseCandidateTree" xml:space="preserve"><value>Candidate-Tree</value></data>
+  <data name="ReleasePreparedCommit" xml:space="preserve"><value>Commit der Versionsvorbereitung</value></data>
+  <data name="ReleaseBaseSha" xml:space="preserve"><value>Basis des Zielbranches</value></data>
+  <data name="ReleaseManifestHash" xml:space="preserve"><value>Manifest-SHA-256</value></data>
+  <data name="ReleaseCandidatePreparedAt" xml:space="preserve"><value>Candidate verifiziert</value></data>
+  <data name="ReleaseCandidateWarnings" xml:space="preserve"><value>Warnungen zur Vorbereitung</value></data>
+  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>Dieser Candidate wurde vor der Erfassung von Nachweisen pro Aufgabe erstellt. Erstellen Sie ein neues Release und führen Sie Prepare aus, um Review- und Landing-Nachweise zu fixieren.</value></data>
+  <data name="ReleaseTaskReview" xml:space="preserve"><value>Review-Nachweis</value></data>
+  <data name="ReleaseTaskLocalLanding" xml:space="preserve"><value>Lokales Landing</value></data>
+  <data name="ReleaseTaskExternalMerge" xml:space="preserve"><value>Externer Merge</value></data>
+  <data name="ReleaseTaskMergeCommit" xml:space="preserve"><value>Merge-Commit</value></data>
+  <data name="ReleaseTaskPullRequest" xml:space="preserve"><value>GitHub-PR</value></data>
+  <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>Für diese Aufgabe wurden keine Review- oder Landing-Nachweise erfasst.</value></data>
+  <data name="ReleaseTaskDeliveryEvidence" xml:space="preserve"><value>Review- und Delivery-Nachweise pro Aufgabe</value></data>
 </root>

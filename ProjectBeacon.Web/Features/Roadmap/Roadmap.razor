@@ -167,6 +167,95 @@ else
                                         <MudText Typo="Typo.caption">@L["CandidatePreparedAt"]: <LocalTime Value="candidateProof.PreparedAtUtc" /></MudText>
                                     </MudStack>
                                 }
+@if (release.CandidateEvidence is { } candidateEvidence)
+                                {
+                                    <MudDivider Class="my-2" />
+                                    <MudText Typo="Typo.subtitle2">@L["ReleaseTaskDeliveryEvidence"]</MudText>
+                                    @if (!candidateEvidence.TaskEvidenceCaptured)
+                                    {
+                                        <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+                                            @L["ReleaseCandidateEvidenceLegacy"]
+                                        </MudAlert>
+                                    }
+                                    @if (candidateEvidence.Warnings.Count > 0)
+                                    {
+                                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
+                                            <MudText Typo="Typo.body2">@L["ReleaseCandidateWarnings"]</MudText>
+                                            @foreach (var warning in candidateEvidence.Warnings)
+                                            {
+                                                <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">@warning</MudText>
+                                            }
+                                        </MudAlert>
+                                    }
+                                    @if (candidateEvidence.Tasks.Count > 0)
+                                    {
+                                        <MudStack Spacing="1" Class="mt-2">
+                                            @foreach (var taskEvidence in candidateEvidence.Tasks)
+                                            {
+                                                <MudPaper Outlined="true" Elevation="0" Class="pa-2">
+                                                    <MudText Typo="Typo.subtitle2">@taskEvidence.Title</MudText>
+                                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@taskEvidence.Status</MudText>
+                                                    @if (taskEvidence.ReviewProof is { } reviewProof)
+                                                    {
+                                                        <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
+                                                            @L["ReleaseTaskReview"]: @reviewProof.Status · @L["ReviewRunSourceSha"]: @reviewProof.SourceSha
+                                                        </MudText>
+                                                        @if (!string.IsNullOrWhiteSpace(reviewProof.TreeSha))
+                                                        {
+                                                            <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
+                                                                @L["ReviewRunTreeSha"]: @reviewProof.TreeSha
+                                                            </MudText>
+                                                        }
+                                                    }
+                                                    @if (taskEvidence.LocalLanding is { } localLanding)
+                                                    {
+                                                        <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
+                                                            @L["ReleaseTaskLocalLanding"]: @localLanding.Status · @L["ExternalMergeProofTarget"]: @localLanding.TargetBranch
+                                                        </MudText>
+                                                        @if (!string.IsNullOrWhiteSpace(localLanding.CandidateTreeSha))
+                                                        {
+                                                            <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
+                                                                @L["CandidateTreeSha"]: @localLanding.CandidateTreeSha
+                                                            </MudText>
+                                                        }
+                                                        @if (!string.IsNullOrWhiteSpace(localLanding.MergeCommitSha))
+                                                        {
+                                                            <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
+                                                                @L["ExternalMergeProofMergeCommit"]: @localLanding.MergeCommitSha
+                                                            </MudText>
+                                                        }
+                                                    }
+                                                    @if (taskEvidence.ExternalMerge is { } externalMerge)
+                                                    {
+                                                        <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
+                                                            @L["ReleaseTaskExternalMerge"]: @externalMerge.Repository · @L["ExternalMergeProofSourceCommit"]: @externalMerge.SourceSha
+                                                        </MudText>
+                                                        <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">
+                                                            @L["ExternalMergeProofTarget"]: @externalMerge.TargetBranch · @L["ExternalMergeProofMergeCommit"]: @externalMerge.MergeCommitSha
+                                                        </MudText>
+                                                        <MudLink Href="@externalMerge.PullRequestUrl" Target="_blank" rel="noopener noreferrer">
+                                                            @L["ReleaseTaskPullRequest"] #@externalMerge.PullRequestNumber
+                                                        </MudLink>
+                                                    }
+                                                    @if (taskEvidence.ReviewProof is null
+                                                        && taskEvidence.LocalLanding is null
+                                                        && taskEvidence.ExternalMerge is null)
+                                                    {
+                                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                                            @L["ReleaseTaskEvidenceUnavailable"]
+                                                        </MudText>
+                                                    }
+                                                </MudPaper>
+                                            }
+                                        </MudStack>
+                                    }
+                                    else if (candidateEvidence.TaskEvidenceCaptured)
+                                    {
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">
+                                            @L["ReleaseTaskEvidenceUnavailable"]
+                                        </MudText>
+                                    }
+                                }
                                 @if (release.Status == ReleaseStatus.Published
                                     && release.PublicationStatus == ReleasePublicationStatus.Published
                                     && release.PublicationTagPushed)
@@ -236,7 +325,7 @@ else
                                             }
                                             else if (release.PreparationStatus is ReleasePreparationStatus.Prepared or ReleasePreparationStatus.VerifyFailed)
                                             {
-                                                @if (GetPreparationPullRequestUrl(release.PreparationResultJson) is { } pullRequestUrl)
+                                                @if (release.PreparationPullRequestUrl is { } pullRequestUrl)
                                                 {
                                                     <MudLink Href="@pullRequestUrl" Target="_blank">@L["ReleasePreparationPullRequest"]</MudLink>
                                                 }
@@ -938,31 +1027,6 @@ else
         finally
         {
             _releaseBusy = false;
-        }
-    }
-
-    private static string? GetPreparationPullRequestUrl(string? resultJson)
-    {
-        if (string.IsNullOrWhiteSpace(resultJson))
-            return null;
-        try
-        {
-            using var document = JsonDocument.Parse(resultJson);
-            if (!document.RootElement.TryGetProperty("pullRequestUrl", out var property)
-                || property.ValueKind != JsonValueKind.String)
-                return null;
-            var value = property.GetString();
-            return Uri.TryCreate(value, UriKind.Absolute, out var uri)
-                && uri.Scheme == Uri.UriSchemeHttps
-                && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
-                && System.Text.RegularExpressions.Regex.IsMatch(
-                    uri.AbsolutePath, @"^/[^/]+/[^/]+/pull/[1-9][0-9]*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)
-                    ? uri.AbsoluteUri
-                    : null;
-        }
-        catch (JsonException)
-        {
-            return null;
         }
     }
 

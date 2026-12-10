@@ -719,3 +719,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added bUnit coverage for Dock session/task query handoff and full Chat context restoration.
 - The separate hidden-polling concern is already addressed: `ChatDock.PollAsync` checks `_visible` before any waiting-task/session reads, and `ChatDock_PausesBackgroundReadsWhileHiddenOnFullChat_AndRefreshesWhenVisible` verifies no DB reads while hidden and resumption after return.
 - No ChatSession schema change. Context remains an explicit per-prompt association rather than silently mutating the persisted conversation.
+
+
+## 2026-12-10 — Pin per-task delivery evidence in immutable Release Candidates
+
+### Confirmed gap and correction
+- Candidate snapshot schema v1 froze Release/milestone/task scope and top-level prepared/candidate/tree/manifest SHAs, but did not freeze the ReviewRun, local LandingAttempt or external RemoteLandingProof for each included task.
+- Candidate snapshot schema v2 now captures, per task, the selected completed ReviewRun check proof, the latest local landing attempt and the latest external GitHub merge proof. The linked ReviewRun is preferred over an unrelated later review; missing evidence and source-SHA mismatches become explicit warnings.
+- VerifyReleaseLanding rebuilds the v2 snapshot from the current database while holding the project mutation lock and compares it with the original immutable Prepare snapshot. A task/evidence change after Prepare returns Conflict and does not enqueue a workstation command. Schema v1 Candidates remain readable, but cannot be re-prepared on the same immutable Release; create a new Release and run Prepare to capture v2 evidence before verification.
+- Release list/detail expose a safe typed Candidate evidence projection. The DTO omits raw PreparationResultJson/SnapshotJson, task descriptions/review notes, review findings, artifact/transcript references, command hashes and actor/workstation identifiers. Only a strictly validated HTTPS GitHub pull-request URL is projected from the Prepare result.
+- Roadmap shows candidate/base/prepared/tree/manifest SHAs, capture time, warnings, and per-task review/local/external delivery provenance. The tag-time release manifest validator accepts integer snapshot schema 1 or 2 and rejects unsupported versions.
+- No database migration and no new executor. A unified project-wide Delivery overview remains separate future work.

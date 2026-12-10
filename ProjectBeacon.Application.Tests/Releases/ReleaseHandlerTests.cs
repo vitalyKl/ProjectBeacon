@@ -9,6 +9,7 @@ using Application.Releases;
 using Application.Tasks;
 using Domain.Common;
 using Domain.Entities.Devices;
+using Domain.Entities.Evals;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Entities.Roadmap;
@@ -18,6 +19,7 @@ using ProjectBeacon.Infrastructure.Audit;
 using ProjectBeacon.Infrastructure.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 public sealed class ReleaseHandlerTests : IDisposable
@@ -288,6 +290,336 @@ public sealed class ReleaseHandlerTests : IDisposable
             _db, release, project, policy, TestContext.Current.CancellationToken);
         Assert.Null(changed.Error);
         Assert.False(ReleasePreparePayload.MatchesSnapshot(prepared.Json, changed.Json));
+    }
+
+    [Fact]
+    public async Task ReleaseReadProjectsSafePreparationPullRequestUrlWithoutRawResultSnapshot()
+    {
+        const string privateDescription = "PRIVATE_RELEASE_TASK_DESCRIPTION_SHOULD_NOT_LEAVE_SERVER";
+        const string githubUrl = "https://github.com/acme/project-beacon/pull/42";
+
+        Release CreatePreparedRelease(string name, string pullRequestUrl, int order)
+        {
+            var release = Release.Create(name, null, _projectId, "0.7.5.9", "main", order);
+            release.TransitionTo(ReleaseStatus.InProgress);
+            var deviceId = Guid.NewGuid();
+            var candidateId = Guid.NewGuid();
+            var commandId = Guid.NewGuid();
+            var snapshotJson = JsonSerializer.Serialize(new
+            {
+                schemaVersion = 2,
+                milestones = new[]
+                {
+                    new
+                    {
+                        tasks = new[]
+                        {
+                            new { title = "Private task", description = privateDescription }
+                        }
+                    }
+                }
+            });
+            release.BeginPreparation(
+                deviceId,
+                candidateId,
+                commandId,
+                JsonSerializer.Serialize(new { snapshotJson }));
+            release.RecordPrepareSuccess(
+                commandId,
+                JsonSerializer.Serialize(new
+                {
+                    action = "Prepare",
+                    pullRequestUrl,
+                    snapshotJson
+                }));
+            return release;
+        }
+
+        var safeRelease = CreatePreparedRelease("Prepared release", githubUrl, 1);
+        var unsafeRelease = CreatePreparedRelease(
+            "Unexpected host release",
+            "https://github.example.invalid/acme/project-beacon/pull/43",
+            2);
+        _db.Releases.AddRange(safeRelease, unsafeRelease);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var listed = await new ListProjectReleasesHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new ListProjectReleasesCommand(
+                new ListProjectReleasesRequest(_projectId),
+                OwnerActor()),
+                TestContext.Current.CancellationToken);
+        Assert.True(listed.Success, listed.Error);
+
+        var safeListEntry = Assert.Single(listed.Value!, release => release.Id == safeRelease.Id);
+        var unsafeListEntry = Assert.Single(listed.Value!, release => release.Id == unsafeRelease.Id);
+        Assert.Equal(githubUrl, safeListEntry.PreparationPullRequestUrl);
+        Assert.Null(unsafeListEntry.PreparationPullRequestUrl);
+
+        var detail = await new GetReleaseHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new GetReleaseCommand(
+                new GetReleaseRequest(safeRelease.Id, _projectId),
+                OwnerActor()),
+                TestContext.Current.CancellationToken);
+        Assert.True(detail.Success, detail.Error);
+        Assert.Equal(githubUrl, detail.Value!.PreparationPullRequestUrl);
+
+        var serialized = JsonSerializer.Serialize(listed.Value);
+        Assert.DoesNotContain("PreparationResultJson", serialized, StringComparison.Ordinal);
+        Assert.DoesNotContain("snapshotJson", serialized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(privateDescription, serialized, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CandidateSnapshotPinsPerTaskDeliveryEvidenceAndReleaseReadProjectsSafeSummary()
+    {
+        var project = await _db.Projects.SingleAsync(
+            item => item.Id == _projectId, TestContext.Current.CancellationToken);
+        var release = Release.Create("Evidence candidate", null, _projectId, "0.7.5.9", "main", 1);
+        release.TransitionTo(ReleaseStatus.InProgress);
+        var milestone = Milestone.Create("Included work", null, _projectId, 1);
+        milestone.AssignRelease(release.Id);
+        var task = TaskItem.Create("Externally delivered task", _projectId, description: "Private task description.");
+        task.SetReviewNotes("PRIVATE_TASK_REVIEW_NOTES_MUST_NOT_BE_PROJECTED");
+        task.SetMilestone(milestone.Id);
+        var device = DaemonDevice.Create(
+            "candidate-evidence-device",
+            _ownerId,
+            "candidate-evidence-fingerprint",
+            "candidate-evidence-token-hash",
+            "bcd_candidate_evidence");
+        device.Heartbeat("{}", "{}");
+
+        var reviewRun = ReviewRun.Start(
+            _projectId, task.Id, ReviewerType.Agent, targetRunId: Guid.NewGuid(),
+            reviewerActorId: "private-reviewer-actor");
+        reviewRun.SetCheckCommandHash(new string('d', 64));
+        var sourceSha = new string('a', 40);
+        var treeSha = new string('b', 40);
+        reviewRun.CompleteCheck(
+            "PRIVATE_REVIEW_FINDINGS_MUST_NOT_BE_PROJECTED",
+            "workspace://private-review-artifact",
+            sourceSha,
+            treeSha,
+            device.Id,
+            "main");
+        var localLanding = LandingAttempt.Start(
+            _projectId,
+            task.Id,
+            reviewRun.Id,
+            _ownerId,
+            device.Id,
+            "main",
+            sourceSha,
+            treeSha,
+            new string('d', 64),
+            "Approved task branch ready for landing.");
+        var remoteProof = RemoteLandingProof.Create(
+            _projectId,
+            task.Id,
+            device.Id,
+            reviewRun.Id,
+            "acme/project-beacon",
+            42,
+            "https://github.com/acme/project-beacon/pull/42",
+            $"beacon/task/{task.Id:N}",
+            "main",
+            sourceSha,
+            new string('c', 40),
+            new string('e', 40),
+            DateTime.UtcNow.AddMinutes(-2),
+            DateTime.UtcNow);
+
+        _db.Releases.Add(release);
+        _db.Milestones.Add(milestone);
+        _db.Tasks.Add(task);
+        _db.DaemonDevices.Add(device);
+        _db.ReviewRuns.Add(reviewRun);
+        _db.LandingAttempts.Add(localLanding);
+        _db.RemoteLandingProofs.Add(remoteProof);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(ProjectVersionPolicyCatalog.TryRead(
+            project.VersionPolicyJson, out var policy, out var policyError), policyError);
+        var prepared = await ReleasePreparePayload.BuildSnapshotAsync(
+            _db, release, project, policy, TestContext.Current.CancellationToken);
+        Assert.Null(prepared.Error);
+        Assert.NotNull(prepared.Json);
+
+        using (var snapshotDocument = JsonDocument.Parse(prepared.Json!))
+        {
+            var root = snapshotDocument.RootElement;
+            Assert.Equal(2, root.GetProperty("schemaVersion").GetInt32());
+            var taskEvidence = root.GetProperty("milestones")[0]
+                .GetProperty("tasks")[0].GetProperty("evidence");
+            Assert.Equal(
+                reviewRun.Id,
+                taskEvidence.GetProperty("reviewProof").GetProperty("reviewRunId").GetGuid());
+            Assert.Equal(
+                remoteProof.Id,
+                taskEvidence.GetProperty("externalMerge").GetProperty("remoteLandingProofId").GetGuid());
+            Assert.Equal(
+                42,
+                taskEvidence.GetProperty("externalMerge").GetProperty("pullRequestNumber").GetInt32());
+            Assert.DoesNotContain("PRIVATE_REVIEW_FINDINGS_MUST_NOT_BE_PROJECTED", prepared.Json!, StringComparison.Ordinal);
+            Assert.DoesNotContain("workspace://private-review-artifact", prepared.Json!, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-reviewer-actor", prepared.Json!, StringComparison.Ordinal);
+            Assert.DoesNotContain(device.Id.ToString("D"), prepared.Json!, StringComparison.Ordinal);
+        }
+
+        var candidateId = Guid.NewGuid();
+        var prepareCommandId = Guid.NewGuid();
+        var verifyCommandId = Guid.NewGuid();
+        release.BeginPreparation(device.Id, candidateId, prepareCommandId, """{"version":"0.7.5.9"}""");
+        release.RecordPrepareSuccess(prepareCommandId, """{"preparedCommitSha":"prepared"}""");
+        release.BeginVerification(device.Id, verifyCommandId);
+        var candidateSha = new string('f', 40);
+        var candidateTreeSha = new string('1', 40);
+        var manifestSha = new string('2', 64);
+        var candidateSnapshot = ReleaseCandidateSnapshot.Create(
+            _projectId,
+            release.Id,
+            candidateId,
+            device.Id,
+            "0.7.5.9",
+            "v0.7.5.9",
+            "main",
+            new string('3', 40),
+            new string('4', 40),
+            candidateSha,
+            candidateTreeSha,
+            project.VersionPolicyRevision,
+            release.Revision,
+            manifestSha,
+            prepared.Json!,
+            DateTime.UtcNow);
+        release.MarkCandidate(candidateSnapshot);
+        _db.ReleaseCandidateSnapshots.Add(candidateSnapshot);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var listed = await new ListProjectReleasesHandler(Factory(), new AuthorizationService())
+            .HandleAsync(new ListProjectReleasesCommand(
+                new ListProjectReleasesRequest(_projectId), OwnerActor()),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(listed.Success, listed.Error);
+        var projectedRelease = Assert.Single(listed.Value!);
+        var evidence = Assert.IsType<ReleaseCandidateEvidenceDto>(projectedRelease.CandidateEvidence);
+        Assert.Equal(2, evidence.SnapshotSchemaVersion);
+        Assert.True(evidence.TaskEvidenceCaptured);
+        Assert.Equal(candidateSha, evidence.CandidateSha);
+        Assert.Equal(candidateTreeSha, evidence.CandidateTreeSha);
+        Assert.Equal(manifestSha, evidence.ManifestSha256);
+        Assert.Contains(evidence.Warnings, warning => warning.Contains("version-impact", StringComparison.OrdinalIgnoreCase));
+        var projectedTask = Assert.Single(evidence.Tasks);
+        Assert.Equal(task.Id, projectedTask.TaskId);
+        Assert.Equal("Externally delivered task", projectedTask.Title);
+        Assert.Equal(reviewRun.Id, projectedTask.ReviewProof!.ReviewRunId);
+        Assert.Equal(sourceSha, projectedTask.ReviewProof.SourceSha);
+        Assert.Equal(localLanding.Id, projectedTask.LocalLanding!.LandingAttemptId);
+        Assert.Equal(sourceSha, projectedTask.LocalLanding.SourceSha);
+        Assert.Equal(remoteProof.Id, projectedTask.ExternalMerge!.RemoteLandingProofId);
+        Assert.Equal(42, projectedTask.ExternalMerge.PullRequestNumber);
+        Assert.Equal(new string('c', 40), projectedTask.ExternalMerge.MergeCommitSha);
+
+        var safeJson = JsonSerializer.Serialize(evidence);
+        Assert.DoesNotContain("PRIVATE_REVIEW_FINDINGS_MUST_NOT_BE_PROJECTED", safeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("workspace://private-review-artifact", safeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("private-reviewer-actor", safeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain(device.Id.ToString("D"), safeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Private task description", safeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("PRIVATE_TASK_REVIEW_NOTES_MUST_NOT_BE_PROJECTED", safeJson, StringComparison.Ordinal);
+    }
+
+
+    [Fact]
+    public async Task VerifyReleaseLandingRejectsCandidateWhenTaskReviewEvidenceChangesAfterPrepare()
+    {
+        var project = await _db.Projects.SingleAsync(
+            item => item.Id == _projectId, TestContext.Current.CancellationToken);
+        var release = Release.Create("Evidence drift", null, _projectId, "0.7.5.9", "main", 1);
+        release.TransitionTo(ReleaseStatus.InProgress);
+        var milestone = Milestone.Create("Included work", null, _projectId, 1);
+        milestone.AssignRelease(release.Id);
+        var task = TaskItem.Create("Reviewed task", _projectId, description: "Stable task content.");
+        task.SetMilestone(milestone.Id);
+        var device = DaemonDevice.Create(
+            "release-verify-device",
+            _ownerId,
+            "release-verify-fingerprint",
+            "release-verify-token-hash",
+            "bcd_release_verify");
+        device.Heartbeat("{}", """{"capabilities":["git-release-prepare-v1"]}""");
+
+        ReviewRun CreateReview(string source, string tree)
+        {
+            var review = ReviewRun.Start(
+                _projectId, task.Id, ReviewerType.Agent, targetRunId: Guid.NewGuid());
+            review.SetCheckCommandHash(new string('d', 64));
+            review.CompleteCheck(
+                "Review passed.",
+                "workspace://review-artifact",
+                source,
+                tree,
+                device.Id,
+                "main");
+            return review;
+        }
+
+        var originalReview = CreateReview(new string('a', 40), new string('b', 40));
+        _db.Releases.Add(release);
+        _db.Milestones.Add(milestone);
+        _db.Tasks.Add(task);
+        _db.DaemonDevices.Add(device);
+        _db.ProjectRuntimes.Add(ProjectRuntime.Create(_projectId, device.Id, "/workspace/release"));
+        _db.ReviewRuns.Add(originalReview);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(ProjectVersionPolicyCatalog.TryRead(
+            project.VersionPolicyJson, out var policy, out var policyError), policyError);
+        var snapshot = await ReleasePreparePayload.BuildSnapshotAsync(
+            _db, release, project, policy, TestContext.Current.CancellationToken);
+        Assert.Null(snapshot.Error);
+        Assert.NotNull(snapshot.Json);
+
+        var candidateId = Guid.NewGuid();
+        var prepareCommandId = Guid.NewGuid();
+        var preparePayload = JsonSerializer.Serialize(new
+        {
+            candidateId,
+            version = "0.7.5.9",
+            versionPolicyRevision = project.VersionPolicyRevision,
+            releaseRevision = release.Revision,
+            snapshotJson = snapshot.Json
+        });
+        release.BeginPreparation(device.Id, candidateId, prepareCommandId, preparePayload);
+        release.RecordPrepareSuccess(
+            prepareCommandId,
+            JsonSerializer.Serialize(new
+            {
+                action = "Prepare",
+                preparedCommitSha = new string('c', 40),
+                manifestSha256 = new string('e', 64)
+            }));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // A newer completed ReviewRun changes the per-task evidence after Prepare.
+        await Task.Delay(20, TestContext.Current.CancellationToken);
+        _db.ReviewRuns.Add(CreateReview(new string('f', 40), new string('1', 40)));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await new VerifyReleaseLandingHandler(
+                Factory(), new AuthorizationService(), new EfAuditWriter())
+            .HandleAsync(new VerifyReleaseLandingCommand(
+                _projectId, release.Id, release.PreparationRevision, OwnerActor()),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Conflict, result.Kind);
+        Assert.Contains("review evidence or delivery proof changed after Prepare", result.Error, StringComparison.Ordinal);
+        await _db.Entry(release).ReloadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(ReleasePreparationStatus.Prepared, release.PreparationStatus);
+        Assert.Null(release.VerificationCommandId);
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

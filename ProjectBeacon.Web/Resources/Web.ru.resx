@@ -4079,4 +4079,20 @@
   <data name="CandidateManifestSha256" xml:space="preserve"><value>SHA-256 манифеста</value></data>
   <data name="CandidatePreparedAt" xml:space="preserve"><value>Подготовлен</value></data>
   <data name="CandidateEvidenceUnavailable" xml:space="preserve"><value>Не удалось загрузить доказательства Candidate. Публикация отключена, пока проверенные доказательства недоступны.</value></data>
+  <data name="ReleaseCandidateEvidence" xml:space="preserve"><value>Доказательства проверенного Candidate</value></data>
+  <data name="ReleaseCandidateSha" xml:space="preserve"><value>Коммит Candidate</value></data>
+  <data name="ReleaseCandidateTree" xml:space="preserve"><value>Дерево Candidate</value></data>
+  <data name="ReleasePreparedCommit" xml:space="preserve"><value>Коммит подготовки версии</value></data>
+  <data name="ReleaseBaseSha" xml:space="preserve"><value>База целевой ветки</value></data>
+  <data name="ReleaseManifestHash" xml:space="preserve"><value>SHA-256 manifest</value></data>
+  <data name="ReleaseCandidatePreparedAt" xml:space="preserve"><value>Candidate проверен</value></data>
+  <data name="ReleaseCandidateWarnings" xml:space="preserve"><value>Предупреждения подготовки</value></data>
+  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>Этот Candidate создан до фиксации доказательств по отдельным задачам. Создайте новый Release и выполните Prepare, чтобы закрепить доказательства Review и landing.</value></data>
+  <data name="ReleaseTaskReview" xml:space="preserve"><value>Доказательство Review</value></data>
+  <data name="ReleaseTaskLocalLanding" xml:space="preserve"><value>Локальный landing</value></data>
+  <data name="ReleaseTaskExternalMerge" xml:space="preserve"><value>Внешний merge</value></data>
+  <data name="ReleaseTaskMergeCommit" xml:space="preserve"><value>Коммит слияния</value></data>
+  <data name="ReleaseTaskPullRequest" xml:space="preserve"><value>GitHub PR</value></data>
+  <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>Для этой задачи не были записаны доказательства Review или landing.</value></data>
+  <data name="ReleaseTaskDeliveryEvidence" xml:space="preserve"><value>Доказательства Review и доставки по задачам</value></data>
 </root>

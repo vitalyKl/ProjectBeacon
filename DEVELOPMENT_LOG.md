@@ -3588,3 +3588,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Full Chat restores the task through authenticated `GetTaskHandler`, verifies it belongs to the current project, shows the active task context and includes the validated TaskId in every prompt. New sessions created while task context is active use a task-specific title.
 - Added bUnit coverage for Dock URL handoff and full-page task-context restoration.
 - Confirmed the hidden polling report was already resolved: ChatDock checks visibility before database reads, and `ChatDock_PausesBackgroundReadsWhileHiddenOnFullChat_AndRefreshesWhenVisible` asserts no reads on /chat and resumed reads after navigation away.
+
+
+### Pin per-task delivery evidence in immutable Release Candidates
+
+- Upgraded immutable Release Candidate scope snapshot from schema v1 to v2. Each included task now captures the exact completed ReviewRun check proof and latest local LandingAttempt / external RemoteLandingProof; missing evidence and source-SHA mismatches are explicit warnings.
+- VerifyReleaseLanding rebuilds the snapshot under the project mutation lock and rejects any task, review or delivery evidence drift after Prepare. Legacy v1 candidates remain readable but cannot be re-prepared on the same immutable Release; create a new Release and run Prepare to capture v2 task evidence before verification.
+- Roadmap list/detail expose a safe typed Candidate projection: candidate/base/prepared/tree/manifest SHAs, warnings and per-task review/landing/PR evidence. Raw PreparationResultJson/SnapshotJson and task descriptions, review notes/findings, artifact references, command hashes and actor/workstation identifiers are not returned in ReleaseDto.
+- Replaced public raw Prepare-result JSON with a strictly validated HTTPS GitHub PR URL. Updated tag-time manifest validation to support integer schema v1/v2.
+- Added regression tests for schema-v2 task evidence, privacy-safe projections, malformed/external PR URL rejection and changed ReviewRun evidence after Prepare. No schema migration or new executor.

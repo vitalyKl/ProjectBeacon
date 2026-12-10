@@ -144,6 +144,25 @@ class ReleaseSnapshotIntegrityTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.validate(self.snapshot(release_revision=5))
 
+    def test_accepts_candidate_snapshot_schema_v2_with_per_task_delivery_evidence(self) -> None:
+        snapshot = json.loads(self.snapshot(schema_version=2))
+        snapshot["milestones"] = [{
+            "milestoneId": "44444444-4444-4444-8444-444444444444",
+            "tasks": [{
+                "taskId": "55555555-5555-4555-8555-555555555555",
+                "evidence": {
+                    "reviewProof": {"reviewRunId": "66666666-6666-4666-8666-666666666666"},
+                    "localLanding": None,
+                    "externalMerge": {"remoteLandingProofId": "77777777-7777-4777-8777-777777777777"},
+                },
+            }],
+        }]
+        self.validate(json.dumps(snapshot))
+
+    def test_rejects_unsupported_candidate_snapshot_schema_version(self) -> None:
+        with self.assertRaises(SystemExit):
+            self.validate(self.snapshot(schema_version=3))
+
     def test_rejects_boolean_snapshot_schema_version(self) -> None:
         with self.assertRaises(SystemExit):
             self.validate(self.snapshot(schema_version=True))
