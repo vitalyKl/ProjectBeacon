@@ -122,6 +122,10 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
                     $"Eval requires the configured and active workstation runtimes to match. Configured: '{configuredRuntime ?? "unknown"}'; active: '{activeRuntime ?? "unknown"}'. Restart the workstation client after changing its runtime.",
                     ErrorKind.Conflict);
             }
+            if (!ProjectGitSyncPreflight.IsActiveAgentRuntimeReady(device.ProbeJson))
+                return Result.Failure<EvalPairResult>(
+                    $"The active '{activeRuntime}' workstation runtime reports that it is unavailable or unhealthy. Check runtime diagnostics and retry after it becomes ready.",
+                    ErrorKind.Conflict);
             runtime = configuredRuntime;
         }
 
