@@ -4,6 +4,8 @@ using Microsoft.Agents.AI.Compaction;
 using Microsoft.Extensions.AI;
 using ProjectBeacon.Cli.Client.AgentHarness;
 
+#pragma warning disable MAAI001
+
 public sealed class PipelineTaskPreservingCompactionStrategyTests
 {
     [Fact]
@@ -85,3 +87,5 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
         return index;
     }
 }
+
+#pragma warning restore MAAI001
