@@ -56,7 +56,7 @@ public class GetCurrentProjectHandler
                 return Result.Ok<ProjectDto?>(null);
 
             var found = await db.Projects.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(p => p.Id == projectId.Value && p.DeletedAtUtc == null, ct);
+                .FirstOrDefaultAsync(p => p.Id == projectId.Value, ct);
             if (found is null)
                 return Result.Ok<ProjectDto?>(null);
 
@@ -139,8 +139,7 @@ public record RecentTaskDto(
     TaskItemStatus Status,
     Guid ProjectId,
     string ProjectName,
-    DateTime ActivityAt,
-    bool IsCompletionTimestamp);
+    DateTime ActivityAt);
 /// <summary>
 /// The caller's projects, totals, and recent tasks.
 /// </summary>
@@ -167,18 +166,15 @@ public class ListMyProjectsHandler
     {
         await using var db = _dbFactory.CreateDbContext();
         var projectIds = isAdmin
-            ? await db.Projects.IgnoreQueryFilters()
-                .Where(project => project.DeletedAtUtc == null)
-                .Select(p => p.Id)
-                .ToListAsync(ct)
+            ? await db.Projects.IgnoreQueryFilters().Select(p => p.Id).ToListAsync(ct)
             : await db.Projects.IgnoreQueryFilters()
-                .Where(project => project.DeletedAtUtc == null
-                    && (db.ProjectMembers.IgnoreQueryFilters().Any(member =>
+                .Where(project =>
+                    db.ProjectMembers.IgnoreQueryFilters().Any(member =>
                         member.UserId == userId && member.ProjectId == project.Id)
                     || db.OrgMembers.IgnoreQueryFilters().Any(member =>
                         member.UserId == userId
                         && member.OrgId == project.OrgId
-                        && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))))
+                        && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin)))
                 .Select(project => project.Id)
                 .Distinct()
                 .ToListAsync(ct);
@@ -187,7 +183,7 @@ public class ListMyProjectsHandler
             return Result.Ok(new ListMyProjectsDto(0, 0, 0, 0, [], []));
 
         var projects = await db.Projects.IgnoreQueryFilters()
-            .Where(p => p.DeletedAtUtc == null && projectIds.Contains(p.Id))
+            .Where(p => projectIds.Contains(p.Id))
             .OrderBy(p => p.CreatedAt)
             .ToListAsync(ct);
 
@@ -226,8 +222,7 @@ public class ListMyProjectsHandler
                 t.Status,
                 t.ProjectId,
                 names.TryGetValue(t.ProjectId, out var name) ? name : string.Empty,
-                t.CompletedAt ?? t.CreatedAt,
-                t.CompletedAt.HasValue))
+                t.CompletedAt ?? t.CreatedAt))
             .OrderByDescending(r => r.ActivityAt)
             .Take(RecentLimit)
             .ToList();
@@ -277,7 +272,7 @@ public class GetProjectOverviewHandler
             return Result.Ok<ProjectOverviewDto?>(null);
 
         var project = await db.Projects.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.Id == projectId && p.DeletedAtUtc == null, ct);
+            .FirstOrDefaultAsync(p => p.Id == projectId, ct);
         if (project is null)
             return Result.Ok<ProjectOverviewDto?>(null);
 
@@ -292,8 +287,7 @@ public class GetProjectOverviewHandler
                 t.Status,
                 t.ProjectId,
                 project.Name,
-                t.CompletedAt ?? t.CreatedAt,
-                t.CompletedAt.HasValue))
+                t.CompletedAt ?? t.CreatedAt))
             .OrderByDescending(t => t.ActivityAt)
             .Take(RecentLimit)
             .ToList();
@@ -359,7 +353,7 @@ public class GetProjectPulseHandler
             return Result.Ok<ProjectPulseDto?>(null);
 
         var project = await db.Projects.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.Id == projectId.Value && p.DeletedAtUtc == null, ct);
+            .FirstOrDefaultAsync(p => p.Id == projectId.Value, ct);
         if (project is null)
             return Result.Ok<ProjectPulseDto?>(null);
 
@@ -373,8 +367,13 @@ public class GetProjectPulseHandler
         var activeSessions = await db.PipelineSessions.IgnoreQueryFilters()
             .CountAsync(s => s.ProjectId == project.Id && s.Status == SessionStatus.Active, ct);
 
+        // Dashboard is a project-level summary: never promote Repo/Path/Task guidance
+        // into a project-wide brief, and never surface draft content before review.
         var sections = await db.ContextSections.IgnoreQueryFilters()
-            .Where(s => s.ProjectId == project.Id && PulseSectionIds.Contains(s.SectionId))
+            .Where(s => s.ProjectId == project.Id
+                && s.ScopeType == ContextScopeType.Project
+                && s.ReviewState == ContextReviewState.Reviewed
+                && PulseSectionIds.Contains(s.SectionId))
             .ToListAsync(ct);
 
         var peek = tasks
@@ -404,10 +403,11 @@ public class GetProjectPulseHandler
         foreach (var id in PulseSectionIds)
         {
             var picked = sections
-                .Where(s => s.SectionId == id && !string.IsNullOrWhiteSpace(s.BodyMarkdown))
-                .OrderBy(s => s.ScopeType)
-                .ThenByDescending(s => s.ReviewState)
-                .ThenByDescending(s => s.UpdatedAt)
+                .Where(s => s.SectionId == id
+                    && s.ScopeType == ContextScopeType.Project
+                    && s.ReviewState == ContextReviewState.Reviewed
+                    && !string.IsNullOrWhiteSpace(s.BodyMarkdown))
+                .OrderByDescending(s => s.UpdatedAt)
                 .FirstOrDefault();
             if (picked is not null)
                 result.Add(new PulseBriefSectionDto(picked.SectionId, picked.Title, picked.BodyMarkdown.Trim()));
