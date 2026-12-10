@@ -297,6 +297,7 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         IModelTaskLease taskLease,
         CancellationToken ct)
     {
+        var turnStartedAt = Stopwatch.GetTimestamp();
         var messageId = Guid.NewGuid().ToString("N");
         var firstTokenAt = 0L;
         var finish = "stop";
@@ -498,21 +499,8 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
                 }
             }
 
-            if (chatClient is not null)
-            {
-                var metrics = chatClient.ReadMetrics();
-                var usage = chatClient.ReadUsage();
-                var requestDurations = string.Join(
-                    ",",
-                    metrics.ProviderRequestDurationsMilliseconds.Select(value =>
-                        value.ToString("F0", System.Globalization.CultureInfo.InvariantCulture)));
-                var ttft = metrics.FirstOutputLatencyMilliseconds?.ToString(
-                    "F0", System.Globalization.CultureInfo.InvariantCulture) ?? "n/a";
-                _log?.Invoke(
-                    $"maf metrics turn={turnNumber} provider_requests={metrics.ProviderRequestCount} " +
-                    $"ttft_ms={ttft} provider_request_ms=[{requestDurations}] " +
-                    $"input_tokens={usage.InputTokenCount ?? 0} output_tokens={usage.OutputTokenCount ?? 0}");
-            }
+            var metrics = chatClient?.ReadMetrics();
+            var usage = chatClient?.ReadUsage();
 
             if (mcpClient is not null)
             {
@@ -528,6 +516,26 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
 
             await _turnFinalizer.FinalizeTurnAsync(
                 session, turnNumber, messageId, finish, error, firstTokenAt, ct);
+
+            if (metrics is not null && usage is not null)
+            {
+                var requestDurations = string.Join(
+                    ",",
+                    metrics.ProviderRequestDurationsMilliseconds.Select(value =>
+                        value.ToString("F0", System.Globalization.CultureInfo.InvariantCulture)));
+                var ttft = metrics.FirstOutputLatencyMilliseconds?.ToString(
+                    "F0", System.Globalization.CultureInfo.InvariantCulture) ?? "n/a";
+                var turnElapsed = Stopwatch.GetElapsedTime(turnStartedAt).TotalMilliseconds
+                    .ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
+                var correlation = controls?.MetricsCorrelationId is { } correlationId
+                    ? $" metrics_id={correlationId:N}"
+                    : string.Empty;
+                _log?.Invoke(
+                    $"maf metrics turn={turnNumber}{correlation} provider_requests={metrics.ProviderRequestCount} " +
+                    $"ttft_ms={ttft} provider_request_ms=[{requestDurations}] " +
+                    $"input_tokens={usage.InputTokenCount ?? 0} output_tokens={usage.OutputTokenCount ?? 0} " +
+                    $"turn_elapsed_ms={turnElapsed}");
+            }
         }
     }
 
