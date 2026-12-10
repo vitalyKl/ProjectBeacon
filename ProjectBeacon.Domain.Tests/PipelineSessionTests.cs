@@ -32,6 +32,8 @@ public sealed class PipelineSessionTests
         Assert.Null(session.SubtaskId);
         Assert.Null(session.ModelBackendId);
         Assert.Null(session.LaunchSpec);
+        Assert.Equal(1, session.AttemptNumber);
+        Assert.Null(session.RetryOfSessionId);
         Assert.Null(session.ExternalSessionId);
         Assert.Null(session.LaunchedAt);
         Assert.Null(session.ClosedAt);
@@ -55,6 +57,46 @@ public sealed class PipelineSessionTests
         Assert.Equal(subtaskId, session.SubtaskId);
         Assert.Equal(backendId, session.ModelBackendId);
         Assert.Equal("llama-server --port ${PORT}", session.LaunchSpec);
+    }
+
+    [Fact]
+    public void Create_WithRetryLineage_SetsParentAndAttemptNumber()
+    {
+        var parent = NewSession();
+        var retry = PipelineSession.Create(
+            parent.TaskId,
+            parent.ProjectId,
+            parent.Role,
+            parent.PromptContext,
+            retryOfSessionId: parent.Id,
+            attemptNumber: 2);
+
+        Assert.Equal(2, retry.AttemptNumber);
+        Assert.Equal(parent.Id, retry.RetryOfSessionId);
+        Assert.Equal(parent.TaskId, retry.TaskId);
+        Assert.Equal(parent.ProjectId, retry.ProjectId);
+        Assert.Equal(parent.Role, retry.Role);
+    }
+
+    [Fact]
+    public void Create_InvalidRetryLineage_Throws()
+    {
+        var parentId = Guid.NewGuid();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            PipelineSession.Create(
+                Guid.NewGuid(), Guid.NewGuid(), PipelineRole.Actor, "prompt",
+                retryOfSessionId: null, attemptNumber: 2));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            PipelineSession.Create(
+                Guid.NewGuid(), Guid.NewGuid(), PipelineRole.Actor, "prompt",
+                retryOfSessionId: parentId, attemptNumber: 1));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            PipelineSession.Create(
+                Guid.NewGuid(), Guid.NewGuid(), PipelineRole.Actor, "prompt",
+                retryOfSessionId: Guid.Empty, attemptNumber: 2));
     }
 
     [Fact]
