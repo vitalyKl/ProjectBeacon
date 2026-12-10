@@ -544,8 +544,7 @@ public sealed class NativeAgentRuntimeTests
                 CancellationToken.None,
                 new AgentPromptControls(null, "medium", null)
                 {
-                    HarnessAuthorization = authorization,
-                    MetricsCorrelationId = metricsId
+                    HarnessAuthorization = authorization
                 });
 
             AgentTurnStatus? status = null;
