@@ -80,6 +80,8 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
 
         if (string.IsNullOrWhiteSpace(request.Prompt))
             return Result.Failure<EvalPairResult>("Prompt is required.");
+        if (request.ContextLimit is <= 0)
+            return Result.Failure<EvalPairResult>("Context limit must be a positive integer when supplied.");
         if (string.IsNullOrWhiteSpace(request.Model)
             || request.Temperature is null
             || string.IsNullOrWhiteSpace(request.ReasoningEffort)
