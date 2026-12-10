@@ -3605,3 +3605,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - On a daemon advertising `pipeline-stop-ack-v1`, the server sends a device-scoped `CancelRunningCommand` bound to the exact command ID and generation. The daemon cancels that turn, waits for Native/MAF cleanup and managed-service process exit, then posts the matching `Cancelled=true` completion.
 - Without capability, or when process/service shutdown cannot be confirmed, the original command remains Running with an explicit unconfirmed-stop diagnostic and is held for at-most-once recovery. No UI success claim is made before acknowledgement.
 - Updated EN/RU/DE/JA/ZH resources. This wording applies to Pipeline session/subtask cancellation; local Eval/ReviewCheck and other long-running command types retain their separate cancellation contracts.
+
+
+### Organization profile for Org Members without project membership
+
+- `ListOrgsHandler` now performs a narrow unscoped read bounded by the authenticated `Actor.UserId`: it selects distinct OrgIds from that user's exact OrgMember rows first, then returns only active Org rows in that ID set.
+- `/organization` discovers only those memberships, supports a local organization selector, and binds Org-only scope only to the exact selected profile/authorization operation. The general circuit/API tenant scope is unchanged.
+- An ordinary Org Member without ProjectMember can read their own organization profile and self-leave, but cannot list projects, read the roster/invites, or use management controls. `RemoveOrgMemberHandler` uses the exact Org-only scope for self-leave and retains last-active-Owner/operator-account guards. Independent ProjectMember access is not cascaded.
+- Added Application and BUnit tests for exact membership, outsider exclusion, self-leave and profile-only UI, plus a PostgreSQL runtime-role RLS integration test that exercises the real `ListOrgsHandler` from another Org scope. Updated the `OrgHandlers` query-filter bypass inventory from 4 to 5 with a per-query security justification. No schema change.

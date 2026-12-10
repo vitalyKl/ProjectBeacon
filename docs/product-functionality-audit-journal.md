@@ -740,3 +740,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The daemon cancels that linked execution turn, waits for runtime cleanup and managed-service process exit, and posts `Cancelled=true` on the original command only after stop succeeds. The original Running row remains active until that acknowledgement is accepted.
 - Legacy daemons or a failed/unconfirmed managed-service shutdown do not receive an unsupported command and are not marked cancelled. Harness access is revoked, the row remains Running with explicit diagnostics, and at-most-once recovery settles the stale generation before the queue advances.
 - Task Detail now reports that cancellation was requested and that the workstation must confirm the stop. Updated EN/RU/DE/JA/ZH. This does not claim that Eval/ReviewCheck or other command types have generic process cancellation.
+
+
+## 2026-12-10 — Organization profile for Org Members without projects
+
+### Narrow contract correction
+- `Org/Read` already allowed an active Org Member to read the exact organization profile, but `/organization` required a project-bound or Org-bound circuit tenant before it could discover the member's organization.
+- `ListOrgsHandler` now performs a deliberately narrow unscoped read: it derives active OrgIds only from `OrgMember` rows for the authenticated `Actor.UserId`, then returns only those exact organizations. It does not enumerate projects or other tenant data.
+- The Organization page discovers that list, preserves a valid preferred selection, and binds an Org-only context locally for the selected profile/authorization operation. The general circuit tenant and API tenant resolution are unchanged.
+- An Org Member without ProjectMember can read the profile and self-leave; roster, invitations and management controls remain Owner/Admin-only. `RemoveOrgMemberHandler` uses the exact Org-only tenant context for self-leave. Existing last-active-Owner and operator-account guards remain in force; independent ProjectMember rows are not cascaded.
+- BUnit and Application regression tests cover exact membership discovery, outsider exclusion, self-leave and the profile-only UI surface. `RlsRuntimeRoleTests` additionally runs `ListOrgsHandler` as the non-superuser PostgreSQL runtime role from a tenant bound to another Org, verifies the explicit unscoped RLS window and confirms the handler returns only the caller's exact memberships (and none for an outsider).
+- No broad Org-only tenant/API scope was introduced; no schema change.
