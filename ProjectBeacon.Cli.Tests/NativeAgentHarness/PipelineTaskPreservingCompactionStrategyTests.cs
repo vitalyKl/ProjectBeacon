@@ -24,9 +24,9 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
         Assert.Equal(taskPrompt, included[1].Text);
         var userPrompts = included
             .Where(message => message.Role == ChatRole.User)
-            .Select(message => message.Text)
+            .Select(message => message.Text ?? string.Empty)
             .ToArray();
-        Assert.Equal([taskPrompt, followUpPrompt], userPrompts);
+        Assert.Equal(new[] { taskPrompt, followUpPrompt }, userPrompts);
         Assert.DoesNotContain(included, message => message.Text?.Contains("history-00", StringComparison.Ordinal) == true);
         Assert.Contains(included, message => message.Text?.Contains("history-18", StringComparison.Ordinal) == true);
     }
