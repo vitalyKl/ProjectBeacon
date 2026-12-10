@@ -4123,4 +4123,19 @@ No Beacon-hosted coding agent.</value>
   <data name="CandidateManifestSha256" xml:space="preserve"><value>Manifest SHA-256</value></data>
   <data name="CandidatePreparedAt" xml:space="preserve"><value>Prepared at</value></data>
   <data name="CandidateEvidenceUnavailable" xml:space="preserve"><value>Candidate evidence could not be loaded. Publishing is disabled until the verified proof is available.</value></data>
+  <data name="ReleaseCandidateEvidence" xml:space="preserve"><value>Verified Candidate evidence</value></data>
+  <data name="ReleaseCandidateSha" xml:space="preserve"><value>Candidate commit</value></data>
+  <data name="ReleaseCandidateTree" xml:space="preserve"><value>Candidate tree</value></data>
+  <data name="ReleasePreparedCommit" xml:space="preserve"><value>Prepared version commit</value></data>
+  <data name="ReleaseBaseSha" xml:space="preserve"><value>Target branch base</value></data>
+  <data name="ReleaseManifestHash" xml:space="preserve"><value>Manifest SHA-256</value></data>
+  <data name="ReleaseCandidatePreparedAt" xml:space="preserve"><value>Candidate verified</value></data>
+  <data name="ReleaseCandidateWarnings" xml:space="preserve"><value>Preparation warnings</value></data>
+  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>This Candidate predates per-task evidence capture; only its immutable top-level SHAs and manifest are available.</value></data>
+  <data name="ReleaseTaskReview" xml:space="preserve"><value>Review proof</value></data>
+  <data name="ReleaseTaskLocalLanding" xml:space="preserve"><value>Local landing</value></data>
+  <data name="ReleaseTaskExternalMerge" xml:space="preserve"><value>External merge</value></data>
+  <data name="ReleaseTaskMergeCommit" xml:space="preserve"><value>Merge commit</value></data>
+  <data name="ReleaseTaskPullRequest" xml:space="preserve"><value>GitHub PR</value></data>
+  <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>No task-level review or landing evidence was captured.</value></data>
 </root>
