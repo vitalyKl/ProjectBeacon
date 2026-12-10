@@ -4110,4 +4110,19 @@
   <data name="CandidateManifestSha256" xml:space="preserve"><value>清单 SHA-256</value></data>
   <data name="CandidatePreparedAt" xml:space="preserve"><value>准备时间</value></data>
   <data name="CandidateEvidenceUnavailable" xml:space="preserve"><value>无法加载 Candidate 证据。在可获取已验证证据之前，发布功能将保持禁用。</value></data>
+  <data name="ReleaseCandidateEvidence" xml:space="preserve"><value>已验证 Candidate 的证据</value></data>
+  <data name="ReleaseCandidateSha" xml:space="preserve"><value>Candidate 提交</value></data>
+  <data name="ReleaseCandidateTree" xml:space="preserve"><value>Candidate 树</value></data>
+  <data name="ReleasePreparedCommit" xml:space="preserve"><value>版本准备提交</value></data>
+  <data name="ReleaseBaseSha" xml:space="preserve"><value>目标分支基线</value></data>
+  <data name="ReleaseManifestHash" xml:space="preserve"><value>Manifest SHA-256</value></data>
+  <data name="ReleaseCandidatePreparedAt" xml:space="preserve"><value>Candidate 验证时间</value></data>
+  <data name="ReleaseCandidateWarnings" xml:space="preserve"><value>准备警告</value></data>
+  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>此 Candidate 创建于逐任务证据采集功能之前；仅提供不可变的顶层 SHA 和 manifest。</value></data>
+  <data name="ReleaseTaskReview" xml:space="preserve"><value>Review 证据</value></data>
+  <data name="ReleaseTaskLocalLanding" xml:space="preserve"><value>本地 Landing</value></data>
+  <data name="ReleaseTaskExternalMerge" xml:space="preserve"><value>外部 Merge</value></data>
+  <data name="ReleaseTaskMergeCommit" xml:space="preserve"><value>合并提交</value></data>
+  <data name="ReleaseTaskPullRequest" xml:space="preserve"><value>GitHub PR</value></data>
+  <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>此任务未记录 Review 或 Landing 证据。</value></data>
 </root>
