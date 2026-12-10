@@ -766,7 +766,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 
 ### Confirmed gap and correction
 - `RetryPipelineSessionHandler` created a new `PipelineSession` while retaining the previous row, but there was no typed relationship between attempts. `Subtask.ReopenCount` is a subtask lifecycle counter, not a generic Planner/Actor/Review attempt number.
-- `PipelineSession` now stores a one-based `AttemptNumber` and nullable `RetryOfSessionId`. First runs remain attempt 1; each retry creates the next number within the exact task/role/subtask stream and points to the session it retries.
+- `PipelineSession` now stores a one-based `AttemptNumber` and nullable `RetryOfSessionId`. First runs remain attempt 1; each retry increments the preceding session's attempt number and points to that exact parent, preserving separate retry chains even when multiple turns exist for the same role.
 - The API DTO exposes both fields; Task Pipeline, Task Detail Activity and subtask cards show the attempt number. Failed/closed prior sessions remain immutable history.
 - Added a database migration with existing rows backfilled to attempt 1, plus regression assertions for Planner and Actor retry lineage.
 - Usage metrics remain a separate concern: raw workstation result JSON is not promoted into normalized per-attempt usage by this change.
