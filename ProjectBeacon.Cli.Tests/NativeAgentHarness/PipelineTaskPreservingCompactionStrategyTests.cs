@@ -46,9 +46,9 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
         Assert.Equal(ChatRole.System, included[0].Role);
         var userPrompts = included
             .Where(message => message.Role == ChatRole.User)
-            .Select(message => message.Text)
+            .Select(message => message.Text ?? string.Empty)
             .ToArray();
-        Assert.Equal([taskPrompt, followUpPrompt], userPrompts);
+        Assert.Equal(new[] { taskPrompt, followUpPrompt }, userPrompts);
     }
 
     private static List<ChatMessage> CreateLongHistory(
