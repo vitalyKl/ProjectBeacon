@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Cli.Tests.NativeAgentHarness;
 
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using ProjectBeacon.Application.Runtime;
