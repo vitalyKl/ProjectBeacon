@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Cli.Tests.NativeAgentHarness;
 
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -679,13 +680,13 @@ public sealed class NativeAgentRuntimeTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         var provider = new TransientThenSuccessProvider();
-        var diagnosticLogs = new List<string>();
+        var diagnosticLogs = new ConcurrentQueue<string>();
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         await using var llama = new ClientLlamaSwap();
         var runtime = new NativeAgentRuntime(
             control, llama, new StubLlamaSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
-            diagnosticLogs.Add,
+            diagnosticLogs.Enqueue,
             providerFactory: (_, _, _) => provider);
         try
         {
@@ -702,9 +703,23 @@ public sealed class NativeAgentRuntimeTests
             Assert.True(status?.Ended);
             Assert.Equal("stop", status!.Finish);
             Assert.Equal(2, provider.CallCount);
-            var metricsLog = Assert.Single(diagnosticLogs, line =>
+            // FinalizeTurnAsync marks the turn ended before the coordinator emits its
+            // trailing metrics log. Wait for that asynchronous diagnostic rather than
+            // racing the logger on faster/slower CI workers.
+            string? metricsLog = null;
+            for (var i = 0; i < 200; i++)
+            {
+                metricsLog = diagnosticLogs.FirstOrDefault(line =>
+                    line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal));
+                if (metricsLog is not null)
+                    break;
+                await Task.Delay(25, TestContext.Current.CancellationToken);
+            }
+
+            Assert.NotNull(metricsLog);
+            Assert.Single(diagnosticLogs, line =>
                 line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal));
-            Assert.Contains("provider_requests=2", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("provider_requests=2", metricsLog!, StringComparison.Ordinal);
             Assert.Contains("ttft_ms=", metricsLog, StringComparison.Ordinal);
             Assert.Contains("provider_request_ms=[", metricsLog, StringComparison.Ordinal);
             var parts = new List<AgentMessagePart>();
