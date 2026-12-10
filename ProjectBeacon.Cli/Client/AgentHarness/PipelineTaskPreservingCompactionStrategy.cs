@@ -23,9 +23,10 @@ internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrat
         string originalTaskPrompt)
         : base(CompactionTriggers.Always)
     {
-        ArgumentException.ThrowIfLessThanOrEqual(maxContextWindowTokens, 0);
-        ArgumentException.ThrowIfNegative(maxOutputTokens);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(maxOutputTokens, maxContextWindowTokens);
+        if (maxContextWindowTokens <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maxContextWindowTokens));
+        if (maxOutputTokens < 0 || maxOutputTokens >= maxContextWindowTokens)
+            throw new ArgumentOutOfRangeException(nameof(maxOutputTokens));
         ArgumentException.ThrowIfNullOrWhiteSpace(originalTaskPrompt);
 
         _maxContextWindowTokens = maxContextWindowTokens;

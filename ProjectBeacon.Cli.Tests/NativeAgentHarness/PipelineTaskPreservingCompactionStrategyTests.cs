@@ -67,7 +67,7 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
 
         for (var index = 0; index < 19; index++)
         {
-            if (index == 9)
+            if (includeOriginalTask && index == 9)
                 messages.Add(new ChatMessage(ChatRole.User, followUpPrompt));
             messages.Add(new ChatMessage(
                 ChatRole.Assistant,
