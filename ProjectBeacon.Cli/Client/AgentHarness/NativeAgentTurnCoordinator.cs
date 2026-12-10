@@ -48,7 +48,11 @@ internal sealed class NativeAgentTurnCoordinator(
         string agentMode;
         lock (session.Sync)
             agentMode = session.AgentMode;
+        var turnStartedAt = Stopwatch.GetTimestamp();
         var firstTokenAt = 0L;
+        AgentSessionUsage usageBefore;
+        lock (session.Sync)
+            usageBefore = session.Usage;
         var providerMetrics = new NativeAgentProviderMetricsCollector();
         var finish = "stop";
         string? error = null;
@@ -228,9 +232,20 @@ internal sealed class NativeAgentTurnCoordinator(
                     ",",
                     metrics.ProviderRequestDurationsMilliseconds.Select(value =>
                         value.ToString("F0", System.Globalization.CultureInfo.InvariantCulture)));
+                AgentSessionUsage usageAfter;
+                lock (session.Sync)
+                    usageAfter = session.Usage;
+                var inputTokens = Math.Max(0, usageAfter.PromptTokens - usageBefore.PromptTokens);
+                var outputTokens = Math.Max(0, usageAfter.CompletionTokens - usageBefore.CompletionTokens);
+                var turnElapsed = Stopwatch.GetElapsedTime(turnStartedAt).TotalMilliseconds
+                    .ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
+                var correlation = controls?.MetricsCorrelationId is { } correlationId
+                    ? $" metrics_id={correlationId:N}"
+                    : string.Empty;
                 _log?.Invoke(
-                    $"native metrics turn={turnNumber} provider_requests={metrics.ProviderRequestCount} " +
-                    $"ttft_ms={ttft} provider_request_ms=[{durations}]");
+                    $"native metrics turn={turnNumber}{correlation} provider_requests={metrics.ProviderRequestCount} " +
+                    $"ttft_ms={ttft} provider_request_ms=[{durations}] " +
+                    $"input_tokens={inputTokens} output_tokens={outputTokens} turn_elapsed_ms={turnElapsed}");
             }
         }
     }

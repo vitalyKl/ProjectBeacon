@@ -542,7 +542,11 @@ public sealed class NativeAgentRuntimeTests
                 "Read two files.",
                 "beacon-local/test-model",
                 CancellationToken.None,
-                new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
+                new AgentPromptControls(null, "medium", null)
+                {
+                    HarnessAuthorization = authorization,
+                    MetricsCorrelationId = metricsId
+                });
 
             AgentTurnStatus? status = null;
             for (var i = 0; i < 200; i++)
@@ -617,6 +621,7 @@ public sealed class NativeAgentRuntimeTests
             var authorization = new AgentHarnessAuthorization(
                 "https://beacon.test", "ephemeral", Guid.NewGuid(), null,
                 Guid.NewGuid(), 1, project, DateTime.UtcNow.AddMinutes(2));
+            var metricsId = Guid.NewGuid();
 
             await runtime.SendPromptAsync(
                 session,
@@ -636,6 +641,10 @@ public sealed class NativeAgentRuntimeTests
             Assert.Contains("provider_requests=3", metricsLog, StringComparison.Ordinal);
             Assert.Contains("ttft_ms=", metricsLog, StringComparison.Ordinal);
             Assert.Contains("provider_request_ms=[", metricsLog, StringComparison.Ordinal);
+            Assert.Contains($"metrics_id={metricsId:N}", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("input_tokens=", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("output_tokens=", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("turn_elapsed_ms=", metricsLog, StringComparison.Ordinal);
             Assert.DoesNotContain("Inspect two files and explain the result.", metricsLog, StringComparison.Ordinal);
 
             var parts = await CollectRuntimePartsAsync(runtime, session);

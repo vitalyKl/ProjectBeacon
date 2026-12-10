@@ -85,11 +85,13 @@ public sealed class MafAgentRuntimeTests
         try
         {
             var sessionId = await runtime.CreateSessionAsync("MAF ordered stream", CancellationToken.None);
+            var metricsId = Guid.NewGuid();
             await runtime.SendPromptAsync(
                 sessionId,
                 "Preserve the order of the streamed response.",
                 "beacon-local/test-model",
-                CancellationToken.None);
+                CancellationToken.None,
+                new AgentPromptControls(null, null, null) { MetricsCorrelationId = metricsId });
 
             var status = await WaitForTurnAsync(runtime, sessionId, TimeSpan.FromSeconds(15));
             Assert.Equal("stop", status.Finish);
@@ -114,6 +116,10 @@ public sealed class MafAgentRuntimeTests
             Assert.Contains("provider_requests=1", metricsLog, StringComparison.Ordinal);
             Assert.Contains("ttft_ms=", metricsLog, StringComparison.Ordinal);
             Assert.Contains("provider_request_ms=[", metricsLog, StringComparison.Ordinal);
+            Assert.Contains($"metrics_id={metricsId:N}", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("input_tokens=", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("output_tokens=", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("turn_elapsed_ms=", metricsLog, StringComparison.Ordinal);
             Assert.DoesNotContain("Preserve the order of the streamed response.", metricsLog, StringComparison.Ordinal);
         }
         finally
