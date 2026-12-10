@@ -1903,12 +1903,14 @@ public sealed class NativeAgentRuntimeTests
             BaseAddress = new Uri("https://beacon.test/")
         };
         await using var llama = new ClientLlamaSwap();
-        var provider = new ContextRecordingProvider();
+        var provider = new ContextRecordingProvider { EmitUsage = true };
+        var diagnosticLogs = new List<string>();
         var runtime = new NativeAgentRuntime(
             control,
             llama,
             new StubLlamaSync(),
             () => WorkstationSettings.Load(settingsPath),
+            diagnosticLogs.Add,
             providerFactory: (_, _, _) => provider);
         try
         {
@@ -1926,6 +1928,12 @@ public sealed class NativeAgentRuntimeTests
             }
 
             Assert.True(provider.SummaryCalls > 0);
+            var compactionMetrics = Assert.Single(diagnosticLogs, line =>
+                line.StartsWith("native metrics turn=", StringComparison.Ordinal)
+                && line.Contains("summary_input_tokens=7", StringComparison.Ordinal));
+            Assert.Contains("provider_requests=2", compactionMetrics, StringComparison.Ordinal);
+            Assert.Contains("input_tokens=18 output_tokens=5", compactionMetrics, StringComparison.Ordinal);
+            Assert.Contains("summary_input_tokens=7 summary_output_tokens=2", compactionMetrics, StringComparison.Ordinal);
             var transcript = await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
             Assert.Contains("Continuation checkpoint (internal state; preserve and follow it)", transcript, StringComparison.Ordinal);
             Assert.Contains("Preserve earlier user goals and decisions.", transcript, StringComparison.Ordinal);
@@ -2959,6 +2967,7 @@ public sealed class NativeAgentRuntimeTests
 
     private sealed class ContextRecordingProvider : IChatProvider
     {
+        public bool EmitUsage { get; init; }
         public int SummaryCalls { get; private set; }
         public List<JsonArray> Requests { get; } = [];
 
@@ -2973,6 +2982,8 @@ public sealed class NativeAgentRuntimeTests
             if (isSummary)
             {
                 SummaryCalls++;
+                if (EmitUsage)
+                    yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 7, CompletionTokens: 2);
                 yield return new ChatProviderEvent(
                     ChatProviderEventKind.TextDelta,
                     Text: """{"goal":"Preserve earlier user goals and decisions.","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Continue the retained task."}""");
@@ -2980,6 +2991,8 @@ public sealed class NativeAgentRuntimeTests
             }
             else
             {
+                if (EmitUsage)
+                    yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 11, CompletionTokens: 3);
                 yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Context test response.");
                 yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
             }

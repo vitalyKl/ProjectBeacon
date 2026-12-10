@@ -235,8 +235,10 @@ internal sealed class NativeAgentTurnCoordinator(
                 AgentSessionUsage usageAfter;
                 lock (session.Sync)
                     usageAfter = session.Usage;
-                var inputTokens = Math.Max(0, usageAfter.PromptTokens - usageBefore.PromptTokens);
-                var outputTokens = Math.Max(0, usageAfter.CompletionTokens - usageBefore.CompletionTokens);
+                var inputTokens = Math.Max(0L, (long)usageAfter.PromptTokens - usageBefore.PromptTokens)
+                    + metrics.SummaryInputTokens;
+                var outputTokens = Math.Max(0L, (long)usageAfter.CompletionTokens - usageBefore.CompletionTokens)
+                    + metrics.SummaryOutputTokens;
                 var turnElapsed = Stopwatch.GetElapsedTime(turnStartedAt).TotalMilliseconds
                     .ToString("F0", System.Globalization.CultureInfo.InvariantCulture);
                 var correlation = controls?.MetricsCorrelationId is { } correlationId
@@ -245,7 +247,9 @@ internal sealed class NativeAgentTurnCoordinator(
                 _log?.Invoke(
                     $"native metrics turn={turnNumber}{correlation} provider_requests={metrics.ProviderRequestCount} " +
                     $"ttft_ms={ttft} provider_request_ms=[{durations}] " +
-                    $"input_tokens={inputTokens} output_tokens={outputTokens} turn_elapsed_ms={turnElapsed}");
+                    $"input_tokens={inputTokens} output_tokens={outputTokens} " +
+                    $"summary_input_tokens={metrics.SummaryInputTokens} summary_output_tokens={metrics.SummaryOutputTokens} " +
+                    $"turn_elapsed_ms={turnElapsed}");
             }
         }
     }
