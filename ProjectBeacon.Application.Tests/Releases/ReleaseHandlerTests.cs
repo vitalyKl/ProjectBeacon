@@ -587,6 +587,7 @@ public sealed class ReleaseHandlerTests : IDisposable
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         // A newer completed ReviewRun changes the per-task evidence after Prepare.
+        await Task.Delay(20, TestContext.Current.CancellationToken);
         _db.ReviewRuns.Add(CreateReview(new string('f', 40), new string('1', 40)));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
