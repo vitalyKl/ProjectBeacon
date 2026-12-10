@@ -37,7 +37,7 @@ public sealed record ReleaseDto(
     Guid? CandidateId = null,
     Guid? PreparationCommandId = null,
     Guid? VerificationCommandId = null,
-    string? PreparationResultJson = null,
+    string? PreparationPullRequestUrl = null,
     string? PreparationError = null,
     ReleasePublicationStatus PublicationStatus = ReleasePublicationStatus.NotStarted,
     int PublicationRevision = 1,
@@ -49,7 +49,8 @@ public sealed record ReleaseDto(
     string? DeployedVersion = null,
     string? DeployedCommitSha = null,
     DateTime? DeployedAtUtc = null,
-    ReleaseCandidateProofDto? CandidateProof = null);
+    ReleaseCandidateProofDto? CandidateProof = null,
+    ReleaseCandidateEvidenceDto? CandidateEvidence = null);
 
 public sealed record CreateReleaseRequest(
     string Name,
