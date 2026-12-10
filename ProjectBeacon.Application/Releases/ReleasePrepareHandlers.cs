@@ -660,10 +660,10 @@ public sealed class VerifyReleaseLandingHandler
                     "The immutable Candidate snapshot is missing or invalid.", ErrorKind.Conflict);
 
             // Older Candidates did not capture task-level ReviewRun/LandingAttempt/RemoteLandingProof.
-            // Keep them readable in the Roadmap, but require a new Prepare before verification.
+            // Keep them readable in the Roadmap, but require a new Release before verification.
             if (ReleasePreparePayload.Integer(capturedSnapshot, "schemaVersion") < 2)
                 return Result.Failure<ReleasePrepareOperationDto>(
-                    "This Candidate predates per-task delivery evidence capture. Prepare a new Candidate before verification.",
+                    "This Candidate predates per-task delivery evidence capture. Create a new Release and run Prepare before verifying.",
                     ErrorKind.Conflict);
 
             var currentSnapshot = await ReleasePreparePayload.BuildSnapshotAsync(
