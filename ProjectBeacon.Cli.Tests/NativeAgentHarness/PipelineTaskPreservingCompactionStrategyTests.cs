@@ -51,6 +51,54 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
         Assert.Equal(new[] { taskPrompt, followUpPrompt }, userPrompts);
     }
 
+
+    [Fact]
+    public async Task CompactionPreservesUserOrderWhenEarlierAnchorIsEvictedButLaterAnchorSurvives()
+    {
+        const string taskPrompt = "Implement the original task before the recovery request.";
+        const string followUpPrompt = "Now verify the remaining acceptance criteria.";
+        var index = new CompactionMessageIndex(new List<CompactionMessageGroup>());
+        index.AddGroup(
+            CompactionGroupKind.System,
+            [new ChatMessage(ChatRole.System, "Stable Beacon system instructions.")]);
+        index.AddGroup(
+            CompactionGroupKind.User,
+            [new ChatMessage(ChatRole.User, taskPrompt)],
+            turnIndex: 1);
+
+        for (var item = 0; item < 12; item++)
+        {
+            index.AddGroup(
+                CompactionGroupKind.AssistantText,
+                [new ChatMessage(ChatRole.Assistant, $"old-{item:D2}: {new string('x', 600)}")],
+                turnIndex: 1);
+        }
+
+        index.AddGroup(
+            CompactionGroupKind.User,
+            [new ChatMessage(ChatRole.User, followUpPrompt)],
+            turnIndex: 2);
+        for (var item = 0; item < 4; item++)
+        {
+            index.AddGroup(
+                CompactionGroupKind.AssistantText,
+                [new ChatMessage(ChatRole.Assistant, $"recent-{item:D2}: {new string('r', 600)}")],
+                turnIndex: 2);
+        }
+
+        var strategy = new PipelineTaskPreservingCompactionStrategy(1024, 128, taskPrompt);
+        await strategy.CompactAsync(index, cancellationToken: TestContext.Current.CancellationToken);
+
+        var included = index.GetIncludedMessages().ToList();
+        var userPrompts = included
+            .Where(message => message.Role == ChatRole.User)
+            .Select(message => message.Text ?? string.Empty)
+            .ToArray();
+        Assert.Equal(new[] { taskPrompt, followUpPrompt }, userPrompts);
+        Assert.DoesNotContain(included, message => message.Text?.Contains("old-00", StringComparison.Ordinal) == true);
+        Assert.Contains(included, message => message.Text?.Contains("recent-00", StringComparison.Ordinal) == true);
+    }
+
     private static CompactionMessageIndex CreateLongHistory(
         string taskPrompt,
         string followUpPrompt,
