@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Cli.Tests.NativeAgentHarness;
 
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -594,7 +595,7 @@ public sealed class NativeAgentRuntimeTests
         Directory.CreateDirectory(project);
         var provider = new InterleavedTranscriptProvider();
         var mcp = new StubMcpToolClient();
-        var diagnosticLogs = new List<string>();
+        var diagnosticLogs = new ConcurrentQueue<string>();
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         await using var llama = new ClientLlamaSwap();
         var runtime = new NativeAgentRuntime(
@@ -602,7 +603,7 @@ public sealed class NativeAgentRuntimeTests
             llama,
             new StubLlamaSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
-            diagnosticLogs.Add,
+            diagnosticLogs.Enqueue,
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
         try
@@ -639,8 +640,10 @@ public sealed class NativeAgentRuntimeTests
             Assert.Equal("stop", status!.Finish);
             Assert.Equal(3, provider.RequestCount);
             Assert.Equal(2, mcp.CallCount);
-            var metricsLog = Assert.Single(diagnosticLogs, line =>
-                line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal));
+            var metricsLog = await WaitForMetricsLogAsync(
+                diagnosticLogs,
+                line => line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal),
+                TestContext.Current.CancellationToken);
             Assert.Contains("provider_requests=3", metricsLog, StringComparison.Ordinal);
             Assert.Contains("ttft_ms=", metricsLog, StringComparison.Ordinal);
             Assert.Contains("provider_request_ms=[", metricsLog, StringComparison.Ordinal);
@@ -691,13 +694,13 @@ public sealed class NativeAgentRuntimeTests
         var project = Path.Combine(temp, "project");
         Directory.CreateDirectory(project);
         var provider = new TransientThenSuccessProvider();
-        var diagnosticLogs = new List<string>();
+        var diagnosticLogs = new ConcurrentQueue<string>();
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         await using var llama = new ClientLlamaSwap();
         var runtime = new NativeAgentRuntime(
             control, llama, new StubLlamaSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
-            diagnosticLogs.Add,
+            diagnosticLogs.Enqueue,
             providerFactory: (_, _, _) => provider);
         try
         {
@@ -714,8 +717,10 @@ public sealed class NativeAgentRuntimeTests
             Assert.True(status?.Ended);
             Assert.Equal("stop", status!.Finish);
             Assert.Equal(2, provider.CallCount);
-            var metricsLog = Assert.Single(diagnosticLogs, line =>
-                line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal));
+            var metricsLog = await WaitForMetricsLogAsync(
+                diagnosticLogs,
+                line => line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal),
+                TestContext.Current.CancellationToken);
             Assert.Contains("provider_requests=2", metricsLog, StringComparison.Ordinal);
             Assert.Contains("ttft_ms=", metricsLog, StringComparison.Ordinal);
             Assert.Contains("provider_request_ms=[", metricsLog, StringComparison.Ordinal);
@@ -1904,13 +1909,13 @@ public sealed class NativeAgentRuntimeTests
         };
         await using var llama = new ClientLlamaSwap();
         var provider = new ContextRecordingProvider { EmitUsage = true };
-        var diagnosticLogs = new List<string>();
+        var diagnosticLogs = new ConcurrentQueue<string>();
         var runtime = new NativeAgentRuntime(
             control,
             llama,
             new StubLlamaSync(),
             () => WorkstationSettings.Load(settingsPath),
-            diagnosticLogs.Add,
+            diagnosticLogs.Enqueue,
             providerFactory: (_, _, _) => provider);
         try
         {
@@ -1928,10 +1933,11 @@ public sealed class NativeAgentRuntimeTests
             }
 
             Assert.True(provider.SummaryCalls > 0);
-            var compactionMetrics = diagnosticLogs.FirstOrDefault(line =>
-                line.StartsWith("native metrics turn=", StringComparison.Ordinal)
-                && line.Contains("summary_input_tokens=7 summary_output_tokens=2", StringComparison.Ordinal));
-            Assert.NotNull(compactionMetrics);
+            var compactionMetrics = await WaitForMetricsLogAsync(
+                diagnosticLogs,
+                line => line.StartsWith("native metrics turn=", StringComparison.Ordinal)
+                    && line.Contains("summary_input_tokens=7 summary_output_tokens=2", StringComparison.Ordinal),
+                TestContext.Current.CancellationToken);
             Assert.Contains("provider_requests=2", compactionMetrics, StringComparison.Ordinal);
             Assert.Contains("input_tokens=18 output_tokens=5", compactionMetrics, StringComparison.Ordinal);
             var transcript = await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
@@ -3362,4 +3368,21 @@ public sealed class NativeAgentRuntimeTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
     }
+    private static async Task<string> WaitForMetricsLogAsync(
+        ConcurrentQueue<string> diagnosticLogs,
+        Func<string, bool> predicate,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            var matches = diagnosticLogs.Where(predicate).ToArray();
+            if (matches.Length > 0)
+                return Assert.Single(matches);
+
+            await Task.Delay(25, cancellationToken);
+        }
+
+        throw new TimeoutException("The runtime did not emit its metrics log after completing the turn.");
+    }
+
 }
