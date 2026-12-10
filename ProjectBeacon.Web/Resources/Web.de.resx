@@ -4118,4 +4118,5 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ReleaseTaskPullRequest" xml:space="preserve"><value>GitHub-PR</value></data>
   <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>Für diese Aufgabe wurden keine Review- oder Landing-Nachweise erfasst.</value></data>
   <data name="ReleaseTaskDeliveryEvidence" xml:space="preserve"><value>Review- und Delivery-Nachweise pro Aufgabe</value></data>
+  <data name="PipelineAttempt" xml:space="preserve"><value>Versuch {0}</value></data>
 </root>
