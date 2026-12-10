@@ -672,6 +672,10 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
             Tools = toolBatch is null ? null : new List<AITool> { toolBatch }
         };
 
+        var originalTaskPrompt = controls?.HarnessAuthorization?.PipelineRole is not null
+            ? ReadFirstUserPrompt(session)
+            : null;
+
         var options = new HarnessAgentOptions
         {
             Name = "ProjectBeacon",
@@ -698,10 +702,27 @@ internal sealed class MafAgentRuntime : IBeaconAgentRuntime
         {
             options.MaxContextWindowTokens = contextLimit;
             options.MaxOutputTokens = maxOutputTokens;
+            if (!string.IsNullOrWhiteSpace(originalTaskPrompt))
+            {
+                options.CompactionStrategy = new PipelineTaskPreservingCompactionStrategy(
+                    contextLimit.Value,
+                    maxOutputTokens.Value,
+                    originalTaskPrompt);
+            }
         }
 #pragma warning restore MAAI001
 
         return options;
+    }
+
+    private static string? ReadFirstUserPrompt(NativeAgentSessionState session)
+    {
+        lock (session.Sync)
+        {
+            var message = session.Messages.FirstOrDefault(item =>
+                string.Equals(item["role"]?.GetValue<string>(), "user", StringComparison.OrdinalIgnoreCase));
+            return message?["content"]?.GetValue<string>();
+        }
     }
 
     private static ReasoningEffort? ResolveReasoningEffort(string? requested, string model)
