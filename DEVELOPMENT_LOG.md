@@ -3621,3 +3621,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Repo-, Path- and Task-scoped guidance is never promoted into project-wide Pulse context, and `NeedsReview` drafts remain out of the Dashboard summary until reviewed.
 - `PickBrief` repeats the scope/review predicates so callers cannot accidentally pass a broader section collection and reintroduce the fallback. Empty or missing reviewed Project sections produce an empty brief.
 - Added regression coverage for draft Project plus Reviewed Repo/Path/Task sections. No Context authoring/review workflow, API shape or schema change.
+
+
+### Persist Pipeline retry attempt lineage
+
+- `PipelineSession` now stores one-based `AttemptNumber` plus `RetryOfSessionId`; a retry inserts a new immutable session linked to the preceding attempt.
+- The retry counter is scoped to the exact Task + Role + optional Subtask stream. Existing session rows are backfilled to attempt 1; no prior failure/activity rows are rewritten.
+- Exposed attempt lineage in `PipelineSessionDto` and displayed it in Planner/Review activity and Actor subtask cards. Added Planner and Actor retry regression assertions.
+- Normalized per-attempt usage reporting remains separate.
