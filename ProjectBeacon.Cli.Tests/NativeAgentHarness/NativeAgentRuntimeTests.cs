@@ -543,7 +543,10 @@ public sealed class NativeAgentRuntimeTests
                 "Read two files.",
                 "beacon-local/test-model",
                 CancellationToken.None,
-                new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
+                new AgentPromptControls(null, "medium", null)
+                {
+                    HarnessAuthorization = authorization
+                });
 
             AgentTurnStatus? status = null;
             for (var i = 0; i < 200; i++)
@@ -592,7 +595,7 @@ public sealed class NativeAgentRuntimeTests
         Directory.CreateDirectory(project);
         var provider = new InterleavedTranscriptProvider();
         var mcp = new StubMcpToolClient();
-        var diagnosticLogs = new List<string>();
+        var diagnosticLogs = new ConcurrentQueue<string>();
         using var control = new HttpClient { BaseAddress = new Uri("https://beacon.test/") };
         await using var llama = new ClientLlamaSwap();
         var runtime = new NativeAgentRuntime(
@@ -600,7 +603,7 @@ public sealed class NativeAgentRuntimeTests
             llama,
             new StubLlamaSync(),
             () => new WorkstationSettings { AgentDataDir = Path.Combine(temp, ".beacon-agent", "data") },
-            diagnosticLogs.Add,
+            diagnosticLogs.Enqueue,
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
         try
@@ -618,13 +621,18 @@ public sealed class NativeAgentRuntimeTests
             var authorization = new AgentHarnessAuthorization(
                 "https://beacon.test", "ephemeral", Guid.NewGuid(), null,
                 Guid.NewGuid(), 1, project, DateTime.UtcNow.AddMinutes(2));
+            var metricsId = Guid.NewGuid();
 
             await runtime.SendPromptAsync(
                 session,
                 "Inspect two files and explain the result.",
                 "beacon-local/test-model",
                 CancellationToken.None,
-                new AgentPromptControls(null, "medium", null) { HarnessAuthorization = authorization });
+                new AgentPromptControls(null, "medium", null)
+                {
+                    HarnessAuthorization = authorization,
+                    MetricsCorrelationId = metricsId
+                });
             await streamTask.WaitAsync(TimeSpan.FromSeconds(10));
 
             var status = await runtime.GetTurnStatusAsync(session, CancellationToken.None);
@@ -632,11 +640,17 @@ public sealed class NativeAgentRuntimeTests
             Assert.Equal("stop", status!.Finish);
             Assert.Equal(3, provider.RequestCount);
             Assert.Equal(2, mcp.CallCount);
-            var metricsLog = Assert.Single(diagnosticLogs, line =>
-                line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal));
+            var metricsLog = await WaitForMetricsLogAsync(
+                diagnosticLogs,
+                line => line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal),
+                TestContext.Current.CancellationToken);
             Assert.Contains("provider_requests=3", metricsLog, StringComparison.Ordinal);
             Assert.Contains("ttft_ms=", metricsLog, StringComparison.Ordinal);
             Assert.Contains("provider_request_ms=[", metricsLog, StringComparison.Ordinal);
+            Assert.Contains($"metrics_id={metricsId:N}", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("input_tokens=", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("output_tokens=", metricsLog, StringComparison.Ordinal);
+            Assert.Contains("turn_elapsed_ms=", metricsLog, StringComparison.Ordinal);
             Assert.DoesNotContain("Inspect two files and explain the result.", metricsLog, StringComparison.Ordinal);
 
             var parts = await CollectRuntimePartsAsync(runtime, session);
@@ -703,23 +717,11 @@ public sealed class NativeAgentRuntimeTests
             Assert.True(status?.Ended);
             Assert.Equal("stop", status!.Finish);
             Assert.Equal(2, provider.CallCount);
-            // FinalizeTurnAsync marks the turn ended before the coordinator emits its
-            // trailing metrics log. Wait for that asynchronous diagnostic rather than
-            // racing the logger on faster/slower CI workers.
-            string? metricsLog = null;
-            for (var i = 0; i < 200; i++)
-            {
-                metricsLog = diagnosticLogs.FirstOrDefault(line =>
-                    line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal));
-                if (metricsLog is not null)
-                    break;
-                await Task.Delay(25, TestContext.Current.CancellationToken);
-            }
-
-            Assert.NotNull(metricsLog);
-            Assert.Single(diagnosticLogs, line =>
-                line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal));
-            Assert.Contains("provider_requests=2", metricsLog!, StringComparison.Ordinal);
+            var metricsLog = await WaitForMetricsLogAsync(
+                diagnosticLogs,
+                line => line.StartsWith("native metrics turn=1 ", StringComparison.Ordinal),
+                TestContext.Current.CancellationToken);
+            Assert.Contains("provider_requests=2", metricsLog, StringComparison.Ordinal);
             Assert.Contains("ttft_ms=", metricsLog, StringComparison.Ordinal);
             Assert.Contains("provider_request_ms=[", metricsLog, StringComparison.Ordinal);
             var parts = new List<AgentMessagePart>();
@@ -1906,12 +1908,14 @@ public sealed class NativeAgentRuntimeTests
             BaseAddress = new Uri("https://beacon.test/")
         };
         await using var llama = new ClientLlamaSwap();
-        var provider = new ContextRecordingProvider();
+        var provider = new ContextRecordingProvider { EmitUsage = true };
+        var diagnosticLogs = new ConcurrentQueue<string>();
         var runtime = new NativeAgentRuntime(
             control,
             llama,
             new StubLlamaSync(),
             () => WorkstationSettings.Load(settingsPath),
+            diagnosticLogs.Enqueue,
             providerFactory: (_, _, _) => provider);
         try
         {
@@ -1929,6 +1933,20 @@ public sealed class NativeAgentRuntimeTests
             }
 
             Assert.True(provider.SummaryCalls > 0);
+            string? compactionMetrics = null;
+            for (var attempt = 0; attempt < 200; attempt++)
+            {
+                compactionMetrics = diagnosticLogs.FirstOrDefault(line =>
+                    line.StartsWith("native metrics turn=", StringComparison.Ordinal)
+                    && line.Contains("summary_input_tokens=7 summary_output_tokens=2", StringComparison.Ordinal));
+                if (compactionMetrics is not null)
+                    break;
+                await Task.Delay(25, TestContext.Current.CancellationToken);
+            }
+
+            Assert.NotNull(compactionMetrics);
+            Assert.Contains("provider_requests=2", compactionMetrics, StringComparison.Ordinal);
+            Assert.Contains("input_tokens=18 output_tokens=5", compactionMetrics, StringComparison.Ordinal);
             var transcript = await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
             Assert.Contains("Continuation checkpoint (internal state; preserve and follow it)", transcript, StringComparison.Ordinal);
             Assert.Contains("Preserve earlier user goals and decisions.", transcript, StringComparison.Ordinal);
@@ -2962,6 +2980,7 @@ public sealed class NativeAgentRuntimeTests
 
     private sealed class ContextRecordingProvider : IChatProvider
     {
+        public bool EmitUsage { get; init; }
         public int SummaryCalls { get; private set; }
         public List<JsonArray> Requests { get; } = [];
 
@@ -2976,6 +2995,8 @@ public sealed class NativeAgentRuntimeTests
             if (isSummary)
             {
                 SummaryCalls++;
+                if (EmitUsage)
+                    yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 7, CompletionTokens: 2);
                 yield return new ChatProviderEvent(
                     ChatProviderEventKind.TextDelta,
                     Text: """{"goal":"Preserve earlier user goals and decisions.","constraints":[],"completed":[],"inProgress":[],"remaining":[],"decisions":[],"importantIdentifiers":[],"importantFiles":[],"toolResults":[],"unresolvedQuestions":[],"nextAction":"Continue the retained task."}""");
@@ -2983,6 +3004,8 @@ public sealed class NativeAgentRuntimeTests
             }
             else
             {
+                if (EmitUsage)
+                    yield return new ChatProviderEvent(ChatProviderEventKind.Usage, PromptTokens: 11, CompletionTokens: 3);
                 yield return new ChatProviderEvent(ChatProviderEventKind.TextDelta, Text: "Context test response.");
                 yield return new ChatProviderEvent(ChatProviderEventKind.Finished, FinishReason: "stop");
             }
@@ -3352,4 +3375,21 @@ public sealed class NativeAgentRuntimeTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
     }
+    private static async Task<string> WaitForMetricsLogAsync(
+        ConcurrentQueue<string> diagnosticLogs,
+        Func<string, bool> predicate,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            var matches = diagnosticLogs.Where(predicate).ToArray();
+            if (matches.Length > 0)
+                return Assert.Single(matches);
+
+            await Task.Delay(25, cancellationToken);
+        }
+
+        throw new TimeoutException("The runtime did not emit its metrics log after completing the turn.");
+    }
+
 }
