@@ -29,7 +29,9 @@ public static class PipelineMappers
     public static PipelineSessionDto ToDto(PipelineSession s) =>
         new(s.Id, s.TaskId, s.SubtaskId, s.Role, s.Status, s.ModelBackendId,
             s.LaunchSpec, s.PromptContext, s.LaunchedAt, s.ClosedAt, s.ActivityJson, s.LastActivityAt, s.FailureReason,
-            HasExternalResult: s.ExternalSessionId is not null);
+            HasExternalResult: s.ExternalSessionId is not null,
+            AttemptNumber: s.AttemptNumber,
+            RetryOfSessionId: s.RetryOfSessionId);
 
     public static ReviewVerdictDto ToDto(ReviewVerdict v) =>
         new(v.Id, v.TaskId, v.SubtaskId, v.Kind, v.Note, v.CreatedAt);
