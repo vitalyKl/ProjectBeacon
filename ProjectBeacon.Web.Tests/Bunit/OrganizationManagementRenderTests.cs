@@ -1,4 +1,5 @@
 using Bunit;
+using Bunit.TestDoubles;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Common;
 using ProjectBeacon.Application.Organizations;
@@ -77,6 +78,49 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         Assert.DoesNotContain("organization-members-panel", cut.Markup);
         Assert.DoesNotContain("organization-invites-panel", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='organization-leave']"));
+    }
+
+
+    [Fact]
+    public void OrganizationMemberWithoutProjectMembership_CanReadProfileAndLeaveOnly()
+    {
+        var user = DbContext.Users.Single();
+        var org = DbContext.Orgs.Single();
+        var unrelatedOrg = ProjectBeacon.Domain.Entities.Identity.Org.Create("Unrelated organization");
+        var secondMemberOrg = ProjectBeacon.Domain.Entities.Identity.Org.Create("Second member organization");
+        DbContext.Orgs.AddRange(unrelatedOrg, secondMemberOrg);
+        DbContext.ProjectMembers.RemoveRange(
+            DbContext.ProjectMembers.Where(item => item.UserId == user.Id));
+        DbContext.OrgMembers.AddRange(
+            OrgMember.Create(org.Id, user.Id, MemberRole.Member),
+            OrgMember.Create(secondMemberOrg.Id, user.Id, MemberRole.Member));
+        DbContext.SaveChanges();
+
+        // Simulate an authenticated Org Member whose circuit has no selected project
+        // or organization claim. Organization discovery must rely on exact membership.
+        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        auth.TriggerAuthenticationStateChanged(
+            "tester",
+            Array.Empty<string>(),
+            new[]
+            {
+                new System.Security.Claims.Claim(
+                    System.Security.Claims.ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new System.Security.Claims.Claim("isAdmin", "false")
+            },
+            "TestAuth");
+
+        var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
+
+        Assert.Contains("Organization profile", cut.Markup);
+        Assert.DoesNotContain("Unrelated organization", cut.Markup);
+        Assert.Contains("Second member organization", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='organization-switcher']"));
+        Assert.DoesNotContain("organization-members-panel", cut.Markup);
+        Assert.DoesNotContain("organization-invites-panel", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='organization-leave']"));
+        Assert.Empty(cut.FindAll("[data-testid='organization-save']"));
+        Assert.Empty(cut.FindAll("[data-testid='organization-invite-create']"));
     }
 
     [Fact]
