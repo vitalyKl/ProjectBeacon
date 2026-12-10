@@ -2641,8 +2641,8 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineRestarted" xml:space="preserve">
     <value>Pipeline reset. Start it again to create a new planning run.</value>
   </data>
-  <data name="WorkCancelled" xml:space="preserve">
-    <value>Work cancelled.</value>
+  <data name="WorkCancellationRequested" xml:space="preserve">
+    <value>Cancellation requested. A running Pipeline turn remains active until its workstation confirms it has stopped; unconfirmed commands stay blocked until recovery.</value>
   </data>
   <data name="StageCancelled" xml:space="preserve">
     <value>Cancelled</value>
