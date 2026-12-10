@@ -3634,4 +3634,5 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 
 - `DeleteTaskHandler` now rejects deletion when an exact `ProjectId + TaskId` ContextSection reference exists. Task-scoped Context is project knowledge, not disposable task metadata; callers must remove or re-scope it explicitly first.
 - The check runs before session/command cancellation and before any task-owned rows are removed. A Conflict leaves both the Task and ContextSection intact.
+- Task-scoped Context create/update now uses the same project-row mutation lock and transaction as Task deletion. This serializes the reference write against the pre-delete existence check: either Upsert commits first and deletion sees the reference, or deletion commits first and Upsert revalidates the Task as missing. Project/Repo/Path scope behavior and Release candidate policy are unchanged.
 - Added regression coverage for the direct Application handler and persisted state. No schema or RLS changes.
