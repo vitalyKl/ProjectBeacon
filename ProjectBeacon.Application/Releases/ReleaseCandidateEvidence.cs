@@ -70,6 +70,31 @@ internal static class ReleaseCandidateEvidenceProjection
 {
     public static ReleaseCandidateEvidenceDto ToDto(ReleaseCandidateSnapshot snapshot)
     {
+        try
+        {
+            return ToDtoCore(snapshot);
+        }
+        catch (JsonException)
+        {
+            return new ReleaseCandidateEvidenceDto(
+                0,
+                snapshot.Version,
+                snapshot.TagName,
+                snapshot.TargetBranch,
+                snapshot.BaseSha,
+                snapshot.PreparedCommitSha,
+                snapshot.CandidateSha,
+                snapshot.CandidateTreeSha,
+                snapshot.ManifestSha256,
+                snapshot.PreparedAtUtc,
+                false,
+                ["Candidate evidence snapshot is invalid; per-task details are unavailable."],
+                []);
+        }
+    }
+
+    private static ReleaseCandidateEvidenceDto ToDtoCore(ReleaseCandidateSnapshot snapshot)
+    {
         using var document = JsonDocument.Parse(snapshot.SnapshotJson);
         var root = document.RootElement;
         var schemaVersion = ReadInt(root, "schemaVersion");
