@@ -1933,11 +1933,18 @@ public sealed class NativeAgentRuntimeTests
             }
 
             Assert.True(provider.SummaryCalls > 0);
-            var compactionMetrics = await WaitForMetricsLogAsync(
-                diagnosticLogs,
-                line => line.StartsWith("native metrics turn=", StringComparison.Ordinal)
-                    && line.Contains("summary_input_tokens=7 summary_output_tokens=2", StringComparison.Ordinal),
-                TestContext.Current.CancellationToken);
+            string? compactionMetrics = null;
+            for (var attempt = 0; attempt < 200; attempt++)
+            {
+                compactionMetrics = diagnosticLogs.FirstOrDefault(line =>
+                    line.StartsWith("native metrics turn=", StringComparison.Ordinal)
+                    && line.Contains("summary_input_tokens=7 summary_output_tokens=2", StringComparison.Ordinal));
+                if (compactionMetrics is not null)
+                    break;
+                await Task.Delay(25, TestContext.Current.CancellationToken);
+            }
+
+            Assert.NotNull(compactionMetrics);
             Assert.Contains("provider_requests=2", compactionMetrics, StringComparison.Ordinal);
             Assert.Contains("input_tokens=18 output_tokens=5", compactionMetrics, StringComparison.Ordinal);
             var transcript = await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
