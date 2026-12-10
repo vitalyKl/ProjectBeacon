@@ -296,6 +296,10 @@ public sealed partial class PipelineHandlerTests
         Assert.NotEqual(started.Value.Id, retried.Value!.Id);
         Assert.Equal(SessionStatus.Ready, retried.Value.Status);
         Assert.Equal(PipelineRole.Planner, retried.Value.Role);
+        Assert.Equal(1, started.Value.AttemptNumber);
+        Assert.Null(started.Value.RetryOfSessionId);
+        Assert.Equal(2, retried.Value.AttemptNumber);
+        Assert.Equal(started.Value.Id, retried.Value.RetryOfSessionId);
         Assert.Equal(backendId, retried.Value.ModelBackendId);
         Assert.Equal(started.Value.PromptContext, retried.Value.PromptContext);
 
@@ -307,7 +311,9 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal(2, attempts.Count);
             var failedAttempt = Assert.Single(attempts, s => s.Status == SessionStatus.Failed);
             Assert.Equal("native agent crashed", failedAttempt.FailureReason);
-            Assert.Single(attempts, s => s.Status == SessionStatus.Ready);
+            var retryAttempt = Assert.Single(attempts, s => s.Status == SessionStatus.Ready);
+            Assert.Equal(2, retryAttempt.AttemptNumber);
+            Assert.Equal(failedAttempt.Id, retryAttempt.RetryOfSessionId);
         }
     }
 
@@ -348,6 +354,8 @@ public sealed partial class PipelineHandlerTests
         Assert.Equal(PipelineRole.Actor, retried.Value!.Role);
         Assert.Equal(subtask.Value.Id, retried.Value.SubtaskId);
         Assert.Equal(backendId, retried.Value.ModelBackendId);
+        Assert.Equal(2, retried.Value.AttemptNumber);
+        Assert.Equal(actor.Value.Id, retried.Value.RetryOfSessionId);
 
         using (TenantScope.EnterUnscoped())
         {
