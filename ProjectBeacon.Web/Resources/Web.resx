@@ -4131,7 +4131,7 @@ No Beacon-hosted coding agent.</value>
   <data name="ReleaseManifestHash" xml:space="preserve"><value>Manifest SHA-256</value></data>
   <data name="ReleaseCandidatePreparedAt" xml:space="preserve"><value>Candidate verified</value></data>
   <data name="ReleaseCandidateWarnings" xml:space="preserve"><value>Preparation warnings</value></data>
-  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>This Candidate predates per-task evidence capture; only its immutable top-level SHAs and manifest are available.</value></data>
+  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>This Candidate predates per-task evidence capture. Create a new Release and run Prepare to pin review and landing evidence.</value></data>
   <data name="ReleaseTaskReview" xml:space="preserve"><value>Review proof</value></data>
   <data name="ReleaseTaskLocalLanding" xml:space="preserve"><value>Local landing</value></data>
   <data name="ReleaseTaskExternalMerge" xml:space="preserve"><value>External merge</value></data>
