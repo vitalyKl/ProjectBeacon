@@ -3384,4 +3384,22 @@ public sealed class NativeAgentRuntimeTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
     }
+    private static async Task<string> WaitForMetricsLogAsync(
+        ConcurrentQueue<string> diagnosticLogs,
+        Func<string, bool> predicate,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 200; attempt++)
+        {
+            var matches = diagnosticLogs.Where(predicate).ToArray();
+            if (matches.Length > 0)
+                return Assert.Single(matches);
+
+            await Task.Delay(25, cancellationToken);
+        }
+
+        throw new TimeoutException("The runtime did not emit its metrics log after completing the turn.");
+    }
+
+
 }
