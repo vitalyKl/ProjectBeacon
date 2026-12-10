@@ -740,3 +740,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The daemon cancels that linked execution turn, waits for runtime cleanup and managed-service process exit, and posts `Cancelled=true` on the original command only after stop succeeds. The original Running row remains active until that acknowledgement is accepted.
 - Legacy daemons or a failed/unconfirmed managed-service shutdown do not receive an unsupported command and are not marked cancelled. Harness access is revoked, the row remains Running with explicit diagnostics, and at-most-once recovery settles the stale generation before the queue advances.
 - Task Detail now reports that cancellation was requested and that the workstation must confirm the stop. Updated EN/RU/DE/JA/ZH. This does not claim that Eval/ReviewCheck or other command types have generic process cancellation.
+
+
+## 2026-12-10 — Dashboard Pulse uses only reviewed Project Context
+
+### Confirmed scope leak and correction
+- `GetProjectPulseHandler` queried `goals` and `definition_of_done` sections across all Context scopes and let `PickBrief` prioritize scope/review ordering. A `NeedsReview` Project draft could therefore appear in the Dashboard brief, and Repo/Path/Task sections could become a project-level fallback.
+- The source query and `PickBrief` now both require exact `ContextScopeType.Project` plus `ContextReviewState.Reviewed`. The two predicates are deliberately repeated so future callers cannot bypass the boundary by supplying a mixed-scope section list.
+- Existing pulse tests now seed Reviewed Project sections. A regression test proves that a draft Project section and Reviewed Repo/Path/Task sections yield no Dashboard brief.
+- No Context authoring/review workflow, storage, schema or export behavior changed.
