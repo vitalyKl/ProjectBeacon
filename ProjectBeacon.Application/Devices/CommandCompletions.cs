@@ -1195,7 +1195,7 @@ internal sealed class ReleasePrepareCompletion : ICommandCompletion
             || !ReleasePreparePayload.MatchesSnapshot(verified.SnapshotJson, currentScope.Json))
         {
             release.RecordVerificationFailure(row.Id,
-                "The Release milestone/task scope changed after Prepare. Candidate evidence was not committed; cancel this Release and prepare a new one from the updated task scope.");
+                "The Release task scope, ReviewRun or local/external delivery evidence changed after Prepare. Candidate evidence was not committed; create a new Release and run Prepare to pin the current state.");
             AddAudit(db, project, releaseId, "project.release.verify_failed",
                 new
                 {
