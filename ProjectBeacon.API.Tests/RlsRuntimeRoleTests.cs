@@ -241,6 +241,52 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         Assert.Equal(s_orgA, organizations[0].Id);
     }
 
+
+    [Fact]
+    public async Task OrganizationDiscovery_RuntimeRole_UsesUnscopedWindowAndReturnsOnlyActorMemberships()
+    {
+        _postgres.RequirePostgres();
+
+        // Simulate a live circuit bound to organization B. ListOrgs must perform its
+        // own narrow unscoped RLS window, but return only Org rows linked to this user.
+        var currentTenant = new TenantContext();
+        currentTenant.Assign(null, s_orgB, unscoped: false);
+        var factory = new BeaconDbFactory(NewAppOptions(_appConn), currentTenant);
+        var globalTenant = new TenantContext();
+        globalTenant.Assign(null, null, unscoped: true);
+
+        await using (var probe = factory.CreateDbContext(globalTenant))
+        {
+            await using var command = probe.Database.GetDbConnection().CreateCommand();
+            command.CommandText = "SELECT current_setting('app.tenant_unscoped', true), (SELECT count(*) FROM \"OrgMembers\")";
+            await probe.Database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+            await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+            Assert.True(await reader.ReadAsync(TestContext.Current.CancellationToken));
+            Assert.Equal("true", reader.GetString(0));
+            Assert.Equal(2L, reader.GetInt64(1));
+        }
+
+        var handler = new ListOrgsHandler(factory);
+        var actor = new ActorContext(
+            ActorType.Human, _user, false, null, null, null, null, ApiTokenCapability.None);
+        var result = await handler.HandleAsync(
+            new ListOrgsCommand(new ListOrgsRequest(), actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        var organizations = result.Value!;
+        Assert.Equal(2, organizations.Count);
+        Assert.Contains(organizations, org => org.Id == s_orgA);
+        Assert.Contains(organizations, org => org.Id == s_orgB);
+
+        var outsider = actor with { UserId = Guid.NewGuid() };
+        var outsiderResult = await handler.HandleAsync(
+            new ListOrgsCommand(new ListOrgsRequest(), outsider),
+            TestContext.Current.CancellationToken);
+        Assert.True(outsiderResult.Success, outsiderResult.Error);
+        Assert.Empty(outsiderResult.Value!);
+    }
+
     [Fact]
     public async Task ProjectSearch_RuntimeRole_StaysInProjectScope_AndRejectsOrgMemberOnlyAccess()
     {

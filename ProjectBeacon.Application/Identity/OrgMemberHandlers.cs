@@ -253,7 +253,9 @@ public sealed class RemoveOrgMemberHandler : ICommandHandler<RemoveOrgMemberComm
             return Result.Failure("Organization and user ids are required.", ErrorKind.Validation);
 
         var isSelfLeave = actorUserId == request.UserId;
-        await using var db = _dbFactory.CreateDbContext();
+        var tenant = new TenantContext();
+        tenant.Assign(null, request.OrgId, unscoped: false);
+        await using var db = _dbFactory.CreateDbContext(tenant);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (!await ChangeOrgMemberRoleHandler.LockOrganizationAsync(db, transaction, request.OrgId, ct))
             return Result.Failure("Organization not found.", ErrorKind.NotFound);
