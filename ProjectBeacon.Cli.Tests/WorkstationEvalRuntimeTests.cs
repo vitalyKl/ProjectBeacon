@@ -77,7 +77,8 @@ public sealed class WorkstationEvalRuntimeTests
                 prompt = "Read a file and report.",
                 path = ".",
                 model = "beacon-local/test-model",
-                runtime = "maf"
+                runtime = "maf",
+                contextLimit = 8192
             });
 
             var result = await WorkstationEval.RunEvalTurnAsync(
@@ -90,6 +91,7 @@ public sealed class WorkstationEvalRuntimeTests
                 TestContext.Current.CancellationToken);
 
             Assert.True(result.Success, result.Error);
+            Assert.Equal(8192, runtime.Controls!.ContextLimit);
             Assert.Equal(1, runtime.StopServicesCount);
             using var document = JsonDocument.Parse(result.Value!);
             Assert.StartsWith("maf:session/", document.RootElement.GetProperty("transcriptRef").GetString());
