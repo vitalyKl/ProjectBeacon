@@ -279,6 +279,33 @@ public sealed class EvalPairHandlerTests : IDisposable
         Assert.All(storedRuns, run => Assert.Equal("maf", run.Runtime));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Pair_InvalidContextLimit_IsRejectedBeforeCreatingRunsOrCommands(int contextLimit)
+    {
+        var (user, project, task, device) = await SeedAsync();
+        await MakeOnlineAsync(device, project, user);
+
+        var request = Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work") with
+        {
+            ContextLimit = contextLimit
+        };
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(request, HumanActor(user.Id, project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal("Context limit must be a positive integer when supplied.", result.Error);
+
+        var runs = await new ListEvalRunsHandler(Factory()).HandleAsync(
+            new ListEvalRunsRequest(project.Id, task.Id),
+            TestContext.Current.CancellationToken);
+        Assert.True(runs.Success, runs.Error);
+        Assert.Empty(runs.Value!);
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task Pair_MissingControls_Fails()
     {
