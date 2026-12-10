@@ -2428,8 +2428,8 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="StageCancelled" xml:space="preserve">
     <value>Abgebrochen</value>
   </data>
-  <data name="WorkCancelled" xml:space="preserve">
-    <value>Arbeit abgebrochen.</value>
+  <data name="WorkCancellationRequested" xml:space="preserve">
+    <value>Abbruch angefordert. Ein laufender Pipeline-Turn bleibt aktiv, bis die Workstation seinen Stopp bestätigt; nicht bestätigte Befehle bleiben bis zur Wiederherstellung blockiert.</value>
   </data>
   <data name="ChatInputTokens" xml:space="preserve">
     <value>Eingabekontext</value>

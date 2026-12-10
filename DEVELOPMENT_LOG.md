@@ -3597,3 +3597,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Roadmap list/detail expose a safe typed Candidate projection: candidate/base/prepared/tree/manifest SHAs, warnings and per-task review/landing/PR evidence. Raw PreparationResultJson/SnapshotJson and task descriptions, review notes/findings, artifact references, command hashes and actor/workstation identifiers are not returned in ReleaseDto.
 - Replaced public raw Prepare-result JSON with a strictly validated HTTPS GitHub PR URL. Updated tag-time manifest validation to support integer schema v1/v2.
 - Added regression tests for schema-v2 task evidence, privacy-safe projections, malformed/external PR URL rejection and changed ReviewRun evidence after Prepare. No schema migration or new executor.
+
+
+### Report Pipeline cancellation as a request pending stop acknowledgement
+
+- Task Detail no longer reports "Work cancelled" immediately after a server cancellation handler returns. It now says cancellation was requested and a Running Pipeline turn remains active until the workstation confirms it stopped.
+- On a daemon advertising `pipeline-stop-ack-v1`, the server sends a device-scoped `CancelRunningCommand` bound to the exact command ID and generation. The daemon cancels that turn, waits for Native/MAF cleanup and managed-service process exit, then posts the matching `Cancelled=true` completion.
+- Without capability, or when process/service shutdown cannot be confirmed, the original command remains Running with an explicit unconfirmed-stop diagnostic and is held for at-most-once recovery. No UI success claim is made before acknowledgement.
+- Updated EN/RU/DE/JA/ZH resources. This wording applies to Pipeline session/subtask cancellation; local Eval/ReviewCheck and other long-running command types retain their separate cancellation contracts.

@@ -2436,8 +2436,8 @@
   <data name="StageCancelled" xml:space="preserve">
     <value>已取消</value>
   </data>
-  <data name="WorkCancelled" xml:space="preserve">
-    <value>工作已取消。</value>
+  <data name="WorkCancellationRequested" xml:space="preserve">
+    <value>已请求取消。正在运行的 Pipeline 回合会保持活动状态，直到工作站确认已停止；未确认的命令会一直阻塞，直至恢复处理。</value>
   </data>
   <data name="ChatInputTokens" xml:space="preserve">
     <value>输入上下文</value>
