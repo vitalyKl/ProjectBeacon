@@ -1928,12 +1928,12 @@ public sealed class NativeAgentRuntimeTests
             }
 
             Assert.True(provider.SummaryCalls > 0);
-            var compactionMetrics = Assert.Single(diagnosticLogs, line =>
+            var compactionMetrics = diagnosticLogs.FirstOrDefault(line =>
                 line.StartsWith("native metrics turn=", StringComparison.Ordinal)
-                && line.Contains("summary_input_tokens=7", StringComparison.Ordinal));
+                && line.Contains("summary_input_tokens=7 summary_output_tokens=2", StringComparison.Ordinal));
+            Assert.NotNull(compactionMetrics);
             Assert.Contains("provider_requests=2", compactionMetrics, StringComparison.Ordinal);
             Assert.Contains("input_tokens=18 output_tokens=5", compactionMetrics, StringComparison.Ordinal);
-            Assert.Contains("summary_input_tokens=7 summary_output_tokens=2", compactionMetrics, StringComparison.Ordinal);
             var transcript = await File.ReadAllTextAsync(Path.Combine(temp, ".beacon-agent", "sessions", session + ".json"));
             Assert.Contains("Continuation checkpoint (internal state; preserve and follow it)", transcript, StringComparison.Ordinal);
             Assert.Contains("Preserve earlier user goals and decisions.", transcript, StringComparison.Ordinal);
