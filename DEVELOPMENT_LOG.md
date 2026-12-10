@@ -3605,3 +3605,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - On a daemon advertising `pipeline-stop-ack-v1`, the server sends a device-scoped `CancelRunningCommand` bound to the exact command ID and generation. The daemon cancels that turn, waits for Native/MAF cleanup and managed-service process exit, then posts the matching `Cancelled=true` completion.
 - Without capability, or when process/service shutdown cannot be confirmed, the original command remains Running with an explicit unconfirmed-stop diagnostic and is held for at-most-once recovery. No UI success claim is made before acknowledgement.
 - Updated EN/RU/DE/JA/ZH resources. This wording applies to Pipeline session/subtask cancellation; local Eval/ReviewCheck and other long-running command types retain their separate cancellation contracts.
+
+
+### Restrict Dashboard Pulse brief to reviewed Project Context
+
+- The project-wide Dashboard brief now reads only `goals` and `definition_of_done` sections with `ScopeType.Project` and `ReviewState.Reviewed`.
+- Repo-, Path- and Task-scoped guidance is never promoted into project-wide Pulse context, and `NeedsReview` drafts remain out of the Dashboard summary until reviewed.
+- `PickBrief` repeats the scope/review predicates so callers cannot accidentally pass a broader section collection and reintroduce the fallback. Empty or missing reviewed Project sections produce an empty brief.
+- Added regression coverage for draft Project plus Reviewed Repo/Path/Task sections. No Context authoring/review workflow, API shape or schema change.
