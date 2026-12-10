@@ -99,6 +99,44 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
         Assert.Contains(included, message => message.Text?.Contains("recent-00", StringComparison.Ordinal) == true);
     }
 
+    [Fact]
+    public async Task CompactionCollapsesOldToolCallGroupsWithoutDroppingUserRequests()
+    {
+        const string taskPrompt = "Implement the original task.";
+        const string followUpPrompt = "Verify the final behavior.";
+        var index = new CompactionMessageIndex(new List<CompactionMessageGroup>());
+        index.AddGroup(
+            CompactionGroupKind.System,
+            [new ChatMessage(ChatRole.System, "Stable Beacon system instructions.")]);
+        index.AddGroup(
+            CompactionGroupKind.User,
+            [new ChatMessage(ChatRole.User, taskPrompt)],
+            turnIndex: 1);
+        var oldToolCall = index.AddGroup(
+            CompactionGroupKind.ToolCall,
+            [
+                new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("old-call", "read_file")]),
+                new ChatMessage(ChatRole.Tool, new string('x', 920))
+            ],
+            turnIndex: 1);
+        index.AddGroup(
+            CompactionGroupKind.User,
+            [new ChatMessage(ChatRole.User, followUpPrompt)],
+            turnIndex: 2);
+
+        var strategy = new PipelineTaskPreservingCompactionStrategy(512, 64, taskPrompt);
+        var compacted = await strategy.CompactAsync(index, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.True(compacted);
+        Assert.True(oldToolCall.IsExcluded);
+        Assert.Equal("Collapsed by ToolResultCompactionStrategy", oldToolCall.ExcludeReason);
+        var userPrompts = index.GetIncludedMessages()
+            .Where(message => message.Role == ChatRole.User)
+            .Select(message => message.Text ?? string.Empty)
+            .ToArray();
+        Assert.Equal(new[] { taskPrompt, followUpPrompt }, userPrompts);
+    }
+
     private static CompactionMessageIndex CreateLongHistory(
         string taskPrompt,
         string followUpPrompt,
