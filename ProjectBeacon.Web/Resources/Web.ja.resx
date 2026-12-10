@@ -4127,4 +4127,6 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>このタスクの Review または Landing 証跡は記録されていません。</value></data>
   <data name="ReleaseTaskDeliveryEvidence" xml:space="preserve"><value>タスクごとの Review・Delivery 証跡</value></data>
   <data name="PipelineAttempt" xml:space="preserve"><value>試行 {0}</value></data>
+  <data name="OtherReviewItems" xml:space="preserve"><value>その他のレビュー項目</value></data>
+  <data name="NoOtherReviewItems" xml:space="preserve"><value>その他のレビュー項目はありません。</value></data>
 </root>
