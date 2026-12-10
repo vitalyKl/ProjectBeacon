@@ -102,6 +102,8 @@ public sealed class InboxRenderTests : BUnitRenderBase
         Assert.NotNull(contextTime?.GetAttribute("datetime"));
         Assert.NotNull(decisionTime?.GetAttribute("datetime"));
         Assert.NotNull(constraintTime?.GetAttribute("datetime"));
+        Assert.DoesNotContain("0001-01-01", decisionTime!.GetAttribute("datetime"), StringComparison.Ordinal);
+        Assert.DoesNotContain("0001-01-01", constraintTime!.GetAttribute("datetime"), StringComparison.Ordinal);
 
         var buttons = cut.FindAll("button")
             .Select(button => button.TextContent.Trim())
