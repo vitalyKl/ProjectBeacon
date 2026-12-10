@@ -46,9 +46,11 @@ public sealed class GetProjectPulseHandlerTests : IDisposable
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         _db.ContextSections.Add(ContextSection.Create(
-            "goals", "Goals", "Ship the pulse", project.Id, ContextScopeType.Project));
+            "goals", "Goals", "Ship the pulse", project.Id, ContextScopeType.Project,
+            reviewState: ContextReviewState.Reviewed));
         _db.ContextSections.Add(ContextSection.Create(
-            "definition_of_done", "DoD", "Tests pass", project.Id, ContextScopeType.Project));
+            "definition_of_done", "DoD", "Tests pass", project.Id, ContextScopeType.Project,
+            reviewState: ContextReviewState.Reviewed));
         _db.ContextSections.Add(ContextSection.Create(
             "architecture", "Architecture", "ignored", project.Id, ContextScopeType.Project));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -111,11 +113,14 @@ public sealed class GetProjectPulseHandlerTests : IDisposable
         var (alice, project) = await SeedMemberProject("P");
 
         _db.ContextSections.Add(ContextSection.Create(
-            "goals", "Repo goals", "repo body", project.Id, ContextScopeType.Repo, repoId: project.Id));
+            "goals", "Repo goals", "repo body", project.Id, ContextScopeType.Repo,
+            repoId: project.Id, reviewState: ContextReviewState.Reviewed));
         _db.ContextSections.Add(ContextSection.Create(
-            "goals", "Project goals", "project body", project.Id, ContextScopeType.Project));
+            "goals", "Project goals", "project body", project.Id, ContextScopeType.Project,
+            reviewState: ContextReviewState.Reviewed));
         _db.ContextSections.Add(ContextSection.Create(
-            "definition_of_done", "Empty DoD", "   ", project.Id, ContextScopeType.Project));
+            "definition_of_done", "Empty DoD", "   ", project.Id, ContextScopeType.Project,
+            reviewState: ContextReviewState.Reviewed));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var handler = new GetProjectPulseHandler(HandlerSqlite.Factory(_connection));
@@ -125,6 +130,43 @@ public sealed class GetProjectPulseHandlerTests : IDisposable
         Assert.Single(result.Value!.BriefSections);
         Assert.Equal("goals", result.Value.BriefSections[0].SectionId);
         Assert.Equal("project body", result.Value.BriefSections[0].BodyMarkdown);
+    }
+
+    [Fact]
+    public async Task Brief_ExcludesNeedsReviewAndNonProjectScopes()
+    {
+        var (alice, project) = await SeedMemberProject("P");
+        var task = TaskItem.Create("Scoped task", project.Id);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        _db.ContextSections.AddRange(
+            ContextSection.Create(
+                "goals", "Draft project goals", "unreviewed project body",
+                project.Id, ContextScopeType.Project,
+                reviewState: ContextReviewState.NeedsReview),
+            ContextSection.Create(
+                "goals", "Repo goals", "repo-scoped body",
+                project.Id, ContextScopeType.Repo,
+                repoId: project.Id, reviewState: ContextReviewState.Reviewed),
+            ContextSection.Create(
+                "definition_of_done", "Path DoD", "path-scoped body",
+                project.Id, ContextScopeType.Path,
+                repoId: project.Id, path: "src",
+                reviewState: ContextReviewState.Reviewed),
+            ContextSection.Create(
+                "definition_of_done", "Task DoD", "task-scoped body",
+                project.Id, ContextScopeType.Task,
+                taskId: task.Id, reviewState: ContextReviewState.Reviewed));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new GetProjectPulseHandler(HandlerSqlite.Factory(_connection));
+        var result = await handler.HandleAsync(
+            alice.Id, isAdmin: false, project.Id,
+            ct: TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success);
+        Assert.Empty(result.Value!.BriefSections);
     }
 
     [Fact]
