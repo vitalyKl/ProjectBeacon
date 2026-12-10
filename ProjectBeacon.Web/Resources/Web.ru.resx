@@ -4087,7 +4087,7 @@
   <data name="ReleaseManifestHash" xml:space="preserve"><value>SHA-256 manifest</value></data>
   <data name="ReleaseCandidatePreparedAt" xml:space="preserve"><value>Candidate проверен</value></data>
   <data name="ReleaseCandidateWarnings" xml:space="preserve"><value>Предупреждения подготовки</value></data>
-  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>Этот Candidate создан до фиксации доказательств по отдельным задачам. Доступны только неизменяемые основные SHA и manifest.</value></data>
+  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>Этот Candidate создан до фиксации доказательств по отдельным задачам. Создайте новый Release и выполните Prepare, чтобы закрепить доказательства Review и landing.</value></data>
   <data name="ReleaseTaskReview" xml:space="preserve"><value>Доказательство Review</value></data>
   <data name="ReleaseTaskLocalLanding" xml:space="preserve"><value>Локальный landing</value></data>
   <data name="ReleaseTaskExternalMerge" xml:space="preserve"><value>Внешний merge</value></data>
