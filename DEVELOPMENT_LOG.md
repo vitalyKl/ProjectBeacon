@@ -3588,3 +3588,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Full Chat restores the task through authenticated `GetTaskHandler`, verifies it belongs to the current project, shows the active task context and includes the validated TaskId in every prompt. New sessions created while task context is active use a task-specific title.
 - Added bUnit coverage for Dock URL handoff and full-page task-context restoration.
 - Confirmed the hidden polling report was already resolved: ChatDock checks visibility before database reads, and `ChatDock_PausesBackgroundReadsWhileHiddenOnFullChat_AndRefreshesWhenVisible` asserts no reads on /chat and resumed reads after navigation away.
+
+
+### Organization profile for Org Members without project membership
+
+- `ListOrgsHandler` now performs a narrow unscoped read bounded by the authenticated `Actor.UserId`: it selects distinct OrgIds from that user's exact OrgMember rows first, then returns only active Org rows in that ID set.
+- `/organization` discovers only those memberships, supports a local organization selector, and binds Org-only scope only to the exact selected profile/authorization operation. The general circuit/API tenant scope is unchanged.
+- An ordinary Org Member without ProjectMember can read their own organization profile and self-leave, but cannot list projects, read the roster/invites, or use management controls. `RemoveOrgMemberHandler` uses the exact Org-only scope for self-leave and retains last-active-Owner/operator-account guards. Independent ProjectMember access is not cascaded.
+- Added Application and BUnit tests for exact membership, outsider exclusion, self-leave and profile-only UI, plus a PostgreSQL runtime-role RLS integration test that exercises the real `ListOrgsHandler` from another Org scope. Updated the OrgHandlers query-filter bypass inventory from 4 to 5 with a per-query security justification. No schema change.
