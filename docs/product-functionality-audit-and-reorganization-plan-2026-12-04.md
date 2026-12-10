@@ -240,7 +240,7 @@ Task UI прошёл отдельную компоновочную работу.
 | Task branch / commits / PR | CLI / MCP / task pipeline | GROUP VISIBILITY | Отображать в задаче как delivery status |
 | GitHub PR status/checks | git_pr / Review | KEEP | Сохранить pinned source/base and proof checks |
 | GitLand | Task pipeline | KEEP | Сохранить server-authorized preview/execute/revert flow |
-| Release history | Roadmap | VERIFY / GAP | Проверить достаточность видимой истории изменений, тегов, CI и фактического deployed SHA |
+| Release history | Roadmap | PARTIAL — typed immutable Candidate evidence now includes per-task ReviewRun, local landing and external GitHub merge provenance plus Candidate/tree/manifest SHAs; task/review private content remains omitted. Unified project-wide Delivery overview and production CI/deployed digest timeline remain a separate GAP |
 | Delivery overview | отсутствует как единый экран | GAP | Добавить агрегированный обзор только после определения единого read model; не создавать альтернативный executor |
 | Reports | Reports | KEEP | Сохранить генерацию и просмотр отчётов |
 | Context cost report | Reports | KEEP | Оставить специализированным аналитическим отчётом |
