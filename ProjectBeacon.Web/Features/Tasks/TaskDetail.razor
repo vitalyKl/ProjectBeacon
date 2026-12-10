@@ -407,9 +407,6 @@ else
                                 && (s.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser or SessionStatus.Failed))
                             .OrderByDescending(s => s.LastActivityAt ?? s.LaunchedAt))
                         {
-                            <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center" Class="mt-1">
-                                <StatusChip Color="Color.Default" Label="@string.Format(L["PipelineAttempt"].Value, session.AttemptNumber)" />
-                            </MudStack>
                             <PipelineActivityPanel TaskId="TaskId" Session="session" />
                             @if (session.Status == SessionStatus.Failed)
                             {
