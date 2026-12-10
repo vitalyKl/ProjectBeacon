@@ -39,6 +39,31 @@ public sealed class ProjectGitSyncPreflightRuntimeTests
     }
 
     [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("{}", true)]
+    [InlineData("""{"capabilities":["git-sync-v1"]}""", true)]
+    [InlineData("""{"agentRuntime":{"runtime":"native"}}""", true)]
+    [InlineData("""{"agentRuntime":{"runtime":"native","available":true}}""", true)]
+    [InlineData("""{"agentRuntime":{"runtime":"native","healthy":true}}""", true)]
+    [InlineData("""{"agentRuntime":{"runtime":"maf"}}""", false)]
+    [InlineData("""{"agentRuntime":{"runtime":"maf","available":true}}""", false)]
+    [InlineData("""{"agentRuntime":{"runtime":"maf","healthy":true}}""", false)]
+    [InlineData("""{"agentRuntime":{"runtime":"maf","available":true,"healthy":true}}""", true)]
+    [InlineData("""{"agentRuntime":{"runtime":"maf","available":false,"healthy":true}}""", false)]
+    [InlineData("""{"agentRuntime":{"runtime":"maf","available":true,"healthy":false}}""", false)]
+    [InlineData("""{"agentRuntime":{"runtime":"maf","available":"true"}}""", false)]
+    [InlineData("""{"agentRuntime":{"runtime":"maf","Healthy":true,"healthy":true}}""", false)]
+    [InlineData("[]", false)]
+    [InlineData("{", false)]
+    public void IsActiveAgentRuntimeReady_PreservesLegacyDefaultsAndRejectsUnreadyOrMalformedStatus(
+        string? probeJson,
+        bool expected)
+    {
+        Assert.Equal(expected, ProjectGitSyncPreflight.IsActiveAgentRuntimeReady(probeJson));
+    }
+
+    [Theory]
     [InlineData("""{"agentRuntime":"opencode"}""")]
     [InlineData("""{"agentRuntime":"native","AgentRuntime":"native"}""")]
     [InlineData("""{"agentRuntime":null}""")]

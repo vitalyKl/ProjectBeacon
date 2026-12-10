@@ -411,6 +411,67 @@ internal static class ProjectGitSyncPreflight
         }
     }
 
+    /// <summary>
+    /// Checks readiness advertised by the active runtime heartbeat.
+    /// Older Native-only clients did not send the nested status object or readiness flags;
+    /// those clients retain the legacy ready default. Present but malformed flags fail closed.
+    /// </summary>
+    public static bool IsActiveAgentRuntimeReady(string? probeJson)
+    {
+        if (string.IsNullOrWhiteSpace(probeJson))
+            return true;
+
+        try
+        {
+            using var document = JsonDocument.Parse(probeJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+
+            var statusProperties = document.RootElement.EnumerateObject()
+                .Where(property => string.Equals(
+                    property.Name, "agentRuntime", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (statusProperties.Length == 0)
+                return true;
+            if (statusProperties.Length != 1 || statusProperties[0].Value.ValueKind != JsonValueKind.Object)
+                return false;
+
+            var activeRuntime = ReadActiveAgentRuntime(probeJson);
+            if (activeRuntime is null)
+                return false;
+
+            // MAF was introduced with this nested status contract and always emits both flags.
+            // Only older Native-only clients may omit readiness metadata without being rejected.
+            if (string.Equals(activeRuntime, "maf", StringComparison.Ordinal)
+                && (!HasExactlyOneReadyFlag(statusProperties[0].Value, "available")
+                    || !HasExactlyOneReadyFlag(statusProperties[0].Value, "healthy")))
+                return false;
+
+            return ReadOptionalReadyFlag(statusProperties[0].Value, "available")
+                && ReadOptionalReadyFlag(statusProperties[0].Value, "healthy");
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasExactlyOneReadyFlag(JsonElement status, string name)
+        => status.EnumerateObject().Count(property => string.Equals(
+            property.Name, name, StringComparison.OrdinalIgnoreCase)) == 1;
+
+    private static bool ReadOptionalReadyFlag(JsonElement status, string name)
+    {
+        var properties = status.EnumerateObject()
+            .Where(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (properties.Length == 0)
+            return true;
+
+        return properties.Length == 1
+            && properties[0].Value.ValueKind == JsonValueKind.True;
+    }
+
     /// <summary>Identifies Native for preferred selection; missing legacy values retain the Native default.</summary>
     public static bool IsNativeRuntime(string? workstationJson) =>
         string.Equals(ReadAgentRuntime(workstationJson), "native", StringComparison.Ordinal);

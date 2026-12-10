@@ -986,6 +986,20 @@ public sealed partial class DeviceHandlerTests
         await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
                 deviceId,
+                """{"agentRuntime":{"runtime":"maf","available":false,"healthy":false,"error":"MAF runtime is not ready"}}""",
+                """{"agentRuntime":"maf"}""",
+                instanceId)),
+            TestContext.Current.CancellationToken);
+
+        var unhealthyRuntime = await tokenHandler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(unhealthyRuntime.Success);
+        Assert.Equal(ErrorKind.Forbidden, unhealthyRuntime.Kind);
+        Assert.Contains("unavailable or unhealthy", unhealthyRuntime.Error, StringComparison.OrdinalIgnoreCase);
+
+        await new HeartbeatDeviceHandler(Factory()).HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                deviceId,
                 """{"agentRuntime":{"runtime":"maf","available":true,"healthy":true}}""",
                 """{"agentRuntime":"maf"}""",
                 instanceId)),
@@ -1117,6 +1131,20 @@ public sealed partial class DeviceHandlerTests
         Assert.False(staleRuntime.Success);
         Assert.Equal(ErrorKind.Forbidden, staleRuntime.Kind);
         Assert.Contains("configured and active workstation runtimes", staleRuntime.Error, StringComparison.OrdinalIgnoreCase);
+
+        await new HeartbeatDeviceHandler(Factory()).HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(
+                deviceId,
+                """{"agentRuntime":{"runtime":"native","available":false,"healthy":false,"error":"Runtime health check failed"}}""",
+                """{"agentRuntime":"native"}""",
+                instanceId)),
+            TestContext.Current.CancellationToken);
+
+        var unhealthyRuntime = await handler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(unhealthyRuntime.Success);
+        Assert.Equal(ErrorKind.Forbidden, unhealthyRuntime.Kind);
+        Assert.Contains("unavailable or unhealthy", unhealthyRuntime.Error, StringComparison.OrdinalIgnoreCase);
 
         await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(

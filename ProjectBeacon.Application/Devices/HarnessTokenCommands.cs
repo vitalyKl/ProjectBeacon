@@ -124,6 +124,10 @@ public sealed class IssueHarnessTokenHandler(
                 return Result.Failure<HarnessTokenDto>(
                     "The pipeline command's pinned runtime does not match the configured and active workstation runtimes. Restart the workstation client before retrying.",
                     ErrorKind.Forbidden);
+            if (!ProjectGitSyncPreflight.IsActiveAgentRuntimeReady(device.ProbeJson))
+                return Result.Failure<HarnessTokenDto>(
+                    $"The active '{activeRuntime}' workstation runtime reports that it is unavailable or unhealthy. Check runtime diagnostics and retry before issuing another harness token.",
+                    ErrorKind.Forbidden);
 
             var session = await db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Id == scope.SessionId && s.ProjectId == projectId, ct);
@@ -211,6 +215,10 @@ public sealed class IssueHarnessTokenHandler(
                 || !string.Equals(activeRuntime, evalScope.Runtime, StringComparison.Ordinal))
                 return Result.Failure<HarnessTokenDto>(
                     "The eval run is missing, out of scope, or its pinned runtime does not match the configured and active workstation runtimes.",
+                    ErrorKind.Forbidden);
+            if (!ProjectGitSyncPreflight.IsActiveAgentRuntimeReady(device.ProbeJson))
+                return Result.Failure<HarnessTokenDto>(
+                    $"The active '{activeRuntime}' workstation runtime reports that it is unavailable or unhealthy. Check runtime diagnostics and retry before issuing another eval token.",
                     ErrorKind.Forbidden);
         }
 
