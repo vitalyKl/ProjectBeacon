@@ -143,6 +143,8 @@ public sealed class EvalPairHandlerTests : IDisposable
         Assert.DoesNotContain("BriefProject", withoutPrompt);
 
         Assert.Equal(withPayload["controls"]!.ToJsonString(), withoutPayload["controls"]!.ToJsonString());
+        Assert.Equal(8192, withPayload["contextLimit"]!.GetValue<int>());
+        Assert.Equal(8192, withoutPayload["contextLimit"]!.GetValue<int>());
         var controls = withPayload["controls"]!.AsObject();
         Assert.Equal(180, controls["timeoutSeconds"]!.GetValue<int>());
         Assert.Equal("provider/test", controls["model"]!.GetValue<string>());
@@ -298,7 +300,8 @@ public sealed class EvalPairHandlerTests : IDisposable
             ToolPermissions: "read",
             TimeoutSeconds: 180,
             RepoRevision: "abc123",
-            CheckCommand: "dotnet test");
+            CheckCommand: "dotnet test",
+            ContextLimit: 8192);
 
     [Fact]
     public async Task Pair_OfflineDevice_Fails()
