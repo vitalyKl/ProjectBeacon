@@ -3,6 +3,7 @@ namespace ProjectBeacon.Application.Context;
 using Application.Common;
 using Application.Authorization;
 using Application.Proposals;
+using Application.Releases;
 using Domain.Entities.Context;
 using Domain.Enums;
 using Application.Persistence;
@@ -48,7 +49,32 @@ public class UpsertContextNodeHandler
                 out var scopeError))
             return Result.Failure<ContextSectionDto>(scopeError ?? "Context scope is invalid.");
 
+        if (command.Request.ScopeType == ContextScopeType.Task)
+        {
+            // Task deletion takes the same project mutation lock before checking
+            // ContextSections. Serialize task-scoped context create/update with that
+            // delete path so a new reference cannot appear after its pre-delete check.
+            return await ReleaseScopeMutationCoordinator.ExecuteForProjectAsync(
+                _dbFactory,
+                command.Request.ProjectId,
+                Array.Empty<Guid?>(),
+                (db, token) => HandleCoreAsync(
+                    command, isDraft, authorId, db, path, token),
+                ct);
+        }
+
         await using var db = _dbFactory.CreateDbContext();
+        return await HandleCoreAsync(command, isDraft, authorId, db, path, ct);
+    }
+
+    private async Task<Result<ContextSectionDto>> HandleCoreAsync(
+        UpsertContextNodeCommand command,
+        bool isDraft,
+        string? authorId,
+        IBeaconDb db,
+        string path,
+        CancellationToken ct)
+    {
         if (isDraft)
         {
             if (command.Actor is not { } draftActor
