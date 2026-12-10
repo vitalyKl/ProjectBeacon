@@ -599,7 +599,6 @@ public sealed class ProjectLifecycleTests : IDisposable
             .SingleAsync(TestContext.Current.CancellationToken));
     }
 
-
     [Fact]
     public async Task Delete_TaskReferencedByTaskScopedContextReturnsConflict()
     {
