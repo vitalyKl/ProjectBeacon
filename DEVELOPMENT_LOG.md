@@ -3613,3 +3613,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - `/organization` discovers only those memberships, supports a local organization selector, and binds Org-only scope only to the exact selected profile/authorization operation. The general circuit/API tenant scope is unchanged.
 - An ordinary Org Member without ProjectMember can read their own organization profile and self-leave, but cannot list projects, read the roster/invites, or use management controls. `RemoveOrgMemberHandler` uses the exact Org-only scope for self-leave and retains last-active-Owner/operator-account guards. Independent ProjectMember access is not cascaded.
 - Added Application and BUnit tests for exact membership, outsider exclusion, self-leave and profile-only UI, plus a PostgreSQL runtime-role RLS integration test that exercises the real `ListOrgsHandler` from another Org scope. Updated the `OrgHandlers` query-filter bypass inventory from 4 to 5 with a per-query security justification. No schema change.
+
+
+### Restrict Dashboard Pulse to reviewed Project Context
+
+- The project-wide Dashboard brief now reads only `goals` and `definition_of_done` sections with `ScopeType.Project` and `ReviewState.Reviewed`.
+- Repo-, Path- and Task-scoped guidance is never promoted into project-wide Pulse context, and `NeedsReview` drafts remain out of the Dashboard summary until reviewed.
+- `PickBrief` repeats the scope/review predicates so callers cannot accidentally pass a broader section collection and reintroduce the fallback. Empty or missing reviewed Project sections produce an empty brief.
+- Added regression coverage for draft Project plus Reviewed Repo/Path/Task sections. No Context authoring/review workflow, API shape or schema change.
