@@ -4125,4 +4125,5 @@
   <data name="ReleaseTaskMergeCommit" xml:space="preserve"><value>合并提交</value></data>
   <data name="ReleaseTaskPullRequest" xml:space="preserve"><value>GitHub PR</value></data>
   <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>此任务未记录 Review 或 Landing 证据。</value></data>
+  <data name="ReleaseTaskDeliveryEvidence" xml:space="preserve"><value>每项任务的 Review 与交付证据</value></data>
 </root>
