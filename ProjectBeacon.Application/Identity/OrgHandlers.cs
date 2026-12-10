@@ -181,27 +181,26 @@ public class ListOrgsHandler : ICommandHandler<ListOrgsCommand, Result<IList<Org
         if (!command.Actor.IsHuman || command.Actor.UserId is not { } userId || userId == Guid.Empty)
             return Result.Forbidden<IList<OrgDto>>();
 
-        // Keep the caller's bound tenant for member queries so PostgreSQL RLS receives
-        // the same organization scope as the request. Only a verified system admin uses
-        // the explicit unscoped operator path.
-        IBeaconDb db;
-        if (command.Actor.IsAdmin)
-        {
-            var tenant = new TenantContext();
-            tenant.Assign(null, null, unscoped: true);
-            db = _dbFactory.CreateDbContext(tenant);
-        }
-        else
-        {
-            db = _dbFactory.CreateDbContext();
-        }
-        await using var dbScope = db;
+        // Organization discovery must also work for an Org Member who has no
+        // ProjectMember row and therefore has no ambient project/org tenant binding.
+        // This is a deliberately narrow unscoped read: membership ids are derived only
+        // from the authenticated UserId, then only those active Org rows are returned.
+        var tenant = new TenantContext();
+        tenant.Assign(null, null, unscoped: true);
+        await using var db = _dbFactory.CreateDbContext(tenant);
 
-        var query = db.Orgs.Where(org => org.LifecycleStatus == OrganizationLifecycleStatus.Active);
+        var query = db.Orgs.IgnoreQueryFilters()
+            .Where(org => org.LifecycleStatus == OrganizationLifecycleStatus.Active);
         if (!command.Actor.IsAdmin)
         {
-            query = query.Where(org => db.OrgMembers.IgnoreQueryFilters().Any(member =>
-                member.OrgId == org.Id && member.UserId == userId));
+            var memberOrgIds = await db.OrgMembers.IgnoreQueryFilters()
+                .Where(member => member.UserId == userId)
+                .Select(member => member.OrgId)
+                .Distinct()
+                .ToListAsync(ct);
+            if (memberOrgIds.Count == 0)
+                return Result.Ok<IList<OrgDto>>([]);
+            query = query.Where(org => memberOrgIds.Contains(org.Id));
         }
 
         var orgs = await query
