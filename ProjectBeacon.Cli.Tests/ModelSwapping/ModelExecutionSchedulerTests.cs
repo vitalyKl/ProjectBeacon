@@ -284,6 +284,32 @@ public sealed class ModelExecutionSchedulerTests
         Assert.Equal(new[] { "A:start", "B:start", "B:end", "A:resume", "C:start" }, order);
     }
 
+
+    [Fact]
+    public async Task AnswerArrivingBeforeResumeCallbackRegistration_ImmediatelyResumesPausedTicket()
+    {
+        var scheduler = new ModelExecutionScheduler();
+        var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resumed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ct = TestContext.Current.CancellationToken;
+
+        await scheduler.RunModelTaskAsync(false, async lease =>
+        {
+            var result = await lease.WaitForUserAsync(answer.Task, ct, callback =>
+            {
+                // Simulate the answer racing ahead of callback registration. The real
+                // NativePendingFormState invokes the callback immediately in this case.
+                answer.TrySetResult("approved");
+                if (answer.Task.IsCompleted)
+                    callback();
+            });
+            Assert.Equal("approved", result);
+            resumed.TrySetResult(true);
+        }, ct);
+
+        await resumed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+    }
+
     [Fact]
     public async Task ExclusiveTask_HoldsQueueAcrossNonWaitingWork()
     {
