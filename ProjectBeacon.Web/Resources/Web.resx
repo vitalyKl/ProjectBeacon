@@ -4140,4 +4140,6 @@ No Beacon-hosted coding agent.</value>
   <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>No task-level review or landing evidence was captured.</value></data>
   <data name="ReleaseTaskDeliveryEvidence" xml:space="preserve"><value>Per-task review and delivery evidence</value></data>
   <data name="PipelineAttempt" xml:space="preserve"><value>Attempt {0}</value></data>
+  <data name="OtherReviewItems" xml:space="preserve"><value>Other review items</value></data>
+  <data name="NoOtherReviewItems" xml:space="preserve"><value>No other review items.</value></data>
 </root>
