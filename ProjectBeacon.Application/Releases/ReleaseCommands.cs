@@ -3,6 +3,20 @@ namespace ProjectBeacon.Application.Releases;
 using Application.Authorization;
 using Domain.Enums;
 
+public sealed record ReleaseCandidateProofDto(
+    Guid CandidateId,
+    string Version,
+    string TagName,
+    string TargetBranch,
+    string BaseSha,
+    string PreparedCommitSha,
+    string CandidateSha,
+    string CandidateTreeSha,
+    int VersionPolicyRevision,
+    int ReleaseRevision,
+    string ManifestSha256,
+    DateTime PreparedAtUtc);
+
 public sealed record ReleaseDto(
     Guid Id,
     Guid ProjectId,
@@ -34,7 +48,8 @@ public sealed record ReleaseDto(
     string? DeploymentWorkflowRunUrl = null,
     string? DeployedVersion = null,
     string? DeployedCommitSha = null,
-    DateTime? DeployedAtUtc = null);
+    DateTime? DeployedAtUtc = null,
+    ReleaseCandidateProofDto? CandidateProof = null);
 
 public sealed record CreateReleaseRequest(
     string Name,

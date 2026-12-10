@@ -562,6 +562,85 @@ public sealed class ReleaseHandlerTests : IDisposable
     }
 
 
+
+    [Fact]
+    public async Task ListAndGetRelease_ExposeTypedImmutableCandidateProofWithoutRawSnapshot()
+    {
+        const string version = "0.7.5.9";
+        const string tagName = "v0.7.5.9";
+        var project = await _db.Projects.SingleAsync(
+            item => item.Id == _projectId, TestContext.Current.CancellationToken);
+        var release = Release.Create("Typed candidate evidence", null, _projectId, version, "main", 1);
+        release.TransitionTo(ReleaseStatus.InProgress);
+
+        var deviceId = Guid.NewGuid();
+        var candidateId = Guid.NewGuid();
+        var prepareCommandId = Guid.NewGuid();
+        var verifyCommandId = Guid.NewGuid();
+        release.BeginPreparation(
+            deviceId, candidateId, prepareCommandId, """{"version":"0.7.5.9"}""");
+        release.RecordPrepareSuccess(
+            prepareCommandId, """{"pullRequestUrl":"https://github.com/acme/project/pull/42"}""");
+        release.BeginVerification(deviceId, verifyCommandId);
+
+        var baseSha = new string('1', 40);
+        var preparedCommitSha = new string('2', 40);
+        var candidateSha = new string('a', 40);
+        var candidateTreeSha = new string('b', 40);
+        var manifestSha = new string('c', 64);
+        var preparedAt = DateTime.UtcNow.AddMinutes(-1);
+        var snapshot = ReleaseCandidateSnapshot.Create(
+            _projectId,
+            release.Id,
+            candidateId,
+            deviceId,
+            version,
+            tagName,
+            "main",
+            baseSha,
+            preparedCommitSha,
+            candidateSha,
+            candidateTreeSha,
+            project.VersionPolicyRevision,
+            release.Revision,
+            manifestSha,
+            """{"files":[{"path":"private/task-description.md","content":"must not be exposed"}],"checks":[]}""",
+            preparedAt);
+        release.MarkCandidate(snapshot);
+
+        _db.Releases.Add(release);
+        _db.ReleaseCandidateSnapshots.Add(snapshot);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var list = await new ListProjectReleasesHandler(Factory()).HandleAsync(
+            new ListProjectReleasesCommand(new ListProjectReleasesRequest(_projectId), MemberActor()),
+            TestContext.Current.CancellationToken);
+        Assert.True(list.Success, list.Error);
+        var listed = Assert.Single(list.Value!);
+        Assert.NotNull(listed.CandidateProof);
+        Assert.Equal(candidateId, listed.CandidateProof.CandidateId);
+        Assert.Equal(version, listed.CandidateProof.Version);
+        Assert.Equal(tagName, listed.CandidateProof.TagName);
+        Assert.Equal("main", listed.CandidateProof.TargetBranch);
+        Assert.Equal(baseSha, listed.CandidateProof.BaseSha);
+        Assert.Equal(preparedCommitSha, listed.CandidateProof.PreparedCommitSha);
+        Assert.Equal(candidateSha, listed.CandidateProof.CandidateSha);
+        Assert.Equal(candidateTreeSha, listed.CandidateProof.CandidateTreeSha);
+        Assert.Equal(project.VersionPolicyRevision, listed.CandidateProof.VersionPolicyRevision);
+        Assert.Equal(manifestSha, listed.CandidateProof.ManifestSha256);
+        Assert.Equal(preparedAt, listed.CandidateProof.PreparedAtUtc);
+
+        var detail = await new GetReleaseHandler(Factory()).HandleAsync(
+            new GetReleaseCommand(new GetReleaseRequest(release.Id, _projectId), MemberActor()),
+            TestContext.Current.CancellationToken);
+        Assert.True(detail.Success, detail.Error);
+        Assert.NotNull(detail.Value!.CandidateProof);
+        Assert.Equal(candidateSha, detail.Value.CandidateProof.CandidateSha);
+        Assert.Equal(candidateTreeSha, detail.Value.CandidateProof.CandidateTreeSha);
+        Assert.DoesNotContain("private/task-description.md", System.Text.Json.JsonSerializer.Serialize(detail.Value));
+        Assert.DoesNotContain("must not be exposed", System.Text.Json.JsonSerializer.Serialize(detail.Value));
+    }
+
     [Fact]
     public async Task PublishAndCompletion_RehydrateCandidateSnapshotAcrossFreshDbContexts()
     {
