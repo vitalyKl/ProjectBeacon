@@ -374,7 +374,10 @@ public class GetProjectPulseHandler
             .CountAsync(s => s.ProjectId == project.Id && s.Status == SessionStatus.Active, ct);
 
         var sections = await db.ContextSections.IgnoreQueryFilters()
-            .Where(s => s.ProjectId == project.Id && PulseSectionIds.Contains(s.SectionId))
+            .Where(s => s.ProjectId == project.Id
+                && s.ScopeType == ContextScopeType.Project
+                && s.ReviewState == ContextReviewState.Reviewed
+                && PulseSectionIds.Contains(s.SectionId))
             .ToListAsync(ct);
 
         var peek = tasks
@@ -404,10 +407,11 @@ public class GetProjectPulseHandler
         foreach (var id in PulseSectionIds)
         {
             var picked = sections
-                .Where(s => s.SectionId == id && !string.IsNullOrWhiteSpace(s.BodyMarkdown))
-                .OrderBy(s => s.ScopeType)
-                .ThenByDescending(s => s.ReviewState)
-                .ThenByDescending(s => s.UpdatedAt)
+                .Where(s => s.SectionId == id
+                    && s.ScopeType == ContextScopeType.Project
+                    && s.ReviewState == ContextReviewState.Reviewed
+                    && !string.IsNullOrWhiteSpace(s.BodyMarkdown))
+                .OrderByDescending(s => s.UpdatedAt)
                 .FirstOrDefault();
             if (picked is not null)
                 result.Add(new PulseBriefSectionDto(picked.SectionId, picked.Title, picked.BodyMarkdown.Trim()));
