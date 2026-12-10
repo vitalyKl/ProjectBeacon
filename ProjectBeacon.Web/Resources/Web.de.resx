@@ -4110,7 +4110,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ReleaseManifestHash" xml:space="preserve"><value>Manifest-SHA-256</value></data>
   <data name="ReleaseCandidatePreparedAt" xml:space="preserve"><value>Candidate verifiziert</value></data>
   <data name="ReleaseCandidateWarnings" xml:space="preserve"><value>Warnungen zur Vorbereitung</value></data>
-  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>Dieser Candidate wurde vor der Erfassung von Nachweisen pro Aufgabe erstellt. Verfügbar sind nur die unveränderlichen Top-Level-SHAs und das Manifest.</value></data>
+  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>Dieser Candidate wurde vor der Erfassung von Nachweisen pro Aufgabe erstellt. Erstellen Sie ein neues Release und führen Sie Prepare aus, um Review- und Landing-Nachweise zu fixieren.</value></data>
   <data name="ReleaseTaskReview" xml:space="preserve"><value>Review-Nachweis</value></data>
   <data name="ReleaseTaskLocalLanding" xml:space="preserve"><value>Lokales Landing</value></data>
   <data name="ReleaseTaskExternalMerge" xml:space="preserve"><value>Externer Merge</value></data>
