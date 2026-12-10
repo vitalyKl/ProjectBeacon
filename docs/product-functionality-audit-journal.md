@@ -778,3 +778,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Corrected the feature index to reflect merged PR #399: 30-calendar-day Project Trash/Restore, Organization Owner/System Admin lifecycle authorization, EF/RLS hiding and server-side purge are shipped; user-owned devices and workstation files/worktrees are not deleted.
 - Corrected the feature index and audit roadmap to reflect merged PR #411: deterministic exact-project search is shipped and its final Linux/PostgreSQL, Windows and macOS CI passed.
 - These corrections change documentation status only. Personal workspace onboarding/conversion, provider-backed billing, individual data-subject export/erasure, durable customer Attention/Notifications, unified Delivery overview and production/browser acceptance remain separate open workstreams.
+
+## 2026-12-10 — Preserve Task-scoped Context when deleting a task
+
+- A task can be referenced by a project `ContextSection` with `ScopeType.Task`. `DeleteTaskHandler` previously removed the Task without checking this nullable parent reference, leaving project knowledge attached to a non-existent task.
+- Deletion now fails with Conflict when an exact `ProjectId + TaskId` ContextSection exists. The caller must explicitly remove or re-scope the context first.
+- The check executes before any pipeline cancellation, history cleanup or task deletion. Regression coverage verifies that the Task and ContextSection both remain persisted after the rejected delete.
+- This is independent of project Trash/Restore: Project soft-delete retains the full project graph for recovery, while Task deletion remains an immediate destructive action.
