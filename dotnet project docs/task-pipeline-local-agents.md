@@ -59,6 +59,6 @@ Pipeline review is the product's reviewer session and verdict. `Skills/cold-diff
 
 ### Pipeline retry attempt lineage
 
-- Every Planner, Actor and Review session is a durable attempt row. The first attempt is numbered 1; each explicit retry increments the counter within the exact Task + Role + optional Subtask stream and records the immediately preceding PipelineSession ID.
+- Every Planner, Actor and Review session is a durable attempt row. The first attempt is numbered 1; each explicit retry increments its parent session's attempt number and records the immediately preceding PipelineSession ID; independent Planner/Actor turns form separate chains.
 - Retrying never overwrites the failed/closed session. `Subtask.ReopenCount` remains a separate subtask lifecycle value and is not used as the Pipeline attempt number.
 - API and Task UI expose the attempt number; `RetryOfSessionId` remains a safe session identifier for history navigation and future analytics.
