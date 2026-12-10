@@ -751,3 +751,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - An Org Member without ProjectMember can read the profile and self-leave; roster, invitations and management controls remain Owner/Admin-only. `RemoveOrgMemberHandler` uses the exact Org-only tenant context for self-leave. Existing last-active-Owner and operator-account guards remain in force; independent ProjectMember rows are not cascaded.
 - BUnit and Application regression tests cover exact membership discovery, outsider exclusion, self-leave and the profile-only UI surface. `RlsRuntimeRoleTests` additionally runs `ListOrgsHandler` as the non-superuser PostgreSQL runtime role from a tenant bound to another Org, verifies the explicit unscoped RLS window and confirms the handler returns only the caller's exact memberships (and none for an outsider).
 - No broad Org-only tenant/API scope was introduced; no schema change.
+
+
+## 2026-12-10 — Dashboard Pulse uses only reviewed Project Context
+
+### Confirmed scope leak and correction
+- `GetProjectPulseHandler` queried `goals` and `definition_of_done` sections across all Context scopes and let `PickBrief` prioritize scope/review ordering. A `NeedsReview` Project draft could therefore appear in the Dashboard brief, and Repo/Path/Task sections could become a project-level fallback.
+- The source query and `PickBrief` now both require exact `ContextScopeType.Project` plus `ContextReviewState.Reviewed`. The two predicates are deliberately repeated so future callers cannot bypass the boundary by supplying a mixed-scope section list.
+- Existing pulse tests now seed Reviewed Project sections. A regression test proves that a draft Project section and Reviewed Repo/Path/Task sections yield no Dashboard brief.
+- No Context authoring/review workflow, storage, schema or export behavior changed.
