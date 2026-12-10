@@ -144,7 +144,8 @@ public static class WorkstationEval
         {
             await runtime.SendPromptAsync(sessionId, prompt, model, ct, new AgentPromptControls(temperature, reasoningEffort, toolPermissions)
             {
-                HarnessAuthorization = evalAuthorization
+                HarnessAuthorization = evalAuthorization,
+                MetricsCorrelationId = evalRunId
             });
 
             var seen = new HashSet<string>(StringComparer.Ordinal);

@@ -57,6 +57,11 @@ public sealed record AgentPromptControls(double? Temperature, string? ReasoningE
     public int? ContextLimit { get; init; }
     public int? MaxTokens { get; init; }
     public AgentHarnessAuthorization? HarnessAuthorization { get; init; }
+    /// <summary>
+    /// Optional opaque EvalRun identifier used only to correlate privacy-safe benchmark metrics.
+    /// It is not an authorization credential and must never influence tool permissions.
+    /// </summary>
+    public Guid? MetricsCorrelationId { get; init; }
     /// <summary>Additional system-level execution context, such as the isolated worktree environment contract.</summary>
     public string? SystemPromptAddition { get; init; }
 }
