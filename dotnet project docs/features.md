@@ -202,4 +202,4 @@ Do not infer that a capability is shipped merely because a DTO, interface, enum 
 - The first additional collaborator requires a confirmed, priced in-place Personal-to-Team conversion; preserve workspace/project identity and data.
 - Team seats count unique active users across OrgMember and ProjectMember access plus distinct pending Org/Project invitations. Invites across projects do not create duplicate seats; project invites cannot bypass capacity.
 - Subscription belongs to the workspace; payer/payment method belong to a user. Current invite-only Alpha and manual invoice behavior remain unchanged until separate implementation PRs.
-
+- Pipeline session history records one-based attempt numbers and a parent retry-session ID. Retrying creates a new immutable attempt row; prior session status/failure/activity remain available instead of being overwritten.
