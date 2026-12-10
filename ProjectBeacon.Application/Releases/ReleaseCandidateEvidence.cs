@@ -97,6 +97,8 @@ internal static class ReleaseCandidateEvidenceProjection
     {
         using var document = JsonDocument.Parse(snapshot.SnapshotJson);
         var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+            throw new JsonException("Candidate evidence snapshot root must be an object.");
         var schemaVersion = ReadInt(root, "schemaVersion");
         var warnings = ReadStrings(root, "warnings").ToList();
         var tasks = new List<ReleaseCandidateTaskEvidenceDto>();
@@ -142,6 +144,8 @@ internal static class ReleaseCandidateEvidenceProjection
 
         if (schemaVersion < 2)
             warnings.Add("This Candidate predates per-task ReviewRun and landing evidence capture.");
+        else if (schemaVersion != 2)
+            warnings.Add("This Candidate uses an unsupported per-task evidence schema version.");
 
         return new ReleaseCandidateEvidenceDto(
             schemaVersion,
@@ -154,7 +158,7 @@ internal static class ReleaseCandidateEvidenceProjection
             snapshot.CandidateTreeSha,
             snapshot.ManifestSha256,
             snapshot.PreparedAtUtc,
-            schemaVersion >= 2,
+            schemaVersion == 2,
             warnings.Distinct(StringComparer.Ordinal).ToArray(),
             tasks);
     }
