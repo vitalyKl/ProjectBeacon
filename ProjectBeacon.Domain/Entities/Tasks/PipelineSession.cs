@@ -18,6 +18,10 @@ public class PipelineSession : Entity, IProjectScoped
     public SessionStatus Status { get; private set; }
     public string? ExternalSessionId { get; private set; }
     public Guid? ModelBackendId { get; private set; }
+    /// <summary>One-based execution attempt number within the task/role/subtask lineage.</summary>
+    public int AttemptNumber { get; private set; } = 1;
+    /// <summary>The immediately preceding session that this retry continues, if any.</summary>
+    public Guid? RetryOfSessionId { get; private set; }
     public string? LaunchSpec { get; private set; }
     public string PromptContext { get; private set; } = string.Empty;
     /// <summary>Latest bounded activity snapshot reported by the workstation while this session runs.</summary>
@@ -36,10 +40,15 @@ public class PipelineSession : Entity, IProjectScoped
         string promptContext,
         Guid? subtaskId = null,
         Guid? modelBackendId = null,
-        string? launchSpec = null)
+        string? launchSpec = null,
+        Guid? retryOfSessionId = null,
+        int attemptNumber = 1)
     {
         if (string.IsNullOrWhiteSpace(promptContext))
             throw new ArgumentException("Prompt context cannot be empty.", nameof(promptContext));
+        if (attemptNumber < 1 || (attemptNumber == 1 && retryOfSessionId is not null)
+            || (attemptNumber > 1 && (retryOfSessionId is null || retryOfSessionId == Guid.Empty)))
+            throw new ArgumentOutOfRangeException(nameof(attemptNumber), "Attempt lineage must start at one and retries must identify their preceding session.");
 
         var session = Entity.New<PipelineSession>();
         session.TaskId = taskId;
@@ -49,6 +58,8 @@ public class PipelineSession : Entity, IProjectScoped
         session.SubtaskId = subtaskId;
         session.ModelBackendId = modelBackendId;
         session.LaunchSpec = launchSpec;
+        session.AttemptNumber = attemptNumber;
+        session.RetryOfSessionId = retryOfSessionId;
         session.Status = SessionStatus.Ready;
         return session;
     }

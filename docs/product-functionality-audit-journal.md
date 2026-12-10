@@ -760,3 +760,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The source query and `PickBrief` now both require exact `ContextScopeType.Project` plus `ContextReviewState.Reviewed`. The two predicates are deliberately repeated so future callers cannot bypass the boundary by supplying a mixed-scope section list.
 - Existing pulse tests now seed Reviewed Project sections. A regression test proves that a draft Project section and Reviewed Repo/Path/Task sections yield no Dashboard brief.
 - No Context authoring/review workflow, storage, schema or export behavior changed.
+
+
+## 2026-12-10 — Persist Pipeline retry attempt lineage
+
+### Confirmed gap and correction
+- `RetryPipelineSessionHandler` created a new `PipelineSession` while retaining the previous row, but there was no typed relationship between attempts. `Subtask.ReopenCount` is a subtask lifecycle counter, not a generic Planner/Actor/Review attempt number.
+- `PipelineSession` now stores a one-based `AttemptNumber` and nullable `RetryOfSessionId`. First runs remain attempt 1; each retry increments the preceding session's attempt number and points to that exact parent, preserving separate retry chains even when multiple turns exist for the same role.
+- The API DTO exposes both fields; Task Pipeline, Task Detail Activity and subtask cards show the attempt number. Failed/closed prior sessions remain immutable history.
+- Added a database migration with existing rows backfilled to attempt 1, plus regression assertions for Planner and Actor retry lineage.
+- Usage metrics remain a separate concern: raw workstation result JSON is not promoted into normalized per-attempt usage by this change.

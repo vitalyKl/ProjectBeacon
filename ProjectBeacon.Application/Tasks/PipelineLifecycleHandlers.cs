@@ -907,6 +907,10 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
             };
             if (!expectedStage)
                 return Result.Failure<PipelineSessionDto>($"Cannot retry {previous.Role} session while the pipeline is in stage {task.PipelineStage}.");
+            if (previous.AttemptNumber == int.MaxValue)
+                return Result.Failure<PipelineSessionDto>(
+                    "The Pipeline retry lineage counter is exhausted for this session.",
+                    ErrorKind.Conflict);
 
             if (previous.Role == PipelineRole.Planner)
             {
@@ -989,7 +993,9 @@ public sealed class RetryPipelineSessionHandler : ICommandHandler<RetryPipelineS
                 previous.PromptContext,
                 previous.SubtaskId,
                 spawned.ModelBackendId,
-                spawned.LaunchSpec);
+                spawned.LaunchSpec,
+                retryOfSessionId: previous.Id,
+                attemptNumber: previous.AttemptNumber + 1);
             db.PipelineSessions.Add(retry);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);

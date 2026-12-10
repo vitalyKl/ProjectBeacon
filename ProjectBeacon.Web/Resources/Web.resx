@@ -4139,4 +4139,5 @@ No Beacon-hosted coding agent.</value>
   <data name="ReleaseTaskPullRequest" xml:space="preserve"><value>GitHub PR</value></data>
   <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>No task-level review or landing evidence was captured.</value></data>
   <data name="ReleaseTaskDeliveryEvidence" xml:space="preserve"><value>Per-task review and delivery evidence</value></data>
+  <data name="PipelineAttempt" xml:space="preserve"><value>Attempt {0}</value></data>
 </root>

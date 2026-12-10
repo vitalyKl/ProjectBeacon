@@ -17,8 +17,15 @@ public class PipelineSessionConfiguration : IEntityTypeConfiguration<PipelineSes
         entity.Property(e => e.LaunchSpec).HasMaxLength(1000);
         entity.Property(e => e.PromptContext).IsRequired();
         entity.Property(e => e.ActivityJson).IsRequired().HasDefaultValue("{}");
+        entity.Property(e => e.AttemptNumber).IsRequired().HasDefaultValue(1);
         entity.Property(e => e.FailureReason).HasMaxLength(4000);
         entity.HasIndex(e => e.TaskId);
+        entity.HasIndex(e => new { e.TaskId, e.SubtaskId, e.Role, e.AttemptNumber });
+        entity.HasIndex(e => e.RetryOfSessionId);
+        entity.HasOne<PipelineSession>()
+            .WithMany()
+            .HasForeignKey(e => e.RetryOfSessionId)
+            .OnDelete(DeleteBehavior.SetNull);
         entity.HasOne(e => e.Task)
             .WithMany()
             .HasForeignKey(e => e.TaskId)

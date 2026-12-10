@@ -296,18 +296,49 @@ public sealed partial class PipelineHandlerTests
         Assert.NotEqual(started.Value.Id, retried.Value!.Id);
         Assert.Equal(SessionStatus.Ready, retried.Value.Status);
         Assert.Equal(PipelineRole.Planner, retried.Value.Role);
+        Assert.Equal(1, started.Value.AttemptNumber);
+        Assert.Null(started.Value.RetryOfSessionId);
+        Assert.Equal(2, retried.Value.AttemptNumber);
+        Assert.Equal(started.Value.Id, retried.Value.RetryOfSessionId);
         Assert.Equal(backendId, retried.Value.ModelBackendId);
         Assert.Equal(started.Value.PromptContext, retried.Value.PromptContext);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var retryRow = await _db.PipelineSessions.SingleAsync(
+                session => session.Id == retried.Value.Id,
+                TestContext.Current.CancellationToken);
+            retryRow.Fail("retry attempt crashed");
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var retriedAgain = await new RetryPipelineSessionHandler(factory, spawner)
+            .HandleAsync(new RetryPipelineSessionCommand(
+                new RetryPipelineSessionRequest(retried.Value.Id),
+                PipelineTestActor.AdminFor(task.ProjectId)),
+                TestContext.Current.CancellationToken);
+        Assert.True(retriedAgain.Success, retriedAgain.Error);
+        Assert.Equal(3, retriedAgain.Value!.AttemptNumber);
+        Assert.Equal(retried.Value.Id, retriedAgain.Value.RetryOfSessionId);
 
         using (TenantScope.EnterUnscoped())
         {
             var attempts = await _db.PipelineSessions.AsNoTracking()
                 .Where(s => s.TaskId == task.Id)
                 .ToListAsync(TestContext.Current.CancellationToken);
-            Assert.Equal(2, attempts.Count);
-            var failedAttempt = Assert.Single(attempts, s => s.Status == SessionStatus.Failed);
-            Assert.Equal("native agent crashed", failedAttempt.FailureReason);
-            Assert.Single(attempts, s => s.Status == SessionStatus.Ready);
+            Assert.Equal(3, attempts.Count);
+            var firstAttempt = Assert.Single(attempts, s => s.Id == started.Value.Id);
+            var secondAttempt = Assert.Single(attempts, s => s.Id == retried.Value.Id);
+            var thirdAttempt = Assert.Single(attempts, s => s.Id == retriedAgain.Value.Id);
+            Assert.Equal("native agent crashed", firstAttempt.FailureReason);
+            Assert.Equal("retry attempt crashed", secondAttempt.FailureReason);
+            Assert.Equal(1, firstAttempt.AttemptNumber);
+            Assert.Null(firstAttempt.RetryOfSessionId);
+            Assert.Equal(2, secondAttempt.AttemptNumber);
+            Assert.Equal(firstAttempt.Id, secondAttempt.RetryOfSessionId);
+            Assert.Equal(3, thirdAttempt.AttemptNumber);
+            Assert.Equal(secondAttempt.Id, thirdAttempt.RetryOfSessionId);
+            Assert.Equal(SessionStatus.Ready, thirdAttempt.Status);
         }
     }
 
@@ -348,6 +379,8 @@ public sealed partial class PipelineHandlerTests
         Assert.Equal(PipelineRole.Actor, retried.Value!.Role);
         Assert.Equal(subtask.Value.Id, retried.Value.SubtaskId);
         Assert.Equal(backendId, retried.Value.ModelBackendId);
+        Assert.Equal(2, retried.Value.AttemptNumber);
+        Assert.Equal(actor.Value.Id, retried.Value.RetryOfSessionId);
 
         using (TenantScope.EnterUnscoped())
         {

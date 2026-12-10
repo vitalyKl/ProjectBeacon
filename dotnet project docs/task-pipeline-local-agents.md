@@ -55,3 +55,10 @@ Pipeline review is the product's reviewer session and verdict. `Skills/cold-diff
 
 - Eval and review-check subprocesses receive the caller's cancellation token. On cancellation, `ProcessRunner` kills the complete child process tree, waits for the direct process to exit and drains redirected output before the caller can clean up its isolated worktree.
 - This is distinct from Pipeline agent Stop/Ack: it applies to the bounded local eval/review-check process, not to an interactive Planner/Actor model turn.
+
+
+### Pipeline retry attempt lineage
+
+- Every Planner, Actor and Review session is a durable attempt row. The first attempt is numbered 1; each explicit retry increments its parent session's attempt number and records the immediately preceding PipelineSession ID; independent Planner/Actor turns form separate chains.
+- Retrying never overwrites the failed/closed session. `Subtask.ReopenCount` remains a separate subtask lifecycle value and is not used as the Pipeline attempt number.
+- API and Task UI expose the attempt number; `RetryOfSessionId` remains a safe session identifier for history navigation and future analytics.

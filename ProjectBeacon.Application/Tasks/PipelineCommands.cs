@@ -23,7 +23,7 @@ public record SubtaskDto(
     string? ProfileName = null,
     string AgentMode = "Act");
 
-/// <summary>One pipeline session, including role, status, and prompt context.</summary>
+/// <summary>One pipeline session, including role, status, prompt context and retry attempt lineage.</summary>
 public record PipelineSessionDto(
     Guid Id,
     Guid TaskId,
@@ -43,7 +43,9 @@ public record PipelineSessionDto(
     bool HasExternalResult = false,
     bool IsQueued = false,
     string? ModelName = null,
-    string AgentMode = "Act");
+    string AgentMode = "Act",
+    int AttemptNumber = 1,
+    Guid? RetryOfSessionId = null);
 
 /// <summary>A recorded review verdict for a task, optionally aimed at one subtask.</summary>
 public record ReviewVerdictDto(
