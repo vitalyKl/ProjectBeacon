@@ -3597,3 +3597,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Roadmap list/detail expose a safe typed Candidate projection: candidate/base/prepared/tree/manifest SHAs, warnings and per-task review/landing/PR evidence. Raw PreparationResultJson/SnapshotJson and task descriptions, review notes/findings, artifact references, command hashes and actor/workstation identifiers are not returned in ReleaseDto.
 - Replaced public raw Prepare-result JSON with a strictly validated HTTPS GitHub PR URL. Updated tag-time manifest validation to support integer schema v1/v2.
 - Added regression tests for schema-v2 task evidence, privacy-safe projections, malformed/external PR URL rejection and changed ReviewRun evidence after Prepare. No schema migration or new executor.
+
+
+### Organization profile for Org Members without project membership
+
+- `ListOrgsHandler` now performs a narrow unscoped read bounded by the authenticated `Actor.UserId`: it selects distinct OrgIds from that user's exact OrgMember rows first, then returns only active Org rows in that ID set.
+- `/organization` discovers only those memberships, supports a local organization selector, and binds Org-only scope only to the exact selected profile/authorization operation. The general circuit/API tenant scope is unchanged.
+- An ordinary Org Member without ProjectMember can read their own organization profile and self-leave, but cannot list projects, read the roster/invites, or use management controls. `RemoveOrgMemberHandler` uses the exact Org-only scope for self-leave and retains last-active-Owner/operator-account guards. Independent ProjectMember access is not cascaded.
+- Added Application and BUnit tests for exact membership, outsider exclusion, self-leave and profile-only UI, plus a PostgreSQL runtime-role RLS integration test that exercises the real `ListOrgsHandler` from another Org scope. Updated the `OrgHandlers` query-filter bypass inventory from 4 to 5 with a per-query security justification. No schema change.
