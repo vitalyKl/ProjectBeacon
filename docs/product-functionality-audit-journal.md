@@ -730,3 +730,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Release list/detail expose a safe typed Candidate evidence projection. The DTO omits raw PreparationResultJson/SnapshotJson, task descriptions/review notes, review findings, artifact/transcript references, command hashes and actor/workstation identifiers. Only a strictly validated HTTPS GitHub pull-request URL is projected from the Prepare result.
 - Roadmap shows candidate/base/prepared/tree/manifest SHAs, capture time, warnings, and per-task review/local/external delivery provenance. The tag-time release manifest validator accepts integer snapshot schema 1 or 2 and rejects unsupported versions.
 - No database migration and no new executor. A unified project-wide Delivery overview remains separate future work.
+
+
+## 2026-12-10 — Dashboard Pulse uses only reviewed Project Context
+
+### Confirmed scope leak and correction
+- `GetProjectPulseHandler` queried `goals` and `definition_of_done` sections across all Context scopes and let `PickBrief` prioritize scope/review ordering. A `NeedsReview` Project draft could therefore appear in the Dashboard brief, and Repo/Path/Task sections could become a project-level fallback.
+- The source query and `PickBrief` now both require exact `ContextScopeType.Project` plus `ContextReviewState.Reviewed`. The two predicates are deliberately repeated so future callers cannot bypass the boundary by supplying a mixed-scope section list.
+- Existing pulse tests now seed Reviewed Project sections. A regression test proves that a draft Project section and Reviewed Repo/Path/Task sections yield no Dashboard brief.
+- No Context authoring/review workflow, storage, schema or export behavior changed.
