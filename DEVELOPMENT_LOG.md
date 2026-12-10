@@ -3629,3 +3629,9 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Attempt numbers follow the explicit parent chain, not a task-wide or role-wide counter; independent Planner turns and retries remain distinguishable by their parent session IDs. Existing session rows are backfilled to attempt 1; no prior failure/activity rows are rewritten.
 - Exposed attempt lineage in `PipelineSessionDto` and displayed it in Planner/Review activity and Actor subtask cards. Added Planner and Actor retry regression assertions.
 - Normalized per-attempt usage reporting remains separate.
+
+### Protect Task-scoped Context references during task deletion
+
+- `DeleteTaskHandler` now rejects deletion when an exact `ProjectId + TaskId` ContextSection reference exists. Task-scoped Context is project knowledge, not disposable task metadata; callers must remove or re-scope it explicitly first.
+- The check runs before session/command cancellation and before any task-owned rows are removed. A Conflict leaves both the Task and ContextSection intact.
+- Added regression coverage for the direct Application handler and persisted state. No schema or RLS changes.
