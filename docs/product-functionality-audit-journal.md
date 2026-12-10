@@ -730,3 +730,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Release list/detail expose a safe typed Candidate evidence projection. The DTO omits raw PreparationResultJson/SnapshotJson, task descriptions/review notes, review findings, artifact/transcript references, command hashes and actor/workstation identifiers. Only a strictly validated HTTPS GitHub pull-request URL is projected from the Prepare result.
 - Roadmap shows candidate/base/prepared/tree/manifest SHAs, capture time, warnings, and per-task review/local/external delivery provenance. The tag-time release manifest validator accepts integer snapshot schema 1 or 2 and rejects unsupported versions.
 - No database migration and no new executor. A unified project-wide Delivery overview remains separate future work.
+
+
+## 2026-12-10 — Pipeline cancellation notification waits for stop acknowledgement
+
+### User-visible contract correction
+- Task Detail previously displayed "Work cancelled" as soon as the application handler recorded cancellation, which could imply that a running workstation process had already stopped.
+- The current Pipeline cancellation path sends a device-scoped `CancelRunningCommand` only when the daemon advertises `pipeline-stop-ack-v1`. Its payload binds the exact target command id and claim generation, so a stale request cannot stop a later attempt.
+- The daemon cancels that linked execution turn, waits for runtime cleanup and managed-service process exit, and posts `Cancelled=true` on the original command only after stop succeeds. The original Running row remains active until that acknowledgement is accepted.
+- Legacy daemons or a failed/unconfirmed managed-service shutdown do not receive an unsupported command and are not marked cancelled. Harness access is revoked, the row remains Running with explicit diagnostics, and at-most-once recovery settles the stale generation before the queue advances.
+- Task Detail now reports that cancellation was requested and that the workstation must confirm the stop. Updated EN/RU/DE/JA/ZH. This does not claim that Eval/ReviewCheck or other command types have generic process cancellation.
