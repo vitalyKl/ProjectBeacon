@@ -4110,4 +4110,19 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="CandidateManifestSha256" xml:space="preserve"><value>マニフェストSHA-256</value></data>
   <data name="CandidatePreparedAt" xml:space="preserve"><value>準備日時</value></data>
   <data name="CandidateEvidenceUnavailable" xml:space="preserve"><value>Candidateの証跡を読み込めませんでした。検証済みの証跡が利用可能になるまで公開は無効です。</value></data>
+  <data name="ReleaseCandidateEvidence" xml:space="preserve"><value>検証済み Candidate の証跡</value></data>
+  <data name="ReleaseCandidateSha" xml:space="preserve"><value>Candidate コミット</value></data>
+  <data name="ReleaseCandidateTree" xml:space="preserve"><value>Candidate ツリー</value></data>
+  <data name="ReleasePreparedCommit" xml:space="preserve"><value>バージョン準備コミット</value></data>
+  <data name="ReleaseBaseSha" xml:space="preserve"><value>対象ブランチのベース</value></data>
+  <data name="ReleaseManifestHash" xml:space="preserve"><value>Manifest SHA-256</value></data>
+  <data name="ReleaseCandidatePreparedAt" xml:space="preserve"><value>Candidate 検証日時</value></data>
+  <data name="ReleaseCandidateWarnings" xml:space="preserve"><value>準備時の警告</value></data>
+  <data name="ReleaseCandidateEvidenceLegacy" xml:space="preserve"><value>この Candidate はタスク単位の証跡を記録する前に作成されています。不変のトップレベル SHA と manifest のみ確認できます。</value></data>
+  <data name="ReleaseTaskReview" xml:space="preserve"><value>Review 証跡</value></data>
+  <data name="ReleaseTaskLocalLanding" xml:space="preserve"><value>ローカル Landing</value></data>
+  <data name="ReleaseTaskExternalMerge" xml:space="preserve"><value>外部 Merge</value></data>
+  <data name="ReleaseTaskMergeCommit" xml:space="preserve"><value>Merge コミット</value></data>
+  <data name="ReleaseTaskPullRequest" xml:space="preserve"><value>GitHub PR</value></data>
+  <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>このタスクの Review または Landing 証跡は記録されていません。</value></data>
 </root>
