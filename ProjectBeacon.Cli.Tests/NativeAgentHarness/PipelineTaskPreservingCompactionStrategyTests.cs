@@ -7,10 +7,11 @@ using ProjectBeacon.Cli.Client.AgentHarness;
 public sealed class PipelineTaskPreservingCompactionStrategyTests
 {
     [Fact]
-    public async Task CompactionTruncatesOldHistoryButKeepsOriginalTaskPromptInItsOriginalPosition()
+    public async Task CompactionTruncatesOldHistoryButKeepsOriginalAndFollowUpUserRequestsInOrder()
     {
         const string taskPrompt = "Implement the assigned change and verify it with tests.";
-        var messages = CreateLongHistory(taskPrompt, includeOriginalTask: true);
+        const string followUpPrompt = "Also cover the restart recovery path.";
+        var messages = CreateLongHistory(taskPrompt, followUpPrompt, includeOriginalTask: true);
         var index = CompactionMessageIndex.Create(messages);
         var strategy = new PipelineTaskPreservingCompactionStrategy(1024, 128, taskPrompt);
 
@@ -21,17 +22,21 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
         Assert.Equal(ChatRole.System, included[0].Role);
         Assert.Equal(ChatRole.User, included[1].Role);
         Assert.Equal(taskPrompt, included[1].Text);
-        Assert.Single(included.Where(message =>
-            message.Role == ChatRole.User && string.Equals(message.Text, taskPrompt, StringComparison.Ordinal)));
+        var userPrompts = included
+            .Where(message => message.Role == ChatRole.User)
+            .Select(message => message.Text)
+            .ToArray();
+        Assert.Equal([taskPrompt, followUpPrompt], userPrompts);
         Assert.DoesNotContain(included, message => message.Text?.Contains("history-00", StringComparison.Ordinal) == true);
         Assert.Contains(included, message => message.Text?.Contains("history-18", StringComparison.Ordinal) == true);
     }
 
     [Fact]
-    public async Task CompactionRehydratesOriginalTaskPromptWhenPreviousHistoryAlreadyDroppedIt()
+    public async Task CompactionRehydratesOriginalTaskPromptAndPreservesLaterUserRequests()
     {
         const string taskPrompt = "Preserve the complete original task requirements.";
-        var messages = CreateLongHistory(taskPrompt, includeOriginalTask: false);
+        const string followUpPrompt = "Continue with the remaining verification.";
+        var messages = CreateLongHistory(taskPrompt, followUpPrompt, includeOriginalTask: false);
         var index = CompactionMessageIndex.Create(messages);
         var strategy = new PipelineTaskPreservingCompactionStrategy(1024, 128, taskPrompt);
 
@@ -39,13 +44,17 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
 
         var included = index.GetIncludedMessages().ToList();
         Assert.Equal(ChatRole.System, included[0].Role);
-        Assert.Equal(ChatRole.User, included[1].Role);
-        Assert.Equal(taskPrompt, included[1].Text);
-        Assert.Single(included.Where(message =>
-            message.Role == ChatRole.User && string.Equals(message.Text, taskPrompt, StringComparison.Ordinal)));
+        var userPrompts = included
+            .Where(message => message.Role == ChatRole.User)
+            .Select(message => message.Text)
+            .ToArray();
+        Assert.Equal([taskPrompt, followUpPrompt], userPrompts);
     }
 
-    private static List<ChatMessage> CreateLongHistory(string taskPrompt, bool includeOriginalTask)
+    private static List<ChatMessage> CreateLongHistory(
+        string taskPrompt,
+        string followUpPrompt,
+        bool includeOriginalTask)
     {
         var messages = new List<ChatMessage>
         {
@@ -54,10 +63,12 @@ public sealed class PipelineTaskPreservingCompactionStrategyTests
         if (includeOriginalTask)
             messages.Add(new ChatMessage(ChatRole.User, taskPrompt));
         else
-            messages.Add(new ChatMessage(ChatRole.User, "A later continuation request."));
+            messages.Add(new ChatMessage(ChatRole.User, followUpPrompt));
 
         for (var index = 0; index < 19; index++)
         {
+            if (index == 9)
+                messages.Add(new ChatMessage(ChatRole.User, followUpPrompt));
             messages.Add(new ChatMessage(
                 ChatRole.Assistant,
                 $"history-{index:D2}: {new string('x', 600)}"));

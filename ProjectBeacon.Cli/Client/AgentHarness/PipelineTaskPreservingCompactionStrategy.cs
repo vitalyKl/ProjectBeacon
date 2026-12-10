@@ -7,13 +7,14 @@ using Microsoft.Extensions.Logging;
 #pragma warning disable MAAI001
 
 /// <summary>
-/// Wraps the framework's context-window strategy while protecting the original scoped task request.
-/// The MAF strategy first evicts old tool results and then truncates the oldest non-system groups;
-/// temporarily moving the first user group to the protected tail keeps the task contract intact.
+/// Wraps the framework's context-window compaction while protecting every user request in a scoped run.
+/// The framework compacts old tool results and truncates old non-system groups; Beacon temporarily
+/// moves all user groups to the protected tail and restores their exact relative placement afterwards.
 /// </summary>
 internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrategy
 {
-    private readonly ContextWindowCompactionStrategy _inner;
+    private readonly int _maxContextWindowTokens;
+    private readonly int _maxOutputTokens;
     private readonly string _originalTaskPrompt;
 
     public PipelineTaskPreservingCompactionStrategy(
@@ -22,9 +23,14 @@ internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrat
         string originalTaskPrompt)
         : base(CompactionTriggers.Always)
     {
+        ArgumentException.ThrowIfLessThanOrEqual(maxContextWindowTokens, 0);
+        ArgumentException.ThrowIfNegative(maxOutputTokens);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(maxOutputTokens, maxContextWindowTokens);
         ArgumentException.ThrowIfNullOrWhiteSpace(originalTaskPrompt);
+
+        _maxContextWindowTokens = maxContextWindowTokens;
+        _maxOutputTokens = maxOutputTokens;
         _originalTaskPrompt = originalTaskPrompt;
-        _inner = new ContextWindowCompactionStrategy(maxContextWindowTokens, maxOutputTokens);
     }
 
     protected override async ValueTask<bool> CompactCoreAsync(
@@ -32,60 +38,109 @@ internal sealed class PipelineTaskPreservingCompactionStrategy : CompactionStrat
         ILogger logger,
         CancellationToken cancellationToken)
     {
-        // A prior MAF history reducer may have removed the first request. Rehydrate that one
-        // user message from Beacon's durable transcript before applying framework compaction.
-        var anchor = index.Groups.FirstOrDefault(group =>
+        // A prior MAF history reducer may have removed the initial task request. Rehydrate that
+        // Beacon-owned user message before compaction so the task contract cannot silently vanish.
+        var taskAnchor = index.Groups.FirstOrDefault(group =>
             group.Kind == CompactionGroupKind.User
             && group.Messages.Any(message =>
                 message.Role == ChatRole.User
                 && string.Equals(message.Text, _originalTaskPrompt, StringComparison.Ordinal)));
 
-        var inserted = false;
-        if (anchor is null)
+        var insertedTaskAnchor = false;
+        if (taskAnchor is null)
         {
             var systemPrefixCount = index.Groups.TakeWhile(group => group.Kind == CompactionGroupKind.System).Count();
-            anchor = index.InsertGroup(
+            taskAnchor = index.InsertGroup(
                 systemPrefixCount,
                 CompactionGroupKind.User,
                 [new ChatMessage(ChatRole.User, _originalTaskPrompt)],
                 turnIndex: 1);
-            inserted = true;
+            insertedTaskAnchor = true;
         }
 
-        var originalIndex = index.Groups.IndexOf(anchor);
-        anchor.IsExcluded = false;
-        anchor.ExcludeReason = null;
+        // Capture every user group, not only the first task prompt. Recovery/follow-up requests
+        // are also part of the task contract and must survive a long MAF conversation.
+        var originalGroups = index.Groups.ToList();
+        var userPlacements = originalGroups
+            .Select((group, originalIndex) => new { Group = group, OriginalIndex = originalIndex })
+            .Where(item => item.Group.Kind == CompactionGroupKind.User)
+            .Select(item => new UserGroupPlacement(
+                item.Group,
+                item.OriginalIndex,
+                originalGroups.Skip(item.OriginalIndex + 1)
+                    .FirstOrDefault(group => group.Kind != CompactionGroupKind.User)))
+            .ToArray();
 
-        var wasAlreadyLast = originalIndex == index.Groups.Count - 1;
-        if (!wasAlreadyLast)
+        foreach (var placement in userPlacements)
         {
-            index.Groups.RemoveAt(originalIndex);
-            index.Groups.Add(anchor);
+            placement.Group.IsExcluded = false;
+            placement.Group.ExcludeReason = null;
+            index.Groups.Remove(placement.Group);
         }
+
+        // Keep all user requests at the newest edge while the framework applies its own
+        // tool-result eviction and truncation stages. The dynamic floor protects them all.
+        foreach (var placement in userPlacements)
+            index.Groups.Add(placement.Group);
 
         try
         {
-            var compacted = await _inner.CompactAsync(index, logger, cancellationToken).ConfigureAwait(false);
-            return inserted || compacted;
+            var compacted = await CreateContextWindowPipeline(userPlacements.Length)
+                .CompactAsync(index, logger, cancellationToken)
+                .ConfigureAwait(false);
+            return insertedTaskAnchor || compacted;
         }
         finally
         {
-            if (!wasAlreadyLast)
+            foreach (var placement in userPlacements)
             {
-                var currentIndex = index.Groups.IndexOf(anchor);
+                var currentIndex = index.Groups.IndexOf(placement.Group);
                 if (currentIndex >= 0)
-                {
                     index.Groups.RemoveAt(currentIndex);
-                    index.Groups.Insert(Math.Min(originalIndex, index.Groups.Count), anchor);
-                }
             }
 
-            // The original request is never discarded, even when earlier history was compacted
-            // by a previous version of MAF before this strategy was selected.
-            anchor.IsExcluded = false;
-            anchor.ExcludeReason = null;
+            // Restore each user request before its next original non-user group. Iterating in
+            // original order also preserves consecutive user messages that share the same anchor.
+            foreach (var placement in userPlacements.OrderBy(item => item.OriginalIndex))
+            {
+                var nextIndex = placement.NextNonUserGroup is null
+                    ? -1
+                    : index.Groups.IndexOf(placement.NextNonUserGroup);
+                if (nextIndex >= 0)
+                    index.Groups.Insert(nextIndex, placement.Group);
+                else
+                    index.Groups.Add(placement.Group);
+
+                placement.Group.IsExcluded = false;
+                placement.Group.ExcludeReason = null;
+            }
         }
     }
+
+    private PipelineCompactionStrategy CreateContextWindowPipeline(int userGroupCount)
+    {
+        var inputBudget = _maxContextWindowTokens - _maxOutputTokens;
+        var toolEvictionThreshold = Math.Max(1, (int)(inputBudget * 0.5));
+        var truncationThreshold = Math.Max(
+            toolEvictionThreshold,
+            (int)(inputBudget * 0.8));
+        var minimumPreservedGroups = Math.Max(2, userGroupCount);
+
+        // These are the same two stages and default thresholds used by
+        // ContextWindowCompactionStrategy; only the protected-group floor differs.
+        return new PipelineCompactionStrategy(
+            new ToolResultCompactionStrategy(
+                CompactionTriggers.TokensExceed(toolEvictionThreshold),
+                minimumPreservedGroups),
+            new TruncationCompactionStrategy(
+                CompactionTriggers.TokensExceed(truncationThreshold),
+                minimumPreservedGroups));
+    }
+
+    private sealed record UserGroupPlacement(
+        CompactionMessageGroup Group,
+        int OriginalIndex,
+        CompactionMessageGroup? NextNonUserGroup);
 }
 
 #pragma warning restore MAAI001
