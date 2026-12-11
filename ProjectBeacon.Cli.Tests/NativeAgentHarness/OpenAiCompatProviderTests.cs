@@ -61,7 +61,12 @@ public sealed class OpenAiCompatProviderTests
     [Fact]
     public async Task OmitsUnspecifiedReasoningEffortAndForwardsXhighUnchanged()
     {
-        const string stream = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\\n\\ndata: [DONE]\\n\\n";
+        const string stream = """
+            data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+
+            data: [DONE]
+
+            """;
         var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(stream, Encoding.UTF8, "text/event-stream")
