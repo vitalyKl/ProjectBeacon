@@ -4143,4 +4143,12 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="DeliveryReleaseCandidate" xml:space="preserve"><value>Release-Candidate</value></data>
   <data name="DeliveryCandidateCurrent" xml:space="preserve"><value>Entspricht den aktuellen Task-Nachweisen</value></data>
   <data name="DeliveryCandidateHistorical" xml:space="preserve"><value>Historischer Snapshot — Task-Nachweise wurden geändert</value></data>
+  <data name="DeliveryPinnedWorkstation" xml:space="preserve"><value>Gebundene Arbeitsstation</value></data>
+  <data name="DeliveryStagePlanning" xml:space="preserve"><value>Planung</value></data>
+  <data name="DeliveryStageExecuting" xml:space="preserve"><value>In Ausführung</value></data>
+  <data name="DeliveryStageReviewing" xml:space="preserve"><value>In Prüfung</value></data>
+  <data name="DeliveryStageApproved" xml:space="preserve"><value>Freigegeben</value></data>
+  <data name="DeliveryStageReopenedForRevision" xml:space="preserve"><value>Zur Überarbeitung geöffnet</value></data>
+  <data name="DeliveryStageClosed" xml:space="preserve"><value>Abgeschlossen</value></data>
+  <data name="DeliveryStageCancelled" xml:space="preserve"><value>Abgebrochen</value></data>
 </root>
