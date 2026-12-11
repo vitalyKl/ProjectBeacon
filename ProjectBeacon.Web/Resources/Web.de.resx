@@ -4121,4 +4121,5 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="PipelineAttempt" xml:space="preserve"><value>Versuch {0}</value></data>
   <data name="OtherReviewItems" xml:space="preserve"><value>Weitere Prüfeinträge</value></data>
   <data name="NoOtherReviewItems" xml:space="preserve"><value>Keine weiteren Prüfeinträge.</value></data>
+  <data name="ExecutionProfileEffortDefault" xml:space="preserve"><value>Modell-/Vorlagenstandard verwenden</value></data>
 </root>
