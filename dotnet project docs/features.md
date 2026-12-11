@@ -79,7 +79,7 @@ ChatDock simplification and the single-primary-chat workflow remain an identifie
 Customer routes: /settings/agents, /settings/workstations, /settings/connections.
 
 - Agent templates and profiles are user-level configuration.
-- Agent Profiles include behavior instructions, mode, tool/path policy and supported command policy.
+- Agent Profiles include behavior instructions, mode, tool/path policy, supported command policy and an optional reasoning-effort preference. Pipeline forwards only explicit low/high/xhigh; Default and legacy/unsupported values omit the API field so the model/chat template selects its own default.
 - Pipeline role bindings map Planner, Actor and Review roles to configured models.
 - Model registry is user-level. Backend types include FreeToken, LlamaCpp and OpenAiCompatible.
 - Provider connections hold configured provider endpoints/credentials; secrets are protected at rest.
