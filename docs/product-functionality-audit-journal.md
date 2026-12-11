@@ -826,3 +826,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - `DaemonCommandExecutor` independently validates the received JSON type and allowlists the same three levels before constructing `AgentPromptControls`. Unsupported/legacy values are discarded even if an old workstation command is replayed.
 - Agent profile effort is now optional. The profile editor exposes a localized Default option and only explicit supported levels; old profile rows/snapshots containing `medium` or `low-medium` remain valid and are treated as Default. No migration or provider-wide behavior change; ordinary Chat may still pass its own explicit setting.
 - Regression tests verify Planner omission, Actor snapshot forwarding/omission, daemon sanitization for Native and MAF, and provider serialization of omitted vs explicit `xhigh`.
+
+
+## 2026-12-11 — Unified read-only Delivery overview
+
+### Read model and trust boundaries
+- Added a project-scoped `GetDeliveryOverviewHandler` requiring `Task/Read`. It returns at most 100 recently changed delivery-relevant tasks and queries ReviewRun, LandingAttempt, RemoteLandingProof and Candidate snapshot data only under the exact ProjectId.
+- The task branch is derived from the server-assigned task id. The latest ReviewRun and LandingAttempt are shown separately; external merge evidence is attached only when its ReviewRun/source/device/target tuple matches the exact latest LandingAttempt, or the task is Closed and Done with the exact latest approved landing ReviewRun.
+- Candidate v2 links come only from the immutable ReleaseCandidateSnapshot task evidence and the exact Release.CandidateId. A Candidate link is marked current only when its captured task status and ReviewRun/LandingAttempt/RemoteLandingProof identifiers still match current records; otherwise the snapshot is explicitly historical.
+- The UI is read-only. It does not enqueue workstation commands, merge, publish, retry or alter Release state. It shows safe typed summaries only; raw Candidate JSON, task descriptions/review notes, command hashes, artifact/transcript references and workstation identifiers are not returned.
+- Added a responsive desktop/mobile navigation entry, EN/DE/JA/RU/ZH copy, and regression tests for exact external-proof matching, denial to ordinary Org Members without ProjectMember, and Candidate v2 linkage/currentness.
+- Scope remains distinct: Task Detail is the complete per-task workspace; Roadmap is the release planning and Candidate management surface; Delivery is the aggregated project-wide read-only view.
