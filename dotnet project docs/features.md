@@ -8,6 +8,10 @@ Pipeline contract: task-pipeline-local-agents.md.
 Workstation/MCP contract: mcp-host.md and ProjectBeacon.Application/Devices/WorkstationCommandCatalog.cs.  
 SaaS/operator scope and remaining commercial gaps: ../docs/saas-operator-foundation.md.
 
+## Customer navigation
+
+The desktop drawer, mobile More menu and Ctrl+K use the same five product areas: Workspace, Project Knowledge, Delivery, AI & Runtime and Administration. Search and Context belong to Project Knowledge; the read-only Delivery overview, Roadmap and Reports belong to Delivery. Overview, Tasks, Inbox and Chat remain the four pinned mobile destinations; the More menu groups the remaining destinations without duplicates. Organization and Billing visibility remains permission-gated.
+
 ## Product model
 
 ProjectBeacon is a hosted, multi-tenant project operating system for mixed human and local-agent development.
