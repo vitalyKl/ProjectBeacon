@@ -4109,7 +4109,7 @@
   <data name="DeliveryLocalLandings" xml:space="preserve"><value>Локальные слияния</value></data>
   <data name="DeliveryExternalMerges" xml:space="preserve"><value>Внешние слияния</value></data>
   <data name="DeliveryCandidateLinks" xml:space="preserve"><value>Связи с Candidate</value></data>
-  <data name="DeliveryRecentLimit" xml:space="preserve"><value>Показаны 100 недавно изменённых delivery-задач. Полная история доступна в карточке каждой задачи.</value></data>
+  <data name="DeliveryRecentLimit" xml:space="preserve"><value>Показаны до 100 delivery-задач, отсортированных по последней дате завершения или создания. Полная история доступна в карточке каждой задачи.</value></data>
   <data name="DeliveryReleaseManagementDisabled" xml:space="preserve"><value>Release Management отключён. Доказательства Review и landing остаются видимыми; связи с Candidate появятся после включения.</value></data>
   <data name="DeliveryTaskBranch" xml:space="preserve"><value>Ветка задачи</value></data>
   <data name="DeliveryReview" xml:space="preserve"><value>Доказательство Review</value></data>
