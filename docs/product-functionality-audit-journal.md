@@ -806,3 +806,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Migration `20261211100000_AddCompositeTaskAttachmentProjectReferences` runs a transaction-local, RLS-unscoped preflight and counts both mismatch classes before DDL. It aborts without applying constraints if any row points across projects or to a missing parent; no data is silently rewritten or removed.
 - Added a read-only production preflight script that returns representative offending IDs and full mismatch counts, plus SQLite regression tests proving cross-project metadata and payload inserts are rejected by the database.
 - Task deletion cascades remain unchanged. Individual attachment delete/restore, antivirus/quarantine, expiry/retention and deduplication remain separate lifecycle decisions.
+
+
+## 2026-12-11 — Pipeline reasoning effort must defer to the model template by default
+
+### Confirmed failure and correction
+- `LaunchSessionHandler` synthesized `reasoning_effort: "medium"` whenever the resolved profile did not explicitly select a recognized level. Legacy `medium`/ `low-medium` and unset values therefore forced a parameter that some local OpenAI-compatible chat templates reject (for example templates accepting only `low`, `high`, `xhigh`).
+- The Pipeline payload now includes `reasoningEffort` only when `BuiltInAgentProfiles.ResolveApiReasoningEffort` resolves an explicit `low`, `high` or `xhigh`. All other values omit the field so the model/chat template supplies its own default.
+- `DaemonCommandExecutor` independently validates the received JSON type and allowlists the same three levels before constructing `AgentPromptControls`. Unsupported/legacy values are discarded even if an old workstation command is replayed.
+- Agent profile effort is now optional. The profile editor exposes a localized Default option and only explicit supported levels; old profile rows/snapshots containing `medium` or `low-medium` remain valid and are treated as Default. No migration or provider-wide behavior change; ordinary Chat may still pass its own explicit setting.
+- Regression tests verify Planner omission, Actor snapshot forwarding/omission, daemon sanitization for Native and MAF, and provider serialization of omitted vs explicit `xhigh`.
