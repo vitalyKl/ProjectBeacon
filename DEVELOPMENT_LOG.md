@@ -3709,3 +3709,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Literal and percent-encoded dot segments, plus encoded separators in `file://` URIs, are rejected before URI normalization can erase the original path segments. Ordinary in-worktree file URIs remain accepted.
 - The `run_command` tool description and validation error state the actual trust boundary: the worktree is not an OS sandbox, and child scripts retain the workstation user's file/network permissions.
 - Added cross-platform regression coverage for direct symlink, symlink-plus-parent, literal/encoded file-URI traversal, and a valid in-worktree file URI. The check is defense in depth for explicit argv paths only; it does not sandbox arbitrary script behavior or close TOCTOU races.
+
+
+### Reconcile Task Attachment lifecycle documentation
+
+- Updated docs/task-attachments.md to match the current upload contract: Task/Update is rechecked inside the Project row-lock transaction, and a project-scoped advisory lock serializes quota calculation across replicas.
+- Documented current deletion/retention, antivirus/quarantine, deduplication and uploader-attribution limitations without implying that an individual attachment delete or expiry worker exists.
+- Kept the already shipped composite project-reference migration and its fail-closed production preflight intact. This is documentation-only; no schema or runtime changes.
