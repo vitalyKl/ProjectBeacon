@@ -2706,7 +2706,11 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasAlternateKey("ProjectId", "Id");
+
                     b.HasIndex("ProjectId");
+
+                    b.HasIndex("ProjectId", "TaskId");
 
                     b.HasIndex("StorageKey")
                         .IsUnique();
@@ -2736,7 +2740,7 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
 
                     b.HasIndex("ProjectId");
 
-                    b.HasIndex("TaskAttachmentId")
+                    b.HasIndex("ProjectId", "TaskAttachmentId")
                         .IsUnique();
 
                     b.ToTable("TaskAttachmentContents");
@@ -3589,7 +3593,8 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
                 {
                     b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
                         .WithMany()
-                        .HasForeignKey("TaskId")
+                        .HasForeignKey("ProjectId", "TaskId")
+                        .HasPrincipalKey("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "ProjectId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -3598,7 +3603,8 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
                 {
                     b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskAttachment", null)
                         .WithOne()
-                        .HasForeignKey("ProjectBeacon.Domain.Entities.Tasks.TaskAttachmentContent", "TaskAttachmentId")
+                        .HasForeignKey("ProjectBeacon.Domain.Entities.Tasks.TaskAttachmentContent", "ProjectId", "TaskAttachmentId")
+                        .HasPrincipalKey("ProjectBeacon.Domain.Entities.Tasks.TaskAttachment", "ProjectId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
