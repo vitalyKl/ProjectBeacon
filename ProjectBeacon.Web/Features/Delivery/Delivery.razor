@@ -111,7 +111,7 @@ else
                                 </MudStack>
                             </div>
                             <MudButton Size="Size.Small" Variant="Variant.Outlined" Href="@($"/task/{task.TaskId}")">
-                                @L["OpenTask"]
+                                @L["Open"]
                             </MudButton>
                         </MudStack>
 
@@ -122,7 +122,7 @@ else
                                 <MudText Typo="Typo.body2" Class="beacon-ellipsis" title="@task.TaskBranch">@task.TaskBranch</MudText>
                                 @if (task.PinnedWorkstationId is { } workstationId)
                                 {
-                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["PipelineWorkstationPinned"]: @workstationId.ToString("N")[..8]</MudText>
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["DeliveryPinnedWorkstation"]: @workstationId.ToString("N")[..8]</MudText>
                                 }
                             </MudItem>
 
@@ -351,13 +351,13 @@ else
 
     private static string PipelineStageKey(TaskPipelineStage stage) => stage switch
     {
-        TaskPipelineStage.Planning => "Planning",
-        TaskPipelineStage.Executing => "Executing",
-        TaskPipelineStage.Reviewing => "Reviewing",
-        TaskPipelineStage.Approved => "Approved",
-        TaskPipelineStage.ReopenedForRevision => "ReopenedForRevision",
-        TaskPipelineStage.Closed => "Closed",
-        TaskPipelineStage.Cancelled => "Cancelled",
+        TaskPipelineStage.Planning => "DeliveryStagePlanning",
+        TaskPipelineStage.Executing => "DeliveryStageExecuting",
+        TaskPipelineStage.Reviewing => "DeliveryStageReviewing",
+        TaskPipelineStage.Approved => "DeliveryStageApproved",
+        TaskPipelineStage.ReopenedForRevision => "DeliveryStageReopenedForRevision",
+        TaskPipelineStage.Closed => "DeliveryStageClosed",
+        TaskPipelineStage.Cancelled => "DeliveryStageCancelled",
         _ => stage.ToString()
     };
 }
