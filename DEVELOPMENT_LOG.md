@@ -3668,3 +3668,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The query excludes deleted projects, streams sessions in launch order and stops after 20 eligible DTOs. It returns only TaskId/title, session id and launch time; form data, answers, transcript and device details are not copied.
 - `ChatReplyForm` is catalogued as Project-scoped so enqueue revalidates the exact ProjectRuntime binding under the ordinary command authorization path. The replying user's ownership check remains in the existing reply handler.
 - Regression tests cover caller-owned, other-member-owned, revoked, unattached, deleted-project and no-unanswered-form cases. No notification producer/feed or schema change is introduced.
+
+
+### Defer project purge while external Repo/Path Context references remain
+
+- The 30-day project Trash lifecycle preserves cross-project Repo/Path Context sections while their referenced repository project is soft-deleted. The final Worker purge previously nulled external `RepoId`, silently losing repository binding and leaving Path sections without a repository.
+- The Worker now checks for any external `ContextSection.RepoId == projectId` after obtaining the exact Project row lock and before deleting dependent data. If references exist, purge is deferred and a warning identifies the project and the required explicit action.
+- Reassigning or deleting the external sections releases the reference; a later cleanup tick can then purge the project. RepoId/ScopeType/Path are never rewritten as a side effect of another project's purge.
+- Added a Worker regression test for both Repo and Path scope retention and for purge proceeding after the references are explicitly deleted. No schema migration.
