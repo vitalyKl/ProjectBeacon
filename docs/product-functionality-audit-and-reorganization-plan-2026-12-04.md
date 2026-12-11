@@ -651,7 +651,7 @@ Scope and sequence:
 - [x] Deterministic project search v1 completed in merged PR #411; final exact-head Linux/PostgreSQL, Windows and macOS checks passed.
 - [x] Inventory current Attention/Notification/Readiness sources and document a contract proposal in [customer-attention-notifications-readiness-contract-2026-12-09.md](customer-attention-notifications-readiness-contract-2026-12-09.md).
 - [ ] Approve exact event kinds, recipients, deduplication/collapse, read-vs-dismiss, source-resolution and retention/erasure rules before creating a notification table.
-- [ ] Reconcile Pipeline waiting-form listing with reply authorization: the intended recipient must own or otherwise be explicitly authorized for the workstation that can answer the form.
+- [x] Reconcile Pipeline waiting-form listing with reply authorization: only the direct ProjectMember who owns the non-revoked workstation pinned in the activity snapshot, while the exact ProjectRuntime remains attached, sees the wait as actionable.
 - [ ] Implement a per-user durable source-reference feed with idempotent transactional creation/outbox, source reauthorization on open, exact tenant/project filtering and bounded pagination. Keep Proposal Inbox and existing task/release screens as action surfaces.
 - [ ] Implement readiness as a separate opt-in, non-blocking diagnostic; tests must run on the credential-owning/authorized device, respect MCP consent/grants, and persist only sanitized status/reason/tested-at metadata.
 - [ ] Keep transient toast, actionable notification and security/operator AuditEvent separate. Do not query raw AuditEvents as a customer feed and do not add a notification bell before a real source exists.
