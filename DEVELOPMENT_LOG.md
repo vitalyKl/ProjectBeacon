@@ -3668,3 +3668,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The query excludes deleted projects, streams sessions in launch order and stops after 20 eligible DTOs. It returns only TaskId/title, session id and launch time; form data, answers, transcript and device details are not copied.
 - `ChatReplyForm` is catalogued as Project-scoped so enqueue revalidates the exact ProjectRuntime binding under the ordinary command authorization path. The replying user's ownership check remains in the existing reply handler.
 - Regression tests cover caller-owned, other-member-owned, revoked, unattached, deleted-project and no-unanswered-form cases. No notification producer/feed or schema change is introduced.
+
+
+### Omit unsupported/default Pipeline reasoning effort
+
+- Pipeline launch previously converted every profile effort other than `high` or `low/low-medium` into `reasoning_effort: "medium"`. Local OpenAI-compatible templates such as the Qwen4 endpoint may accept only `low`, `high` and `xhigh`, causing HTTP 400 before the Planner/Actor turn starts.
+- `BuiltInAgentProfiles.ResolveApiReasoningEffort` now forwards only explicit `low/high/xhigh`; unset, `medium`, `low-medium` and unknown legacy values omit the field from the Pipeline command payload.
+- `DaemonCommandExecutor` repeats the allowlist check before building `AgentPromptControls`, preventing malformed or legacy payloads from reaching the provider. The provider continues to omit the API field when the request value is null and forwards explicit supported values unchanged.
+- The Agent Profile editor adds a localized Default option and only offers low/high/xhigh. Stored legacy values are normalized to Default in the editor and remain safe at dispatch. Empty effort is accepted; no database migration.
+- Regression tests cover planner omission, actor profile snapshots (low/high/xhigh vs medium/low-medium/unknown), Native and MAF daemon dispatch and OpenAI-compatible request serialization.
