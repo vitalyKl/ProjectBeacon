@@ -866,3 +866,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Regression tests cover direct external symlinks, symlink-plus-`..` escapes, literal/encoded file-URI traversal and a safe in-worktree file URI.
 - The `run_command` tool description and rejection diagnostic no longer imply that the agent cannot access the real project directory. They state that the worktree is not an OS sandbox and child processes retain the workstation user's file/network permissions.
 - This remains a defense-in-depth check for explicit argv path arguments only. It does not sandbox arbitrary code, script-mediated file/network access or TOCTOU changes; a restricted container or low-privilege OS account is required for a stronger boundary.
+
+
+## 2026-12-12 — Reconcile Task Attachment lifecycle documentation with current implementation
+
+### Verified current contract
+- Upload uses PostgreSQL metadata/content rows, validates actual bytes and format, and enforces project/task count and byte quotas.
+- DatabaseAttachmentService acquires the exact Project row lock shared with membership-removal and role-change handlers, then rechecks Task/Update inside the transaction before quota checks and insert. A transaction-scoped project advisory lock serializes quota calculation across app replicas.
+- The composite foreign keys (ProjectId, TaskId) and (ProjectId, TaskAttachmentId) are shipped in migration 20261211100000_AddCompositeTaskAttachmentProjectReferences; production deployment still requires a zero-mismatch read-only preflight.
+- Independent attachment delete/restore, attachment retention/expiry/purge, antivirus/quarantine and deduplication remain unimplemented. Task deletion cascades attachment metadata and payload; individual attachment deletion is not available.
+- Metadata retains creator type/id, but the public DTO and panel expose only creator category. Upload does not currently emit an AuditEvent; raw creator identity is not disclosed to ordinary Task readers.
+- Reconciled the current task-attachments documentation and closed the stale PR #382 branch, which predated the composite-FK migration and the current transactional upload guard. No source code or runtime behavior changed.
