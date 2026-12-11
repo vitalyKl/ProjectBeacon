@@ -796,3 +796,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The UI displays Context Updated and Decision/Constraint Created timestamps using `LocalTime`. The two list DTOs now include their actual persisted `CreatedAt` values (not the optional default).
 - Project Members retain the ability to approve/reject eligible Context drafts. Governance operations on Decision and Constraint records remain Owner/Admin-only; BUnit coverage verifies the boundary.
 - Localized the new panel labels in EN/DE/JA/RU/ZH. No database or authorization policy change.
+
+
+## 2026-12-11 — Enforce composite tenant references for task attachments
+
+### Confirmed schema gap and correction
+- `TaskAttachments` stored both `ProjectId` and `TaskId`, but its FK referenced only `Tasks.Id`. `TaskAttachmentContents` stored both `ProjectId` and `TaskAttachmentId`, but its FK referenced only `TaskAttachments.Id`. Service queries checked the project pair; the database did not enforce it for direct persistence callers.
+- The model now binds metadata by `(ProjectId, TaskId) → Tasks(ProjectId, Id)` and payload by `(ProjectId, TaskAttachmentId) → TaskAttachments(ProjectId, Id)`. The latter adds an alternate key on attachment metadata and keeps the payload relation one-to-one and cascade-deleting.
+- Migration `20261211100000_AddCompositeTaskAttachmentProjectReferences` runs a transaction-local, RLS-unscoped preflight and counts both mismatch classes before DDL. It aborts without applying constraints if any row points across projects or to a missing parent; no data is silently rewritten or removed.
+- Added a read-only production preflight script that returns representative offending IDs and full mismatch counts, plus SQLite regression tests proving cross-project metadata and payload inserts are rejected by the database.
+- Task deletion cascades remain unchanged. Individual attachment delete/restore, antivirus/quarantine, expiry/retention and deduplication remain separate lifecycle decisions.
