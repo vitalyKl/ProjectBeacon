@@ -111,7 +111,7 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
         return total;
     }
 
-    private static async Task<int> PurgeExpiredProjectsAsync(
+    private async Task<int> PurgeExpiredProjectsAsync(
         BeaconDbContext db,
         DateTime nowUtc,
         CancellationToken ct)
@@ -204,12 +204,20 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
                     .Where(decision => decision.ProjectId == projectId)
                     .ExecuteDeleteAsync(ct);
 
-                // Repo-scoped Context sections in other projects may reference this Project
-                // as their repository. Clear only that locator; do not delete the other project.
-                await db.ContextSections.IgnoreQueryFilters()
-                    .Where(section => section.RepoId == projectId && section.ProjectId != projectId)
-                    .ExecuteUpdateAsync(update => update
-                        .SetProperty(section => section.RepoId, (Guid?)null), ct);
+                // Repo/Path Context in other projects is content owned by those projects.
+                // Never silently clear RepoId: doing so loses the repository binding, and
+                // Path sections would retain a path with no repository. Defer this purge
+                // until a human explicitly reassigns or deletes every external reference.
+                var hasExternalContextReferences = await db.ContextSections.IgnoreQueryFilters()
+                    .AnyAsync(section => section.RepoId == projectId && section.ProjectId != projectId, ct);
+                if (hasExternalContextReferences)
+                {
+                    _logger.LogWarning(
+                        "Deferred permanent purge of project {ProjectId}: Repo/Path Context sections in other projects still reference it. Reassign or delete those sections before the project can be purged.",
+                        projectId);
+                    return false;
+                }
+
                 await db.ContextSections.IgnoreQueryFilters()
                     .Where(section => section.ProjectId == projectId)
                     .ExecuteDeleteAsync(ct);
