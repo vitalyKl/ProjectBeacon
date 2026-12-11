@@ -168,26 +168,25 @@ public sealed class GetDeliveryOverviewHandler
         var tasks = taskRows.Take(TaskLimit).ToArray();
         var taskIds = tasks.Select(task => task.Id).ToArray();
 
-        var reviewRows = taskIds.Length == 0
-            ? []
-            : await db.ReviewRuns.AsNoTracking()
+        List<ReviewRun> reviewRows = [];
+        List<LandingAttempt> landingRows = [];
+        List<RemoteLandingProof> remoteProofRows = [];
+        List<ReviewVerdict> verdictRows = [];
+        if (taskIds.Length > 0)
+        {
+            reviewRows = await db.ReviewRuns.AsNoTracking()
                 .Where(run => run.ProjectId == projectId && taskIds.Contains(run.TaskId))
                 .ToListAsync(ct);
-        var landingRows = taskIds.Length == 0
-            ? []
-            : await db.LandingAttempts.AsNoTracking()
+            landingRows = await db.LandingAttempts.AsNoTracking()
                 .Where(attempt => attempt.ProjectId == projectId && taskIds.Contains(attempt.TaskId))
                 .ToListAsync(ct);
-        var remoteProofRows = taskIds.Length == 0
-            ? []
-            : await db.RemoteLandingProofs.AsNoTracking()
+            remoteProofRows = await db.RemoteLandingProofs.AsNoTracking()
                 .Where(proof => proof.ProjectId == projectId && taskIds.Contains(proof.TaskId))
                 .ToListAsync(ct);
-        var verdictRows = taskIds.Length == 0
-            ? []
-            : await db.ReviewVerdicts.AsNoTracking()
+            verdictRows = await db.ReviewVerdicts.AsNoTracking()
                 .Where(verdict => verdict.ProjectId == projectId && taskIds.Contains(verdict.TaskId))
                 .ToListAsync(ct);
+        }
 
         var latestReviews = reviewRows
             .GroupBy(run => run.TaskId)
