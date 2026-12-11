@@ -226,6 +226,8 @@ public sealed class ModelExecutionSchedulerTests
         var order = new List<string>();
         var firstWaiting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The answer can race the registration of WaitForUserAsync's resume callback.
+        // Publish/check both under one lock so the test cannot lose the resume signal.
         var resumeSync = new object();
         Action? markFirstReady = null;
         Action<Action> registerFirstResumeCallback = callback =>
