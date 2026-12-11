@@ -80,7 +80,13 @@ public sealed class InboxRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
 
-        Assert.Contains("Other review items (3)", cut.Markup);
+        // Inbox loads the project and its source-specific review queues asynchronously.
+        // Wait for the complete first-load result instead of asserting against the initial render.
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Other review items (3)", cut.Markup);
+            Assert.Contains("Agent guidance draft", cut.Markup);
+        }, TimeSpan.FromSeconds(10));
         Assert.Contains("Context drafts awaiting review: 1", cut.Markup);
         Assert.Contains("Proposed decisions: 1", cut.Markup);
         Assert.Contains("Proposed constraints: 1", cut.Markup);
