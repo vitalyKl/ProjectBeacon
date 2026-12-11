@@ -50,6 +50,7 @@ The task pipeline has Planner, Actor and Review roles.
 - The task can be closed after approval. Force-close is a separately privileged and audited path.
 - Failed sessions retain diagnostics and can be retried as new attempts.
 - Pipeline status exposes queued/running/waiting/completed/failed session lifecycle, timestamps, failure reason and activity snapshots.
+- The Pending Forms list is recipient-scoped to the direct ProjectMember who owns the session's non-revoked workstation while its exact ProjectRuntime remains attached. Only valid waiting sessions with unanswered forms are listed; an offline owner remains the intended responder and must reconnect before answering.
 - Pending user forms suspend applicable idle/absolute timeout accounting until answered.
 - Pipeline turns have a server lease and workstation absolute/no-progress limits.
 - Pipeline sessions execute on an online enrolled workstation through RunPipelineSession and the selected workstation runtime (Native by default, opt-in experimental MAF). The Worker does not run the pipeline.
