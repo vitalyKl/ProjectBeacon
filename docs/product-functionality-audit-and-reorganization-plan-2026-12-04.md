@@ -587,7 +587,7 @@ Scope and sequence:
 
 ### Phase 1 — Navigation and screen decomposition
 
-- [ ] Уточнить основной shell: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration.
+- [x] Сгруппировать desktop drawer, mobile More и Ctrl+K по Workspace, Project Knowledge, Delivery, AI & Runtime и Administration. Search входит в Project Knowledge, /delivery — в Delivery; мобильные Overview/Tasks/Inbox/Chat остаются закреплёнными и не дублируются в More.
 - [x] Разделить Account & Security, Preferences и AI/Chat defaults отдельными вкладками `/settings`; переместить Organization Data Export в Organization → Data & Export и удалить его дубль из `/settings`.
 - [ ] Сохранить role-conditional visibility и все действующие deep links.
 - [x] Завершить и влить grouped tabs Project Settings (merged PR #300); сохранить прежний `/project/settings` route и проверить browser behavior без дополнительных routes.
