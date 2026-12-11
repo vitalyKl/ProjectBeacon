@@ -3660,3 +3660,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Added migration `20261211100000_AddCompositeTaskAttachmentProjectReferences`. Its RLS-unscoped, transaction-local preflight counts mismatches before DDL and aborts without schema changes when any are found.
 - Added `scripts/check_task_attachment_project_references.sql` as a read-only production preflight and SQLite tests for cross-project metadata/payload rejection.
 - No production data was inspected or modified by this repository change. Deployment must first run the preflight on the target database and resolve any reported rows; migration itself also fails closed.
+
+
+### Scope waiting Pipeline forms to the authorized workstation owner
+
+- `ListWaitingPipelineTasksHandler` no longer treats direct Project membership as sufficient to list every `WaitingForUser` session. It resolves only unanswered forms with a valid activity snapshot, external session id, device id, exact Task(ProjectId, TaskId) binding and exact ProjectRuntime binding to a non-revoked workstation owned by the caller.
+- The query excludes deleted projects, streams sessions in launch order and stops after 20 eligible DTOs. It returns only TaskId/title, session id and launch time; form data, answers, transcript and device details are not copied.
+- `ChatReplyForm` is catalogued as Project-scoped so enqueue revalidates the exact ProjectRuntime binding under the ordinary command authorization path. The replying user's ownership check remains in the existing reply handler.
+- Regression tests cover caller-owned, other-member-owned, revoked, unattached, deleted-project and no-unanswered-form cases. No notification producer/feed or schema change is introduced.
