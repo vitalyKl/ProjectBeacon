@@ -102,7 +102,7 @@ The Agent UI still combines several distinct scopes (user configuration, project
 
 Customer routes: /context, /decisions, /inbox.
 
-- Context contains project context sections, version history, restore, deleted-content recovery and AGENTS.md export.
+- Context contains project context sections at Project, Repo, Path and Task scope, version history, restore, deleted-content recovery and AGENTS.md export. The editor keeps an existing section's scope/type fixed, shows Reviewed/NeedsReview state and links pending drafts to Inbox. Compile target selection is independent from authoring scope; Task scope can be compiled with Task/Read but cannot be exported to reusable AGENTS.md.
 - Project Description is a revisioned project-level target and is edited through Project Settings.
 - Constraints represent project rules and have lifecycle actions such as activation/rejection and revision history.
 - Decisions support creation, acceptance, deprecation, superseding and revision history.
