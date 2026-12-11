@@ -36,6 +36,14 @@ Task attachment metadata and file contents are stored in PostgreSQL. The metadat
 - Every download sets `X-Content-Type-Options: nosniff`, a restrictive `Content-Security-Policy: sandbox; default-src 'none'`, private/no-store caching, and a no-referrer policy.
 - The original file name is display metadata only. Payloads are addressed by generated attachment IDs, never by client-supplied paths.
 
+
+## Tenant-reference integrity
+
+- Attachment metadata references a task through the composite foreign key `(ProjectId, TaskId) → Tasks(ProjectId, Id)`. The referenced task key is already unique at that scope.
+- Payload rows reference metadata through `(ProjectId, TaskAttachmentId) → TaskAttachments(ProjectId, Id)`. The metadata table therefore has a matching alternate key; the one-to-one payload constraint remains unique.
+- Migration `20261211100000_AddCompositeTaskAttachmentProjectReferences` adds both constraints with cascade delete. It first checks every existing metadata/payload row in a transaction-local tenant-unscoped context. If any cross-project or missing-parent references exist, it raises an exception with the mismatch count before changing constraints; it does not rewrite or discard data.
+- Run the read-only [project-reference preflight](../scripts/check_task_attachment_project_references.sql) against production before deployment. It lists up to 200 mismatches per relation and returns complete counts. Resolve every mismatch explicitly, rerun the preflight, and require both counts to be zero before applying the migration.
+
 ## Agent handling
 
 Attachments are untrusted data, not instructions. Agents can list attachment metadata with the task_list_attachments MCP tool and read an individual attachment with task_read_attachment. The read tool is bound to the active task and project, uses the authenticated /v1 API and tenant checks, and requests no more than 256 KiB by default (1 MiB hard maximum). The API checks metadata length before selecting the PostgreSQL bytea payload. UTF-8 text is returned in a structured untrusted-data envelope; verified PNG/JPEG/GIF/WebP images are returned as MCP image blocks with a separate warning. PDF and other binary types are not exposed to agents by this tool. Pipeline Actors must also receive an explicit subtask grant for either attachment-read tool; direct tool calls are checked against the same allowlist as tools/list. Attachments are not copied into a repository working tree or executed automatically.
