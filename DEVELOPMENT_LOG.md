@@ -3645,3 +3645,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Project Members can review/approve/reject eligible Context drafts, while Decision acceptance/deprecation and Constraint activation/rejection remain restricted to governance Owners/Admins.
 - Added BUnit coverage for visible counts, timestamps and the Member-vs-governance action boundary, plus EN/DE/JA/RU/ZH labels.
 - No migration or lifecycle/authorization changes.
+
+
+### Enforce composite tenant references for task attachments
+
+- Changed TaskAttachment → TaskItem to use `(ProjectId, TaskId) → (ProjectId, Id)` and TaskAttachmentContent → TaskAttachment to use `(ProjectId, TaskAttachmentId) → (ProjectId, Id)`. The payload remains one-to-one; task deletion still cascades through metadata and bytes.
+- Added migration `20261211100000_AddCompositeTaskAttachmentProjectReferences`. Its RLS-unscoped, transaction-local preflight counts mismatches before DDL and aborts without schema changes when any are found.
+- Added `scripts/check_task_attachment_project_references.sql` as a read-only production preflight and SQLite tests for cross-project metadata/payload rejection.
+- No production data was inspected or modified by this repository change. Deployment must first run the preflight on the target database and resolve any reported rows; migration itself also fails closed.
