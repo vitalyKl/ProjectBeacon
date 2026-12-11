@@ -76,8 +76,11 @@ public sealed class PipelineFormDeviceQueryTests
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
             var project = Project.Create("Shared project", null, org.Id);
-            db.Projects.Add(project);
+            var deletedProject = Project.Create("Deleted project", null, org.Id);
+            deletedProject.SoftDelete(DateTime.UtcNow);
+            db.Projects.AddRange(project, deletedProject);
             db.ProjectMembers.AddRange(
+                ProjectMember.Create(deletedProject.Id, caller.Id, MemberRole.Owner),
                 ProjectMember.Create(project.Id, caller.Id, MemberRole.Owner),
                 ProjectMember.Create(project.Id, other.Id, MemberRole.Member));
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
@@ -91,26 +94,31 @@ public sealed class PipelineFormDeviceQueryTests
             revokedDevice.Revoke();
             var unattachedDevice = DaemonDevice.Create(
                 "unattached workstation", caller.Id, "unattached-fingerprint", "unattached-token-hash", "unattached");
-            db.DaemonDevices.AddRange(callerDevice, otherDevice, revokedDevice, unattachedDevice);
+            var deletedProjectDevice = DaemonDevice.Create(
+                "deleted-project workstation", caller.Id, "deleted-project-fingerprint", "deleted-project-token-hash", "deleted-project");
+            db.DaemonDevices.AddRange(callerDevice, otherDevice, revokedDevice, unattachedDevice, deletedProjectDevice);
 
             var answerableTask = TaskItem.Create("Answerable form", project.Id);
             var otherOwnerTask = TaskItem.Create("Other owner's form", project.Id);
             var revokedTask = TaskItem.Create("Revoked workstation form", project.Id);
             var unattachedTask = TaskItem.Create("Unattached workstation form", project.Id);
             var noQuestionTask = TaskItem.Create("No unanswered question", project.Id);
-            db.Tasks.AddRange(answerableTask, otherOwnerTask, revokedTask, unattachedTask, noQuestionTask);
+            var deletedProjectTask = TaskItem.Create("Deleted project form", deletedProject.Id);
+            db.Tasks.AddRange(answerableTask, otherOwnerTask, revokedTask, unattachedTask, noQuestionTask, deletedProjectTask);
 
             db.PipelineSessions.AddRange(
                 CreateWaitingSession(answerableTask, callerDevice.Id, "caller-session", unansweredForm: true),
                 CreateWaitingSession(otherOwnerTask, otherDevice.Id, "other-session", unansweredForm: true),
                 CreateWaitingSession(revokedTask, revokedDevice.Id, "revoked-session", unansweredForm: true),
                 CreateWaitingSession(unattachedTask, unattachedDevice.Id, "unattached-session", unansweredForm: true),
-                CreateWaitingSession(noQuestionTask, callerDevice.Id, "no-question-session", unansweredForm: false));
+                CreateWaitingSession(noQuestionTask, callerDevice.Id, "no-question-session", unansweredForm: false),
+                CreateWaitingSession(deletedProjectTask, deletedProjectDevice.Id, "deleted-project-session", unansweredForm: true));
 
             db.ProjectRuntimes.AddRange(
                 ProjectRuntime.Create(project.Id, callerDevice.Id, "/workspace/caller"),
                 ProjectRuntime.Create(project.Id, otherDevice.Id, "/workspace/other"),
-                ProjectRuntime.Create(project.Id, revokedDevice.Id, "/workspace/revoked"));
+                ProjectRuntime.Create(project.Id, revokedDevice.Id, "/workspace/revoked"),
+                ProjectRuntime.Create(deletedProject.Id, deletedProjectDevice.Id, "/workspace/deleted"));
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
             var actor = new ActorContext(
