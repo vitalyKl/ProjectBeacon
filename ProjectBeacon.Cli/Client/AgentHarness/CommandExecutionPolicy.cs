@@ -532,7 +532,7 @@ internal static class CommandExecutionPolicy
 
             if (ContainsPathOutsideWorktree(argument, workingDirectory))
             {
-                error = "Absolute paths and parent-directory traversal outside the isolated worktree are not allowed. Synchronize the real project from the ProjectBeacon interface; an agent session cannot access the real project directory.";
+                error = "Explicit absolute paths and parent-directory traversal outside the isolated worktree are rejected by run_command. This argv check is not a filesystem sandbox; scripts still run with the workstation user's operating-system permissions.";
                 return false;
             }
         }
@@ -555,6 +555,57 @@ internal static class CommandExecutionPolicy
         }
 
         return true;
+    }
+
+    private static string ResolveExistingPathLinks(string path, string baseDirectory)
+    {
+        // Preserve the original path segments until links have been resolved. Calling
+        // Path.GetFullPath on the complete path first would collapse "link/.." before
+        // the OS follows the link and could make an external target appear worktree-local.
+        var combined = Path.IsPathRooted(path)
+            ? path
+            : Path.Combine(Path.GetFullPath(baseDirectory), path);
+        var pathRoot = Path.GetPathRoot(combined);
+        if (string.IsNullOrEmpty(pathRoot))
+            throw new ArgumentException("A fully qualified path is required.", nameof(path));
+
+        var current = pathRoot;
+        var segments = combined[pathRoot.Length..]
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (var segment in segments)
+        {
+            if (segment == ".")
+                continue;
+
+            if (segment == "..")
+            {
+                current = Directory.GetParent(current)?.FullName ?? pathRoot;
+                continue;
+            }
+
+            var candidate = Path.GetFullPath(Path.Combine(current, segment));
+            FileSystemInfo info = Directory.Exists(candidate)
+                ? new DirectoryInfo(candidate)
+                : new FileInfo(candidate);
+
+            // Resolve every existing component. This catches symlinks and Windows junctions
+            // in a parent directory, not only a link at the final file path.
+            if (info.LinkTarget is not null)
+            {
+                var target = info.ResolveLinkTarget(returnFinalTarget: true);
+                if (target is null)
+                    throw new IOException("A symbolic link target could not be resolved.");
+                current = Path.GetFullPath(target.FullName);
+            }
+            else
+            {
+                current = candidate;
+            }
+        }
+
+        return Path.GetFullPath(current);
     }
 
     private static bool ContainsPathOutsideWorktree(string argument, string workingDirectory)
@@ -610,9 +661,9 @@ internal static class CommandExecutionPolicy
             try
             {
                 var root = FindRepositoryRoot(workingDirectory) ?? workingDirectory;
-                var fullRoot = Path.GetFullPath(root)
+                var fullRoot = ResolveExistingPathLinks(root, root)
                     .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                var fullPath = Path.GetFullPath(candidate, workingDirectory)
+                var fullPath = ResolveExistingPathLinks(candidate, workingDirectory)
                     .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                 var comparison = OperatingSystem.IsWindows()
                     ? StringComparison.OrdinalIgnoreCase
