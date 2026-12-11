@@ -52,6 +52,60 @@ public sealed class TaskPipelinePanelTests : BUnitRenderBase
     }
 
 
+
+    [Fact]
+    public void ExternalMergeProof_ShowsTypedGitHubDeliveryEvidenceWithoutInternalIdentifiers()
+    {
+        var taskId = Guid.NewGuid();
+        var sourceSha = new string('a', 40);
+        var mergeCommitSha = new string('b', 40);
+        var remoteBaseSha = new string('c', 40);
+        var pullRequestUrl = "https://github.com/acme/project-beacon/pull/42";
+        var proof = new RemoteLandingProofDto(
+            "acme/project-beacon",
+            42,
+            pullRequestUrl,
+            $"beacon/task/{taskId:N}",
+            "main",
+            sourceSha,
+            mergeCommitSha,
+            remoteBaseSha,
+            new DateTime(2026, 12, 10, 11, 30, 0, DateTimeKind.Utc),
+            new DateTime(2026, 12, 10, 11, 35, 0, DateTimeKind.Utc));
+        var pipeline = new PipelineStateDto(
+            taskId,
+            "Externally merged task",
+            TaskItemStatus.Done,
+            TaskPipelineStage.Closed,
+            "Reviewed and merged.",
+            [],
+            [],
+            [],
+            RemoteLandingProof: proof);
+
+        var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(
+            parameters => parameters.Add(component => component.Pipeline, pipeline));
+
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+        Assert.Contains(localizer["ExternalMergeProofTitle"].Value, cut.Markup);
+        Assert.Contains(localizer["ExternalMergeProofSourceBranch"].Value, cut.Markup);
+        Assert.Contains(localizer["ExternalMergeProofTarget"].Value, cut.Markup);
+        Assert.Contains(localizer["ExternalMergeProofRemoteBaseSha"].Value, cut.Markup);
+        Assert.Contains(localizer["ExternalMergeProofSourceCommit"].Value, cut.Markup);
+        Assert.Contains(localizer["ExternalMergeProofMergeCommit"].Value, cut.Markup);
+        Assert.Contains(localizer["ExternalMergeProofMergedAt"].Value, cut.Markup);
+        Assert.Contains(localizer["ExternalMergeProofVerifiedAt"].Value, cut.Markup);
+        Assert.Contains("acme/project-beacon #42", cut.Markup);
+        Assert.Contains(pullRequestUrl, cut.Markup);
+        Assert.Contains(sourceSha, cut.Markup);
+        Assert.Contains(mergeCommitSha, cut.Markup);
+        Assert.Contains(remoteBaseSha, cut.Markup);
+        Assert.Contains("beacon/task/" + taskId.ToString("N"), cut.Markup);
+        Assert.DoesNotContain("RemoteLandingProofId", cut.Markup);
+        Assert.DoesNotContain("DeviceId", cut.Markup);
+        Assert.DoesNotContain("ReviewRunId", cut.Markup);
+    }
+
     [Fact]
     public void FailedGitHubMerge_ShowsLocalizedFailureReason()
     {
