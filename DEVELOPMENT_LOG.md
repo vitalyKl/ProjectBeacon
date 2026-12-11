@@ -3650,5 +3650,5 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 ### Align Pipeline waiting-form list with reply authorization
 
 - `ListWaitingPipelineTasksHandler` now shows only WaitingForUser sessions whose activity snapshot contains a valid external session, a valid device id and an unanswered form, and whose exact ProjectRuntime is still attached to that session's project with a non-revoked workstation owned by the requesting direct ProjectMember.
-- The task join is constrained by both TaskId and ProjectId. Returned DTOs remain limited to task title/id, session id and launch time; form data and workstation details are not copied.
+- The Task join is constrained by both TaskId and ProjectId, and a Project join excludes soft-deleted projects. Returned DTOs remain limited to task title/id, session id and launch time; form data and workstation details are not copied.
 - Added regression coverage for caller-owned, other-member-owned, revoked, unattached and no-unanswered-form sessions. `ReplyPipelineFormHandler` and command authorization are unchanged.
