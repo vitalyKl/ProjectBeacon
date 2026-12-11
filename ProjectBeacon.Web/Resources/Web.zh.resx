@@ -4129,4 +4129,5 @@
   <data name="PipelineAttempt" xml:space="preserve"><value>第 {0} 次尝试</value></data>
   <data name="OtherReviewItems" xml:space="preserve"><value>其他审核项目</value></data>
   <data name="NoOtherReviewItems" xml:space="preserve"><value>没有其他审核项目。</value></data>
+  <data name="ExecutionProfileEffortDefault" xml:space="preserve"><value>使用模型/模板默认值</value></data>
 </root>
