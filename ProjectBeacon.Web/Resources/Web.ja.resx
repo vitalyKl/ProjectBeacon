@@ -4140,7 +4140,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="DeliveryLocalLandings" xml:space="preserve"><value>ローカル反映</value></data>
   <data name="DeliveryExternalMerges" xml:space="preserve"><value>外部マージ</value></data>
   <data name="DeliveryCandidateLinks" xml:space="preserve"><value>Candidate 関連</value></data>
-  <data name="DeliveryRecentLimit" xml:space="preserve"><value>更新日時が新しいデリバリータスクを最大 100 件表示しています。完全な履歴は各タスクで確認してください。</value></data>
+  <data name="DeliveryRecentLimit" xml:space="preserve"><value>完了日または作成日が新しい順に最大 100 件のデリバリータスクを表示します。完全な履歴は各タスクで確認してください。</value></data>
   <data name="DeliveryReleaseManagementDisabled" xml:space="preserve"><value>Release Management は無効です。レビューと反映の証跡は表示されます。Candidate 関連は有効化後に表示されます。</value></data>
   <data name="DeliveryTaskBranch" xml:space="preserve"><value>Task ブランチ</value></data>
   <data name="DeliveryReview" xml:space="preserve"><value>レビュー証跡</value></data>
