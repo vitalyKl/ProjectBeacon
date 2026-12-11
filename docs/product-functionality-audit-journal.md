@@ -777,7 +777,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Corrected the feature index to reflect merged PR #396: Project invitations grant ProjectMember only, Org invitations remain independent, and the shared `members` entitlement counts distinct active users across OrgMember/ProjectMember plus unique pending Org/Project invitation emails under the organization transaction lock.
 - Corrected the feature index to reflect merged PR #399: 30-calendar-day Project Trash/Restore, Organization Owner/System Admin lifecycle authorization, EF/RLS hiding and server-side purge are shipped; user-owned devices and workstation files/worktrees are not deleted.
 - Corrected the feature index and audit roadmap to reflect merged PR #411: deterministic exact-project search is shipped and its final Linux/PostgreSQL, Windows and macOS CI passed.
-- These corrections change documentation status only. Personal workspace onboarding/conversion, provider-backed billing, individual data-subject export/erasure, durable customer Attention/Notifications, unified Delivery overview and production/browser acceptance remain separate open workstreams.
+- These corrections change documentation status only. Personal workspace onboarding/conversion, provider-backed billing, individual data-subject export/erasure, durable customer Attention/Notifications and production/browser acceptance remain separate open workstreams.
 
 ## 2026-12-10 — Preserve Task-scoped Context when deleting a task
 
@@ -835,3 +835,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added an exact `Project/Read` check in `GetProjectHandler` before reading project metadata. This preserves direct ProjectMember access to their own project and inherited Org Owner/Admin access, while denying a Project Member who requests a sibling project in the same organization.
 - Regression tests cover the sibling-project denial under Org tenant scope and the inherited Org Admin read path. The authorization matrix no longer treats request tenant scope as the sole handler-level authorization.
 - This is a read-boundary hardening change only; it does not change project discovery, membership grants, billing or SaaS seat accounting.
+
+
+## 2026-12-11 — Unified read-only Delivery overview
+
+### Read model and trust boundaries
+- Added a project-scoped `GetDeliveryOverviewHandler` requiring `Task/Read`. It returns at most 100 recently changed delivery-relevant tasks and queries ReviewRun, LandingAttempt, RemoteLandingProof and Candidate snapshot data only under the exact ProjectId.
+- The task branch is derived from the server-assigned task id. The latest ReviewRun and LandingAttempt are shown separately; external merge evidence is attached only when its ReviewRun/source/device/target tuple matches the exact latest LandingAttempt, or the task is Closed and Done with the exact latest approved landing ReviewRun.
+- Candidate v2 links come only from the immutable ReleaseCandidateSnapshot task evidence and the exact Release.CandidateId. A Candidate link is marked current only when its captured task status and ReviewRun/LandingAttempt/RemoteLandingProof identifiers still match current records; otherwise the snapshot is explicitly historical.
+- The UI is read-only. It does not enqueue workstation commands, merge, publish, retry or alter Release state. It shows safe typed summaries only; raw Candidate JSON, task descriptions/review notes, command hashes, artifact/transcript references and workstation identifiers are not returned.
+- Added a responsive desktop/mobile navigation entry, EN/DE/JA/RU/ZH copy, and regression tests for exact external-proof matching, denial to ordinary Org Members without ProjectMember, and Candidate v2 linkage/currentness.
+- Scope remains distinct: Task Detail is the complete per-task workspace; Roadmap is the release planning and Candidate management surface; Delivery is the aggregated project-wide read-only view.
