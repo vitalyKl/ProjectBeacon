@@ -4122,4 +4122,25 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="OtherReviewItems" xml:space="preserve"><value>Weitere Prüfeinträge</value></data>
   <data name="NoOtherReviewItems" xml:space="preserve"><value>Keine weiteren Prüfeinträge.</value></data>
   <data name="ExecutionProfileEffortDefault" xml:space="preserve"><value>Modell-/Vorlagenstandard verwenden</value></data>
+  <data name="Delivery" xml:space="preserve"><value>Delivery</value></data>
+  <data name="DeliveryOverview" xml:space="preserve"><value>Delivery-Übersicht</value></data>
+  <data name="DeliveryOverviewSubtitle" xml:space="preserve"><value>Schreibgeschützte Sicht vom Task-Branch und Review-Nachweis über GitLand und GitHub-Merge bis zum Release-Candidate.</value></data>
+  <data name="DeliveryUpdatedAt" xml:space="preserve"><value>Übersicht aktualisiert</value></data>
+  <data name="DeliveryNoItems" xml:space="preserve"><value>Für dieses Projekt liegen noch keine Tasks mit Delivery-Aktivität, Milestone-Zuordnung oder Release-Bezug vor.</value></data>
+  <data name="DeliveryTrackedTasks" xml:space="preserve"><value>Erfasste Tasks</value></data>
+  <data name="DeliveryReviewed" xml:space="preserve"><value>Geprüft</value></data>
+  <data name="DeliveryLocalLandings" xml:space="preserve"><value>Lokale Landings</value></data>
+  <data name="DeliveryExternalMerges" xml:space="preserve"><value>Externe Merges</value></data>
+  <data name="DeliveryCandidateLinks" xml:space="preserve"><value>Candidate-Verknüpfungen</value></data>
+  <data name="DeliveryRecentLimit" xml:space="preserve"><value>Die 100 zuletzt geänderten Delivery-Tasks werden angezeigt. Die vollständige Historie finden Sie im jeweiligen Task.</value></data>
+  <data name="DeliveryReleaseManagementDisabled" xml:space="preserve"><value>Release Management ist deaktiviert. Review- und Landing-Nachweise bleiben sichtbar; Candidate-Verknüpfungen erscheinen nach Aktivierung.</value></data>
+  <data name="DeliveryTaskBranch" xml:space="preserve"><value>Task-Branch</value></data>
+  <data name="DeliveryReview" xml:space="preserve"><value>Review-Nachweis</value></data>
+  <data name="DeliveryLocalLanding" xml:space="preserve"><value>GitLand</value></data>
+  <data name="DeliveryNoReviewProof" xml:space="preserve"><value>Kein ReviewRun-Nachweis vorhanden.</value></data>
+  <data name="DeliveryNoLocalLanding" xml:space="preserve"><value>Kein lokaler Landing-Versuch vorhanden.</value></data>
+  <data name="DeliveryExternallyMerged" xml:space="preserve"><value>Extern gemergt</value></data>
+  <data name="DeliveryReleaseCandidate" xml:space="preserve"><value>Release-Candidate</value></data>
+  <data name="DeliveryCandidateCurrent" xml:space="preserve"><value>Entspricht den aktuellen Task-Nachweisen</value></data>
+  <data name="DeliveryCandidateHistorical" xml:space="preserve"><value>Historischer Snapshot — Task-Nachweise wurden geändert</value></data>
 </root>
