@@ -4159,4 +4159,9 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="DeliveryStageReopenedForRevision" xml:space="preserve"><value>修正のため再オープン</value></data>
   <data name="DeliveryStageClosed" xml:space="preserve"><value>完了</value></data>
   <data name="DeliveryStageCancelled" xml:space="preserve"><value>キャンセル済み</value></data>
+  <data name="NavWorkspace" xml:space="preserve"><value>ワークスペース</value></data>
+  <data name="NavProjectKnowledge" xml:space="preserve"><value>プロジェクトナレッジ</value></data>
+  <data name="NavDelivery" xml:space="preserve"><value>デリバリー</value></data>
+  <data name="NavAiRuntime" xml:space="preserve"><value>AI とランタイム</value></data>
+  <data name="NavAdministration" xml:space="preserve"><value>管理</value></data>
 </root>
