@@ -7,6 +7,7 @@ using Application.Runtime;
 using ProjectBeacon.Cli.Client.AgentHarness;
 using Application.Common;
 using Application.Devices;
+using Application.Tasks;
 using Domain.Enums;
 using Domain.Common;
 
@@ -420,7 +421,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
         var title = root.TryGetProperty("title", out var titleValue) ? titleValue.GetString() : "ProjectBeacon pipeline";
         var reasoningEffort = root.TryGetProperty("reasoningEffort", out var effortValue)
             && effortValue.ValueKind == JsonValueKind.String
-                ? Application.Tasks.BuiltInAgentProfiles.ResolveApiReasoningEffort(effortValue.GetString())
+                ? BuiltInAgentProfiles.ResolveApiReasoningEffort(effortValue.GetString())
                 : null;
         var agentMode = root.TryGetProperty("agentMode", out var modeValue)
             && modeValue.ValueKind == JsonValueKind.String
