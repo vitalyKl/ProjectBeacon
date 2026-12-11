@@ -153,19 +153,77 @@ public sealed class ListWaitingPipelineTasksHandler
             return Result.Failure<IReadOnlyList<WaitingPipelineTaskDto>>("Forbidden.", ErrorKind.Forbidden);
 
         await using var db = _dbFactory.CreateDbContext();
-        var rows = await (
-            from session in db.PipelineSessions.IgnoreQueryFilters()
-            join member in db.ProjectMembers.IgnoreQueryFilters()
+        // Project membership alone is not enough to answer a Pipeline form. ReplyPipelineFormHandler
+        // requires the responder to own the non-revoked workstation pinned in the activity snapshot,
+        // and EnqueueCommandHandler additionally requires that exact device to remain attached to
+        // this project. Build only a small task/session projection first; never return form contents.
+        var candidates = await (
+            from session in db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+            join member in db.ProjectMembers.IgnoreQueryFilters().AsNoTracking()
                 on session.ProjectId equals member.ProjectId
-            join task in db.Tasks.IgnoreQueryFilters()
-                on session.TaskId equals task.Id
+            join task in db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                on new { session.ProjectId, session.TaskId } equals new { task.ProjectId, TaskId = task.Id }
             where member.UserId == userId
                 && session.Status == SessionStatus.WaitingForUser
             orderby session.LaunchedAt descending
-            select new WaitingPipelineTaskDto(task.Id, task.Title, session.Id, session.LaunchedAt))
-            .Take(20)
+            select new
+            {
+                session.ProjectId,
+                session.TaskId,
+                task.Title,
+                session.Id,
+                session.LaunchedAt,
+                session.ActivityJson
+            })
             .ToListAsync(ct);
+
+        var targets = candidates
+            .Select(candidate => new
+            {
+                Candidate = candidate,
+                DeviceId = TryGetUnansweredFormDeviceId(candidate.ActivityJson)
+            })
+            .Where(item => item.DeviceId is not null)
+            .ToList();
+        if (targets.Count == 0)
+            return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)Array.Empty<WaitingPipelineTaskDto>());
+
+        var projectIds = targets.Select(item => item.Candidate.ProjectId).Distinct().ToArray();
+        var deviceIds = targets.Select(item => item.DeviceId!.Value).Distinct().ToArray();
+        var eligibleBindings = await (
+            from runtime in db.ProjectRuntimes.IgnoreQueryFilters()
+            join device in db.DaemonDevices.IgnoreQueryFilters()
+                on runtime.DeviceId equals device.Id
+            where projectIds.Contains(runtime.ProjectId)
+                && deviceIds.Contains(runtime.DeviceId)
+                && device.UserId == userId
+                && device.RevokedAt == null
+            select new { runtime.ProjectId, runtime.DeviceId })
+            .ToListAsync(ct);
+        var eligible = eligibleBindings
+            .Select(binding => (binding.ProjectId, binding.DeviceId))
+            .ToHashSet();
+
+        var rows = targets
+            .Where(item => eligible.Contains((item.Candidate.ProjectId, item.DeviceId!.Value)))
+            .Take(20)
+            .Select(item => new WaitingPipelineTaskDto(
+                item.Candidate.TaskId, item.Candidate.Title, item.Candidate.Id, item.Candidate.LaunchedAt))
+            .ToArray();
 
         return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)rows);
     }
+
+    private static Guid? TryGetUnansweredFormDeviceId(string? activityJson)
+    {
+        if (!Domain.Common.PipelineActivityV1.TryParse(activityJson, out var activity)
+            || activity is null
+            || string.IsNullOrWhiteSpace(activity.ExternalSessionId)
+            || !Guid.TryParse(activity.DeviceId, out var deviceId)
+            || !activity.Forms.Any(form => !string.IsNullOrWhiteSpace(form.Id) && form.Answer is null))
+            return null;
+
+        return deviceId;
+    }
+
 }
