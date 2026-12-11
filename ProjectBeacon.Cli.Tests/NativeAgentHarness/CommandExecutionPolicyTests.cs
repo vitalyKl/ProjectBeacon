@@ -159,6 +159,14 @@ public sealed class CommandExecutionPolicyTests
                 ["dotnet", "test", "--project=" + escapedParentTraversal], root, out var traversalOptionError));
             Assert.Contains("outside", traversalOptionError, StringComparison.OrdinalIgnoreCase);
 
+            var insideFile = Path.Combine(root, "inside.csproj");
+            File.WriteAllText(insideFile, "inside");
+            var insideFileUri = OperatingSystem.IsWindows()
+                ? "file:///" + insideFile.Replace('\\', '/')
+                : "file://" + insideFile;
+            Assert.True(CommandExecutionPolicy.TryValidate(
+                ["dotnet", "test", insideFileUri], root, out var insideFileUriError), insideFileUriError);
+
             // Uri parsing canonicalizes literal dot segments before LocalPath is read.
             // Preserve the original file URI here to verify validation rejects it first.
             var escapedFileUri = OperatingSystem.IsWindows()
