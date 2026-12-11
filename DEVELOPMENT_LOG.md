@@ -3652,3 +3652,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Removed the duplicate Settings tab and its extra organization-authorization lookup. Preferences, Account & Security and AI & Chat remain separate account-settings tabs; provider connections and workstation/runtime settings remain on their own routes.
 - Added a render assertion proving the Settings page no longer exposes `/export.zip`; the Organization page retains its existing authorized export section and test.
 - No endpoint, export payload or server authorization behavior changed.
+
+
+### Enforce composite tenant references for task attachments
+
+- Changed TaskAttachment → TaskItem to use `(ProjectId, TaskId) → (ProjectId, Id)` and TaskAttachmentContent → TaskAttachment to use `(ProjectId, TaskAttachmentId) → (ProjectId, Id)`. The payload remains one-to-one; task deletion still cascades through metadata and bytes.
+- Added migration `20261211100000_AddCompositeTaskAttachmentProjectReferences`. Its RLS-unscoped, transaction-local preflight counts mismatches before DDL and aborts without schema changes when any are found.
+- Added `scripts/check_task_attachment_project_references.sql` as a read-only production preflight and SQLite tests for cross-project metadata/payload rejection.
+- No production data was inspected or modified by this repository change. Deployment must first run the preflight on the target database and resolve any reported rows; migration itself also fails closed.
