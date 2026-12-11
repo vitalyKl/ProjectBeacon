@@ -1,6 +1,7 @@
 using Bunit;
 using ProjectBeacon.Domain.Entities.Context;
 using ProjectBeacon.Domain.Entities.Projects;
+using ProjectBeacon.Domain.Entities.Tasks;
 using ProjectBeacon.Domain.Enums;
 using MudBlazor;
 
@@ -50,6 +51,31 @@ public sealed class ContextRenderTests : BUnitRenderBase
         Assert.DoesNotContain("context-compile-path-input", cut.Markup);
         Assert.Contains("context-compile-task-selector", cut.Markup);
         Assert.Contains("context-task-selector", cut.Markup);
+    }
+
+
+    [Fact]
+    public async Task Context_TaskCompileTargetAllowsCompileButDisablesAgentsExport()
+    {
+        var project = DbContext.Projects.Single();
+        var task = TaskItem.Create("Task context target", project.Id);
+        DbContext.Tasks.Add(task);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Context.Context>();
+        var scopeSelectors = cut.FindComponents<MudSelect<ContextScopeType>>();
+        await cut.InvokeAsync(() => scopeSelectors[1].Instance.ValueChanged.InvokeAsync(ContextScopeType.Task));
+
+        var taskSelector = cut.FindComponent<MudSelect<Guid?>>();
+        await cut.InvokeAsync(() => taskSelector.Instance.ValueChanged.InvokeAsync(task.Id));
+
+        var compileButton = cut.Find("[data-testid='context-compile-brief-button']");
+        var exportButton = cut.Find("[data-testid='context-export-agents-md-button']");
+        Assert.False(compileButton.HasAttribute("disabled"));
+        Assert.True(exportButton.HasAttribute("disabled"));
+        Assert.Equal("Project", cut.Find("[data-testid='context-section-editor']")
+            .GetAttribute("data-current-scope"));
+        Assert.Contains("context-compile-task-selector", cut.Markup);
     }
 
     [Fact]
