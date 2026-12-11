@@ -3709,3 +3709,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Literal and percent-encoded dot segments, plus encoded separators in `file://` URIs, are rejected before URI normalization can erase the original path segments. Ordinary in-worktree file URIs remain accepted.
 - The `run_command` tool description and validation error state the actual trust boundary: the worktree is not an OS sandbox, and child scripts retain the workstation user's file/network permissions.
 - Added cross-platform regression coverage for direct symlink, symlink-plus-parent, literal/encoded file-URI traversal, and a valid in-worktree file URI. The check is defense in depth for explicit argv paths only; it does not sandbox arbitrary script behavior or close TOCTOU races.
+
+
+### Align desktop, mobile and command navigation by product area
+
+- Grouped the desktop drawer, mobile More and Ctrl+K into Workspace, Project Knowledge, Delivery, AI & Runtime and Administration.
+- Search is in Project Knowledge; the read-only /delivery overview is in Delivery. The four pinned mobile destinations (Overview, Tasks, Inbox, Chat) do not appear again in More.
+- Added BUnit regression coverage for desktop/mobile group order, route reachability and Command Palette grouping. Organization/Billing visibility conditions and route authorization remain unchanged.
