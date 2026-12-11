@@ -3677,3 +3677,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - `DaemonCommandExecutor` repeats the allowlist check before building `AgentPromptControls`, preventing malformed or legacy payloads from reaching the provider. The provider continues to omit the API field when the request value is null and forwards explicit supported values unchanged.
 - The Agent Profile editor adds a localized Default option and only offers low/high/xhigh. Stored legacy values are normalized to Default in the editor and remain safe at dispatch. Empty effort is accepted; no database migration.
 - Regression tests cover planner omission, actor profile snapshots (low/high/xhigh vs medium/low-medium/unknown), Native and MAF daemon dispatch and OpenAI-compatible request serialization.
+
+
+### Unified read-only Delivery overview
+
+- Added `GetDeliveryOverviewHandler` and a dedicated `/delivery` page. The read model requires `Task/Read`, is explicitly project-scoped, and is bounded to the 100 most recently changed delivery-relevant tasks.
+- Aggregates deterministic task branch, latest ReviewRun, latest LandingAttempt, an exact matching RemoteLandingProof and immutable Candidate v2 task evidence. Candidate snapshots are marked current or historical by comparing frozen task/review/landing/merge identities with current records.
+- Candidate projection is attached only when the exact Release.CandidateId matches the immutable ReleaseCandidateSnapshot. Schema v1 candidates without per-task evidence are not fabricated into task links.
+- The page is read-only: no merge, execute, revert, retry, release prepare, publish or workstation command actions. It exposes typed proof summaries, not raw snapshot JSON or workstation identifiers.
+- Added desktop/mobile navigation and EN/DE/JA/RU/ZH localization. Regression tests cover exact remote proof matching, Org Member denial and Candidate v2 traceability.
