@@ -608,6 +608,23 @@ internal static class CommandExecutionPolicy
         return Path.GetFullPath(current);
     }
 
+    private static bool HasAmbiguousFileUriPath(string value)
+    {
+        if (!value.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // Encoded separators can create new path components after URI decoding.
+        if (value.Contains("%2f", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("%5c", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // Reject literal and percent-encoded dot segments before Uri normalization.
+        return Regex.IsMatch(
+            value,
+            @"(?:^|[/\\])(?:\.\.|\.%2e|%2e\.|%2e%2e)(?:[/\\]|$)",
+            RegexOptions.IgnoreCase);
+    }
+
     private static bool ContainsPathOutsideWorktree(string argument, string workingDirectory)
     {
         var value = argument.Trim().Trim('"');
@@ -653,9 +670,13 @@ internal static class CommandExecutionPolicy
             {
                 if (!uri.IsFile)
                     continue;
-                // file: URIs are explicit URI input; convert those to a local path.
-                // Native POSIX and Windows absolute paths bypass Uri.LocalPath so its
-                // lexical normalization cannot erase a symlink/.. segment before resolution.
+
+                // System.Uri canonicalizes literal dot segments before LocalPath is
+                // returned. Reject ambiguous traversal and encoded separators in the
+                // original file URI so a symlink/.. sequence cannot disappear first.
+                if (HasAmbiguousFileUriPath(candidate))
+                    return true;
+
                 candidate = uri.LocalPath;
             }
 
