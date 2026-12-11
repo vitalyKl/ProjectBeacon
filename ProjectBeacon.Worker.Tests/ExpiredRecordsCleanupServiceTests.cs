@@ -2,6 +2,7 @@ namespace ProjectBeacon.Worker.Tests;
 
 using Domain.Common;
 using Domain.Entities.Chat;
+using Domain.Entities.Context;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
@@ -306,6 +307,62 @@ public class ExpiredRecordsCleanupServiceTests : IDisposable
         // The user-owned workstation and its credential remain intact.
         Assert.True(await _db.DaemonDevices.IgnoreQueryFilters()
             .AnyAsync(item => item.Id == device.Id, TestContext.Current.CancellationToken));
+    }
+
+
+    [Fact]
+    public async Task ExpiredProject_WithExternalRepoPathContextReferences_IsNotPurgedUntilReferencesAreRemoved()
+    {
+        var org = Org.Create("Repo context purge org");
+        var repositoryProject = Project.Create("Expired repository project", null, org.Id);
+        repositoryProject.SoftDelete(DateTime.UtcNow.AddDays(-Project.RecoveryWindowDays - 1));
+        var contextProject = Project.Create("Active context project", null, org.Id);
+        var repoSection = ContextSection.Create(
+            "architecture",
+            "Repository architecture",
+            "Repository-scoped guidance must retain its repository identity.",
+            contextProject.Id,
+            ContextScopeType.Repo,
+            repoId: repositoryProject.Id);
+        var pathSection = ContextSection.Create(
+            "conventions",
+            "Source conventions",
+            "Path-scoped guidance must retain its repository and path.",
+            contextProject.Id,
+            ContextScopeType.Path,
+            repoId: repositoryProject.Id,
+            path: "src/api");
+        _db.AddRange(org, repositoryProject, contextProject, repoSection, pathSection);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var service = CreateService(_connection);
+        var deferred = await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, deferred);
+        _db.ChangeTracker.Clear();
+        Assert.True(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(project => project.Id == repositoryProject.Id, TestContext.Current.CancellationToken));
+
+        var retainedRepo = await _db.ContextSections.IgnoreQueryFilters()
+            .SingleAsync(section => section.Id == repoSection.Id, TestContext.Current.CancellationToken);
+        var retainedPath = await _db.ContextSections.IgnoreQueryFilters()
+            .SingleAsync(section => section.Id == pathSection.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(repositoryProject.Id, retainedRepo.RepoId);
+        Assert.Equal(ContextScopeType.Repo, retainedRepo.ScopeType);
+        Assert.Equal(repositoryProject.Id, retainedPath.RepoId);
+        Assert.Equal(ContextScopeType.Path, retainedPath.ScopeType);
+        Assert.Equal("src/api", retainedPath.Path);
+
+        // A human must explicitly release or reassign the external Context references.
+        await _db.ContextSections.IgnoreQueryFilters()
+            .Where(section => section.ProjectId == contextProject.Id)
+            .ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        var purged = await service.RunCleanupAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(purged >= 1);
+        _db.ChangeTracker.Clear();
+        Assert.False(await _db.Projects.IgnoreQueryFilters()
+            .AnyAsync(project => project.Id == repositoryProject.Id, TestContext.Current.CancellationToken));
     }
 
     [Fact]
