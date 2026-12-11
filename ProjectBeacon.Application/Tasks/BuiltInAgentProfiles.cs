@@ -77,6 +77,17 @@ public static class BuiltInAgentProfiles
     public static BuiltInAgentProfile? Get(string? key) =>
         !string.IsNullOrWhiteSpace(key) && ByKey.TryGetValue(key.Trim(), out var profile) ? profile : null;
 
+    /// <summary>
+    /// Maps a profile preference to the portable OpenAI-compatible reasoning_effort values.
+    /// Empty, template-default, semantic and legacy values are omitted so the selected model
+    /// or chat template can choose its own default.
+    /// </summary>
+    public static string? ResolveApiReasoningEffort(string? effort)
+    {
+        var normalized = effort?.Trim().ToLowerInvariant();
+        return normalized is "low" or "high" or "xhigh" ? normalized : null;
+    }
+
     public static BuiltInAgentProfile? ApplyOverride(BuiltInAgentProfile? basis, AgentProfile? custom)
     {
         if (basis is null || custom is null)
