@@ -120,10 +120,6 @@ else
                             <MudItem xs="12" md="4">
                                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["DeliveryTaskBranch"]</MudText>
                                 <MudText Typo="Typo.body2" Class="beacon-ellipsis" title="@task.TaskBranch">@task.TaskBranch</MudText>
-                                @if (task.PinnedWorkstationId is { } workstationId)
-                                {
-                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["DeliveryPinnedWorkstation"]: @workstationId.ToString("N")[..8]</MudText>
-                                }
                             </MudItem>
 
                             <MudItem xs="12" md="4">
