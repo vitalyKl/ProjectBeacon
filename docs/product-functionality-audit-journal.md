@@ -729,7 +729,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - VerifyReleaseLanding rebuilds the v2 snapshot from the current database while holding the project mutation lock and compares it with the original immutable Prepare snapshot. A task/evidence change after Prepare returns Conflict and does not enqueue a workstation command. Schema v1 Candidates remain readable, but cannot be re-prepared on the same immutable Release; create a new Release and run Prepare to capture v2 evidence before verification.
 - Release list/detail expose a safe typed Candidate evidence projection. The DTO omits raw PreparationResultJson/SnapshotJson, task descriptions/review notes, review findings, artifact/transcript references, command hashes and actor/workstation identifiers. Only a strictly validated HTTPS GitHub pull-request URL is projected from the Prepare result.
 - Roadmap shows candidate/base/prepared/tree/manifest SHAs, capture time, warnings, and per-task review/local/external delivery provenance. The tag-time release manifest validator accepts integer snapshot schema 1 or 2 and rejects unsupported versions.
-- No database migration and no new executor. A unified project-wide Delivery overview remains separate future work.
+- No database migration and no new executor. The unified project-wide Delivery overview is now a separate read-only surface; it does not add a second executor.
 
 
 ## 2026-12-10 — Pipeline cancellation notification waits for stop acknowledgement
@@ -777,7 +777,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Corrected the feature index to reflect merged PR #396: Project invitations grant ProjectMember only, Org invitations remain independent, and the shared `members` entitlement counts distinct active users across OrgMember/ProjectMember plus unique pending Org/Project invitation emails under the organization transaction lock.
 - Corrected the feature index to reflect merged PR #399: 30-calendar-day Project Trash/Restore, Organization Owner/System Admin lifecycle authorization, EF/RLS hiding and server-side purge are shipped; user-owned devices and workstation files/worktrees are not deleted.
 - Corrected the feature index and audit roadmap to reflect merged PR #411: deterministic exact-project search is shipped and its final Linux/PostgreSQL, Windows and macOS CI passed.
-- These corrections change documentation status only. Personal workspace onboarding/conversion, provider-backed billing, individual data-subject export/erasure, durable customer Attention/Notifications, unified Delivery overview and production/browser acceptance remain separate open workstreams.
+- These corrections change documentation status only. Personal workspace onboarding/conversion, provider-backed billing, individual data-subject export/erasure, durable customer Attention/Notifications and production/browser acceptance remain separate open workstreams.
 
 ## 2026-12-10 — Preserve Task-scoped Context when deleting a task
 
@@ -845,3 +845,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Once an authorized user explicitly reassigns or deletes those external sections, a later cleanup tick can purge the expired project. The deleted project remains in Trash/expired state until then; other projects and their content remain intact.
 - Regression coverage proves Repo and Path references survive a deferred purge and that the project is purged after the references are explicitly removed.
 - No schema migration or user-owned workstation/file operation.
+
+
+## 2026-12-11 — Unified read-only Delivery overview
+
+### Read model and trust boundaries
+- Added a project-scoped `GetDeliveryOverviewHandler` requiring `Task/Read`. It returns at most 100 recently changed delivery-relevant tasks and queries ReviewRun, LandingAttempt, RemoteLandingProof and Candidate snapshot data only under the exact ProjectId.
+- The task branch is derived from the server-assigned task id. The latest ReviewRun and LandingAttempt are shown separately; external merge evidence is attached only when its ReviewRun/source/device/target tuple matches the exact latest LandingAttempt, or the task is Closed and Done with the exact latest approved landing ReviewRun.
+- Candidate v2 links come only from the immutable ReleaseCandidateSnapshot task evidence and the exact Release.CandidateId. A Candidate link is marked current only when its captured task status and ReviewRun/LandingAttempt/RemoteLandingProof identifiers still match current records; otherwise the snapshot is explicitly historical.
+- The UI is read-only. It does not enqueue workstation commands, merge, publish, retry or alter Release state. It shows safe typed summaries only; raw Candidate JSON, task descriptions/review notes, command hashes, artifact/transcript references and workstation identifiers are not returned.
+- Added a responsive desktop/mobile navigation entry, EN/DE/JA/RU/ZH copy, and regression tests for exact external-proof matching, denial to ordinary Org Members without ProjectMember, and Candidate v2 linkage/currentness.
+- Scope remains distinct: Task Detail is the complete per-task workspace; Roadmap is the release planning and Candidate management surface; Delivery is the aggregated project-wide read-only view.
