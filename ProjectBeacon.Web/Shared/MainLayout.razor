@@ -102,6 +102,9 @@
                 <MudNavLink Href="/board" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.CheckCircle">
                     @L["Tasks"]
                 </MudNavLink>
+                <MudNavLink Href="/delivery" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AccountTree">
+                    @L["Delivery"]
+                </MudNavLink>
                 <MudNavLink Href="/backlog" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.List">
                     @L["Backlog"]
                 </MudNavLink>
@@ -208,6 +211,7 @@
             {
                 <MudMenuItem Href="@_pipelineHref" Icon="@Icons.Material.Filled.AccountTree">@L["Pipeline"]</MudMenuItem>
             }
+            <MudMenuItem Href="/delivery" Icon="@Icons.Material.Filled.AccountTree">@L["Delivery"]</MudMenuItem>
             <MudMenuItem Href="/backlog" Icon="@Icons.Material.Filled.List">@L["Backlog"]</MudMenuItem>
             <MudMenuItem Href="/search" Icon="@Icons.Material.Filled.Search">@L["SearchProjectData"]</MudMenuItem>
             <MudMenuItem Href="/settings/agents" Icon="@Icons.Material.Filled.SmartToy">@L["Agents"]</MudMenuItem>
@@ -690,7 +694,7 @@
     {
         var path = Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/');
         var segment = path.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
-        var isMore = segment is "backlog" or "roadmap" or "context" or "decisions" or "reports"
+        var isMore = segment is "delivery" or "backlog" or "roadmap" or "context" or "decisions" or "reports"
             or "project" or "projects" or "organization" or "billing"
             || path.StartsWith("settings/", StringComparison.OrdinalIgnoreCase)
             || segment == "settings" || segment == "search";
