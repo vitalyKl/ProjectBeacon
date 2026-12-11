@@ -4098,4 +4098,5 @@
   <data name="PipelineAttempt" xml:space="preserve"><value>Попытка {0}</value></data>
   <data name="OtherReviewItems" xml:space="preserve"><value>Другие элементы на проверке</value></data>
   <data name="NoOtherReviewItems" xml:space="preserve"><value>Других элементов на проверке нет.</value></data>
+  <data name="ExecutionProfileEffortDefault" xml:space="preserve"><value>По умолчанию модели/шаблона</value></data>
 </root>

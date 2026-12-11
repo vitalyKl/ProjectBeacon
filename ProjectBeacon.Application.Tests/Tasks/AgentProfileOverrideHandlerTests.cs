@@ -92,6 +92,26 @@ public sealed class AgentProfileOverrideHandlerTests : IDisposable
         Assert.Equal(basis.Instruction, effective.Instruction);
     }
 
+
+    [Fact]
+    public async Task Save_AllowsDefaultReasoningEffort()
+    {
+        var basis = BuiltInAgentProfiles.Get("implementer")!;
+        var saved = await new SaveAgentProfileOverrideHandler(Factory()).HandleAsync(
+            new SaveAgentProfileOverrideCommand(new SaveAgentProfileOverrideRequest(
+                _userId, basis.Key, basis.Name, basis.Description, string.Empty,
+                basis.Tools, basis.CommandsEnabled, basis.ReportsDiff, basis.SizeHint, string.Empty)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(saved.Success, saved.Error);
+        Assert.Equal(string.Empty, saved.Value!.Effort);
+
+        Domain.Entities.Agents.AgentProfile stored;
+        using (TenantScope.EnterUnscoped())
+            stored = _db.AgentProfiles.Single(profile => profile.UserId == _userId && profile.Key == basis.Key);
+        Assert.Equal(string.Empty, stored.Effort);
+    }
+
     [Fact]
     public async Task OnlyDocsWriterCanEnableAutomaticDocumentationPatchApplication()
     {

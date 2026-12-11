@@ -40,10 +40,10 @@ else
                                   Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="200" />
                     <MudSelect T="string" @bind-Value="profile.Effort" Label="@L["ExecutionProfileEffort"]"
                                Variant="Variant.Outlined" Margin="Margin.Dense">
+                        <MudSelectItem Value="@("")">@L["ExecutionProfileEffortDefault"]</MudSelectItem>
                         <MudSelectItem Value="@("low")">low</MudSelectItem>
-                        <MudSelectItem Value="@("low-medium")">low-medium</MudSelectItem>
-                        <MudSelectItem Value="@("medium")">medium</MudSelectItem>
                         <MudSelectItem Value="@("high")">high</MudSelectItem>
+                        <MudSelectItem Value="@("xhigh")">xhigh</MudSelectItem>
                     </MudSelect>
                     <MudCheckBox T="bool" @bind-Value="profile.CommandsEnabled"
                                  Label="@L["ExecutionProfileCommands"]" Disabled="@(!profile.Basis.CommandsEnabled)" />
@@ -143,8 +143,7 @@ else
 
     private static bool IsValid(ProfileEditor profile) =>
         !string.IsNullOrWhiteSpace(profile.Name)
-        && !string.IsNullOrWhiteSpace(profile.SizeHint)
-        && !string.IsNullOrWhiteSpace(profile.Effort);
+        && !string.IsNullOrWhiteSpace(profile.SizeHint);
 
     private static void ToggleTool(ProfileEditor profile, string tool, bool enabled)
     {
@@ -229,7 +228,7 @@ else
             CommandsEnabled = custom?.CommandsEnabled ?? basis.CommandsEnabled;
             ReportsDiff = custom?.ReportsDiff ?? basis.ReportsDiff;
             SizeHint = custom?.SizeHint ?? basis.SizeHint;
-            Effort = custom?.Effort ?? basis.Effort;
+            Effort = BuiltInAgentProfiles.ResolveApiReasoningEffort(custom?.Effort ?? basis.Effort) ?? string.Empty;
             ApplyPolicy = custom?.ApplyPolicy ?? basis.ApplyPolicy;
         }
 

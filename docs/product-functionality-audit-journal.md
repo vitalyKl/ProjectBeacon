@@ -816,3 +816,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Waiting sessions are streamed in launch order and capped at 20 eligible DTOs. Only task id/title, session id and launch time are returned. An offline workstation remains the intended responder and must reconnect before the answer command can be enqueued.
 - `ChatReplyForm` is now Project-scoped in the workstation command catalog, so enqueue also requires the exact project runtime. The existing reply-handler ownership check remains unchanged.
 - Regression coverage includes caller-owned, other-member-owned, revoked, unattached, deleted-project and no-unanswered-form cases. No notification producer/feed, schema or reply-form payload contract was added.
+
+
+## 2026-12-11 — Pipeline reasoning effort must defer to the model template by default
+
+### Confirmed failure and correction
+- `LaunchSessionHandler` synthesized `reasoning_effort: "medium"` whenever the resolved profile did not explicitly select a recognized level. Legacy `medium`/`low-medium` and unset values therefore forced a parameter that some local OpenAI-compatible chat templates reject (for example templates accepting only `low`, `high`, `xhigh`).
+- The Pipeline payload now includes `reasoningEffort` only when `BuiltInAgentProfiles.ResolveApiReasoningEffort` resolves an explicit `low`, `high` or `xhigh`. All other values omit the field so the model/chat template supplies its own default.
+- `DaemonCommandExecutor` independently validates the received JSON type and allowlists the same three levels before constructing `AgentPromptControls`. Unsupported/legacy values are discarded even if an old workstation command is replayed.
+- Agent profile effort is now optional. The profile editor exposes a localized Default option and only explicit supported levels; old profile rows/snapshots containing `medium` or `low-medium` remain valid and are treated as Default. No migration or provider-wide behavior change; ordinary Chat may still pass its own explicit setting.
+- Regression tests verify Planner omission, Actor snapshot forwarding/omission, daemon sanitization for Native and MAF, and provider serialization of omitted vs explicit `xhigh`.
