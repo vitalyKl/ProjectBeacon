@@ -816,3 +816,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Waiting sessions are streamed in launch order and capped at 20 eligible DTOs. Only task id/title, session id and launch time are returned. An offline workstation remains the intended responder and must reconnect before the answer command can be enqueued.
 - `ChatReplyForm` is now Project-scoped in the workstation command catalog, so enqueue also requires the exact project runtime. The existing reply-handler ownership check remains unchanged.
 - Regression coverage includes caller-owned, other-member-owned, revoked, unattached, deleted-project and no-unanswered-form cases. No notification producer/feed, schema or reply-form payload contract was added.
+
+
+## 2026-12-06 — Project metadata detail-read authorization
+
+### Confirmed finding
+- `GetProjectHandler` previously loaded the requested Project through EF query filters and did not call `Project/Read`. The custom `Projects` query filter and PostgreSQL RLS policy are organization-scoped (`OrgId`), while a direct ProjectMember receives both their selected `ProjectId` and owning `OrgId` in the tenant context. The API middleware independently validates the selected project, but the Application handler did not enforce the same project boundary itself.
+- Added an exact `Project/Read` check in `GetProjectHandler` before reading project metadata. This preserves direct ProjectMember access to their own project and inherited Org Owner/Admin access, while denying a Project Member who requests a sibling project in the same organization.
+- Regression tests cover the sibling-project denial under Org tenant scope and the inherited Org Admin read path. The authorization matrix no longer treats request tenant scope as the sole handler-level authorization.
+- This is a read-boundary hardening change only; it does not change project discovery, membership grants, billing or SaaS seat accounting.
