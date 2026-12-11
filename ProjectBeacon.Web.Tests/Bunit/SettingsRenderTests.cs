@@ -288,6 +288,8 @@ public sealed class SettingsRenderTests : BUnitRenderBase
         Assert.Contains("settings-preferences-tab", cut.Markup);
         Assert.Contains("settings-account-security-tab", cut.Markup);
         Assert.Contains("settings-ai-chat-tab", cut.Markup);
+        Assert.DoesNotContain("settings-organization-data-tab", cut.Markup);
+        Assert.DoesNotContain("/export.zip", cut.Markup);
         Assert.DoesNotContain("beacon-section-nav", cut.Markup);
     }
 }

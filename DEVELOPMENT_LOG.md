@@ -3645,3 +3645,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Project Members can review/approve/reject eligible Context drafts, while Decision acceptance/deprecation and Constraint activation/rejection remain restricted to governance Owners/Admins.
 - Added BUnit coverage for visible counts, timestamps and the Member-vs-governance action boundary, plus EN/DE/JA/RU/ZH labels.
 - No migration or lifecycle/authorization changes.
+
+### Remove duplicate Organization ZIP export from account Settings
+
+- Organization ZIP export already lives on `/organization`, where `Organization.razor` checks the active actor’s export authorization and renders the download only for eligible Org Owners/Admins. The same operation was also duplicated in `/settings`.
+- Removed the duplicate Settings tab and its extra organization-authorization lookup. Preferences, Account & Security and AI & Chat remain separate account-settings tabs; provider connections and workstation/runtime settings remain on their own routes.
+- Added a render assertion proving the Settings page no longer exposes `/export.zip`; the Organization page retains its existing authorized export section and test.
+- No endpoint, export payload or server authorization behavior changed.
