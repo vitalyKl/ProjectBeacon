@@ -3645,3 +3645,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Project Members can review/approve/reject eligible Context drafts, while Decision acceptance/deprecation and Constraint activation/rejection remain restricted to governance Owners/Admins.
 - Added BUnit coverage for visible counts, timestamps and the Member-vs-governance action boundary, plus EN/DE/JA/RU/ZH labels.
 - No migration or lifecycle/authorization changes.
+
+
+### Align Pipeline waiting-form list with reply authorization
+
+- `ListWaitingPipelineTasksHandler` now shows only WaitingForUser sessions whose activity snapshot contains a valid external session, a valid device id and an unanswered form, and whose exact ProjectRuntime is still attached to that session's project with a non-revoked workstation owned by the requesting direct ProjectMember.
+- The task join is constrained by both TaskId and ProjectId. Returned DTOs remain limited to task title/id, session id and launch time; form data and workstation details are not copied.
+- Added regression coverage for caller-owned, other-member-owned, revoked, unattached and no-unanswered-form sessions. `ReplyPipelineFormHandler` and command authorization are unchanged.
