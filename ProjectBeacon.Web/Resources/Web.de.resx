@@ -4132,7 +4132,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="DeliveryLocalLandings" xml:space="preserve"><value>Lokale Landings</value></data>
   <data name="DeliveryExternalMerges" xml:space="preserve"><value>Externe Merges</value></data>
   <data name="DeliveryCandidateLinks" xml:space="preserve"><value>Candidate-Verknüpfungen</value></data>
-  <data name="DeliveryRecentLimit" xml:space="preserve"><value>Die 100 zuletzt geänderten Delivery-Tasks werden angezeigt. Die vollständige Historie finden Sie im jeweiligen Task.</value></data>
+  <data name="DeliveryRecentLimit" xml:space="preserve"><value>Bis zu 100 Delivery-Tasks, sortiert nach dem jüngsten Abschluss- oder Erstellungsdatum. Die vollständige Historie finden Sie im jeweiligen Task.</value></data>
   <data name="DeliveryReleaseManagementDisabled" xml:space="preserve"><value>Release Management ist deaktiviert. Review- und Landing-Nachweise bleiben sichtbar; Candidate-Verknüpfungen erscheinen nach Aktivierung.</value></data>
   <data name="DeliveryTaskBranch" xml:space="preserve"><value>Task-Branch</value></data>
   <data name="DeliveryReview" xml:space="preserve"><value>Review-Nachweis</value></data>
