@@ -3652,3 +3652,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Removed the duplicate Settings tab and its extra organization-authorization lookup. Preferences, Account & Security and AI & Chat remain separate account-settings tabs; provider connections and workstation/runtime settings remain on their own routes.
 - Added a render assertion proving the Settings page no longer exposes `/export.zip`; the Organization page retains its existing authorized export section and test.
 - No endpoint, export payload or server authorization behavior changed.
+
+
+### Align Pipeline waiting-form list with reply authorization
+
+- `ListWaitingPipelineTasksHandler` now shows only WaitingForUser sessions whose activity snapshot contains a valid external session, a valid device id and an unanswered form, and whose exact ProjectRuntime is still attached to that session's project with a non-revoked workstation owned by the requesting direct ProjectMember.
+- The handler resolves the caller's eligible project-runtime bindings first, then streams waiting sessions in deterministic order until it has 20 eligible rows; it does not materialize every waiting activity or return form contents.
+- The Task join is constrained by both TaskId and ProjectId, and a Project join excludes soft-deleted projects. Returned DTOs remain limited to task title/id, session id and launch time; form data and workstation details are not copied.
+- The reply command is now ProjectRuntime-scoped while remaining on the Control lane, so enqueue takes the project mutation lock and revalidates the exact runtime binding. Runtime detach/revocation also cancels its pending reply command.
+- Added regression coverage for caller-owned, other-member-owned, revoked, unattached and no-unanswered-form sessions, plus attached-versus-detached form reply delivery. No schema migration.
