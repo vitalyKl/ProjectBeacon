@@ -4130,4 +4130,25 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="OtherReviewItems" xml:space="preserve"><value>その他のレビュー項目</value></data>
   <data name="NoOtherReviewItems" xml:space="preserve"><value>その他のレビュー項目はありません。</value></data>
   <data name="ExecutionProfileEffortDefault" xml:space="preserve"><value>モデル／テンプレートの既定値を使用</value></data>
+  <data name="Delivery" xml:space="preserve"><value>デリバリー</value></data>
+  <data name="DeliveryOverview" xml:space="preserve"><value>デリバリー概要</value></data>
+  <data name="DeliveryOverviewSubtitle" xml:space="preserve"><value>Task ブランチとレビュー証跡から GitLand、GitHub マージ、Release Candidate までを読み取り専用で表示します。</value></data>
+  <data name="DeliveryUpdatedAt" xml:space="preserve"><value>スナップショット更新</value></data>
+  <data name="DeliveryNoItems" xml:space="preserve"><value>このプロジェクトには、デリバリー活動、マイルストーン割り当て、リリース関連のタスクはまだありません。</value></data>
+  <data name="DeliveryTrackedTasks" xml:space="preserve"><value>対象タスク</value></data>
+  <data name="DeliveryReviewed" xml:space="preserve"><value>レビュー済み</value></data>
+  <data name="DeliveryLocalLandings" xml:space="preserve"><value>ローカル反映</value></data>
+  <data name="DeliveryExternalMerges" xml:space="preserve"><value>外部マージ</value></data>
+  <data name="DeliveryCandidateLinks" xml:space="preserve"><value>Candidate 関連</value></data>
+  <data name="DeliveryRecentLimit" xml:space="preserve"><value>更新日時が新しいデリバリータスクを最大 100 件表示しています。完全な履歴は各タスクで確認してください。</value></data>
+  <data name="DeliveryReleaseManagementDisabled" xml:space="preserve"><value>Release Management は無効です。レビューと反映の証跡は表示されます。Candidate 関連は有効化後に表示されます。</value></data>
+  <data name="DeliveryTaskBranch" xml:space="preserve"><value>Task ブランチ</value></data>
+  <data name="DeliveryReview" xml:space="preserve"><value>レビュー証跡</value></data>
+  <data name="DeliveryLocalLanding" xml:space="preserve"><value>GitLand</value></data>
+  <data name="DeliveryNoReviewProof" xml:space="preserve"><value>ReviewRun の証跡はありません。</value></data>
+  <data name="DeliveryNoLocalLanding" xml:space="preserve"><value>ローカル反映の試行はありません。</value></data>
+  <data name="DeliveryExternallyMerged" xml:space="preserve"><value>外部マージ済み</value></data>
+  <data name="DeliveryReleaseCandidate" xml:space="preserve"><value>Release Candidate</value></data>
+  <data name="DeliveryCandidateCurrent" xml:space="preserve"><value>現在のタスク証跡と一致</value></data>
+  <data name="DeliveryCandidateHistorical" xml:space="preserve"><value>履歴スナップショット — タスク証跡が変更されています</value></data>
 </root>
