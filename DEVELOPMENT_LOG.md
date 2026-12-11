@@ -3684,3 +3684,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - `GetProjectHandler` now requires `Project/Read` for the exact requested ProjectId before loading project metadata. The previous handler relied on the request tenant filter, but `Projects` is organization-scoped in EF/RLS; this was not a sufficient handler-level project boundary for a Project Member whose tenant scope includes their owning OrgId.
 - Regression tests cover denying a sibling project within the same Org and preserving inherited Org Admin read access. The authorization matrix and product audit journal were updated to close the earlier review item.
 - No membership, billing, SaaS seat, or database-schema behavior changed.
+
+
+### Defer project purge while external Repo/Path Context references remain
+
+- The 30-day project Trash lifecycle preserves cross-project Repo/Path Context sections while their referenced repository project is soft-deleted. The final Worker purge previously nulled external `RepoId`, silently losing repository binding and leaving Path sections without a repository.
+- The Worker now checks for any external `ContextSection.RepoId == projectId` after obtaining the exact Project row lock and before deleting dependent data. If references exist, purge is deferred and a warning identifies the project and the required explicit action.
+- Reassigning or deleting the external sections releases the reference; a later cleanup tick can then purge the expired project. RepoId/ScopeType/Path are never rewritten as a side effect of another project's purge.
+- Added a Worker regression test for both Repo and Path scope retention and for purge proceeding after the references are explicitly deleted. No schema migration.
