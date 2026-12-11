@@ -60,6 +60,88 @@ public sealed class PipelineFormDeviceQueryTests
     }
 
 
+
+    [Fact]
+    public async Task ReplyPipelineForm_RequiresTheSessionDeviceToRemainAttachedAsProjectRuntime()
+    {
+        var (connection, db, unscoped) = HandlerSqlite.Open();
+        using (connection)
+        using (db)
+        using (unscoped)
+        {
+            var caller = User.Create("form-reply-owner", "form-reply-owner@example.test", "hash");
+            var org = Org.Create("Pipeline form replies");
+            db.Users.Add(caller);
+            db.Orgs.Add(org);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var project = Project.Create("Pipeline form project", null, org.Id);
+            db.Projects.Add(project);
+            db.ProjectMembers.Add(ProjectMember.Create(project.Id, caller.Id, MemberRole.Owner));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var attachedDevice = DaemonDevice.Create(
+                "attached workstation", caller.Id, "attached-fingerprint", "attached-token-hash", "attached");
+            var detachedDevice = DaemonDevice.Create(
+                "detached workstation", caller.Id, "detached-fingerprint", "detached-token-hash", "detached");
+            attachedDevice.Heartbeat("{}", "{}");
+            detachedDevice.Heartbeat("{}", "{}");
+
+            var attachedTask = TaskItem.Create("Attached runtime form", project.Id);
+            var detachedTask = TaskItem.Create("Detached runtime form", project.Id);
+            var attachedSession = CreateWaitingSession(
+                attachedTask, attachedDevice.Id, "attached-form-session", unansweredForm: true);
+            var detachedSession = CreateWaitingSession(
+                detachedTask, detachedDevice.Id, "detached-form-session", unansweredForm: true);
+
+            db.DaemonDevices.AddRange(attachedDevice, detachedDevice);
+            db.Tasks.AddRange(attachedTask, detachedTask);
+            db.PipelineSessions.AddRange(attachedSession, detachedSession);
+            db.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, attachedDevice.Id, "/workspace/attached"));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var tenant = new TenantContext();
+            tenant.Assign(project.Id, null, false);
+            var factory = HandlerSqlite.Factory(connection, tenant);
+            var handler = new ReplyPipelineFormHandler(factory, new EnqueueCommandHandler(factory));
+            var actor = new ActorContext(
+                ActorType.Human, caller.Id, false, null, null,
+                project.Id, org.Id, ApiTokenCapability.None);
+
+            var detachedReply = await handler.HandleAsync(
+                new ReplyPipelineFormCommand(
+                    new ReplyPipelineFormRequest(
+                        detachedTask.Id, detachedSession.Id, "approval-question", """{"approved":true}"""),
+                    actor),
+                TestContext.Current.CancellationToken);
+
+            Assert.False(detachedReply.Success);
+            Assert.Contains("Project runtime is required", detachedReply.Error, StringComparison.OrdinalIgnoreCase);
+
+            var attachedReply = await handler.HandleAsync(
+                new ReplyPipelineFormCommand(
+                    new ReplyPipelineFormRequest(
+                        attachedTask.Id, attachedSession.Id, "approval-question", """{"approved":true}"""),
+                    actor),
+                TestContext.Current.CancellationToken);
+            Assert.True(attachedReply.Success, attachedReply.Error);
+
+            var queued = await db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
+                .Where(command => command.Kind == WorkstationCommandKind.ChatReplyForm)
+                .ToListAsync(TestContext.Current.CancellationToken);
+            var command = Assert.Single(queued);
+            Assert.Equal(attachedDevice.Id, command.DeviceId);
+            Assert.Equal(project.Id, command.ProjectId);
+            Assert.Equal(WorkstationCommandStatus.Pending, command.Status);
+
+            var persistedDetachedSession = await db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(session => session.Id == detachedSession.Id, TestContext.Current.CancellationToken);
+            Assert.Equal(SessionStatus.WaitingForUser, persistedDetachedSession.Status);
+            var detachedActivity = Domain.Common.PipelineActivityV1.Parse(persistedDetachedSession.ActivityJson);
+            Assert.Null(Assert.Single(detachedActivity.Forms).Answer);
+        }
+    }
+
     [Fact]
     public async Task ListWaitingPipelineTasks_OnlyReturnsFormsForTheUsersOwnActiveProjectRuntime()
     {
