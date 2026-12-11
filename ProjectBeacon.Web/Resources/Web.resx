@@ -4164,4 +4164,12 @@ No Beacon-hosted coding agent.</value>
   <data name="DeliveryReleaseCandidate" xml:space="preserve"><value>Release Candidate</value></data>
   <data name="DeliveryCandidateCurrent" xml:space="preserve"><value>Matches current task evidence</value></data>
   <data name="DeliveryCandidateHistorical" xml:space="preserve"><value>Historical snapshot — task evidence has changed</value></data>
+  <data name="DeliveryPinnedWorkstation" xml:space="preserve"><value>Pinned workstation</value></data>
+  <data name="DeliveryStagePlanning" xml:space="preserve"><value>Planning</value></data>
+  <data name="DeliveryStageExecuting" xml:space="preserve"><value>Executing</value></data>
+  <data name="DeliveryStageReviewing" xml:space="preserve"><value>Reviewing</value></data>
+  <data name="DeliveryStageApproved" xml:space="preserve"><value>Approved</value></data>
+  <data name="DeliveryStageReopenedForRevision" xml:space="preserve"><value>Reopened for revision</value></data>
+  <data name="DeliveryStageClosed" xml:space="preserve"><value>Closed</value></data>
+  <data name="DeliveryStageCancelled" xml:space="preserve"><value>Cancelled</value></data>
 </root>
