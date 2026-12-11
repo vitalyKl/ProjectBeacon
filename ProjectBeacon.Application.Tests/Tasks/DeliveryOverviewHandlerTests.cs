@@ -151,6 +151,7 @@ public sealed class DeliveryOverviewHandlerTests : IDisposable
             "candidate-hash-" + Guid.NewGuid().ToString("N"),
             "bcd_" + Guid.NewGuid().ToString("N"));
         var release = Release.Create("1.2.0 release", null, _projectId, "1.2.0", "main", 1);
+        release.TransitionTo(ReleaseStatus.InProgress);
         var milestone = Milestone.Create("Delivery milestone", null, _projectId, 1);
         milestone.AssignRelease(release.Id);
         var task = TaskItem.Create("Candidate-linked task", _projectId);
