@@ -473,7 +473,7 @@ This is not yet a confirmed security vulnerability: the repository's current-beh
 
 ### 6.6 Task communication surfaces
 
-Discussion, Review Notes, Workspace notes/reports и Proposal rationale — разные по назначению каналы. Agent-authored Planner/Actor/Review reports и persisted review verdict notes теперь агрегируются в Agent Results & Findings; интерактивные вопросы и формы показываются отдельно в Agent Requests, а исходная лента activity остаётся диагностикой сессий. Human Discussion, Review Notes и proposal rationale не смешиваются с agent reports. Общий task activity timeline остаётся отдельной задачей после проверки retention, author identity и access rules; данные и модели не объединять на первом этапе.
+Discussion, Review Notes, Workspace notes/reports и Proposal rationale — разные по назначению каналы. Agent-authored Planner/Actor/Review reports и persisted review verdict notes теперь агрегируются в Agent Results & Findings; интерактивные вопросы и формы показываются отдельно в Agent Requests, а исходная лента activity остаётся диагностикой сессий. Human Discussion, Review Notes и proposal rationale не смешиваются с agent reports. Discussion comments показывают только безопасную относительную метку автора («You» / «Participant») и локальные дату/время; email и login не раскрываются. Общий task activity timeline остаётся отдельной задачей после проверки retention, author identity и access rules; данные и модели не объединять на первом этапе.
 
 ### 6.7 Roadmap, Dashboard, Reports и Operations
 
