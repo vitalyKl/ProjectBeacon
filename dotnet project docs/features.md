@@ -131,7 +131,7 @@ Customer routes: /roadmap and /reports; task-specific delivery details are in /t
 - ReleasePrepare and PublishRelease prepare/verify release candidates and create explicitly authorized immutable publication tags; release workflow and configured deployed version/SHA are observed. Candidate schema v2 pins, for every included task, the exact completed ReviewRun proof and local LandingAttempt / external RemoteLandingProof; Verify rebuilds the task/evidence snapshot under the project mutation lock and rejects any post-Prepare drift. Roadmap projects only safe typed summaries, never raw snapshot JSON or private task/review/artifact/actor/workstation data. Legacy schema v1 Candidates remain readable with an explicit missing-evidence warning; create a new Release and run Prepare to capture v2 evidence before verification.
 - Reports supports generated and persisted reports. ContextCostReport compares measured/estimated context use for selected task runs.
 
-The complete user-facing visibility from task branch through PR/checks/GitLand to release is spread across Task Detail and Roadmap. A unified read-only Delivery overview is not currently present.
+The read-only `/delivery` overview aggregates up to 100 recently changed delivery tasks per project. It links the exact latest ReviewRun, latest LandingAttempt and only a RemoteLandingProof that matches the reviewed source/device/target; Candidate v2 links are projected from the immutable Release snapshot and marked current or historical by comparing their frozen task evidence with current records. The page requires `Task/Read`, performs no delivery actions, and exposes neither raw snapshots nor workstation identifiers. Task Detail remains the complete per-task workspace; Roadmap remains the release planning and Candidate management surface.
 
 ## Project-wide search
 
@@ -191,7 +191,7 @@ Privileged mutations require operator permissions and current TOTP step-up as co
 - Public self-service registration in deployed SaaS mode.
 
 - Unified customer notification/attention center (design/source inventory only; no durable feed/read/dismiss store or UI yet; see [Attention/Notifications/Readiness contract proposal](../docs/customer-attention-notifications-readiness-contract-2026-12-09.md)).
-- Unified read-only Delivery overview across branch, PR, checks, GitLand and release.
+- Broad task/model/delivery analytics beyond the read-only Delivery overview, Dashboard and Reports.
 - Broad task/model/delivery analytics beyond existing Dashboard and Reports features.
 - Payment provider adapters, checkout/portal, verified webhooks, fund verification, refunds and automated reconciliation.
 - Server-generated PDF invoice artifact delivery and tax/fiscal invoice compliance.
