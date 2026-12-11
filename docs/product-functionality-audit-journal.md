@@ -866,3 +866,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Regression tests cover direct external symlinks, symlink-plus-`..` escapes, literal/encoded file-URI traversal and a safe in-worktree file URI.
 - The `run_command` tool description and rejection diagnostic no longer imply that the agent cannot access the real project directory. They state that the worktree is not an OS sandbox and child processes retain the workstation user's file/network permissions.
 - This remains a defense-in-depth check for explicit argv path arguments only. It does not sandbox arbitrary code, script-mediated file/network access or TOCTOU changes; a restricted container or low-privilege OS account is required for a stronger boundary.
+
+
+## 2026-12-12 — Align desktop, mobile and command navigation by product area
+
+- Replaced the old Operate/Intelligence/Planning/Govern labels with five consistent groups: Workspace, Project Knowledge, Delivery, AI & Runtime and Administration.
+- Moved Search into Project Knowledge and added the new read-only /delivery overview to the Delivery group. Decisions and Inbox are presented under Project Knowledge; Roadmap and Reports remain under Delivery.
+- Kept the four frequent mobile destinations pinned (Overview, Tasks, Inbox, Chat). Mobile More contains the remaining destinations grouped by the same five areas and does not duplicate pinned links.
+- Ctrl+K uses the same group taxonomy and includes both Search and Delivery. Role-gated Organization/Billing visibility is unchanged.
+- Added BUnit parity checks for desktop group order, mobile group order/route reachability and Command Palette grouping. No route, authorization or destination behavior changed.
