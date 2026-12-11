@@ -845,3 +845,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Once an authorized user explicitly reassigns or deletes those external sections, a later cleanup tick can purge the expired project. The deleted project remains in Trash/expired state until then; other projects and their content remain intact.
 - Regression coverage proves Repo and Path references survive a deferred purge and that the project is purged after the references are explicitly removed.
 - No schema migration or user-owned workstation/file operation.
+
+
+## 2026-12-11 — run_command explicit path boundary and symlink resolution
+
+### Confirmed diagnostic and path-resolution gap
+- `CommandExecutionPolicy.ContainsPathOutsideWorktree` previously compared `Path.GetFullPath` results before resolving links. A path containing a worktree symlink followed by `..` could therefore be normalized lexically to an in-worktree path while the operating system would follow the link first and access an external path.
+- The validator now resolves existing path components and symlink/junction targets in order, then applies each parent segment. Regression tests cover both a direct external symlink and a symlink-plus-`..` escape.
+- The `run_command` tool description and rejection diagnostic no longer imply that the agent cannot access the real project directory. They state that the worktree is not an OS sandbox and child processes retain the workstation user's file/network permissions.
+- This remains a defense-in-depth check for explicit argv path arguments only. It does not sandbox arbitrary code, script-mediated file/network access or TOCTOU changes; a restricted container or low-privilege OS account is required for a stronger boundary.
