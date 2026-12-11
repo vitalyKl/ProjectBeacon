@@ -555,7 +555,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Soft-delete is permitted even with Release history. It preserves the Beacon graph for recovery, revokes active project API tokens, expires pending Project invites, and does not restore credentials/invites when the project is restored.
 - Delete fails closed while any project workstation command is Pending/Running, a PipelineSession is Ready/Active/WaitingForUser, or a non-archived ChatSession is Streaming. Existing shared mutation gates reject subsequent pipeline, runtime/workstation, Git and Release work for deleted projects.
 - Added org Trash/Restore endpoints and Project Settings UI with local-time DeletedAt/PurgeAt display and permission-gated restore/delete actions in EN/DE/JA/RU/ZH.
-- Worker purge runs in bounded batches, rechecks the exact PurgeAt deadline under the same Project row lock, and defers if an active workstation command reappears. It removes restrictive FK dependents in dependency order (remote landing proofs, candidate snapshots, milestones, task lineage, API tokens, commands and Releases), checks external Repo/Path Context references and defers purge without mutating them, then cascades the remaining project-owned Beacon data only after those references have been explicitly reassigned or deleted.
+- Worker purge runs in bounded batches, rechecks the exact PurgeAt deadline under the same Project row lock, and defers if an active workstation command reappears. It removes restrictive FK dependents in dependency order (remote landing proofs, candidate snapshots, milestones, task lineage, API tokens, commands and Releases), clears only external RepoId references to the deleted project, then cascades the remaining project-owned Beacon data.
 - Purge deletes the Beacon-side ProjectRuntime binding but preserves the user-owned DaemonDevice. No local folders, Git repositories or worktrees are deleted, and no filesystem cleanup command is sent to any workstation. AuditEvents remain under the separate audit retention policy.
 
 ### Regression coverage
@@ -816,6 +816,16 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Waiting sessions are streamed in launch order and capped at 20 eligible DTOs. Only task id/title, session id and launch time are returned. An offline workstation remains the intended responder and must reconnect before the answer command can be enqueued.
 - `ChatReplyForm` is now Project-scoped in the workstation command catalog, so enqueue also requires the exact project runtime. The existing reply-handler ownership check remains unchanged.
 - Regression coverage includes caller-owned, other-member-owned, revoked, unattached, deleted-project and no-unanswered-form cases. No notification producer/feed, schema or reply-form payload contract was added.
+
+
+## 2026-12-11 — Pipeline reasoning effort must defer to the model template by default
+
+### Confirmed failure and correction
+- `LaunchSessionHandler` synthesized `reasoning_effort: "medium"` whenever the resolved profile did not explicitly select a recognized level. Legacy `medium`/`low-medium` and unset values therefore forced a parameter that some local OpenAI-compatible chat templates reject (for example templates accepting only `low`, `high`, `xhigh`).
+- The Pipeline payload now includes `reasoningEffort` only when `BuiltInAgentProfiles.ResolveApiReasoningEffort` resolves an explicit `low`, `high` or `xhigh`. All other values omit the field so the model/chat template supplies its own default.
+- `DaemonCommandExecutor` independently validates the received JSON type and allowlists the same three levels before constructing `AgentPromptControls`. Unsupported/legacy values are discarded even if an old workstation command is replayed.
+- Agent profile effort is now optional. The profile editor exposes a localized Default option and only explicit supported levels; old profile rows/snapshots containing `medium` or `low-medium` remain valid and are treated as Default. No migration or provider-wide behavior change; ordinary Chat may still pass its own explicit setting.
+- Regression tests verify Planner omission, Actor snapshot forwarding/omission, daemon sanitization for Native and MAF, and provider serialization of omitted vs explicit `xhigh`.
 
 
 ## 2026-12-11 — Preserve external Repo/Path Context through project purge
