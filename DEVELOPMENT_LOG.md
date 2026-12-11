@@ -3670,9 +3670,18 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Regression tests cover caller-owned, other-member-owned, revoked, unattached, deleted-project and no-unanswered-form cases. No notification producer/feed or schema change is introduced.
 
 
+### Omit unsupported/default Pipeline reasoning effort
+
+- Pipeline launch previously converted every profile effort other than `high` or `low/low-medium` into `reasoning_effort: "medium"`. Local OpenAI-compatible templates such as the Qwen4 endpoint may accept only `low`, `high` and `xhigh`, causing HTTP 400 before the Planner/Actor turn starts.
+- `BuiltInAgentProfiles.ResolveApiReasoningEffort` now forwards only explicit `low/high/xhigh`; unset, `medium`, `low-medium` and unknown legacy values omit the field from the Pipeline command payload.
+- `DaemonCommandExecutor` repeats the allowlist check before building `AgentPromptControls`, preventing malformed or legacy payloads from reaching the provider. The provider continues to omit the API field when the request value is null and forwards explicit supported values unchanged.
+- The Agent Profile editor adds a localized Default option and only offers low/high/xhigh. Stored legacy values are normalized to Default in the editor and remain safe at dispatch. Empty effort is accepted; no database migration.
+- Regression tests cover planner omission, actor profile snapshots (low/high/xhigh vs medium/low-medium/unknown), Native and MAF daemon dispatch and OpenAI-compatible request serialization.
+
+
 ### Defer project purge while external Repo/Path Context references remain
 
 - The 30-day project Trash lifecycle preserves cross-project Repo/Path Context sections while their referenced repository project is soft-deleted. The final Worker purge previously nulled external `RepoId`, silently losing repository binding and leaving Path sections without a repository.
 - The Worker now checks for any external `ContextSection.RepoId == projectId` after obtaining the exact Project row lock and before deleting dependent data. If references exist, purge is deferred and a warning identifies the project and the required explicit action.
-- Reassigning or deleting the external sections releases the reference; a later cleanup tick can then purge the project. RepoId/ScopeType/Path are never rewritten as a side effect of another project's purge.
+- Reassigning or deleting the external sections releases the reference; a later cleanup tick can then purge the expired project. RepoId/ScopeType/Path are never rewritten as a side effect of another project's purge.
 - Added a Worker regression test for both Repo and Path scope retention and for purge proceeding after the references are explicitly deleted. No schema migration.
