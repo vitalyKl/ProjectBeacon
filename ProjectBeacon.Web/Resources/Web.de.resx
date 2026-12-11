@@ -4151,4 +4151,6 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="DeliveryStageReopenedForRevision" xml:space="preserve"><value>Zur Überarbeitung geöffnet</value></data>
   <data name="DeliveryStageClosed" xml:space="preserve"><value>Abgeschlossen</value></data>
   <data name="DeliveryStageCancelled" xml:space="preserve"><value>Abgebrochen</value></data>
+  <data name="TaskCommentYou" xml:space="preserve"><value>Sie</value></data>
+  <data name="TaskCommentParticipant" xml:space="preserve"><value>Teilnehmer</value></data>
 </root>
