@@ -4153,7 +4153,7 @@ No Beacon-hosted coding agent.</value>
   <data name="DeliveryLocalLandings" xml:space="preserve"><value>Local landings</value></data>
   <data name="DeliveryExternalMerges" xml:space="preserve"><value>External merges</value></data>
   <data name="DeliveryCandidateLinks" xml:space="preserve"><value>Candidate links</value></data>
-  <data name="DeliveryRecentLimit" xml:space="preserve"><value>Showing the 100 most recently changed delivery tasks. Open a task for its full history.</value></data>
+  <data name="DeliveryRecentLimit" xml:space="preserve"><value>Showing up to 100 delivery tasks, ordered by latest completion or creation date. Open a task for its full history.</value></data>
   <data name="DeliveryReleaseManagementDisabled" xml:space="preserve"><value>Release Management is disabled. Task review and landing evidence remain visible; Candidate links appear when Release Management is enabled.</value></data>
   <data name="DeliveryTaskBranch" xml:space="preserve"><value>Task branch</value></data>
   <data name="DeliveryReview" xml:space="preserve"><value>Review proof</value></data>
