@@ -806,3 +806,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Migration `20261211100000_AddCompositeTaskAttachmentProjectReferences` runs a transaction-local, RLS-unscoped preflight and counts both mismatch classes before DDL. It aborts without applying constraints if any row points across projects or to a missing parent; no data is silently rewritten or removed.
 - Added a read-only production preflight script that returns representative offending IDs and full mismatch counts, plus SQLite regression tests proving cross-project metadata and payload inserts are rejected by the database.
 - Task deletion cascades remain unchanged. Individual attachment delete/restore, antivirus/quarantine, expiry/retention and deduplication remain separate lifecycle decisions.
+
+
+## 2026-12-11 — Pipeline waiting-form recipient authorization
+
+### Confirmed mismatch and correction
+- `ListWaitingPipelineTasksHandler` previously listed every `WaitingForUser` session to every direct ProjectMember, while `ReplyPipelineFormHandler` allowed a reply only from the direct member who owned the workstation recorded in `PipelineActivityV1`. The waiting UI could therefore expose another member's task/session metadata to a user who could not answer.
+- The list now requires a valid activity snapshot, external session id, valid device id and at least one unanswered form; direct project membership; a non-deleted project; exact Task(ProjectId, TaskId) join; and an exact ProjectRuntime binding to a non-revoked workstation owned by the requesting user.
+- Waiting sessions are streamed in launch order and capped at 20 eligible DTOs. Only task id/title, session id and launch time are returned. An offline workstation remains the intended responder and must reconnect before the answer command can be enqueued.
+- `ChatReplyForm` is now Project-scoped in the workstation command catalog, so enqueue also requires the exact project runtime. The existing reply-handler ownership check remains unchanged.
+- Regression coverage includes caller-owned, other-member-owned, revoked, unattached, deleted-project and no-unanswered-form cases. No notification producer/feed, schema or reply-form payload contract was added.
