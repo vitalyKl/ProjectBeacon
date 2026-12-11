@@ -627,7 +627,11 @@ internal static class CommandExecutionPolicy
         var equals = value.LastIndexOf('=');
         if (equals >= 0 && equals < value.Length - 1)
             candidates.Add(value[(equals + 1)..].Trim().Trim('"'));
-        var colon = value.StartsWith('-') ? value.IndexOf(':') : -1;
+
+        // A Windows drive colon may occur inside an option value (for example
+        // --project=C:\\work\\app.csproj). Only parse option-colon syntax when
+        // the token has no equals delimiter.
+        var colon = equals < 0 && value.StartsWith('-') ? value.IndexOf(':') : -1;
         if (colon >= 0 && colon < value.Length - 1)
             candidates.Add(value[(colon + 1)..].Trim().Trim('"'));
         if (value.StartsWith('@') && value.Length > 1)
@@ -642,12 +646,16 @@ internal static class CommandExecutionPolicy
             // Do not let Uri classify POSIX absolute paths as file:// URIs and bypass
             // the worktree boundary check. Only skip genuine non-file URIs.
             var hasWindowsRoot = Regex.IsMatch(candidate, @"^[A-Za-z]:[\\/]|^\\\\");
-            if (!hasWindowsRoot
+            var isPlatformRooted = Path.IsPathRooted(candidate) || hasWindowsRoot;
+            if (!isPlatformRooted
                 && Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
                 && uri.Scheme.Length > 1)
             {
                 if (!uri.IsFile)
                     continue;
+                // file: URIs are explicit URI input; convert those to a local path.
+                // Native POSIX and Windows absolute paths bypass Uri.LocalPath so its
+                // lexical normalization cannot erase a symlink/.. segment before resolution.
                 candidate = uri.LocalPath;
             }
 
