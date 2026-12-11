@@ -107,7 +107,9 @@ public sealed class CommandExecutionPolicyTests
             Assert.True(CommandExecutionPolicy.TryValidate(["dotnet", "test", inside], root, out var insideError), insideError);
             Assert.True(CommandExecutionPolicy.TryValidate(["dotnet", "test", "--project=" + inside], root, out var optionError), optionError);
             Assert.True(CommandExecutionPolicy.TryValidate(["dotnet", "test", "/p:Configuration=Release"], root, out var switchError), switchError);
-            Assert.False(CommandExecutionPolicy.TryValidate(["dotnet", "test", outside], root, out _));
+            Assert.False(CommandExecutionPolicy.TryValidate(["dotnet", "test", outside], root, out var outsideError));
+            Assert.Contains("not a filesystem sandbox", outsideError);
+            Assert.Contains("workstation user's operating-system permissions", outsideError);
             Assert.False(CommandExecutionPolicy.TryValidate(["dotnet", "test", "--project=" + outside], root, out _));
             Assert.False(CommandExecutionPolicy.TryValidate(["dotnet", "test", "--project:" + outside], root, out _));
             Assert.False(CommandExecutionPolicy.TryValidate(["dotnet", "test", "@" + outside], root, out _));
@@ -115,6 +117,74 @@ public sealed class CommandExecutionPolicyTests
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TryValidateRejectsPathsThatEscapeThroughAWorktreeSymbolicLink()
+    {
+        var root = CreateProject();
+        var outside = CreateProject();
+        try
+        {
+            var link = Path.Combine(root, "external-link");
+            try
+            {
+                Directory.CreateSymbolicLink(link, outside);
+            }
+            catch (Exception exception) when (exception is UnauthorizedAccessException
+                or PlatformNotSupportedException or IOException)
+            {
+                // Some Windows runners do not grant symbolic-link creation privilege.
+                return;
+            }
+
+            var escapedPath = Path.Combine(link, "outside.csproj");
+            Assert.False(CommandExecutionPolicy.TryValidate(
+                ["dotnet", "test", escapedPath], root, out var directError));
+            Assert.Contains("outside", directError, StringComparison.OrdinalIgnoreCase);
+
+            // The OS follows the symlink before evaluating the parent segment. Lexically
+            // normalizing the complete path first would collapse this into root/outside.csproj.
+            var escapedParentTraversal = Path.Combine(link, "..", "outside.csproj");
+            Assert.False(CommandExecutionPolicy.TryValidate(
+                ["dotnet", "test", escapedParentTraversal], root, out var traversalError));
+            Assert.Contains("outside", traversalError, StringComparison.OrdinalIgnoreCase);
+
+            Assert.False(CommandExecutionPolicy.TryValidate(
+                ["dotnet", "test", "--project=" + escapedPath], root, out var directOptionError));
+            Assert.Contains("outside", directOptionError, StringComparison.OrdinalIgnoreCase);
+
+            Assert.False(CommandExecutionPolicy.TryValidate(
+                ["dotnet", "test", "--project=" + escapedParentTraversal], root, out var traversalOptionError));
+            Assert.Contains("outside", traversalOptionError, StringComparison.OrdinalIgnoreCase);
+
+            var insideFile = Path.Combine(root, "inside.csproj");
+            File.WriteAllText(insideFile, "inside");
+            var insideFileUri = OperatingSystem.IsWindows()
+                ? "file:///" + insideFile.Replace('\\', '/')
+                : "file://" + insideFile;
+            Assert.True(CommandExecutionPolicy.TryValidate(
+                ["dotnet", "test", insideFileUri], root, out var insideFileUriError), insideFileUriError);
+
+            // Uri parsing canonicalizes literal dot segments before LocalPath is read.
+            // Preserve the original file URI here to verify validation rejects it first.
+            var escapedFileUri = OperatingSystem.IsWindows()
+                ? "file:///" + escapedParentTraversal.Replace('\\', '/')
+                : "file://" + escapedParentTraversal;
+            Assert.False(CommandExecutionPolicy.TryValidate(
+                ["dotnet", "test", escapedFileUri], root, out var fileUriError));
+            Assert.Contains("outside", fileUriError, StringComparison.OrdinalIgnoreCase);
+
+            var encodedTraversalUri = escapedFileUri.Replace("/../", "/%2e%2e/", StringComparison.Ordinal);
+            Assert.False(CommandExecutionPolicy.TryValidate(
+                ["dotnet", "test", encodedTraversalUri], root, out var encodedUriError));
+            Assert.Contains("outside", encodedUriError, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            Directory.Delete(outside, recursive: true);
         }
     }
 

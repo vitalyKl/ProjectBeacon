@@ -532,7 +532,7 @@ internal static class CommandExecutionPolicy
 
             if (ContainsPathOutsideWorktree(argument, workingDirectory))
             {
-                error = "Absolute paths and parent-directory traversal outside the isolated worktree are not allowed. Synchronize the real project from the ProjectBeacon interface; an agent session cannot access the real project directory.";
+                error = "Explicit absolute paths and parent-directory traversal outside the isolated worktree are rejected by run_command. This argv check is not a filesystem sandbox; scripts still run with the workstation user's operating-system permissions.";
                 return false;
             }
         }
@@ -557,6 +557,74 @@ internal static class CommandExecutionPolicy
         return true;
     }
 
+    private static string ResolveExistingPathLinks(string path, string baseDirectory)
+    {
+        // Preserve the original path segments until links have been resolved. Calling
+        // Path.GetFullPath on the complete path first would collapse "link/.." before
+        // the OS follows the link and could make an external target appear worktree-local.
+        var combined = Path.IsPathRooted(path)
+            ? path
+            : Path.Combine(Path.GetFullPath(baseDirectory), path);
+        var pathRoot = Path.GetPathRoot(combined);
+        if (string.IsNullOrEmpty(pathRoot))
+            throw new ArgumentException("A fully qualified path is required.", nameof(path));
+
+        var current = pathRoot;
+        var segments = combined[pathRoot.Length..]
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (var segment in segments)
+        {
+            if (segment == ".")
+                continue;
+
+            if (segment == "..")
+            {
+                current = Directory.GetParent(current)?.FullName ?? pathRoot;
+                continue;
+            }
+
+            var candidate = Path.GetFullPath(Path.Combine(current, segment));
+            FileSystemInfo info = Directory.Exists(candidate)
+                ? new DirectoryInfo(candidate)
+                : new FileInfo(candidate);
+
+            // Resolve every existing component. This catches symlinks and Windows junctions
+            // in a parent directory, not only a link at the final file path.
+            if (info.LinkTarget is not null)
+            {
+                var target = info.ResolveLinkTarget(returnFinalTarget: true);
+                if (target is null)
+                    throw new IOException("A symbolic link target could not be resolved.");
+                current = Path.GetFullPath(target.FullName);
+            }
+            else
+            {
+                current = candidate;
+            }
+        }
+
+        return Path.GetFullPath(current);
+    }
+
+    private static bool HasAmbiguousFileUriPath(string value)
+    {
+        if (!value.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // Encoded separators can create new path components after URI decoding.
+        if (value.Contains("%2f", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("%5c", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        // Reject literal and percent-encoded dot segments before Uri normalization.
+        return Regex.IsMatch(
+            value,
+            @"(?:^|[/\\])(?:\.\.|\.%2e|%2e\.|%2e%2e)(?:[/\\]|$)",
+            RegexOptions.IgnoreCase);
+    }
+
     private static bool ContainsPathOutsideWorktree(string argument, string workingDirectory)
     {
         var value = argument.Trim().Trim('"');
@@ -576,7 +644,11 @@ internal static class CommandExecutionPolicy
         var equals = value.LastIndexOf('=');
         if (equals >= 0 && equals < value.Length - 1)
             candidates.Add(value[(equals + 1)..].Trim().Trim('"'));
-        var colon = value.StartsWith('-') ? value.IndexOf(':') : -1;
+
+        // A Windows drive colon may occur inside an option value (for example
+        // --project=C:\\work\\app.csproj). Only parse option-colon syntax when
+        // the token has no equals delimiter.
+        var colon = equals < 0 && value.StartsWith('-') ? value.IndexOf(':') : -1;
         if (colon >= 0 && colon < value.Length - 1)
             candidates.Add(value[(colon + 1)..].Trim().Trim('"'));
         if (value.StartsWith('@') && value.Length > 1)
@@ -591,12 +663,20 @@ internal static class CommandExecutionPolicy
             // Do not let Uri classify POSIX absolute paths as file:// URIs and bypass
             // the worktree boundary check. Only skip genuine non-file URIs.
             var hasWindowsRoot = Regex.IsMatch(candidate, @"^[A-Za-z]:[\\/]|^\\\\");
-            if (!hasWindowsRoot
+            var isPlatformRooted = Path.IsPathRooted(candidate) || hasWindowsRoot;
+            if (!isPlatformRooted
                 && Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
                 && uri.Scheme.Length > 1)
             {
                 if (!uri.IsFile)
                     continue;
+
+                // System.Uri canonicalizes literal dot segments before LocalPath is
+                // returned. Reject ambiguous traversal and encoded separators in the
+                // original file URI so a symlink/.. sequence cannot disappear first.
+                if (HasAmbiguousFileUriPath(candidate))
+                    return true;
+
                 candidate = uri.LocalPath;
             }
 
@@ -610,9 +690,9 @@ internal static class CommandExecutionPolicy
             try
             {
                 var root = FindRepositoryRoot(workingDirectory) ?? workingDirectory;
-                var fullRoot = Path.GetFullPath(root)
+                var fullRoot = ResolveExistingPathLinks(root, root)
                     .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                var fullPath = Path.GetFullPath(candidate, workingDirectory)
+                var fullPath = ResolveExistingPathLinks(candidate, workingDirectory)
                     .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
                 var comparison = OperatingSystem.IsWindows()
                     ? StringComparison.OrdinalIgnoreCase
