@@ -264,7 +264,7 @@ public class UpdateProjectHandler : ICommandHandler<UpdateProjectCommand, Result
                 var project = await db.Projects.IgnoreQueryFilters()
                     .FirstOrDefaultAsync(item => item.Id == command.Request.ProjectId, token);
                 if (project is null)
-                    return Result.Failure<ProjectDto>("Project not found.");
+                    return Result.Failure<ProjectDto>("Project not found.", ErrorKind.NotFound);
 
                 var name = command.Request.Name;
                 if (name is not null)
@@ -344,6 +344,14 @@ public class GetProjectHandler : ICommandHandler<GetProjectCommand, Result<Proje
     public async Task<Result<ProjectDto>> HandleAsync(GetProjectCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
+        var canRead = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Project, AuthAction.Read,
+            projectId: command.Request.ProjectId, ct: ct);
+        if (!canRead.Success)
+            // Project detail intentionally hides non-members and cross-tenant ids as NotFound.
+            // Keep the handler-level Project/Read check without changing the existing HTTP contract.
+            return Result.Failure<ProjectDto>("Project not found.", ErrorKind.NotFound);
+
         var project = await db.Projects.FindAsync([command.Request.ProjectId], ct);
         if (project is null)
             return Result.Failure<ProjectDto>("Project not found.");

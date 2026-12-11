@@ -3670,10 +3670,8 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Regression tests cover caller-owned, other-member-owned, revoked, unattached, deleted-project and no-unanswered-form cases. No notification producer/feed or schema change is introduced.
 
 
-### Omit unsupported/default Pipeline reasoning effort
+### Project detail metadata read authorization
 
-- Pipeline launch previously converted every profile effort other than `high` or `low/low-medium` into `reasoning_effort: "medium"`. Local OpenAI-compatible templates such as the Qwen4 endpoint may accept only `low`, `high` and `xhigh`, causing HTTP 400 before the Planner/Actor turn starts.
-- `BuiltInAgentProfiles.ResolveApiReasoningEffort` now forwards only explicit `low/high/xhigh`; unset, `medium`, `low-medium` and unknown legacy values omit the field from the Pipeline command payload.
-- `DaemonCommandExecutor` repeats the allowlist check before building `AgentPromptControls`, preventing malformed or legacy payloads from reaching the provider. The provider continues to omit the API field when the request value is null and forwards explicit supported values unchanged.
-- The Agent Profile editor adds a localized Default option and only offers low/high/xhigh. Stored legacy values are normalized to Default in the editor and remain safe at dispatch. Empty effort is accepted; no database migration.
-- Regression tests cover planner omission, actor profile snapshots (low/high/xhigh vs medium/low-medium/unknown), Native and MAF daemon dispatch and OpenAI-compatible request serialization.
+- `GetProjectHandler` now requires `Project/Read` for the exact requested ProjectId before loading project metadata. The previous handler relied on the request tenant filter, but `Projects` is organization-scoped in EF/RLS; this was not a sufficient handler-level project boundary for a Project Member whose tenant scope includes their owning OrgId.
+- Regression tests cover denying a sibling project within the same Org and preserving inherited Org Admin read access. The authorization matrix and product audit journal were updated to close the earlier review item.
+- No membership, billing, SaaS seat, or database-schema behavior changed.
