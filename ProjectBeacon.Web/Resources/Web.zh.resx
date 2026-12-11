@@ -4130,4 +4130,25 @@
   <data name="OtherReviewItems" xml:space="preserve"><value>其他审核项目</value></data>
   <data name="NoOtherReviewItems" xml:space="preserve"><value>没有其他审核项目。</value></data>
   <data name="ExecutionProfileEffortDefault" xml:space="preserve"><value>使用模型/模板默认值</value></data>
+  <data name="Delivery" xml:space="preserve"><value>交付</value></data>
+  <data name="DeliveryOverview" xml:space="preserve"><value>交付概览</value></data>
+  <data name="DeliveryOverviewSubtitle" xml:space="preserve"><value>只读展示从任务分支、Review 证据到 GitLand、GitHub 合并和 Release Candidate 的关联。</value></data>
+  <data name="DeliveryUpdatedAt" xml:space="preserve"><value>快照更新时间</value></data>
+  <data name="DeliveryNoItems" xml:space="preserve"><value>此项目目前没有带有交付活动、里程碑分配或发布影响的任务。</value></data>
+  <data name="DeliveryTrackedTasks" xml:space="preserve"><value>跟踪任务</value></data>
+  <data name="DeliveryReviewed" xml:space="preserve"><value>已审核</value></data>
+  <data name="DeliveryLocalLandings" xml:space="preserve"><value>本地合并</value></data>
+  <data name="DeliveryExternalMerges" xml:space="preserve"><value>外部合并</value></data>
+  <data name="DeliveryCandidateLinks" xml:space="preserve"><value>Candidate 关联</value></data>
+  <data name="DeliveryRecentLimit" xml:space="preserve"><value>显示最近变更的 100 个交付任务。完整历史请打开相应任务查看。</value></data>
+  <data name="DeliveryReleaseManagementDisabled" xml:space="preserve"><value>Release Management 已禁用。Review 和合并证据仍会显示；启用后才显示 Candidate 关联。</value></data>
+  <data name="DeliveryTaskBranch" xml:space="preserve"><value>任务分支</value></data>
+  <data name="DeliveryReview" xml:space="preserve"><value>Review 证据</value></data>
+  <data name="DeliveryLocalLanding" xml:space="preserve"><value>GitLand</value></data>
+  <data name="DeliveryNoReviewProof" xml:space="preserve"><value>没有 ReviewRun 证据。</value></data>
+  <data name="DeliveryNoLocalLanding" xml:space="preserve"><value>没有本地合并尝试。</value></data>
+  <data name="DeliveryExternallyMerged" xml:space="preserve"><value>已通过外部 GitHub 合并</value></data>
+  <data name="DeliveryReleaseCandidate" xml:space="preserve"><value>Release Candidate</value></data>
+  <data name="DeliveryCandidateCurrent" xml:space="preserve"><value>与当前任务证据一致</value></data>
+  <data name="DeliveryCandidateHistorical" xml:space="preserve"><value>历史快照 — 任务证据已更改</value></data>
 </root>
