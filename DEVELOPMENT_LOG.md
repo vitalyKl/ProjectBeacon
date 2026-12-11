@@ -3692,3 +3692,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The Worker now checks for any external `ContextSection.RepoId == projectId` after obtaining the exact Project row lock and before deleting dependent data. If references exist, purge is deferred and a warning identifies the project and the required explicit action.
 - Reassigning or deleting the external sections releases the reference; a later cleanup tick can then purge the expired project. RepoId/ScopeType/Path are never rewritten as a side effect of another project's purge.
 - Added a Worker regression test for both Repo and Path scope retention and for purge proceeding after the references are explicitly deleted. No schema migration.
+
+
+### Reject run_command symlink and parent traversal escapes
+
+- The explicit argv path validator now resolves existing filesystem links component-by-component before processing `..`. This rejects direct symlink/junction targets outside the worktree and paths such as `worktree/link/../outside.csproj`, whose OS-resolved target is outside even though lexical normalization appears local.
+- The `run_command` tool description and validation error now state the actual trust boundary: the worktree is not an OS sandbox, and child scripts retain the workstation user's file/network permissions.
+- Added cross-platform regression coverage for direct symlink and symlink-plus-parent traversal. The check is defense in depth for explicit argv paths only; it does not sandbox arbitrary script behavior or close TOCTOU races.
