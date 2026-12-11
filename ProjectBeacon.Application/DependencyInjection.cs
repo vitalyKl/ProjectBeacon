@@ -134,6 +134,7 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ForceClosePipelineHandler>();
         services.AddTransient<GetLivePipelineTaskHandler>();
         services.AddTransient<GetPipelineHandler>();
+        services.AddTransient<GetDeliveryOverviewHandler>();
         // Minimal API and Blazor inject these handlers by concrete type.
         services.AddTransient<ReplyPipelineFormHandler>();
         services.AddTransient<ListWaitingPipelineTasksHandler>();
