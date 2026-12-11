@@ -4142,4 +4142,5 @@ No Beacon-hosted coding agent.</value>
   <data name="PipelineAttempt" xml:space="preserve"><value>Attempt {0}</value></data>
   <data name="OtherReviewItems" xml:space="preserve"><value>Other review items</value></data>
   <data name="NoOtherReviewItems" xml:space="preserve"><value>No other review items.</value></data>
+  <data name="ExecutionProfileEffortDefault" xml:space="preserve"><value>Use model/template default</value></data>
 </root>

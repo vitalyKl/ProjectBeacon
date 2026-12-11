@@ -21,6 +21,10 @@ Pipeline execution runs on a project-attached, online workstation through the ru
 
 The task pipeline query exposes server-computed preflight state. The UI disables Start/Launch actions when the required workstation or role model is missing and displays the reason. Legacy workstation settings are migrated to the Native runtime.
 
+### Reasoning effort dispatch
+
+Agent profile reasoning effort is an optional preference, not a mandatory API default. Pipeline launch forwards only explicit `low`, `high` or `xhigh`. Empty/Default, built-in semantic values such as `medium` or `low-medium`, and unsupported legacy snapshot values omit `reasoning_effort`, allowing the selected model/chat template to choose its default. The workstation daemon validates the payload again and discards every value outside that same allowlist before constructing `AgentPromptControls`. The profile editor exposes Default, low, high and xhigh; existing saved subtasks retain their snapshot, but unsupported legacy values are treated as Default at dispatch.
+
 Progress snapshots are posted by the daemon while an agent turn runs. They update `PipelineSession.ActivityJson` and `LastActivityAt`; a missing recent signal is displayed as stale rather than as active work. A command that is still Pending is shown as queued, not as an agent actively generating. Command completion persists `FailureReason`. A failed Actor command also marks its still-InProgress subtask Failed, so review and retry logic cannot be blocked by an orphaned status. Retrying a failed session creates a new session using the current role binding and preserves the previous attempt for diagnosis.
 
 ## Actor queue and timeouts

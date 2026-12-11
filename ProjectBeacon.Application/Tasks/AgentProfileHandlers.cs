@@ -72,8 +72,8 @@ public sealed class SaveAgentProfileOverrideHandler
             return Result.Failure<AgentProfileOverrideDto>("Profile instructions cannot exceed 8000 characters.");
         if (sizeHint.Length is 0 or > 200)
             return Result.Failure<AgentProfileOverrideDto>("Profile size hint is required (max 200 characters).");
-        if (effort.Length is 0 or > 24)
-            return Result.Failure<AgentProfileOverrideDto>("Profile effort is required (max 24 characters).");
+        if (effort.Length > 24)
+            return Result.Failure<AgentProfileOverrideDto>("Profile effort cannot exceed 24 characters.");
         if (!Enum.TryParse<AgentProfileApplyPolicy>(applyPolicy, true, out var parsedApplyPolicy)
             || !Enum.IsDefined(parsedApplyPolicy))
             return Result.Failure<AgentProfileOverrideDto>("ApplyPolicy must be Review or Auto.");
