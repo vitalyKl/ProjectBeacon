@@ -85,7 +85,8 @@ public sealed class NativeCommandRunnerTests
             };
             var result = await NativeCommandRunner.ExecuteAsync(root, Guid.NewGuid().ToString("N"), args, CancellationToken.None);
             Assert.True(result.IsError);
-            Assert.Contains("Absolute paths and parent-directory traversal", result.Text, StringComparison.Ordinal);
+            Assert.Contains("not a filesystem sandbox", result.Text, StringComparison.Ordinal);
+            Assert.Contains("workstation user's operating-system permissions", result.Text, StringComparison.Ordinal);
         }
         finally
         {
