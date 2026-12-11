@@ -156,8 +156,29 @@ public sealed class ListWaitingPipelineTasksHandler
         // Project membership alone is not enough to answer a Pipeline form. ReplyPipelineFormHandler
         // requires the responder to own the non-revoked workstation pinned in the activity snapshot,
         // and EnqueueCommandHandler additionally requires that exact device to remain attached to
-        // this project. Build only a small task/session projection first; never return form contents.
-        var candidates = await (
+        // this project. Resolve those bindings first, then stream ordered sessions until the 20-item
+        // result is full; do not materialize every WaitingForUser activity in memory.
+        var eligibleBindings = await (
+            from runtime in db.ProjectRuntimes.IgnoreQueryFilters().AsNoTracking()
+            join device in db.DaemonDevices.IgnoreQueryFilters().AsNoTracking()
+                on runtime.DeviceId equals device.Id
+            join member in db.ProjectMembers.IgnoreQueryFilters().AsNoTracking()
+                on runtime.ProjectId equals member.ProjectId
+            join project in db.Projects.IgnoreQueryFilters().AsNoTracking()
+                on runtime.ProjectId equals project.Id
+            where member.UserId == userId
+                && project.DeletedAtUtc == null
+                && device.UserId == userId
+                && device.RevokedAt == null
+            select new { runtime.ProjectId, runtime.DeviceId })
+            .ToListAsync(ct);
+        if (eligibleBindings.Count == 0)
+            return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)Array.Empty<WaitingPipelineTaskDto>());
+
+        var eligible = eligibleBindings
+            .Select(binding => (binding.ProjectId, binding.DeviceId))
+            .ToHashSet();
+        var candidates =
             from session in db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
             join member in db.ProjectMembers.IgnoreQueryFilters().AsNoTracking()
                 on session.ProjectId equals member.ProjectId
@@ -168,7 +189,7 @@ public sealed class ListWaitingPipelineTasksHandler
             where member.UserId == userId
                 && project.DeletedAtUtc == null
                 && session.Status == SessionStatus.WaitingForUser
-            orderby session.LaunchedAt descending
+            orderby session.LaunchedAt descending, session.Id
             select new
             {
                 session.ProjectId,
@@ -177,44 +198,22 @@ public sealed class ListWaitingPipelineTasksHandler
                 session.Id,
                 session.LaunchedAt,
                 session.ActivityJson
-            })
-            .ToListAsync(ct);
+            };
 
-        var targets = candidates
-            .Select(candidate => new
-            {
-                Candidate = candidate,
-                DeviceId = TryGetUnansweredFormDeviceId(candidate.ActivityJson)
-            })
-            .Where(item => item.DeviceId is not null)
-            .ToList();
-        if (targets.Count == 0)
-            return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)Array.Empty<WaitingPipelineTaskDto>());
+        var rows = new List<WaitingPipelineTaskDto>(20);
+        await foreach (var candidate in candidates.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            var deviceId = TryGetUnansweredFormDeviceId(candidate.ActivityJson);
+            if (deviceId is null || !eligible.Contains((candidate.ProjectId, deviceId.Value)))
+                continue;
 
-        var projectIds = targets.Select(item => item.Candidate.ProjectId).Distinct().ToArray();
-        var deviceIds = targets.Select(item => item.DeviceId!.Value).Distinct().ToArray();
-        var eligibleBindings = await (
-            from runtime in db.ProjectRuntimes.IgnoreQueryFilters()
-            join device in db.DaemonDevices.IgnoreQueryFilters()
-                on runtime.DeviceId equals device.Id
-            where projectIds.Contains(runtime.ProjectId)
-                && deviceIds.Contains(runtime.DeviceId)
-                && device.UserId == userId
-                && device.RevokedAt == null
-            select new { runtime.ProjectId, runtime.DeviceId })
-            .ToListAsync(ct);
-        var eligible = eligibleBindings
-            .Select(binding => (binding.ProjectId, binding.DeviceId))
-            .ToHashSet();
+            rows.Add(new WaitingPipelineTaskDto(
+                candidate.TaskId, candidate.Title, candidate.Id, candidate.LaunchedAt));
+            if (rows.Count == 20)
+                break;
+        }
 
-        var rows = targets
-            .Where(item => eligible.Contains((item.Candidate.ProjectId, item.DeviceId!.Value)))
-            .Take(20)
-            .Select(item => new WaitingPipelineTaskDto(
-                item.Candidate.TaskId, item.Candidate.Title, item.Candidate.Id, item.Candidate.LaunchedAt))
-            .ToArray();
-
-        return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)rows);
+        return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)rows.ToArray());
     }
 
     private static Guid? TryGetUnansweredFormDeviceId(string? activityJson)
