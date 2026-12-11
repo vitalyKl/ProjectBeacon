@@ -150,6 +150,14 @@ public sealed class CommandExecutionPolicyTests
             Assert.False(CommandExecutionPolicy.TryValidate(
                 ["dotnet", "test", escapedParentTraversal], root, out var traversalError));
             Assert.Contains("outside", traversalError, StringComparison.OrdinalIgnoreCase);
+
+            Assert.False(CommandExecutionPolicy.TryValidate(
+                ["dotnet", "test", "--project=" + escapedPath], root, out var directOptionError));
+            Assert.Contains("outside", directOptionError, StringComparison.OrdinalIgnoreCase);
+
+            Assert.False(CommandExecutionPolicy.TryValidate(
+                ["dotnet", "test", "--project=" + escapedParentTraversal], root, out var traversalOptionError));
+            Assert.Contains("outside", traversalOptionError, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
