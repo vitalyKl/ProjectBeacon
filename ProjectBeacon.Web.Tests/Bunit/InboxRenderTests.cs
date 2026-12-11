@@ -115,7 +115,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         Assert.Contains(buttons, text => text == "Activate");
     }
 
-[Fact]
+    [Fact]
     public void Inbox_ProjectMember_CanReviewContextDraftButCannotPerformGovernanceActions()
     {
         var (_, projectId) = AuthenticateAsProjectOwner();
