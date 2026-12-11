@@ -3594,7 +3594,7 @@ namespace ProjectBeacon.Infrastructure.Data.Migrations
                     b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
                         .WithMany()
                         .HasForeignKey("ProjectId", "TaskId")
-                        .HasPrincipalKey("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "ProjectId", "Id")
+                        .HasPrincipalKey("ProjectId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
