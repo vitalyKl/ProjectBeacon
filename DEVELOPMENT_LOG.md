@@ -3684,3 +3684,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - `GetProjectHandler` now requires `Project/Read` for the exact requested ProjectId before loading project metadata. The previous handler relied on the request tenant filter, but `Projects` is organization-scoped in EF/RLS; this was not a sufficient handler-level project boundary for a Project Member whose tenant scope includes their owning OrgId.
 - Regression tests cover denying a sibling project within the same Org and preserving inherited Org Admin read access. The authorization matrix and product audit journal were updated to close the earlier review item.
 - No membership, billing, SaaS seat, or database-schema behavior changed.
+
+### Unified read-only Delivery overview
+
+- Added `GetDeliveryOverviewHandler` and a dedicated `/delivery` page. The read model requires `Task/Read`, is explicitly project-scoped, and is bounded to the 100 most recently changed delivery-relevant tasks.
+- Aggregates deterministic task branch, latest ReviewRun, latest LandingAttempt, an exact matching RemoteLandingProof and immutable Candidate v2 task evidence. Candidate snapshots are marked current or historical by comparing frozen task/review/landing/merge identities with current records.
+- Candidate projection is attached only when the exact Release.CandidateId matches the immutable ReleaseCandidateSnapshot. Schema v1 candidates without per-task evidence are not fabricated into task links.
+- The page is read-only: no merge, execute, revert, retry, release prepare, publish or workstation command actions. It exposes typed proof summaries, not raw snapshot JSON or workstation identifiers.
+- Added desktop/mobile navigation and EN/DE/JA/RU/ZH localization. Regression tests cover exact remote proof matching, Org Member denial and Candidate v2 traceability.
