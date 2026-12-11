@@ -242,15 +242,24 @@ else
                                             <StatusChip Color="Color.Warning" Label="@L["DeliveryCandidateHistorical"]" />
                                         }
                                     </MudStack>
-                                    <MudText Typo="Typo.caption">@candidate.TagName · @candidate.TargetVersion</MudText>
+                                    <MudText Typo="Typo.caption">@candidate.TagName · @candidate.TargetVersion · @candidate.TargetBranch</MudText>
+                                    <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@candidate.BaseSha">
+                                        @L["CandidateBaseSha"]: @candidate.BaseSha
+                                    </MudText>
+                                    <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@candidate.PreparedCommitSha">
+                                        @L["CandidatePreparedCommitSha"]: @candidate.PreparedCommitSha
+                                    </MudText>
                                     <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@candidate.CandidateSha">
                                         @L["CandidateSha"]: @candidate.CandidateSha
                                     </MudText>
                                     <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@candidate.CandidateTreeSha">
                                         @L["CandidateTreeSha"]: @candidate.CandidateTreeSha
                                     </MudText>
+                                    <MudText Typo="Typo.caption" Class="beacon-ellipsis" title="@candidate.ManifestSha256">
+                                        @L["CandidateManifestSha256"]: @candidate.ManifestSha256
+                                    </MudText>
                                     <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                                        @L["CandidatePreparedAt"]: <LocalTime Value="candidate.PreparedAtUtc" Format="g" />
+                                        @L["CandidatePreparedAt"]: <LocalTime Value="candidate.PreparedAtUtc" Format="g" /> · schema v@candidate.SnapshotSchemaVersion
                                     </MudText>
                                     @if (candidate.Warnings.Count > 0)
                                     {
