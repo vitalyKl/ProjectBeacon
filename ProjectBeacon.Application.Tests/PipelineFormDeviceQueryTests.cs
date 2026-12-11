@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tests;
 
 using Application.Common;
 using Application.Authorization;
+using Application.Devices;
 using Application.Tasks;
 using Domain.Common;
 using Domain.Enums;
