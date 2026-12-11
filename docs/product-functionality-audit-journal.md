@@ -555,7 +555,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Soft-delete is permitted even with Release history. It preserves the Beacon graph for recovery, revokes active project API tokens, expires pending Project invites, and does not restore credentials/invites when the project is restored.
 - Delete fails closed while any project workstation command is Pending/Running, a PipelineSession is Ready/Active/WaitingForUser, or a non-archived ChatSession is Streaming. Existing shared mutation gates reject subsequent pipeline, runtime/workstation, Git and Release work for deleted projects.
 - Added org Trash/Restore endpoints and Project Settings UI with local-time DeletedAt/PurgeAt display and permission-gated restore/delete actions in EN/DE/JA/RU/ZH.
-- Worker purge runs in bounded batches, rechecks the exact PurgeAt deadline under the same Project row lock, and defers if an active workstation command reappears. It removes restrictive FK dependents in dependency order (remote landing proofs, candidate snapshots, milestones, task lineage, API tokens, commands and Releases), clears only external RepoId references to the deleted project, then cascades the remaining project-owned Beacon data.
+- Worker purge runs in bounded batches, rechecks the exact PurgeAt deadline under the same Project row lock, and defers if an active workstation command reappears. It removes restrictive FK dependents in dependency order (remote landing proofs, candidate snapshots, milestones, task lineage, API tokens, commands and Releases), checks external Repo/Path Context references and defers purge without mutating them, then cascades the remaining project-owned Beacon data only after those references have been explicitly reassigned or deleted.
 - Purge deletes the Beacon-side ProjectRuntime binding but preserves the user-owned DaemonDevice. No local folders, Git repositories or worktrees are deleted, and no filesystem cleanup command is sent to any workstation. AuditEvents remain under the separate audit retention policy.
 
 ### Regression coverage
@@ -816,3 +816,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Waiting sessions are streamed in launch order and capped at 20 eligible DTOs. Only task id/title, session id and launch time are returned. An offline workstation remains the intended responder and must reconnect before the answer command can be enqueued.
 - `ChatReplyForm` is now Project-scoped in the workstation command catalog, so enqueue also requires the exact project runtime. The existing reply-handler ownership check remains unchanged.
 - Regression coverage includes caller-owned, other-member-owned, revoked, unattached, deleted-project and no-unanswered-form cases. No notification producer/feed, schema or reply-form payload contract was added.
+
+
+## 2026-12-11 — Preserve external Repo/Path Context through project purge
+
+### Confirmed lifecycle gap and correction
+- Project soft-delete correctly retains Repo/Path Context rows through the 30-day recovery window. The final Worker purge previously set `RepoId = null` for sections in other projects that referenced the purged project. This silently lost Repo scope identity and left Path sections with a path but no repository.
+- `ExpiredRecordsCleanupService` now checks for external `ContextSection.RepoId` references after obtaining the exact Project row lock and before deleting any dependent data. When references exist, it logs a warning and defers the purge; it does not rewrite `RepoId`, `ScopeType` or `Path`.
+- Once an authorized user explicitly reassigns or deletes those external sections, a later cleanup tick can purge the expired project. The deleted project remains in Trash/expired state until then; other projects and their content remain intact.
+- Regression coverage proves Repo and Path references survive a deferred purge and that the project is purged after the references are explicitly removed.
+- No schema migration or user-owned workstation/file operation.
