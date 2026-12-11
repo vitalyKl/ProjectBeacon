@@ -3668,3 +3668,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The query excludes deleted projects, streams sessions in launch order and stops after 20 eligible DTOs. It returns only TaskId/title, session id and launch time; form data, answers, transcript and device details are not copied.
 - `ChatReplyForm` is catalogued as Project-scoped so enqueue revalidates the exact ProjectRuntime binding under the ordinary command authorization path. The replying user's ownership check remains in the existing reply handler.
 - Regression tests cover caller-owned, other-member-owned, revoked, unattached, deleted-project and no-unanswered-form cases. No notification producer/feed or schema change is introduced.
+
+
+### Project detail metadata read authorization
+
+- `GetProjectHandler` now requires `Project/Read` for the exact requested ProjectId before loading project metadata. The previous handler relied on the request tenant filter, but `Projects` is organization-scoped in EF/RLS; this was not a sufficient handler-level project boundary for a Project Member whose tenant scope includes their owning OrgId.
+- Regression tests cover denying a sibling project within the same Org and preserving inherited Org Admin read access. The authorization matrix and product audit journal were updated to close the earlier review item.
+- No membership, billing, SaaS seat, or database-schema behavior changed.
