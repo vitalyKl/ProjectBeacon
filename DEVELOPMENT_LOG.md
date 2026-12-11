@@ -3684,3 +3684,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - `GetProjectHandler` now requires `Project/Read` for the exact requested ProjectId before loading project metadata. The previous handler relied on the request tenant filter, but `Projects` is organization-scoped in EF/RLS; this was not a sufficient handler-level project boundary for a Project Member whose tenant scope includes their owning OrgId.
 - Regression tests cover denying a sibling project within the same Org and preserving inherited Org Admin read access. The authorization matrix and product audit journal were updated to close the earlier review item.
 - No membership, billing, SaaS seat, or database-schema behavior changed.
+
+
+### Reject run_command symlink and parent traversal escapes
+
+- The explicit argv path validator now resolves existing filesystem links component-by-component before processing `..`. This rejects direct symlink/junction targets outside the worktree and paths such as `worktree/link/../outside.csproj`, whose OS-resolved target is outside even though lexical normalization appears local.
+- The `run_command` tool description and validation error now state the actual trust boundary: the worktree is not an OS sandbox, and child scripts retain the workstation user's file/network permissions.
+- Added cross-platform regression coverage for direct symlink and symlink-plus-parent traversal. The check is defense in depth for explicit argv paths only; it does not sandbox arbitrary script behavior or close TOCTOU races.
