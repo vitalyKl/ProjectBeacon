@@ -7,6 +7,8 @@ using Domain.Common;
 using Domain.Enums;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
+using Domain.Entities.Projects;
+using Domain.Entities.Tasks;
 using Microsoft.EntityFrameworkCore;
 
 public sealed class PipelineFormDeviceQueryTests
@@ -55,6 +57,93 @@ public sealed class PipelineFormDeviceQueryTests
 
         Assert.False(result.Success);
         Assert.Equal(ErrorKind.Forbidden, result.Kind);
+    }
+
+
+    [Fact]
+    public async Task ListWaitingPipelineTasks_OnlyReturnsFormsForTheUsersOwnActiveProjectRuntime()
+    {
+        var (connection, db, unscoped) = HandlerSqlite.Open();
+        using (connection)
+        using (db)
+        using (unscoped)
+        {
+            var caller = User.Create("form-owner", "form-owner@example.test", "hash");
+            var other = User.Create("form-other", "form-other@example.test", "hash");
+            var org = Org.Create("Pipeline form recipients");
+            db.Users.AddRange(caller, other);
+            db.Orgs.Add(org);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var project = Project.Create("Shared project", null, org.Id);
+            db.Projects.Add(project);
+            db.ProjectMembers.AddRange(
+                ProjectMember.Create(project.Id, caller.Id, MemberRole.Owner),
+                ProjectMember.Create(project.Id, other.Id, MemberRole.Member));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var callerDevice = DaemonDevice.Create(
+                "caller workstation", caller.Id, "caller-fingerprint", "caller-token-hash", "caller");
+            var otherDevice = DaemonDevice.Create(
+                "other workstation", other.Id, "other-fingerprint", "other-token-hash", "other");
+            var revokedDevice = DaemonDevice.Create(
+                "revoked workstation", caller.Id, "revoked-fingerprint", "revoked-token-hash", "revoked");
+            revokedDevice.Revoke();
+            var unattachedDevice = DaemonDevice.Create(
+                "unattached workstation", caller.Id, "unattached-fingerprint", "unattached-token-hash", "unattached");
+            db.DaemonDevices.AddRange(callerDevice, otherDevice, revokedDevice, unattachedDevice);
+
+            var answerableTask = TaskItem.Create("Answerable form", project.Id);
+            var otherOwnerTask = TaskItem.Create("Other owner's form", project.Id);
+            var revokedTask = TaskItem.Create("Revoked workstation form", project.Id);
+            var unattachedTask = TaskItem.Create("Unattached workstation form", project.Id);
+            var noQuestionTask = TaskItem.Create("No unanswered question", project.Id);
+            db.Tasks.AddRange(answerableTask, otherOwnerTask, revokedTask, unattachedTask, noQuestionTask);
+
+            db.PipelineSessions.AddRange(
+                CreateWaitingSession(answerableTask, callerDevice.Id, "caller-session", unansweredForm: true),
+                CreateWaitingSession(otherOwnerTask, otherDevice.Id, "other-session", unansweredForm: true),
+                CreateWaitingSession(revokedTask, revokedDevice.Id, "revoked-session", unansweredForm: true),
+                CreateWaitingSession(unattachedTask, unattachedDevice.Id, "unattached-session", unansweredForm: true),
+                CreateWaitingSession(noQuestionTask, callerDevice.Id, "no-question-session", unansweredForm: false));
+
+            db.ProjectRuntimes.AddRange(
+                ProjectRuntime.Create(project.Id, callerDevice.Id, "/workspace/caller"),
+                ProjectRuntime.Create(project.Id, otherDevice.Id, "/workspace/other"),
+                ProjectRuntime.Create(project.Id, revokedDevice.Id, "/workspace/revoked"));
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var actor = new ActorContext(
+                ActorType.Human, caller.Id, false, null, null,
+                project.Id, org.Id, ApiTokenCapability.None);
+            var handler = new ListWaitingPipelineTasksHandler(HandlerSqlite.Factory(connection));
+            var result = await handler.HandleAsync(
+                new ListWaitingPipelineTasksCommand(new ListWaitingPipelineTasksRequest(caller.Id), actor),
+                TestContext.Current.CancellationToken);
+
+            Assert.True(result.Success, result.Error);
+            var waiting = Assert.Single(result.Value!);
+            Assert.Equal(answerableTask.Id, waiting.TaskId);
+            Assert.Equal(answerableTask.Title, waiting.TaskTitle);
+        }
+    }
+
+    private static PipelineSession CreateWaitingSession(
+        TaskItem task, Guid deviceId, string externalSessionId, bool unansweredForm)
+    {
+        var session = PipelineSession.Create(
+            task.Id, task.ProjectId, PipelineRole.Actor, "Waiting for a human answer.");
+        session.Launch(externalSessionId);
+        session.UpdateActivity(new Domain.Common.PipelineActivityV1
+        {
+            State = "waitingForUser",
+            DeviceId = deviceId.ToString("D"),
+            ExternalSessionId = externalSessionId,
+            Forms = unansweredForm
+                ? [new Domain.Common.PipelineActivityFormV1 { Id = "approval-question", Title = "Confirm" }]
+                : []
+        }.ToJson(), waitingForUser: true);
+        return session;
     }
 
     [Fact]
