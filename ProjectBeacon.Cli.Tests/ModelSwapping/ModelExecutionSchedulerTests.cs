@@ -226,7 +226,23 @@ public sealed class ModelExecutionSchedulerTests
         var order = new List<string>();
         var firstWaiting = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The answer can race the registration of WaitForUserAsync's resume callback.
+        // Publish/check both under one lock so the test cannot lose the resume signal.
+        var resumeSync = new object();
         Action? markFirstReady = null;
+        Action<Action> registerFirstResumeCallback = callback =>
+        {
+            var alreadyCompleted = false;
+            lock (resumeSync)
+            {
+                if (answer.Task.IsCompleted)
+                    alreadyCompleted = true;
+                else
+                    markFirstReady = callback;
+            }
+            if (alreadyCompleted)
+                callback();
+        };
         var secondStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseSecond = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thirdStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -236,10 +252,10 @@ public sealed class ModelExecutionSchedulerTests
         {
             order.Add("A:start");
             firstWaiting.TrySetResult(true);
-            await lease.WaitForUserAsync(answer.Task, ct, callback => markFirstReady = callback);
+            await lease.WaitForUserAsync(answer.Task, ct, registerFirstResumeCallback);
             order.Add("A:resume");
         }, ct);
-        await firstWaiting.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+        await firstWaiting.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
 
         var second = scheduler.RunModelTaskAsync(false, async _ =>
         {
@@ -248,7 +264,7 @@ public sealed class ModelExecutionSchedulerTests
             await releaseSecond.Task.WaitAsync(ct);
             order.Add("B:end");
         }, ct);
-        await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);
+        await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
 
         var third = scheduler.RunModelTaskAsync(false, _ =>
         {
@@ -257,13 +273,43 @@ public sealed class ModelExecutionSchedulerTests
             return Task.CompletedTask;
         }, ct);
 
-        markFirstReady?.Invoke();
-        answer.TrySetResult("approved");
+        lock (resumeSync)
+        {
+            markFirstReady?.Invoke();
+            markFirstReady = null;
+            answer.TrySetResult("approved");
+        }
         Assert.False(first.IsCompleted);
         Assert.False(thirdStarted.Task.IsCompleted);
         releaseSecond.TrySetResult(true);
-        await Task.WhenAll(first, second, third).WaitAsync(TimeSpan.FromSeconds(2), ct);
+        await Task.WhenAll(first, second, third).WaitAsync(TimeSpan.FromSeconds(10), ct);
         Assert.Equal(new[] { "A:start", "B:start", "B:end", "A:resume", "C:start" }, order);
+    }
+
+
+    [Fact]
+    public async Task AnswerArrivingBeforeResumeCallbackRegistration_ImmediatelyResumesPausedTicket()
+    {
+        var scheduler = new ModelExecutionScheduler();
+        var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resumed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ct = TestContext.Current.CancellationToken;
+
+        await scheduler.RunModelTaskAsync(false, async lease =>
+        {
+            var result = await lease.WaitForUserAsync(answer.Task, ct, callback =>
+            {
+                // Simulate the answer racing ahead of callback registration. The real
+                // NativePendingFormState invokes the callback immediately in this case.
+                answer.TrySetResult("approved");
+                if (answer.Task.IsCompleted)
+                    callback();
+            });
+            Assert.Equal("approved", result);
+            resumed.TrySetResult(true);
+        }, ct);
+
+        await resumed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
     }
 
     [Fact]
