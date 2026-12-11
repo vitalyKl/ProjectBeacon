@@ -153,19 +153,79 @@ public sealed class ListWaitingPipelineTasksHandler
             return Result.Failure<IReadOnlyList<WaitingPipelineTaskDto>>("Forbidden.", ErrorKind.Forbidden);
 
         await using var db = _dbFactory.CreateDbContext();
-        var rows = await (
-            from session in db.PipelineSessions.IgnoreQueryFilters()
-            join member in db.ProjectMembers.IgnoreQueryFilters()
-                on session.ProjectId equals member.ProjectId
-            join task in db.Tasks.IgnoreQueryFilters()
-                on session.TaskId equals task.Id
+        // Project membership alone is not enough to answer a Pipeline form. ReplyPipelineFormHandler
+        // requires the responder to own the non-revoked workstation pinned in the activity snapshot,
+        // and EnqueueCommandHandler additionally requires that exact device to remain attached to
+        // this project. Resolve those bindings first, then stream ordered sessions until the 20-item
+        // result is full; do not materialize every WaitingForUser activity in memory.
+        var eligibleBindings = await (
+            from runtime in db.ProjectRuntimes.IgnoreQueryFilters().AsNoTracking()
+            join device in db.DaemonDevices.IgnoreQueryFilters().AsNoTracking()
+                on runtime.DeviceId equals device.Id
+            join member in db.ProjectMembers.IgnoreQueryFilters().AsNoTracking()
+                on runtime.ProjectId equals member.ProjectId
+            join project in db.Projects.IgnoreQueryFilters().AsNoTracking()
+                on runtime.ProjectId equals project.Id
             where member.UserId == userId
-                && session.Status == SessionStatus.WaitingForUser
-            orderby session.LaunchedAt descending
-            select new WaitingPipelineTaskDto(task.Id, task.Title, session.Id, session.LaunchedAt))
-            .Take(20)
+                && project.DeletedAtUtc == null
+                && device.UserId == userId
+                && device.RevokedAt == null
+            select new { runtime.ProjectId, runtime.DeviceId })
             .ToListAsync(ct);
+        if (eligibleBindings.Count == 0)
+            return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)Array.Empty<WaitingPipelineTaskDto>());
 
-        return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)rows);
+        var eligible = eligibleBindings
+            .Select(binding => (binding.ProjectId, binding.DeviceId))
+            .ToHashSet();
+        var candidates =
+            from session in db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+            join member in db.ProjectMembers.IgnoreQueryFilters().AsNoTracking()
+                on session.ProjectId equals member.ProjectId
+            join project in db.Projects.IgnoreQueryFilters().AsNoTracking()
+                on session.ProjectId equals project.Id
+            join task in db.Tasks.IgnoreQueryFilters().AsNoTracking()
+                on new { session.ProjectId, session.TaskId } equals new { task.ProjectId, TaskId = task.Id }
+            where member.UserId == userId
+                && project.DeletedAtUtc == null
+                && session.Status == SessionStatus.WaitingForUser
+            orderby session.LaunchedAt descending, session.Id
+            select new
+            {
+                session.ProjectId,
+                session.TaskId,
+                task.Title,
+                session.Id,
+                session.LaunchedAt,
+                session.ActivityJson
+            };
+
+        var rows = new List<WaitingPipelineTaskDto>(20);
+        await foreach (var candidate in candidates.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            var deviceId = TryGetUnansweredFormDeviceId(candidate.ActivityJson);
+            if (deviceId is null || !eligible.Contains((candidate.ProjectId, deviceId.Value)))
+                continue;
+
+            rows.Add(new WaitingPipelineTaskDto(
+                candidate.TaskId, candidate.Title, candidate.Id, candidate.LaunchedAt));
+            if (rows.Count == 20)
+                break;
+        }
+
+        return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)rows.ToArray());
     }
+
+    private static Guid? TryGetUnansweredFormDeviceId(string? activityJson)
+    {
+        if (!Domain.Common.PipelineActivityV1.TryParse(activityJson, out var activity)
+            || activity is null
+            || string.IsNullOrWhiteSpace(activity.ExternalSessionId)
+            || !Guid.TryParse(activity.DeviceId, out var deviceId)
+            || !activity.Forms.Any(form => !string.IsNullOrWhiteSpace(form.Id) && form.Answer is null))
+            return null;
+
+        return deviceId;
+    }
+
 }
