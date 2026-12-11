@@ -4096,4 +4096,6 @@
   <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>Для этой задачи не были записаны доказательства Review или landing.</value></data>
   <data name="ReleaseTaskDeliveryEvidence" xml:space="preserve"><value>Доказательства Review и доставки по задачам</value></data>
   <data name="PipelineAttempt" xml:space="preserve"><value>Попытка {0}</value></data>
+  <data name="OtherReviewItems" xml:space="preserve"><value>Другие элементы на проверке</value></data>
+  <data name="NoOtherReviewItems" xml:space="preserve"><value>Других элементов на проверке нет.</value></data>
 </root>

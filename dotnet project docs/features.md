@@ -106,7 +106,7 @@ Customer routes: /context, /decisions, /inbox.
 - Constraints represent project rules and have lifecycle actions such as activation/rejection and revision history.
 - Decisions support creation, acceptance, deprecation, superseding and revision history.
 - Proposals provide revision-bound proposed changes, rationale, conflict detection, comparison against the base revision, acceptance/rejection and audit history.
-- Proposal Inbox also presents legacy reviewable ContextSection drafts and proposed Decision/Constraint records. These are legacy domain flows that must not be deleted until their scenarios and histories have been safely migrated.
+- Proposal Inbox presents a counted, automatically expanded "Other review items" section for reviewable ContextSection drafts and proposed Decision/Constraint records. It shows local Updated/Created timestamps; Project Members may review eligible Context drafts, while Decision/Constraint governance actions remain Owner/Admin-only. These remain separate domain flows and must not be deleted until their scenarios and histories have been safely migrated.
 - Proposal policies are configured per project; auto-application is constrained by project policy and agent profile.
 - Revision restore creates a new revision; history is not rewritten.
 

@@ -616,7 +616,7 @@ Scope and sequence:
 
 - [ ] Сгруппировать Context, Decisions, Constraints и Inbox.
 - [ ] Оставить разные типы ресурсов и их права.
-- [ ] Сделать legacy review items узнаваемыми как часть общего review queue.
+- [x] Сделать legacy review items узнаваемыми как часть общего review queue: Proposal Inbox показывает их как counted, automatically expanded `Other review items` с локальными Updated/Created timestamps; сами доменные lifecycle/handlers остаются отдельными до завершения безопасной миграции.
 - [ ] Сохранить diff, revision checks, conflict state, restore и audit semantics.
 - [ ] Убрать дублирующие entry points только после проверки их consumers и MCP/API use.
 

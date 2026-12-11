@@ -786,3 +786,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Task-scoped Context create/update now takes the same project-row mutation lock and transaction as Task deletion. This closes the check/insert race without broadening the Release candidate guard; non-Task Context scopes keep their prior write path.
 - The check executes before any pipeline cancellation, history cleanup or task deletion. Regression coverage verifies that the Task and ContextSection both remain persisted after the rejected delete.
 - This is independent of project Trash/Restore: Project soft-delete retains the full project graph for recovery, while Task deletion remains an immediate destructive action.
+
+
+## 2026-12-10 — Make secondary Inbox review items visible and discoverable
+
+### Confirmed usability gap and correction
+- Proposal Inbox already loaded reviewable ContextSection drafts and proposed Decision/Constraint records, but placed them under a collapsed panel titled "Legacy review items" without summary counts. Reviewers could miss work that was not a regular Proposal.
+- The panel is now named "Other review items", automatically expands when any of its three categories has entries, and the header displays separate counts for Context drafts, proposed Decisions and proposed Constraints.
+- The UI displays Context Updated and Decision/Constraint Created timestamps using `LocalTime`. The two list DTOs now include their actual persisted `CreatedAt` values (not the optional default).
+- Project Members retain the ability to approve/reject eligible Context drafts. Governance operations on Decision and Constraint records remain Owner/Admin-only; BUnit coverage verifies the boundary.
+- Localized the new panel labels in EN/DE/JA/RU/ZH. No database or authorization policy change.

@@ -20,7 +20,8 @@ public record DecisionDto(
     DecisionStatus Status,
     Guid ProjectId,
     Guid? SupersededById = null,
-    int Revision = 1);
+    int Revision = 1,
+    DateTime CreatedAt = default);
 /// <summary>
 /// Project, title, context, body, and optional consequences for a proposed decision.
 /// </summary>
@@ -134,7 +135,7 @@ public class ListDecisionsHandler
         var items = await db.Decisions
             .Where(d => d.ProjectId == projectId)
             .OrderByDescending(d => d.CreatedAt)
-            .Select(d => new DecisionDto(d.Id, d.Title, d.Context, d.DecisionBody, d.Consequences, d.Status, d.ProjectId, d.SupersededById, d.Revision))
+            .Select(d => new DecisionDto(d.Id, d.Title, d.Context, d.DecisionBody, d.Consequences, d.Status, d.ProjectId, d.SupersededById, d.Revision, d.CreatedAt))
             .ToListAsync(ct);
         return Result.Ok((IList<DecisionDto>)items);
     }

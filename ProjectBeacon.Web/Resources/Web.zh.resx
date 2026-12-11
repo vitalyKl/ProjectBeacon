@@ -4127,4 +4127,6 @@
   <data name="ReleaseTaskEvidenceUnavailable" xml:space="preserve"><value>此任务未记录 Review 或 Landing 证据。</value></data>
   <data name="ReleaseTaskDeliveryEvidence" xml:space="preserve"><value>每项任务的 Review 与交付证据</value></data>
   <data name="PipelineAttempt" xml:space="preserve"><value>第 {0} 次尝试</value></data>
+  <data name="OtherReviewItems" xml:space="preserve"><value>其他审核项目</value></data>
+  <data name="NoOtherReviewItems" xml:space="preserve"><value>没有其他审核项目。</value></data>
 </root>

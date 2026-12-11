@@ -3636,3 +3636,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The check runs before session/command cancellation and before any task-owned rows are removed. A Conflict leaves both the Task and ContextSection intact.
 - Task-scoped Context create/update now uses the same project-row mutation lock and transaction as Task deletion. This serializes the reference write against the pre-delete existence check: either Upsert commits first and deletion sees the reference, or deletion commits first and Upsert revalidates the Task as missing. Project/Repo/Path scope behavior and Release candidate policy are unchanged.
 - Added regression coverage for the direct Application handler and persisted state. No schema or RLS changes.
+
+
+### Make secondary Inbox review items visible and discoverable
+
+- Proposal Inbox now surfaces separate counters for Context drafts awaiting review, proposed Decisions and proposed Constraints. The secondary review panel expands automatically when any such item exists and uses neutral "Other review items" terminology instead of hiding them under a legacy label.
+- Context drafts show their Updated timestamp; Decisions and Constraints show their Created timestamp in the user's local time. Their list DTOs now carry the actual persisted CreatedAt value.
+- Project Members can review/approve/reject eligible Context drafts, while Decision acceptance/deprecation and Constraint activation/rejection remain restricted to governance Owners/Admins.
+- Added BUnit coverage for visible counts, timestamps and the Member-vs-governance action boundary, plus EN/DE/JA/RU/ZH labels.
+- No migration or lifecycle/authorization changes.

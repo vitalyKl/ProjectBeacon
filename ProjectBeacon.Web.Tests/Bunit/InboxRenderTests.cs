@@ -52,7 +52,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void Inbox_LegacyReviewItems_RendersContextDecisionAndConstraintActions()
+    public void Inbox_OtherReviewItems_AreCountedVisibleAndKeepResourceSpecificActions()
     {
         var (_, projectId) = AuthenticateAsProjectOwner();
         var decision = Decision.Create(
@@ -80,13 +80,30 @@ public sealed class InboxRenderTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
 
-        Assert.Contains("Existing review items", cut.Markup);
+        Assert.Contains("Other review items (3)", cut.Markup);
+        Assert.Contains("Context drafts awaiting review: 1", cut.Markup);
+        Assert.Contains("Proposed decisions: 1", cut.Markup);
+        Assert.Contains("Proposed constraints: 1", cut.Markup);
+        var reviewPanel = cut.Find("[data-testid='inbox-other-review-items']");
+        Assert.Contains("Other review items (3)", reviewPanel.TextContent);
         Assert.Contains("Context drafts awaiting review (1)", cut.Markup);
         Assert.Contains("Proposed decisions (1)", cut.Markup);
         Assert.Contains("Proposed constraints (1)", cut.Markup);
         Assert.Contains("Agent guidance draft", cut.Markup);
         Assert.Contains("Legacy proposed decision", cut.Markup);
         Assert.Contains("Never commit credentials.", cut.Markup);
+
+        var contextTime = cut.Find("[data-testid='inbox-context-updated-at']")
+            .QuerySelector("time[data-local-time]");
+        var decisionTime = cut.Find("[data-testid='inbox-decision-created-at']")
+            .QuerySelector("time[data-local-time]");
+        var constraintTime = cut.Find("[data-testid='inbox-constraint-created-at']")
+            .QuerySelector("time[data-local-time]");
+        Assert.NotNull(contextTime?.GetAttribute("datetime"));
+        Assert.NotNull(decisionTime?.GetAttribute("datetime"));
+        Assert.NotNull(constraintTime?.GetAttribute("datetime"));
+        Assert.DoesNotContain("0001-01-01", decisionTime!.GetAttribute("datetime"), StringComparison.Ordinal);
+        Assert.DoesNotContain("0001-01-01", constraintTime!.GetAttribute("datetime"), StringComparison.Ordinal);
 
         var buttons = cut.FindAll("button")
             .Select(button => button.TextContent.Trim())
@@ -96,6 +113,50 @@ public sealed class InboxRenderTests : BUnitRenderBase
         Assert.Contains(buttons, text => text == "Accept");
         Assert.Contains(buttons, text => text == "Deprecate");
         Assert.Contains(buttons, text => text == "Activate");
+    }
+
+    [Fact]
+    public void Inbox_ProjectMember_CanReviewContextDraftButCannotPerformGovernanceActions()
+    {
+        var (_, projectId) = AuthenticateAsProjectOwner();
+        var membership = DbContext.ProjectMembers.Single();
+        membership.ChangeRole(MemberRole.Member);
+
+        var decision = Decision.Create(
+            "Proposed governance decision",
+            "Context for governance decision",
+            "Adopt the revised architecture.",
+            projectId);
+        var constraint = Constraint.Create(
+            "Never commit credentials.",
+            ConstraintKind.Must,
+            projectId);
+        var context = ContextSection.Create(
+            "member-review-guidance",
+            "Member reviewable guidance",
+            "A human project member may review this draft.",
+            projectId,
+            ContextScopeType.Project,
+            updatedByType: "agent",
+            updatedById: "review-agent");
+
+        DbContext.Decisions.Add(decision);
+        DbContext.Constraints.Add(constraint);
+        DbContext.ContextSections.Add(context);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+
+        var buttons = cut.FindAll("button")
+            .Select(button => button.TextContent.Trim())
+            .ToArray();
+        Assert.Contains(buttons, text => text == "Approve");
+        Assert.Contains(buttons, text => text == "Reject");
+        Assert.DoesNotContain(buttons, text => text == "Accept");
+        Assert.DoesNotContain(buttons, text => text == "Deprecate");
+        Assert.DoesNotContain(buttons, text => text == "Activate");
+        Assert.Equal(2,
+            cut.Markup.Split("Only a project or organization Owner/Admin", StringSplitOptions.None).Length - 1);
     }
 
     [Fact]

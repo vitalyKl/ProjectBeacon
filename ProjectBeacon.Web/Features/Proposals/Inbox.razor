@@ -55,6 +55,9 @@ else
             <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" AlignItems="AlignItems.Center">
                 <StatusChip Color="Color.Warning" Label="@($"{L["Pending"]}: {_summary?.TotalPending ?? 0}")" />
                 <StatusChip Color="Color.Error" Label="@($"{L["Conflicted"]}: {_summary?.ConflictedProposals ?? 0}")" />
+                <StatusChip Color="Color.Info" Label="@($"{L["NeedsReviewContext"]}: {_contextDrafts.Count}")" />
+                <StatusChip Color="Color.Default" Label="@($"{L["ProposedDecisions"]}: {_proposedDecisions.Count}")" />
+                <StatusChip Color="Color.Default" Label="@($"{L["ProposedConstraints"]}: {_proposedConstraints.Count}")" />
                 <MudText Typo="Typo.caption">@_project.Name</MudText>
                 @if (!_canGovernance)
                 {
@@ -262,18 +265,23 @@ else
         }
 
         <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-4">
-            <MudExpansionPanel Text="@($"{L["LegacyReviewItems"]} ({_contextDrafts.Count + _proposedDecisions.Count + _proposedConstraints.Count})")">
+            <MudExpansionPanel data-testid="inbox-other-review-items"
+                               Expanded="@HasOtherReviewItems"
+                               Text="@($"{L["OtherReviewItems"]} ({OtherReviewItemCount})")">
                 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
             <MudText Typo="Typo.subtitle2">@L["NeedsReviewContext"] (@_contextDrafts.Count)</MudText>
             @if (_contextDrafts.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["NoLegacyReviewItems"]</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["NoOtherReviewItems"]</MudText>
             }
             @foreach (var draft in _contextDrafts)
             {
                 <MudDivider Class="my-2" />
                 <MudStack Spacing="1">
                     <MudText Typo="Typo.subtitle2">@draft.Title</MudText>
+                    <MudText Typo="Typo.caption" data-testid="inbox-context-updated-at">
+                        @L["Updated"] · <LocalTime Value="draft.UpdatedAt" Format="g" />
+                    </MudText>
                     <MudText Typo="Typo.caption">@draft.SectionId · rev. @draft.Revision</MudText>
                     <MarkdownView Text="@draft.BodyMarkdown" MaxHeight="180" />
                     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
@@ -290,6 +298,9 @@ else
             {
                 <MudDivider Class="my-2" />
                 <MudText Typo="Typo.subtitle2">@decision.Title</MudText>
+                <MudText Typo="Typo.caption" data-testid="inbox-decision-created-at">
+                    @L["Created"] · <LocalTime Value="decision.CreatedAt" Format="g" />
+                </MudText>
                 <MarkdownView Text="@decision.DecisionBody" MaxHeight="160" />
                 <MudText Typo="Typo.caption">@L["Revision"]: @decision.Revision</MudText>
                 @if (_canGovernance)
@@ -310,6 +321,9 @@ else
             {
                 <MudDivider Class="my-2" />
                 <StatusChip Color="Color.Default" Label="@constraint.Kind.ToString()" />
+                <MudText Typo="Typo.caption" data-testid="inbox-constraint-created-at">
+                    @L["Created"] · <LocalTime Value="constraint.CreatedAt" Format="g" />
+                </MudText>
                 <MarkdownView Text="@constraint.Body" MaxHeight="140" />
                 <MudText Typo="Typo.caption">@L["Revision"]: @constraint.Revision</MudText>
                 @if (_canGovernance)
@@ -351,6 +365,11 @@ else
     private bool _busy;
     private bool _canGovernance;
     private string? _error;
+
+    private int OtherReviewItemCount =>
+        _contextDrafts.Count + _proposedDecisions.Count + _proposedConstraints.Count;
+
+    private bool HasOtherReviewItems => OtherReviewItemCount > 0;
 
     private List<ProposalDto> _filteredProposals => _proposals
         .Where(item => string.IsNullOrWhiteSpace(_statusFilter) || item.Status.ToString() == _statusFilter)
