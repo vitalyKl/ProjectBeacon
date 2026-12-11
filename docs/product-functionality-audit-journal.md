@@ -835,3 +835,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added an exact `Project/Read` check in `GetProjectHandler` before reading project metadata. This preserves direct ProjectMember access to their own project and inherited Org Owner/Admin access, while denying a Project Member who requests a sibling project in the same organization.
 - Regression tests cover the sibling-project denial under Org tenant scope and the inherited Org Admin read path. The authorization matrix no longer treats request tenant scope as the sole handler-level authorization.
 - This is a read-boundary hardening change only; it does not change project discovery, membership grants, billing or SaaS seat accounting.
+
+
+## 2026-12-11 — Preserve external Repo/Path Context through project purge
+
+### Confirmed lifecycle gap and correction
+- Project soft-delete correctly retains Repo/Path Context rows through the 30-day recovery window. The final Worker purge previously set `RepoId = null` for sections in other projects that referenced the purged project. This silently lost Repo scope identity and left Path sections with a path but no repository.
+- `ExpiredRecordsCleanupService` now checks for external `ContextSection.RepoId` references after obtaining the exact Project row lock and before deleting any dependent data. When references exist, it logs a warning and defers the purge; it does not rewrite `RepoId`, `ScopeType` or `Path`.
+- Once an authorized user explicitly reassigns or deletes those external sections, a later cleanup tick can purge the expired project. The deleted project remains in Trash/expired state until then; other projects and their content remain intact.
+- Regression coverage proves Repo and Path references survive a deferred purge and that the project is purged after the references are explicitly removed.
+- No schema migration or user-owned workstation/file operation.
