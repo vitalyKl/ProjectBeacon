@@ -63,6 +63,58 @@ public sealed class DatabaseAttachmentServiceTests : IDisposable
         Assert.Equal("text/plain; charset=utf-8", downloaded.Value.Attachment.ContentType);
     }
 
+
+    [Fact]
+    public async Task DatabaseRejectsAttachmentMetadataWhoseTaskBelongsToAnotherProject()
+    {
+        var fixture = await CreateTaskAsync();
+        var otherProject = Project.Create("Other project", null, fixture.Project.OrgId);
+        var otherTask = TaskItem.Create("Other task", otherProject.Id);
+        _db.Projects.Add(otherProject);
+        _db.Tasks.Add(otherTask);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var mismatched = TaskAttachment.Create(
+            fixture.Project.Id,
+            otherTask.Id,
+            "cross-project.txt",
+            "text/plain",
+            1,
+            Guid.NewGuid().ToString("N"),
+            "Human",
+            fixture.Actor.UserId);
+        _db.TaskAttachments.Add(mismatched);
+
+        await Assert.ThrowsAsync<DbUpdateException>(
+            () => _db.SaveChangesAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task DatabaseRejectsAttachmentPayloadWhoseProjectDiffersFromMetadata()
+    {
+        var fixture = await CreateTaskAsync();
+        var attachment = TaskAttachment.Create(
+            fixture.Project.Id,
+            fixture.Task.Id,
+            "payload.txt",
+            "text/plain",
+            1,
+            Guid.NewGuid().ToString("N"),
+            "Human",
+            fixture.Actor.UserId);
+        _db.TaskAttachments.Add(attachment);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var otherProject = Project.Create("Other project", null, fixture.Project.OrgId);
+        _db.Projects.Add(otherProject);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        _db.TaskAttachmentContents.Add(TaskAttachmentContent.Create(
+            otherProject.Id, attachment.Id, [0x41]));
+        await Assert.ThrowsAsync<DbUpdateException>(
+            () => _db.SaveChangesAsync(TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task UploadRejectsLengthMismatch_WithoutCreatingMetadataOrPayload()
     {
