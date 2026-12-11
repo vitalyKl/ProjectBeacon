@@ -190,6 +190,12 @@ if the turn fails or the patch conflicts, the worktree is retained for recovery.
 creation refuses repositories with configured Git content filters or symbolic links,
 and internal Git commands run with hooks disabled.
 
+The explicit argv path validator resolves existing symbolic links and Windows junctions
+component-by-component before processing parent-directory segments. It rejects path-like
+arguments that resolve outside the worktree, including symlink/`..` escapes. This is
+a narrow validation of supplied arguments, not mediation of filesystem access performed
+by scripts or tools.
+ 
 **This is isolation for correctness and defense in depth, not a security sandbox.** A
 command executes with the workstation user's operating-system permissions. Code in a
 test, build script, package lifecycle hook, compiler plugin, or application can still
