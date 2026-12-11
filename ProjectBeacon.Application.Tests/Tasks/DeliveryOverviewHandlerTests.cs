@@ -133,10 +133,6 @@ public sealed class DeliveryOverviewHandlerTests : IDisposable
 
     private async Task<TaskItem> SeedClosedTaskWithRemoteProofAsync(bool useExactSourceSha)
     {
-        var projectOrgId = await _db.Projects.AsNoTracking()
-            .Where(project => project.Id == _projectId)
-            .Select(project => project.OrgId)
-            .SingleAsync(TestContext.Current.CancellationToken);
         var device = DaemonDevice.Create(
             "delivery-proof-device",
             _ownerId,
