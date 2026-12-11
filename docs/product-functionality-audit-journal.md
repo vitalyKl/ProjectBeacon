@@ -835,3 +835,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added an exact `Project/Read` check in `GetProjectHandler` before reading project metadata. This preserves direct ProjectMember access to their own project and inherited Org Owner/Admin access, while denying a Project Member who requests a sibling project in the same organization.
 - Regression tests cover the sibling-project denial under Org tenant scope and the inherited Org Admin read path. The authorization matrix no longer treats request tenant scope as the sole handler-level authorization.
 - This is a read-boundary hardening change only; it does not change project discovery, membership grants, billing or SaaS seat accounting.
+
+
+## 2026-12-11 — run_command explicit path boundary and symlink resolution
+
+### Confirmed diagnostic and path-resolution gap
+- `CommandExecutionPolicy.ContainsPathOutsideWorktree` previously compared `Path.GetFullPath` results before resolving links. A path containing a worktree symlink followed by `..` could therefore be normalized lexically to an in-worktree path while the operating system would follow the link first and access an external path.
+- The validator now resolves existing path components and symlink/junction targets in order, then applies each parent segment. Regression tests cover both a direct external symlink and a symlink-plus-`..` escape.
+- The `run_command` tool description and rejection diagnostic no longer imply that the agent cannot access the real project directory. They state that the worktree is not an OS sandbox and child processes retain the workstation user's file/network permissions.
+- This remains a defense-in-depth check for explicit argv path arguments only. It does not sandbox arbitrary code, script-mediated file/network access or TOCTOU changes; a restricted container or low-privilege OS account is required for a stronger boundary.
