@@ -49,7 +49,7 @@ public sealed class ShellChromeTests : BUnitRenderBase
     }
 
     [Fact]
-    public void MainLayout_RendersThemeAndFooterHierarchy()
+    public void MainLayout_RendersConsistentProductAreaNavigationAcrossDesktopMobileAndCommandPalette()
     {
         var cut = RenderAuthenticatedLayout();
         var markup = cut.Markup;
@@ -65,18 +65,55 @@ public sealed class ShellChromeTests : BUnitRenderBase
         Assert.True(fleet >= 0 && prefs > fleet && version > prefs);
         Assert.DoesNotContain("Appearance", markup);
 
-        // Narrow screens hide the sidebar and command trigger; the mobile More menu
-        // must keep every secondary planning/integration destination reachable.
-        Assert.Contains("beacon-mobile-more-trigger", markup);
-        Assert.Contains("href=\"/search\"", cut.Find(".beacon-nav").InnerHtml);
-        Assert.Contains("href=\"/search\"", markup);
-        Assert.Contains("href=\"/backlog\"", cut.Find(".beacon-nav").InnerHtml);
-        Assert.Contains("href=\"/roadmap\"", markup);
-        Assert.Contains("href=\"/decisions\"", markup);
-        Assert.Contains("href=\"/reports\"", markup);
-        Assert.Contains("href=\"/settings/connections\"", markup);
+        var expectedGroups = new[]
+        {
+            "Workspace",
+            "Project knowledge",
+            "Delivery",
+            "AI & Runtime",
+            "Administration"
+        };
+        var desktopGroups = cut.FindAll(".beacon-nav-label")
+            .Select(label => label.TextContent.Trim())
+            .ToArray();
+        Assert.Equal(expectedGroups, desktopGroups);
 
-        Assert.Contains("Language", markup);
-        Assert.Contains("Beacon v", markup);
+        var sidebar = cut.Find(".beacon-nav").InnerHtml;
+        Assert.Contains("href=\"/search\"", sidebar);
+        Assert.Contains("href=\"/delivery\"", sidebar);
+        Assert.Contains("href=\"/context\"", sidebar);
+        Assert.Contains("href=\"/project/settings\"", sidebar);
+        Assert.Contains("beacon-mobile-more-trigger", markup);
+
+        // Overview, Tasks, Inbox and Chat remain the pinned mobile destinations.
+        cut.Find(".beacon-mobile-more-trigger").Click();
+        cut.WaitForAssertion(() =>
+        {
+            var mobileGroups = cut.FindAll(".beacon-mobile-menu-label")
+                .Select(label => label.TextContent.Trim())
+                .ToArray();
+            Assert.Equal(expectedGroups, mobileGroups);
+            Assert.Contains("href=\"/search\"", cut.Markup);
+            Assert.Contains("href=\"/delivery\"", cut.Markup);
+            Assert.Contains("href=\"/settings/agents\"", cut.Markup);
+            Assert.Contains("href=\"/project/settings\"", cut.Markup);
+        });
+
+        cut.Find(".beacon-command-trigger").Click();
+        cut.WaitForAssertion(() =>
+        {
+            var rows = cut.FindAll(".beacon-command-row");
+            Assert.Contains(rows, row => row.TextContent.Contains("Project knowledge", StringComparison.Ordinal));
+            Assert.Contains(rows, row => row.TextContent.Contains("Delivery", StringComparison.Ordinal)
+                && row.TextContent.Contains("Roadmap", StringComparison.Ordinal));
+            Assert.Contains(rows, row => row.TextContent.Contains("AI & Runtime", StringComparison.Ordinal));
+            Assert.Contains(rows, row => row.TextContent.Contains("Administration", StringComparison.Ordinal)
+                && row.TextContent.Contains("Create project", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains("href=\"/delivery\"", cut.Markup);
+            Assert.Contains("href=\"/search\"", cut.Markup);
+        });
+
+        Assert.Contains("Language", cut.Markup);
+        Assert.Contains("Beacon v", cut.Markup);
     }
 }
