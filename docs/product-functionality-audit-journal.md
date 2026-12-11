@@ -866,3 +866,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Regression tests cover direct external symlinks, symlink-plus-`..` escapes, literal/encoded file-URI traversal and a safe in-worktree file URI.
 - The `run_command` tool description and rejection diagnostic no longer imply that the agent cannot access the real project directory. They state that the worktree is not an OS sandbox and child processes retain the workstation user's file/network permissions.
 - This remains a defense-in-depth check for explicit argv path arguments only. It does not sandbox arbitrary code, script-mediated file/network access or TOCTOU changes; a restricted container or low-privilege OS account is required for a stronger boundary.
+
+
+## 2026-12-12 — Safe author and local-time metadata in Task Discussion
+
+### Confirmed usability gap and correction
+- Task Discussion comments displayed only their body and a date-only timestamp. With several Project Members collaborating on a task, readers could not distinguish their own comments from another participant's contribution or tell when during the day a comment was posted.
+- The panel now labels a comment authored by the authenticated caller as `You`; comments by any other author are labeled `Participant`. It does not expose the author's login, email or raw UserId.
+- Comment timestamps now use the user's local date/time format (`g`) through the existing `LocalTime` component. The comment body and task authorization model are unchanged.
+- Added BUnit regression coverage for both labels, local-time format, and the absence of participant email/login in rendered markup. Localized EN/DE/JA/RU/ZH.
+- This improves the Discussion surface only. Review Notes, Agent Results & Findings, Agent Requests and Proposal rationale remain separate.
