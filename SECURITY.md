@@ -257,6 +257,14 @@ The identity covers the configured entrypoint and recognized project dependency 
 
 `beacon mcp approvals` lists local grants. `beacon mcp revoke --project-id <guid> --server <name>` removes one server's grant. A configuration or code fingerprint change requires a new local review and approval.
 
+The explicit argv path validator resolves existing symbolic links and Windows junctions
+component-by-component before processing parent-directory segments. It rejects path-like
+arguments that resolve outside the worktree, including symlink/`..` escapes. File URIs with
+literal or percent-encoded dot segments, or encoded path separators, are rejected before URI
+normalization can erase those segments; use native filesystem paths for unambiguous arguments.
+This is a narrow validation of supplied arguments, not mediation of filesystem access performed
+by scripts or tools.
+
 ## Known limitations (open)
 
 - **Single-token revocation.** The current JWT contract uses account-wide

@@ -856,3 +856,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The UI is read-only. It does not enqueue workstation commands, merge, publish, retry or alter Release state. It shows safe typed summaries only; raw Candidate JSON, task descriptions/review notes, command hashes, artifact/transcript references and workstation identifiers are not returned.
 - Added a responsive desktop/mobile navigation entry, EN/DE/JA/RU/ZH copy, and regression tests for exact external-proof matching, denial to ordinary Org Members without ProjectMember, and Candidate v2 linkage/currentness.
 - Scope remains distinct: Task Detail is the complete per-task workspace; Roadmap is the release planning and Candidate management surface; Delivery is the aggregated project-wide read-only view.
+
+
+## 2026-12-11 — run_command explicit path boundary and symlink resolution
+
+### Confirmed diagnostic and path-resolution gap
+- `CommandExecutionPolicy.ContainsPathOutsideWorktree` previously compared `Path.GetFullPath` results before resolving links. A path containing a worktree symlink followed by `..` could therefore be normalized lexically to an in-worktree path while the operating system would follow the link first and access an external path.
+- The validator now resolves existing path components and symlink/junction targets in order, then applies each parent segment. It also rejects literal/encoded dot segments and encoded separators in file URIs before `Uri.LocalPath` normalization; ordinary in-worktree file URIs remain accepted.
+- Regression tests cover direct external symlinks, symlink-plus-`..` escapes, literal/encoded file-URI traversal and a safe in-worktree file URI.
+- The `run_command` tool description and rejection diagnostic no longer imply that the agent cannot access the real project directory. They state that the worktree is not an OS sandbox and child processes retain the workstation user's file/network permissions.
+- This remains a defense-in-depth check for explicit argv path arguments only. It does not sandbox arbitrary code, script-mediated file/network access or TOCTOU changes; a restricted container or low-privilege OS account is required for a stronger boundary.

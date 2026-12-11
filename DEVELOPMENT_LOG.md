@@ -3701,3 +3701,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Candidate projection is attached only when the exact Release.CandidateId matches the immutable ReleaseCandidateSnapshot. Schema v1 candidates without per-task evidence are not fabricated into task links.
 - The page is read-only: no merge, execute, revert, retry, release prepare, publish or workstation command actions. It exposes typed proof summaries, not raw snapshot JSON or workstation identifiers.
 - Added desktop/mobile navigation and EN/DE/JA/RU/ZH localization. Regression tests cover exact remote proof matching, Org Member denial and Candidate v2 traceability.
+
+
+### Reject run_command symlink and parent traversal escapes
+
+- The explicit argv path validator resolves existing filesystem links component-by-component before processing `..`. This rejects direct symlink/junction targets outside the worktree and paths such as `worktree/link/../outside.csproj`, whose OS-resolved target is outside even though lexical normalization appears local.
+- Literal and percent-encoded dot segments, plus encoded separators in `file://` URIs, are rejected before URI normalization can erase the original path segments. Ordinary in-worktree file URIs remain accepted.
+- The `run_command` tool description and validation error state the actual trust boundary: the worktree is not an OS sandbox, and child scripts retain the workstation user's file/network permissions.
+- Added cross-platform regression coverage for direct symlink, symlink-plus-parent, literal/encoded file-URI traversal, and a valid in-worktree file URI. The check is defense in depth for explicit argv paths only; it does not sandbox arbitrary script behavior or close TOCTOU races.
