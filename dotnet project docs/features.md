@@ -33,7 +33,7 @@ Customer routes: /dashboard, /board, /backlog, /task/{taskId}, /chat.
 - Discussion — human comments on a task.
 - Review Notes — structured review material stored on the task; distinct from ordinary discussion.
 - Task Workspace — durable task sections, agent reports and human notes, read by agents through workspace MCP tools.
-- Attachments — task file upload/list/read/download, stored in PostgreSQL with content validation, quotas and scoped agent grants. See task-attachments.md.
+- Attachments — task file upload/list/read/download, stored in PostgreSQL with content validation, quotas and scoped agent grants. Composite database FKs bind attachment metadata and payload to the same ProjectId as their task/metadata parent; the migration fails safely after a tenant-unscoped mismatch preflight. Individual delete/restore, antivirus/quarantine, expiry/retention and deduplication remain unimplemented. See task-attachments.md.
 - Task steps — lightweight checklist items within a task.
 - Milestones and labels — task classification and planning metadata.
 

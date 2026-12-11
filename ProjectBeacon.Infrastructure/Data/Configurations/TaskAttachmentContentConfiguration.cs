@@ -12,9 +12,10 @@ public sealed class TaskAttachmentContentConfiguration : IEntityTypeConfiguratio
         entity.Property(e => e.Content).IsRequired().HasColumnType("bytea");
         entity.HasOne<TaskAttachment>()
             .WithOne()
-            .HasForeignKey<TaskAttachmentContent>(e => e.TaskAttachmentId)
+            .HasForeignKey<TaskAttachmentContent>(e => new { e.ProjectId, e.TaskAttachmentId })
+            .HasPrincipalKey<TaskAttachment>(attachment => new { attachment.ProjectId, attachment.Id })
             .OnDelete(DeleteBehavior.Cascade);
-        entity.HasIndex(e => e.TaskAttachmentId).IsUnique();
+        entity.HasIndex(e => new { e.ProjectId, e.TaskAttachmentId }).IsUnique();
         entity.HasIndex(e => e.ProjectId);
     }
 }
