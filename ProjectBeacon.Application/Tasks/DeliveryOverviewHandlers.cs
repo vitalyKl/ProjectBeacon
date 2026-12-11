@@ -197,7 +197,6 @@ public sealed class GetDeliveryOverviewHandler
                 group => group.OrderByDescending(run => run.StartedAt)
                     .ThenByDescending(run => run.Id)
                     .First());
-        var reviewsById = reviewRows.ToDictionary(run => run.Id);
         var latestLandings = landingRows
             .GroupBy(attempt => attempt.TaskId)
             .ToDictionary(
@@ -232,7 +231,8 @@ public sealed class GetDeliveryOverviewHandler
 
             foreach (var snapshot in snapshots)
             {
-                if (!releases.TryGetValue(snapshot.ReleaseId, out var release))
+                if (!releases.TryGetValue(snapshot.ReleaseId, out var release)
+                    || release.CandidateId != snapshot.CandidateId)
                     continue;
 
                 var candidateEvidence = ReleaseCandidateEvidenceProjection.ToDto(snapshot);
@@ -358,8 +358,8 @@ public sealed class GetDeliveryOverviewHandler
             releaseManagementEnabled,
             tasksTruncated,
             rows.Count,
-            rows.Count(row => row.Review is not null),
-            rows.Count(row => row.LocalLanding?.Status is "Landed" or "Reverted"),
+            rows.Count(row => row.Review is { IsCheckProof: true } or { IsLandingProof: true }),
+            rows.Count(row => row.LocalLanding?.Status == "Landed"),
             rows.Count(row => row.ExternalMerge is not null),
             rows.Count(row => row.ReleaseCandidates.Count > 0),
             rows));
