@@ -259,8 +259,10 @@ The identity covers the configured entrypoint and recognized project dependency 
 
 The explicit argv path validator resolves existing symbolic links and Windows junctions
 component-by-component before processing parent-directory segments. It rejects path-like
-arguments that resolve outside the worktree, including symlink/`..` escapes. This is
-a narrow validation of supplied arguments, not mediation of filesystem access performed
+arguments that resolve outside the worktree, including symlink/`..` escapes. File URIs with
+literal or percent-encoded dot segments, or encoded path separators, are rejected before URI
+normalization can erase those segments; use native filesystem paths for unambiguous arguments.
+This is a narrow validation of supplied arguments, not mediation of filesystem access performed
 by scripts or tools.
 
 ## Known limitations (open)
