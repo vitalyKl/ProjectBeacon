@@ -268,7 +268,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Organization creation | `/projects/new` → `CreateOrgHandler` or existing-active-Org path → `CreateProjectHandler` | PARTIAL / deployment and selector constraints | New-Org creation is available only when `InviteOnly` is disabled; InviteOnly deployments reserve provisioning for the platform operator. An Org Owner/Admin can create a project inside the active Org. A selector for another Org the same actor administers is not present. |
 | Theme / language / timezone | shell/settings | GROUP | Preferences |
 | Default chat model | Settings | MOVE | Перенести в AI & Runtime preferences, чтобы убрать смешение с безопасностью аккаунта |
-| Organization export | Settings + `GET /v1/orgs/{orgId}/export.zip` | KEEP / MOVE LATER | ZIP export уже реализован и проверяет активный org Owner/Admin; в будущем переместить в Organization → Data & Export |
+| Organization export | Organization → Data & Export (/organization) + `GET /v1/orgs/{orgId}/export.zip` | MOVED — /organization | ZIP export is exposed only in the Organization workspace for active Org Owner/Admin; removed the duplicate from `/settings`. The endpoint keeps server-side authorization. |
 | Operator organizations | Control Plane | KEEP | Отдельный операторский workflow |
 | Operator roles / TOTP / recovery | Control Plane | KEEP | Сохранить отдельные привилегированные действия |
 | Audit / Operations / Email | Control Plane | KEEP | Сохранить отдельные операторские контексты |
@@ -547,14 +547,13 @@ PR #285 merged the read-model correction: `ListMyProjectsHandler` mirrors the ex
 
 ### 6.8 Account Settings
 
-`/settings` is smaller than Project Settings, but it combines different scopes in one vertical page:
+`/settings` is smaller than Project Settings and now groups account-owned settings into three separate tabs: Preferences, Account & Security and AI & Chat:
 
 - Account/security: password change and authenticator setup/disable.
 - User preferences: theme and timezone.
 - AI preference: default chat model.
-- Organization-level data operation: ZIP export.
 
-Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; move the default chat model to AI & Runtime preferences; expose organization export from Organization → Data & Export (the current Settings link may remain during transition). Do not merge provider credentials from `/settings/connections` into personal account security, and do not duplicate the separate Agents/Workstations routes.
+Keep password/TOTP in Account & Security; keep theme/timezone in Preferences; keep the default chat model in AI & Chat; keep provider credentials separate at `/settings/connections`; expose organization export only from Organization → Data & Export. Do not duplicate the separate Agents/Workstations routes.
 
 ### Phase -1 — .NET 10 LTS migration (platform prerequisite)
 
@@ -589,7 +588,7 @@ Scope and sequence:
 ### Phase 1 — Navigation and screen decomposition
 
 - [ ] Уточнить основной shell: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration.
-- [ ] Разделить оставшиеся смешанные Settings concerns: Account & Security, Preferences, AI/Chat defaults, Organization Data Export.
+- [x] Разделить Account & Security, Preferences и AI/Chat defaults отдельными вкладками `/settings`; переместить Organization Data Export в Organization → Data & Export и удалить его дубль из `/settings`.
 - [ ] Сохранить role-conditional visibility и все действующие deep links.
 - [x] Завершить и влить grouped tabs Project Settings (merged PR #300); сохранить прежний `/project/settings` route и проверить browser behavior без дополнительных routes.
 - [x] Слить permission-affordance PR #281 и governance-action PR #282 после exact-head CI. Browser checks Member/Owner views и locales остаются в Phase 7.
