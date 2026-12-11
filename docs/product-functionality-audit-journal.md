@@ -458,7 +458,8 @@ This section makes the approved Personal/Team direction concrete without selecti
 ### Adjacent Context work
 - **MCP `context_compile` (#328, merged as `170e280b6f80046f941202bc08ea81f087128e10`):** argument dispatch, task/repo/path/budget forwarding, workspace binding, Actor task pinning and local CodeIndex capsule constraints are implemented. Exact-head Linux/Windows/macOS CI passed.
 - **AGENTS.md export (clean-main successor #331):** CompileBrief and ExportAgentsMd will use one shared Project/Repo/Path/Task selector, merge policy and Reviewed-only gate. Repo export includes Project fallback; Path export includes Repo plus matching ancestors; Task and NeedsReview are excluded. #331 is stacked on the current main and requires exact-head CI.
-- **Remaining Context gaps:** customer UI still creates only Project-scoped sections; Repo/Path/Task controls and NeedsReview/Reviewed status actions are missing. No composite TaskId foreign key exists yet; decide Task deletion/history semantics and migration/backfill before adding it. Deleting a Repo project currently clears RepoId without updating ScopeType/Path; define tombstone/history semantics and never promote Path guidance to project-wide context silently.
+- **Context scope UI — resolved by the 2026-12-11 scope-management workstream:** the customer editor now creates Project, Repo, Path and Task sections; the list shows each section's scope and Reviewed/NeedsReview state, with a pending-draft count and link to Inbox. Existing section scope/SectionId stay immutable in-place; create a new section to choose another locator. Compile target selection is independent from the editor, and AGENTS.md export is disabled for Task scope. Approve/Reject remain in the existing Inbox workflow so membership authorization, revision checks, ContentVersion persistence and audit logging stay centralized.
+- **Remaining persistence gaps:** there is still no composite TaskId foreign key. Task deletion is now serialized with Task-scoped Context create/update and returns Conflict when a section references the Task; decide whether that invariant should also be enforced by a database constraint/migration and how historical deletion/restore should behave. Deleting a Repo project currently clears RepoId without updating ScopeType/Path; define tombstone/history semantics and never promote Repo/Path guidance to project-wide context silently.
 
 ### Workstation/runtime audit status
 - **PR #312 merged** as `84f92788d0ca8facae94e311043c44f8a761d328`: Project Settings lists every runtime, status/capabilities and confirmed detach, without disclosing other users' private LocalRoot paths. PR #311 was closed as superseded because it displayed every runtime's local path.
@@ -788,11 +789,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - This is independent of project Trash/Restore: Project soft-delete retains the full project graph for recovery, while Task deletion remains an immediate destructive action.
 
 
-## 2026-12-10 — Make secondary Inbox review items visible and discoverable
+## 2026-12-11 — Scoped Context authoring and compile targets
 
-### Confirmed usability gap and correction
-- Proposal Inbox already loaded reviewable ContextSection drafts and proposed Decision/Constraint records, but placed them under a collapsed panel titled "Legacy review items" without summary counts. Reviewers could miss work that was not a regular Proposal.
-- The panel is now named "Other review items", automatically expands when any of its three categories has entries, and the header displays separate counts for Context drafts, proposed Decisions and proposed Constraints.
-- The UI displays Context Updated and Decision/Constraint Created timestamps using `LocalTime`. The two list DTOs now include their actual persisted `CreatedAt` values (not the optional default).
-- Project Members retain the ability to approve/reject eligible Context drafts. Governance operations on Decision and Constraint records remain Owner/Admin-only; BUnit coverage verifies the boundary.
-- Localized the new panel labels in EN/DE/JA/RU/ZH. No database or authorization policy change.
+### Confirmed UI gap and correction
+- Context persistence and compiler already supported Project, Repo, Path and Task sections, but the customer editor always sent `ScopeType.Project`; the UI therefore could not author the other supported scope types.
+- The /context editor now exposes Project/Repo/Path/Task scope selection. Repo options are limited to projects visible to the authenticated user inside the current Org; Task options come from the authorized current-project task list. The existing Application upsert remains authoritative and validates same-Org Repo and same-Project Task locators.
+- Existing section scope and SectionId are fixed while editing, because changing the scope tuple would create a different row. A separate New section action resets the form after an explicit unsaved-change confirmation. The list shows the scope and Reviewed/NeedsReview state, a count of pending drafts and a link to /inbox.
+- Compile target selection is separate from the editor and can target Project/Repo/Path/Task. AGENTS.md export supports Project/Repo/Path only and is disabled for Task. Approval/rejection remain in Inbox; no second review path or authorization implementation was introduced.
+- Added bUnit coverage for independent editor/compile selectors, fixed scope identity while editing, unsaved-change confirmation, and review-state visibility. Localized new controls and hints in EN/DE/JA/RU/ZH.
+- No Application/API contract, database schema, deployment or SaaS control-plane change. Remaining persistence decisions are the TaskId composite FK and Repo deletion/tombstone semantics; Task deletion currently serializes against Task-scoped Context writes and rejects referenced tasks.

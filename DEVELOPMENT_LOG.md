@@ -3638,10 +3638,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Added regression coverage for the direct Application handler and persisted state. No schema or RLS changes.
 
 
-### Make secondary Inbox review items visible and discoverable
+### Scoped Context editor and independent compile target
 
-- Proposal Inbox now surfaces separate counters for Context drafts awaiting review, proposed Decisions and proposed Constraints. The secondary review panel expands automatically when any such item exists and uses neutral "Other review items" terminology instead of hiding them under a legacy label.
-- Context drafts show their Updated timestamp; Decisions and Constraints show their Created timestamp in the user's local time. Their list DTOs now carry the actual persisted CreatedAt value.
-- Project Members can review/approve/reject eligible Context drafts, while Decision acceptance/deprecation and Constraint activation/rejection remain restricted to governance Owners/Admins.
-- Added BUnit coverage for visible counts, timestamps and the Member-vs-governance action boundary, plus EN/DE/JA/RU/ZH labels.
-- No migration or lifecycle/authorization changes.
+- The /context editor now supports Project, Repo, Path and Task scope locators using the existing UpsertContextNodeHandler contract. Repo targets are drawn from visible projects in the current Org; Task targets are authorized current-project tasks.
+- Existing ContextSection scope and SectionId cannot be changed in-place. The user starts a new section to choose a different target; unsaved edits require explicit discard confirmation before switching.
+- Section list shows scope and Reviewed/NeedsReview state and directs pending drafts to Inbox. The Compiled Brief tab has its own Project/Repo/Path/Task target. AGENTS.md export is disabled for Task scope; approval/rejection remain centralized in Inbox.
+- Added bUnit coverage and EN/DE/JA/RU/ZH labels. No schema or API changes.
+- Remaining persistence follow-up: TaskId composite FK and Repo deletion/tombstone semantics; do not promote orphaned Repo/Path content to Project scope.
