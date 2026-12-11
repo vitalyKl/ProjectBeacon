@@ -275,9 +275,11 @@ else
                     </MudPaper>
                     <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
                         <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                                   Disabled="_busy || !CanCompileTarget" OnClick="Compile">@L["CompileBrief"]</MudButton>
+                                   Disabled="_busy || !CanCompileTarget" OnClick="Compile"
+                                   data-testid="context-compile-brief-button">@L["CompileBrief"]</MudButton>
                         <MudButton Variant="Variant.Outlined"
-                                   Disabled="_busy || !CanExportTarget" OnClick="Export">@L["ExportAgentsMd"]</MudButton>
+                                   Disabled="_busy || !CanExportTarget" OnClick="Export"
+                                   data-testid="context-export-agents-md-button">@L["ExportAgentsMd"]</MudButton>
                     </MudStack>
 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
                         <MudText Typo="Typo.caption">@L["ServerCompileNoTree"]</MudText>
