@@ -161,9 +161,12 @@ public sealed class ListWaitingPipelineTasksHandler
             from session in db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
             join member in db.ProjectMembers.IgnoreQueryFilters().AsNoTracking()
                 on session.ProjectId equals member.ProjectId
+            join project in db.Projects.IgnoreQueryFilters().AsNoTracking()
+                on session.ProjectId equals project.Id
             join task in db.Tasks.IgnoreQueryFilters().AsNoTracking()
                 on new { session.ProjectId, session.TaskId } equals new { task.ProjectId, TaskId = task.Id }
             where member.UserId == userId
+                && project.DeletedAtUtc == null
                 && session.Status == SessionStatus.WaitingForUser
             orderby session.LaunchedAt descending
             select new
