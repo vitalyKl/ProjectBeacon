@@ -267,7 +267,7 @@ Delivery не должен дублировать Task Detail. В задаче �
 | Organization invitations | `/organization`; `POST/GET/DELETE /v1/orgs/{orgId}/invites` | IMPLEMENTED — PR #301 merged | Owner/Admin issue/revoke invitations in the customer UI; server-side Owner-grant and redemption checks remain authoritative. |
 | Organization creation | `/projects/new` → `CreateOrgHandler` or existing-active-Org path → `CreateProjectHandler` | PARTIAL / deployment and selector constraints | New-Org creation is available only when `InviteOnly` is disabled; InviteOnly deployments reserve provisioning for the platform operator. An Org Owner/Admin can create a project inside the active Org. A selector for another Org the same actor administers is not present. |
 | Theme / language / timezone | shell/settings | GROUP | Preferences |
-| Default chat model | Settings | MOVE | Перенести в AI & Runtime preferences, чтобы убрать смешение с безопасностью аккаунта |
+| Default chat model | Settings → AI & Chat tab | KEEP — separated from Account & Security | User-owned default model remains a dedicated AI preference; it is no longer mixed with password/TOTP or provider credentials. |
 | Organization export | Organization → Data & Export (/organization) + `GET /v1/orgs/{orgId}/export.zip` | MOVED — /organization | ZIP export is exposed only in the Organization workspace for active Org Owner/Admin; removed the duplicate from `/settings`. The endpoint keeps server-side authorization. |
 | Operator organizations | Control Plane | KEEP | Отдельный операторский workflow |
 | Operator roles / TOTP / recovery | Control Plane | KEEP | Сохранить отдельные привилегированные действия |
