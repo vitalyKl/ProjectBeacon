@@ -4099,4 +4099,33 @@
   <data name="OtherReviewItems" xml:space="preserve"><value>Другие элементы на проверке</value></data>
   <data name="NoOtherReviewItems" xml:space="preserve"><value>Других элементов на проверке нет.</value></data>
   <data name="ExecutionProfileEffortDefault" xml:space="preserve"><value>По умолчанию модели/шаблона</value></data>
+  <data name="Delivery" xml:space="preserve"><value>Доставка</value></data>
+  <data name="DeliveryOverview" xml:space="preserve"><value>Обзор доставки</value></data>
+  <data name="DeliveryOverviewSubtitle" xml:space="preserve"><value>Единая read-only картина: ветка задачи, проверка, GitLand, внешний GitHub merge и Release Candidate.</value></data>
+  <data name="DeliveryUpdatedAt" xml:space="preserve"><value>Снимок обновлён</value></data>
+  <data name="DeliveryNoItems" xml:space="preserve"><value>В проекте пока нет задач с delivery-активностью, привязкой к milestone или влиянием на release.</value></data>
+  <data name="DeliveryTrackedTasks" xml:space="preserve"><value>Задачи в обзоре</value></data>
+  <data name="DeliveryReviewed" xml:space="preserve"><value>Проверено</value></data>
+  <data name="DeliveryLocalLandings" xml:space="preserve"><value>Локальные слияния</value></data>
+  <data name="DeliveryExternalMerges" xml:space="preserve"><value>Внешние слияния</value></data>
+  <data name="DeliveryCandidateLinks" xml:space="preserve"><value>Связи с Candidate</value></data>
+  <data name="DeliveryRecentLimit" xml:space="preserve"><value>Показаны до 100 delivery-задач, отсортированных по последней дате завершения или создания. Полная история доступна в карточке каждой задачи.</value></data>
+  <data name="DeliveryReleaseManagementDisabled" xml:space="preserve"><value>Release Management отключён. Доказательства Review и landing остаются видимыми; связи с Candidate появятся после включения.</value></data>
+  <data name="DeliveryTaskBranch" xml:space="preserve"><value>Ветка задачи</value></data>
+  <data name="DeliveryReview" xml:space="preserve"><value>Доказательство Review</value></data>
+  <data name="DeliveryLocalLanding" xml:space="preserve"><value>GitLand</value></data>
+  <data name="DeliveryNoReviewProof" xml:space="preserve"><value>Доказательство ReviewRun отсутствует.</value></data>
+  <data name="DeliveryNoLocalLanding" xml:space="preserve"><value>Попыток локального landing нет.</value></data>
+  <data name="DeliveryExternallyMerged" xml:space="preserve"><value>Слито во внешнем GitHub</value></data>
+  <data name="DeliveryReleaseCandidate" xml:space="preserve"><value>Release Candidate</value></data>
+  <data name="DeliveryCandidateCurrent" xml:space="preserve"><value>Соответствует текущим доказательствам задачи</value></data>
+  <data name="DeliveryCandidateHistorical" xml:space="preserve"><value>Исторический снимок — доказательства задачи изменились</value></data>
+  <data name="DeliveryPinnedWorkstation" xml:space="preserve"><value>Закреплённая рабочая станция</value></data>
+  <data name="DeliveryStagePlanning" xml:space="preserve"><value>Планирование</value></data>
+  <data name="DeliveryStageExecuting" xml:space="preserve"><value>Выполнение</value></data>
+  <data name="DeliveryStageReviewing" xml:space="preserve"><value>Проверка</value></data>
+  <data name="DeliveryStageApproved" xml:space="preserve"><value>Одобрено</value></data>
+  <data name="DeliveryStageReopenedForRevision" xml:space="preserve"><value>Возвращено на доработку</value></data>
+  <data name="DeliveryStageClosed" xml:space="preserve"><value>Закрыто</value></data>
+  <data name="DeliveryStageCancelled" xml:space="preserve"><value>Отменено</value></data>
 </root>

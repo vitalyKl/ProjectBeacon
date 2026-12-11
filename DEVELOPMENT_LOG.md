@@ -3692,3 +3692,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The Worker now checks for any external `ContextSection.RepoId == projectId` after obtaining the exact Project row lock and before deleting dependent data. If references exist, purge is deferred and a warning identifies the project and the required explicit action.
 - Reassigning or deleting the external sections releases the reference; a later cleanup tick can then purge the expired project. RepoId/ScopeType/Path are never rewritten as a side effect of another project's purge.
 - Added a Worker regression test for both Repo and Path scope retention and for purge proceeding after the references are explicitly deleted. No schema migration.
+
+
+### Unified read-only Delivery overview
+
+- Added `GetDeliveryOverviewHandler` and a dedicated `/delivery` page. The read model requires `Task/Read`, is explicitly project-scoped, and is bounded to the 100 most recently changed delivery-relevant tasks.
+- Aggregates deterministic task branch, latest ReviewRun, latest LandingAttempt, an exact matching RemoteLandingProof and immutable Candidate v2 task evidence. Candidate snapshots are marked current or historical by comparing frozen task/review/landing/merge identities with current records.
+- Candidate projection is attached only when the exact Release.CandidateId matches the immutable ReleaseCandidateSnapshot. Schema v1 candidates without per-task evidence are not fabricated into task links.
+- The page is read-only: no merge, execute, revert, retry, release prepare, publish or workstation command actions. It exposes typed proof summaries, not raw snapshot JSON or workstation identifiers.
+- Added desktop/mobile navigation and EN/DE/JA/RU/ZH localization. Regression tests cover exact remote proof matching, Org Member denial and Candidate v2 traceability.

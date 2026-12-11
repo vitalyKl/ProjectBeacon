@@ -240,13 +240,13 @@ Task UI прошёл отдельную компоновочную работу.
 | Task branch / commits / PR | CLI / MCP / task pipeline | GROUP VISIBILITY | Отображать в задаче как delivery status |
 | GitHub PR status/checks | git_pr / Review | KEEP | Сохранить pinned source/base and proof checks |
 | GitLand | Task pipeline | KEEP | Сохранить server-authorized preview/execute/revert flow |
-| Release history | Roadmap | PARTIAL — typed immutable Candidate evidence now includes per-task ReviewRun, local landing and external GitHub merge provenance plus Candidate/tree/manifest SHAs; task/review private content remains omitted. Unified project-wide Delivery overview and production CI/deployed digest timeline remain a separate GAP |
-| Delivery overview | отсутствует как единый экран | GAP | Добавить агрегированный обзор только после определения единого read model; не создавать альтернативный executor |
+| Release history | Roadmap | PARTIAL — typed immutable Candidate evidence now includes per-task ReviewRun, local landing and external GitHub merge provenance plus Candidate/tree/manifest SHAs; task/review private content remains omitted. Production CI/deployed digest timeline remains a separate GAP |
+| Delivery overview | `/delivery` | IMPLEMENTED — read-only project view | Aggregates Task → branch → exact ReviewRun → LandingAttempt / RemoteLandingProof → immutable Release Candidate evidence. Requires Task/Read; no merge/execute/retry controls or second executor. |
 | Reports | Reports | KEEP | Сохранить генерацию и просмотр отчётов |
 | Context cost report | Reports | KEEP | Оставить специализированным аналитическим отчётом |
 | Product/usage analytics | частично Dashboard/Reports | GAP | Добавлять постепенно после согласования метрик и источников |
 
-Delivery не должен дублировать Task Detail. В задаче остаётся статус конкретного изменения, в Roadmap — планирование и релизы, в будущем Delivery overview — агрегированная картина по проекту.
+Delivery не дублирует Task Detail. В задаче остаётся полная история конкретного изменения, в Roadmap — планирование и управление релизами, в Delivery — агрегированная read-only связь task branch/review/GitLand/GitHub merge/Candidate. Delivery не выполняет actions и не заменяет ни один из этих рабочих экранов.
 
 ### 5.5 Administration и SaaS
 
@@ -498,7 +498,7 @@ Discussion, Review Notes, Workspace notes/reports и Proposal rationale — ра
 6. **Project-wide search — COMPLETE, PR #411 merged 9 December 2026.** Deterministic case-insensitive substring search covers project metadata, tasks (title/description/review notes), Context sections, Decisions, Reports and Releases only when the project's `ReleaseManagementEnabled` feature is on, matching the Roadmap/API gate. The handler requires a verified human and `Project Read`, scopes every query to the exact ProjectId, and leaves EF query filters/PostgreSQL RLS active. Query length is 2–120 characters, result limits are clamped to 1–50, snippets are bounded, and title matches rank first. The Search page is exposed through Ctrl+K, desktop navigation and the mobile More menu. It does not use RAG, embeddings, filesystem scanning or cross-tenant search. Final exact head `1327540b5d25612a88dff0c60bae0411047e7ef3` passed Linux/PostgreSQL, Windows and macOS in workflow run [#48276026072](https://github.com/vitalyKl/ProjectBeacon/actions/runs/48276026072); merged as `f5bf0abbde4f578585d4fd52182b8232b1797a6d`.
 7. **Unified Notifications / Attention.** Единая лента actionable событий: ожидание пользователя в Pipeline, proposal review, ошибки/сбои, изменения статуса delivery, offline workstation. Inbox остаётся местом выполнения review, а notification ведёт к нему.
 8. **Readiness checklist.** Пошаговая готовность: workstation online, выбран проектный каталог, доступны provider/model, Agent Profile и role bindings, MCP permissions, первый test prompt. Не создавать обязательный wizard, блокирующий доступ к приложению.
-9. **Delivery overview.** Агрегированный read-only экран, который показывает связь task → branch → PR → checks/review → GitLand → release. Он не выполняет merge сам по себе.
+9. **Delivery overview — IMPLEMENTED.** `/delivery` агрегирует task → deterministic branch → exact ReviewRun proof → local LandingAttempt / exact external RemoteLandingProof → immutable Release Candidate v2 task evidence. Он read-only, ограничен `Task/Read`, показывает Historical Candidate snapshot отдельно от current task evidence и не выполняет merge/execute/retry.
 10. **Ясность task communication.** Различить комментарии, review notes, workspace artifacts и proposals.
 
 **Закрытые P1, не возвращать в открытый backlog:**
