@@ -25,6 +25,7 @@ public sealed class WorkstationCommandCatalogTests
             WorkstationCommandKind.InitProject,
             WorkstationCommandKind.ChatEnsureSession,
             WorkstationCommandKind.ChatPrompt,
+            WorkstationCommandKind.ChatReplyForm,
             WorkstationCommandKind.RunEvalTurn,
             WorkstationCommandKind.ReloadProxy,
             WorkstationCommandKind.UnloadProxy,

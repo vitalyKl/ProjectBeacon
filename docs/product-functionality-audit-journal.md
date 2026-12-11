@@ -796,3 +796,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The UI displays Context Updated and Decision/Constraint Created timestamps using `LocalTime`. The two list DTOs now include their actual persisted `CreatedAt` values (not the optional default).
 - Project Members retain the ability to approve/reject eligible Context drafts. Governance operations on Decision and Constraint records remain Owner/Admin-only; BUnit coverage verifies the boundary.
 - Localized the new panel labels in EN/DE/JA/RU/ZH. No database or authorization policy change.
+
+
+## 2026-12-11 — Align Pipeline waiting-form list with reply authorization
+
+### Confirmed mismatch and correction
+- `ListWaitingPipelineTasksHandler` previously returned every `WaitingForUser` session to every direct ProjectMember, but `ReplyPipelineFormHandler` additionally requires the caller to own the non-revoked workstation recorded in `PipelineActivityV1`; `EnqueueCommandHandler` further requires that exact device to remain attached to the same project.
+- The waiting list now parses only the bounded activity snapshot, requires a valid external session/device target and at least one unanswered form, then resolves the exact `(ProjectId, DeviceId)` binding joined to a non-revoked device owned by the caller. Task/session lookup also requires the task's ProjectId to match the session ProjectId.
+- The result still contains only task id/title, session id and launch time; it does not expose form fields, answers, transcript or workstation details. The reply path and command authorization are unchanged.
+- Added an integration regression test with caller-owned, other-member-owned, revoked, unattached and no-unanswered-form cases. Only the caller-owned active ProjectRuntime wait is returned.
+- No schema migration and no notification feed/event producer was added.
