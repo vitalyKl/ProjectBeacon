@@ -241,7 +241,7 @@ Task UI прошёл отдельную компоновочную работу.
 | GitHub PR status/checks | git_pr / Review | KEEP | Сохранить pinned source/base and proof checks |
 | GitLand | Task pipeline | KEEP | Сохранить server-authorized preview/execute/revert flow |
 | Release history | Roadmap | PARTIAL — typed immutable Candidate evidence now includes per-task ReviewRun, local landing and external GitHub merge provenance plus Candidate/tree/manifest SHAs; task/review private content remains omitted. Unified project-wide Delivery overview and production CI/deployed digest timeline remain a separate GAP |
-| Delivery overview | `/delivery` | IMPLEMENTED | Read-only read model aggregates Task → branch → exact ReviewRun → LandingAttempt / RemoteLandingProof → immutable Release Candidate evidence. Requires Task/Read; no merge/execute/retry controls or second executor. |
+| Delivery overview | `/delivery` | IMPLEMENTED IN PR — CI/merge pending | Read-only read model aggregates Task → branch → exact ReviewRun → LandingAttempt / RemoteLandingProof → immutable Release Candidate evidence. Requires Task/Read; no merge/execute/retry controls or second executor. |
 | Reports | Reports | KEEP | Сохранить генерацию и просмотр отчётов |
 | Context cost report | Reports | KEEP | Оставить специализированным аналитическим отчётом |
 | Product/usage analytics | частично Dashboard/Reports | GAP | Добавлять постепенно после согласования метрик и источников |
@@ -625,7 +625,7 @@ Scope and sequence:
 
 - [ ] Уточнить navigation между Roadmap, Version Policy, Git policies и task delivery.
 - [x] Определить read model для task/branch/PR/checks/GitLand/release.
-- [x] Сделать read-only delivery overview без второго executor (CI и acceptance остаются обязательными).
+- [ ] Слить read-only delivery overview после зелёного exact-head CI; browser acceptance остаётся открытой.
 - [ ] Сохранить pinned review base, server authorization и GitLand rollback semantics.
 - [ ] Проверить hotfix и forward-port как сквозной сценарий.
 
