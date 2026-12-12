@@ -339,7 +339,7 @@ All report routes are Human-only. The Application handlers still enforce the res
 
 ### 4.11 Chat (`ChatEndpoints.cs`)
 
-Human chat/session routes use `RequireHuman()`. Every human session list, read and mutation is additionally scoped in Application to `ChatSession.DeviceId → DaemonDevice.UserId` for the authenticated caller. Project membership does not grant visibility into another member's private provider conversation. Device ingestion routes use `RequireDevice()`; callbacks remain bound to the exact session/device pair.
+Human chat/session routes use `RequireHuman()`. Every human session list, read and mutation is additionally scoped in Application to `ChatSession.DeviceId → DaemonDevice.UserId` for the authenticated caller. Project membership does not grant visibility into another member's private provider conversation. Device ingestion routes use `RequireDevice()`; callbacks are bound to the exact session/device pair and, when a ProjectId is already resolved in the request tenant context, to that exact project as well.
 
 | Method | Route | Source | Actor | Cap | Handler / route check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
