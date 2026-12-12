@@ -972,3 +972,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Closed the stale Project metadata read note against `GetProjectHandler`'s exact `Project/Read` check. Updated proxy status to reflect exact tenant-selected project scope and online `ProjectRuntime` consent.
 - Kept the distinct Personal workspace lifecycle, self-service onboarding, payer/payment method and payment-provider work explicitly open. The shared Team seat evaluator is implemented; billing/business policy is not implied by that change.
 - Documentation-only change; no authorization, persistence or runtime behavior changed.
+
+
+## 2026-12-13 — Recheck Control Plane Audit authority for every in-circuit read
+
+### Confirmed stale-actor gap and correction
+- The Audit page cached an `AdminActor` during initial component loading and reused it for filter, clear and pagination reads. Unlike the other Control Plane views, those subsequent actions did not resolve a new permission set from the persisted operator role.
+- A role revocation by another SystemAdministrator could therefore leave an already-open Blazor circuit using the previously issued AuditRead permissions until circuit/session revalidation. The HTTP CSV export endpoint had its own gate; the in-circuit list read did not.
+- Every Audit page/list read now checks the current Control Plane host/session, reloads `AuditRead` from `IAdminGate`, and refreshes the separate `AuditExport` permission. Revoked access clears the cached actor, page data and export affordance. CSV navigation also performs a fresh gate check before leaving the page.
+- Added a BUnit regression that opens Audit as SystemAdministrator, removes the persisted role while the circuit remains active, and verifies that the next filter action is denied without a second `IAuditReader` call or stale table output.
+- No database schema or API route changes.
