@@ -932,3 +932,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The read model now takes `CandidateSnapshotLimit + 1`, projects at most 100 snapshots and exposes a separate `CandidateSnapshotsTruncated` flag. The UI shows an independent informational warning and localizes it in EN/DE/JA/RU/ZH.
 - Added regression coverage with 101 immutable Candidate snapshots, verifying that Candidate truncation is true while task truncation remains false.
 - No Candidate snapshot is modified or deleted; the read-only limit and project-scoped authorization remain unchanged.
+
+
+## 2026-12-12 — Enforce Chat session owner isolation for reads and mutations
+
+### Confirmed privacy boundary and correction
+- Human Chat requests already carried the authenticated `UserId`, and prompt submission checked the session device owner. However, the session list, single-session read, transcript read, Abort, Switch Agent, Reply Form, Rename and Archive handlers previously located a row by `SessionId` alone.
+- A project member could therefore enumerate and read another member's workstation-backed conversation, and could attempt to mutate that session despite not owning the workstation's private provider connection.
+- Added a shared Application predicate that joins `ChatSession.DeviceId` to `DaemonDevice.UserId`. Human session listing, reading and mutations now return only sessions whose workstation owner is the caller; foreign sessions return the same not-found result. Device callbacks remain bound to the exact `DeviceId`.
+- Regression coverage creates two members and two private workstation sessions in one project. It verifies list/get/transcript isolation and denies rename, abort, switch, form reply and archive without changing the foreign session or queuing workstation commands.
+- No schema migration. Project membership and explicit ProjectRuntime sharing do not transfer private Chat history or provider credentials.

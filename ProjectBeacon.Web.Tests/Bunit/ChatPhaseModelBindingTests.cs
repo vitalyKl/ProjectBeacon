@@ -67,7 +67,9 @@ public sealed class ChatPhaseModelBindingTests : BUnitRenderBase
     private async Task<Guid> SeedSessionAsync(string title, string? partBody)
     {
         var project = DbContext.Projects.Single(p => p.Name == "TestProject");
-        var session = ChatSession.Create(project.Id, Guid.NewGuid(), title, @"C:\tmp");
+        var userId = DbContext.Users.Single(user => user.Login == "tester").Id;
+        var deviceId = DbContext.DaemonDevices.Single(device => device.UserId == userId).Id;
+        var session = ChatSession.Create(project.Id, deviceId, title, @"C:\tmp");
         DbContext.ChatSessions.Add(session);
         if (partBody is not null)
             DbContext.ChatParts.Add(ChatPart.Create(session.Id, project.Id, "assistant", "text", partBody, 0));

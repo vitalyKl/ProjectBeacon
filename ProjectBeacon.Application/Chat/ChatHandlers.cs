@@ -146,7 +146,32 @@ public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand
             session.UsagePromptTokens, session.UsageCompletionTokens, session.UsageAssistantMessages, session.UsageTotalCost, session.UsageContextLimit, session.UsageGenerationSeconds, session.AgentMode);
 }
 /// <summary>
-/// Lists the user's chat sessions in the current project. Archived sessions are hidden.
+/// Restricts human Chat operations to sessions created on a workstation owned by the caller.
+/// Project membership does not grant access to another member's private provider conversation.
+/// </summary>
+internal static class ChatSessionAccess
+{
+    public static IQueryable<ChatSession> ForUser(IBeaconDb db, Guid userId) =>
+        db.ChatSessions
+            .Where(session => session.ArchivedAt == null)
+            .Join(
+                db.DaemonDevices,
+                session => session.DeviceId,
+                device => device.Id,
+                (session, device) => new { Session = session, device.UserId })
+            .Where(candidate => candidate.UserId == userId)
+            .Select(candidate => candidate.Session);
+
+    public static Task<ChatSession?> FindForUserAsync(
+        IBeaconDb db,
+        Guid sessionId,
+        Guid userId,
+        CancellationToken ct) =>
+        ForUser(db, userId).FirstOrDefaultAsync(session => session.Id == sessionId, ct);
+}
+
+/// <summary>
+/// Lists the caller's chat sessions in the current project. Archived sessions are hidden.
 /// </summary>
 public class ListChatSessionsHandler : ICommandHandler<ListChatSessionsCommand, Result<IList<ChatSessionDto>>>
 {
@@ -157,9 +182,8 @@ public class ListChatSessionsHandler : ICommandHandler<ListChatSessionsCommand, 
     public async Task<Result<IList<ChatSessionDto>>> HandleAsync(ListChatSessionsCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var sessions = await db.ChatSessions
-            .Where(s => s.ArchivedAt == null)
-            .OrderByDescending(s => s.CreatedAt)
+        var sessions = await ChatSessionAccess.ForUser(db, command.Request.UserId)
+            .OrderByDescending(session => session.UpdatedAt ?? session.CreatedAt)
             .ToListAsync(ct);
         var name = sessions.Count > 0
             ? await db.Projects
@@ -182,8 +206,8 @@ public class GetChatSessionHandler : ICommandHandler<GetChatSessionCommand, Resu
     public virtual async Task<Result<ChatSessionDto>> HandleAsync(GetChatSessionCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var session = await db.ChatSessions
-            .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
+        var session = await ChatSessionAccess.FindForUserAsync(
+            db, command.Request.SessionId, command.Request.UserId, ct);
         if (session is null)
             return Result.Failure<ChatSessionDto>("Chat session not found.");
         var name = await db.Projects
@@ -205,9 +229,9 @@ public class ListChatPartsHandler : ICommandHandler<ListChatPartsCommand, Result
     public async Task<Result<IList<ChatPartDto>>> HandleAsync(ListChatPartsCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var exists = await db.ChatSessions
-            .AnyAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
-        if (!exists)
+        var session = await ChatSessionAccess.FindForUserAsync(
+            db, command.Request.SessionId, command.Request.UserId, ct);
+        if (session is null)
             return Result.Failure<IList<ChatPartDto>>("Chat session not found.");
         var parts = await db.ChatParts
             .Where(p => p.SessionId == command.Request.SessionId)
@@ -393,8 +417,8 @@ public class AbortChatHandler : ICommandHandler<AbortChatCommand, Result<ChatSes
     public async Task<Result<ChatSessionDto>> HandleAsync(AbortChatCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var session = await db.ChatSessions
-            .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
+        var session = await ChatSessionAccess.FindForUserAsync(
+            db, command.Request.SessionId, command.Request.UserId, ct);
         if (session is null)
             return Result.Failure<ChatSessionDto>("Chat session not found.");
         session.Abort();
@@ -433,8 +457,8 @@ public class SwitchChatAgentHandler : ICommandHandler<SwitchChatAgentCommand, Re
         if (agent is not ("build" or "plan"))
             return Result.Failure<ChatSessionDto>("Agent must be 'build' or 'plan'.");
         await using var db = _dbFactory.CreateDbContext();
-        var session = await db.ChatSessions
-            .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
+        var session = await ChatSessionAccess.FindForUserAsync(
+            db, command.Request.SessionId, command.Request.UserId, ct);
         if (session is null)
             return Result.Failure<ChatSessionDto>("Chat session not found.");
         if (session.Status == ChatSessionStatus.Streaming)
@@ -489,8 +513,8 @@ public class ReplyChatFormHandler : ICommandHandler<ReplyChatFormCommand, Result
         if (answer is not JsonObject)
             return Result.Failure<ChatSessionDto>("Answer must be a JSON object.");
         await using var db = _dbFactory.CreateDbContext();
-        var session = await db.ChatSessions
-            .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
+        var session = await ChatSessionAccess.FindForUserAsync(
+            db, command.Request.SessionId, command.Request.UserId, ct);
         if (session is null)
             return Result.Failure<ChatSessionDto>("Chat session not found.");
         var question = await db.ChatParts
@@ -542,8 +566,8 @@ public class RenameChatSessionHandler : ICommandHandler<RenameChatSessionCommand
             return Result.Failure<ChatSessionDto>("Title is too long.");
 
         await using var db = _dbFactory.CreateDbContext();
-        var session = await db.ChatSessions
-            .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
+        var session = await ChatSessionAccess.FindForUserAsync(
+            db, command.Request.SessionId, command.Request.UserId, ct);
         if (session is null)
             return Result.Failure<ChatSessionDto>("Chat session not found.");
         session.SetTitle(title);
@@ -574,8 +598,8 @@ public class ArchiveChatSessionHandler : ICommandHandler<ArchiveChatSessionComma
     public async Task<Result<ChatSessionDto>> HandleAsync(ArchiveChatSessionCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var session = await db.ChatSessions
-            .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
+        var session = await ChatSessionAccess.FindForUserAsync(
+            db, command.Request.SessionId, command.Request.UserId, ct);
         if (session is null)
             return Result.Failure<ChatSessionDto>("Chat session not found.");
         if (session.Status == ChatSessionStatus.Streaming)
