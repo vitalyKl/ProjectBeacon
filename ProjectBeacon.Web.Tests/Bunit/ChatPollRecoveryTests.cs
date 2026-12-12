@@ -229,7 +229,8 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     private async Task<Guid> SeedSessionAsync(string title, string? partBody)
     {
         var project = DbContext.Projects.Single(p => p.Name == "TestProject");
-        var deviceId = DbContext.DaemonDevices.Single(device => device.UserId == DbContext.Users.Single(user => user.Login == "tester").Id).Id;
+        var userId = DbContext.Users.Single(user => user.Login == "tester").Id;
+        var deviceId = DbContext.DaemonDevices.Single(device => device.UserId == userId).Id;
         var session = ChatSession.Create(project.Id, deviceId, title, @"C:\tmp");
         DbContext.ChatSessions.Add(session);
         if (partBody is not null)
