@@ -4231,4 +4231,10 @@
   <data name="NavAiRuntime" xml:space="preserve"><value>AI 与运行时</value></data>
   <data name="NavAdministration" xml:space="preserve"><value>管理</value></data>
   <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>此处最多显示最近的 100 个 Release Candidate 快照。更早的 Candidate 不会出现在此概览中；请在 Roadmap 中打开 Release 查看完整证据。</value></data>
+  <data name="ChatDockQuickPrompt" xml:space="preserve"><value>快速消息</value></data>
+  <data name="ChatDockQuickHint" xml:space="preserve"><value>Dock 用于发送简短提示。完整历史记录、工具、表单、模型设置和对话控制请在完整 Chat 中使用。</value></data>
+  <data name="ChatDockBusyHint" xml:space="preserve"><value>此对话正在运行。请打开完整 Chat 查看进度或停止本轮。</value></data>
+  <data name="ChatDockNoSession" xml:space="preserve"><value>当前没有活动对话。请打开完整 Chat 创建或选择一个对话。</value></data>
+  <data name="ChatDockUpdated" xml:space="preserve"><value>最近活动</value></data>
+  <data name="ChatDockStatusReady" xml:space="preserve"><value>就绪</value></data>
 </root>
