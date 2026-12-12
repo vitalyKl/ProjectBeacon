@@ -74,6 +74,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     {
         await SeedSessionAsync("Earlier session", "older-preview");
         AuthAsSeededUser();
+        Bunit.Services.GetRequiredService<NavigationManager>().NavigateTo("/dashboard");
         var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
 
