@@ -3725,3 +3725,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Delivery Overview no longer marks a Candidate current solely because the latest LandingAttempt id matches. It compares captured status, source/target, candidate tree, merge commit, post-merge check result and UpdatedAt.
 - Candidate currentness now requires the supported schema-v2 task evidence projection; unsupported schemas fail closed to historical/unavailable.
 - Added regression coverage for a same-id LandingAttempt transition from Previewed to Landed after Candidate capture. The immutable snapshot remains unchanged; only its currentness label changes.
+
+
+### Reconcile Task Attachment lifecycle documentation
+
+- Updated `docs/task-attachments.md` to match the current upload contract: Task/Update is rechecked inside the Project row-lock transaction, and a project-scoped advisory lock serializes quota calculation across replicas.
+- Documented current deletion/retention, antivirus/quarantine, deduplication and uploader-attribution limitations without implying that an individual attachment delete or expiry worker exists.
+- Kept the shipped composite project-reference migration and its fail-closed production preflight intact. This is documentation-only; no schema or runtime changes.

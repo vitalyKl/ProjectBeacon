@@ -885,3 +885,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Currentness now compares the full projected local landing evidence: status, source SHA, target branch, candidate tree SHA, merge commit SHA, post-merge check result and update timestamp, in addition to the attempt id.
 - Candidate currentness also requires a supported schema-v2 task evidence projection. Unsupported schema versions cannot be labelled current merely because partial identifiers happen to match.
 - Regression coverage verifies a Candidate is initially current, then becomes historical after the same LandingAttempt id transitions from Previewed to Landed. No candidate snapshot, release state or delivery record is mutated by the overview.
+
+
+## 2026-12-12 — Reconcile Task Attachment lifecycle documentation with current implementation
+
+### Verified current contract
+- Upload uses PostgreSQL metadata/content rows, validates actual bytes and format, and enforces project/task count and byte quotas.
+- `DatabaseAttachmentService` acquires the exact Project row lock shared with membership-removal and role-change handlers, then rechecks Task/Update inside the transaction before quota checks and insert. A transaction-scoped project advisory lock serializes quota calculation across app replicas.
+- The composite foreign keys (ProjectId, TaskId) and (ProjectId, TaskAttachmentId) are shipped in migration `20261211100000_AddCompositeTaskAttachmentProjectReferences`; production deployment still requires a zero-mismatch read-only preflight.
+- Independent attachment delete/restore, attachment retention/expiry/purge, antivirus/quarantine and deduplication remain unimplemented. Task deletion cascades attachment metadata and payload; individual attachment deletion is not available.
+- Metadata retains creator type/id, but the public DTO and panel expose only creator category. Upload does not currently emit an AuditEvent; raw creator identity is not disclosed to ordinary Task readers.
+- Reconciled the current task-attachments documentation and closed the stale PR #382 branch, which predated the composite-FK migration and the current transactional upload guard. No source code or runtime behavior changed.
