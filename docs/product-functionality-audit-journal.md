@@ -942,3 +942,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added a shared Application predicate that joins `ChatSession.DeviceId` to `DaemonDevice.UserId`. Human session listing, reading and mutations now return only sessions whose workstation owner is the caller; foreign sessions return the same not-found result. Device callbacks remain bound to the exact `DeviceId`.
 - Regression coverage creates two members and two private workstation sessions in one project. It verifies list/get/transcript isolation and denies rename, abort, switch, form reply and archive without changing the foreign session or queuing workstation commands.
 - No schema migration. Project membership and explicit ProjectRuntime sharing do not transfer private Chat history or provider credentials.
+
+
+## 2026-12-12 — Keep Chat device callbacks inside the resolved project scope
+
+### Confirmed scope mismatch and correction
+- `AppendChatPartHandler` already rejected a callback when a request's resolved `FilterProjectId` differed from the session's ProjectId. `MarkChatIdleHandler` and `ReportChatUsageHandler` checked the exact `DeviceId` but omitted the same project-scope comparison.
+- A workstation attached to two projects could therefore send an Idle or Usage callback for its session in Project A while the request was scoped to Project B. Device ownership did not make that cross-project request valid.
+- Idle and Usage now return the same not-found result when a resolved project scope does not match the session ProjectId. Unscoped device callback requests continue to use the exact session/device binding.
+- Added regression coverage with one workstation attached to two projects; Append, Idle and Usage callbacks issued in the sibling-project scope all fail without changing session status, usage totals or transcript parts.
+- No schema or route changes.
