@@ -75,7 +75,6 @@ Customer route: /chat. A global ChatDock is also hosted in MainLayout.
 - Context compaction has a bounded retry for provider context-length rejection.
 - The server does not host the agent loop or expose an inbound workstation execution port.
 
-ChatDock simplification and the single-primary-chat workflow remain an identified UI consolidation item.
 
 ## Agents, models and runtime configuration
 
