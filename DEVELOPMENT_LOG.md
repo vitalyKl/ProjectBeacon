@@ -3709,3 +3709,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Literal and percent-encoded dot segments, plus encoded separators in `file://` URIs, are rejected before URI normalization can erase the original path segments. Ordinary in-worktree file URIs remain accepted.
 - The `run_command` tool description and validation error state the actual trust boundary: the worktree is not an OS sandbox, and child scripts retain the workstation user's file/network permissions.
 - Added cross-platform regression coverage for direct symlink, symlink-plus-parent, literal/encoded file-URI traversal, and a valid in-worktree file URI. The check is defense in depth for explicit argv paths only; it does not sandbox arbitrary script behavior or close TOCTOU races.
+
+
+### Candidate currentness compares mutable local landing evidence
+
+- Delivery Overview no longer marks a Candidate current solely because the latest LandingAttempt id matches. It compares captured status, source/target, candidate tree, merge commit, post-merge check result and UpdatedAt.
+- Candidate currentness now requires the supported schema-v2 task evidence projection; unsupported schemas fail closed to historical/unavailable.
+- Added regression coverage for a same-id LandingAttempt transition from Previewed to Landed after Candidate capture. The immutable snapshot remains unchanged; only its currentness label changes.
