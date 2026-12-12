@@ -66,6 +66,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         Assert.Contains(localizer["TaskCommentParticipant"].Value, cut.Markup);
         Assert.DoesNotContain(participant.Email, cut.Markup);
         Assert.DoesNotContain(participant.Login, cut.Markup);
+        Assert.DoesNotContain(participant.Id.ToString(), cut.Markup);
         Assert.Equal(2, cut.FindAll(".beacon-task-comment [data-local-time-format='g']").Count);
     }
 
