@@ -98,6 +98,55 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         Assert.Contains("newest-preview", cut.Find(".beacon-chat-quick-preview").TextContent);
     }
 
+
+    [Fact]
+    public async Task ChatDock_ReopenWithNewSession_DiscardsStaleInFlightPoll()
+    {
+        var sessionA = await SeedSessionAsync("Session A", "alpha-part");
+        DelayedGetSessionHandler? delayed = null;
+        Bunit.Services.AddTransient<GetChatSessionHandler>(
+            sp => delayed ??= new DelayedGetSessionHandler(
+                sp.GetRequiredService<IBeaconDbFactory>(),
+                TimeSpan.FromMilliseconds(500)));
+        AuthAsSeededUser();
+        Bunit.Services.GetRequiredService<NavigationManager>().NavigateTo("/dashboard");
+        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(100)));
+
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () => Assert.Contains("Session A", cut.Find(".beacon-chat-quick").TextContent),
+            TimeSpan.FromSeconds(10));
+
+        var handler = (DelayedGetSessionHandler)Bunit.Services.GetRequiredService<GetChatSessionHandler>();
+        await handler.FetchStarted.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await cut.InvokeAsync(() =>
+            cut.Find("button[aria-label='Close']").Click(new MouseEventArgs()));
+        await SeedSessionAsync("Session B", "beta-part");
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () =>
+            {
+                var quick = cut.Find(".beacon-chat-quick").TextContent;
+                Assert.Contains("Session B", quick);
+                Assert.Contains("beta-part", cut.Find(".beacon-chat-quick-preview").TextContent);
+            },
+            TimeSpan.FromSeconds(10));
+
+        await handler.FetchCompleted.WaitAsync(TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(
+            () =>
+            {
+                var quick = cut.Find(".beacon-chat-quick").TextContent;
+                Assert.Contains("Session B", quick);
+                Assert.DoesNotContain("Session A", quick);
+                Assert.Contains("beta-part", cut.Find(".beacon-chat-quick-preview").TextContent);
+                Assert.DoesNotContain("alpha-part", cut.Find(".beacon-chat-quick-preview").TextContent);
+            },
+            TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public async Task ChatPage_RestoresTaskContextFromQueryAndDisplaysContext()
     {
@@ -296,6 +345,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
 
     private sealed class DelayedGetSessionHandler : GetChatSessionHandler
     {
+        private readonly TimeSpan _delay;
         private bool _delayed;
         private readonly TaskCompletionSource _fetchStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _fetchCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -303,8 +353,9 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         public Task FetchStarted => _fetchStarted.Task;
         public Task FetchCompleted => _fetchCompleted.Task;
 
-        public DelayedGetSessionHandler(IBeaconDbFactory dbFactory) : base(dbFactory)
+        public DelayedGetSessionHandler(IBeaconDbFactory dbFactory, TimeSpan? delay = null) : base(dbFactory)
         {
+            _delay = delay ?? TimeSpan.FromMilliseconds(100);
         }
 
         public override async Task<Result<ChatSessionDto>> HandleAsync(GetChatSessionCommand command, CancellationToken ct = default)
@@ -313,10 +364,11 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             {
                 _delayed = true;
                 _fetchStarted.TrySetResult();
-                await Task.Delay(100, ct);
-                _fetchCompleted.TrySetResult();
+                await Task.Delay(_delay, ct);
             }
-            return await base.HandleAsync(command, ct);
+            var result = await base.HandleAsync(command, ct);
+            _fetchCompleted.TrySetResult();
+            return result;
         }
     }
 }

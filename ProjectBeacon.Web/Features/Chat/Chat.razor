@@ -7,6 +7,7 @@
 @using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Application.Agents
 @using ProjectBeacon.Application.Chat
+@using ProjectBeacon.Web.Features.Chat
 @using ProjectBeacon.Application.Projects
 @using ProjectBeacon.Application.Runtime
 @using ProjectBeacon.Application.Tasks
@@ -475,27 +476,28 @@ else
                     // Capture the id before the waits and fetches: a session switch in flight must
                     // not apply stale results to the newer selection.
                     var sessionId = _selected.Id;
-                    await Events.WaitAsync(sessionId, PollSafetyNet, _poll.Token);
-                    if (_selected?.Id != sessionId)
+                    var refreshed = await ChatSessionPollReader.WaitAndReadAsync(
+                        Events,
+                        GetSession,
+                        ListParts,
+                        sessionId,
+                        _userId,
+                        PollSafetyNet,
+                        () => _selected?.Id == sessionId,
+                        _poll.Token);
+                    if (refreshed.IsStale)
                         continue;
-                    var session = await GetSession.HandleAsync(new GetChatSessionCommand(new GetChatSessionRequest(sessionId, _userId)));
-                    var pollFailed = !session.Success;
-                    string? pollError = session.Error;
-                    string? pollErrorCode = session.ErrorCode ?? (session.Success ? null : ErrorCodes.For(session.Kind));
-                    if (session.Success && session.Value!.Id == sessionId && _selected?.Id == sessionId)
-                        _selected = session.Value;
 
-                    var parts = await ListParts.HandleAsync(new ListChatPartsCommand(new ListChatPartsRequest(sessionId, _userId)));
-                    if (parts.Success && _selected?.Id == sessionId)
-                        _parts = parts.Value!.ToList();
-                    else if (!parts.Success)
+                    var pollFailed = !refreshed.Success;
+                    string? pollError = refreshed.Error;
+                    string? pollErrorCode = refreshed.ErrorCode;
+                    if (refreshed.Session is { } updatedSession)
+                        _selected = updatedSession;
+                    if (refreshed.Parts is { } refreshedParts)
                     {
-                        pollFailed = true;
-                        pollError ??= parts.Error;
-                        pollErrorCode ??= parts.ErrorCode ?? ErrorCodes.For(parts.Kind);
-                    }
-                    else
+                        _parts = refreshedParts.ToList();
                         _partsLoadErrorMessage = null;
+                    }
 
                     if (pollFailed)
                     {

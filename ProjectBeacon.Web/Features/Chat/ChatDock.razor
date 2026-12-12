@@ -3,6 +3,7 @@
 @using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Application.Agents
 @using ProjectBeacon.Application.Chat
+@using ProjectBeacon.Web.Features.Chat
 @using ProjectBeacon.Application.Projects
 @using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Domain.Enums
@@ -522,24 +523,27 @@
                         continue;
                     }
                     var sessionId = _session.Id;
-                    await Events.WaitAsync(sessionId, PollSafetyNet, _poll.Token);
-                    if (!_open || _session?.Id != sessionId)
-                        continue;
-                    var session = await GetSession.HandleAsync(new GetChatSessionCommand(new GetChatSessionRequest(sessionId, _userId)));
-                    var pollFailed = !session.Success;
-                    string? pollError = session.Error;
-                    string? pollErrorCode = session.ErrorCode ?? (session.Success ? null : ErrorCodes.For(session.Kind));
-                    if (session.Success && _session?.Id == sessionId)
-                        _session = session.Value;
-                    if (_session?.Id != sessionId)
+                    var refreshed = await ChatSessionPollReader.WaitAndReadAsync(
+                        Events,
+                        GetSession,
+                        ListParts,
+                        sessionId,
+                        _userId,
+                        PollSafetyNet,
+                        () => _open && _session?.Id == sessionId,
+                        _poll.Token);
+                    if (refreshed.IsStale)
                         continue;
 
-                    var parts = await ReloadParts(isBackground: true);
-                    if (!parts.Success)
+                    var pollFailed = !refreshed.Success;
+                    string? pollError = refreshed.Error;
+                    string? pollErrorCode = refreshed.ErrorCode;
+                    if (refreshed.Session is { } updatedSession)
+                        _session = updatedSession;
+                    if (refreshed.Parts is { } refreshedParts)
                     {
-                        pollFailed = true;
-                        pollError ??= parts.Error;
-                        pollErrorCode ??= parts.ErrorCode;
+                        _parts = refreshedParts.ToList();
+                        _partsLoadErrorMessage = null;
                     }
 
                     if (pollFailed)
