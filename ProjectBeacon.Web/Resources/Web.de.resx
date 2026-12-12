@@ -4222,4 +4222,5 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="NavDelivery" xml:space="preserve"><value>Bereitstellung</value></data>
   <data name="NavAiRuntime" xml:space="preserve"><value>KI &amp; Laufzeit</value></data>
   <data name="NavAdministration" xml:space="preserve"><value>Verwaltung</value></data>
+  <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>Es werden bis zu 100 aktuelle Release-Candidate-Snapshots angezeigt. Ältere Candidates sind in dieser Übersicht nicht enthalten; öffnen Sie das Release in der Roadmap, um die vollständigen Nachweise zu sehen.</value></data>
 </root>
