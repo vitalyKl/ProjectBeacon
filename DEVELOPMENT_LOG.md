@@ -3739,3 +3739,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - An initial working directory and Actor AllowedMcpTools list do not sandbox the server process. streamable-http executes remotely under the remote service's privileges and receives configured credentials.
 - The feature index also clarifies that run_command worktrees/path checks do not mediate all OS filesystem/network access. Stronger isolation requires a dedicated low-privilege OS identity or a container with explicit mounts and network policy.
 - Documentation-only; no runtime behavior or approval semantics changed.
+
+
+### Align shell navigation with product areas
+
+- Replaced legacy drawer/Command Palette categories with five shared groups: Workspace, Project Knowledge, Delivery, AI & Runtime and Administration.
+- Grouped the current Delivery overview with Roadmap and Reports, and Proposal Inbox with Project Knowledge. Search remains a global entry point.
+- Mirrored group headings in mobile More while keeping Overview, Tasks, Inbox and Chat pinned in the bottom bar without duplicate entries. The same group labels now appear in Ctrl+K navigation commands.
+- Added EN/DE/JA/RU/ZH resources and BUnit coverage for desktop, mobile More and Command Palette group order and destination reachability.
+- Routes, deep links, permission conditions and live-Pipeline visibility are unchanged. Browser screenshot verification remains separate.
