@@ -952,3 +952,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Idle and Usage now return the same not-found result when a resolved project scope does not match the session ProjectId. Unscoped device callback requests continue to use the exact session/device binding.
 - Added regression coverage with one workstation attached to two projects; Append, Idle and Usage callbacks issued in the sibling-project scope all fail without changing session status, usage totals or transcript parts.
 - No schema or route changes.
+
+
+## 2026-12-12 — Reconcile manual API authorization appendix with mapped endpoints
+
+- Confirmed the automatic `EndpointAuthorizationInventoryTests` already fails any mapped `/v1` route without an explicit anonymous or typed actor policy. That test is the mechanical route-actor inventory; it does not replace Application-level resource/tenant checks.
+- Compared the current endpoint declarations with the manual authorization appendix. The appendix omitted several shipped route families: Project Git/Version policy and Trash, Device command progress/harness-token and remote-landing callbacks, task workspace/attachments, extended Pipeline control/landing, Eval and operator Audit.
+- Added the missing current routes with their typed route actor/capability plus the handler-level authorization boundary and source scope. Kept operator Audit distinct from the customer activity/notification feed.
+- Corrected stale project lifecycle/seat-accounting statements: Project Trash/30-day restore is implemented (PR #399); shared Org/Project seats and invitation reservation are implemented (PR #396); access-loss runtime revocation is implemented (PR #330); shared CompileBrief/AGENTS export selector is implemented (PR #331).
+- This closes the missing-route documentation gap found in this pass. It does not mark the full UI-to-API-to-Application authorization review complete; route rows still require source-level verification when a relevant handler or policy changes.
