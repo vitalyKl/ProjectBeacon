@@ -765,6 +765,10 @@ public class MarkChatIdleHandler : ICommandHandler<MarkChatIdleCommand, Result<C
             .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
         if (session is null || session.DeviceId != command.Request.DeviceId)
             return Result.Failure<ChatSessionDto>("Chat session not found.");
+        if (!db.FilterUnscoped
+            && db.FilterProjectId is { } scopedProjectId
+            && session.ProjectId != scopedProjectId)
+            return Result.Failure<ChatSessionDto>("Chat session not found.");
         session.SetIdle();
         await db.SaveChangesAsync(ct);
         _events.Signal(session.Id);
@@ -791,6 +795,10 @@ public class ReportChatUsageHandler : ICommandHandler<ReportChatUsageCommand, Re
         var session = await db.ChatSessions.IgnoreQueryFilters()
             .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
         if (session is null || session.DeviceId != command.Request.DeviceId)
+            return Result.Failure<ChatSessionDto>("Chat session not found.");
+        if (!db.FilterUnscoped
+            && db.FilterProjectId is { } scopedProjectId
+            && session.ProjectId != scopedProjectId)
             return Result.Failure<ChatSessionDto>("Chat session not found.");
         session.SetUsage(command.Request.PromptTokens, command.Request.CompletionTokens,
             command.Request.AssistantMessages, command.Request.TotalCost, command.Request.ContextLimit, command.Request.GenerationSeconds);
