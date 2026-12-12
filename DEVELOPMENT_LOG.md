@@ -3772,3 +3772,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Prompt submission already enforced the device owner. Device-side append/idle/usage callbacks remain bound to the exact enrolled `DeviceId`.
 - Added a regression test with two project members and private workstation sessions. It checks caller-isolated lists/transcripts, denies all cross-owner mutations and verifies that the foreign session and workstation command queue remain unchanged.
 - No schema migration; project membership does not grant access to another member's Chat history or private provider credentials.
+
+
+### Enforce resolved project scope for Chat device callbacks
+
+- `MarkChatIdleHandler` and `ReportChatUsageHandler` now apply the same resolved-`ProjectId` check as `AppendChatPartHandler`, in addition to the exact `ChatSession.DeviceId` binding.
+- A user-owned workstation attached to multiple projects cannot use a request scoped to one project to update a Chat session belonging to another project. Unscoped device callbacks remain bound to the exact session/device pair.
+- Added a regression test covering Append, Idle and Usage from the sibling-project scope and proving that no session, usage or transcript state changes.
