@@ -3725,3 +3725,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Delivery Overview no longer marks a Candidate current solely because the latest LandingAttempt id matches. It compares captured status, source/target, candidate tree, merge commit, post-merge check result and UpdatedAt.
 - Candidate currentness now requires the supported schema-v2 task evidence projection; unsupported schemas fail closed to historical/unavailable.
 - Added regression coverage for a same-id LandingAttempt transition from Previewed to Landed after Candidate capture. The immutable snapshot remains unchanged; only its currentness label changes.
+
+
+### Align desktop, mobile and command navigation with product areas
+
+- Customer navigation now uses five shared groups across desktop drawer, mobile More and Ctrl+K Command Palette: Workspace, Project Knowledge, Delivery, AI & Runtime and Administration.
+- The fixed mobile bottom bar continues to pin Overview, Tasks, Inbox and Chat; More groups secondary destinations without duplicating those routes. Route, authorization, organization/billing visibility and live-Pipeline conditions are unchanged.
+- Added BUnit checks for group ordering and reachability, EN/DE/JA/RU/ZH labels, and README/audit updates. Browser/mobile screenshot verification remains separate.
