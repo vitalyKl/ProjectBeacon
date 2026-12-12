@@ -4244,4 +4244,5 @@ No Beacon-hosted coding agent.</value>
   <data name="NavAiRuntime" xml:space="preserve"><value>AI &amp; Runtime</value></data>
   <data name="NavAdministration" xml:space="preserve"><value>Administration</value></data>
   <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>Showing up to 100 recent Release Candidate snapshots. Older Candidates are not represented in this overview; open the release in Roadmap for its full evidence.</value></data>
+  <data name="ChatDockPendingQuestions" xml:space="preserve"><value>This conversation has unanswered questions. Open full Chat to respond.</value></data>
 </root>
