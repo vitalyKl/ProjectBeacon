@@ -877,3 +877,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The list shows Reviewed/NeedsReview labels and a count with a link to the existing Inbox for pending drafts. It does not duplicate approval or governance actions.
 - Compile target selection is independent of authoring scope. Task-scoped brief compilation remains behind the existing Task/Read check and can include task title/description; Task scope cannot be exported to reusable AGENTS.md. Existing same-Org Repo checks and exact-project Task checks in Application remain authoritative.
 - Added BUnit coverage for independent selectors, Task compile vs export, fixed existing scope, unsaved-change confirmation, review-state visibility and Inbox loading. No backend authorization, context precedence, persistence or schema changes.
+
+
+## 2026-12-12 — Reconcile Task Attachment lifecycle documentation with current implementation
+
+### Verified current contract
+- Upload uses PostgreSQL metadata/content rows, validates actual bytes and format, and enforces project/task count and byte quotas.
+- DatabaseAttachmentService acquires the exact Project row lock shared with membership-removal and role-change handlers, then rechecks Task/Update inside the transaction before quota checks and insert. A transaction-scoped project advisory lock serializes quota calculation across app replicas.
+- The composite foreign keys (ProjectId, TaskId) and (ProjectId, TaskAttachmentId) are shipped in migration `20261211100000_AddCompositeTaskAttachmentProjectReferences`; production deployment still requires a zero-mismatch read-only preflight.
+- Independent attachment delete/restore, attachment retention/expiry/purge, antivirus/quarantine and deduplication remain unimplemented. Task deletion cascades attachment metadata and payload; individual attachment deletion is not available.
+- Metadata retains creator type/id, but the public DTO and panel expose only creator category. Upload does not currently emit an AuditEvent; raw creator identity is not disclosed to ordinary Task readers.
+- Reconciled the current task-attachments documentation and closed the stale PR #382 branch, which predated the composite-FK migration and the current transactional upload guard. No source code or runtime behavior changed.
