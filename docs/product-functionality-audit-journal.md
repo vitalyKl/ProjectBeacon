@@ -877,3 +877,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The list shows Reviewed/NeedsReview labels and a count with a link to the existing Inbox for pending drafts. It does not duplicate approval or governance actions.
 - Compile target selection is independent of authoring scope. Task-scoped brief compilation remains behind the existing Task/Read check and can include task title/description; Task scope cannot be exported to reusable AGENTS.md. Existing same-Org Repo checks and exact-project Task checks in Application remain authoritative.
 - Added BUnit coverage for independent selectors, Task compile vs export, fixed existing scope, unsaved-change confirmation, review-state visibility and Inbox loading. No backend authorization, context precedence, persistence or schema changes.
+
+
+## 2026-12-12 — Safe author and local-time metadata in Task Discussion
+
+### Confirmed usability gap and correction
+- Task Discussion comments displayed only their body and a date-only timestamp. With several Project Members collaborating on a task, readers could not distinguish their own comments from another participant's contribution or tell when during the day a comment was posted.
+- The panel now labels a comment authored by the authenticated caller as `You`; comments by any other author are labeled `Participant`. It does not expose the author's login, email or raw UserId.
+- Comment timestamps now use the user's local date/time format (`g`) through the existing `LocalTime` component. The comment body and task authorization model are unchanged.
+- Added BUnit regression coverage for both labels, local-time format, and the absence of participant email/login in rendered markup. Localized EN/DE/JA/RU/ZH.
+- This improves the Discussion surface only. Review Notes, Agent Results & Findings, Agent Requests and Proposal rationale remain separate.
