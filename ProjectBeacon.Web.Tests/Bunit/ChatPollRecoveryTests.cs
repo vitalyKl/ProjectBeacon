@@ -70,6 +70,34 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     }
 
     [Fact]
+    public async Task ChatDock_ReopeningSelectsTheMostRecentlyActiveSession()
+    {
+        await SeedSessionAsync("Earlier session", "older-preview");
+        AuthAsSeededUser();
+        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () => Assert.Contains("Earlier session", cut.Find(".beacon-chat-quick").TextContent),
+            TimeSpan.FromSeconds(10));
+
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Close']").Click(new MouseEventArgs()));
+        await SeedSessionAsync("Most recent session", "newest-preview");
+
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () =>
+            {
+                var quick = cut.Find(".beacon-chat-quick").TextContent;
+                Assert.Contains("Most recent session", quick);
+                Assert.DoesNotContain("Earlier session", quick);
+            },
+            TimeSpan.FromSeconds(10));
+        Assert.Contains("newest-preview", cut.Find(".beacon-chat-quick-preview").TextContent);
+    }
+
+    [Fact]
     public async Task ChatPage_RestoresTaskContextFromQueryAndDisplaysContext()
     {
         var sessionId = await SeedSessionAsync("Existing chat", null);
