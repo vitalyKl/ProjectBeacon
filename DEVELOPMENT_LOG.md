@@ -3764,3 +3764,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The read model now fetches one extra row to detect truncation, returns `CandidateSnapshotsTruncated`, and the page renders a separate informational warning localized in EN/DE/JA/RU/ZH.
 - Added regression coverage for 101 Candidate snapshots and verified the task-list truncation flag remains independent.
 - Read-only behavior and immutable Candidate records are unchanged.
+
+
+### Enforce Chat session owner isolation for reads and mutations
+
+- Human Chat list/get/parts requests and Abort/Switch Agent/Reply Form/Rename/Archive now resolve the session only when its workstation's `DaemonDevice.UserId` matches the authenticated caller. Foreign sessions return not found, avoiding session enumeration.
+- Prompt submission already enforced the device owner. Device-side append/idle/usage callbacks remain bound to the exact enrolled `DeviceId`.
+- Added a regression test with two project members and private workstation sessions. It checks caller-isolated lists/transcripts, denies all cross-owner mutations and verifies that the foreign session and workstation command queue remain unchanged.
+- No schema migration; project membership does not grant access to another member's Chat history or private provider credentials.
