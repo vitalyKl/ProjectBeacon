@@ -896,3 +896,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Independent attachment delete/restore, attachment retention/expiry/purge, antivirus/quarantine and deduplication remain unimplemented. Task deletion cascades attachment metadata and payload; individual attachment deletion is not available.
 - Metadata retains creator type/id, but the public DTO and panel expose only creator category. Upload does not currently emit an AuditEvent; raw creator identity is not disclosed to ordinary Task readers.
 - Reconciled the current task-attachments documentation and closed the stale PR #382 branch, which predated the composite-FK migration and the current transactional upload guard. No source code or runtime behavior changed.
+
+## 2026-12-12 — Clarify Project MCP approval versus OS isolation
+
+- A local Project MCP fingerprint approval and the workstation master switch establish explicit project/device trust and detect selected configuration/code changes; they do not sandbox the approved stdio server process.
+- An approved stdio MCP server runs as the workstation user. Its initial working directory, Actor tool-name grants and fingerprint approval do not restrict filesystem access, network access or child-process creation under that OS identity. A streamable-HTTP server executes remotely under its service's own privileges and receives configured credentials.
+- `run_command` worktrees and path-argument validation likewise protect the checkout/path argument boundary, not the OS user's entire filesystem/network permissions. Stronger isolation requires a dedicated low-privilege OS identity or a container with explicit mounts/network rules.
+- Updated SECURITY.md and the feature index to state this boundary explicitly. No runtime or approval behavior changed.

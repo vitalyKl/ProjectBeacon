@@ -3732,3 +3732,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Updated `docs/task-attachments.md` to match the current upload contract: Task/Update is rechecked inside the Project row-lock transaction, and a project-scoped advisory lock serializes quota calculation across replicas.
 - Documented current deletion/retention, antivirus/quarantine, deduplication and uploader-attribution limitations without implying that an individual attachment delete or expiry worker exists.
 - Kept the shipped composite project-reference migration and its fail-closed production preflight intact. This is documentation-only; no schema or runtime changes.
+
+### Clarify Project MCP approval versus OS isolation
+
+- SECURITY.md now states that local Project MCP approval is a trust decision, not an OS sandbox: an approved stdio server runs as the workstation user and retains that identity's filesystem, network and child-process permissions.
+- An initial working directory and Actor AllowedMcpTools list do not sandbox the server process. streamable-http executes remotely under the remote service's privileges and receives configured credentials.
+- The feature index also clarifies that run_command worktrees/path checks do not mediate all OS filesystem/network access. Stronger isolation requires a dedicated low-privilege OS identity or a container with explicit mounts and network policy.
+- Documentation-only; no runtime behavior or approval semantics changed.
