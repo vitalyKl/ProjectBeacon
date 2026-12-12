@@ -4231,4 +4231,10 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="NavAiRuntime" xml:space="preserve"><value>AI とランタイム</value></data>
   <data name="NavAdministration" xml:space="preserve"><value>管理</value></data>
   <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>最近の Release Candidate スナップショットを最大 100 件表示しています。古い Candidate はこの概要には含まれません。すべての証拠を確認するには Roadmap でリリースを開いてください。</value></data>
+  <data name="ChatDockQuickPrompt" xml:space="preserve"><value>クイックメッセージ</value></data>
+  <data name="ChatDockQuickHint" xml:space="preserve"><value>Dock は短いメッセージ用です。履歴、ツール、フォーム、モデル設定、会話操作はフル Chat で利用できます。</value></data>
+  <data name="ChatDockBusyHint" xml:space="preserve"><value>この会話は実行中です。内容の確認や停止はフル Chat を開いてください。</value></data>
+  <data name="ChatDockNoSession" xml:space="preserve"><value>アクティブな会話はありません。フル Chat で会話を開始または選択してください。</value></data>
+  <data name="ChatDockUpdated" xml:space="preserve"><value>最終アクティビティ</value></data>
+  <data name="ChatDockStatusReady" xml:space="preserve"><value>準備完了</value></data>
 </root>
