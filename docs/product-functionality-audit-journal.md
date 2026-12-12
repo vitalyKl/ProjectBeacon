@@ -885,3 +885,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Currentness now compares the full projected local landing evidence: status, source SHA, target branch, candidate tree SHA, merge commit SHA, post-merge check result and update timestamp, in addition to the attempt id.
 - Candidate currentness also requires a supported schema-v2 task evidence projection. Unsupported schema versions cannot be labelled current merely because partial identifiers happen to match.
 - Regression coverage verifies a Candidate is initially current, then becomes historical after the same LandingAttempt id transitions from Previewed to Landed. No candidate snapshot, release state or delivery record is mutated by the overview.
+
+
+## 2026-12-12 — Safe author and local-time metadata in Task Discussion
+
+### Confirmed usability gap and correction
+- Task Discussion comments displayed only their body and a date-only timestamp. With several Project Members collaborating on a task, readers could not distinguish their own comments from another participant's contribution or tell when during the day a comment was posted.
+- The panel now labels a comment authored by the authenticated caller as `You`; comments by any other author are labeled `Participant`. It does not expose the author's login, email or raw UserId.
+- Comment timestamps now use the user's local date/time format (`g`) through the existing `LocalTime` component. The comment body and task authorization model are unchanged.
+- Added BUnit regression coverage for both labels, local-time format, and the absence of participant email/login in rendered markup. Localized EN/DE/JA/RU/ZH.
+- This improves the Discussion surface only. Review Notes, Agent Results & Findings, Agent Requests and Proposal rationale remain separate.
