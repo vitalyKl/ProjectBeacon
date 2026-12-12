@@ -4225,4 +4225,5 @@
   <data name="ContextCompileTarget" xml:space="preserve"><value>编译目标</value></data>
   <data name="TaskCommentYou" xml:space="preserve"><value>你</value></data>
   <data name="TaskCommentParticipant" xml:space="preserve"><value>参与者</value></data>
+  <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>此处最多显示最近的 100 个 Release Candidate 快照。更早的 Candidate 不会出现在此概览中；请在 Roadmap 中打开 Release 查看完整证据。</value></data>
 </root>
