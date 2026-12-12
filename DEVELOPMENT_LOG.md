@@ -3747,3 +3747,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Comment timestamps use the existing `LocalTime` component with local date/time format `g`.
 - Added BUnit coverage for author labels, local-time rendering and absence of participant identity fields in markup. Localized EN/DE/JA/RU/ZH.
 - Discussion remains separate from Review Notes, Agent Results & Findings, Agent Requests and Proposal rationale.
+
+
+### Align shell navigation with product areas
+
+- Replaced legacy drawer/Command Palette categories with five shared groups: Workspace, Project Knowledge, Delivery, AI & Runtime and Administration.
+- Grouped the current Delivery overview with Roadmap and Reports, and Proposal Inbox with Project Knowledge. Search remains a global entry point.
+- Mirrored group headings in mobile More while keeping Overview, Tasks, Inbox and Chat pinned in the bottom bar without duplicate entries. The same group labels now appear in Ctrl+K navigation commands.
+- Added EN/DE/JA/RU/ZH resources and BUnit coverage for desktop, mobile More and Command Palette group order and destination reachability.
+- Routes, deep links, permission conditions and live-Pipeline visibility are unchanged. Browser screenshot verification remains separate.
