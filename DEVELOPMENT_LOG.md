@@ -3739,3 +3739,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - An initial working directory and Actor AllowedMcpTools list do not sandbox the server process. streamable-http executes remotely under the remote service's privileges and receives configured credentials.
 - The feature index also clarifies that run_command worktrees/path checks do not mediate all OS filesystem/network access. Stronger isolation requires a dedicated low-privilege OS identity or a container with explicit mounts and network policy.
 - Documentation-only; no runtime behavior or approval semantics changed.
+
+
+### Safe author and local-time metadata in Task Discussion
+
+- Task Discussion labels comments authored by the authenticated caller as `You` and all other authors as `Participant`; it does not display another participant's login, email or UserId.
+- Comment timestamps use the existing `LocalTime` component with local date/time format `g`.
+- Added BUnit coverage for author labels, local-time rendering and absence of participant identity fields in markup. Localized EN/DE/JA/RU/ZH.
+- Discussion remains separate from Review Notes, Agent Results & Findings, Agent Requests and Proposal rationale.
