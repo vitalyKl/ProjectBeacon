@@ -197,14 +197,14 @@ Actor-type requirement shorthand (effective, after all three layers):
 |---|---|---|---|---|---|---|---|
 | POST | `/v1/projects` | ProjectEndpoints.cs | Human-only | — | `CreateProjectHandler`: Org/Administer, project entitlement and persisted user; creator becomes Project Owner | org → project | Not open to every authenticated user. |
 | PUT | `/v1/projects/{projectId}` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` | project | Rename and description. |
-| DELETE | `/v1/projects/{projectId}` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` (`DeleteProjectHandler`) | project | Current implementation physically deletes when no Release row exists and returns Conflict when Release history exists. Approved Org Owner/System Admin-only soft-delete/30-day restore/purge contract is not implemented. |
+| DELETE | `/v1/projects/{projectId}` | ProjectEndpoints.cs | Human-only | — | `DeleteProjectHandler` + `ProjectLifecycleAuthorization`: Organization Owner or System Admin only | project | Soft-deletes into Trash for 30 calendar days, then Worker purges Beacon-side data. Pending workstation commands and active Pipeline/Chat sessions block deletion. Project/Org Admin are not lifecycle authorities. Local worktrees and user-owned devices are never deleted. |
 | GET | `/v1/projects/{projectId}` | ProjectEndpoints.cs | Human-only | — | `GetProjectHandler`: exact `Project/Read`; `ReviewCheckCommand` is returned only to Project/Administer | project | Handler independently authorizes the target project; route tenant selection is an additional boundary, not the sole read check. |
 | GET | `/v1/orgs/{orgId}/projects` | ProjectEndpoints.cs | Human-only | — | `ListProjectsHandler`: direct ProjectMember or inherited Org Owner/Admin, with requested OrgId filter | org | Ordinary Org Members do not discover projects through Org membership alone. |
 | GET | `/v1/projects` | ProjectEndpoints.cs | Human-only | — | `ListProjectsHandler`: direct ProjectMember or inherited Org Owner/Admin; System Admin uses explicit operator path | tenant | Not a general unfiltered project list. |
-| POST | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs | Human-only | — | `AddProjectMemberHandler`: `CanAddMemberAsync`, duplicate guard | project | Current handler does not call `OrgMemberCapacity`; direct membership can bypass the current member entitlement. |
-| DELETE | `/v1/projects/{projectId}/members/{userId}` | ProjectEndpoints.cs | Human-only | — | `RemoveProjectMemberHandler`: ProjectMember/Delete and Owner-transition rules | project | Removing a ProjectMember does not currently detach their ProjectRuntime. |
+| POST | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs | Human-only | — | `AddProjectMemberHandler`: manager/Owner grant checks, duplicate guard, shared workspace seat evaluator and organization transaction lock | project | Distinct active OrgMember/ProjectMember users share the `members` cap; a user reached through several projects consumes one seat. |
+| DELETE | `/v1/projects/{projectId}/members/{userId}` | ProjectEndpoints.cs | Human-only | — | `RemoveProjectMemberHandler`: ProjectMember/Delete and Owner-transition rules; `ProjectRuntimeAccessRevocation` rechecks effective access | project | When the removed user loses their last effective project access, exact runtime bindings are detached and pending project commands/harness credentials are revoked. Local worktrees and device ownership remain intact. |
 | GET | `/v1/projects/{projectId}/members` | ProjectEndpoints.cs | Human-only | — | `ProjectMember/Read` → Project/Administer | project | Ordinary Project Members receive Forbidden; roster is limited to Project/Org Owner/Admin. |
-| POST | `/v1/projects/{projectId}/invites` | ProjectEndpoints.cs | Human-only | — | `CanAddMemberAsync` / project or org manager checks | project | Pending ProjectInvite does not currently reserve a member seat. |
+| POST | `/v1/projects/{projectId}/invites` | ProjectEndpoints.cs | Human-only | — | Project/Org manager and Owner-grant checks; shared workspace seat evaluator and organization transaction lock | project | Distinct pending Org/Project invitation emails reserve one seat; accepting a Project invite creates only ProjectMember and does not accept a separate Org invite. |
 | GET | `/v1/projects/{projectId}/invites` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` | project | Owner/Admin only. |
 | DELETE | `/v1/projects/{projectId}/invites/{inviteId}` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` | project | Pending invitations only. |
 | POST | `/v1/projects/{projectId}/tokens` | ProjectEndpoints.cs | Human-only | — | `ProjectAuthorization.CreateToken` | project | Manager check; ApiToken cannot mint a token. |
@@ -276,7 +276,7 @@ Context reads are available to Human actors and project-bound ApiTokens with `Co
 | GET | `/v1/projects/{pid}/context/nodes/{nid}` | Human or ApiToken | ContextRead for token | `Context/Read`; node is resolved by both ProjectId and NodeId | project | Human reviewers may read NeedsReview drafts; non-human ContextRead tokens receive NotFound for unreviewed nodes. |
 | DELETE | `/v1/projects/{pid}/context/nodes/{nid}` | Human-only | — | `Project/Administer` | project | Writes a tombstone ContentVersion and `content.deleted` audit event before deleting the section. |
 | POST | `/v1/projects/{pid}/context/import` | Human-only | — | `Context/Create` | project | Imports request-supplied Markdown; source path uniqueness and content-version concurrency are checked. |
-| GET | `/v1/projects/{pid}/context/export/agents-md` | Human or ApiToken | ContextRead for token | `Context/Read` | project/repo/path | PR #331 extracts the shared selector used by CompileBrief and export: Repo export includes Project fallback; Path export includes Repo + matching ancestors; Task and NeedsReview scopes are excluded; same-org Repo binding is validated. Stacked on merged PR #323; exact-head CI required. |
+| GET | `/v1/projects/{pid}/context/export/agents-md` | Human or ApiToken | ContextRead for token | `Context/Read` | project/repo/path | Merged PR #331 extracts the shared selector used by CompileBrief and export: Repo export includes Project fallback; Path export includes Repo + matching ancestors; Task and NeedsReview scopes are excluded; same-org Repo binding is validated. |
 | POST | `/v1/projects/{pid}/context/compile` | Human or ApiToken | ContextRead for token; TaskRead additionally when TaskId is supplied | `Context/Execute` + `Task/Read` for task-scoped output (PR #323) | project/repo/path/task | PR #323 validates locators and target ownership, filters Project/Repo/ancestor-Path/exact-Task with specificity precedence, stores effective provenance, gates capsule flags and rejects unsupported handoff. Only Reviewed sections enter the brief. PR #328 (merged) forwards MCP scope/budget and enforces pipeline task pinning. |
 | GET | `/v1/projects/{pid}/constraints` and `/constraints/{cid}` | Human or ApiToken | ContextRead for token | `Constraint/Read` | project | Token access is bound to the project. |
 | GET | `/v1/projects/{pid}/content-versions` | Human or ApiToken | ContextRead for token | `Context/Read`; TaskDescription history is explicitly denied to ContextRead-only tokens | project/target | A dedicated task-history route uses TaskRead. |
@@ -444,6 +444,68 @@ The generic `GET /v1/projects/{projectId}/content-versions` route also performs 
 
 ---
 
+
+
+### 4.18 Project policy and lifecycle routes added after the original appendix baseline
+
+| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
+|---|---|---|---|---|---|---|---|
+| GET | `/v1/projects/{projectId:guid}/git-policy` | ProjectEndpoints.cs | Human-only | — | Direct ProjectMember or inherited Org Owner/Admin; `GetProjectGitPolicyHandler` checks membership/Project Administer | project | Read-only policy summary; does not return workstation credentials or local paths. |
+| PUT | `/v1/projects/{projectId:guid}/git-policy` | ProjectEndpoints.cs | Human-only | — | `Project/Administer`; human Owner/Admin only; revision-checked and audited | project | Changes landing/AutoSync policy; ordinary Project Members cannot update it. |
+| GET | `/v1/projects/{projectId:guid}/version-policy` | ProjectEndpoints.cs | Human or ApiToken | TaskRead for token | Human: `Project/Read`; token: project-bound `Task/Read` | project | Returns safe policy/version metadata; release behavior remains feature-gated. |
+| PUT | `/v1/projects/{projectId:guid}/version-policy` | ProjectEndpoints.cs | Human-only | — | `Project/Administer`; revision checked under release/project mutation coordination | project | Updates version policy and release-management configuration; not available to ordinary Members or API tokens. |
+| POST | `/v1/projects/{projectId:guid}/restore` | ProjectEndpoints.cs | Human-only | — | `ProjectLifecycleAuthorization`: Organization Owner or System Admin; restore before immutable purge deadline | project | Project Owner/Admin and Org Admin do not gain lifecycle authority. Restore does not reactivate revoked tokens or expired invitations. |
+| GET | `/v1/orgs/{orgId:guid}/projects/trash` | ProjectEndpoints.cs | Human-only | — | `ListDeletedProjectsHandler`: exact Org Owner or System Admin | Org | Lists soft-deleted projects for one organization; Org Admin and Project roles are insufficient. |
+| GET | `/v1/projects/trash` | ProjectEndpoints.cs | Human-only | — | `ListDeletedProjectsHandler`: Organization Owner across owned Orgs or System Admin | user / operator | Aggregated Trash does not enumerate projects outside the caller's owned organizations. |
+
+### 4.19 Extended Pipeline control and local landing routes
+
+| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
+|---|---|---|---|---|---|---|---|
+| POST | `/v1/tasks/{taskId:guid}/pipeline/cancel` | PipelineEndpoints.cs | Human or ApiToken | SessionDrive | `Pipeline/Execute`; exact task and project mutation gate | task | Cancels current pipeline work; command cancellation and stop acknowledgement remain source-of-truth. |
+| POST | `/v1/tasks/{taskId:guid}/pipeline/restart` | PipelineEndpoints.cs | Human or ApiToken | SessionDrive | `Pipeline/Execute`; task/project lock and current task reread | task | Rejected for Done/Closed tasks or any task with immutable RemoteLandingProof; delivered work continues through follow-up task/hotfix. |
+| POST | `/v1/tasks/{taskId:guid}/pipeline/sessions/{sessionId:guid}/cancel` | PipelineEndpoints.cs | Human or ApiToken | SessionDrive | Session must belong to the exact task; command/task state is revalidated under the project gate | task/session | Cannot cancel a session from another task/project. |
+| POST | `/v1/tasks/{taskId:guid}/subtasks/{subtaskId:guid}/cancel` | PipelineEndpoints.cs | Human or ApiToken | SessionDrive | Subtask must belong to the exact task; task/session execution authorization | task/subtask | Cancellation is not a general workstation command primitive. |
+| POST | `/v1/sessions/{sessionId:guid}/retry` | PipelineEndpoints.cs | Human or ApiToken | SessionDrive | Session/task relationship and retry state validated by `RetryPipelineSessionHandler` | task/session | Creates a new immutable attempt with one-based AttemptNumber and RetryOfSessionId; prior attempt remains history. |
+| POST | `/v1/tasks/{taskId:guid}/pipeline/sessions/{sessionId:guid}/forms/{formId}/reply` | PipelineEndpoints.cs | Human-only | — | Direct ProjectMember who owns the non-revoked workstation bound to the exact ProjectRuntime for the waiting session; exact task/session/form and unanswered state | task/session/device | A visible waiting form is not sufficient authority; only the credential-owning workstation user can answer. |
+| POST | `/v1/tasks/{taskId:guid}/pipeline/land` | PipelineEndpoints.cs | Human or ApiToken | TaskWrite | Task update/landing policy; exact task-pinned workstation and latest eligible landing ReviewRun | task | Requests a preview only; does not execute the landing. |
+| GET | `/v1/tasks/{taskId:guid}/pipeline/land/{attemptId:guid}` | PipelineEndpoints.cs | Human or ApiToken | TaskRead | Task read and exact LandingAttempt-to-Task match | task/attempt | Returns typed landing state; it does not read arbitrary workstation paths. |
+| POST | `/v1/tasks/{taskId:guid}/pipeline/land/{attemptId:guid}/execute` | PipelineEndpoints.cs | Human-only | — | Human task authorization; attempt must still be the current successful preview with exact review proof and pinned device | task/attempt | Queues execution only after server-side revalidation; API tokens cannot execute a landing. |
+| POST | `/v1/tasks/{taskId:guid}/pipeline/land/{attemptId:guid}/revert` | PipelineEndpoints.cs | Human or ApiToken | TaskWrite | Task update authority; exact attempt and current target must still match its recorded merge commit | task/attempt | Guarded revert of the same landing; cannot select an arbitrary commit or branch. |
+
+### 4.20 Device-only command, bootstrap and remote-landing routes
+
+| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
+|---|---|---|---|---|---|---|---|
+| POST | `/v1/commands/{id:guid}/progress` | DeviceEndpoints.cs | Device | — | `ReportCommandProgressHandler` requires the exact DeviceId/CommandId pair, supported command kind, Running status and current generation | device/command | Progress JSON is bounded and validated; terminal or stale generations cannot overwrite completion. |
+| POST | `/v1/commands/{id:guid}/harness-token` | DeviceEndpoints.cs | Device | — | `IssueHarnessTokenHandler` requires the exact device-owned command, allowed command kind, active lease, Running status and matching generation | device/command | Issues a short-lived command-bound harness credential; it is not a general project token. |
+| GET | `/v1/devices/me/auto-sync-targets` | DeviceEndpoints.cs | Device | — | Authenticated DeviceId; query returns only ProjectRuntime rows bound to that device | device + attached projects | No arbitrary ProjectId or local path can be requested by the caller. |
+| POST | `/v1/devices/me/remote-landings/reconcile` | DeviceEndpoints.cs | Device | — | Authenticated DeviceId; reconciliation checks the exact task, current LandingAttempt, review/source/tree evidence and project remote repository binding | device/task/attempt | Creates immutable RemoteLandingProof only after daemon-reported facts match server-pinned landing evidence. |
+| POST | `/v1/devices/me/remote-landings/status` | DeviceEndpoints.cs | Device | — | Authenticated DeviceId; exact pending/known remote landing proof and source/task binding | device/task/proof | Status callback cannot choose an unrelated task or workstation. |
+| POST | `/v1/devices/me/remote-landings/failure` | DeviceEndpoints.cs | Device | — | Authenticated DeviceId; exact task/attempt and remote operation state | device/task/attempt | Failure reporting is a typed state transition; arbitrary payloads are not exposed as customer notification content. |
+| GET | `/v1/devices/me/tasks/{taskId:guid}/workspace-bootstrap` | DeviceEndpoints.cs | Device | — | Task.PipelineDeviceId must equal authenticated DeviceId and the exact ProjectRuntime binding must remain attached | device/task/project | Hotfix branch/commit comes from published Release proof, not client-supplied branch or local HEAD. |
+| GET | `/v1/devices/me/provider-connections` | DeviceEndpoints.cs | Device | — | Authenticated DeviceId resolves only its owning user's configured provider connections | device owner | Device-only secret delivery for that user's local runtime; does not grant another project member access to provider credentials. |
+| GET | `/v1/devices/me/llamaswap-config` | DeviceEndpoints.cs | Device | — | Authenticated DeviceId resolves only the device owner's model proxy configuration | device owner | Does not disclose another user's local model configuration. |
+
+### 4.21 Task attachments and workspace routes
+
+| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
+|---|---|---|---|---|---|---|---|
+| GET | `/v1/projects/{projectId:guid}/tasks/{taskId:guid}/attachments` | TaskAttachmentEndpoints.cs | Human or ApiToken | TaskRead | `Task/Read`; exact ProjectId + TaskId; attachment metadata is project-bound | project/task | Returns metadata only; bytes are fetched through the separate download route. |
+| POST | `/v1/projects/{projectId:guid}/tasks/{taskId:guid}/attachments` | TaskAttachmentEndpoints.cs | Human or ApiToken | TaskWrite | `Task/Update` and exact project/task authorization; streaming size/type/signature checks and project quotas | project/task | Cookie-auth uploads require same-origin Origin validation; request body is streamed and bounded. |
+| GET | `/v1/projects/{projectId:guid}/tasks/{taskId:guid}/attachments/{attachmentId:guid}` | TaskAttachmentEndpoints.cs | Human or ApiToken | TaskRead | `Task/Read`; exact ProjectId + TaskId + AttachmentId; payload signature revalidated | project/task/attachment | Private no-store response; PDF is not rendered inline; optional inline mode is limited to verified raster images. |
+| GET | `/v1/tasks/{taskId:guid}/workspace` | TaskWorkspaceEndpoints.cs | Human or ApiToken | TaskRead | `WorkspaceIndexHandler` rechecks TaskRead and exact task scope | task | Bounded index/search of task-scoped workspace artifacts; no project-wide filesystem access. |
+| GET | `/v1/tasks/{taskId:guid}/workspace/{**key}` | TaskWorkspaceEndpoints.cs | Human or ApiToken | TaskRead | `WorkspaceReadHandler` rechecks TaskRead, exact task and normalized key | task/key | Reads only an authorized task artifact. |
+| POST | `/v1/tasks/{taskId:guid}/workspace` | TaskWorkspaceEndpoints.cs | Human or ApiToken | TaskWrite | `WorkspaceWriteHandler` checks TaskWrite plus live task/session/profile grants for non-human Actor tokens | task/key | API body TaskId cannot override route TaskId; revision and key validation remain server-side. |
+
+### 4.22 Eval and operator audit routes
+
+| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
+|---|---|---|---|---|---|---|---|
+| POST | `/v1/projects/{projectId:guid}/evals/pair` | EvalEndpoints.cs | Human-only | — | `EvalPairHandler` checks exact project/task, authenticated requester, task access and caller-owned/authorized workstation | project/task/device | UserId is taken from authenticated ActorContext, not request data. |
+| GET | `/v1/admin/audit` | AuditEndpoints.cs | Human-only | — | `IAdminGate.RequireAsync(..., OperatorPermission.AuditRead)` | operator | System operator permission; not a customer project activity feed. Response is no-store. |
+| GET | `/v1/admin/audit/export.csv` | AuditEndpoints.cs | Human-only | — | `IAdminGate.RequireAsync(..., OperatorPermission.AuditExport)` | operator | Separate export permission; bounded rows/pages, no-store and nosniff. |
+
 ## 5. Reconciled findings and remaining review points
 
 The initial endpoint inventory contained findings that were valid against an older implementation but are no longer true on the 2026-12-05 `main`. The current-source checks above supersede those older statements:
@@ -458,7 +520,7 @@ The following points remain open for explicit verification; they are not yet con
 
 1. **Project metadata read scope.** `GetProjectHandler` relies on the request tenant/query-filter scope rather than calling `Project/Read` directly. Verify how API route/header scope is established and prove that a Human cannot select an unrelated project ID and read its metadata.
 2. **Model proxy status/control device selection — closed by the current runtime-consent hardening PR.** API tenant middleware (and Web TenantContext binding) supplies a validated exact project scope. `DeviceLlamaSwapProxy` now reads only an online device referenced by that project's ProjectRuntime; membership alone is not consent. Reload/Unload are ProjectRuntime-scoped commands queued with ProjectId under the project mutation lock, so detach/revocation serializes with enqueue and cancels pending commands. Regression tests cover no binding, offline attached runtime with another member device online, and inherited Org Admin ownership.
-3. **Project membership / seat accounting.** `AddProjectMemberHandler` does not call `OrgMemberCapacity`; pending ProjectInvites do not reserve seats; the accepted Personal/Team seat contract is not implemented. See the functional audit journal for the approved model.
+3. **Personal workspace lifecycle / self-service billing remains open.** Shared Org/Project seat accounting, distinct invitation reservation and the organization transaction lock were implemented in merged PR #396. Personal workspace creation/conversion, payer/payment-method ownership and provider-backed subscription remain separate commercial work.
 
 ### GitSync route
 
