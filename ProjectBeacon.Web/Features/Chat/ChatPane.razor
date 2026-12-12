@@ -1,125 +1,177 @@
-@using System.Text.Json
-@using Microsoft.AspNetCore.Components.Authorization
-@using ProjectBeacon.Application.Authorization
-@using ProjectBeacon.Application.Agents
-@using ProjectBeacon.Application.Chat
-@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
-@inject IJSRuntime Js
-@inject AuthenticationStateProvider Auth
-@inject SwitchChatAgentHandler SwitchAgent
-@inject IDialogService DialogService
-
-@if (ShowSessionHead && Session is not null)
+@if (QuickAccess)
 {
-    <div class="beacon-chat-session-head">
-        <div class="beacon-chat-session-title">
-            <strong title="@Session.Title">@Session.Title</strong>
+    <div class="beacon-chat-quick">
+        <div class="beacon-chat-quick-heading">
+            <div class="beacon-chat-quick-session">
+                <MudText Typo="Typo.subtitle2" Class="beacon-ellipsis" title="@Session?.Title">@Session?.Title</MudText>
+                @if (!string.IsNullOrWhiteSpace(ModelName))
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@ModelName</MudText>
+                }
+            </div>
             @if (!string.IsNullOrEmpty(Phase))
             {
                 <StatusChip Color="@PhaseColor" Label="@PhaseLabel" />
             }
         </div>
 
-    </div>
-}
-<div class="beacon-chat-log" @ref="_log">
-    @foreach (var part in Parts.OrderBy(part => part.SortOrder).ThenBy(part => part.CreatedAt))
-    {
-        <ChatPartView Part="part" ModelName="@ModelName" />
-    }
-</div>
-<div class="beacon-chat-controls">
-    @if (_showJump)
-    {
-        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.ArrowDownward" OnClick="JumpToLatest" Class="beacon-chat-jump">@L["ChatJumpToLatest"]</MudButton>
-    }
-    @if (_pendingQuestions.Count > 0)
-    {
-        <div class="beacon-chat-question-tabs d-flex flex-wrap gap-1">
-            @foreach (var q in _pendingQuestions)
-            {
-                <MudButton Class="beacon-chat-question-tab" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Help" OnClick="() => ScrollToQuestion(q.Id)" title="@q.Title">@q.Title</MudButton>
-            }
-        </div>
-    }
-    @if (!string.IsNullOrEmpty(Phase))
-    {
-        <div class="beacon-chat-phase">
-            <StatusChip Color="@PhaseColor" Label="@PhaseLabel" />
-            @if (Phase is "Generating" or "UsingTool" or "Waiting")
-            {
-                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="beacon-chat-phase-progress" />
-            }
-        </div>
-    }
-    @if (Phase is "Failed" or "Aborted")
-    {
-        <MudAlert Severity="Severity.Error" Dense="true" Class="beacon-chat-phase-error">@PhaseLabel</MudAlert>
-    }
-    <div class="beacon-chat-toolbar @(ShowModelSelect ? "beacon-chat-model-bar" : null)">
-        @if (ShowModelSelect)
+        @if (_pendingQuestions.Count > 0)
         {
-            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Tune"
-                       Class="beacon-chat-config-button" OnClick="ConfigureModel" Disabled="@Busy"
-                       title="@ModelSummary">
-                @ModelSummary
-            </MudButton>
-            <MudButton Variant="Variant.Text" Size="Size.Small" Class="beacon-chat-mode-toggle"
-                       OnClick="ToggleAgent" Disabled="@(Busy || _switchingAgent)" title="@ModeShortcutTitle">
-                @L[_agent == "plan" ? "ChatAgentPlan" : "ChatAgentAct"]
-            </MudButton>
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="beacon-chat-quick-attention">
+                @L["ChatDockPendingQuestions"]
+            </MudAlert>
         }
-        @if (!string.IsNullOrEmpty(ModelStatus))
+        else if (QuickPreview is { Length: > 0 } preview)
         {
-            @if (ModelStatus == "switching")
-            {
-                <MudProgressLinear Indeterminate="true" Color="Color.Info" Class="beacon-chat-model-progress" />
-            }
-            <MudText Typo="Typo.caption" Class="beacon-chat-model-status" title="@ModelStatusLabel">@ModelStatusLabel</MudText>
+            <div class="beacon-chat-quick-preview" title="@preview">@preview</div>
         }
+        else
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary beacon-chat-quick-empty">@L["ChatSelectOrCreate"]</MudText>
+        }
+
         @if (UsageLabel is { } usage)
         {
-            <div class="beacon-chat-usage" title="@usage">
-                <MudText Typo="Typo.caption" Class="beacon-chat-usage-label">@usage</MudText>
-                @if (UsagePercent is { } percent)
+            <MudText Typo="Typo.caption" Class="beacon-chat-quick-usage" title="@usage">@usage</MudText>
+        }
+
+        <form class="beacon-chat-quick-compose" @onsubmit="OnSendSubmit" @onsubmit:preventDefault="true">
+            <MudTextField T="string" Value="@Draft" ValueChanged="OnDraftChanged"
+                          Label="@L["Message"]" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Lines="2" Disabled="@(Busy || !CanQuickSend || _pendingQuestions.Count > 0)"
+                          Class="beacon-chat-quick-input" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" ButtonType="ButtonType.Submit"
+                       Disabled="@(Busy || !CanQuickSend || _pendingQuestions.Count > 0 || string.IsNullOrWhiteSpace(Draft))">
+                @L["Send"]
+            </MudButton>
+        </form>
+    </div>
+}
+else
+{
+    @using System.Text.Json
+    @using Microsoft.AspNetCore.Components.Authorization
+    @using ProjectBeacon.Application.Authorization
+    @using ProjectBeacon.Application.Agents
+    @using ProjectBeacon.Application.Chat
+    @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+    @inject IJSRuntime Js
+    @inject AuthenticationStateProvider Auth
+    @inject SwitchChatAgentHandler SwitchAgent
+    @inject IDialogService DialogService
+    
+    @if (ShowSessionHead && Session is not null)
+    {
+        <div class="beacon-chat-session-head">
+            <div class="beacon-chat-session-title">
+                <strong title="@Session.Title">@Session.Title</strong>
+                @if (!string.IsNullOrEmpty(Phase))
                 {
-                    <MudProgressLinear Value="@percent" Color="@(percent >= 90 ? Color.Warning : Color.Primary)" Class="beacon-chat-usage-meter" />
+                    <StatusChip Color="@PhaseColor" Label="@PhaseLabel" />
+                }
+            </div>
+    
+        </div>
+    }
+    <div class="beacon-chat-log" @ref="_log">
+        @foreach (var part in Parts.OrderBy(part => part.SortOrder).ThenBy(part => part.CreatedAt))
+        {
+            <ChatPartView Part="part" ModelName="@ModelName" />
+        }
+    </div>
+    <div class="beacon-chat-controls">
+        @if (_showJump)
+        {
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.ArrowDownward" OnClick="JumpToLatest" Class="beacon-chat-jump">@L["ChatJumpToLatest"]</MudButton>
+        }
+        @if (_pendingQuestions.Count > 0)
+        {
+            <div class="beacon-chat-question-tabs d-flex flex-wrap gap-1">
+                @foreach (var q in _pendingQuestions)
+                {
+                    <MudButton Class="beacon-chat-question-tab" Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Help" OnClick="() => ScrollToQuestion(q.Id)" title="@q.Title">@q.Title</MudButton>
                 }
             </div>
         }
-    </div>
-    <form class="beacon-chat-compose-form" @onsubmit="OnSendSubmit" @onsubmit:preventDefault="true">
-        <MudStack Row="true" AlignItems="AlignItems.End" Spacing="2" Class="beacon-chat-compose">
-            <MudTextField T="string" Value="@Draft" ValueChanged="OnDraftChanged" Label="@DraftLabel"
-                          Variant="Variant.Outlined" Margin="Margin.Dense" Class="beacon-chat-message-input"
-                          Lines="3" OnKeyDown="e => OnKey(e)" Disabled="@Busy" />
-            <div class="beacon-chat-send-actions">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="beacon-chat-send-desktop"
-                           OnClick="SendOnce" Disabled="@(Busy || string.IsNullOrWhiteSpace(Draft))">@L["Send"]</MudButton>
-                <MudIconButton Icon="@Icons.Material.Filled.Send" Color="Color.Primary" Size="Size.Large"
-                               Class="beacon-chat-send-mobile" OnClick="SendOnce"
-                               Disabled="@(Busy || string.IsNullOrWhiteSpace(Draft))"
-                               title="@L["Send"].Value" aria-label="@L["Send"].Value" />
-                @if (CanAbort)
+        @if (!string.IsNullOrEmpty(Phase))
+        {
+            <div class="beacon-chat-phase">
+                <StatusChip Color="@PhaseColor" Label="@PhaseLabel" />
+                @if (Phase is "Generating" or "UsingTool" or "Waiting")
                 {
-                    <MudButton Variant="Variant.Outlined" Class="beacon-chat-abort-desktop"
-                               OnClick="OnAbortClicked" Disabled="@_aborting">@L["Abort"]</MudButton>
-                    <MudIconButton Icon="@Icons.Material.Filled.Stop" Size="Size.Large" Class="beacon-chat-action-mobile"
-                                   OnClick="OnAbortClicked" Disabled="@_aborting"
-                                   title="@L["Abort"].Value" aria-label="@L["Abort"].Value" />
-                }
-                @if (CanRetry)
-                {
-                    <MudButton Variant="Variant.Outlined" Class="beacon-chat-retry-desktop"
-                               OnClick="Retry" Disabled="@Busy">@L["Retry"]</MudButton>
-                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Large" Class="beacon-chat-action-mobile"
-                                   OnClick="Retry" Disabled="@Busy"
-                                   title="@L["Retry"].Value" aria-label="@L["Retry"].Value" />
+                    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="beacon-chat-phase-progress" />
                 }
             </div>
-        </MudStack>
-    </form>
-</div>
+        }
+        @if (Phase is "Failed" or "Aborted")
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="beacon-chat-phase-error">@PhaseLabel</MudAlert>
+        }
+        <div class="beacon-chat-toolbar @(ShowModelSelect ? "beacon-chat-model-bar" : null)">
+            @if (ShowModelSelect)
+            {
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Tune"
+                           Class="beacon-chat-config-button" OnClick="ConfigureModel" Disabled="@Busy"
+                           title="@ModelSummary">
+                    @ModelSummary
+                </MudButton>
+                <MudButton Variant="Variant.Text" Size="Size.Small" Class="beacon-chat-mode-toggle"
+                           OnClick="ToggleAgent" Disabled="@(Busy || _switchingAgent)" title="@ModeShortcutTitle">
+                    @L[_agent == "plan" ? "ChatAgentPlan" : "ChatAgentAct"]
+                </MudButton>
+            }
+            @if (!string.IsNullOrEmpty(ModelStatus))
+            {
+                @if (ModelStatus == "switching")
+                {
+                    <MudProgressLinear Indeterminate="true" Color="Color.Info" Class="beacon-chat-model-progress" />
+                }
+                <MudText Typo="Typo.caption" Class="beacon-chat-model-status" title="@ModelStatusLabel">@ModelStatusLabel</MudText>
+            }
+            @if (UsageLabel is { } usage)
+            {
+                <div class="beacon-chat-usage" title="@usage">
+                    <MudText Typo="Typo.caption" Class="beacon-chat-usage-label">@usage</MudText>
+                    @if (UsagePercent is { } percent)
+                    {
+                        <MudProgressLinear Value="@percent" Color="@(percent >= 90 ? Color.Warning : Color.Primary)" Class="beacon-chat-usage-meter" />
+                    }
+                </div>
+            }
+        </div>
+        <form class="beacon-chat-compose-form" @onsubmit="OnSendSubmit" @onsubmit:preventDefault="true">
+            <MudStack Row="true" AlignItems="AlignItems.End" Spacing="2" Class="beacon-chat-compose">
+                <MudTextField T="string" Value="@Draft" ValueChanged="OnDraftChanged" Label="@DraftLabel"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Class="beacon-chat-message-input"
+                              Lines="3" OnKeyDown="e => OnKey(e)" Disabled="@Busy" />
+                <div class="beacon-chat-send-actions">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="beacon-chat-send-desktop"
+                               OnClick="SendOnce" Disabled="@(Busy || string.IsNullOrWhiteSpace(Draft))">@L["Send"]</MudButton>
+                    <MudIconButton Icon="@Icons.Material.Filled.Send" Color="Color.Primary" Size="Size.Large"
+                                   Class="beacon-chat-send-mobile" OnClick="SendOnce"
+                                   Disabled="@(Busy || string.IsNullOrWhiteSpace(Draft))"
+                                   title="@L["Send"].Value" aria-label="@L["Send"].Value" />
+                    @if (CanAbort)
+                    {
+                        <MudButton Variant="Variant.Outlined" Class="beacon-chat-abort-desktop"
+                                   OnClick="OnAbortClicked" Disabled="@_aborting">@L["Abort"]</MudButton>
+                        <MudIconButton Icon="@Icons.Material.Filled.Stop" Size="Size.Large" Class="beacon-chat-action-mobile"
+                                       OnClick="OnAbortClicked" Disabled="@_aborting"
+                                       title="@L["Abort"].Value" aria-label="@L["Abort"].Value" />
+                    }
+                    @if (CanRetry)
+                    {
+                        <MudButton Variant="Variant.Outlined" Class="beacon-chat-retry-desktop"
+                                   OnClick="Retry" Disabled="@Busy">@L["Retry"]</MudButton>
+                        <MudIconButton Icon="@Icons.Material.Filled.Refresh" Size="Size.Large" Class="beacon-chat-action-mobile"
+                                       OnClick="Retry" Disabled="@Busy"
+                                       title="@L["Retry"].Value" aria-label="@L["Retry"].Value" />
+                    }
+                </div>
+            </MudStack>
+        </form>
+    </div>
+}
 
 @code {
     // Presentation shared by the full /chat page and the global ChatDock. The hosts own the
@@ -127,6 +179,8 @@
     // in and receive composer events out.
     [Parameter] public ChatSessionDto? Session { get; set; }
     [Parameter] public bool ShowSessionHead { get; set; }
+    [Parameter] public bool QuickAccess { get; set; }
+    [Parameter] public bool CanQuickSend { get; set; } = true;
     [Parameter] public IEnumerable<ChatPartDto> Parts { get; set; } = [];
     [Parameter] public string? Phase { get; set; }
     [Parameter] public string? PhaseLabel { get; set; }
@@ -201,6 +255,22 @@
     private bool _switchingAgent;
     private bool _aborting;
 
+    private string? QuickPreview
+    {
+        get
+        {
+            var latest = Parts
+                .Where(part => part.Role == "assistant" && part.Kind == "text" && !string.IsNullOrWhiteSpace(part.Body))
+                .OrderBy(part => part.SortOrder)
+                .ThenBy(part => part.CreatedAt)
+                .LastOrDefault();
+            if (latest is null)
+                return null;
+            var preview = latest.Body.Trim();
+            return preview.Length <= 240 ? preview : preview[..240].TrimEnd() + "…";
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
@@ -217,6 +287,18 @@
         var lastPartLength = lastPart?.Body?.Length ?? 0;
         var partsSignature = string.Join("\u001f", orderedParts.Select(part =>
             $"{part.Id:N}:{part.SortOrder}:{part.Body}:{part.ToolStatus}:{part.ToolInput}:{part.ToolResult}:{part.Complete}"));
+        if (QuickAccess)
+        {
+            _sessionId = sessionId;
+            _lastPartId = lastPartId;
+            _lastPartLength = lastPartLength;
+            _partsSignature = partsSignature;
+            _agent = string.Equals(Session?.AgentMode, "plan", StringComparison.OrdinalIgnoreCase) ? "plan" : "build";
+            _attached = true;
+            _initialScrollPending = false;
+            _followPending = false;
+            return;
+        }
         if (!_attached)
         {
             // The first render only records the baseline; it must not scroll the pane open
@@ -251,6 +333,8 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (QuickAccess)
+            return;
         if (_initialScrollPending)
         {
             _initialScrollPending = false;
