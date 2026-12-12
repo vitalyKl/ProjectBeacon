@@ -99,7 +99,6 @@
     display: -webkit-box;
     overflow: hidden;
     color: var(--color-text-secondary);
-    font-size: var(--font-size-sm);
     line-height: 1.4;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
