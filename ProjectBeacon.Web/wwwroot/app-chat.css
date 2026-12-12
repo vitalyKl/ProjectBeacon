@@ -194,6 +194,47 @@
     min-height: 0;
 }
 
+
+.beacon-chat-quick-status {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    margin-bottom: var(--space-2);
+}
+
+.beacon-chat-quick-status-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.beacon-chat-quick-status-title > :first-child {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.beacon-chat-quick-compose {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.beacon-chat-quick-input {
+    flex: 1 1 190px;
+    min-width: 0;
+}
+
+.beacon-chat-quick-compose .mud-button-root {
+    min-height: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+}
+
 .beacon-chat-part {
     min-width: 0;
     max-width: 100%;
