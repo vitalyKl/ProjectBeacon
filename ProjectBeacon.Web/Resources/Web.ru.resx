@@ -4192,4 +4192,6 @@
     <value>Задача</value>
   </data>
   <data name="ContextCompileTarget" xml:space="preserve"><value>Цель компиляции</value></data>
+  <data name="TaskCommentYou" xml:space="preserve"><value>Вы</value></data>
+  <data name="TaskCommentParticipant" xml:space="preserve"><value>Участник</value></data>
 </root>
