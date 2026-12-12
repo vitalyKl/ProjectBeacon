@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using Application.Chat;
 using Domain.Entities.Chat;
+using Domain.Entities.Devices;
 using Infrastructure.Data;
 using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.API.Endpoints;
@@ -17,7 +18,7 @@ using Microsoft.AspNetCore.Hosting;
 [Collection("api-http")]
 public sealed class ChatEventsHttpTests
 {
-    private static async Task<string> AdminJwt(HttpClient client)
+    private static async Task<(string Token, Guid UserId)> AdminJwt(HttpClient client)
     {
         var ct = TestContext.Current.CancellationToken;
         var request = new HttpRequestMessage(HttpMethod.Post, "/v1/auth/bootstrap");
@@ -26,18 +27,19 @@ public sealed class ChatEventsHttpTests
         var bootstrap = await client.SendAsync(request, ct);
         bootstrap.EnsureSuccessStatusCode();
         var bootJson = await bootstrap.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
+        var userId = bootJson.GetProperty("userId").GetGuid();
         var password = bootJson.GetProperty("password").GetString();
         var login = await client.PostAsJsonAsync("/v1/auth/login", new { Login = "admin", Password = password }, ct);
         login.EnsureSuccessStatusCode();
         var json = await login.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
-        return json.GetProperty("token").GetString()!;
+        return (json.GetProperty("token").GetString()!, userId);
     }
 
     private static async Task<(HttpClient Client, Guid SessionId)> OpenSessionAsync(AuthApiFactory factory)
     {
         var client = factory.CreateClient();
         var ct = TestContext.Current.CancellationToken;
-        var jwt = await AdminJwt(client);
+        var (jwt, userId) = await AdminJwt(client);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
         var org = await client.PostAsJsonAsync("/v1/orgs", new { name = "Org" }, ct);
         org.EnsureSuccessStatusCode();
@@ -51,7 +53,14 @@ public sealed class ChatEventsHttpTests
         Guid sessionId;
         using (TenantScope.EnterUnscoped())
         {
-            var session = ChatSession.Create(projectId, Guid.NewGuid(), "SSE", "/tmp");
+            var device = DaemonDevice.Create(
+                "chat-events-owner",
+                userId,
+                "fp-" + Guid.NewGuid().ToString("N"),
+                "hash-" + Guid.NewGuid().ToString("N"),
+                "bcd_" + Guid.NewGuid().ToString("N"));
+            db.DaemonDevices.Add(device);
+            var session = ChatSession.Create(projectId, device.Id, "SSE", "/tmp");
             session.SetExternalSessionId("oc-1");
             db.ChatSessions.Add(session);
             await db.SaveChangesAsync(ct);
