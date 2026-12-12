@@ -3794,3 +3794,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Updated the current-behavior matrix after checking the merged Project trash/restore/purge handlers, shared Org/Project seat capacity paths and runtime-consent model.
 - Corrected stale route notes for Project DELETE, direct ProjectMember add/remove, Project invitation reservation, Project metadata reads and model proxy status.
 - Kept Personal workspace onboarding and provider-backed billing as open commercial/product work; no behavior change or pricing assumption was introduced.
+
+
+### Recheck Control Plane Audit permissions for each Blazor action
+
+- The Audit page no longer retains the `AdminActor` captured during initial page load. Each filter, clear, page navigation and export action rechecks the Control Plane host/session and the persisted `AuditRead`/`AuditExport` grants through `IAdminGate`.
+- On role/session revocation, the page clears its cached actor and audit rows instead of continuing to query with stale permissions. The CSV endpoint remains independently gated.
+- Added BUnit coverage for role removal while the circuit remains open; the next read must be denied before `IAuditReader` is called again.
