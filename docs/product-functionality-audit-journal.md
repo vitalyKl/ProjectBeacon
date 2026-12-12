@@ -958,8 +958,8 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 
 ### Confirmed IA overlap and correction
 - `ChatDock` shared the `ChatPane` presentation but still duplicated a large portion of `/chat`: session switching, model/Plan/Act controls and the full transcript/composer surface.
-- The Dock now follows the most recently active session and provides only a bounded latest-assistant preview, phase/context-usage status and a short prompt using the account default model. Session history/switching, model configuration, Plan/Act, transcript/tool/form review, retry and abort stay in the full `/chat` workspace.
+- The Dock selects the most recently active session every time it opens (including after being closed while a newer session is created) and provides only a bounded latest-assistant preview, phase/context-usage status and a short prompt using the account default model. Session history/switching, model configuration, Plan/Act, transcript/tool/form review, retry and abort stay in the full `/chat` workspace.
 - Unanswered Chat questions disable the quick composer and direct the user to `/chat`; the Dock does not answer forms or mutate their state.
 - `Open full chat` preserves the exact session and current task route context. The full page continues to revalidate the task under the authenticated actor and exact project before forwarding it on later prompts.
-- Added BUnit regression coverage for quick-mode preview and boundaries, pending-question behavior, polling recovery and session/task handoff. The existing hidden-Dock polling guard remains in place.
+- Added BUnit regression coverage for quick-mode preview and boundaries, pending-question behavior, polling recovery, latest-session selection on repeated open, and session/task handoff. The existing hidden-Dock polling guard remains in place.
 - Remaining: extract the duplicated host polling/session orchestration into a common controller where the ownership/lifecycle boundaries permit it, and perform browser-level mobile/visual-viewport/keyboard verification. No schema or API changes.
