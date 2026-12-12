@@ -3756,3 +3756,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Mirrored group headings in mobile More while keeping Overview, Tasks, Inbox and Chat pinned in the bottom bar without duplicate entries. The same group labels now appear in Ctrl+K navigation commands.
 - Added EN/DE/JA/RU/ZH resources and BUnit coverage for desktop, mobile More and Command Palette group order and destination reachability.
 - Routes, deep links, permission conditions and live-Pipeline visibility are unchanged. Browser screenshot verification remains separate.
+
+
+### Report Candidate snapshot truncation in Delivery Overview
+
+- Candidate snapshot history was independently limited to 100 rows, but only the task-list cap exposed a warning. A project with more than 100 Candidates could therefore look complete while older immutable evidence was omitted.
+- The read model now fetches one extra row to detect truncation, returns `CandidateSnapshotsTruncated`, and the page renders a separate informational warning localized in EN/DE/JA/RU/ZH.
+- Added regression coverage for 101 Candidate snapshots and verified the task-list truncation flag remains independent.
+- Read-only behavior and immutable Candidate records are unchanged.
