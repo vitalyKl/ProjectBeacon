@@ -3779,3 +3779,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - `MarkChatIdleHandler` and `ReportChatUsageHandler` now apply the same resolved-`ProjectId` check as `AppendChatPartHandler`, in addition to the exact `ChatSession.DeviceId` binding.
 - A user-owned workstation attached to multiple projects cannot use a request scoped to one project to update a Chat session belonging to another project. Unscoped device callbacks remain bound to the exact session/device pair.
 - Added a regression test covering Append, Idle and Usage from the sibling-project scope and proving that no session, usage or transcript state changes.
+
+
+### Reconcile authorization matrix with current lifecycle, seat and runtime controls
+
+- Updated the current-behavior matrix after checking the merged Project trash/restore/purge handlers, shared Org/Project seat capacity paths and runtime-consent model.
+- Corrected stale route notes for Project DELETE, direct ProjectMember add/remove, Project invitation reservation, Project metadata reads and model proxy status.
+- Kept Personal workspace onboarding and provider-backed billing as open commercial/product work; no behavior change or pricing assumption was introduced.
