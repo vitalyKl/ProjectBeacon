@@ -903,3 +903,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - An approved stdio MCP server runs as the workstation user. Its initial working directory, Actor tool-name grants and fingerprint approval do not restrict filesystem access, network access or child-process creation under that OS identity. A streamable-HTTP server executes remotely under its service's own privileges and receives configured credentials.
 - `run_command` worktrees and path-argument validation likewise protect the checkout/path argument boundary, not the OS user's entire filesystem/network permissions. Stronger isolation requires a dedicated low-privilege OS identity or a container with explicit mounts/network rules.
 - Updated SECURITY.md and the feature index to state this boundary explicitly. No runtime or approval behavior changed.
+
+
+## 2026-12-12 — Align desktop, mobile and command navigation with product areas
+
+### Confirmed information-architecture mismatch and correction
+- The desktop drawer and Ctrl+K Command Palette used legacy Operate/Intelligence/Planning/Govern labels while the mobile More menu had no matching group headings. Search also needed to remain a global utility rather than a sixth product area.
+- Customer navigation now uses five shared groups: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration. The newer Delivery overview route is grouped with Roadmap and Reports; Proposal Inbox is grouped with Project Knowledge.
+- The mobile bottom bar still pins Overview, Tasks, Inbox and Chat. More contains the remaining routes under the same headings and does not duplicate those four pinned destinations. Search remains separately accessible.
+- Added BUnit assertions for desktop group order, mobile More group order and reachability, and Command Palette grouping. Localized group labels in EN/DE/JA/RU/ZH.
+- Routes, deep links, permissions, organization/billing visibility and Pipeline conditional visibility are unchanged. Browser screenshot verification remains a separate acceptance step.
