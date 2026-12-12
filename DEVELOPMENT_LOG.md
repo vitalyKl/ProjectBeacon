@@ -3718,3 +3718,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The section list shows Reviewed/NeedsReview and counts pending drafts with a direct Inbox link. Review and governance actions remain on their existing dedicated flows.
 - The Compiled Brief tab has an independent target selector. Task scope can be compiled under the existing Task/Read authorization, but it cannot be exported to reusable AGENTS.md.
 - Added EN/DE/JA/RU/ZH labels and BUnit coverage for selector independence, Task export disablement, immutable existing scope, unsaved-change confirmation, pending-review link and asynchronous Inbox loading. No backend authorization, context precedence or schema behavior changed.
+
+
+### Reconcile Task Attachment lifecycle documentation
+
+- Updated `docs/task-attachments.md` to match the current upload contract: Task/Update is rechecked inside the Project row-lock transaction, and a project-scoped advisory lock serializes quota calculation across replicas.
+- Documented current deletion/retention, antivirus/quarantine, deduplication and uploader-attribution limitations without implying that an individual attachment delete or expiry worker exists.
+- Kept the shipped composite project-reference migration and its fail-closed production preflight intact. This is documentation-only; no schema or runtime changes.
