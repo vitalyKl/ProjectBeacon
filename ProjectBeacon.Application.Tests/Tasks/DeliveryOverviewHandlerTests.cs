@@ -134,6 +134,79 @@ public sealed class DeliveryOverviewHandlerTests : IDisposable
     }
 
 
+
+    [Fact]
+    public async Task OverviewReportsCandidateSnapshotTruncationSeparatelyFromTaskTruncation()
+    {
+        var project = await _db.Projects.SingleAsync(
+            item => item.Id == _projectId,
+            TestContext.Current.CancellationToken);
+        project.SetVersionPolicyJson(ProjectVersionPolicyCatalog.Serialize(
+            new ProjectVersionPolicy("SemVer", 3, null, "v{version}", false, [],
+                ReleaseManagementEnabled: true)));
+
+        var device = DaemonDevice.Create(
+            "candidate-limit-device",
+            _ownerId,
+            "candidate-limit-fp-" + Guid.NewGuid().ToString("N"),
+            "candidate-limit-hash-" + Guid.NewGuid().ToString("N"),
+            "bcd_" + Guid.NewGuid().ToString("N"));
+        var task = TaskItem.Create("Candidate truncation task", _projectId);
+        task.StartPipeline();
+        _db.DaemonDevices.Add(device);
+        _db.Tasks.Add(task);
+
+        for (var index = 0; index < 101; index++)
+        {
+            var version = $"1.2.{index}";
+            var release = Release.Create(
+                $"Candidate release {index}", null, _projectId, version, "main", index);
+            release.TransitionTo(ReleaseStatus.InProgress);
+
+            var candidateId = Guid.NewGuid();
+            var prepareCommandId = Guid.NewGuid();
+            var verifyCommandId = Guid.NewGuid();
+            release.BeginPreparation(device.Id, candidateId, prepareCommandId, "{}");
+            release.RecordPrepareSuccess(prepareCommandId, "{}");
+            release.BeginVerification(device.Id, verifyCommandId);
+
+            var snapshot = ReleaseCandidateSnapshot.Create(
+                _projectId,
+                release.Id,
+                candidateId,
+                device.Id,
+                version,
+                $"v{version}",
+                "main",
+                new string('1', 40),
+                new string('2', 40),
+                new string('3', 40),
+                new string('4', 40),
+                1,
+                release.Revision,
+                new string('5', 64),
+                """{"schemaVersion":2,"warnings":[],"milestones":[]}""",
+                DateTime.UtcNow.AddSeconds(index));
+            release.MarkCandidate(snapshot);
+            _db.Releases.Add(release);
+            _db.ReleaseCandidateSnapshots.Add(snapshot);
+        }
+
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await new GetDeliveryOverviewHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(
+                new GetDeliveryOverviewCommand(
+                    new GetDeliveryOverviewRequest(_projectId),
+                    _ownerActor),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.False(result.Value!.TasksTruncated);
+        Assert.True(result.Value.CandidateSnapshotsTruncated);
+        Assert.Single(result.Value.Tasks);
+    }
+
     [Fact]
     public async Task OverviewLinksImmutableCandidateV2ToItsExactTaskEvidence()
     {
