@@ -4230,4 +4230,5 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="NavDelivery" xml:space="preserve"><value>デリバリー</value></data>
   <data name="NavAiRuntime" xml:space="preserve"><value>AI とランタイム</value></data>
   <data name="NavAdministration" xml:space="preserve"><value>管理</value></data>
+  <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>最近の Release Candidate スナップショットを最大 100 件表示しています。古い Candidate はこの概要には含まれません。すべての証拠を確認するには Roadmap でリリースを開いてください。</value></data>
 </root>
