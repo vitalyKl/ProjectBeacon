@@ -855,6 +855,58 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.Equal(12.5, fetched.Value!.GenerationSeconds);
     }
 
+
+    [Fact]
+    public async Task DeviceCallbacks_RejectWrongDeviceForAppendIdleAndUsageWithoutMutation()
+    {
+        var (projectId, _, _, deviceId, sessionId) = await SeedSessionAsync();
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var ct = TestContext.Current.CancellationToken;
+        var wrongDeviceId = Guid.NewGuid();
+
+        await using (var seed = factory.CreateDbContext())
+        {
+            var session = await seed.ChatSessions.SingleAsync(
+                item => item.Id == sessionId, ct);
+            session.SetStreaming();
+            await seed.SaveChangesAsync(ct);
+        }
+
+        var append = await new AppendChatPartHandler(factory, new ChatEventSignal())
+            .HandleAsync(new AppendChatPartCommand(new AppendChatPartRequest(
+                sessionId, wrongDeviceId, "assistant", "text", "foreign callback", "foreign-part")), ct);
+        var idle = await new MarkChatIdleHandler(factory, new ChatEventSignal())
+            .HandleAsync(new MarkChatIdleCommand(new MarkChatIdleRequest(
+                sessionId, wrongDeviceId)), ct);
+        var usage = await new ReportChatUsageHandler(factory, new ChatEventSignal())
+            .HandleAsync(new ReportChatUsageCommand(new ReportChatUsageRequest(
+                sessionId, wrongDeviceId, 1200, 350, 4, 0.0123, 262144, 12.5)), ct);
+
+        Assert.False(append.Success);
+        Assert.Equal("Chat session not found.", append.Error);
+        Assert.False(idle.Success);
+        Assert.Equal("Chat session not found.", idle.Error);
+        Assert.False(usage.Success);
+        Assert.Equal("Chat session not found.", usage.Error);
+
+        await using var verify = factory.CreateDbContext();
+        var persisted = await verify.ChatSessions.AsNoTracking()
+            .SingleAsync(item => item.Id == sessionId, ct);
+        Assert.Equal(deviceId, persisted.DeviceId);
+        Assert.Equal(ChatSessionStatus.Streaming, persisted.Status);
+        Assert.Null(persisted.UsagePromptTokens);
+        Assert.Null(persisted.UsageCompletionTokens);
+        Assert.Null(persisted.UsageAssistantMessages);
+        Assert.Null(persisted.UsageTotalCost);
+        Assert.Null(persisted.UsageContextLimit);
+        Assert.Null(persisted.UsageGenerationSeconds);
+        Assert.Empty(await verify.ChatParts.AsNoTracking()
+            .Where(part => part.SessionId == sessionId)
+            .ToListAsync(ct));
+    }
+
     [Fact]
     public async Task ReportUsage_WrongDevice_Fails()
     {

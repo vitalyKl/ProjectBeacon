@@ -8,8 +8,10 @@ using System.Text.Json;
 using Application.Chat;
 using Domain.Entities.Chat;
 using Domain.Entities.Devices;
+using Domain.Entities.Identity;
 using Infrastructure.Data;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 using ProjectBeacon.API.Endpoints;
 using Application.Common;
 using Application.Persistence;
@@ -67,6 +69,42 @@ public sealed class ChatEventsHttpTests
             sessionId = session.Id;
         }
         return (client, sessionId);
+    }
+
+
+    private static async Task<(HttpClient Client, Guid SessionId)> OpenForeignOwnedSessionAsync(AuthApiFactory factory)
+    {
+        var (client, ownedSessionId) = await OpenSessionAsync(factory);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BeaconDbContext>();
+        Guid projectId;
+        using (TenantScope.EnterUnscoped())
+        {
+            projectId = await db.ChatSessions.IgnoreQueryFilters()
+                .Where(session => session.Id == ownedSessionId)
+                .Select(session => session.ProjectId)
+                .SingleAsync(TestContext.Current.CancellationToken);
+
+            var foreignUser = User.Create(
+                "chat-events-foreign-" + Guid.NewGuid().ToString("N"),
+                "chat-events-foreign-" + Guid.NewGuid().ToString("N") + "@beacon.local",
+                "hash");
+            var foreignDevice = DaemonDevice.Create(
+                "foreign-chat-owner",
+                foreignUser.Id,
+                "fp-" + Guid.NewGuid().ToString("N"),
+                "hash-" + Guid.NewGuid().ToString("N"),
+                "bcd_" + Guid.NewGuid().ToString("N"));
+            var foreignSession = ChatSession.Create(
+                projectId, foreignDevice.Id, "Private foreign session", "/tmp/foreign");
+            foreignSession.SetExternalSessionId("oc-foreign");
+
+            db.Users.Add(foreignUser);
+            db.DaemonDevices.Add(foreignDevice);
+            db.ChatSessions.Add(foreignSession);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            return (client, foreignSession.Id);
+        }
     }
 
     private static async Task<string> ReadLineAsync(StreamReader reader, CancellationToken ct)
@@ -149,6 +187,23 @@ public sealed class ChatEventsHttpTests
         var response = await client.GetAsync($"/v1/chat/sessions/{Guid.NewGuid()}/events", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType!.MediaType);
+    }
+
+
+    [Fact]
+    public async Task ForeignWorkstationOwner_ReadsPartsAndEvents_NotFound()
+    {
+        await using var factory = new AuthApiFactory();
+        var (client, foreignSessionId) = await OpenForeignOwnedSessionAsync(factory);
+        var ct = TestContext.Current.CancellationToken;
+
+        using var events = await client.GetAsync(
+            $"/v1/chat/sessions/{foreignSessionId}/events", ct);
+        Assert.Equal(HttpStatusCode.NotFound, events.StatusCode);
+
+        using var parts = await client.GetAsync(
+            $"/v1/chat/sessions/{foreignSessionId}/parts", ct);
+        Assert.Equal(HttpStatusCode.NotFound, parts.StatusCode);
     }
 
     [Fact]
