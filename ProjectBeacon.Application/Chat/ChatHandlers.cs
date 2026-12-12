@@ -229,9 +229,9 @@ public class ListChatPartsHandler : ICommandHandler<ListChatPartsCommand, Result
     public async Task<Result<IList<ChatPartDto>>> HandleAsync(ListChatPartsCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var exists = await ChatSessionAccess.FindForUserAsync(
-            db, command.Request.SessionId, command.Request.UserId, ct) is not null;
-        if (!exists)
+        var session = await ChatSessionAccess.FindForUserAsync(
+            db, command.Request.SessionId, command.Request.UserId, ct);
+        if (session is null)
             return Result.Failure<IList<ChatPartDto>>("Chat session not found.");
         var parts = await db.ChatParts
             .Where(p => p.SessionId == command.Request.SessionId)
