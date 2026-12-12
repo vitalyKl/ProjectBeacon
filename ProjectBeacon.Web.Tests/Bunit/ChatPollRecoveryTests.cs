@@ -48,12 +48,12 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
-        // The Dock intentionally does not auto-select a session; choose the seeded
-        // conversation before handing it to the full Chat page.
-        await cut.InvokeAsync(() =>
-            cut.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync(sessionId.ToString()));
         cut.WaitForAssertion(
-            () => Assert.Contains(task.Title, cut.Markup),
+            () =>
+            {
+                Assert.Contains("Context session", cut.Markup);
+                Assert.Contains(task.Title, cut.Markup);
+            },
             TimeSpan.FromSeconds(10));
 
         await cut.InvokeAsync(() =>
@@ -87,6 +87,32 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     }
 
     [Fact]
+    public async Task ChatDockUsesLatestSessionAndDoesNotRenderTheFullChatWorkflow()
+    {
+        await SeedSessionAsync("Older conversation", null);
+        await Task.Delay(20, Xunit.TestContext.Current.CancellationToken);
+        await SeedSessionAsync("Latest conversation", null);
+        AuthAsSeededUser();
+        Bunit.Services.GetRequiredService<NavigationManager>().NavigateTo("/dashboard");
+
+        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Latest conversation", cut.Markup);
+            Assert.DoesNotContain("Older conversation", cut.Markup);
+            Assert.Empty(cut.FindAll(".beacon-chat-log"));
+            Assert.Empty(cut.FindAll(".beacon-chat-config-button"));
+            Assert.Empty(cut.FindAll("button").Where(button =>
+                button.TextContent.Contains("New chat", StringComparison.OrdinalIgnoreCase)
+                || button.TextContent.Contains("Retry", StringComparison.OrdinalIgnoreCase)
+                || button.TextContent.Contains("Abort", StringComparison.OrdinalIgnoreCase)));
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task ChatDock_PollSurvivesTransientFailure()
     {
         var sessionId = await SeedSessionAsync("Session One", null);
@@ -97,12 +123,11 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(150)));
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
-        // The dock deliberately starts without a selected conversation. Selecting an existing
-        // chat explicitly preserves the no-auto-select behavior while exercising live recovery.
-        await cut.InvokeAsync(() =>
-            cut.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync(sessionId.ToString()));
-        cut.WaitForElement(".beacon-chat-part", TimeSpan.FromSeconds(10));
-        Assert.Contains("recovered-marker", cut.Markup);
+        // The Dock automatically uses the most recently active conversation. Its compact
+        // status reflects the recovered session state without rendering the transcript.
+        cut.WaitForElement(".beacon-chat-quick-status[data-chat-status='Streaming']", TimeSpan.FromSeconds(10));
+        Assert.DoesNotContain("recovered-marker", cut.Markup);
+        Assert.Empty(cut.FindAll(".beacon-chat-log"));
     }
 
     [Fact]
@@ -256,6 +281,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
                 var session = await db.ChatSessions.FirstOrDefaultAsync(s => s.Id == command.Request.SessionId, ct);
                 if (session is not null)
                 {
+                    session.SetStreaming();
                     db.ChatParts.Add(ChatPart.Create(session.Id, session.ProjectId, "assistant", "text", "recovered-marker", 0));
                     await db.SaveChangesAsync(ct);
                 }
