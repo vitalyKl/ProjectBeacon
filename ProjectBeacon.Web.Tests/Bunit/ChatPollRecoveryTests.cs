@@ -365,9 +365,10 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
                 _delayed = true;
                 _fetchStarted.TrySetResult();
                 await Task.Delay(_delay, ct);
-                _fetchCompleted.TrySetResult();
             }
-            return await base.HandleAsync(command, ct);
+            var result = await base.HandleAsync(command, ct);
+            _fetchCompleted.TrySetResult();
+            return result;
         }
     }
 }
