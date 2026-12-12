@@ -3747,3 +3747,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Comment timestamps use the existing `LocalTime` component with local date/time format `g`.
 - Added BUnit coverage for author labels, local-time rendering and absence of participant identity fields in markup. Localized EN/DE/JA/RU/ZH.
 - Discussion remains separate from Review Notes, Agent Results & Findings, Agent Requests and Proposal rationale.
+
+
+### Report Candidate snapshot truncation in Delivery Overview
+
+- Candidate snapshot history was independently limited to 100 rows, but only the task-list cap exposed a warning. A project with more than 100 Candidates could therefore look complete while older immutable evidence was omitted.
+- The read model now fetches one extra row to detect truncation, returns `CandidateSnapshotsTruncated`, and the page renders a separate informational warning localized in EN/DE/JA/RU/ZH.
+- Added regression coverage for 101 Candidate snapshots and verified the task-list truncation flag remains independent.
+- Read-only behavior and immutable Candidate records are unchanged.
