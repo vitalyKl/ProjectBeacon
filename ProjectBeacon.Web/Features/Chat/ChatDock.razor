@@ -72,10 +72,6 @@
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_pollErrorMessage</MudAlert>
             }
-            @if (_pollErrorMessage is not null)
-            {
-                <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_pollErrorMessage</MudAlert>
-            }
             @if (_block == "folder")
             {
                 <MudAlert Severity="Severity.Info" Dense="true">@L["ChatNeedsFolder"]</MudAlert>
