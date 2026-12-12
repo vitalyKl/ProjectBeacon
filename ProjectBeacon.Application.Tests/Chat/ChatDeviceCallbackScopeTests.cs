@@ -107,11 +107,12 @@ public sealed class ChatDeviceCallbackScopeTests : IDisposable
             Assert.Equal(sessionProjectId, persisted.ProjectId);
             Assert.Equal(deviceId, persisted.DeviceId);
             Assert.Equal(ChatSessionStatus.Streaming, persisted.Status);
-            Assert.Equal(0, persisted.UsagePromptTokens);
-            Assert.Equal(0, persisted.UsageCompletionTokens);
-            Assert.Equal(0, persisted.UsageAssistantMessages);
-            Assert.Equal(0d, persisted.UsageTotalCost);
+            Assert.Null(persisted.UsagePromptTokens);
+            Assert.Null(persisted.UsageCompletionTokens);
+            Assert.Null(persisted.UsageAssistantMessages);
+            Assert.Null(persisted.UsageTotalCost);
             Assert.Null(persisted.UsageContextLimit);
+            Assert.Null(persisted.UsageGenerationSeconds);
             Assert.Empty(await _db.ChatParts.AsNoTracking()
                 .Where(part => part.SessionId == sessionId)
                 .ToListAsync(ct));
