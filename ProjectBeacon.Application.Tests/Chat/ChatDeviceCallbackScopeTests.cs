@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tests;
 
 using Application.Chat;
 using Application.Common;
+using Application.Persistence;
 using Application.Devices;
 using Domain.Entities.Chat;
 using Domain.Entities.Devices;
