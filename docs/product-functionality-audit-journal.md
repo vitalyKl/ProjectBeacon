@@ -885,3 +885,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Currentness now compares the full projected local landing evidence: status, source SHA, target branch, candidate tree SHA, merge commit SHA, post-merge check result and update timestamp, in addition to the attempt id.
 - Candidate currentness also requires a supported schema-v2 task evidence projection. Unsupported schema versions cannot be labelled current merely because partial identifiers happen to match.
 - Regression coverage verifies a Candidate is initially current, then becomes historical after the same LandingAttempt id transitions from Previewed to Landed. No candidate snapshot, release state or delivery record is mutated by the overview.
+
+
+## 2026-12-12 — Align desktop, mobile and command navigation with product areas
+
+### Navigation IA
+- Replaced the earlier Operate/Intelligence/Planning/Govern drawer and palette grouping with five customer areas: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration.
+- The desktop drawer, mobile More menu and Ctrl+K Command Palette now use the same group names and ordering. The fixed mobile bottom bar continues to pin Overview, Tasks, Inbox and Chat; pinned destinations are not duplicated in More.
+- Delivery overview is grouped with Roadmap and Reports. Context, Decisions and Proposal Inbox are grouped as Project Knowledge. Agents, Workstations, Chat and Connections are grouped as AI & Runtime. Project settings, Create Project, conditional Organization/Billing and Settings remain in Administration.
+- Existing routes, conditional Organization/Billing visibility and live-Pipeline visibility are unchanged. Command Palette remains navigation-only; this is not project-data search.
+- Added BUnit assertions for desktop/mobile group order and Command Palette group labels, localized EN/DE/JA/RU/ZH and updated README/audit documentation. This does not substitute for separate browser/mobile screenshot verification.
