@@ -1,3 +1,14 @@
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Agents
+@using ProjectBeacon.Application.Chat
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject IJSRuntime Js
+@inject AuthenticationStateProvider Auth
+@inject SwitchChatAgentHandler SwitchAgent
+@inject IDialogService DialogService
+
 @if (QuickAccess)
 {
     <div class="beacon-chat-quick">
@@ -49,17 +60,6 @@
 }
 else
 {
-    @using System.Text.Json
-    @using Microsoft.AspNetCore.Components.Authorization
-    @using ProjectBeacon.Application.Authorization
-    @using ProjectBeacon.Application.Agents
-    @using ProjectBeacon.Application.Chat
-    @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
-    @inject IJSRuntime Js
-    @inject AuthenticationStateProvider Auth
-    @inject SwitchChatAgentHandler SwitchAgent
-    @inject IDialogService DialogService
-    
     @if (ShowSessionHead && Session is not null)
     {
         <div class="beacon-chat-session-head">
