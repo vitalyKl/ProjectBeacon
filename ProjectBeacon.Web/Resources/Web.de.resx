@@ -4217,4 +4217,5 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ContextCompileTarget" xml:space="preserve"><value>Kompilierungsziel</value></data>
   <data name="TaskCommentYou" xml:space="preserve"><value>Du</value></data>
   <data name="TaskCommentParticipant" xml:space="preserve"><value>Teilnehmer</value></data>
+  <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>Es werden bis zu 100 aktuelle Release-Candidate-Snapshots angezeigt. Ältere Candidates sind in dieser Übersicht nicht enthalten; öffnen Sie das Release in der Roadmap, um die vollständigen Nachweise zu sehen.</value></data>
 </root>
