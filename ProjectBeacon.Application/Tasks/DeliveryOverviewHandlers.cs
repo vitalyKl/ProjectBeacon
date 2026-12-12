@@ -97,6 +97,7 @@ public sealed record DeliveryOverviewDto(
     DateTime GeneratedAtUtc,
     bool ReleaseManagementEnabled,
     bool TasksTruncated,
+    bool CandidateSnapshotsTruncated,
     int TotalTasks,
     int ReviewedTasks,
     int LocallyLandedTasks,
@@ -211,14 +212,17 @@ public sealed class GetDeliveryOverviewHandler
                     .First());
 
         var releaseCandidatesByTask = new Dictionary<Guid, List<DeliveryCandidateEvidenceDto>>();
+        var candidateSnapshotsTruncated = false;
         if (releaseManagementEnabled)
         {
-            var snapshots = await db.ReleaseCandidateSnapshots.AsNoTracking()
+            var snapshotRows = await db.ReleaseCandidateSnapshots.AsNoTracking()
                 .Where(snapshot => snapshot.ProjectId == projectId)
                 .OrderByDescending(snapshot => snapshot.PreparedAtUtc)
                 .ThenByDescending(snapshot => snapshot.Id)
-                .Take(CandidateSnapshotLimit)
+                .Take(CandidateSnapshotLimit + 1)
                 .ToListAsync(ct);
+            candidateSnapshotsTruncated = snapshotRows.Count > CandidateSnapshotLimit;
+            var snapshots = snapshotRows.Take(CandidateSnapshotLimit).ToArray();
             var releaseIds = snapshots.Select(snapshot => snapshot.ReleaseId).Distinct().ToArray();
             var releases = releaseIds.Length == 0
                 ? new Dictionary<Guid, Release>()
@@ -382,6 +386,7 @@ public sealed class GetDeliveryOverviewHandler
             DateTime.UtcNow,
             releaseManagementEnabled,
             tasksTruncated,
+            candidateSnapshotsTruncated,
             rows.Count,
             rows.Count(row => row.Review is { IsCheckProof: true } or { IsLandingProof: true }),
             rows.Count(row => row.LocalLanding?.Status == "Landed"),
