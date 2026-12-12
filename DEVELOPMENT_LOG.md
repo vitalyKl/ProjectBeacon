@@ -3718,3 +3718,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The section list shows Reviewed/NeedsReview and counts pending drafts with a direct Inbox link. Review and governance actions remain on their existing dedicated flows.
 - The Compiled Brief tab has an independent target selector. Task scope can be compiled under the existing Task/Read authorization, but it cannot be exported to reusable AGENTS.md.
 - Added EN/DE/JA/RU/ZH labels and BUnit coverage for selector independence, Task export disablement, immutable existing scope, unsaved-change confirmation, pending-review link and asynchronous Inbox loading. No backend authorization, context precedence or schema behavior changed.
+
+
+### Candidate currentness compares mutable local landing evidence
+
+- Delivery Overview no longer marks a Candidate current solely because the latest LandingAttempt id matches. It compares captured status, source/target, candidate tree, merge commit, post-merge check result and UpdatedAt.
+- Candidate currentness now requires the supported schema-v2 task evidence projection; unsupported schemas fail closed to historical/unavailable.
+- Added regression coverage for a same-id LandingAttempt transition from Previewed to Landed after Candidate capture. The immutable snapshot remains unchanged; only its currentness label changes.
