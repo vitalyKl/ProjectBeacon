@@ -15,6 +15,7 @@ using ProjectBeacon.API.Endpoints;
 using Application.Common;
 using Application.Persistence;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 
 [Collection("api-http")]
 public sealed class ChatEventsHttpTests
