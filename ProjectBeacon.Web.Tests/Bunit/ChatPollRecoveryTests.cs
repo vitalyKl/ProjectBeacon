@@ -105,12 +105,13 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         var sessionA = await SeedSessionAsync("Session A", "alpha-part");
         DelayedGetSessionHandler? delayed = null;
         Bunit.Services.AddTransient<GetChatSessionHandler>(
-            sp => delayed ??= new DelayedGetSessionHandler(sp.GetRequiredService<IBeaconDbFactory>()));
+            sp => delayed ??= new DelayedGetSessionHandler(
+                sp.GetRequiredService<IBeaconDbFactory>(),
+                TimeSpan.FromMilliseconds(500)));
         AuthAsSeededUser();
         Bunit.Services.GetRequiredService<NavigationManager>().NavigateTo("/dashboard");
-        var signal = Bunit.Services.GetRequiredService<ChatEventSignal>();
         var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
-            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+            .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(100)));
 
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
         cut.WaitForAssertion(
@@ -118,7 +119,6 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             TimeSpan.FromSeconds(10));
 
         var handler = (DelayedGetSessionHandler)Bunit.Services.GetRequiredService<GetChatSessionHandler>();
-        signal.Signal(sessionA);
         await handler.FetchStarted.WaitAsync(TimeSpan.FromSeconds(10));
 
         await cut.InvokeAsync(() =>
@@ -345,6 +345,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
 
     private sealed class DelayedGetSessionHandler : GetChatSessionHandler
     {
+        private readonly TimeSpan _delay;
         private bool _delayed;
         private readonly TaskCompletionSource _fetchStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _fetchCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -352,8 +353,9 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         public Task FetchStarted => _fetchStarted.Task;
         public Task FetchCompleted => _fetchCompleted.Task;
 
-        public DelayedGetSessionHandler(IBeaconDbFactory dbFactory) : base(dbFactory)
+        public DelayedGetSessionHandler(IBeaconDbFactory dbFactory, TimeSpan? delay = null) : base(dbFactory)
         {
+            _delay = delay ?? TimeSpan.FromMilliseconds(100);
         }
 
         public override async Task<Result<ChatSessionDto>> HandleAsync(GetChatSessionCommand command, CancellationToken ct = default)
@@ -362,7 +364,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             {
                 _delayed = true;
                 _fetchStarted.TrySetResult();
-                await Task.Delay(100, ct);
+                await Task.Delay(_delay, ct);
                 _fetchCompleted.TrySetResult();
             }
             return await base.HandleAsync(command, ct);
