@@ -117,6 +117,52 @@ public sealed class ChatPaneTests : BUnitRenderBase
     }
 
     [Fact]
+    public void QuickAccessShowsBoundedPreviewAndShortComposerWithoutFullChatControls()
+    {
+        var session = SessionDto("Quick access") with { PromptTokens = 1024, ContextLimit = 8192 };
+        var longAnswer = new string('x', 300);
+        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+            .Add(p => p.QuickAccess, true)
+            .Add(p => p.Session, session)
+            .Add(p => p.ModelName, "Qwen local")
+            .Add(p => p.Phase, "Completed")
+            .Add(p => p.PhaseLabel, "Completed")
+            .Add(p => p.Draft, "Follow-up")
+            .Add(p => p.Parts, new List<ChatPartDto>
+            {
+                Part(1, "user", "Original prompt"),
+                Part(2, "assistant", longAnswer)
+            }));
+
+        Assert.Single(cut.FindAll(".beacon-chat-quick"));
+        Assert.Empty(cut.FindAll(".beacon-chat-log"));
+        Assert.Empty(cut.FindAll(".beacon-chat-config-button"));
+        Assert.Empty(cut.FindAll(".beacon-chat-mode-toggle"));
+        Assert.Empty(cut.FindAll(".beacon-chat-question-tabs"));
+        Assert.Contains("Quick access", cut.Markup);
+        Assert.Contains("Qwen local", cut.Markup);
+        Assert.Contains("Follow-up", cut.Markup);
+        var preview = cut.Find(".beacon-chat-quick-preview").TextContent;
+        Assert.Equal(241, preview.Length);
+        Assert.EndsWith("…", preview);
+        Assert.DoesNotContain(new string('x', 242), preview);
+        Assert.Contains("1,024 / 8,192", cut.Find(".beacon-chat-quick-usage").TextContent);
+    }
+
+    [Fact]
+    public void QuickAccessShowsPendingQuestionNoticeAndDisablesQuickPrompt()
+    {
+        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+            .Add(p => p.QuickAccess, true)
+            .Add(p => p.Session, SessionDto("Pending question"))
+            .Add(p => p.Parts, new List<ChatPartDto> { QuestionPart(Guid.NewGuid(), answered: false) }));
+
+        Assert.Contains("unanswered questions", cut.Find(".beacon-chat-quick-attention").TextContent);
+        Assert.True(cut.Find("textarea").HasAttribute("disabled"));
+        Assert.True(cut.Find(".beacon-chat-quick-compose button").HasAttribute("disabled"));
+    }
+
+    [Fact]
     public void Follow_InitialLoadStartsAtLatestPart()
     {
         Bunit.JSInterop.SetupVoid("BeaconChat.jumpToLatest", _ => true);
