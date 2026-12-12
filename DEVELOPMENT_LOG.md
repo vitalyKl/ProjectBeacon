@@ -3779,3 +3779,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - `MarkChatIdleHandler` and `ReportChatUsageHandler` now apply the same resolved-`ProjectId` check as `AppendChatPartHandler`, in addition to the exact `ChatSession.DeviceId` binding.
 - A user-owned workstation attached to multiple projects cannot use a request scoped to one project to update a Chat session belonging to another project. Unscoped device callbacks remain bound to the exact session/device pair.
 - Added a regression test covering Append, Idle and Usage from the sibling-project scope and proving that no session, usage or transcript state changes.
+
+
+### Reconcile API authorization appendix with current endpoint mappings
+
+- Compared current mapped endpoint declarations against the manual `ProjectBeacon-authorization-matrix.md` appendix. The existing `EndpointAuthorizationInventoryTests` already enforces a typed actor/anonymous policy for every `/v1` route; the manual appendix was incomplete for newer Project, Device, Pipeline, attachment, workspace, Eval and operator Audit routes.
+- Added those route families with explicit route actor/capability and their Application-level tenant/resource checks.
+- Corrected the matrix's stale Project delete, ProjectMember/ProjectInvite seat-capacity, runtime access revocation and Context export statements to match merged PRs #399, #396, #330 and #331.
+- The mechanical route classification is complete; the wider customer/control route-to-UI and handler authorization review remains open and must not be inferred from route metadata alone.
