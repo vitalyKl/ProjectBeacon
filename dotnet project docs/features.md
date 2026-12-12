@@ -25,6 +25,8 @@ Customer self-hosted deployments and self-host licensing are not supported produ
 
 Customer routes: /dashboard, /board, /backlog, /task/{taskId}, /chat.
 
+Navigation groups are shared by the desktop drawer, mobile More menu and Ctrl+K Command Palette: Workspace (Overview, Tasks, Backlog, conditional Pipeline), Project Knowledge (Context, Decisions, Proposal Inbox), Delivery (Delivery overview, Roadmap, Reports), AI & Runtime (Agents, Workstations, Chat, Connections) and Administration (Projects, Create Project, conditional Organization/Billing, Settings). Search remains a global entry point; the mobile bottom bar pins Overview, Tasks, Inbox and Chat without duplicating them in More.
+
 - Dashboard — operational overview of active work, attention items, active pipeline, workstation health, host load, recent tasks and project brief. The Pulse brief includes only `goals` and `definition_of_done` sections in Project scope with Reviewed state; Repo/Path/Task guidance and NeedsReview drafts are excluded. Recent task dates are explicitly labelled Created or Completed; they are not a full task activity/change history.
 - Board — Kanban view of project tasks and status changes.
 - Backlog — tabular/list-oriented view of the same task set, with task creation and project metadata.
