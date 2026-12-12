@@ -4194,4 +4194,5 @@
   <data name="ContextCompileTarget" xml:space="preserve"><value>Цель компиляции</value></data>
   <data name="TaskCommentYou" xml:space="preserve"><value>Вы</value></data>
   <data name="TaskCommentParticipant" xml:space="preserve"><value>Участник</value></data>
+  <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>Показаны до 100 последних снимков Release Candidate. Более ранние Candidate не входят в этот обзор; откройте релиз в Roadmap, чтобы посмотреть полные доказательства.</value></data>
 </root>
