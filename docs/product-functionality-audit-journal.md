@@ -963,3 +963,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - `Open full chat` preserves the exact session and current task route context. The full page continues to revalidate the task under the authenticated actor and exact project before forwarding it on later prompts.
 - Added BUnit regression coverage for quick-mode preview and boundaries, pending-question behavior, polling recovery, latest-session selection on repeated open, and session/task handoff. The existing hidden-Dock polling guard remains in place.
 - Remaining: extract the duplicated host polling/session orchestration into a common controller where the ownership/lifecycle boundaries permit it, and perform browser-level mobile/visual-viewport/keyboard verification. No schema or API changes.
+
+
+## 2026-12-12 — Reconcile authorization matrix with current lifecycle and tenancy controls
+
+- The current-behavior matrix still described Project deletion as physical/no-retention, Project invite seats as unreserved, direct ProjectMember addition as bypassing seat capacity, and the project metadata/proxy-status scope checks as unresolved. Those entries predated merged PRs #396, #399 and the runtime-consent hardening work.
+- Reconciled the project resource summary and exact Project DELETE/member/invite route entries with the current handlers: Org Owner/System Admin-only 30-day Trash lifecycle; shared Org/Project seat reservations and direct-add capacity checks; membership revocation detaches exact runtime bindings and cancels pending project commands only when no effective access remains.
+- Closed the stale Project metadata read note against `GetProjectHandler`'s exact `Project/Read` check. Updated proxy status to reflect exact tenant-selected project scope and online `ProjectRuntime` consent.
+- Kept the distinct Personal workspace lifecycle, self-service onboarding, payer/payment method and payment-provider work explicitly open. The shared Team seat evaluator is implemented; billing/business policy is not implied by that change.
+- Documentation-only change; no authorization, persistence or runtime behavior changed.

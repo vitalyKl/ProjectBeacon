@@ -3787,3 +3787,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The Dock now selects the most recently active session on every open instead of presenting a second conversation selector; it does not retain a stale session after being closed while a newer conversation is created. `Open full chat` continues to forward both the selected `sessionId` and current task context; the full page revalidates Task/Read before reusing it.
 - Unanswered Chat questions disable Dock sending and direct the user to the full workflow. Quick prompts use the account's configured default model.
 - Added BUnit coverage for bounded preview, hidden full-chat controls, pending-question guard, recovery polling, latest-session selection after reopening and session/task handoff. The remaining duplicate host polling/controller state and browser-level mobile/keyboard verification are still open.
+
+
+### Reconcile authorization matrix with current lifecycle, seat and runtime controls
+
+- Updated the current-behavior matrix after checking the merged Project trash/restore/purge handlers, shared Org/Project seat capacity paths and runtime-consent model.
+- Corrected stale route notes for Project DELETE, direct ProjectMember add/remove, Project invitation reservation, Project metadata reads and model proxy status.
+- Kept Personal workspace onboarding and provider-backed billing as open commercial/product work; no behavior change or pricing assumption was introduced.
