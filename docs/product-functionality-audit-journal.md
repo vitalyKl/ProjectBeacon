@@ -866,3 +866,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Regression tests cover direct external symlinks, symlink-plus-`..` escapes, literal/encoded file-URI traversal and a safe in-worktree file URI.
 - The `run_command` tool description and rejection diagnostic no longer imply that the agent cannot access the real project directory. They state that the worktree is not an OS sandbox and child processes retain the workstation user's file/network permissions.
 - This remains a defense-in-depth check for explicit argv path arguments only. It does not sandbox arbitrary code, script-mediated file/network access or TOCTOU changes; a restricted container or low-privilege OS account is required for a stronger boundary.
+
+
+## 2026-12-12 — Candidate currentness follows mutable landing evidence
+
+- Delivery Overview previously considered a Candidate's local landing evidence current when only the `LandingAttemptId` matched. A landing attempt retains its id while its state advances (for example Previewed → Landed → Reverted), so the overview could incorrectly keep showing a Candidate as matching current evidence after the captured landing facts changed.
+- Currentness now compares the full projected local landing evidence: status, source SHA, target branch, candidate tree SHA, merge commit SHA, post-merge check result and update timestamp, in addition to the attempt id.
+- Candidate currentness also requires a supported schema-v2 task evidence projection. Unsupported schema versions cannot be labelled current merely because partial identifiers happen to match.
+- Regression coverage verifies a Candidate is initially current, then becomes historical after the same LandingAttempt id transitions from Previewed to Landed. No candidate snapshot, release state or delivery record is mutated by the overview.
