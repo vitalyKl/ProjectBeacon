@@ -484,8 +484,6 @@ The generic `GET /v1/projects/{projectId}/content-versions` route also performs 
 | POST | `/v1/devices/me/remote-landings/status` | DeviceEndpoints.cs | Device | — | Authenticated DeviceId; exact pending/known remote landing proof and source/task binding | device/task/proof | Status callback cannot choose an unrelated task or workstation. |
 | POST | `/v1/devices/me/remote-landings/failure` | DeviceEndpoints.cs | Device | — | Authenticated DeviceId; exact task/attempt and remote operation state | device/task/attempt | Failure reporting is a typed state transition; arbitrary payloads are not exposed as customer notification content. |
 | GET | `/v1/devices/me/tasks/{taskId:guid}/workspace-bootstrap` | DeviceEndpoints.cs | Device | — | Task.PipelineDeviceId must equal authenticated DeviceId and the exact ProjectRuntime binding must remain attached | device/task/project | Hotfix branch/commit comes from published Release proof, not client-supplied branch or local HEAD. |
-| GET | `/v1/devices/me/provider-connections` | DeviceEndpoints.cs | Device | — | Authenticated DeviceId resolves only its owning user's configured provider connections | device owner | Device-only secret delivery for that user's local runtime; does not grant another project member access to provider credentials. |
-| GET | `/v1/devices/me/llamaswap-config` | DeviceEndpoints.cs | Device | — | Authenticated DeviceId resolves only the device owner's model proxy configuration | device owner | Does not disclose another user's local model configuration. |
 
 ### 4.21 Task attachments and workspace routes
 
