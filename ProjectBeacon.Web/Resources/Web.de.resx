@@ -4217,4 +4217,9 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ContextCompileTarget" xml:space="preserve"><value>Kompilierungsziel</value></data>
   <data name="TaskCommentYou" xml:space="preserve"><value>Du</value></data>
   <data name="TaskCommentParticipant" xml:space="preserve"><value>Teilnehmer</value></data>
+  <data name="NavWorkspace" xml:space="preserve"><value>Arbeitsbereich</value></data>
+  <data name="NavProjectKnowledge" xml:space="preserve"><value>Projektwissen</value></data>
+  <data name="NavDelivery" xml:space="preserve"><value>Bereitstellung</value></data>
+  <data name="NavAiRuntime" xml:space="preserve"><value>KI &amp; Laufzeit</value></data>
+  <data name="NavAdministration" xml:space="preserve"><value>Verwaltung</value></data>
 </root>
