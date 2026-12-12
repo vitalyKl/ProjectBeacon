@@ -923,3 +923,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The mobile bottom bar still pins Overview, Tasks, Inbox and Chat. More contains the remaining routes under the same headings and does not duplicate those four pinned destinations. Search remains separately accessible.
 - Added BUnit assertions for desktop group order, mobile More group order and reachability, and Command Palette grouping. Localized group labels in EN/DE/JA/RU/ZH.
 - Routes, deep links, permissions, organization/billing visibility and Pipeline conditional visibility are unchanged. Browser screenshot verification remains a separate acceptance step.
+
+
+## 2026-12-12 — Report Candidate snapshot truncation in Delivery Overview
+
+### Confirmed completeness gap and correction
+- Delivery Overview already capped delivery-relevant tasks at 100 and showed a warning when task rows were truncated. Its independent Candidate snapshot query also capped the result at 100, but that limit had no corresponding signal; a project with more than 100 Candidate snapshots could appear to have a complete Candidate history.
+- The read model now takes `CandidateSnapshotLimit + 1`, projects at most 100 snapshots and exposes a separate `CandidateSnapshotsTruncated` flag. The UI shows an independent informational warning and localizes it in EN/DE/JA/RU/ZH.
+- Added regression coverage with 101 immutable Candidate snapshots, verifying that Candidate truncation is true while task truncation remains false.
+- No Candidate snapshot is modified or deleted; the read-only limit and project-scoped authorization remain unchanged.
