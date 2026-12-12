@@ -1,6 +1,8 @@
 namespace ProjectBeacon.Web.Tests.Bunit;
 
 using System.Security.Claims;
+using Bunit;
+using Bunit.TestDoubles;
 using Application.Admin;
 using Application.Audit;
 using Microsoft.AspNetCore.Components;
@@ -31,7 +33,7 @@ public sealed class ControlPlaneAuditAuthorizationTests : BUnitRenderBase
         user.AssignOperatorRole(nameof(OperatorRole.SystemAdministrator));
         DbContext.SaveChanges();
 
-        var auth = Bunit.Services.GetRequiredService<Bunit.TestDoubles.FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
