@@ -952,3 +952,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Idle and Usage now return the same not-found result when a resolved project scope does not match the session ProjectId. Unscoped device callback requests continue to use the exact session/device binding.
 - Added regression coverage with one workstation attached to two projects; Append, Idle and Usage callbacks issued in the sibling-project scope all fail without changing session status, usage totals or transcript parts.
 - No schema or route changes.
+
+
+## 2026-12-12 — Reconcile authorization matrix with current lifecycle and tenancy controls
+
+- The current-behavior matrix still described Project deletion as physical/no-retention, Project invite seats as unreserved, direct ProjectMember addition as bypassing seat capacity, and the project metadata/proxy-status scope checks as unresolved. Those entries predated merged PRs #396, #399 and the runtime-consent hardening work.
+- Reconciled the project resource summary and exact Project DELETE/member/invite route entries with the current handlers: Org Owner/System Admin-only 30-day Trash lifecycle; shared Org/Project seat reservations and direct-add capacity checks; membership revocation detaches exact runtime bindings and cancels pending project commands only when no effective access remains.
+- Closed the stale Project metadata read note against `GetProjectHandler`'s exact `Project/Read` check. Updated proxy status to reflect exact tenant-selected project scope and online `ProjectRuntime` consent.
+- Kept the distinct Personal workspace lifecycle, self-service onboarding, payer/payment method and payment-provider work explicitly open. The shared Team seat evaluator is implemented; billing/business policy is not implied by that change.
+- Documentation-only change; no authorization, persistence or runtime behavior changed.
