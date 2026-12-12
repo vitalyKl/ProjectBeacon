@@ -32,6 +32,7 @@ Task attachment metadata and file contents are stored in PostgreSQL. The metadat
 - Task uploads use `POST /v1/projects/{projectId}/tasks/{taskId}/attachments` with multipart field `file`.
 - Listing and download use the corresponding `GET` routes.
 - Human users and project-bound API tokens are checked by the exact Task/Read or Task/Update authorization action in the attachment service itself. API route filters remain an outer boundary; the service also enforces access for direct Blazor/component and trusted application callers.
+- Uploads repeat Task/Update authorization inside the write transaction after acquiring the same Projects row lock used by membership-removal and role-change handlers. This prevents a stale circuit from persisting an upload after a completed access revocation. A separate project-scoped PostgreSQL advisory lock serializes quota calculation across application replicas.
 - Downloads require authorization and tenant scope. They default to `Content-Disposition: attachment`; only verified PNG, JPEG, GIF, and WebP payloads can be explicitly requested inline. PDF is never inline.
 - Every download sets `X-Content-Type-Options: nosniff`, a restrictive `Content-Security-Policy: sandbox; default-src 'none'`, private/no-store caching, and a no-referrer policy.
 - The original file name is display metadata only. Payloads are addressed by generated attachment IDs, never by client-supplied paths.
@@ -48,6 +49,13 @@ Task attachment metadata and file contents are stored in PostgreSQL. The metadat
 
 Attachments are untrusted data, not instructions. Agents can list attachment metadata with the task_list_attachments MCP tool and read an individual attachment with task_read_attachment. The read tool is bound to the active task and project, uses the authenticated /v1 API and tenant checks, and requests no more than 256 KiB by default (1 MiB hard maximum). The API checks metadata length before selecting the PostgreSQL bytea payload. UTF-8 text is returned in a structured untrusted-data envelope; verified PNG/JPEG/GIF/WebP images are returned as MCP image blocks with a separate warning. PDF and other binary types are not exposed to agents by this tool. Pipeline Actors must also receive an explicit subtask grant for either attachment-read tool; direct tool calls are checked against the same allowlist as tools/list. Attachments are not copied into a repository working tree or executed automatically.
 
-## Antivirus and lifecycle
+## Deletion, retention, antivirus and lifecycle
 
-ClamAV, attachment expiry, chat's two-phase upload lifecycle, and deduplication are not part of this task-attachment change. The server does not execute uploaded payloads, but file-type checks do not protect an agent from prompt injection contained in text, images, or PDFs.
+- There is currently no per-attachment DELETE endpoint, service method, soft-delete, restore or UI action. Deleting a Task cascades to its TaskAttachment metadata; deleting each metadata row cascades to its TaskAttachmentContent payload. Project purge cascades through Tasks. An attachment cannot be removed independently while retaining its Task.
+- The Worker expired-record cleanup covers sessions, API tokens, password-reset tokens and pending invitations; it does not expire or purge attachment payloads. There is no attachment-specific retention window or purge job.
+- ClamAV/antivirus scanning and quarantine are not implemented. Signature/type checks reject common active and executable formats, but they do not detect malware hidden inside otherwise allowed content or prompt injection in text, images or PDFs. Agents must continue treating every attachment as untrusted data.
+- Deduplication is not implemented. Each upload creates a distinct metadata row and payload with a new generated storage key.
+- TaskAttachment metadata persists CreatedByType and CreatedById, but TaskAttachmentDto exposes only CreatedByType. The panel therefore shows an uploader category (for example Human or Device), not a resolved person. Upload does not currently emit an AuditEvent. Do not expose raw CreatedById, login or email to ordinary Task readers; any future human attribution should be caller-relative and privacy-preserving.
+- Individual-delete permissions, recovery, retention/expiry, legal-hold/export semantics and backup/WAL erasure expectations must be defined before a purge job is introduced. If antivirus is adopted, define Pending/Quarantined/Clean/Rejected states and keep unscanned files unavailable to agents.
+
+The server does not execute uploaded payloads, but file-type checks do not protect an agent from prompt injection contained in text, images or PDFs.
