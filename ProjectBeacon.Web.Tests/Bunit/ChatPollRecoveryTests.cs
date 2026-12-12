@@ -98,6 +98,55 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         Assert.Contains("newest-preview", cut.Find(".beacon-chat-quick-preview").TextContent);
     }
 
+
+    [Fact]
+    public async Task ChatDock_ReopenWithNewSession_DiscardsStaleInFlightPoll()
+    {
+        var sessionA = await SeedSessionAsync("Session A", "alpha-part");
+        DelayedGetSessionHandler? delayed = null;
+        Bunit.Services.AddTransient<GetChatSessionHandler>(
+            sp => delayed ??= new DelayedGetSessionHandler(sp.GetRequiredService<IBeaconDbFactory>()));
+        AuthAsSeededUser();
+        Bunit.Services.GetRequiredService<NavigationManager>().NavigateTo("/dashboard");
+        var signal = Bunit.Services.GetRequiredService<ChatEventSignal>();
+        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () => Assert.Contains("Session A", cut.Find(".beacon-chat-quick").TextContent),
+            TimeSpan.FromSeconds(10));
+
+        var handler = (DelayedGetSessionHandler)Bunit.Services.GetRequiredService<GetChatSessionHandler>();
+        signal.Signal(sessionA);
+        await handler.FetchStarted.WaitAsync(TimeSpan.FromSeconds(10));
+
+        await cut.InvokeAsync(() =>
+            cut.Find("button[aria-label='Close']").Click(new MouseEventArgs()));
+        await SeedSessionAsync("Session B", "beta-part");
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () =>
+            {
+                var quick = cut.Find(".beacon-chat-quick").TextContent;
+                Assert.Contains("Session B", quick);
+                Assert.Contains("beta-part", cut.Find(".beacon-chat-quick-preview").TextContent);
+            },
+            TimeSpan.FromSeconds(10));
+
+        await handler.FetchCompleted.WaitAsync(TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(
+            () =>
+            {
+                var quick = cut.Find(".beacon-chat-quick").TextContent;
+                Assert.Contains("Session B", quick);
+                Assert.DoesNotContain("Session A", quick);
+                Assert.Contains("beta-part", cut.Find(".beacon-chat-quick-preview").TextContent);
+                Assert.DoesNotContain("alpha-part", cut.Find(".beacon-chat-quick-preview").TextContent);
+            },
+            TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public async Task ChatPage_RestoresTaskContextFromQueryAndDisplaysContext()
     {
