@@ -717,7 +717,7 @@ Scope and sequence:
 
 | Документ | Обнаруженное расхождение | Действие |
 |---|---|---|
-| README.md | Drawer groups не отражают актуальные Planning/Connections/Inbox/Backlog и mobile More navigation | Обновить после утверждения новой IA |
+| README.md / MainLayout / CommandPalette | Drawer, mobile More and Ctrl+K previously used inconsistent Operate/Intelligence/Planning/Govern groupings and omitted several destinations from the same semantic area | IMPLEMENTED — five shared groups: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration. Desktop, mobile More and Command Palette share the same ordering; pinned bottom-nav routes are not duplicated. Route, permission and live-Pipeline conditions are unchanged. Browser/mobile screenshot verification remains separate. |
 | dotnet project docs/mcp-host.md | Current contract describes `NativeAgentRuntime`, local execution in `beacon client`, and explicitly no `opencode serve` dependency; old OpenCode references survive only in historical migration/archive records | RESOLVED — verified 9 Dec 2026 |
 | SECURITY.md | Current security document contains no OpenCode runtime/config or credential entry; workstation trust boundaries are described through Beacon client and native runtime | RESOLVED — verified 9 Dec 2026 |
 | UI/UX roadmap v1.1 | Ревью от 30 сентября содержит P0-наблюдения, часть которых уже устранена; не отражает полностью UI composition work от 3 декабря | Добавить статус и ссылки на актуальный journal |
