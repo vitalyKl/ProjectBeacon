@@ -16,6 +16,36 @@ public sealed class TaskAttachment : Entity, IProjectScoped
     public string CreatedByType { get; private set; } = "Human";
     public Guid? CreatedById { get; private set; }
     public DateTime CreatedAt { get; private set; }
+    public DateTime? DeletedAtUtc { get; private set; }
+    public string? DeletedByType { get; private set; }
+    public Guid? DeletedById { get; private set; }
+
+    public bool IsDeleted => DeletedAtUtc.HasValue;
+
+    public void MarkDeleted(DateTime deletedAtUtc, string deletedByType, Guid? deletedById)
+    {
+        if (deletedAtUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Attachment deletion time must be UTC.", nameof(deletedAtUtc));
+        ArgumentException.ThrowIfNullOrWhiteSpace(deletedByType);
+        if (deletedByType.Length > 24)
+            throw new ArgumentException("Attachment deletion actor type is too long.", nameof(deletedByType));
+        if (IsDeleted)
+            throw new InvalidOperationException("Attachment is already deleted.");
+
+        DeletedAtUtc = deletedAtUtc;
+        DeletedByType = deletedByType;
+        DeletedById = deletedById;
+    }
+
+    public void Restore()
+    {
+        if (!IsDeleted)
+            throw new InvalidOperationException("Attachment is not deleted.");
+
+        DeletedAtUtc = null;
+        DeletedByType = null;
+        DeletedById = null;
+    }
 
     public static TaskAttachment Create(
         Guid projectId, Guid taskId, string fileName, string contentType,
