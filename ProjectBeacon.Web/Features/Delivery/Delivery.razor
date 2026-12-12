@@ -82,6 +82,12 @@ else
                 @L["DeliveryRecentLimit"]
             </MudAlert>
         }
+        @if (_overview.CandidateSnapshotsTruncated)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true">
+                @L["DeliveryCandidateRecentLimit"]
+            </MudAlert>
+        }
         @if (!_overview.ReleaseManagementEnabled)
         {
             <MudAlert Severity="Severity.Info" Dense="true">
