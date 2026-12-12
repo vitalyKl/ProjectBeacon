@@ -4230,4 +4230,5 @@
   <data name="NavDelivery" xml:space="preserve"><value>交付</value></data>
   <data name="NavAiRuntime" xml:space="preserve"><value>AI 与运行时</value></data>
   <data name="NavAdministration" xml:space="preserve"><value>管理</value></data>
+  <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>此处最多显示最近的 100 个 Release Candidate 快照。更早的 Candidate 不会出现在此概览中；请在 Roadmap 中打开 Release 查看完整证据。</value></data>
 </root>

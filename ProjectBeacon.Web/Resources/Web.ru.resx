@@ -4199,4 +4199,5 @@
   <data name="NavDelivery" xml:space="preserve"><value>Поставка</value></data>
   <data name="NavAiRuntime" xml:space="preserve"><value>ИИ и среда выполнения</value></data>
   <data name="NavAdministration" xml:space="preserve"><value>Администрирование</value></data>
+  <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>Показаны до 100 последних снимков Release Candidate. Более ранние Candidate не входят в этот обзор; откройте релиз в Roadmap, чтобы посмотреть полные доказательства.</value></data>
 </root>
