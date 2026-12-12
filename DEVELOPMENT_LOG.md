@@ -3725,3 +3725,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Delivery Overview no longer marks a Candidate current solely because the latest LandingAttempt id matches. It compares captured status, source/target, candidate tree, merge commit, post-merge check result and UpdatedAt.
 - Candidate currentness now requires the supported schema-v2 task evidence projection; unsupported schemas fail closed to historical/unavailable.
 - Added regression coverage for a same-id LandingAttempt transition from Previewed to Landed after Candidate capture. The immutable snapshot remains unchanged; only its currentness label changes.
+
+
+### Safe author and local-time metadata in Task Discussion
+
+- Task Discussion now labels the authenticated caller's own comments as `You` and all other authors as `Participant`; it does not display other participants' login, email or UserId.
+- Comment timestamps use the existing `LocalTime` component with local date/time format `g`.
+- Added BUnit coverage for author labels, local-time rendering and absence of participant identity fields in markup. Localized EN/DE/JA/RU/ZH.
+- Discussion remains distinct from Review Notes, Agent Results & Findings, Agent Requests and Proposal rationale.
