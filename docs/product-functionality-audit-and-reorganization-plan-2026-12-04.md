@@ -184,7 +184,7 @@ Task UI прошёл отдельную компоновочную работу.
 
 | Функция | Текущее место | Решение | Целевое действие |
 |---|---|---|---|
-| Context sections | Context | KEEP | Оставить основным источником проектного контекста |
+| Context sections | Context | KEEP | Оставить основным источником проектного контекста. UI поддерживает Project/Repo/Path/Task scope, фиксирует scope существующей секции при редактировании, показывает Reviewed/NeedsReview и ведёт к Inbox для проверки черновиков. Compile имеет отдельный target selector; Task scope компилируется при Task/Read, но не экспортируется в общий AGENTS.md. |
 | Project description | Context / Project Settings | CLARIFY OWNERSHIP | Определить одну основную точку редактирования и показывать ссылку из другой |
 | Context history / restore | Context | KEEP | Сохранить revision history и восстановление как новую ревизию |
 | Export AGENTS.md | Context | KEEP | Оставить экспортом проекции контекста, не превращать файл в отдельную систему хранения |

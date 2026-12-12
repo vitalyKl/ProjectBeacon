@@ -3709,3 +3709,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Literal and percent-encoded dot segments, plus encoded separators in `file://` URIs, are rejected before URI normalization can erase the original path segments. Ordinary in-worktree file URIs remain accepted.
 - The `run_command` tool description and validation error state the actual trust boundary: the worktree is not an OS sandbox, and child scripts retain the workstation user's file/network permissions.
 - Added cross-platform regression coverage for direct symlink, symlink-plus-parent, literal/encoded file-URI traversal, and a valid in-worktree file URI. The check is defense in depth for explicit argv paths only; it does not sandbox arbitrary script behavior or close TOCTOU races.
+
+
+### Scoped Project Knowledge editor and independent compile target
+
+- Context authoring now offers Project, Repo, Path and Task scope. Repo targets come from `ListMyProjectsHandler` filtered to the active Org (direct ProjectMember or inherited Org Owner/Admin); Task targets come from `ListProjectTasksHandler` for the exact current ProjectId.
+- An existing section keeps its scope and section type fixed while editing. Starting a new section or changing the selected section prompts before discarding unsaved title/body/scope changes.
+- The section list shows Reviewed/NeedsReview and counts pending drafts with a direct Inbox link. Review and governance actions remain on their existing dedicated flows.
+- The Compiled Brief tab has an independent target selector. Task scope can be compiled under the existing Task/Read authorization, but it cannot be exported to reusable AGENTS.md.
+- Added EN/DE/JA/RU/ZH labels and BUnit coverage for selector independence, Task export disablement, immutable existing scope, unsaved-change confirmation, pending-review link and asynchronous Inbox loading. No backend authorization, context precedence or schema behavior changed.

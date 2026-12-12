@@ -866,3 +866,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Regression tests cover direct external symlinks, symlink-plus-`..` escapes, literal/encoded file-URI traversal and a safe in-worktree file URI.
 - The `run_command` tool description and rejection diagnostic no longer imply that the agent cannot access the real project directory. They state that the worktree is not an OS sandbox and child processes retain the workstation user's file/network permissions.
 - This remains a defense-in-depth check for explicit argv path arguments only. It does not sandbox arbitrary code, script-mediated file/network access or TOCTOU changes; a restricted container or low-privilege OS account is required for a stronger boundary.
+
+
+## 2026-12-12 — Scoped Project Knowledge editor and independent compile target
+
+### UI gap and correction
+- The Context page could list and edit sections but created every new section at Project scope. The Compiled Brief action also always used the Project-wide target, even though the Application handlers already supported Repo, Path and Task scope.
+- Authoring now offers Project/Repo/Path/Task targets. Repo options are limited to accessible projects in the active Org (direct ProjectMember or inherited Org Owner/Admin); Task options are limited to tasks in the exact current project.
+- Existing sections keep their original scope and section type while editing because these fields participate in section identity. Starting a new section or selecting another section prompts before discarding unsaved title/body/scope changes.
+- The list shows Reviewed/NeedsReview labels and a count with a link to the existing Inbox for pending drafts. It does not duplicate approval or governance actions.
+- Compile target selection is independent of authoring scope. Task-scoped brief compilation remains behind the existing Task/Read check and can include task title/description; Task scope cannot be exported to reusable AGENTS.md. Existing same-Org Repo checks and exact-project Task checks in Application remain authoritative.
+- Added BUnit coverage for independent selectors, Task compile vs export, fixed existing scope, unsaved-change confirmation, review-state visibility and Inbox loading. No backend authorization, context precedence, persistence or schema changes.
