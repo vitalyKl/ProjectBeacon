@@ -4225,4 +4225,5 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ContextCompileTarget" xml:space="preserve"><value>コンパイル対象</value></data>
   <data name="TaskCommentYou" xml:space="preserve"><value>あなた</value></data>
   <data name="TaskCommentParticipant" xml:space="preserve"><value>参加者</value></data>
+  <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>最近の Release Candidate スナップショットを最大 100 件表示しています。古い Candidate はこの概要には含まれません。すべての証拠を確認するには Roadmap でリリースを開いてください。</value></data>
 </root>
