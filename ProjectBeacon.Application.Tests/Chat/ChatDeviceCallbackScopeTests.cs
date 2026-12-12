@@ -2,7 +2,6 @@ namespace ProjectBeacon.Application.Tests;
 
 using Application.Chat;
 using Application.Common;
-using Application.Persistence;
 using Application.Devices;
 using Domain.Entities.Chat;
 using Domain.Entities.Devices;
@@ -82,7 +81,7 @@ public sealed class ChatDeviceCallbackScopeTests : IDisposable
 
         // Simulate a device callback issued in the request's already-resolved sibling
         // project scope. Device ownership alone must not override that project boundary.
-        var tenant = new TenantContext();
+        var tenant = new ProjectBeacon.Application.Persistence.TenantContext();
         tenant.Assign(requestProjectId, null, false);
         var factory = HandlerSqlite.Factory(_connection, tenant);
         var ct = TestContext.Current.CancellationToken;
