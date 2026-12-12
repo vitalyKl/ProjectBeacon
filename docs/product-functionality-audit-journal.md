@@ -913,3 +913,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Comment timestamps now use the user's local date/time format (`g`) through the existing `LocalTime` component. The comment body and task authorization model are unchanged.
 - Added BUnit regression coverage for both labels, local-time format, and the absence of participant email/login in rendered markup. Localized EN/DE/JA/RU/ZH.
 - This improves the Discussion surface only. Review Notes, Agent Results & Findings, Agent Requests and Proposal rationale remain separate.
+
+
+## 2026-12-12 — Report Candidate snapshot truncation in Delivery Overview
+
+### Confirmed completeness gap and correction
+- Delivery Overview already capped delivery-relevant tasks at 100 and showed a warning when task rows were truncated. Its independent Candidate snapshot query also capped the result at 100, but that limit had no corresponding signal; a project with more than 100 Candidate snapshots could appear to have a complete Candidate history.
+- The read model now takes `CandidateSnapshotLimit + 1`, projects at most 100 snapshots and exposes a separate `CandidateSnapshotsTruncated` flag. The UI shows an independent informational warning and localizes it in EN/DE/JA/RU/ZH.
+- Added regression coverage with 101 immutable Candidate snapshots, verifying that Candidate truncation is true while task truncation remains false.
+- No Candidate snapshot is modified or deleted; the read-only limit and project-scoped authorization remain unchanged.
