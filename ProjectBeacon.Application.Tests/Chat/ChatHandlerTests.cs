@@ -5,6 +5,7 @@ using Application.Common;
 using Application.Chat;
 using Application.Devices;
 using Domain.Entities.Identity;
+using Domain.Entities.Devices;
 using Domain.Entities.Chat;
 using Domain.Entities.Projects;
 using Domain.Enums;
