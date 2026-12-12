@@ -3784,6 +3784,6 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 ### Simplify ChatDock to compact quick access
 
 - Reused the shared `ChatPane` with an explicit quick-access presentation: bounded latest assistant preview, phase and context-usage status, and a short composer. Full transcript, tool/form interactions, session switching, model/Plan/Act selection, retry and abort remain in `/chat`.
-- The Dock now opens the most recently active session instead of presenting a second conversation selector. `Open full chat` continues to forward both the selected `sessionId` and current task context; the full page revalidates Task/Read before reusing it.
+- The Dock now selects the most recently active session on every open instead of presenting a second conversation selector; it does not retain a stale session after being closed while a newer conversation is created. `Open full chat` continues to forward both the selected `sessionId` and current task context; the full page revalidates Task/Read before reusing it.
 - Unanswered Chat questions disable Dock sending and direct the user to the full workflow. Quick prompts use the account's configured default model.
-- Added BUnit coverage for bounded preview, hidden full-chat controls, pending-question guard, recovery polling and session/task handoff. The remaining duplicate host polling/controller state and browser-level mobile/keyboard verification are still open.
+- Added BUnit coverage for bounded preview, hidden full-chat controls, pending-question guard, recovery polling, latest-session selection after reopening and session/task handoff. The remaining duplicate host polling/controller state and browser-level mobile/keyboard verification are still open.
