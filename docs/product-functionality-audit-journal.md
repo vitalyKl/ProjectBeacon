@@ -885,3 +885,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Currentness now compares the full projected local landing evidence: status, source SHA, target branch, candidate tree SHA, merge commit SHA, post-merge check result and update timestamp, in addition to the attempt id.
 - Candidate currentness also requires a supported schema-v2 task evidence projection. Unsupported schema versions cannot be labelled current merely because partial identifiers happen to match.
 - Regression coverage verifies a Candidate is initially current, then becomes historical after the same LandingAttempt id transitions from Previewed to Landed. No candidate snapshot, release state or delivery record is mutated by the overview.
+
+
+## 2026-12-12 — Clarify Project MCP approval versus OS isolation
+
+- A local Project MCP fingerprint approval and the workstation master switch establish explicit project/device trust and detect selected configuration/code changes; they do not sandbox the approved stdio server process.
+- An approved stdio MCP server runs as the workstation user. Its initial working directory, Actor tool-name grants and fingerprint approval do not restrict filesystem access, network access or child-process creation under that OS identity. A streamable-HTTP server executes remotely under its service's own privileges and receives configured credentials.
+- `run_command` worktrees and path-argument validation likewise protect the checkout/path argument boundary, not the OS user's entire filesystem/network permissions. Stronger isolation requires a dedicated low-privilege OS identity or a container with explicit mounts/network rules.
+- Updated SECURITY.md and the feature index to state this boundary explicitly. No runtime or approval behavior changed.
