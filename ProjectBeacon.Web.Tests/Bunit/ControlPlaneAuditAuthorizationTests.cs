@@ -54,14 +54,12 @@ public sealed class ControlPlaneAuditAuthorizationTests : BUnitRenderBase
         user.RemoveOperatorRole();
         DbContext.SaveChanges();
 
-        var applyFilters = cut.FindAll("button")
-            .First(button => button.TextContent.Contains("AuditApplyFilters", StringComparison.Ordinal));
-        applyFilters.Click();
+        cut.Find("[data-testid='audit-apply-filters']").Click();
 
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(1, _reader.CallCount);
-            Assert.Contains("AuditAccessDenied", cut.Markup);
+            Assert.Single(cut.FindAll("[data-testid='audit-access-denied']"));
             Assert.Empty(cut.FindAll("table"));
         });
     }
