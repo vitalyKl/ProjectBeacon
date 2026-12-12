@@ -278,12 +278,14 @@ Context reads are available to Human actors and project-bound ApiTokens with `Co
 | POST | `/v1/projects/{pid}/context/import` | Human-only | — | `Context/Create` | project | Imports request-supplied Markdown; source path uniqueness and content-version concurrency are checked. |
 | GET | `/v1/projects/{pid}/context/export/agents-md` | Human or ApiToken | ContextRead for token | `Context/Read` | project/repo/path | Merged PR #331 extracts the shared selector used by CompileBrief and export: Repo export includes Project fallback; Path export includes Repo + matching ancestors; Task and NeedsReview scopes are excluded; same-org Repo binding is validated. |
 | POST | `/v1/projects/{pid}/context/compile` | Human or ApiToken | ContextRead for token; TaskRead additionally when TaskId is supplied | `Context/Execute` + `Task/Read` for task-scoped output (PR #323) | project/repo/path/task | PR #323 validates locators and target ownership, filters Project/Repo/ancestor-Path/exact-Task with specificity precedence, stores effective provenance, gates capsule flags and rejects unsupported handoff. Only Reviewed sections enter the brief. PR #328 (merged) forwards MCP scope/budget and enforces pipeline task pinning. |
-| GET | `/v1/projects/{pid}/constraints` and `/constraints/{cid}` | Human or ApiToken | ContextRead for token | `Constraint/Read` | project | Token access is bound to the project. |
+| GET | `/v1/projects/{pid}/constraints` | Human or ApiToken | ContextRead for token | `Constraint/Read` | project | Token access is bound to the project. |
+| GET | `/v1/projects/{pid}/constraints/{cid}` | Human or ApiToken | ContextRead for token | `Constraint/Read`; target resolved by exact ProjectId + ConstraintId | project/constraint | Token access is bound to the project. |
 | GET | `/v1/projects/{pid}/content-versions` | Human or ApiToken | ContextRead for token | `Context/Read`; TaskDescription history is explicitly denied to ContextRead-only tokens | project/target | A dedicated task-history route uses TaskRead. |
 | POST | `/v1/projects/{pid}/content-versions/{vid}/restore` | Human-only | — | Project membership; Decision/Constraint history additionally requires `Project/Administer` | project/target | Revision-checked restore; release guards apply to Task and Milestone targets. |
 | POST | `/v1/projects/{pid}/constraints` | Human-only | — | `Constraint/Create` | project | Creates a Proposed constraint; normal Project Members may propose. |
 | POST | `/v1/projects/{pid}/constraints/propose` | Human or ApiToken | SessionDrive for token | Additional `PipelineRole.Actor`; proposal write authorization | project/task | Actor proposal path is task-bound and idempotent for a duplicate Proposed constraint. |
-| POST | `/v1/projects/{pid}/constraints/{cid}/activate` or `/reject` | Human-only | — | `Project/Administer` | project | Governance transition is restricted to project or inherited organization Owner/Admin. |
+| POST | `/v1/projects/{pid}/constraints/{cid}/activate` | Human-only | — | `Project/Administer` | project/constraint | Governance transition is restricted to project or inherited organization Owner/Admin. |
+| POST | `/v1/projects/{pid}/constraints/{cid}/reject` | Human-only | — | `Project/Administer` | project/constraint | Governance transition is restricted to project or inherited organization Owner/Admin. |
 
 ### 4.7 Decisions (`DecisionEndpoints.cs`)
 
@@ -293,7 +295,8 @@ Reads are project-scoped and support Human actors plus ApiTokens carrying `Conte
 |---|---|---|---|---|---|---|
 | POST | `/v1/projects/{pid}/decisions` | Human-only | — | `ProposalProjectAuthorization.CanSubmitAsync` | project | Creates a Proposed decision; membership is required, but approval is a separate action. |
 | POST | `/v1/projects/{pid}/decisions/propose` | Human or ApiToken | ContextRead at route; SessionDrive is not the route cap | Additional `PipelineRole.Actor` check; proposal handler verifies project-bound proposal authorization | project/task | Only a live Actor token may use the token path. |
-| GET | `/v1/projects/{pid}/decisions` and `/decisions/{did}` | Human or ApiToken | ContextRead for token | `Decision/Read` | project | Token must be bound to the requested project. |
+| GET | `/v1/projects/{pid}/decisions` | Human or ApiToken | ContextRead for token | `Decision/Read` | project | Token must be bound to the requested project. |
+| GET | `/v1/projects/{pid}/decisions/{did}` | Human or ApiToken | ContextRead for token | `Decision/Read`; target resolved by exact ProjectId + DecisionId | project/decision | Token must be bound to the requested project. |
 | POST | `/v1/projects/{pid}/decisions/{did}/accept` | Human-only | — | `Project/Administer` on the decision's actual owning project | project | Only project or inherited organization Owner/Admin. |
 | POST | `/v1/projects/{pid}/decisions/{did}/deprecate` | Human-only | — | `Project/Administer` on the decision's actual owning project | project | Only project or inherited organization Owner/Admin. |
 | POST | `/v1/projects/{pid}/decisions/{did}/supersede` | Human-only | — | `Project/Administer`; replacement must belong to the same project | project | Domain state transition is validated and persisted as a content revision. |
@@ -448,6 +451,11 @@ The generic `GET /v1/projects/{projectId}/content-versions` route also performs 
 
 ### 4.18 Project policy and lifecycle routes added after the original appendix baseline
 
+| GET | `/v1/orgs/administrable` | OrgEndpoints.cs | Human-only | — | `ListAdministrableOrgsHandler`: authenticated human UserId; exact Org Owner/Admin memberships; System Admin sees active Orgs | user / operator | Returns active Orgs only; ordinary Org Members are not included. Used by the Create Project organization selector. |
+| PUT | `/v1/projects/{projectId:guid}/members/{userId:guid}/role` | ProjectEndpoints.cs | Human-only | — | `ChangeProjectMemberRoleHandler`: Member/Admin changes require `Project/Administer`; transitions to/from Owner require Project/Org Owner or System Admin; last active Owner cannot be demoted | project/member | Role transfer is serialized by the project lock and rechecks the target membership. |
+| GET | `/v1/tokens/{tokenId:guid}` | ProjectEndpoints.cs | Human-only | — | Resolves token's owning ProjectId, then requires `Project/Administer`; Harness tokens are excluded from user-facing token details | owning project/token | Legacy non-project-scoped alias; metadata only, never returns the raw token secret. |
+| DELETE | `/v1/tokens/{tokenId:guid}` | ProjectEndpoints.cs | Human-only | — | Resolves token's owning ProjectId, then requires `Project/Administer`; revocation/deletion is constrained to that project | owning project/token | Legacy alias; does not allow an administrator from another Project to revoke the token. |
+
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
 | GET | `/v1/projects/{projectId:guid}/git-policy` | ProjectEndpoints.cs | Human-only | — | Direct ProjectMember or inherited Org Owner/Admin; `GetProjectGitPolicyHandler` checks membership/Project Administer | project | Read-only policy summary; does not return workstation credentials or local paths. |
@@ -475,6 +483,10 @@ The generic `GET /v1/projects/{projectId}/content-versions` route also performs 
 
 ### 4.20 Device-only command, bootstrap and remote-landing routes
 
+| POST | `/v1/projects/{projectId:guid}/git-sync` | DeviceEndpoints.cs | Human-only | — | `ProjectGitSyncAuthorization.CanAdministerAsync` → `Project/Administer`; eligible online workstation must be attached to the exact project | project/runtime | Queues only the project GitSync operation; selects among attached, online GitSync-capable Native/MAF runtimes and does not accept a local path from the caller. |
+| GET | `/v1/projects/{projectId:guid}/git-sync/{commandId:guid}` | DeviceEndpoints.cs | Human-only | — | `Project/Administer`; command must match both route ProjectId and GitSync kind | project/command | Returns typed command state; no workstation-local path is disclosed. |
+| DELETE | `/v1/projects/{projectId:guid}/git-sync/{commandId:guid}` | DeviceEndpoints.cs | Human-only | — | `Project/Administer`; exact command/project/kind; only an unclaimed Pending command can be cancelled | project/command | Running GitSync cannot be stopped through this route; returns Conflict once the workstation has claimed it. |
+
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
 | POST | `/v1/commands/{id:guid}/progress` | DeviceEndpoints.cs | Device | — | `ReportCommandProgressHandler` requires the exact DeviceId/CommandId pair, supported command kind, Running status and current generation | device/command | Progress JSON is bounded and validated; terminal or stale generations cannot overwrite completion. |
@@ -486,6 +498,12 @@ The generic `GET /v1/projects/{projectId}/content-versions` route also performs 
 | GET | `/v1/devices/me/tasks/{taskId:guid}/workspace-bootstrap` | DeviceEndpoints.cs | Device | — | Task.PipelineDeviceId must equal authenticated DeviceId and the exact ProjectRuntime binding must remain attached | device/task/project | Hotfix branch/commit comes from published Release proof, not client-supplied branch or local HEAD. |
 
 ### 4.21 Task attachments and workspace routes
+
+| GET | `/v1/projects/{projectId:guid}/tasks/{taskId:guid}/content-versions` | TaskEndpoints.cs | Human or ApiToken | TaskRead | `ListContentVersionsHandler`: `Task/Read`, exact ProjectId + TaskId; only Task-description history is returned | project/task | Distinct from project Context history; ContextRead-only tokens cannot read TaskDescription history. |
+| POST | `/v1/projects/{projectId:guid}/tasks/{taskId:guid}/content-versions/{versionId:guid}/restore` | TaskEndpoints.cs | Human-only | — | `RestoreContentVersionHandler`: exact task target/version and expected latest revision; project mutation/release guards apply | project/task/version | Human restore only; restores a prior Task description as a new immutable revision rather than rewriting the old record. |
+| GET | `/v1/tasks/{taskId:guid}/version-impact` | TaskEndpoints.cs | Human or ApiToken | TaskRead | `GetTaskVersionImpactHandler`: `Task/Read` for the exact task | task | Safe typed summary of the Actor-declared version impact and review state. |
+| PUT | `/v1/tasks/{taskId:guid}/version-impact` | TaskEndpoints.cs | Human or ApiToken | TaskWrite | `SetTaskVersionImpactHandler`: `Task/Update`, expected revision and project/task mutation coordination | task | Actor declaration can be updated only under the task-scoped TaskWrite grant. |
+| POST | `/v1/tasks/{taskId:guid}/version-impact/review` | TaskEndpoints.cs | Human or ApiToken | TaskWrite | Handler requires an API token with TaskWrite, `PipelineRole.Review`, exact active Reviewer session for the same task and matching revision | task/review session | Despite the Human-capable route filter, ordinary Human actors are rejected by Application; only the active Reviewer pipeline session can Confirm or Challenge. |
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
@@ -503,6 +521,24 @@ The generic `GET /v1/projects/{projectId}/content-versions` route also performs 
 | POST | `/v1/projects/{projectId:guid}/evals/pair` | EvalEndpoints.cs | Human-only | — | `EvalPairHandler` checks exact project/task, authenticated requester, task access and caller-owned/authorized workstation | project/task/device | UserId is taken from authenticated ActorContext, not request data. |
 | GET | `/v1/admin/audit` | AuditEndpoints.cs | Human-only | — | `IAdminGate.RequireAsync(..., OperatorPermission.AuditRead)` | operator | System operator permission; not a customer project activity feed. Response is no-store. |
 | GET | `/v1/admin/audit/export.csv` | AuditEndpoints.cs | Human-only | — | `IAdminGate.RequireAsync(..., OperatorPermission.AuditExport)` | operator | Separate export permission; bounded rows/pages, no-store and nosniff. |
+
+### 4.23 Release Management (`ReleaseEndpoints.cs`)
+
+All routes are feature-gated by the target project's `ReleaseManagementEnabled` policy. Read routes support Human and project-bound TaskRead tokens. Release mutations require a Human Owner/Admin in the exact Project; API tokens cannot create, mutate, prepare, verify or publish Releases.
+
+| Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
+|---|---|---|---|---|---|---|---|
+| GET | `/v1/projects/{projectId:guid}/releases` | ReleaseEndpoints.cs | Human or ApiToken | TaskRead for token | `ReleaseAuthorization.CanReadProjectAsync` + `RequireEnabledAsync`; exact Project membership/role boundary | project | Returns safe Release summaries and Candidate proof summaries only when Release Management is enabled. |
+| GET | `/v1/projects/{projectId:guid}/releases/{releaseId:guid}` | ReleaseEndpoints.cs | Human or ApiToken | TaskRead for token | Same project read and feature gate; ReleaseId must belong to route ProjectId | project/release | Does not disclose raw Candidate snapshot JSON or private task/review content. |
+| POST | `/v1/projects/{projectId:guid}/releases` | ReleaseEndpoints.cs | Human-only | — | `ReleaseAuthorization.RequireAdminAsync` + `RequireEnabledAsync`; project mutation coordinator | project | Only Project/Org Owner/Admin can create a Release. |
+| PUT | `/v1/projects/{projectId:guid}/releases/{releaseId:guid}` | ReleaseEndpoints.cs | Human-only | — | `ReleaseAuthorization.RequireAdminAsync` + feature gate; exact Release/Project pair and expected revision | project/release | Optimistic concurrency; request ProjectId/ReleaseId must match route values. |
+| PATCH | `/v1/projects/{projectId:guid}/releases/{releaseId:guid}/status` | ReleaseEndpoints.cs | Human-only | — | Owner/Admin, feature gate, exact Release/Project pair and expected revision | project/release | Candidate and Published states are reserved for Prepare/Publish workflows; direct status mutation cannot bypass them. |
+| DELETE | `/v1/projects/{projectId:guid}/releases/{releaseId:guid}` | ReleaseEndpoints.cs | Human-only | — | `ReleaseAuthorization.RequireAdminAsync` + feature gate; exact Release/Project pair | project/release | Deletion is blocked when release preparation/publication state or dependent delivery evidence makes it unsafe. |
+| PUT | `/v1/projects/{projectId:guid}/milestones/{milestoneId:guid}/release` | ReleaseEndpoints.cs | Human-only | — | Owner/Admin; project mutation gate; milestone and requested Release must belong to exact ProjectId | project/milestone/release | Updates release membership without allowing cross-project milestone/release assignment. |
+| POST | `/v1/projects/{projectId:guid}/releases/{releaseId:guid}/hotfix-tasks` | ReleaseEndpoints.cs | Human-only | — | Owner/Admin; exact Release must contain verified published deployment provenance; user-owned pinned workstation is checked before Hotfix creation | project/release/task | Creates an ordinary Task pinned to the exact deployed production commit/branch; idempotency RequestId is required. |
+| POST | `/v1/projects/{projectId:guid}/releases/{releaseId:guid}/prepare` | ReleaseEndpoints.cs | Human-only | — | Human Project/Org Owner/Admin; feature gate, project lock, expected Release revision and owner-authorized workstation selection | project/release/candidate | Captures immutable Candidate v2 evidence; task ReviewRun, local landing and external merge proofs are pinned at Prepare. |
+| POST | `/v1/projects/{projectId:guid}/releases/{releaseId:guid}/verify-landing` | ReleaseEndpoints.cs | Human-only | — | Human Project/Org Owner/Admin; project lock and expected preparation revision; immutable Candidate evidence rechecked against current task facts | project/release/candidate | Verification rejects post-Prepare drift; does not silently rewrite the frozen Candidate. |
+| POST | `/v1/projects/{projectId:guid}/releases/{releaseId:guid}/publish` | ReleaseEndpoints.cs | Human-only | — | Explicit Human Project/Org Owner/Admin confirmation; feature gate, exact Release/publication revisions and verified Candidate proof | project/release/publication | Publication is separate from Prepare/Verify and uses the user's authorized workstation; API tokens cannot publish. |
 
 ## 5. Reconciled findings and remaining review points
 
