@@ -24,7 +24,7 @@
 
 @if (!_authorized)
 {
-    <MudAlert Severity="Severity.Error">@(_error ?? L["AuditAccessDenied"].Value)</MudAlert>
+    <MudAlert data-testid="audit-access-denied" Severity="Severity.Error">@(_error ?? L["AuditAccessDenied"].Value)</MudAlert>
 }
 else
 {
@@ -78,7 +78,7 @@ else
                 </MudExpansionPanels>
             </MudItem>
             <MudItem xs="12" Class="d-flex align-center flex-wrap gap-2">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyFilters" Disabled="_busy">@L["AuditApplyFilters"]</MudButton>
+                <MudButton data-testid="audit-apply-filters" Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyFilters" Disabled="_busy">@L["AuditApplyFilters"]</MudButton>
                 <MudButton Variant="Variant.Text" OnClick="ClearFilters" Disabled="_busy">@L["AuditClearFilters"]</MudButton>
                 @if (_canExport)
                 {
