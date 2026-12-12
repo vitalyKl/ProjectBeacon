@@ -3779,3 +3779,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - `MarkChatIdleHandler` and `ReportChatUsageHandler` now apply the same resolved-`ProjectId` check as `AppendChatPartHandler`, in addition to the exact `ChatSession.DeviceId` binding.
 - A user-owned workstation attached to multiple projects cannot use a request scoped to one project to update a Chat session belonging to another project. Unscoped device callbacks remain bound to the exact session/device pair.
 - Added a regression test covering Append, Idle and Usage from the sibling-project scope and proving that no session, usage or transcript state changes.
+
+
+### Simplify ChatDock to compact quick access
+
+- Reused the shared `ChatPane` with an explicit quick-access presentation: bounded latest assistant preview, phase and context-usage status, and a short composer. Full transcript, tool/form interactions, session switching, model/Plan/Act selection, retry and abort remain in `/chat`.
+- The Dock now opens the most recently active session instead of presenting a second conversation selector. `Open full chat` continues to forward both the selected `sessionId` and current task context; the full page revalidates Task/Read before reusing it.
+- Unanswered Chat questions disable Dock sending and direct the user to the full workflow. Quick prompts use the account's configured default model.
+- Added BUnit coverage for bounded preview, hidden full-chat controls, pending-question guard, recovery polling and session/task handoff. The remaining duplicate host polling/controller state and browser-level mobile/keyboard verification are still open.
