@@ -289,7 +289,7 @@ Delivery не дублирует Task Detail. В задаче остаётся �
 | Notification center | Не обнаружен | GAP |
 | Recent activity | Есть ограниченная активность на Dashboard | GAP для полноценной фильтруемой истории событий проекта |
 | Localization | Есть en/ru/de/ja/zh resource infrastructure | KEEP; проверить hard-coded English на Billing/customer surfaces и длинные переводы |
-| Responsive navigation | Недавняя работа добавила mobile More menu | KEEP; требуется реальная browser verification |
+| Responsive navigation | Desktop drawer, mobile More and Ctrl+K Command Palette | KEEP — five product-area groups are shared across all three surfaces; four high-frequency mobile destinations remain pinned without duplication |
 | Fixed page viewport / nested scroll | MainLayout, TaskDetail and responsive shell CSS | IMPLEMENTED — PR #273 merged | Fixed `100dvh` app shell, page-level scroll owner, Agent Requests and Agent Results; browser verification remains required before declaring the cross-cutting contract visually complete. |
 | Scroll ownership | Не для каждого экрана явно определено, какой контейнер владеет вертикальным/горизонтальным scroll | VERIFY | Для каждой страницы зафиксировать scroll owner и проверить вложенные панели, мобильный visual viewport и клавиатуру |
 | Shared loading/empty/error states | Shared components существуют | KEEP; проверить полноту применения и единообразие |
@@ -587,7 +587,7 @@ Scope and sequence:
 
 ### Phase 1 — Navigation and screen decomposition
 
-- [ ] Уточнить основной shell: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration.
+- [x] Уточнить основной shell: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration — общие группы в desktop drawer, mobile More и Command Palette; Search остаётся отдельной глобальной точкой входа.
 - [x] Разделить Account & Security, Preferences и AI/Chat defaults отдельными вкладками `/settings`; переместить Organization Data Export в Organization → Data & Export и удалить его дубль из `/settings`.
 - [ ] Сохранить role-conditional visibility и все действующие deep links.
 - [x] Завершить и влить grouped tabs Project Settings (merged PR #300); сохранить прежний `/project/settings` route и проверить browser behavior без дополнительных routes.
@@ -717,7 +717,7 @@ Scope and sequence:
 
 | Документ | Обнаруженное расхождение | Действие |
 |---|---|---|
-| README.md | Drawer groups не отражают актуальные Planning/Connections/Inbox/Backlog и mobile More navigation | Обновить после утверждения новой IA |
+| README.md | Drawer groups не отражали актуальные Planning/Connections/Inbox/Backlog и mobile More navigation | COMPLETE — описаны пять product-area groups и четыре закреплённых mobile destination |
 | dotnet project docs/mcp-host.md | Current contract describes `NativeAgentRuntime`, local execution in `beacon client`, and explicitly no `opencode serve` dependency; old OpenCode references survive only in historical migration/archive records | RESOLVED — verified 9 Dec 2026 |
 | SECURITY.md | Current security document contains no OpenCode runtime/config or credential entry; workstation trust boundaries are described through Beacon client and native runtime | RESOLVED — verified 9 Dec 2026 |
 | UI/UX roadmap v1.1 | Ревью от 30 сентября содержит P0-наблюдения, часть которых уже устранена; не отражает полностью UI composition work от 3 декабря | Добавить статус и ссылки на актуальный journal |
