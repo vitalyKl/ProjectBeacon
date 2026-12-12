@@ -903,3 +903,13 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - An approved stdio MCP server runs as the workstation user. Its initial working directory, Actor tool-name grants and fingerprint approval do not restrict filesystem access, network access or child-process creation under that OS identity. A streamable-HTTP server executes remotely under its service's own privileges and receives configured credentials.
 - `run_command` worktrees and path-argument validation likewise protect the checkout/path argument boundary, not the OS user's entire filesystem/network permissions. Stronger isolation requires a dedicated low-privilege OS identity or a container with explicit mounts/network rules.
 - Updated SECURITY.md and the feature index to state this boundary explicitly. No runtime or approval behavior changed.
+
+
+## 2026-12-12 — Safe author and local-time metadata in Task Discussion
+
+### Confirmed usability gap and correction
+- Task Discussion comments displayed only their body and a date-only timestamp. With several Project Members collaborating on a task, readers could not distinguish their own comments from another participant's contribution or tell when during the day a comment was posted.
+- The panel now labels a comment authored by the authenticated caller as `You`; comments by any other author are labeled `Participant`. It does not expose the author's login, email or raw UserId.
+- Comment timestamps now use the user's local date/time format (`g`) through the existing `LocalTime` component. The comment body and task authorization model are unchanged.
+- Added BUnit regression coverage for both labels, local-time format, and the absence of participant email/login in rendered markup. Localized EN/DE/JA/RU/ZH.
+- This improves the Discussion surface only. Review Notes, Agent Results & Findings, Agent Requests and Proposal rationale remain separate.
