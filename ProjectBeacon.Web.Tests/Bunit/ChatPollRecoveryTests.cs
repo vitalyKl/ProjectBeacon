@@ -48,12 +48,13 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
-        // The Dock intentionally does not auto-select a session; choose the seeded
-        // conversation before handing it to the full Chat page.
-        await cut.InvokeAsync(() =>
-            cut.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync(sessionId.ToString()));
         cut.WaitForAssertion(
-            () => Assert.Contains(task.Title, cut.Markup),
+            () =>
+            {
+                Assert.Contains(task.Title, cut.Markup);
+                Assert.Contains("Context session", cut.Find(".beacon-chat-quick").TextContent);
+                Assert.Empty(cut.FindAll(".mud-select"));
+            },
             TimeSpan.FromSeconds(10));
 
         await cut.InvokeAsync(() =>
@@ -66,6 +67,35 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
         Assert.Equal(sessionId.ToString("D"), query["sessionId"].ToString());
         Assert.Equal(task.Id.ToString("D"), query["taskId"].ToString());
+    }
+
+    [Fact]
+    public async Task ChatDock_ReopeningSelectsTheMostRecentlyActiveSession()
+    {
+        await SeedSessionAsync("Earlier session", "older-preview");
+        AuthAsSeededUser();
+        Bunit.Services.GetRequiredService<NavigationManager>().NavigateTo("/dashboard");
+        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+            .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
+
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () => Assert.Contains("Earlier session", cut.Find(".beacon-chat-quick").TextContent),
+            TimeSpan.FromSeconds(10));
+
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Close']").Click(new MouseEventArgs()));
+        await SeedSessionAsync("Most recent session", "newest-preview");
+
+        await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
+        cut.WaitForAssertion(
+            () =>
+            {
+                var quick = cut.Find(".beacon-chat-quick").TextContent;
+                Assert.Contains("Most recent session", quick);
+                Assert.DoesNotContain("Earlier session", quick);
+            },
+            TimeSpan.FromSeconds(10));
+        Assert.Contains("newest-preview", cut.Find(".beacon-chat-quick-preview").TextContent);
     }
 
     [Fact]
@@ -89,7 +119,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     [Fact]
     public async Task ChatDock_PollSurvivesTransientFailure()
     {
-        var sessionId = await SeedSessionAsync("Session One", null);
+        await SeedSessionAsync("Session One", null);
         Bunit.Services.AddTransient<GetChatSessionHandler>(
             sp => new RecoveringGetSessionHandler(sp.GetRequiredService<IBeaconDbFactory>()));
         AuthAsSeededUser();
@@ -97,12 +127,9 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(150)));
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
-        // The dock deliberately starts without a selected conversation. Selecting an existing
-        // chat explicitly preserves the no-auto-select behavior while exercising live recovery.
-        await cut.InvokeAsync(() =>
-            cut.FindComponent<MudSelect<string>>().Instance.ValueChanged.InvokeAsync(sessionId.ToString()));
-        cut.WaitForElement(".beacon-chat-part", TimeSpan.FromSeconds(10));
-        Assert.Contains("recovered-marker", cut.Markup);
+        cut.WaitForAssertion(
+            () => Assert.Contains("recovered-marker", cut.Find(".beacon-chat-quick-preview").TextContent),
+            TimeSpan.FromSeconds(10));
     }
 
     [Fact]
