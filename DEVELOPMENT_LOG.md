@@ -3718,3 +3718,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The section list shows Reviewed/NeedsReview and counts pending drafts with a direct Inbox link. Review and governance actions remain on their existing dedicated flows.
 - The Compiled Brief tab has an independent target selector. Task scope can be compiled under the existing Task/Read authorization, but it cannot be exported to reusable AGENTS.md.
 - Added EN/DE/JA/RU/ZH labels and BUnit coverage for selector independence, Task export disablement, immutable existing scope, unsaved-change confirmation, pending-review link and asynchronous Inbox loading. No backend authorization, context precedence or schema behavior changed.
+
+
+### Clarify Project MCP approval versus OS isolation
+
+- SECURITY.md now states that local Project MCP approval is a trust decision, not an OS sandbox: an approved stdio server runs as the workstation user and retains that identity's filesystem, network and child-process permissions.
+- An initial working directory and Actor AllowedMcpTools list do not sandbox the server process. streamable-http executes remotely under the remote service's privileges and receives configured credentials.
+- The feature index also clarifies that run_command worktrees/path checks do not mediate all OS filesystem/network access. Stronger isolation requires a dedicated low-privilege OS identity or a container with explicit mounts and network policy.
+- Documentation-only; no runtime behavior or approval semantics changed.
