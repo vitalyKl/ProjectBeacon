@@ -4223,4 +4223,10 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="NavAiRuntime" xml:space="preserve"><value>KI &amp; Laufzeit</value></data>
   <data name="NavAdministration" xml:space="preserve"><value>Verwaltung</value></data>
   <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>Es werden bis zu 100 aktuelle Release-Candidate-Snapshots angezeigt. Ältere Candidates sind in dieser Übersicht nicht enthalten; öffnen Sie das Release in der Roadmap, um die vollständigen Nachweise zu sehen.</value></data>
+  <data name="ChatDockQuickPrompt" xml:space="preserve"><value>Kurze Nachricht</value></data>
+  <data name="ChatDockQuickHint" xml:space="preserve"><value>Das Dock ist für kurze Nachrichten gedacht. Im vollständigen Chat finden Sie Verlauf, Tools, Formulare, Modelleinstellungen und alle Gesprächsaktionen.</value></data>
+  <data name="ChatDockBusyHint" xml:space="preserve"><value>Dieses Gespräch läuft gerade. Öffnen Sie den vollständigen Chat, um den Ablauf zu prüfen oder anzuhalten.</value></data>
+  <data name="ChatDockNoSession" xml:space="preserve"><value>Noch kein aktives Gespräch. Öffnen Sie den vollständigen Chat, um ein Gespräch zu starten oder auszuwählen.</value></data>
+  <data name="ChatDockUpdated" xml:space="preserve"><value>Letzte Aktivität</value></data>
+  <data name="ChatDockStatusReady" xml:space="preserve"><value>Bereit</value></data>
 </root>
