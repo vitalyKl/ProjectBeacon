@@ -95,15 +95,12 @@
                 <MudNavLink Href="/search" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Search">
                     @L["SearchProjectData"]
                 </MudNavLink>
-                <div class="beacon-nav-label">@L["NavOperate"]</div>
+                <div class="beacon-nav-label">@L["NavWorkspace"]</div>
                 <MudNavLink Href="/dashboard" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Dashboard">
                     @L["Overview"]
                 </MudNavLink>
                 <MudNavLink Href="/board" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.CheckCircle">
                     @L["Tasks"]
-                </MudNavLink>
-                <MudNavLink Href="/delivery" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AccountTree">
-                    @L["Delivery"]
                 </MudNavLink>
                 <MudNavLink Href="/backlog" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.List">
                     @L["Backlog"]
@@ -114,25 +111,24 @@
                         @L["Pipeline"]
                     </MudNavLink>
                 }
-                <div class="beacon-nav-label">@L["NavIntelligence"]</div>
-                <MudNavLink Href="/settings/agents" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.SmartToy">
-                    @L["Agents"]
-                </MudNavLink>
-                <MudNavLink Href="/settings/workstations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Computer">
-                    @L["Workstations"]
-                </MudNavLink>
+
+                <div class="beacon-nav-label">@L["NavProjectKnowledge"]</div>
                 <MudNavLink Href="/context" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.MenuBook">
                     @L["Context"]
                 </MudNavLink>
-                <MudNavLink Href="/chat" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Chat">
-                    @L["AgentChat"]
-                </MudNavLink>
-                <MudNavLink Href="/settings/connections" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Link">
-                    @L["Connections"]
-                </MudNavLink>
-                <div class="beacon-nav-label">@L["NavPlanning"]</div>
                 <MudNavLink Href="/decisions" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Gavel">
                     @L["Decisions"]
+                </MudNavLink>
+                <MudNavLink Href="/inbox" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inbox">
+                    <MudBadge Content="@_inboxAttentionCount" Visible="@(_inboxAttentionCount > 0)"
+                              Color="Color.Warning" Overlap="true" Bordered="true">
+                        @L["ProposalInbox"]
+                    </MudBadge>
+                </MudNavLink>
+
+                <div class="beacon-nav-label">@L["NavDelivery"]</div>
+                <MudNavLink Href="/delivery" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AccountTree">
+                    @L["Delivery"]
                 </MudNavLink>
                 <MudNavLink Href="/roadmap" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.EventNote">
                     @L["Roadmap"]
@@ -140,13 +136,22 @@
                 <MudNavLink Href="/reports" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Assessment">
                     @L["Reports"]
                 </MudNavLink>
-                <div class="beacon-nav-label">@L["NavGovern"]</div>
-                <MudNavLink Href="/inbox" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inbox">
-                    <MudBadge Content="@_inboxAttentionCount" Visible="@(_inboxAttentionCount > 0)"
-                              Color="Color.Warning" Overlap="true" Bordered="true">
-                        @L["ProposalInbox"]
-                    </MudBadge>
+
+                <div class="beacon-nav-label">@L["NavAiRuntime"]</div>
+                <MudNavLink Href="/settings/agents" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.SmartToy">
+                    @L["Agents"]
                 </MudNavLink>
+                <MudNavLink Href="/settings/workstations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Computer">
+                    @L["Workstations"]
+                </MudNavLink>
+                <MudNavLink Href="/chat" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Chat">
+                    @L["AgentChat"]
+                </MudNavLink>
+                <MudNavLink Href="/settings/connections" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Link">
+                    @L["Connections"]
+                </MudNavLink>
+
+                <div class="beacon-nav-label">@L["NavAdministration"]</div>
                 <MudNavLink Href="/project/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
                     @L["Projects"]
                 </MudNavLink>
@@ -165,8 +170,7 @@
                 <MudNavLink Href="/settings" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Settings">
                     @L["Settings"]
                 </MudNavLink>
-            </MudNavMenu>
-            <div class="beacon-drawer-footer">
+            </MudNavMenu>            <div class="beacon-drawer-footer">
                 <a class="beacon-fleet" href="/settings/workstations">
                     <span class="beacon-fleet-orbit @(_fleetOnline > 0 ? "is-up" : "is-down")"><i></i></span>
                     <span>
@@ -207,28 +211,39 @@
             </button>
         </ActivatorContent>
         <ChildContent>
+            <div class="beacon-mobile-menu-label">@L["NavWorkspace"]</div>
             @if (HasLivePipeline)
             {
                 <MudMenuItem Href="@_pipelineHref" Icon="@Icons.Material.Filled.AccountTree">@L["Pipeline"]</MudMenuItem>
             }
-            <MudMenuItem Href="/delivery" Icon="@Icons.Material.Filled.AccountTree">@L["Delivery"]</MudMenuItem>
             <MudMenuItem Href="/backlog" Icon="@Icons.Material.Filled.List">@L["Backlog"]</MudMenuItem>
+
+            <MudDivider />
+            <div class="beacon-mobile-menu-label">@L["NavProjectKnowledge"]</div>
             <MudMenuItem Href="/search" Icon="@Icons.Material.Filled.Search">@L["SearchProjectData"]</MudMenuItem>
+            <MudMenuItem Href="/context" Icon="@Icons.Material.Filled.MenuBook">@L["Context"]</MudMenuItem>
+            <MudMenuItem Href="/decisions" Icon="@Icons.Material.Filled.Gavel">@L["Decisions"]</MudMenuItem>
+
+            <MudDivider />
+            <div class="beacon-mobile-menu-label">@L["NavDelivery"]</div>
+            <MudMenuItem Href="/delivery" Icon="@Icons.Material.Filled.AccountTree">@L["Delivery"]</MudMenuItem>
+            <MudMenuItem Href="/roadmap" Icon="@Icons.Material.Filled.EventNote">@L["Roadmap"]</MudMenuItem>
+            <MudMenuItem Href="/reports" Icon="@Icons.Material.Filled.Assessment">@L["Reports"]</MudMenuItem>
+
+            <MudDivider />
+            <div class="beacon-mobile-menu-label">@L["NavAiRuntime"]</div>
             <MudMenuItem Href="/settings/agents" Icon="@Icons.Material.Filled.SmartToy">@L["Agents"]</MudMenuItem>
             <MudMenuItem Href="/settings/workstations" Icon="@Icons.Material.Filled.Computer">@L["Workstations"]</MudMenuItem>
             <MudMenuItem Href="/settings/connections" Icon="@Icons.Material.Filled.Link">@L["Connections"]</MudMenuItem>
-            <MudMenuItem Href="/context" Icon="@Icons.Material.Filled.MenuBook">@L["Context"]</MudMenuItem>
+
             <MudDivider />
-            <MudMenuItem Href="/roadmap" Icon="@Icons.Material.Filled.EventNote">@L["Roadmap"]</MudMenuItem>
-            <MudMenuItem Href="/decisions" Icon="@Icons.Material.Filled.Gavel">@L["Decisions"]</MudMenuItem>
-            <MudMenuItem Href="/reports" Icon="@Icons.Material.Filled.Assessment">@L["Reports"]</MudMenuItem>
-            <MudDivider />
+            <div class="beacon-mobile-menu-label">@L["NavAdministration"]</div>
             <MudMenuItem Href="/project/settings" Icon="@Icons.Material.Filled.Folder">@L["Projects"]</MudMenuItem>
+            <MudMenuItem Href="/projects/new" Icon="@Icons.Material.Filled.CreateNewFolder">@L["CreateProject"]</MudMenuItem>
             @if (_canViewOrganization)
             {
                 <MudMenuItem Href="/organization" Icon="@Icons.Material.Filled.Business">@L["Organization"]</MudMenuItem>
             }
-            <MudMenuItem Href="/projects/new" Icon="@Icons.Material.Filled.CreateNewFolder">@L["CreateProject"]</MudMenuItem>
             @if (_canViewBilling)
             {
                 <MudMenuItem Href="/billing" Icon="@Icons.Material.Filled.Receipt">@L["Billing"]</MudMenuItem>
@@ -284,31 +299,33 @@
         {
             var commands = new List<ShellCommand>
             {
-                Cmd(L["Overview"], L["NavOperate"], "/dashboard", Icons.Material.Filled.Dashboard),
-                Cmd(L["Tasks"], L["NavOperate"], "/board", Icons.Material.Filled.CheckCircle),
-                Cmd(L["Backlog"], L["NavOperate"], "/backlog", Icons.Material.Filled.List),
-                Cmd(L["CreateProject"], L["NavOperate"], "/projects/new", Icons.Material.Filled.CreateNewFolder),
+                Cmd(L["Overview"], L["NavWorkspace"], "/dashboard", Icons.Material.Filled.Dashboard),
+                Cmd(L["Tasks"], L["NavWorkspace"], "/board", Icons.Material.Filled.CheckCircle),
+                Cmd(L["Backlog"], L["NavWorkspace"], "/backlog", Icons.Material.Filled.List),
             };
             if (HasLivePipeline)
-                commands.Add(Cmd(L["Pipeline"], L["NavOperate"], _pipelineHref, Icons.Material.Filled.AccountTree));
+                commands.Add(Cmd(L["Pipeline"], L["NavWorkspace"], _pipelineHref, Icons.Material.Filled.AccountTree));
 
-            commands.Add(Cmd(L["Agents"], L["NavIntelligence"], "/settings/agents", Icons.Material.Filled.SmartToy));
-            commands.Add(Cmd(L["Workstations"], L["NavIntelligence"], "/settings/workstations", Icons.Material.Filled.Computer));
-            commands.Add(Cmd(L["Context"], L["NavIntelligence"], "/context", Icons.Material.Filled.MenuBook));
-            commands.Add(Cmd(L["AgentChat"], L["NavIntelligence"], "/chat", Icons.Material.Filled.Chat));
-            commands.Add(Cmd(L["Connections"], L["NavIntelligence"], "/settings/connections", Icons.Material.Filled.Link));
+            commands.Add(Cmd(L["Context"], L["NavProjectKnowledge"], "/context", Icons.Material.Filled.MenuBook));
+            commands.Add(Cmd(L["Decisions"], L["NavProjectKnowledge"], "/decisions", Icons.Material.Filled.Gavel));
+            commands.Add(Cmd(L["ProposalInbox"], L["NavProjectKnowledge"], "/inbox", Icons.Material.Filled.Inbox));
 
-            commands.Add(Cmd(L["Roadmap"], L["NavPlanning"], "/roadmap", Icons.Material.Filled.EventNote));
-            commands.Add(Cmd(L["Decisions"], L["NavPlanning"], "/decisions", Icons.Material.Filled.Gavel));
-            commands.Add(Cmd(L["Reports"], L["NavPlanning"], "/reports", Icons.Material.Filled.Assessment));
+            commands.Add(Cmd(L["Delivery"], L["NavDelivery"], "/delivery", Icons.Material.Filled.AccountTree));
+            commands.Add(Cmd(L["Roadmap"], L["NavDelivery"], "/roadmap", Icons.Material.Filled.EventNote));
+            commands.Add(Cmd(L["Reports"], L["NavDelivery"], "/reports", Icons.Material.Filled.Assessment));
 
-            commands.Add(Cmd(L["ProposalInbox"], L["NavGovern"], "/inbox", Icons.Material.Filled.Inbox));
-            commands.Add(Cmd(L["ProjectSettings"], L["NavGovern"], "/project/settings", Icons.Material.Filled.Folder));
+            commands.Add(Cmd(L["Agents"], L["NavAiRuntime"], "/settings/agents", Icons.Material.Filled.SmartToy));
+            commands.Add(Cmd(L["Workstations"], L["NavAiRuntime"], "/settings/workstations", Icons.Material.Filled.Computer));
+            commands.Add(Cmd(L["AgentChat"], L["NavAiRuntime"], "/chat", Icons.Material.Filled.Chat));
+            commands.Add(Cmd(L["Connections"], L["NavAiRuntime"], "/settings/connections", Icons.Material.Filled.Link));
+
+            commands.Add(Cmd(L["CreateProject"], L["NavAdministration"], "/projects/new", Icons.Material.Filled.CreateNewFolder));
+            commands.Add(Cmd(L["ProjectSettings"], L["NavAdministration"], "/project/settings", Icons.Material.Filled.Folder));
             if (_canViewOrganization)
-                commands.Add(Cmd(L["Organization"], L["NavGovern"], "/organization", Icons.Material.Filled.Business));
+                commands.Add(Cmd(L["Organization"], L["NavAdministration"], "/organization", Icons.Material.Filled.Business));
             if (_canViewBilling)
-                commands.Add(Cmd(L["Billing"], L["NavGovern"], "/billing", Icons.Material.Filled.Receipt));
-            commands.Add(Cmd(L["Settings"], L["NavGovern"], "/settings", Icons.Material.Filled.Settings));
+                commands.Add(Cmd(L["Billing"], L["NavAdministration"], "/billing", Icons.Material.Filled.Receipt));
+            commands.Add(Cmd(L["Settings"], L["NavAdministration"], "/settings", Icons.Material.Filled.Settings));
             return commands;
         }
     }
