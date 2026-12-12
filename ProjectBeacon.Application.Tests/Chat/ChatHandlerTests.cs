@@ -33,7 +33,7 @@ public sealed class ChatHandlerTests : IDisposable
     [Fact]
     public async Task AppendPart_AndList_RoundTrip()
     {
-        var (projectId, _, _, deviceId, sessionId) = await SeedSessionAsync();
+        var (projectId, userId, _, deviceId, sessionId) = await SeedSessionAsync();
         var tenant = new TenantContext();
         tenant.Assign(projectId, null, false);
         var factory = HandlerSqlite.Factory(_connection, tenant);
@@ -47,7 +47,7 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.Equal(appended.Value!.Id, dup.Value!.Id);
 
         var listed = await new ListChatPartsHandler(factory).HandleAsync(
-            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, Guid.Empty)), TestContext.Current.CancellationToken);
+            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, userId)), TestContext.Current.CancellationToken);
         Assert.Single(listed.Value!);
         Assert.Equal("hello", listed.Value![0].Body);
     }
@@ -73,7 +73,7 @@ public sealed class ChatHandlerTests : IDisposable
     [Fact]
     public async Task AppendToolPart_RoundTrip_AndCapsFields()
     {
-        var (projectId, _, _, deviceId, sessionId) = await SeedSessionAsync();
+        var (projectId, userId, _, deviceId, sessionId) = await SeedSessionAsync();
         var tenant = new TenantContext();
         tenant.Assign(projectId, null, false);
         var factory = HandlerSqlite.Factory(_connection, tenant);
@@ -90,7 +90,7 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.Null(appended.Value!.DurationMs);
 
         var listed = await new ListChatPartsHandler(factory).HandleAsync(
-            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, Guid.Empty)), ct);
+            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, userId)), ct);
         Assert.True(listed.Success, listed.Error);
         Assert.Equal(new string('t', 40), listed.Value![0].Tool);
         Assert.Equal("found 3", listed.Value![0].ToolResult);
@@ -131,6 +131,111 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.True(listed.Success, listed.Error);
         Assert.Single(listed.Value!);
         Assert.Equal("P", listed.Value![0].ProjectName);
+    }
+
+    [Fact]
+    public async Task ChatSessions_AreIsolatedToTheOwningWorkstationUser()
+    {
+        var (projectId, ownerId, _, ownerDeviceId, ownerSessionId) = await SeedSessionAsync();
+        Guid otherUserId;
+        Guid otherSessionId;
+        Guid otherArchiveSessionId;
+        using (TenantScope.EnterUnscoped())
+        {
+            var otherUser = User.Create(
+                "other-chat-member",
+                $"other-chat-member-{Guid.NewGuid():N}@beacon.local",
+                "hash");
+            _db.Users.Add(otherUser);
+            _db.ProjectMembers.Add(ProjectMember.Create(projectId, otherUser.Id, MemberRole.Member));
+            var otherDevice = DaemonDevice.Create(
+                "other-member-workstation",
+                otherUser.Id,
+                "fp-" + Guid.NewGuid().ToString("N"),
+                "hash-" + Guid.NewGuid().ToString("N"),
+                "bcd_" + Guid.NewGuid().ToString("N"));
+            _db.DaemonDevices.Add(otherDevice);
+
+            var privateSession = ChatSession.Create(projectId, otherDevice.Id, "Private conversation", @"/workspace/private");
+            privateSession.SetExternalSessionId("oc_private");
+            privateSession.SetStreaming();
+            var privateArchiveSession = ChatSession.Create(projectId, otherDevice.Id, "Private archive", @"/workspace/private");
+            _db.ChatSessions.AddRange(privateSession, privateArchiveSession);
+            _db.ChatParts.Add(ChatPart.Create(
+                privateSession.Id, projectId, "assistant", "text", "private transcript", 0));
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            otherUserId = otherUser.Id;
+            otherSessionId = privateSession.Id;
+            otherArchiveSessionId = privateArchiveSession.Id;
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var ct = TestContext.Current.CancellationToken;
+
+        var ownerSessions = await new ListChatSessionsHandler(factory).HandleAsync(
+            new ListChatSessionsCommand(new ListChatSessionsRequest(ownerId)), ct);
+        var otherSessions = await new ListChatSessionsHandler(factory).HandleAsync(
+            new ListChatSessionsCommand(new ListChatSessionsRequest(otherUserId)), ct);
+        Assert.True(ownerSessions.Success, ownerSessions.Error);
+        Assert.True(otherSessions.Success, otherSessions.Error);
+        Assert.Equal(ownerSessionId, Assert.Single(ownerSessions.Value!).Id);
+        Assert.Equal(2, otherSessions.Value!.Count);
+        Assert.DoesNotContain(otherSessions.Value, session => session.Id == ownerSessionId);
+
+        var get = await new GetChatSessionHandler(factory).HandleAsync(
+            new GetChatSessionCommand(new GetChatSessionRequest(otherSessionId, ownerId)), ct);
+        Assert.False(get.Success);
+        Assert.Equal("Chat session not found.", get.Error);
+
+        var parts = await new ListChatPartsHandler(factory).HandleAsync(
+            new ListChatPartsCommand(new ListChatPartsRequest(otherSessionId, ownerId)), ct);
+        Assert.False(parts.Success);
+        Assert.Equal("Chat session not found.", parts.Error);
+
+        var renamed = await new RenameChatSessionHandler(factory).HandleAsync(
+            new RenameChatSessionCommand(new RenameChatSessionRequest(otherSessionId, ownerId, "Stolen title")), ct);
+        Assert.False(renamed.Success);
+        Assert.Equal("Chat session not found.", renamed.Error);
+
+        var aborted = await new AbortChatHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal())
+            .HandleAsync(new AbortChatCommand(new AbortChatRequest(otherSessionId, ownerId)), ct);
+        Assert.False(aborted.Success);
+        Assert.Equal("Chat session not found.", aborted.Error);
+
+        var switched = await new SwitchChatAgentHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal())
+            .HandleAsync(new SwitchChatAgentCommand(new SwitchChatAgentRequest(otherSessionId, ownerId, "plan")), ct);
+        Assert.False(switched.Success);
+        Assert.Equal("Chat session not found.", switched.Error);
+
+        var replied = await new ReplyChatFormHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal())
+            .HandleAsync(new ReplyChatFormCommand(new ReplyChatFormRequest(
+                otherSessionId, ownerId, "f1", """{"choice":"yes"}""")), ct);
+        Assert.False(replied.Success);
+        Assert.Equal("Chat session not found.", replied.Error);
+
+        var archived = await new ArchiveChatSessionHandler(
+                factory,
+                new AbortChatHandler(factory, new EnqueueCommandHandler(factory), new ChatEventSignal()),
+                new ChatEventSignal())
+            .HandleAsync(new ArchiveChatSessionCommand(new ArchiveChatSessionRequest(
+                otherArchiveSessionId, ownerId)), ct);
+        Assert.False(archived.Success);
+        Assert.Equal("Chat session not found.", archived.Error);
+
+        await using var verify = factory.CreateDbContext();
+        var preserved = await verify.ChatSessions.AsNoTracking()
+            .Where(session => session.Id == otherSessionId || session.Id == otherArchiveSessionId)
+            .ToListAsync(ct);
+        Assert.Equal(2, preserved.Count);
+        Assert.Equal("Private conversation", preserved.Single(session => session.Id == otherSessionId).Title);
+        Assert.Equal(ChatSessionStatus.Streaming, preserved.Single(session => session.Id == otherSessionId).Status);
+        Assert.Null(preserved.Single(session => session.Id == otherArchiveSessionId).ArchivedAt);
+        Assert.Equal("private transcript", (await verify.ChatParts.AsNoTracking()
+            .SingleAsync(part => part.SessionId == otherSessionId, ct)).Body);
+        Assert.Empty(await verify.WorkstationCommands.ToListAsync(ct));
     }
 
     [Fact]
@@ -580,7 +685,7 @@ public sealed class ChatHandlerTests : IDisposable
     [Fact]
     public async Task AppendPart_FinalOverwritesStreamedSnapshot()
     {
-        var (projectId, _, _, deviceId, sessionId) = await SeedSessionAsync();
+        var (projectId, userId, _, deviceId, sessionId) = await SeedSessionAsync();
         var tenant = new TenantContext();
         tenant.Assign(projectId, null, false);
         var factory = HandlerSqlite.Factory(_connection, tenant);
@@ -600,7 +705,7 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.Equal("Hello", final.Value!.Body);
 
         var listed = await new ListChatPartsHandler(factory).HandleAsync(
-            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, Guid.Empty)), ct);
+            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, userId)), ct);
         Assert.True(listed.Success, listed.Error);
         Assert.Single(listed.Value!);
         Assert.Equal("Hello", listed.Value![0].Body);
@@ -609,7 +714,7 @@ public sealed class ChatHandlerTests : IDisposable
     [Fact]
     public async Task AppendPart_FinalToolSnapshotUpdatesStructuredFieldsAndIgnoresLateStream()
     {
-        var (projectId, _, _, deviceId, sessionId) = await SeedSessionAsync();
+        var (projectId, userId, _, deviceId, sessionId) = await SeedSessionAsync();
         var tenant = new TenantContext();
         tenant.Assign(projectId, null, false);
         var factory = HandlerSqlite.Factory(_connection, tenant);
@@ -659,7 +764,7 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.Equal(24, late.Value.DurationMs);
 
         var listed = await new ListChatPartsHandler(factory).HandleAsync(
-            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, Guid.Empty)), ct);
+            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, userId)), ct);
         Assert.True(listed.Success, listed.Error);
         var part = Assert.Single(listed.Value!);
         Assert.Equal(final.Value.Id, part.Id);
@@ -671,7 +776,7 @@ public sealed class ChatHandlerTests : IDisposable
     [Fact]
     public async Task AppendPart_LateStreamedSnapshotDoesNotClobberFinalPart()
     {
-        var (projectId, _, _, deviceId, sessionId) = await SeedSessionAsync();
+        var (projectId, userId, _, deviceId, sessionId) = await SeedSessionAsync();
         var tenant = new TenantContext();
         tenant.Assign(projectId, null, false);
         var factory = HandlerSqlite.Factory(_connection, tenant);
@@ -690,7 +795,7 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.Equal("Hello", late.Value!.Body);
 
         var listed = await new ListChatPartsHandler(factory).HandleAsync(
-            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, Guid.Empty)), ct);
+            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, userId)), ct);
         Assert.True(listed.Success, listed.Error);
         Assert.Single(listed.Value!);
         Assert.Equal("Hello", listed.Value![0].Body);
@@ -699,7 +804,7 @@ public sealed class ChatHandlerTests : IDisposable
     [Fact]
     public async Task AppendPart_OutOfOrderPartialSnapshotCannotRollBackStreamingText()
     {
-        var (projectId, _, _, deviceId, sessionId) = await SeedSessionAsync();
+        var (projectId, userId, _, deviceId, sessionId) = await SeedSessionAsync();
         var tenant = new TenantContext();
         tenant.Assign(projectId, null, false);
         var factory = HandlerSqlite.Factory(_connection, tenant);
@@ -717,7 +822,7 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.False(delayed.Value.Complete);
 
         var listed = await new ListChatPartsHandler(factory).HandleAsync(
-            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, Guid.Empty)), ct);
+            new ListChatPartsCommand(new ListChatPartsRequest(sessionId, userId)), ct);
         Assert.True(listed.Success, listed.Error);
         Assert.Equal("Hello world", Assert.Single(listed.Value!).Body);
     }
@@ -725,7 +830,7 @@ public sealed class ChatHandlerTests : IDisposable
     [Fact]
     public async Task ReportUsage_StoresTotalsAndContextLimit()
     {
-        var (projectId, _, _, deviceId, sessionId) = await SeedSessionAsync();
+        var (projectId, userId, _, deviceId, sessionId) = await SeedSessionAsync();
         var tenant = new TenantContext();
         tenant.Assign(projectId, null, false);
         var factory = HandlerSqlite.Factory(_connection, tenant);
@@ -742,7 +847,7 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.Equal(12.5, reported.Value!.GenerationSeconds);
 
         var fetched = await new GetChatSessionHandler(factory).HandleAsync(
-            new GetChatSessionCommand(new GetChatSessionRequest(sessionId, Guid.Empty)), ct);
+            new GetChatSessionCommand(new GetChatSessionRequest(sessionId, userId)), ct);
         Assert.True(fetched.Success, fetched.Error);
         Assert.Equal(1200, fetched.Value!.PromptTokens);
         Assert.Equal(262144, fetched.Value!.ContextLimit);
