@@ -4200,4 +4200,10 @@
   <data name="NavAiRuntime" xml:space="preserve"><value>ИИ и среда выполнения</value></data>
   <data name="NavAdministration" xml:space="preserve"><value>Администрирование</value></data>
   <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>Показаны до 100 последних снимков Release Candidate. Более ранние Candidate не входят в этот обзор; откройте релиз в Roadmap, чтобы посмотреть полные доказательства.</value></data>
+  <data name="ChatDockQuickPrompt" xml:space="preserve"><value>Короткое сообщение</value></data>
+  <data name="ChatDockQuickHint" xml:space="preserve"><value>Dock предназначен для коротких запросов. Полная история, инструменты, формы, настройки модели и управление диалогом доступны в полном Chat.</value></data>
+  <data name="ChatDockBusyHint" xml:space="preserve"><value>Этот диалог выполняется. Откройте полный Chat, чтобы просмотреть его или остановить выполнение.</value></data>
+  <data name="ChatDockNoSession" xml:space="preserve"><value>Нет активного диалога. Откройте полный Chat, чтобы создать или выбрать диалог.</value></data>
+  <data name="ChatDockUpdated" xml:space="preserve"><value>Последняя активность</value></data>
+  <data name="ChatDockStatusReady" xml:space="preserve"><value>Готово</value></data>
 </root>
