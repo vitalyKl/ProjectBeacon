@@ -249,11 +249,39 @@ public sealed class GetDeliveryOverviewHandler
                     var expectedReviewId = latestLanding?.ReviewRunId
                         ?? latestReview?.Id;
                     var reviewMatches = taskEvidence.ReviewProof?.ReviewRunId == expectedReviewId;
-                    var landingMatches = taskEvidence.LocalLanding?.LandingAttemptId == latestLanding?.Id;
+                    var landingMatches = taskEvidence.LocalLanding is null
+                        ? latestLanding is null
+                        : latestLanding is not null
+                            && taskEvidence.LocalLanding.LandingAttemptId == latestLanding.Id
+                            && string.Equals(
+                                taskEvidence.LocalLanding.Status,
+                                latestLanding.Status.ToString(),
+                                StringComparison.Ordinal)
+                            && string.Equals(
+                                taskEvidence.LocalLanding.SourceSha,
+                                latestLanding.SourceSha,
+                                StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(
+                                taskEvidence.LocalLanding.TargetBranch,
+                                latestLanding.TargetBranch,
+                                StringComparison.Ordinal)
+                            && string.Equals(
+                                taskEvidence.LocalLanding.CandidateTreeSha,
+                                latestLanding.CandidateTreeSha,
+                                StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(
+                                taskEvidence.LocalLanding.MergeCommitSha,
+                                latestLanding.MergeCommitSha,
+                                StringComparison.OrdinalIgnoreCase)
+                            && taskEvidence.LocalLanding.PostMergeCheckExitCode
+                                == latestLanding.PostMergeCheckExitCode
+                            && taskEvidence.LocalLanding.UpdatedAtUtc == latestLanding.UpdatedAt;
                     var externalMatches = taskEvidence.ExternalMerge?.RemoteLandingProofId
                         == currentExternalProof?.Id;
                     var statusMatches = string.Equals(
                         taskEvidence.Status, task.Status.ToString(), StringComparison.Ordinal);
+                    var schemaMatches = candidateEvidence.TaskEvidenceCaptured
+                        && candidateEvidence.SnapshotSchemaVersion == 2;
 
                     var candidate = new DeliveryCandidateEvidenceDto(
                         snapshot.ReleaseId,
@@ -271,7 +299,7 @@ public sealed class GetDeliveryOverviewHandler
                         snapshot.ManifestSha256,
                         snapshot.PreparedAtUtc,
                         taskEvidence.Status,
-                        reviewMatches && landingMatches && externalMatches && statusMatches,
+                        schemaMatches && reviewMatches && landingMatches && externalMatches && statusMatches,
                         candidateEvidence.Warnings);
 
                     if (!releaseCandidatesByTask.TryGetValue(task.Id, out var list))

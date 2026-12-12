@@ -877,3 +877,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The list shows Reviewed/NeedsReview labels and a count with a link to the existing Inbox for pending drafts. It does not duplicate approval or governance actions.
 - Compile target selection is independent of authoring scope. Task-scoped brief compilation remains behind the existing Task/Read check and can include task title/description; Task scope cannot be exported to reusable AGENTS.md. Existing same-Org Repo checks and exact-project Task checks in Application remain authoritative.
 - Added BUnit coverage for independent selectors, Task compile vs export, fixed existing scope, unsaved-change confirmation, review-state visibility and Inbox loading. No backend authorization, context precedence, persistence or schema changes.
+
+
+## 2026-12-12 — Candidate currentness follows mutable landing evidence
+
+- Delivery Overview previously considered a Candidate's local landing evidence current when only the `LandingAttemptId` matched. A landing attempt retains its id while its state advances (for example Previewed → Landed → Reverted), so the overview could incorrectly keep showing a Candidate as matching current evidence after the captured landing facts changed.
+- Currentness now compares the full projected local landing evidence: status, source SHA, target branch, candidate tree SHA, merge commit SHA, post-merge check result and update timestamp, in addition to the attempt id.
+- Candidate currentness also requires a supported schema-v2 task evidence projection. Unsupported schema versions cannot be labelled current merely because partial identifiers happen to match.
+- Regression coverage verifies a Candidate is initially current, then becomes historical after the same LandingAttempt id transitions from Previewed to Landed. No candidate snapshot, release state or delivery record is mutated by the overview.
