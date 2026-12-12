@@ -75,6 +75,58 @@
     flex-direction: column;
 }
 
+.beacon-chat-quick {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.beacon-chat-quick-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.beacon-chat-quick-session {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.beacon-chat-quick-preview {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: 1.4;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow-wrap: anywhere;
+}
+
+.beacon-chat-quick-usage {
+    color: var(--color-text-muted);
+}
+
+.beacon-chat-quick-compose {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.beacon-chat-quick-input {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.beacon-chat-quick-compose .mud-button-root {
+    flex: 0 0 auto;
+    min-width: 72px;
+}
+
 .beacon-chat-log {
     overflow-y: auto;
     flex: 1 1 auto;
