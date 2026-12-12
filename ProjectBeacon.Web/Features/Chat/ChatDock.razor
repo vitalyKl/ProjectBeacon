@@ -4,7 +4,6 @@
 @using ProjectBeacon.Application.Agents
 @using ProjectBeacon.Application.Chat
 @using ProjectBeacon.Application.Projects
-@using ProjectBeacon.Application.Runtime
 @using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Domain.Enums
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
@@ -15,9 +14,7 @@
 @inject GetChatSessionHandler GetSession
 @inject GetModelRegistryHandler GetRegistry
 @inject GetChatModelHandler GetChatModel
-@inject GetProxyStatusHandler GetStatus
 @inject SendChatPromptHandler SendPrompt
-@inject AbortChatHandler AbortChat
 @inject CreateChatSessionHandler CreateSession
 @inject GetTaskHandler GetTask
 @inject ListWaitingPipelineTasksHandler ListWaitingTasks
@@ -75,10 +72,6 @@
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_pollErrorMessage</MudAlert>
             }
-            @if (_proxyStatusErrorMessage is not null)
-            {
-                <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_proxyStatusErrorMessage</MudAlert>
-            }
             @if (_block == "folder")
             {
                 <MudAlert Severity="Severity.Info" Dense="true">@L["ChatNeedsFolder"]</MudAlert>
@@ -95,17 +88,6 @@
             }
             else
             {
-                @if (_sessions.Count > 0)
-                {
-                    <MudSelect T="string" Value="@SelectedSessionId" ValueChanged="SelectSession"
-                               Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined"
-                               Label="@L["ChatConversation"]" Class="mb-2">
-                        @foreach (var item in _sessions)
-                        {
-                            <MudSelectItem T="string" Value="@item.Id.ToString()">@item.Title</MudSelectItem>
-                        }
-                    </MudSelect>
-                }
                 @if (!string.IsNullOrWhiteSpace(_contextPageLabel))
                 {
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" Class="mb-2">
@@ -119,24 +101,18 @@
                 else
                 {
                 <ChatPane
+                    QuickAccess
                     Session="_session"
                     ModelName="@SelectedBackendName"
                     SelectedContextLimit="@SelectedContextLimit"
-                    ShowModelSelect
-                    Models="_models"
-                    @bind-Model="_model"
-                    @bind-Model:after="OnModelBound"
-                    @bind-ReasoningEffort="_effort"
-                    ModelStatus="@ModelStatus"
-                    ModelStatusLabel="@ModelStatusLabel"
                     Parts="DockParts"
                     Phase="@Phase"
                     PhaseLabel="@PhaseLabel"
+                    PhaseColor="Color.Info"
                     @bind-Draft="_draft"
                     Busy="_busy"
-                    CanAbort="_session?.Status == ChatSessionStatus.Streaming"
-                    Send="Send"
-                    Abort="Abort" />
+                    CanQuickSend="@(_session.Status != ChatSessionStatus.Streaming)"
+                    Send="Send" />
                 }
             }
         </MudPaper>
@@ -169,17 +145,13 @@
     private List<LocalModelBackendDto> _models = [];
     private string? _model;
     private string? _effort;
-    private LlamaSwapStatusDto? _proxy;
     private string _draft = string.Empty;
     private bool _busy;
-    private bool _aborting;
     private bool _failed;
     private string? _sessionsLoadErrorMessage;
     private string? _partsLoadErrorMessage;
     private string? _pollErrorMessage;
-    private string? _proxyStatusErrorMessage;
     private readonly UiBackgroundFailureTracker _pollFailures = new();
-    private readonly UiBackgroundFailureTracker _proxyStatusFailures = new();
     private CancellationTokenSource? _poll;
 
     protected override async Task OnInitializedAsync()
@@ -252,8 +224,6 @@
             _visible = false;
     }
 
-    private string SelectedSessionId => _session?.Id.ToString() ?? string.Empty;
-
     private string FullChatHref
     {
         get
@@ -287,7 +257,7 @@
         _sessionsLoadErrorMessage = null;
         _sessions = listed.Value!.OrderByDescending(x => x.UpdatedAt ?? x.CreatedAt).ToList();
         if (_session is not null)
-            _session = _sessions.FirstOrDefault(x => x.Id == _session.Id) ?? _session;
+            _session = _sessions.FirstOrDefault(x => x.Id == _session.Id);
     }
 
     private async Task ReloadWaitingTasks(bool isBackground = false)
@@ -415,31 +385,6 @@
             }));
     }
 
-    private async Task SelectSession(string? id)
-    {
-        if (!Guid.TryParse(id, out var sessionId))
-        {
-            _session = null;
-            _parts = [];
-            _partsLoadErrorMessage = null;
-            _pollFailures.RecordSuccess();
-            _pollErrorMessage = null;
-            return;
-        }
-        var selected = _sessions.FirstOrDefault(x => x.Id == sessionId);
-        if (selected is null)
-            return;
-        if (_session?.Id != selected.Id)
-        {
-            _pollFailures.RecordSuccess();
-            _pollErrorMessage = null;
-            _partsLoadErrorMessage = null;
-        }
-        _session = selected;
-        _failed = false;
-        await ReloadParts();
-    }
-
     private async Task CreateNewChat()
     {
         if (_userId == Guid.Empty)
@@ -476,8 +421,10 @@
     private async Task Open()
     {
         _open = true;
-        // Opening the dock must not silently create or select a conversation.
-        // The user can explicitly choose an existing session or start a new one.
+        await ReloadSessions();
+        // Quick access follows the most recently active conversation. Full session history
+        // and switching remain in /chat; the dock never creates a session implicitly.
+        _session ??= _sessions.FirstOrDefault();
         if (_session is not null)
             await ReloadParts();
     }
@@ -509,26 +456,6 @@
         finally
         {
             _busy = false;
-        }
-    }
-
-    private async Task Abort()
-    {
-        if (_session is null || _aborting)
-            return;
-        _aborting = true;
-        try
-        {
-            var result = await AbortChat.HandleAsync(
-                new AbortChatCommand(new AbortChatRequest(_session.Id, _userId)));
-            if (result.Success)
-                _session = result.Value;
-            else
-                Notifications.Failure(result, L["Chat"].Value, L["Cancel"].Value);
-        }
-        finally
-        {
-            _aborting = false;
         }
     }
 
@@ -583,14 +510,9 @@
 
                     await ReloadWaitingTasks(isBackground: true);
 
-                    // Recover failed initial loads even while the dock is closed or has no
-                    // explicitly selected conversation. Opening the dock must not auto-select
-                    // a session; it only refreshes the available list.
+                    // Recover failed session-list loads while the dock is visible.
                     if (_sessionsLoadErrorMessage is not null)
                         await ReloadSessions();
-
-                    if (_proxyStatusErrorMessage is not null)
-                        await LoadProxyStatus(isBackground: true);
 
                     if (!_open || _session is null)
                     {
@@ -611,7 +533,6 @@
                     if (_session?.Id != sessionId)
                         continue;
 
-                    await LoadProxyStatus(isBackground: true);
                     var parts = await ReloadParts(isBackground: true);
                     if (!parts.Success)
                     {
@@ -693,55 +614,6 @@
 
     private string PhaseLabel => L[ChatPhase.LabelKey(Phase)].Value;
 
-    private async Task LoadProxyStatus(bool isBackground = false)
-    {
-        try
-        {
-            var status = await GetStatus.HandleAsync(new GetProxyStatusCommand());
-            if (status.Success)
-            {
-                _proxy = status.Value;
-                _proxyStatusFailures.RecordSuccess();
-                _proxyStatusErrorMessage = null;
-            }
-            else
-            {
-                var errorCode = status.ErrorCode ?? ErrorCodes.For(status.Kind);
-                var isPermanentFailure = errorCode is ErrorCodes.Unauthorized or ErrorCodes.Forbidden
-                    or ErrorCodes.NotFound or ErrorCodes.Conflict;
-                if (!isBackground || isPermanentFailure || _proxyStatusFailures.RecordFailure())
-                {
-                    if (!isBackground || isPermanentFailure)
-                        _proxyStatusFailures.RecordSuccess();
-                    _proxyStatusErrorMessage = Notifications.FormatFailure(
-                        status, L["Chat"].Value, L["Read"].Value);
-                }
-                else
-                    Logger.LogWarning(
-                        "Transient chat dock runtime status result failure. ErrorCode={ErrorCode}, Detail={Detail}",
-                        errorCode, status.Error);
-            }
-        }
-        catch (Exception exception)
-        {
-            if (!isBackground || _proxyStatusFailures.RecordFailure())
-            {
-                if (!isBackground)
-                    _proxyStatusFailures.RecordSuccess();
-                var diagnosticId = Notifications.LogException(exception, "read chat dock model runtime status");
-                _proxyStatusErrorMessage = Notifications.FormatDiagnosticMessage(
-                    "ProxyStatusUnavailable", diagnosticId);
-            }
-            else
-                Logger.LogWarning(exception, "Transient proxy status read failed; retrying.");
-        }
-    }
-
-    private async Task OnModelBound()
-    {
-        await LoadProxyStatus();
-    }
-
     private LocalModelBackendDto? SelectedBackend =>
         _models.FirstOrDefault(backend =>
             string.Equals(ChatModelSelection.ResolveBackendModelId(backend.BackendType, backend.Name, backend.ProviderModelId), _model, StringComparison.Ordinal));
@@ -754,36 +626,6 @@
         {
             var size = SelectedBackend?.ContextSize;
             return size is > 0 ? size : null;
-        }
-    }
-
-    private string? ModelStatus
-    {
-        get
-        {
-            var name = SelectedBackendName;
-            if (name is null)
-                return null;
-            var loaded = _proxy?.LoadedModel;
-            if (string.Equals(loaded, name, StringComparison.OrdinalIgnoreCase))
-                return "ready";
-            return _session?.Status == ChatSessionStatus.Streaming ? "switching" : "pending";
-        }
-    }
-
-    private string ModelStatusLabel
-    {
-        get
-        {
-            var name = SelectedBackendName;
-            if (name is null)
-                return string.Empty;
-            return ModelStatus switch
-            {
-                "ready" => string.Format(L["ChatModelReady"].Value, name),
-                "switching" => string.Format(L["ChatModelSwitching"].Value, name),
-                _ => string.Format(L["ChatModelNotLoaded"].Value, name)
-            };
         }
     }
 
