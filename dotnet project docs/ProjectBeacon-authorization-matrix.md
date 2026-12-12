@@ -339,15 +339,15 @@ All report routes are Human-only. The Application handlers still enforce the res
 
 ### 4.11 Chat (`ChatEndpoints.cs`)
 
-Human chat/session routes use `RequireHuman()`. Device ingestion routes use `RequireDevice()`; the endpoint metadata grants the device boundary only for these routes.
+Human chat/session routes use `RequireHuman()`. Every human session list, read and mutation is additionally scoped in Application to `ChatSession.DeviceId → DaemonDevice.UserId` for the authenticated caller. Project membership does not grant visibility into another member's private provider conversation. Device ingestion routes use `RequireDevice()`; callbacks remain bound to the exact session/device pair.
 
 | Method | Route | Source | Actor | Cap | Handler / route check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
 | GET | `/v1/chat/sessions` | ChatEndpoints.cs:22 | Human | — | `RequireHuman` | user | Application requires the session's workstation owner to match the authenticated UserId. |
 | POST | `/v1/chat/sessions` | ChatEndpoints.cs:23 | Human | — | `RequireHuman` | user | |
 | GET | `/v1/chat/sessions/{id:guid}` | ChatEndpoints.cs:24 | Human | — | `RequireHuman` | session | Application requires the session's workstation owner to match the authenticated UserId. |
-| PATCH | `/v1/chat/sessions/{id:guid}` | ChatEndpoints.cs:25 | Human | — | `RequireHuman` | session | |
-| POST | `/v1/chat/sessions/{id:guid}/archive` | ChatEndpoints.cs:26 | Human | — | `RequireHuman` | session | |
+| PATCH | `/v1/chat/sessions/{id:guid}` | ChatEndpoints.cs:25 | Human | — | `RequireHuman` | session | Application requires the session's workstation owner to match the authenticated UserId. |
+| POST | `/v1/chat/sessions/{id:guid}/archive` | ChatEndpoints.cs:26 | Human | — | `RequireHuman` | session | Application requires the session's workstation owner to match the authenticated UserId. |
 | GET | `/v1/chat/sessions/{id:guid}/parts` | ChatEndpoints.cs:27 | Human | — | `RequireHuman` | session | Application requires the session's workstation owner to match the authenticated UserId. |
 | GET | `/v1/chat/sessions/{id:guid}/events` | ChatEndpoints.cs:28 | Human | — | `RequireHuman` | session | Application requires the session's workstation owner to match the authenticated UserId. |
 | POST | `/v1/chat/sessions/{id:guid}/prompt` | ChatEndpoints.cs:29 | Human | — | `RequireHuman` | session | Application requires the session's workstation owner to match the authenticated UserId. |
