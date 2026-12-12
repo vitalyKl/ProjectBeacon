@@ -206,6 +206,55 @@ public sealed class ChatEventsHttpTests
         Assert.Equal(HttpStatusCode.NotFound, parts.StatusCode);
     }
 
+
+    [Fact]
+    public async Task EventsAndParts_ForeignSession_ReturnNotFound()
+    {
+        await using var factory = new AuthApiFactory();
+        var (client, ownSessionId) = await OpenSessionAsync(factory);
+        var ct = TestContext.Current.CancellationToken;
+        Guid foreignSessionId;
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BeaconDbContext>();
+            using (TenantScope.EnterUnscoped())
+            {
+                var ownSession = await db.ChatSessions.IgnoreQueryFilters()
+                    .SingleAsync(session => session.Id == ownSessionId, ct);
+                var otherUser = User.Create(
+                    "foreign-chat-owner",
+                    $"foreign-chat-owner-{Guid.NewGuid():N}@beacon.local",
+                    "hash");
+                db.Users.Add(otherUser);
+                var otherDevice = DaemonDevice.Create(
+                    "other-workstation",
+                    otherUser.Id,
+                    "fp-" + Guid.NewGuid().ToString("N"),
+                    "hash-" + Guid.NewGuid().ToString("N"),
+                    "bcd_" + Guid.NewGuid().ToString("N"));
+                db.DaemonDevices.Add(otherDevice);
+                var foreignSession = ChatSession.Create(
+                    ownSession.ProjectId,
+                    otherDevice.Id,
+                    "Private foreign session",
+                    "/tmp/foreign");
+                foreignSession.SetExternalSessionId("oc_foreign_owner");
+                db.ChatSessions.Add(foreignSession);
+                await db.SaveChangesAsync(ct);
+                foreignSessionId = foreignSession.Id;
+            }
+        }
+
+        using var eventsResponse = await client.GetAsync(
+            $"/v1/chat/sessions/{foreignSessionId}/events", ct);
+        Assert.Equal(HttpStatusCode.NotFound, eventsResponse.StatusCode);
+
+        using var partsResponse = await client.GetAsync(
+            $"/v1/chat/sessions/{foreignSessionId}/parts", ct);
+        Assert.Equal(HttpStatusCode.NotFound, partsResponse.StatusCode);
+    }
+
     [Fact]
     public async Task EventsStream_WithoutToken_Unauthorized()
     {
