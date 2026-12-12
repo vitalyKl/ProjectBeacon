@@ -425,7 +425,7 @@
         await ReloadSessions();
         // Quick access follows the most recently active conversation. Full session history
         // and switching remain in /chat; the dock never creates a session implicitly.
-        _session ??= _sessions.FirstOrDefault();
+        _session = _sessions.FirstOrDefault();
         if (_session is not null)
             await ReloadParts();
     }
