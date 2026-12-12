@@ -183,6 +183,14 @@ public sealed class DeliveryOverviewHandlerTests : IDisposable
             _projectId, task.Id, reviewRun.Id, _ownerId, device.Id,
             "main", sourceSha, treeSha, new string('a', 64),
             "Approved task branch ready for landing.");
+        var landingCandidateTreeSha = new string('5', 40);
+        landing.RecordPreview(
+            "main",
+            new string('6', 40),
+            landingCandidateTreeSha,
+            new string('7', 64),
+            0,
+            null);
         var remoteProof = Domain.Entities.Tasks.RemoteLandingProof.Create(
             _projectId, task.Id, device.Id, reviewRun.Id,
             "acme/project-beacon", 77,
@@ -241,6 +249,30 @@ public sealed class DeliveryOverviewHandlerTests : IDisposable
         Assert.Equal(2, candidate.SnapshotSchemaVersion);
         Assert.Equal(candidateSha, candidate.CandidateSha);
         Assert.True(candidate.MatchesCurrentTaskEvidence);
+
+        // A LandingAttempt keeps the same id as it moves through its lifecycle.
+        // The Candidate must become historical when the captured evidence changes
+        // inside that same attempt, even though no newer attempt id exists.
+        landing.MarkExecutePending();
+        landing.RecordLanded(
+            new string('8', 40),
+            landingCandidateTreeSha,
+            0,
+            new string('9', 64));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var changed = await new GetDeliveryOverviewHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(
+                new GetDeliveryOverviewCommand(
+                    new GetDeliveryOverviewRequest(_projectId),
+                    _ownerActor),
+                TestContext.Current.CancellationToken);
+
+        Assert.True(changed.Success, changed.Error);
+        var changedRow = Assert.Single(changed.Value!.Tasks);
+        var changedCandidate = Assert.Single(changedRow.ReleaseCandidates);
+        Assert.Equal(candidateId, changedCandidate.CandidateId);
+        Assert.False(changedCandidate.MatchesCurrentTaskEvidence);
     }
 
     private async Task<TaskItem> SeedClosedTaskWithRemoteProofAsync(bool useExactSourceSha)
