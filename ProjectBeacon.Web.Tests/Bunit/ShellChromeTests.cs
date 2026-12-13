@@ -64,12 +64,20 @@ public sealed class ShellChromeTests : BUnitRenderBase
 
         cut.Find(".beacon-mobile-more-trigger").Click();
         cut.WaitForAssertion(() =>
-            Assert.Contains("href=\"/organization\"", cut.Markup));
+        {
+            Assert.Contains("href=\"/organization\"", cut.Markup);
+            Assert.DoesNotContain("href=\"/billing\"", cut.Markup);
+        });
 
         cut.Find(".beacon-command-trigger").Click();
         cut.WaitForAssertion(() =>
-            Assert.Contains(cut.FindAll(".beacon-command-row"),
-                row => row.TextContent.Contains("Organization", StringComparison.Ordinal)));
+        {
+            var rows = cut.FindAll(".beacon-command-row");
+            Assert.Contains(rows, row =>
+                row.TextContent.Contains("Organization", StringComparison.Ordinal));
+            Assert.DoesNotContain(rows, row =>
+                row.TextContent.Contains("Billing", StringComparison.Ordinal));
+        });
     }
 
     [Fact]
