@@ -1,0 +1,88 @@
+@using System.Text.Json
+@using ProjectBeacon.Application.Context
+@using ProjectBeacon.Application.Tasks
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+
+<section class="beacon-task-content-history">
+    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.History"
+               OnClick="OnLoad" Disabled="Busy || Loading"
+               data-testid="task-content-history">
+        @L["ContentHistory"]
+    </MudButton>
+    @if (ShowHistory)
+    {
+        <MudPaper Outlined="true" Elevation="0" Class="beacon-panel mt-2">
+            <MudText Typo="Typo.subtitle2">@L["ContentHistory"] (@Versions.Count)</MudText>
+            @if (Loading)
+            {
+                <MudProgressLinear Indeterminate="true" Class="my-2" />
+            }
+            else if (Versions.Count == 0)
+            {
+                <MudText Typo="Typo.caption" Class="mt-2">@L["NoHistory"]</MudText>
+            }
+            else
+            {
+                <MudExpansionPanels>
+                    @foreach (var version in Versions)
+                    {
+                        <MudExpansionPanel Text="@($"{L["Revision"]} {version.Revision} · {version.At.ToLocalTime():g}")"
+                                           data-testid="@($"task-history-panel-{version.Revision}")">
+                            <MudStack Spacing="2">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    @version.ChangedByType · @version.ChangedById
+                                </MudText>
+                                <MudText Typo="Typo.subtitle2">@L["Description"]</MudText>
+                                @if (!string.IsNullOrWhiteSpace(TaskHistoryField(version.ContentJson, "description")))
+                                {
+                                    <MarkdownView Text="@(TaskHistoryField(version.ContentJson, "description"))" />
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">—</MudText>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(TaskHistoryField(version.ContentJson, "reviewNotes")))
+                                {
+                                    <MudText Typo="Typo.subtitle2">@L["ReviewNotes"]</MudText>
+                                    <MarkdownView Text="@(TaskHistoryField(version.ContentJson, "reviewNotes"))" />
+                                }
+                                <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small"
+                                           Disabled="Busy || version.Revision >= Task.ContentRevision"
+                                           OnClick="@(() => OnRestore.InvokeAsync(version))"
+                                           data-testid="@($"restore-task-revision-{version.Revision}")">
+                                    @L["RestoreRevision"]
+                                </MudButton>
+                            </MudStack>
+                        </MudExpansionPanel>
+                    }
+                </MudExpansionPanels>
+            }
+        </MudPaper>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public TaskItemDto Task { get; set; } = null!;
+    [Parameter] public IReadOnlyList<ContentVersionDto> Versions { get; set; } = [];
+    [Parameter] public bool ShowHistory { get; set; }
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnLoad { get; set; }
+    [Parameter] public EventCallback<ContentVersionDto> OnRestore { get; set; }
+
+    private static string TaskHistoryField(string json, string propertyName)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty(propertyName, out var value)
+                && value.ValueKind == JsonValueKind.String
+                    ? value.GetString() ?? string.Empty
+                    : string.Empty;
+        }
+        catch (JsonException)
+        {
+            return string.Empty;
+        }
+    }
+}

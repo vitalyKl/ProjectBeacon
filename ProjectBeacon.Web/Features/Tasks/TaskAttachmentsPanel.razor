@@ -2,16 +2,13 @@
 @using Microsoft.AspNetCore.Components.Authorization
 @using Microsoft.Extensions.Logging
 @using ProjectBeacon.Application.Authorization
-@using ProjectBeacon.Application.Persistence
-@using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.Application.Tasks
 @using ProjectBeacon.Infrastructure.Attachments
 @using ProjectBeacon.Web.Shared
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject IAttachmentService Attachments
 @inject AuthenticationStateProvider Auth
-@inject IBeaconDbFactory DbFactory
-@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
+@inject GetTaskDetailPermissionsHandler TaskPermissions
 @inject IJSRuntime JS
 
 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4">
@@ -75,11 +72,9 @@
         var principal = (await Auth.GetAuthenticationStateAsync()).User;
         _actor = ActorContextFactory.FromPrincipal(principal);
 
-        await using var db = DbFactory.CreateDbContext();
-        var permission = await Authorization.CanAsync(
-            db, _actor, ResourceType.Task, AuthAction.Update,
-            projectId: Task.ProjectId);
-        _canUpload = permission.Success;
+        var permissions = await TaskPermissions.HandleAsync(
+            new GetTaskDetailPermissionsQuery(Task.ProjectId, _actor));
+        _canUpload = permissions.Success && permissions.Value?.CanUploadAttachments == true;
     }
 
     private async Task Reload()
