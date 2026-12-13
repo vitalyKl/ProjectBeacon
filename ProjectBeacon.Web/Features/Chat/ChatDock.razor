@@ -496,121 +496,99 @@
     private async Task PollAsync()
     {
         _poll = new CancellationTokenSource();
-        try
-        {
-            while (!_poll.Token.IsCancellationRequested)
+        await ChatSessionPollController.RunAsync(
+            Events,
+            GetSession,
+            ListParts,
+            _userId,
+            PollSafetyNet,
+            async _ =>
             {
-                try
+                // /chat has its own full-page polling loop. The Dock is hidden there,
+                // so avoid duplicate background reads until the user returns to a Dock route.
+                if (!_visible)
+                    return null;
+
+                await ReloadWaitingTasks(isBackground: true);
+
+                // Recover failed session-list loads while the dock is visible.
+                if (_sessionsLoadErrorMessage is not null)
+                    await ReloadSessions();
+
+                if (!_open || _session is null)
+                    return null;
+
+                var sessionId = _session.Id;
+                return new ChatSessionPollController.PollTarget(
+                    sessionId,
+                    () => _open && _session?.Id == sessionId);
+            },
+            async refreshed =>
+            {
+                var pollFailed = !refreshed.Success;
+                string? pollError = refreshed.Error;
+                string? pollErrorCode = refreshed.ErrorCode;
+                if (refreshed.Session is { } updatedSession)
+                    _session = updatedSession;
+                if (refreshed.Parts is { } refreshedParts)
                 {
-                    // /chat has its own full-page polling loop. The Dock is hidden there,
-                    // so avoid duplicate background reads until the user returns to a Dock route.
-                    if (!_visible)
-                    {
-                        await Task.Delay(PollSafetyNet, _poll.Token);
-                        continue;
-                    }
+                    _parts = refreshedParts.ToList();
+                    _partsLoadErrorMessage = null;
+                }
 
-                    await ReloadWaitingTasks(isBackground: true);
-
-                    // Recover failed session-list loads while the dock is visible.
-                    if (_sessionsLoadErrorMessage is not null)
-                        await ReloadSessions();
-
-                    if (!_open || _session is null)
+                if (pollFailed)
+                {
+                    if (pollErrorCode is ErrorCodes.Unauthorized or ErrorCodes.Forbidden
+                        or ErrorCodes.NotFound or ErrorCodes.Conflict)
                     {
-                        await Task.Delay(PollSafetyNet, _poll.Token);
-                        await InvokeAsync(StateHasChanged);
-                        continue;
-                    }
-                    var sessionId = _session.Id;
-                    var refreshed = await ChatSessionPollReader.WaitAndReadAsync(
-                        Events,
-                        GetSession,
-                        ListParts,
-                        sessionId,
-                        _userId,
-                        PollSafetyNet,
-                        () => _open && _session?.Id == sessionId,
-                        _poll.Token);
-                    if (refreshed.IsStale)
-                        continue;
-
-                    var pollFailed = !refreshed.Success;
-                    string? pollError = refreshed.Error;
-                    string? pollErrorCode = refreshed.ErrorCode;
-                    if (refreshed.Session is { } updatedSession)
-                        _session = updatedSession;
-                    if (refreshed.Parts is { } refreshedParts)
-                    {
-                        _parts = refreshedParts.ToList();
-                        _partsLoadErrorMessage = null;
-                    }
-
-                    if (pollFailed)
-                    {
-                        if (pollErrorCode is ErrorCodes.Unauthorized or ErrorCodes.Forbidden
-                            or ErrorCodes.NotFound or ErrorCodes.Conflict)
-                        {
-                            _pollFailures.RecordSuccess();
-                            _pollErrorMessage = Notifications.FormatFailure(
-                                pollError,
-                                L["Chat"].Value,
-                                pollErrorCode,
-                                L["Refresh"].Value,
-                                new { SessionId = sessionId });
-                        }
-                        else if (_pollFailures.RecordFailure())
-                            _pollErrorMessage = Notifications.FormatFailure(
-                                pollError,
-                                L["Chat"].Value,
-                                pollErrorCode,
-                                L["Refresh"].Value,
-                                new { SessionId = sessionId });
-                        else
-                            Logger.LogWarning(
-                                "Transient chat dock poll result failure. SessionId={SessionId}, ErrorCode={ErrorCode}, Detail={Detail}",
-                                sessionId, pollErrorCode, pollError);
-                    }
-                    else
-                    {
-                        // Clear permanent errors as soon as a subsequent refresh succeeds.
                         _pollFailures.RecordSuccess();
-                        _pollErrorMessage = null;
+                        _pollErrorMessage = Notifications.FormatFailure(
+                            pollError,
+                            L["Chat"].Value,
+                            pollErrorCode,
+                            L["Refresh"].Value,
+                            new { SessionId = _session?.Id });
                     }
+                    else if (_pollFailures.RecordFailure())
+                        _pollErrorMessage = Notifications.FormatFailure(
+                            pollError,
+                            L["Chat"].Value,
+                            pollErrorCode,
+                            L["Refresh"].Value,
+                            new { SessionId = _session?.Id });
+                    else
+                        Logger.LogWarning(
+                            "Transient chat dock poll result failure. SessionId={SessionId}, ErrorCode={ErrorCode}, Detail={Detail}",
+                            _session?.Id, pollErrorCode, pollError);
+                }
+                else
+                {
+                    // Clear permanent errors as soon as a subsequent refresh succeeds.
+                    _pollFailures.RecordSuccess();
+                    _pollErrorMessage = null;
+                }
 
+                await InvokeAsync(StateHasChanged);
+            },
+            async exception =>
+            {
+                if (_pollFailures.RecordFailure())
+                {
+                    var diagnosticId = Notifications.LogException(
+                        exception,
+                        "refresh chat dock session and message parts",
+                        new { SessionId = _session?.Id });
+                    _pollErrorMessage = Notifications.FormatDiagnosticMessage("ChatPollingUnavailable", diagnosticId);
                     await InvokeAsync(StateHasChanged);
                 }
-                catch (OperationCanceledException) when (_poll.Token.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    if (_pollFailures.RecordFailure())
-                    {
-                        var diagnosticId = Notifications.LogException(
-                            ex,
-                            "refresh chat dock session and message parts",
-                            new { SessionId = _session?.Id });
-                        _pollErrorMessage = Notifications.FormatDiagnosticMessage("ChatPollingUnavailable", diagnosticId);
-                        await InvokeAsync(StateHasChanged);
-                    }
-                    else
-                        Logger.LogWarning(ex, "Transient chat dock refresh failure; retrying in {Delay}s.", (int)PollSafetyNet.TotalSeconds);
-                    try
-                    {
-                        await Task.Delay(PollSafetyNet, _poll.Token);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        break;
-                    }
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
+                else
+                    Logger.LogWarning(
+                        exception,
+                        "Transient chat dock refresh failure; retrying in {Delay}s.",
+                        (int)PollSafetyNet.TotalSeconds);
+            },
+            _poll.Token,
+            onIdleAsync: () => _visible ? InvokeAsync(StateHasChanged) : Task.CompletedTask);
     }
 
     private IEnumerable<ChatPartDto> DockParts => _parts;
