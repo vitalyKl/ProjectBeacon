@@ -96,7 +96,7 @@ public sealed class EvalPairHandlerTests : IDisposable
         await MakeOnlineAsync(device, project, user);
 
         var handler = CreateHandler();
-        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
+        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         var value = result.Value!;
@@ -169,7 +169,7 @@ public sealed class EvalPairHandlerTests : IDisposable
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
-                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
                 HumanActor(user.Id, project.Id)),
             TestContext.Current.CancellationToken);
 
@@ -197,7 +197,7 @@ public sealed class EvalPairHandlerTests : IDisposable
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
-                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
                 HumanActor(user.Id, project.Id)),
             TestContext.Current.CancellationToken);
 
@@ -225,7 +225,7 @@ public sealed class EvalPairHandlerTests : IDisposable
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
-                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
                 HumanActor(user.Id, project.Id)),
             TestContext.Current.CancellationToken);
 
@@ -254,7 +254,7 @@ public sealed class EvalPairHandlerTests : IDisposable
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
-                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
                 HumanActor(user.Id, project.Id)),
             TestContext.Current.CancellationToken);
 
@@ -287,7 +287,7 @@ public sealed class EvalPairHandlerTests : IDisposable
         var (user, project, task, device) = await SeedAsync();
         await MakeOnlineAsync(device, project, user);
 
-        var request = Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work") with
+        var request = Pinned(project.Id, task.Id, device.Id, "Do the work") with
         {
             ContextLimit = contextLimit
         };
@@ -319,8 +319,8 @@ public sealed class EvalPairHandlerTests : IDisposable
         Assert.Contains("Eval controls", result.Error);
     }
 
-    private static EvalPairRequest Pinned(Guid projectId, Guid taskId, Guid deviceId, Guid actorId, string prompt) =>
-        new(projectId, taskId, deviceId, actorId, prompt,
+    private static EvalPairRequest Pinned(Guid projectId, Guid taskId, Guid deviceId, string prompt) =>
+        new(projectId, taskId, deviceId, prompt,
             Model: "provider/test",
             Temperature: 0.2,
             ReasoningEffort: "low",
@@ -336,7 +336,7 @@ public sealed class EvalPairHandlerTests : IDisposable
         var (user, project, task, device) = await SeedAsync();
 
         var handler = CreateHandler();
-        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
+        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal("Device is not connected.", result.Error);
@@ -353,27 +353,19 @@ public sealed class EvalPairHandlerTests : IDisposable
         await MakeOnlineAsync(device, project, user);
 
         var handler = CreateHandler();
-        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, Guid.NewGuid(), device.Id, user.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
+        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, Guid.NewGuid(), device.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal("Task not found.", result.Error);
     }
 
     [Fact]
-    public async Task Pair_ActorIdMismatch_IsForbiddenBeforeCreatingRunsOrCommands()
+    public async Task Pair_HumanActorWithoutUserIdIsForbiddenBeforeCreatingRunsOrCommands()
     {
-        var (user, project, task, device) = await SeedAsync();
-        var otherUser = User.Create("other", "other@beacon.local", "hash");
+        var (_, project, task, device) = await SeedAsync();
 
-        using (TenantScope.EnterUnscoped())
-        {
-            _db.Users.Add(otherUser);
-            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
-
-        var request = Pinned(project.Id, task.Id, device.Id, otherUser.Id, "Do the work");
         var result = await CreateHandler().HandleAsync(
-            new EvalPairCommand(request, HumanActor(user.Id, project.Id)),
+            new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, "Do the work"), default),
             TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
@@ -383,7 +375,7 @@ public sealed class EvalPairHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Pair_ApiTokenIsRejectedEvenWhenCreatorUserMatchesActorId()
+    public async Task Pair_ApiTokenIsRejectedEvenWhenItCarriesCreatorUserId()
     {
         var (user, project, task, device) = await SeedAsync();
         var tokenActor = new ActorContext(
@@ -398,7 +390,7 @@ public sealed class EvalPairHandlerTests : IDisposable
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
-                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
                 tokenActor),
             TestContext.Current.CancellationToken);
 
@@ -423,7 +415,7 @@ public sealed class EvalPairHandlerTests : IDisposable
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
-                Pinned(project.Id, task.Id, device.Id, otherUser.Id, "Do the work"),
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
                 HumanActor(otherUser.Id, project.Id)),
             TestContext.Current.CancellationToken);
 
@@ -433,7 +425,7 @@ public sealed class EvalPairHandlerTests : IDisposable
         // A non-member receives the same response for an existing and a missing task id.
         var missingTask = await CreateHandler().HandleAsync(
             new EvalPairCommand(
-                Pinned(project.Id, Guid.NewGuid(), device.Id, otherUser.Id, "Do the work"),
+                Pinned(project.Id, Guid.NewGuid(), device.Id, "Do the work"),
                 HumanActor(otherUser.Id, project.Id)),
             TestContext.Current.CancellationToken);
         Assert.False(missingTask.Success);
