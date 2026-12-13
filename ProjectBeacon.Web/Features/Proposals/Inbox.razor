@@ -135,7 +135,7 @@ else
                             <MudText Typo="Typo.caption">
                                 @(proposal.Operation == ProposalOperation.Create
                                     ? L["NewContent"]
-                                    : $"rev. {proposal.BaseRevision}") · @proposal.CreatedAt.ToString("u")
+                                    : $"rev. {proposal.BaseRevision}") · <LocalTime Value="proposal.CreatedAt" Format="g" />
                             </MudText>
                         </MudStack>
                         <MudText Typo="Typo.caption">@proposal.TargetId</MudText>
