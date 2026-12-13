@@ -298,6 +298,13 @@
     {
         if (!ControlPlaneHostGuard.IsCurrentHost(Navigation, Configuration))
         {
+            _authorized = false;
+            _snapshot = null;
+            _canReadContainerLogs = false;
+            _logAdmin = null;
+            _logResponse = null;
+            _logError = null;
+            _logAccessRevoked = false;
             _blocked = true;
             Navigation.NavigateTo("/", forceLoad: true);
             return false;
@@ -307,6 +314,13 @@
         if (principal.Identity?.IsAuthenticated != true
             || !string.Equals(principal.FindFirst("control_plane")?.Value, "true", StringComparison.Ordinal))
         {
+            _authorized = false;
+            _snapshot = null;
+            _canReadContainerLogs = false;
+            _logAdmin = null;
+            _logResponse = null;
+            _logError = null;
+            _logAccessRevoked = false;
             _blocked = true;
             Navigation.NavigateTo("/control/login", forceLoad: true);
             return false;
@@ -322,6 +336,7 @@
             _logAdmin = null;
             _logResponse = null;
             _logError = "OperationsRead permission is required for the operations overview.";
+            _logAccessRevoked = false;
             return false;
         }
 
