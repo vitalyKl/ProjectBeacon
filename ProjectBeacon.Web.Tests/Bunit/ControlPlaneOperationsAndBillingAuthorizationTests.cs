@@ -146,6 +146,12 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
             Assert.Contains("Replace recovery codes", cut.Markup);
         });
 
+        // An active role without a recent step-up must remain on the read-only page.
+        cut.FindAll("button")
+            .Single(button => button.TextContent.Contains("Replace recovery codes", StringComparison.Ordinal))
+            .Click();
+        cut.WaitForAssertion(() => Assert.Contains("Authenticator enabled", cut.Markup));
+
         user.RemoveOperatorRole();
         DbContext.SaveChanges();
 
