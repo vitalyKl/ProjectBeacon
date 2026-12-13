@@ -1052,7 +1052,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added bidirectional navigation between `/delivery`, `/roadmap` and Project Settings > Delivery. The settings route supports the `/project/settings?tab=delivery` deep link.
 - The settings tab groups Git policy, Version policy and Git sync settings; no executor or authorization behavior was added.
 - BUnit tests cover the links on Delivery and Roadmap plus direct selection of the Delivery settings tab.
-- Marked only the navigation item complete. Pinned review base, GitLand rollback semantics and hotfix/forward-port E2E remain open.
+- Marked Delivery navigation complete. Pinned review base, server authorization and GitLand rollback semantics were verified in PR #514 and its existing handler/CLI tests; only full Hotfix/forward-port E2E remains open.
 
 ## 2026-12-13 — Project Knowledge entry-point consumer review
 
