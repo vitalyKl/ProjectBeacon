@@ -130,7 +130,7 @@ internal sealed class DaemonCommandLoop : IDaemonLoop
     }
 
     /// <summary>
-    /// ChatPrompt blocks while OpenCode generates. Run a narrow side poller so abort,
+    /// ChatPrompt blocks while the workstation runtime generates. Run a narrow side poller so abort,
     /// agent switching and form replies can be delivered without waiting for the prompt.
     /// </summary>
     private async Task ProcessPromptWithControlLaneAsync(
