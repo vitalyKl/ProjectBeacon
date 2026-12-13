@@ -604,12 +604,12 @@ Scope and sequence:
 ### Phase 2 — Chat consolidation
 
 - [x] Описать parity matrix /chat vs ChatDock (код проверен 04.12.2026).
-- [ ] Ограничить Dock quick-access сценарием после parity tests и извлечения общего controller/state.
+- [x] Ограничить Dock quick-access сценарием после parity tests и извлечения общего controller/state.
 - [x] Сохранить session identity и возможность продолжить сессию в /chat: Dock handoff сохраняет `sessionId` и валидированный в full Chat `taskId`.
 - [x] Сохранить abort, retry, pending forms, Plan/Act, reasoning effort, tool outputs и usage в полном Chat; Dock больше не дублирует эти полноценные controls.
 - [ ] Проверить mobile Chat, visual viewport и экранную клавиатуру.
 
-**Progress 12 Dec 2026:** `ChatDock` now uses a compact `ChatPane` quick-access mode: latest-assistant preview, phase/context usage, short prompt, account-default model and explicit handoff to `/chat`. It selects the most recently active session instead of offering a second history selector. Unanswered questions require the full Chat workflow. BUnit parity/handoff tests cover the compact surface. The original host-specific polling/session orchestration has not yet been extracted into a common controller, so the first checklist item remains open until that remaining duplication and browser verification are addressed.
+**Progress 13 Dec 2026:** `ChatDock` uses the compact `ChatPane` quick-access mode: latest-assistant preview, phase/context usage, short prompt, account-default model and explicit handoff to `/chat`. It selects the most recently active session instead of offering a second history selector. Unanswered questions require the full Chat workflow. PR #505 extracted the shared polling lifecycle controller used by `/chat` and ChatDock; its BUnit recovery/visibility tests and the existing parity/handoff tests passed CI on Linux, Windows and macOS. The quick-access and common-controller checklist item is complete. Mobile visual-viewport/keyboard browser verification remains open; PR #516 adds a Chromium viewport-shrink simulation but does not claim a native keyboard/device test.
 
 Критерий выхода: один полный Chat workflow; Dock не является вторым полным приложением.
 

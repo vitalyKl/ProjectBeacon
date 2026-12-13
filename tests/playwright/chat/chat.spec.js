@@ -100,6 +100,65 @@ test('mobile chat keeps the transcript scrollable and the composer reachable', a
   await expect(page.getByText(fx.partOneText)).toBeVisible();
 });
 
+test('mobile chat keeps the composer inside a reduced visual viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, fx.login, fx.password);
+  await page.goto('/chat');
+
+  const sessionPicker = page.locator('.beacon-chat-mobile-session-select');
+  await expect(sessionPicker).toBeVisible({ timeout: 20000 });
+  await sessionPicker.selectOption(fx.sessionId);
+  await expect(page.getByText(fx.partOneText)).toBeVisible({ timeout: 20000 });
+
+  const messageInput = page.locator('.beacon-chat-message-input textarea');
+  await messageInput.focus();
+  await expect(messageInput).toBeFocused();
+
+  // Chromium cannot open a native mobile software keyboard in this desktop-run
+  // suite. Shrinking the browser viewport after focus emulates the visual
+  // viewport change produced by a keyboard without claiming native keyboard coverage.
+  await page.setViewportSize({ width: 390, height: 480 });
+  await expect.poll(() => page.evaluate(() => {
+    const cssHeight = Number.parseFloat(
+      getComputedStyle(document.documentElement)
+        .getPropertyValue('--beacon-visual-viewport-height'));
+    return Math.round(cssHeight);
+  })).toBe(480);
+
+  const geometry = await page.evaluate(() => {
+    const rect = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const box = element.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, height: box.height };
+    };
+    return {
+      visualHeight: window.visualViewport?.height ?? window.innerHeight,
+      documentScrollTop: document.documentElement.scrollTop,
+      pageScrollHeight: document.documentElement.scrollHeight,
+      pageClientHeight: document.documentElement.clientHeight,
+      pane: rect('.beacon-chat-pane'),
+      transcript: rect('.beacon-chat-log'),
+      controls: rect('.beacon-chat-controls'),
+      input: rect('.beacon-chat-message-input textarea'),
+      activeElementIsComposer: document.activeElement?.matches('.beacon-chat-message-input textarea') ?? false,
+    };
+  });
+
+  expect(geometry.activeElementIsComposer, 'the message field stays focused during viewport resize').toBe(true);
+  expect(geometry.pane).not.toBeNull();
+  expect(geometry.transcript).not.toBeNull();
+  expect(geometry.controls).not.toBeNull();
+  expect(geometry.input).not.toBeNull();
+  expect(geometry.transcript.height, 'the transcript retains a usable independent scroll area').toBeGreaterThan(50);
+  expect(geometry.input.top, 'the composer input remains within the visual viewport').toBeGreaterThanOrEqual(0);
+  expect(geometry.input.bottom, 'the composer input remains above the emulated keyboard').toBeLessThanOrEqual(geometry.visualHeight + 1);
+  expect(geometry.controls.bottom, 'the complete composer remains above the emulated keyboard').toBeLessThanOrEqual(geometry.visualHeight + 1);
+  expect(geometry.documentScrollTop, 'focus and resize must not scroll the document').toBeLessThanOrEqual(1);
+  expect(geometry.pageScrollHeight, 'the page itself must not become taller than its layout viewport')
+    .toBeLessThanOrEqual(geometry.pageClientHeight + 1);
+});
+
 test('SSE events endpoint delivers the ready event from a real browser', async ({ page }) => {
   await login(page, fx.login, fx.password);
   await page.goto('/chat');

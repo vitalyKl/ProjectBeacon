@@ -1081,3 +1081,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - `CreateProjectHandler` now requires `ActorType.Human` before any database/tenant operation, and its fallback authorization predicate repeats the Human check.
 - Added regression coverage for a creator-bound `Admin` token whose creator is an Org Owner and `AuthorizationService = null`. It must return Forbidden without inserting a Project or ProjectMember.
 - No route or schema changes.
+
+## 2026-12-13 — Complete ChatDock quick access and shared polling controller
+
+- PR #505 introduced `ChatSessionPollController` shared by `/chat` and ChatDock for event wait, safety-net polling, owner-scoped reads, stale-session handling, cancellation and transient retry. Both hosts retain their own visible/hidden and session recovery behavior.
+- BUnit coverage for cross-host poll recovery, Dock pause/resume while hidden and stale in-flight polling passed the Linux, Windows and macOS CI matrix. PR #505 is merged.
+- Together with the already delivered compact ChatDock surface, this closes the Phase 2 quick-access/common-controller checklist item. No session identity, prompt, abort/retry or tool semantics changed.
+- PR #516 adds a Chat Playwright scenario that focuses the mobile composer and emulates a software keyboard by shrinking Chromium's visual viewport. The test checks composer reachability, transcript space and document scroll. This remains unexecuted locally and is not part of the normal CI matrix; native iOS/Android keyboard verification remains open.
