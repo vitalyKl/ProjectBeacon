@@ -474,6 +474,8 @@ The route inventory is generated from the mapped `EndpointDataSource`, rather th
 
 The resource-group rollup and handler-level findings in §§3–5 remain a separate authorization review: route metadata does not establish project membership, resource ownership, tenant scope, or authorization performed inside Application handlers.
 
+The companion Blazor customer/operator page-route inventory is recorded in [customer-control-page-route-matrix-2026-12-13.md](../docs/customer-control-page-route-matrix-2026-12-13.md). It documents each Razor route's page authentication, shell/host boundary and the known resource/operator gate; it does not replace the per-handler checks in this matrix.
+
 ## 6.e Generated route-policy inventory
 
 The route-level matrix can be generated from the mapped API endpoints with `EndpointAuthorizationInventory.Create(EndpointDataSource)` and rendered with `EndpointAuthorizationInventory.ToMarkdown(...)`. The inventory records method, route template, and the declared route policy (`Anonymous`, `Authenticated`, typed actor, and optional capability). `RequireHuman`, `RequireDevice`, `RequireApiToken`, and `RequireHumanOrApiToken` emit typed metadata; routes with neither `AllowAnonymous`, authorization metadata, nor typed actor metadata are marked `UNCLASSIFIED`. `EndpointAuthorizationInventoryTests` asserts that every mapped `/v1` route is classified and checks representative human/device/anonymous routes. This is the mechanical route inventory; the resource-specific handler checks and the `REVIEW REQUIRED` findings in §3–§5 remain a separate manual authorization review.
