@@ -1,6 +1,12 @@
 @inherits LayoutComponentBase
 @using MudBlazor
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using ProjectBeacon.Application.Admin
+@using ProjectBeacon.Application.Authorization
 @using ProjectBeacon.Web.Theme
+@inject AuthenticationStateProvider Auth
+@inject IAdminGate AdminGate
 
 <MudThemeProvider Theme="BeaconTheme.Theme" IsDarkMode="false" ObserveSystemDarkModeChange="false" />
 <MudDialogProvider />
@@ -49,37 +55,64 @@
                 <span class="beacon-brand">Platform administration</span>
             </MudDrawerHeader>
             <MudNavMenu Dense="true" Class="beacon-nav">
-                <div class="beacon-nav-label">Platform</div>
-                <MudNavLink Href="/admin/organizations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
-                    Organizations
-                </MudNavLink>
-                <MudNavLink Href="/admin/operators" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.People">
-                    Operators
-                </MudNavLink>
-                <MudNavLink Href="/admin/operations" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Computer">
-                    Operations
-                </MudNavLink>
+                @if (_canReadOrganizations || _canManageOperatorRoles || _canReadOperations)
+                {
+                    <div class="beacon-nav-label">Platform</div>
+                    @if (_canReadOrganizations)
+                    {
+                        <MudNavLink Href="/admin/organizations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
+                            Organizations
+                        </MudNavLink>
+                    }
+                    @if (_canManageOperatorRoles)
+                    {
+                        <MudNavLink Href="/admin/operators" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.People">
+                            Operators
+                        </MudNavLink>
+                    }
+                    @if (_canReadOperations)
+                    {
+                        <MudNavLink Href="/admin/operations" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Computer">
+                            Operations
+                        </MudNavLink>
+                    }
+                }
 
-                <div class="beacon-nav-label">Billing</div>
-                <MudNavLink Href="/admin/billing/plans" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.List">
-                    Billing plans
-                </MudNavLink>
-                <MudNavLink Href="/admin/billing/invoices" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Receipt">
-                    Invoices
-                </MudNavLink>
+                @if (_canReadBilling)
+                {
+                    <div class="beacon-nav-label">Billing</div>
+                    <MudNavLink Href="/admin/billing/plans" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.List">
+                        Billing plans
+                    </MudNavLink>
+                    <MudNavLink Href="/admin/billing/invoices" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Receipt">
+                        Invoices
+                    </MudNavLink>
+                }
 
-                <div class="beacon-nav-label">Security &amp; Audit</div>
-                <MudNavLink Href="/admin/audit" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.History">
-                    Audit
-                </MudNavLink>
-                <MudNavLink Href="/control/security" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Security">
-                    Security
-                </MudNavLink>
+                @if (_canReadAudit || _canReadOrganizations)
+                {
+                    <div class="beacon-nav-label">Security &amp; Audit</div>
+                    @if (_canReadAudit)
+                    {
+                        <MudNavLink Href="/admin/audit" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.History">
+                            Audit
+                        </MudNavLink>
+                    }
+                    @if (_canReadOrganizations)
+                    {
+                        <MudNavLink Href="/control/security" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Security">
+                            Security
+                        </MudNavLink>
+                    }
+                }
 
-                <div class="beacon-nav-label">Infrastructure</div>
-                <MudNavLink Href="/admin/email" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Email">
-                    Email
-                </MudNavLink>
+                @if (_canReadEmailSettings)
+                {
+                    <div class="beacon-nav-label">Infrastructure</div>
+                    <MudNavLink Href="/admin/email" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Email">
+                        Email
+                    </MudNavLink>
+                }
             </MudNavMenu>
         </div>
     </MudDrawer>
@@ -95,4 +128,32 @@
 
 @code {
     private bool _drawerOpen = true;
+    private bool _canReadOrganizations;
+    private bool _canManageOperatorRoles;
+    private bool _canReadOperations;
+    private bool _canReadBilling;
+    private bool _canReadAudit;
+    private bool _canReadEmailSettings;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var principal = (await Auth.GetAuthenticationStateAsync()).User;
+        if (principal.Identity?.IsAuthenticated != true
+            || !string.Equals(principal.FindFirst("control_plane")?.Value, "true", StringComparison.Ordinal))
+            return;
+
+        var access = await AdminGate.RequireAsync(
+            ActorContextFactory.FromPrincipal(principal),
+            OperatorPermission.OrganizationsRead);
+        if (!access.Success || access.Value is null)
+            return;
+
+        var permissions = access.Value;
+        _canReadOrganizations = permissions.HasPermission(OperatorPermission.OrganizationsRead);
+        _canManageOperatorRoles = permissions.HasPermission(OperatorPermission.OperatorRolesManage);
+        _canReadOperations = permissions.HasPermission(OperatorPermission.OperationsRead);
+        _canReadBilling = permissions.HasPermission(OperatorPermission.BillingRead);
+        _canReadAudit = permissions.HasPermission(OperatorPermission.AuditRead);
+        _canReadEmailSettings = permissions.HasPermission(OperatorPermission.EmailSettingsRead);
+    }
 }
