@@ -3841,3 +3841,18 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Reconciled the current authorization matrix with the existing host controls: Web serves bootstrap/recovery only on the configured Control Plane origin; customer origin and the standalone public API return 404.
 - Confirmed one-time bootstrap token validation, the cross-replica advisory lock, dedicated recovery-secret separation, TOTP/session-version reset, audit events and the shared anonymous IP rate-limit policy.
 - Added HTTP rate-limit regressions for both bootstrap and recovery plus positive Control Plane allowlist cases. No production authorization or schema behavior changed.
+
+
+### Reconcile H1.3 endpoint classification with current API capability gates
+
+- Replaced outdated route tables that claimed SessionDrive was unused and Model routes accepted TaskWrite/Admin tokens. Current Model endpoints are Human-only; Pipeline drive and Actor-scoped Context/Constraint operations use SessionDrive.
+- The current-behavior route appendix remains in the H1.1 authorization matrix. The endpoint-classification document now explains actor/capability semantics and the generated EndpointAuthorizationInventory.
+- Added representative policy assertions for TaskWrite vs Human-only landing routes, SessionDrive Constraint proposal, TaskWrite finish_work, Human-only Chat SSE and Model registry.
+- Updated README/AGENTS/SECURITY pointers, corrected the README framework target to .NET 10 LTS and closed the stale C6 paragraph in the old session-token plan. No production authorization or schema changes.
+- Clarified `CreatedByUserId` as API-token metadata, not Human identity. Added regression coverage proving `finish_work` token completion writes API-token/TokenId audit and content attribution and no human-authored comment; a creator-bound token remains `IsHuman == false`.
+
+### Require a verified Human actor for direct Project creation
+
+- `CreateProjectHandler` now rejects non-Human actors before opening the organization-scoped creation flow, even when an API token carries its creator's `UserId` metadata.
+- The legacy no-`AuthorizationService` fallback also requires `ActorType.Human`; it cannot interpret the token owner as an organization administrator.
+- Added regression coverage with an API token whose creator is an Org Owner and the fallback authorization service absent. The handler returns Forbidden and writes neither Project nor ProjectMember.

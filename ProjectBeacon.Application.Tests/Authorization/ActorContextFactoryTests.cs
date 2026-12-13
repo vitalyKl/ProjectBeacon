@@ -142,6 +142,7 @@ public sealed class ActorContextFactoryTests
         var actor = ActorContextFactory.FromPrincipal(principal);
 
         Assert.True(actor.IsApiToken);
+        Assert.False(actor.IsHuman);
         Assert.Equal(ownerId, actor.UserId);
         Assert.Equal(projectId, actor.ProjectId);
         Assert.Equal(ApiTokenCapability.TaskRead | ApiTokenCapability.SessionDrive, actor.Capabilities);

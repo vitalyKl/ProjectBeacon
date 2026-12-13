@@ -29,6 +29,53 @@ public sealed class CreateProjectWizardTests : IDisposable
         _connection.Dispose();
     }
 
+
+    [Fact]
+    public async Task CreateProject_RejectsCreatorBoundApiTokenWhenAuthorizationServiceIsAbsent()
+    {
+        var owner = User.Create("api-token-owner", "api-token-owner@example.com", "hash");
+        var org = Domain.Entities.Identity.Org.Create("Token owner's workspace");
+        _db.Users.Add(owner);
+        _db.Orgs.Add(org);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, owner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // A token's UserId is CreatedByUserId metadata. The null-authorization fallback
+        // must not reinterpret it as a Human owner and create a project on their behalf.
+        var tokenActor = new ActorContext(
+            ActorType.ApiToken,
+            owner.Id,
+            false,
+            Guid.NewGuid(),
+            null,
+            null,
+            null,
+            ApiTokenCapability.Admin);
+        var tenant = new TenantContext();
+        var handler = new CreateProjectHandler(
+            HandlerSqlite.Factory(_connection),
+            auth: null,
+            tenant);
+
+        var result = await handler.HandleAsync(
+            new CreateProjectCommand(
+                new CreateProjectRequest("Unauthorized project", null, org.Id),
+                tokenActor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        Assert.Equal(
+            "A verified Human actor is required to create a project.",
+            result.Error);
+        Assert.False(await _db.Projects.IgnoreQueryFilters().AnyAsync(
+            project => project.OrgId == org.Id,
+            TestContext.Current.CancellationToken));
+        Assert.False(await _db.ProjectMembers.IgnoreQueryFilters().AnyAsync(
+            member => member.ProjectId != Guid.Empty && member.UserId == owner.Id,
+            TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task Wizard_CreatesOrgProjectAndStarterLabels()
     {
