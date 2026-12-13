@@ -63,6 +63,41 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
     }
 
     [Fact]
+    public void OperationsPage_ClearsHeartbeatAndLogDataWhenOperationsReadIsRevoked()
+    {
+        AuthenticateAs(OperatorRole.Support);
+
+        var cut = Bunit.RenderComponent<Features.Admin.Operations>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("control-web-instance", cut.Markup);
+            Assert.Contains("Restricted container logs", cut.Markup);
+        });
+
+        cut.FindAll("button")
+            .Single(button => button.TextContent.Contains("Load logs", StringComparison.Ordinal))
+            .Click();
+        cut.WaitForAssertion(() => Assert.Equal(1, _containerLogs.CallCount));
+
+        var user = DbContext.Users.Single();
+        user.AssignOperatorRole(OperatorRole.Billing.ToString());
+        DbContext.SaveChanges();
+
+        cut.FindAll("button")
+            .Single(button => button.TextContent.Contains("Refresh", StringComparison.Ordinal))
+            .Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("OperationsRead permission is required for the operations overview.", cut.Markup);
+            Assert.DoesNotContain("control-web-instance", cut.Markup);
+            Assert.DoesNotContain("Restricted container logs", cut.Markup);
+            Assert.DoesNotContain("No recent log output", cut.Markup);
+        });
+    }
+
+    [Fact]
     public void OperationsPage_RechecksContainerLogPermissionAfterRoleRevocation()
     {
         AuthenticateAs(OperatorRole.Support);
