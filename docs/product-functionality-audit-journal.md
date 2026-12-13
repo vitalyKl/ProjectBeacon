@@ -1046,3 +1046,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 
 ### Current review gap found
 - Proposal Inbox revision-bound cards rendered `CreatedAt` through `DateTime.ToString("u")`, bypassing the selected browser timezone used by the shared `LocalTime` component elsewhere on the page. PR #507 changes that display to `LocalTime` and adds a BUnit regression test; its CI is pending at the time of this journal entry.
+
+## 2026-12-13 — Delivery navigation connected
+
+- Added bidirectional navigation between `/delivery`, `/roadmap` and Project Settings > Delivery. The settings route supports the `/project/settings?tab=delivery` deep link.
+- The settings tab groups Git policy, Version policy and Git sync settings; no executor or authorization behavior was added.
+- BUnit tests cover the links on Delivery and Roadmap plus direct selection of the Delivery settings tab.
+- Marked only the navigation item complete. Pinned review base, GitLand rollback semantics and hotfix/forward-port E2E remain open.
