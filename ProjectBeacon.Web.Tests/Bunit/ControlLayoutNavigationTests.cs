@@ -48,10 +48,13 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
         Assert.Equal(emailSettings, links.Contains("/admin/email"));
     }
 
-    [Fact]
-    public void OperatorsPage_DeniesDirectNavigationToSupportOperator()
+    [Theory]
+    [InlineData(OperatorRole.Support)]
+    [InlineData(OperatorRole.Billing)]
+    [InlineData(OperatorRole.Auditor)]
+    public void OperatorsPage_DeniesDirectNavigationToRolesWithoutManagementPermission(OperatorRole role)
     {
-        AuthenticateAs(OperatorRole.Support);
+        AuthenticateAs(role);
 
         var cut = Bunit.RenderComponent<Features.Admin.Operators>();
 
