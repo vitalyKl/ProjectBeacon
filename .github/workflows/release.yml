@@ -60,7 +60,7 @@ jobs:
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           # Same pin as ci.yml: one SDK version across all CI jobs.
-          dotnet-version: 10.0.402
+          dotnet-version: 10.0.405
       - name: Export test DB URL
         shell: bash
         run: echo "BEACON_TEST_DATABASE_URL=postgres://beacon:beacon@localhost:5432/beacon" >> "$GITHUB_ENV"
@@ -176,7 +176,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
-          dotnet-version: 10.0.402
+          dotnet-version: 10.0.405
       - name: Publish self-contained workstation clients
         env:
           BEACON_RELEASE_VERSION: ${{ needs.tests.outputs.version }}
