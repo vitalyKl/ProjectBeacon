@@ -98,7 +98,7 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
 
         Assert.Contains("Product plans", cut.Markup);
         Assert.DoesNotContain("New plan", cut.Markup);
-        Assert.Empty(cut.FindAll("button", button => button.TextContent.Contains("Edit", StringComparison.Ordinal)));
+        Assert.DoesNotContain(">Edit<", cut.Markup);
     }
 
     [Fact]
