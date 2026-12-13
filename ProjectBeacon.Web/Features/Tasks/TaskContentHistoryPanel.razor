@@ -35,7 +35,7 @@
                                 <MudText Typo="Typo.subtitle2">@L["Description"]</MudText>
                                 @if (!string.IsNullOrWhiteSpace(TaskHistoryField(version.ContentJson, "description")))
                                 {
-                                    <MarkdownView Text="@TaskHistoryField(version.ContentJson, "description")" />
+                                    <MarkdownView Text="@(TaskHistoryField(version.ContentJson, "description"))" />
                                 }
                                 else
                                 {
@@ -44,7 +44,7 @@
                                 @if (!string.IsNullOrWhiteSpace(TaskHistoryField(version.ContentJson, "reviewNotes")))
                                 {
                                     <MudText Typo="Typo.subtitle2">@L["ReviewNotes"]</MudText>
-                                    <MarkdownView Text="@TaskHistoryField(version.ContentJson, "reviewNotes")" />
+                                    <MarkdownView Text="@(TaskHistoryField(version.ContentJson, "reviewNotes"))" />
                                 }
                                 <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small"
                                            Disabled="Busy || version.Revision >= Task.ContentRevision"
