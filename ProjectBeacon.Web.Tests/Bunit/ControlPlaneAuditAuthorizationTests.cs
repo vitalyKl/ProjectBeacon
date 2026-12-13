@@ -1,8 +1,8 @@
 using System.Security.Claims;
 using global::Bunit;
 using global::Bunit.TestDoubles;
-using Application.Admin;
-using Application.Audit;
+using ProjectBeacon.Application.Admin;
+using ProjectBeacon.Application.Audit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
