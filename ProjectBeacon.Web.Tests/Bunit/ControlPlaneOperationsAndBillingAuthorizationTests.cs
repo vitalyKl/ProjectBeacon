@@ -127,6 +127,38 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
     }
 
     [Fact]
+    public void EmailPage_ClearsSmtpSettingsAndDeliveryHistoryWhenReadPermissionIsRevoked()
+    {
+        AuthenticateAs(OperatorRole.SystemAdministrator);
+
+        var cut = Bunit.RenderComponent<Features.Admin.Email>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("SMTP configuration", cut.Markup);
+            Assert.Contains("Recent delivery attempts", cut.Markup);
+        });
+
+        var user = DbContext.Users.Single();
+        user.AssignOperatorRole(OperatorRole.Support.ToString());
+        DbContext.SaveChanges();
+
+        cut.FindAll("button")
+            .Single(button => string.Equals(button.TextContent.Trim(), "Reload", StringComparison.Ordinal))
+            .Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("You do not have permission to view platform email settings.", cut.Markup);
+            Assert.DoesNotContain("SMTP configuration", cut.Markup);
+            Assert.DoesNotContain("SMTP host", cut.Markup);
+            Assert.DoesNotContain("Recent delivery attempts", cut.Markup);
+            Assert.Empty(cut.FindAll("input"));
+            Assert.Empty(cut.FindAll("button"));
+        });
+    }
+
+    [Fact]
     public void BillingInvoicesPage_DeniesDirectAccessToSupportRoleBeforeRenderingInvoiceData()
     {
         AuthenticateAs(OperatorRole.Support);
