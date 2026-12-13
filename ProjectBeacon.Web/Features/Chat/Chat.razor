@@ -450,123 +450,102 @@ else
     private async Task PollAsync()
     {
         _poll = new CancellationTokenSource();
-        try
-        {
-            while (!_poll.Token.IsCancellationRequested)
+        await ChatSessionPollController.RunAsync(
+            Events,
+            GetSession,
+            ListParts,
+            _userId,
+            PollSafetyNet,
+            async _ =>
             {
-                try
-                {
-                    // Recover the session list and runtime status after an initial load failure.
-                    // Do not create a conversation or change an existing explicit selection.
-                    if (_sessionsLoadErrorMessage is not null)
-                        await ReloadSessions();
+                // Recover the session list and runtime status after an initial load failure.
+                // Do not create a conversation or change an existing explicit selection.
+                if (_sessionsLoadErrorMessage is not null)
+                    await ReloadSessions();
 
-                    if (_selected is null && _sessions.FirstOrDefault() is { } firstSession)
-                        await Select(firstSession);
+                if (_selected is null && _sessions.FirstOrDefault() is { } firstSession)
+                    await Select(firstSession);
 
-                    if (_proxyStatusErrorMessage is not null)
-                        await LoadProxyStatus(isBackground: true);
-
-                    if (_selected is null)
-                    {
-                        await Task.Delay(PollSafetyNet, _poll.Token);
-                        await InvokeAsync(StateHasChanged);
-                        continue;
-                    }
-                    // Capture the id before the waits and fetches: a session switch in flight must
-                    // not apply stale results to the newer selection.
-                    var sessionId = _selected.Id;
-                    var refreshed = await ChatSessionPollReader.WaitAndReadAsync(
-                        Events,
-                        GetSession,
-                        ListParts,
-                        sessionId,
-                        _userId,
-                        PollSafetyNet,
-                        () => _selected?.Id == sessionId,
-                        _poll.Token);
-                    if (refreshed.IsStale)
-                        continue;
-
-                    var pollFailed = !refreshed.Success;
-                    string? pollError = refreshed.Error;
-                    string? pollErrorCode = refreshed.ErrorCode;
-                    if (refreshed.Session is { } updatedSession)
-                        _selected = updatedSession;
-                    if (refreshed.Parts is { } refreshedParts)
-                    {
-                        _parts = refreshedParts.ToList();
-                        _partsLoadErrorMessage = null;
-                    }
-
-                    if (pollFailed)
-                    {
-                        if (pollErrorCode is ErrorCodes.Unauthorized or ErrorCodes.Forbidden
-                            or ErrorCodes.NotFound or ErrorCodes.Conflict)
-                        {
-                            _pollFailures.RecordSuccess();
-                            _pollErrorMessage = Notifications.FormatFailure(
-                                pollError,
-                                L["Chat"].Value,
-                                pollErrorCode,
-                                L["Refresh"].Value,
-                                new { SessionId = sessionId });
-                        }
-                        else if (_pollFailures.RecordFailure())
-                            _pollErrorMessage = Notifications.FormatFailure(
-                                pollError,
-                                L["Chat"].Value,
-                                pollErrorCode,
-                                L["Refresh"].Value,
-                                new { SessionId = sessionId });
-                        else
-                            Logger.LogWarning(
-                                "Transient chat poll result failure. SessionId={SessionId}, ErrorCode={ErrorCode}, Detail={Detail}",
-                                sessionId, pollErrorCode, pollError);
-                    }
-                    else
-                    {
-                        // A permanent authorization/target error also needs to clear after recovery.
-                        _pollFailures.RecordSuccess();
-                        _pollErrorMessage = null;
-                    }
-
+                if (_proxyStatusErrorMessage is not null)
                     await LoadProxyStatus(isBackground: true);
+
+                if (_selected is null)
+                    return null;
+
+                var sessionId = _selected.Id;
+                return new ChatSessionPollController.PollTarget(
+                    sessionId,
+                    () => _selected?.Id == sessionId);
+            },
+            async refreshed =>
+            {
+                var pollFailed = !refreshed.Success;
+                string? pollError = refreshed.Error;
+                string? pollErrorCode = refreshed.ErrorCode;
+                if (refreshed.Session is { } updatedSession)
+                    _selected = updatedSession;
+                if (refreshed.Parts is { } refreshedParts)
+                {
+                    _parts = refreshedParts.ToList();
+                    _partsLoadErrorMessage = null;
+                }
+
+                if (pollFailed)
+                {
+                    if (pollErrorCode is ErrorCodes.Unauthorized or ErrorCodes.Forbidden
+                        or ErrorCodes.NotFound or ErrorCodes.Conflict)
+                    {
+                        _pollFailures.RecordSuccess();
+                        _pollErrorMessage = Notifications.FormatFailure(
+                            pollError,
+                            L["Chat"].Value,
+                            pollErrorCode,
+                            L["Refresh"].Value,
+                            new { SessionId = _selected?.Id });
+                    }
+                    else if (_pollFailures.RecordFailure())
+                        _pollErrorMessage = Notifications.FormatFailure(
+                            pollError,
+                            L["Chat"].Value,
+                            pollErrorCode,
+                            L["Refresh"].Value,
+                            new { SessionId = _selected?.Id });
+                    else
+                        Logger.LogWarning(
+                            "Transient chat poll result failure. SessionId={SessionId}, ErrorCode={ErrorCode}, Detail={Detail}",
+                            _selected?.Id, pollErrorCode, pollError);
+                }
+                else
+                {
+                    // A permanent authorization/target error also needs to clear after recovery.
+                    _pollFailures.RecordSuccess();
+                    _pollErrorMessage = null;
+                }
+
+                await LoadProxyStatus(isBackground: true);
+                await InvokeAsync(StateHasChanged);
+            },
+            async exception =>
+            {
+                // Keep transient failures out of the notification stream. After three consecutive
+                // failures, show one diagnostic banner; a successful poll clears it.
+                if (_pollFailures.RecordFailure())
+                {
+                    var diagnosticId = Notifications.LogException(
+                        exception,
+                        "refresh chat session and message parts",
+                        new { SessionId = _selected?.Id });
+                    _pollErrorMessage = Notifications.FormatDiagnosticMessage("ChatPollingUnavailable", diagnosticId);
                     await InvokeAsync(StateHasChanged);
                 }
-                catch (OperationCanceledException) when (_poll.Token.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    // Keep transient failures out of the notification stream. After three consecutive
-                    // failures, show one diagnostic banner; a successful poll clears it.
-                    if (_pollFailures.RecordFailure())
-                    {
-                        var diagnosticId = Notifications.LogException(
-                            ex,
-                            "refresh chat session and message parts",
-                            new { SessionId = _selected?.Id });
-                        _pollErrorMessage = Notifications.FormatDiagnosticMessage("ChatPollingUnavailable", diagnosticId);
-                        await InvokeAsync(StateHasChanged);
-                    }
-                    else
-                        Logger.LogWarning(ex, "Transient chat refresh failure; retrying in {Delay}s.", (int)PollSafetyNet.TotalSeconds);
-                    try
-                    {
-                        await Task.Delay(PollSafetyNet, _poll.Token);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        break;
-                    }
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
+                else
+                    Logger.LogWarning(
+                        exception,
+                        "Transient chat refresh failure; retrying in {Delay}s.",
+                        (int)PollSafetyNet.TotalSeconds);
+            },
+            _poll.Token,
+            onIdleAsync: () => InvokeAsync(StateHasChanged));
     }
 
     private string? LastKind => _parts.LastOrDefault()?.Kind;
