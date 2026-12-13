@@ -175,6 +175,23 @@ test('mobile chat composer follows visual viewport resize when the software keyb
     .toBeLessThanOrEqual(geometry.controls.bottom + 1);
   expect(geometry.documentWidth, 'keyboard resize must not introduce horizontal page overflow')
     .toBeLessThanOrEqual(geometry.viewportWidth);
+
+  // Closing the software keyboard must restore the full visual viewport and composer layout.
+  await page.evaluate(() => {
+    window.__beaconTestVisualViewport.height = 844;
+    window.__beaconTestVisualViewport.dispatchEvent(new Event('resize'));
+  });
+  await expect.poll(() => page.evaluate(() =>
+    getComputedStyle(document.documentElement)
+      .getPropertyValue('--beacon-visual-viewport-height').trim()))
+    .toBe('844px');
+
+  const restored = await page.locator('.beacon-chat-pane').boundingBox();
+  const restoredControls = await page.locator('.beacon-chat-controls').boundingBox();
+  expect(restored).not.toBeNull();
+  expect(restoredControls).not.toBeNull();
+  expect(restoredControls.y + restoredControls.height)
+    .toBeLessThanOrEqual(restored.y + restored.height + 1);
 });
 
 test('SSE events endpoint delivers the ready event from a real browser', async ({ page }) => {
