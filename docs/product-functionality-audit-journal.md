@@ -1053,3 +1053,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The settings tab groups Git policy, Version policy and Git sync settings; no executor or authorization behavior was added.
 - BUnit tests cover the links on Delivery and Roadmap plus direct selection of the Delivery settings tab.
 - Marked only the navigation item complete. Pinned review base, GitLand rollback semantics and hotfix/forward-port E2E remain open.
+
+## 2026-12-13 — Project Knowledge entry-point consumer review
+
+- Reviewed the user-facing routes and all matching API/MCP consumers before considering route removal.
+- `/context` owns Context sections and Constraints, `/decisions` owns Decision lifecycle/history, and `/inbox` is an aggregated review surface for revision-bound Proposals plus legacy review items. These routes expose different domain operations and permission boundaries.
+- Context and Decisions retain distinct HTTP endpoint groups. MCP retains distinct Context, Decision, Constraint and revision-bound Proposal tools. No redundant operation was identified that could safely be removed without breaking a supported flow.
+- Marked the conditional duplicate-entry-point item complete as a verified no-removal decision. No route, endpoint, MCP tool, data or authorization behavior changed.
+- Corrected the stale audit note: PR #507 is merged and the Proposal Inbox timestamp now uses the browser-selected timezone.
+- The separate diff/revision/conflict/restore/audit acceptance item remains open pending PR #512's UI regression and final test-matrix review.
