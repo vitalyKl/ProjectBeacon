@@ -114,6 +114,26 @@ public sealed class EndpointAuthorizationInventoryTests
         Assert.Contains(routes, route =>
             route.Method == "POST" && route.Route == "/v1/tasks/{taskId:guid}/pipeline/approve"
             && route.Policy == "Human");
+        Assert.Contains(routes, route =>
+            route.Method == "POST" && route.Route == "/v1/tasks/{taskId:guid}/pipeline/land"
+            && route.Policy == "Human or API token (TaskWrite)");
+        Assert.Contains(routes, route =>
+            route.Method == "POST"
+            && route.Route == "/v1/tasks/{taskId:guid}/pipeline/land/{attemptId:guid}/execute"
+            && route.Policy == "Human");
+        Assert.Contains(routes, route =>
+            route.Method == "POST"
+            && route.Route == "/v1/projects/{projectId:guid}/constraints/propose"
+            && route.Policy == "Human or API token (SessionDrive)");
+        Assert.Contains(routes, route =>
+            route.Method == "POST" && route.Route == "/v1/work/finish_work"
+            && route.Policy == "Human or API token (TaskWrite)");
+        Assert.Contains(routes, route =>
+            route.Method == "GET" && route.Route == "/v1/chat/sessions/{id:guid}/events"
+            && route.Policy == "Human");
+        Assert.Contains(routes, route =>
+            route.Method == "GET" && route.Route == "/v1/models"
+            && route.Policy == "Human");
     }
 
     [Fact]
