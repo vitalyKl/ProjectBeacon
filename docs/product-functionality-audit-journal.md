@@ -1137,3 +1137,15 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - The remaining assertion was stale: the Dock is intentionally positioned 5 px above the persistent mobile navigation, not at the physical viewport edge. Updated the assertion to validate this documented geometry. The refreshed run is the final acceptance evidence; native device keyboard testing remains separate.
 
 - Follow-up browser run: the Dock is now measured 5 px above the persistent mobile nav as its CSS intends; the only remaining failure was a test selector looking for `input` although `ChatPane` renders a `textarea`. Updated the selector to target the actual composer element; final browser rerun pending.
+
+## 2026-12-13 — Chat browser acceptance and Control Plane route matrix reconciliation
+
+### Mobile Chat
+- Merged PR #535 adds a dedicated Linux CI job that starts the actual Web host against a disposable PostgreSQL service, installs Chromium and runs `npx playwright test -c chat/chat.config.js`.
+- The merged-head CI run completed all 5/5 Chat browser tests successfully. The strengthened mobile scenario uses an 80-paragraph transcript and verifies independent transcript scrolling, stable document scroll while focusing the composer, simulated `visualViewport` keyboard open/close and restored composer geometry.
+- The Dock mobile test now checks the intended geometry: it ends 5 px above the persistent mobile navigation and the QuickAccess composer is a textarea. The CI job passed all five scenarios.
+- This is browser automation on desktop Chromium with a mobile viewport and simulated visualViewport resizing. A physical phone/native on-screen keyboard run remains outstanding; Phase 2 and Phase 7 are not marked fully complete.
+
+### Control Plane route matrix
+- Updated the route matrix to reflect merged PR #530: ControlLayout uses persisted operator permissions for link visibility, consistent with the page-level `IAdminGate` boundary. PR #536 records navigation preservation as complete.
+- Direct URL authorization remains a server/page permission concern; the route matrix does not claim that navigation hiding is authorization. PR #538 adds additional direct-page BUnit coverage for non-admin operator roles and is undergoing CI.
