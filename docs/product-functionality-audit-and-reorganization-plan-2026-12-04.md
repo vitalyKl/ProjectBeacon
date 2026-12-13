@@ -670,8 +670,11 @@ BUnit coverage checks the Delivery and Roadmap links and verifies the settings d
 - [ ] Implement a per-user durable source-reference feed with idempotent transactional creation/outbox, source reauthorization on open, exact tenant/project filtering and bounded pagination. Keep Proposal Inbox and existing task/release screens as action surfaces.
 - [ ] Implement readiness as a separate opt-in, non-blocking diagnostic; tests must run on the credential-owning/authorized device, respect MCP consent/grants, and persist only sanitized status/reason/tested-at metadata.
 - [ ] Keep transient toast, actionable notification and security/operator AuditEvent separate. Do not query raw AuditEvents as a customer feed and do not add a notification bell before a real source exists.
-- [ ] Не использовать LLM для детерминированного поиска, прав доступа или статусов операций.
+- [x] Не использовать LLM для детерминированного поиска, прав доступа или статусов операций.
 
+**Progress 13 Dec 2026:** Verified that `ProjectSearchHandler` uses bounded EF substring queries and delegates access checks to `AuthorizationService`; no LLM, embedding, provider or local model call participates in search decisions.
+`AuthorizationService` evaluates actor type, project/org scope, capability, membership and lifecycle directly. Delivery/task/landing/readiness status fields are projected from persisted domain facts by Application handlers; no model output is used to grant access or decide operation state.
+This closes only the deterministic non-LLM guardrail. Notification recipients/event kinds/retention and opt-in readiness consent remain open product/privacy decisions; no notification table or automatic provider probe was added.
 Критерий выхода: поиск и уведомления ведут пользователя к исходным workflows, не копируют их содержимое, не меняют source state через dismiss/read и не обходят tenant/project authorization. Readiness diagnostics are optional and never block normal task work.
 
 ### Phase 7 — Verification and documentation closure

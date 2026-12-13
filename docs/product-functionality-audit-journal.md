@@ -1096,3 +1096,9 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - `ProposalHandlerTests.CreateThenAccept_AppendsRevisionAndAuditsInSameUnitOfWork` verifies a successful acceptance appends a ContentVersion and both created/accepted audit events in the same unit of work. `Accept_WhenContentVersionInsertFails_RollsBackTargetProposalAndAudit` verifies transactional rollback when history insertion fails.
 - `ContentVersionRestoreTests` covers revision-checked restores and audit behavior for Project Description, task description, Context, Decision, Constraint and Milestone snapshots, including delete tombstone recreation and stale/unauthorized restore rejection.
 - Marked the Phase 3 diff/revision/conflict/restore/audit item complete. The original domain permissions and separate API/MCP entry points remain unchanged.
+
+## 2026-12-13 — Deterministic search, authorization and status guardrail
+
+- Verified `ProjectSearchHandler` uses bounded EF substring queries; the access boundary is delegated to `AuthorizationService`. The search execution path has no LLM, embedding, model provider or filesystem call.
+- Verified `AuthorizationService` derives decisions from actor identity, project/org scope, capability, membership and organization lifecycle. Operation status is read from persisted domain/application state, not generated model output.
+- Marked the non-LLM guardrail complete. The Notifications/Readiness contract remains in design-only state until recipients, event kinds, retention/erasure and opt-in credential/device consent are approved. No feed table, notification bell or automatic provider/MCP probe was introduced.
