@@ -1037,15 +1037,15 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Kept the primary routes distinct: `/context` manages Context sections, revision/restore and Constraints; `/decisions` manages Decision lifecycle and history; `/inbox` aggregates revision-bound Proposals and other reviewable legacy items.
 - Confirmed separate domain lifecycle and permission contracts. Project Members may submit knowledge proposals and review eligible Context drafts; Decision/Constraint governance actions remain Owner/Admin-only. Application handler tests cover the relevant allowed and denied paths.
 - Checked the public integration consumers before considering route removal: Context and Decision HTTP endpoints remain distinct, while MCP exposes Context, Decision, Constraint and revision-bound Proposal tools through separate tool catalogs. These are not redundant CRUD links; the Inbox is a review aggregation surface. No route, endpoint or MCP tool was removed.
-- Phase 3 diff/revision/conflict/restore/audit acceptance remains open pending the end-to-end acceptance matrix and final entry-point review.
+- Phase 3 diff/revision/conflict/restore/audit acceptance remains open pending the end-to-end acceptance matrix. The separate duplicate-entry-point decision is closed by PR #515: no existing route/API/MCP consumer was removed.
 
 ### Delivery
 - Verified the existing `GetDeliveryOverviewHandler` and `/delivery` page as the read model and read-only overview. It requires `Task/Read`, scopes evidence to the exact project, links ReviewRun/LandingAttempt/RemoteLandingProof and immutable Candidate snapshots, and exposes no execution actions.
 - Handler tests cover proof identity, authorization, Candidate snapshot linkage and separate truncation signaling for task and Candidate results.
-- Marked the read-model and read-only-overview checklist items complete. Navigation to Version/Git policy, rollback invariants and hotfix/forward-port E2E remain open.
+- Marked the read-model, read-only overview and navigation items complete. PR #514 and existing Application/CLI tests cover pinned review base, server authorization and rollback invariants. Hotfix/forward-port E2E remains open.
 
 ### Current review gap found
-- Proposal Inbox revision-bound cards rendered `CreatedAt` through `DateTime.ToString("u")`, bypassing the selected browser timezone used by the shared `LocalTime` component elsewhere on the page. PR #507 changes that display to `LocalTime` and adds a BUnit regression test; its CI is pending at the time of this journal entry.
+- Proposal Inbox revision-bound cards rendered `CreatedAt` through `DateTime.ToString("u")`, bypassing the selected browser timezone used by the shared `LocalTime` component elsewhere on the page. Merged PR #507 changes that display to `LocalTime`; exact-head Linux/Windows/macOS CI passed.
 
 ## 2026-12-13 — Delivery navigation connected
 
@@ -1062,3 +1062,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Marked the conditional duplicate-entry-point item complete as a verified no-removal decision. No route, endpoint, MCP tool, data or authorization behavior changed.
 - Corrected the stale audit note: PR #507 is merged and the Proposal Inbox timestamp now uses the browser-selected timezone.
 - The separate diff/revision/conflict/restore/audit acceptance item remains open pending PR #512's UI regression and final test-matrix review.
+
+## 2026-12-13 — Chat polling and GitLand contract verification
+
+- Merged PR #505's shared `ChatSessionPollController` for `/chat` and ChatDock event waits, safety-net polling, owner-scoped reads, stale-session handling and transient retry. Host-specific visibility, UI callbacks and error state remain local to each host.
+- Merged PR #514 adds a completion regression proving that the workstation payload must retain the exact reviewed base branch when autonomy level 1 lands to `beacon/integration`.
+- Existing tests additionally cover the full pinned review tuple, landing actor authorization, exact merge-commit rollback, idempotent retry and refusal to revert after the target branch advanced (`GitLandExecutorTests.GitLand_RevertRejectsTargetAdvancedAfterLanding`).
+- Marked Phase 2 shared polling and Phase 4 pinned review-base/authorization/rollback checks complete. Mobile visualViewport/software-keyboard verification and the end-to-end Hotfix-to-forward-port workflow remain open.
