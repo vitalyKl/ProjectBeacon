@@ -666,6 +666,9 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
 
         cut.Find("[data-testid='task-content-history']").Click();
 
+        var revisionTime = cut.Find("[data-testid='task-history-panel-2'] time[data-local-time]");
+        Assert.Equal("g", revisionTime.GetAttribute("data-local-time-format"));
+
         Assert.Contains("Current task goal", cut.Markup);
         cut.Find("[data-testid='task-history-panel-2'] .mud-expand-panel-header").Click();
 
