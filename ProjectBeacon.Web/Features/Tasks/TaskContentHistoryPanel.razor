@@ -35,29 +35,29 @@
                             </TitleContent>
                             <ChildContent>
                                 <MudStack Spacing="2">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                    @version.ChangedByType · @version.ChangedById
-                                </MudText>
-                                <MudText Typo="Typo.subtitle2">@L["Description"]</MudText>
-                                @if (!string.IsNullOrWhiteSpace(TaskHistoryField(version.ContentJson, "description")))
-                                {
-                                    <MarkdownView Text="@(TaskHistoryField(version.ContentJson, "description"))" />
-                                }
-                                else
-                                {
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">—</MudText>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(TaskHistoryField(version.ContentJson, "reviewNotes")))
-                                {
-                                    <MudText Typo="Typo.subtitle2">@L["ReviewNotes"]</MudText>
-                                    <MarkdownView Text="@(TaskHistoryField(version.ContentJson, "reviewNotes"))" />
-                                }
-                                <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small"
-                                           Disabled="Busy || version.Revision >= Task.ContentRevision"
-                                           OnClick="@(() => OnRestore.InvokeAsync(version))"
-                                           data-testid="@($"restore-task-revision-{version.Revision}")">
-                                    @L["RestoreRevision"]
-                                </MudButton>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                        @version.ChangedByType · @version.ChangedById
+                                    </MudText>
+                                    <MudText Typo="Typo.subtitle2">@L["Description"]</MudText>
+                                    @if (!string.IsNullOrWhiteSpace(TaskHistoryField(version.ContentJson, "description")))
+                                    {
+                                        <MarkdownView Text="@(TaskHistoryField(version.ContentJson, "description"))" />
+                                    }
+                                    else
+                                    {
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">—</MudText>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(TaskHistoryField(version.ContentJson, "reviewNotes")))
+                                    {
+                                        <MudText Typo="Typo.subtitle2">@L["ReviewNotes"]</MudText>
+                                        <MarkdownView Text="@(TaskHistoryField(version.ContentJson, "reviewNotes"))" />
+                                    }
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small"
+                                               Disabled="Busy || version.Revision >= Task.ContentRevision"
+                                               OnClick="@(() => OnRestore.InvokeAsync(version))"
+                                               data-testid="@($"restore-task-revision-{version.Revision}")">
+                                        @L["RestoreRevision"]
+                                    </MudButton>
                                 </MudStack>
                             </ChildContent>
                         </MudExpansionPanel>
