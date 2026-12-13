@@ -1,11 +1,54 @@
 namespace ProjectBeacon.Application.Tests;
 
 using Application.Authorization;
+using Application.Common;
 using Application.Tasks;
 using Domain.Enums;
 
 public sealed class PipelineLandingAuthorizationTests
 {
+    [Fact]
+    public async Task ExecuteLanding_RejectsTaskWriteApiTokenForManualExecution()
+    {
+        var projectId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var actor = new ActorContext(
+            ActorType.ApiToken, userId, false, Guid.NewGuid(), null,
+            projectId, null, ApiTokenCapability.TaskWrite | ApiTokenCapability.TaskRead);
+        var handler = new ExecuteLandingHandler(null!, null!);
+
+        var result = await handler.HandleAsync(new ExecuteLandingCommand(
+            new ExecuteLandingRequest(Guid.NewGuid(), Guid.NewGuid()),
+            actor));
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+    }
+
+    [Fact]
+    public async Task ExecuteLanding_RejectsHumanAndApiTokenForAutomaticExecution()
+    {
+        var projectId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var handler = new ExecuteLandingHandler(null!, null!);
+        var human = new ActorContext(
+            ActorType.Human, userId, false, null, null,
+            projectId, null, ApiTokenCapability.None);
+        var taskWriteToken = new ActorContext(
+            ActorType.ApiToken, userId, false, Guid.NewGuid(), null,
+            projectId, null, ApiTokenCapability.TaskWrite);
+
+        foreach (var actor in new[] { human, taskWriteToken })
+        {
+            var result = await handler.HandleAsync(new ExecuteLandingCommand(
+                new ExecuteLandingRequest(Guid.NewGuid(), Guid.NewGuid(), Automatic: true),
+                actor));
+
+            Assert.False(result.Success);
+            Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        }
+    }
+
     [Fact]
     public void RevertAuthorization_AllowsHumanOrProjectBoundTaskWriteToken()
     {
