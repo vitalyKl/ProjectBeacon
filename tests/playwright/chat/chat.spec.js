@@ -124,9 +124,33 @@ test('mobile chat composer follows visual viewport resize when the software keyb
   await login(page, fx.login, fx.password);
   await page.goto('/chat');
 
+  const sessionPicker = page.locator('.beacon-chat-mobile-session-select');
+  await sessionPicker.selectOption(fx.sessionId);
+
+  // The keyboard must reduce the chat workspace without stealing the page scroll
+  // from a long transcript. A single short seed message cannot prove this.
+  const scrollTail = `MOBILE-KEYBOARD-SCROLL-END ${fx.runId}`;
+  const longTranscript = Array.from(
+    { length: 80 },
+    (_, index) => `mobile-scroll-line-${index} ${"content ".repeat(18)}`,
+  ).join('\n\n') + `\n\n${scrollTail}`;
+  seedExtraPart(fx, 3, longTranscript);
+  await expect(page.getByText(scrollTail)).toBeVisible({ timeout: 20000 });
+
+  const transcript = page.locator('.beacon-chat-log');
+  await transcript.evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect.poll(() => transcript.evaluate(element => element.scrollTop))
+    .toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY), 'transcript scrolling must not scroll the document')
+    .toBe(0);
+
   const composer = page.locator('.beacon-chat-message-input textarea');
   await expect(composer).toBeVisible({ timeout: 20000 });
   await composer.focus();
+  await expect.poll(() => page.evaluate(() => window.scrollY))
+    .toBe(0);
 
   const initialHeight = await page.evaluate(() =>
     getComputedStyle(document.documentElement)
@@ -165,6 +189,8 @@ test('mobile chat composer follows visual viewport resize when the software keyb
 
   expect(geometry.visualHeight).toBe(430);
   expect(geometry.layoutHeight).toBeGreaterThan(geometry.visualHeight);
+  expect(await page.evaluate(() => window.scrollY), 'opening the virtual keyboard must not move the document')
+    .toBe(0);
   expect(geometry.main.height).toBeCloseTo(430, 0);
   expect(geometry.transcript.height, 'transcript keeps a scrollable region above the composer').toBeGreaterThan(0);
   expect(geometry.controls.bottom, 'composer controls remain inside the resized chat pane')
@@ -186,6 +212,8 @@ test('mobile chat composer follows visual viewport resize when the software keyb
       .getPropertyValue('--beacon-visual-viewport-height').trim()))
     .toBe('844px');
 
+  expect(await page.evaluate(() => window.scrollY), 'closing the virtual keyboard must preserve the page scroll position')
+    .toBe(0);
   const restored = await page.locator('.beacon-chat-pane').boundingBox();
   const restoredControls = await page.locator('.beacon-chat-controls').boundingBox();
   expect(restored).not.toBeNull();
@@ -235,14 +263,18 @@ test('dock becomes a bottom sheet on mobile viewports', async ({ page }) => {
   await expect(dock).toBeVisible({ timeout: 20000 });
   const box = await dock.boundingBox();
   const viewport = page.viewportSize();
+  const mobileNav = await page.locator('.beacon-mobile-nav').boundingBox();
 
-  // Bottom sheet: full width, anchored to the viewport's bottom edge.
+  // The dock is a bottom sheet above the persistent mobile navigation, not over it.
   expect(box.x, 'sheet starts at the left edge').toBe(0);
   expect(box.width, 'sheet spans the full viewport width').toBeCloseTo(viewport.width, 0);
-  expect(box.y + box.height, 'sheet is anchored to the bottom edge').toBeCloseTo(viewport.height, 0);
+  expect(mobileNav, 'mobile navigation remains visible below the sheet').not.toBeNull();
+  expect(box.y + box.height, 'sheet ends 5 px above the mobile navigation')
+    .toBeCloseTo(mobileNav.y - 5, 0);
   // At this width the sheet is bounded, not a full-screen panel.
   expect(box.height, 'sheet is bounded, not full-screen').toBeLessThan(viewport.height * 0.9);
 
-  // The composer inside the sheet is usable.
-  await expect(dock.locator('.beacon-chat-compose input')).toBeVisible();
+  // QuickAccess renders its compact composer with a distinct class from full Chat.
+  const quickComposer = dock.locator('.beacon-chat-quick-compose textarea');
+  await expect(quickComposer).toBeVisible();
 });

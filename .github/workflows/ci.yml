@@ -72,6 +72,8 @@ jobs:
         run: dotnet restore ProjectBeacon.sln
       - name: Build
         run: dotnet build ProjectBeacon.sln --no-restore
+      - name: Verify Chat Playwright spec syntax
+        run: node --check tests/playwright/chat/chat.spec.js
       - name: Test Chat JavaScript helpers
         run: node tests/playwright/chat/copy-code.test.mjs
       - name: Test Chat visual viewport helpers
@@ -296,3 +298,92 @@ jobs:
 
       - name: Verify formatting
         run: dotnet format ProjectBeacon.sln --verify-no-changes --exclude-diagnostics xUnit1051
+
+  chat-playwright:
+    name: Chat Playwright E2E (Linux)
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://0.0.0.0:5083
+      POSTGRES_PASSWORD: beacon
+      POSTGRES_APP_PASSWORD: beacon_app
+      ConnectionStrings__Default: Host=localhost;Port=5432;Database=beacon;Username=beacon_app;
+      JWT__Secret: ci-chat-e2e-jwt-secret-not-for-production-2026
+      DATA_PROTECTION_KEY: ci-chat-e2e-data-key-not-for-production-2026
+      DATA_PROTECTION_WRITE_V2: "true"
+      BOOTSTRAP_ADMIN_TOKEN: ci-chat-e2e-bootstrap-token-not-used
+      ADMIN_RECOVERY_TOKEN: ci-chat-e2e-recovery-token-not-used
+      BEACON_PUBLIC_URL: http://localhost:5083
+      CONTROL_HOST: control.localhost
+      AUTH_LOCAL: "true"
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: beacon
+          POSTGRES_PASSWORD: beacon
+          POSTGRES_DB: beacon
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U beacon -d beacon"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Setup .NET
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: 10.0.405
+      - name: Resolve disposable PostgreSQL service container
+        shell: bash
+        run: |
+          set -euo pipefail
+          container="$(docker ps --filter ancestor=postgres:16-alpine --format '{{.Names}}' | head -n 1)"
+          if [ -z "$container" ]; then
+            echo "::error::GitHub Actions PostgreSQL service container was not found."
+            docker ps -a
+            exit 1
+          fi
+          echo "BEACON_POSTGRES_CONTAINER_NAME=$container" >> "$GITHUB_ENV"
+      - name: Restore and build Web
+        run: |
+          dotnet restore ProjectBeacon.Web/ProjectBeacon.Web.csproj
+          dotnet build ProjectBeacon.Web/ProjectBeacon.Web.csproj --no-restore
+      - name: Install Playwright dependencies
+        working-directory: tests/playwright
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Start Web against the disposable database
+        shell: bash
+        run: |
+          set -euo pipefail
+          nohup dotnet run --project ProjectBeacon.Web/ProjectBeacon.Web.csproj --no-build --no-launch-profile >/tmp/projectbeacon-chat-e2e-web.log 2>&1 &
+          echo $! >/tmp/projectbeacon-chat-e2e-web.pid
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:5083/login >/dev/null; then
+              echo "Web is ready on http://127.0.0.1:5083"
+              exit 0
+            fi
+            if ! kill -0 "$(cat /tmp/projectbeacon-chat-e2e-web.pid)" 2>/dev/null; then
+              cat /tmp/projectbeacon-chat-e2e-web.log
+              exit 1
+            fi
+            sleep 2
+          done
+          cat /tmp/projectbeacon-chat-e2e-web.log
+          echo "::error::Web did not become ready within 120 seconds."
+          exit 1
+      - name: Run Chat browser acceptance
+        working-directory: tests/playwright
+        run: npx playwright test -c chat/chat.config.js
+      - name: Stop Web
+        if: always()
+        shell: bash
+        run: |
+          if [ -f /tmp/projectbeacon-chat-e2e-web.pid ]; then
+            kill "$(cat /tmp/projectbeacon-chat-e2e-web.pid)" 2>/dev/null || true
+          fi

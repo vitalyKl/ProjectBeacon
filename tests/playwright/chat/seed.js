@@ -9,9 +9,10 @@ const PASSWORD = 'P15-e2e-pass-2026';
 const PASSWORD_HASH = '$2a$11$IQlvMRekajliwnFi3n0q9uiM1VtwuEhUDiBD4C50zU09IQkhc9Rhq';
 
 function psql(sql) {
+  const containerName = process.env.BEACON_POSTGRES_CONTAINER_NAME || 'beacon-postgres';
   execFileSync(
     'docker',
-    ['exec', '-i', 'beacon-postgres', 'psql', '-U', 'beacon', '-d', 'beacon',
+    ['exec', '-i', containerName, 'psql', '-U', 'beacon', '-d', 'beacon',
       '-v', 'ON_ERROR_STOP=1', '--single-transaction', '-q'],
     { input: sql, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
   );

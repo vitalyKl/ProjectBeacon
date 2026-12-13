@@ -1124,3 +1124,16 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Verified Control Plane navigation against persisted operator roles through `ControlLayoutNavigationTests`: Support, Billing, Auditor and System Administrator receive only their allowed destinations; customer sessions receive no operator links. This test and implementation were merged in PR #530.
 - No existing route was renamed or removed; the Control Plane layout only hides destinations the current operator cannot use. Marked the preservation checklist item complete.
 - Direct URL authorization, actual browser navigation/redirect behavior and full per-role page acceptance remain open under Phase 0 and Phase 7. This documentation entry does not claim that browser acceptance has been run.
+
+## 2026-12-13 — Strengthen mobile Chat keyboard/viewport acceptance
+
+- Reviewed the existing Playwright `mobile chat composer follows visual viewport resize` scenario: it already models visualViewport height changes and checks composer/transcript geometry, but its short seed transcript did not prove independent message scrolling.
+- Extended the scenario with an 80-paragraph transcript fixture, an explicit scroll-to-bottom assertion on `.beacon-chat-log`, and checks that document `window.scrollY` stays fixed when scrolling messages, focusing the composer and opening/closing the emulated keyboard.
+- Added a CI syntax check for the Playwright spec. The normal CI does not start the Web host or execute this browser suite; the exact Playwright run and a real mobile-device/native-keyboard run remain outstanding. The audit checkbox stays open until browser evidence is available.
+
+### Browser validation update
+- First real CI Chromium run: 3/5 Chat tests passed and exposed two issues. The virtual keyboard changed the CSS variable but the more-specific fixed `100dvh` rule kept `.mud-main-content` at the layout viewport height; the FAB's mobile bottom offset was applied to the static child instead of its fixed anchor.
+- Fixed both selectors in `app-chat-responsive.css`. The next CI browser run passed the visualViewport test and could open the Dock; four of five tests passed.
+- The remaining assertion was stale: the Dock is intentionally positioned 5 px above the persistent mobile navigation, not at the physical viewport edge. Updated the assertion to validate this documented geometry. The refreshed run is the final acceptance evidence; native device keyboard testing remains separate.
+
+- Follow-up browser run: the Dock is now measured 5 px above the persistent mobile nav as its CSS intends; the only remaining failure was a test selector looking for `input` although `ChatPane` renders a `textarea`. Updated the selector to target the actual composer element; final browser rerun pending.

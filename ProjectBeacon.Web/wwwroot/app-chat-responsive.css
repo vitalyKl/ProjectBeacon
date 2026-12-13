@@ -31,7 +31,7 @@
         display: none !important;
     }
 
-    .mud-main-content:has(.beacon-chat-page) {
+    .mud-layout:not(.control-layout) .mud-main-content:has(.beacon-chat-page) {
         box-sizing: border-box;
         height: var(--beacon-visual-viewport-height, 100dvh);
         min-height: 0;
@@ -643,7 +643,7 @@
         overflow-y: auto;
     }
 
-    .beacon-chat-fab {
+    .beacon-chat-fab-anchor {
         bottom: calc(var(--beacon-mobile-nav-height) + 20px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
