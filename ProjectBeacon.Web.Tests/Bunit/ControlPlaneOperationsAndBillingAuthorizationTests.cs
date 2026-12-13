@@ -192,7 +192,7 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
         cut.WaitForAssertion(() =>
         {
             Assert.Contains("You do not have permission to view platform email settings.", cut.Markup);
-            Assert.DoesNotContain("SMTP configuration", cut.Markup);
+            Assert.Contains("Platform-wide SMTP configuration", cut.Markup);
             Assert.DoesNotContain("SMTP host", cut.Markup);
             Assert.DoesNotContain("Recent delivery attempts", cut.Markup);
             Assert.Empty(cut.FindAll("input"));
