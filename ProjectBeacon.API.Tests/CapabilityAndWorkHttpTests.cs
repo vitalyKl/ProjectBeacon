@@ -412,8 +412,21 @@ public sealed class CapabilityAndWorkHttpTests
                 Assert.Equal(AuditActorKind.ApiToken, audit.ActorKind);
                 Assert.Equal(projectAId, audit.ProjectId);
                 Assert.Null(audit.ActorUserId);
-                Assert.NotNull(audit.ActorTokenId);
+                var tokenId = tokenResponse.GetProperty("id").GetGuid();
+                Assert.Equal(tokenId, audit.ActorTokenId);
                 Assert.Contains("\"resultCode\":\"failed\"", audit.DetailsJson ?? string.Empty);
+                // CreatedByUserId is token-owner metadata, not human authorship.
+                // A TaskWrite token may finish scoped work, but cannot create a human comment.
+                Assert.Empty(await db.TaskComments.IgnoreQueryFilters()
+                    .Where(comment => comment.TaskId == taskAId)
+                    .ToListAsync(TestContext.Current.CancellationToken));
+                var version = await db.ContentVersions.IgnoreQueryFilters()
+                    .Where(item => item.ProjectId == projectAId && item.TargetId == taskAId)
+                    .OrderByDescending(item => item.Revision)
+                    .FirstOrDefaultAsync(TestContext.Current.CancellationToken);
+                Assert.NotNull(version);
+                Assert.Equal("ApiToken", version.ChangedByType);
+                Assert.Equal(tokenId.ToString("D"), version.ChangedById);
             }
         }
     }

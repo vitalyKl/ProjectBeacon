@@ -103,17 +103,17 @@ Acceptance: миграция применяется на живом Postgres; т
 
 Тесты (Cli): токен не попадает в лог при успехе и ошибке; окружение содержит три переменные и только их; 4xx/409 превращается в понятную ошибку команды без повторов.
 
-### C6. Классификация админских маршрутов
+### C6. Классификация админских маршрутов — закрыто; текущий контракт supersedes первоначальный снимок
 
-Файлы: `ProjectBeacon-authorization-matrix.md`, `ProjectBeacon-endpoint-classification.md`, `API.Tests/ActorRequirementMatrixHttpTests.cs`.
-- Составить список админских маршрутов, закрытых для токенов: участники, токены, обновление и удаление проекта, устройства и постановка команд (`RequireHuman` уже есть), прочее по матрице.
-- Решение владельца (28 окт): подзадачи используют тот же шаблон, что и основная задача, привязка моделей к ролям в подзадачах не меняется. Значит агенту `model_bind` не нужен, и операции над моделями админские.
-- Код расходится с матрицей: в `API/Endpoints/ModelEndpoints.cs` у этих маршрутов гейт есть, `RequireHumanOrApiToken(TaskWrite)` (матрица пишет «no capability»). Следовательно, сейчас токен с `TaskWrite` может менять реестр моделей, привязки ролей и перезагружать прокси.
-- Меняем гейт на `RequireHumanOrApiToken(Admin)` для: `POST /v1/models`, `DELETE /v1/models/{id}`, `POST /v1/models/bind`, `DELETE /v1/models/bind/{role}`, `POST /v1/models/proxy/reload`, `POST /v1/models/proxy/unload`. Человек проходит как раньше; токен проходит только с `Admin` (по правилу «Admin удовлетворяет любому требованию»). Чтения (`GET /v1/models`, `GET /v1/models/proxy/status`) остаются на `TaskRead`.
-- Инструмент `model_bind` в `beacon mcp` остаётся (его вызовет человеческий или `Admin`-токен), для токена по умолчанию сервер вернёт 403; `model_status` работает. В описании инструмента указать требование `Admin`.
-- Обновить строки «Model backends» в матрице и классификации по фактическому коду, снять с них `REVIEW REQUIRED`.
-- Это ломающее изменение для уже выданных ручных токенов с `TaskWrite`, которые вызывают эти маршруты: записать в заметки к релизу.
-- Тест: токен с правами по умолчанию получает 403 на каждый маршрут из админского списка; он же не может `POST /v1/devices/me/*`, выдавать токены, вызывать `RequireHuman`-маршруты.
+Статус проверен по `ProjectBeacon.API/Endpoints/ModelEndpoints.cs`, `PipelineEndpoints.cs`, `ContextEndpoints.cs`, `ActorRequirementExtensions.cs`, `AuthorizationService.cs` и текущей H1.1 матрице.
+
+- Все `/v1/models` registry, role-binding и proxy endpoints теперь используют `RequireHuman()`. API-токен не получает доступ к ним ни с `TaskWrite`, ни с `Admin`. Project role binding и proxy reload/unload дополнительно проверяют Project/Administer в Application; proxy target должен быть точным online ProjectRuntime текущего проекта.
+- Первоначальное предложение в этом плане заменить `TaskWrite` на `Admin` для Model API не было итоговым решением. Реализованный контракт строже: Human-only route; `Admin` token capability не является Human identity.
+- `CreatedByUserId` в API token может появляться в `ActorContext.UserId` как creator metadata, но не меняет `ActorType.ApiToken` и `IsHuman == false`. `ContentAttribution` и `AuditEventFactory` записывают `ApiToken`/`TokenId`; `FinishWorkHandler` создаёт task comment только для Human. HTTP regression проверяет, что token completion оставляет audit/content attribution на token и не создаёт human comment.
+- `SessionDrive` используется в HTTP policy активно: Pipeline drive/start/retry/subtask/review operations, Actor Context drafts и Constraint proposals. Pipeline read остаётся `TaskRead`; task/work writes используют `TaskWrite`; Context read/compile/export использует `ContextRead`.
+- Human Approve/Reopen/final approval не выдаются по факту наличия SessionDrive: Application требует Owner/Admin для человеческого approve и точный task/session-pinned Review role для machine verdict. Device endpoints остаются отдельным `RequireDevice()` классом.
+- Полная текущая route appendix и Application/tenant scopes: `ProjectBeacon-authorization-matrix.md`. Текущие route actor/capability metadata генерируются из `EndpointDataSource` через `EndpointAuthorizationInventory` и проверяются `EndpointAuthorizationInventoryTests`.
+- Исторические замечания ниже, предполагавшие доступ Model API для TaskWrite/Admin token и неиспользуемый SessionDrive, не являются открытыми задачами и не должны повторно реализовываться.
 
 ### C7. Вход пользователя (`beacon login`), необязательный
 
