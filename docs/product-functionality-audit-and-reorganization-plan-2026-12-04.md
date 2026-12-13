@@ -618,7 +618,7 @@ Scope and sequence:
 - [x] Сгруппировать Context, Decisions, Constraints и Inbox.
 - [x] Оставить разные типы ресурсов и их права.
 - [x] Сделать legacy review items узнаваемыми как часть общего review queue: Proposal Inbox показывает их как counted, automatically expanded `Other review items` с локальными Updated/Created timestamps; сами доменные lifecycle/handlers остаются отдельными до завершения безопасной миграции.
-- [ ] Сохранить diff, revision checks, conflict state, restore и audit semantics.
+- [x] Сохранить diff, revision checks, conflict state, restore и audit semantics (Proposal Inbox diff BUnit; ProposalHandler revision/conflict/atomic audit tests; ContentVersionRestore tests for project, task, Context, Decision, Constraint and Milestone snapshots).
 - [x] Убрать дублирующие entry points только после проверки их consumers и MCP/API use. Проверка не выявила безопасных дублей: Context, Decisions и legacy review flows сохраняют самостоятельные domain/API/MCP-контракты; лишние маршруты не удалялись.
 
 **Progress 13 Dec 2026:** Desktop drawer, mobile More and Ctrl+K Command Palette use the same Project Knowledge group (covered by `ShellChromeTests`).
@@ -626,7 +626,7 @@ Scope and sequence:
 The domain types and authorization remain separate: project members may submit/review eligible drafts, while Decision/Constraint governance stays Owner/Admin-only.
 Context and Decisions retain distinct HTTP endpoints and MCP tool contracts (`ContextEndpoints`, `DecisionEndpoints`, `McpContextApiTools`, `McpGovernApiTools`, `McpProposalsApiTools`).
 No user-facing route or MCP/API capability was removed; Inbox is an aggregation/review surface, not a replacement for the full domain workflows.
-Diff/revision/conflict/restore/audit acceptance remains open and is being covered by the Inbox UI/handler regression matrix. The duplicate-entry-point review is complete: no safe redundant routes or integration tools were found, so all existing domain entry points remain available.
+Diff/revision/conflict/restore/audit acceptance is closed by the Proposal Inbox base-revision diff BUnit regression (merged PR #512), ProposalHandler revision-conflict/transactional-audit tests and ContentVersionRestore tests across project/task/context/governance/milestone snapshots. The duplicate-entry-point review is complete: no safe redundant routes or integration tools were found, so all existing domain entry points remain available.
 Критерий выхода: человек видит всё требующее review в одном месте, но принимает каждое изменение в соответствии с исходным доменным контрактом.
 
 ### Phase 4 — Delivery visibility
