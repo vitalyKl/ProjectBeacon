@@ -14,6 +14,7 @@
 @using ProjectBeacon.Web.Features.Chat
 @using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.Web.Theme
+@using Microsoft.JSInterop
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 @inject NavigationManager Navigation
 @inject Microsoft.Extensions.Logging.ILogger<Dashboard> Logger
@@ -25,6 +26,7 @@
 @inject ListTasksByStatusHandler TasksByStatus
 @inject ListMyProjectsHandler MyProjects
 @inject GetPipelineHandler Pipeline
+@inject IJSRuntime JS
 
 <PageTitle>@L["Dashboard"]</PageTitle>
 
@@ -206,9 +208,10 @@ else
                         <a class="beacon-activity-row" href="@($"/task/{task.Id}")">
                             <StatusChip Color="@ChipPalette.ForStatus(task.Status.ToString())" Label="@ChromeLabels.Status(L, task.Status)" />
                             <span>@task.Title</span>
-                            <time datetime="@task.ActivityAt.ToString("O")">
-                                @L[task.IsCompletionTimestamp ? "Completed" : "Created"] · @task.ActivityAt.ToLocalTime().ToString("g")
-                            </time>
+                            <span>
+                                @L[task.IsCompletionTimestamp ? "Completed" : "Created"] ·
+                                <LocalTime Value="task.ActivityAt" Format="g" />
+                            </span>
                         </a>
                     }
                 }
@@ -316,6 +319,15 @@ else
         "Failed" => L["RuntimeFailed"].Value,
         _ => L["RuntimeOffline"].Value
     };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _samples.Count == 0)
+            return;
+
+        await RefreshSampleTimeLabelsAsync();
+        await InvokeAsync(StateHasChanged);
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -565,7 +577,6 @@ else
 
             var rows = samples.Value.ToList();
             _samples = rows;
-            _xLabels = SparseTimes(rows);
             var series = new List<ChartSeries<double>>
             {
                 new() { Name = L["Cpu"].Value, Data = new ChartData<double>(rows.Select(s => s.CpuPercent ?? 0).ToList()) }
@@ -589,6 +600,7 @@ else
                 });
             }
             _loadSeries = series;
+            await RefreshSampleTimeLabelsAsync();
         }
         catch (Exception exception)
         {
@@ -611,19 +623,62 @@ else
             ? Notifications.FormatDiagnosticMessage("ProjectSwitchUnavailable", diagnosticId)
             : L["ProjectSwitchUnavailable"].Value;
 
-    private static string[] SparseTimes(IReadOnlyList<DeviceHostSampleDto> rows)
+    private async Task RefreshSampleTimeLabelsAsync()
     {
-        var labels = new string[rows.Count];
+        if (_samples.Count == 0)
+        {
+            _xLabels = [];
+            return;
+        }
+
+        var indexes = SparseTimeIndexes(_samples.Count);
+        var timestamps = indexes
+            .Select(index => AsUtc(_samples[index].SampledAt).ToString("O"))
+            .ToArray();
+        var labels = new string[_samples.Count];
         Array.Fill(labels, string.Empty);
-        if (rows.Count == 0)
-            return labels;
-        labels[0] = rows[0].SampledAt.ToLocalTime().ToString("HH:mm");
-        if (rows.Count > 2)
-            labels[rows.Count / 2] = rows[rows.Count / 2].SampledAt.ToLocalTime().ToString("HH:mm");
-        if (rows.Count > 1)
-            labels[^1] = rows[^1].SampledAt.ToLocalTime().ToString("HH:mm");
-        return labels;
+
+        try
+        {
+            var formatted = await JS.InvokeAsync<string[]>("beaconTimeZone.formatTimes", timestamps);
+            if (formatted is { Length: var count } && count == indexes.Length)
+            {
+                for (var index = 0; index < indexes.Length; index++)
+                    labels[indexes[index]] = formatted[index] ?? string.Empty;
+                _xLabels = labels;
+                return;
+            }
+        }
+        catch (Exception exception) when (exception is JSException or InvalidOperationException)
+        {
+            // During prerender/disconnect, keep chart labels explicit rather than
+            // silently formatting them in the server's local timezone.
+        }
+
+        for (var index = 0; index < indexes.Length; index++)
+            labels[indexes[index]] = AsUtc(_samples[indexes[index]].SampledAt).ToString("HH:mm'Z'");
+        _xLabels = labels;
     }
+
+    private static int[] SparseTimeIndexes(int count)
+    {
+        if (count <= 0)
+            return [];
+
+        var indexes = new List<int> { 0 };
+        if (count > 2)
+            indexes.Add(count / 2);
+        if (count > 1)
+            indexes.Add(count - 1);
+        return indexes.ToArray();
+    }
+
+    private static DateTime AsUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Local => value.ToUniversalTime(),
+        DateTimeKind.Utc => value,
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
 
     public void Dispose()
     {
