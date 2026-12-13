@@ -26,3 +26,14 @@ public record ListTasksByStatusRequest(Guid ProjectId, string Status);
 /// Command for list tasks by status.
 /// </summary>
 public record ListTasksByStatusCommand(ListTasksByStatusRequest Request, ActorContext Actor = default) : ICommand<Result<IList<TaskItemDto>>>;
+
+/// <summary>UI affordances derived from the same Application authorization policy as task commands.</summary>
+public sealed record TaskDetailPermissionsDto(
+    bool CanDeleteTask,
+    bool CanSubmitReviewVerdict,
+    bool CanManageTaskSteps,
+    bool CanUploadAttachments);
+
+/// <summary>Checks the permissions used by the task detail page for one project.</summary>
+public sealed record GetTaskDetailPermissionsQuery(Guid ProjectId, ActorContext Actor)
+    : ICommand<Result<TaskDetailPermissionsDto>>;
