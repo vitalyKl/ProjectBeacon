@@ -1,6 +1,6 @@
 using System.Security.Claims;
-using Bunit;
-using Bunit.TestDoubles;
+using global::Bunit;
+using global::Bunit.TestDoubles;
 using Application.Admin;
 using Application.Audit;
 using Microsoft.AspNetCore.Components;
