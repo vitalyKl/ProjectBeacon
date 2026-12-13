@@ -3818,3 +3818,12 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Idle and Usage callbacks now run inside the provider execution strategy/transaction, matching AppendPart. A late callback cannot update a session once the project has entered its recovery window, and a concurrent delete serializes with the callback.
 - Added regression coverage for all three callback paths against a soft-deleted project; no status, usage or transcript fields may change.
 - Event signals are emitted only after the transaction succeeds.
+
+
+
+### Apply December .NET 10 security servicing
+
+- Updated the platform/tooling baseline to .NET SDK 10.0.405 and framework/runtime packages 10.0.16 following the December 8, 2026 servicing release.
+- Centrally pinned the patched `Microsoft.Bcl.Cryptography`, `System.Formats.Cbor` and `System.Text.Json` transitive packages to 10.0.16; updated `dotnet-ef` and the EF snapshot ProductVersion.
+- Kept the Npgsql EF Core 10.0.4 provider and existing schema unchanged. CI must confirm that no pending EF model changes are introduced.
+- Production images have not been rebuilt or redeployed by this change; deployment acceptance follows the protected release workflow.
