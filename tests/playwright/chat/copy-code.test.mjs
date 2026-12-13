@@ -206,7 +206,6 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 25));
   assert.equal(dom.context.window.BeaconChat.followLatest(null), true);
 }
 
-
 function makeViewportDom({ innerHeight = 844, visualHeight = innerHeight, hasVisualViewport = true } = {}) {
   const target = () => {
     const listeners = new Map();
