@@ -78,6 +78,42 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
     }
 
     [Fact]
+    public void BillingPlansPage_DeniesDirectNavigationToSupportOperator()
+    {
+        AuthenticateAs(OperatorRole.Support);
+
+        var cut = Bunit.RenderComponent<Features.Admin.BillingPlans>();
+
+        Assert.Contains("BillingRead permission is required to view the plan catalog.", cut.Markup);
+        Assert.DoesNotContain("Product plans", cut.Markup);
+        Assert.Empty(cut.FindAll("table"));
+    }
+
+    [Fact]
+    public void BillingPlansPage_AllowsAuditorReadWithoutMutationControls()
+    {
+        AuthenticateAs(OperatorRole.Auditor);
+
+        var cut = Bunit.RenderComponent<Features.Admin.BillingPlans>();
+
+        Assert.Contains("Product plans", cut.Markup);
+        Assert.DoesNotContain("New plan", cut.Markup);
+        Assert.Empty(cut.FindAll("button", button => button.TextContent.Contains("Edit", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void EmailPage_DeniesDirectNavigationToAuditor()
+    {
+        AuthenticateAs(OperatorRole.Auditor);
+
+        var cut = Bunit.RenderComponent<Features.Admin.Email>();
+
+        Assert.Contains("You do not have permission to view platform email settings.", cut.Markup);
+        Assert.DoesNotContain("SMTP configuration", cut.Markup);
+        Assert.Empty(cut.FindAll("input"));
+    }
+
+    [Fact]
     public void ControlLayout_HidesOperatorDestinationsFromCustomerSession()
     {
         using var cut = Bunit.RenderComponent<Shared.ControlLayout>();
