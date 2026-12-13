@@ -1,0 +1,52 @@
+@using ProjectBeacon.Application.Tasks
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+
+<section class="beacon-panel beacon-surface-section">
+    <header class="beacon-ops-head">
+        <div class="beacon-ops-title">@L["TaskSteps"]</div>
+    </header>
+    <div class="beacon-ops-pad">
+        <MudStack Row="true" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Spacing="2">
+            <MudTextField @bind-Value="StepTitle" Label="@L["StepTitle"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="flex-grow-1" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OnAdd" Disabled="Busy || string.IsNullOrWhiteSpace(StepTitle)">@L["AddStep"]</MudButton>
+        </MudStack>
+        @if (Steps.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mt-2">@L["NoStepsYet"]</MudText>
+        }
+        @foreach (var step in Steps)
+        {
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2">
+                @if (CanManage)
+                {
+                    <MudCheckBox T="bool" Value="step.IsDone" ValueChanged="@(done => OnToggle(step, done))" Dense="true" aria-label="@step.Title" data-testid="task-step-toggle" />
+                }
+                else
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary" data-testid="task-step-status">
+                        @(step.IsDone ? L["Done"] : L["Todo"])
+                    </MudText>
+                }
+                <MudText Typo="Typo.body2" Class="@StepTitleClass(step.IsDone)">@step.Title</MudText>
+                @if (CanManage)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => OnDelete.InvokeAsync(step))" data-testid="task-step-delete">@L["Delete"]</MudButton>
+                }
+            </MudStack>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter] public IReadOnlyList<TaskStepDto> Steps { get; set; } = [];
+    [Parameter] public bool CanManage { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public string StepTitle { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> StepTitleChanged { get; set; }
+    [Parameter] public EventCallback OnAdd { get; set; }
+    [Parameter] public Func<TaskStepDto, bool, Task> OnToggle { get; set; } = (_, _) => Task.CompletedTask;
+    [Parameter] public EventCallback<TaskStepDto> OnDelete { get; set; }
+
+    private static string StepTitleClass(bool isDone) =>
+        isDone ? "grow beacon-step-done" : "grow";
+}
