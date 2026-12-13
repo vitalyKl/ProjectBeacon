@@ -615,22 +615,32 @@ Scope and sequence:
 
 ### Phase 3 — Project Knowledge and review consolidation
 
-- [ ] Сгруппировать Context, Decisions, Constraints и Inbox.
-- [ ] Оставить разные типы ресурсов и их права.
+- [x] Сгруппировать Context, Decisions, Constraints и Inbox.
+- [x] Оставить разные типы ресурсов и их права.
 - [x] Сделать legacy review items узнаваемыми как часть общего review queue: Proposal Inbox показывает их как counted, automatically expanded `Other review items` с локальными Updated/Created timestamps; сами доменные lifecycle/handlers остаются отдельными до завершения безопасной миграции.
 - [ ] Сохранить diff, revision checks, conflict state, restore и audit semantics.
 - [ ] Убрать дублирующие entry points только после проверки их consumers и MCP/API use.
 
+**Progress 13 Dec 2026:** Desktop drawer, mobile More and Ctrl+K Command Palette use the same Project Knowledge group (covered by `ShellChromeTests`).
+`/context` owns Context sections and the Constraints tab; `/decisions` retains Decision lifecycle and revision history; `/inbox` aggregates revision-bound Proposals and counted Context drafts/proposed Decisions/proposed Constraints.
+The domain types and authorization remain separate: project members may submit/review eligible drafts, while Decision/Constraint governance stays Owner/Admin-only.
+Context and Decisions retain distinct HTTP endpoints and MCP tool contracts (`ContextEndpoints`, `DecisionEndpoints`, `McpContextApiTools`, `McpGovernApiTools`, `McpProposalsApiTools`).
+No user-facing route or MCP/API capability was removed; Inbox is an aggregation/review surface, not a replacement for the full domain workflows.
+Diff/revision/conflict/restore/audit acceptance and the final duplicate-entry-point decision remain open.
 Критерий выхода: человек видит всё требующее review в одном месте, но принимает каждое изменение в соответствии с исходным доменным контрактом.
 
 ### Phase 4 — Delivery visibility
 
 - [ ] Уточнить navigation между Roadmap, Version Policy, Git policies и task delivery.
-- [ ] Определить read model для task/branch/PR/checks/GitLand/release.
-- [ ] Сделать read-only delivery overview без второго executor.
+- [x] Определить read model для task/branch/PR/checks/GitLand/release.
+- [x] Сделать read-only delivery overview без второго executor.
 - [ ] Сохранить pinned review base, server authorization и GitLand rollback semantics.
 - [ ] Проверить hotfix и forward-port как сквозной сценарий.
 
+**Progress 13 Dec 2026:** `GetDeliveryOverviewHandler` and `/delivery` now provide the read-only project delivery model for task/branch, ReviewRun, local LandingAttempt, RemoteLandingProof and immutable Release Candidate evidence.
+The handler requires `Task/Read`, scopes each read to the exact ProjectId, bounds task and Candidate result sets, and reports truncation independently.
+It exposes no second review/landing/publish executor. Handler tests cover exact proof linkage, authorization and independent Candidate truncation.
+Navigation/policy cross-links, rollback invariants and hotfix/forward-port E2E remain open.
 Критерий выхода: пользователь может понять состояние поставки изменений без поиска по нескольким несвязанным экранам.
 
 ### Phase 5 — Organization Management and project hierarchy UX
