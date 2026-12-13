@@ -988,7 +988,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 ## 2026-12-13 — Apply December .NET 10 security servicing
 
 - The December 8, 2026 .NET advisory `GHSA-jhxf-6qff-p2jg` / `CVE-2026-128145` identifies `Microsoft.Bcl.Cryptography` versions 10.0.0–10.0.15 as affected by a remotely triggerable denial-of-service condition in crafted JSON/CBOR validation. The patched standalone package is 10.0.16.
-- Updated the coordinated ASP.NET Core, EF Core, SQLite, Microsoft.Extensions and System.Security.Cryptography package pins to 10.0.16, and the local `dotnet-ef` tool to 10.0.16. Npgsql EF Core remains on its compatible 10.0.4 provider line.
+- Updated the coordinated ASP.NET Core, EF Core, SQLite, Microsoft.Extensions and System.Security.Cryptography package pins to 10.0.16, and the local `dotnet-ef` tool to 10.0.16. Explicit Central Package Management transitive pins now hold `Microsoft.Bcl.Cryptography`, `System.Formats.Cbor` and `System.Text.Json` at 10.0.16. Npgsql EF Core remains on its compatible 10.0.4 provider line.
 - Updated `global.json`, CI and release workflows to SDK 10.0.405, which carries the .NET 10.0.16 runtime and the SDK dependency-resolution fixes for the December security servicing.
 - Updated the EF model snapshot's ProductVersion only; no entity/model/schema changes are intended. The existing CI `has-pending-model-changes` guard must remain green.
 - Container images remain on the floating .NET 10 Ubuntu Noble tags and must be rebuilt from the patched base before deployment. This PR does not deploy or claim production remediation until the image is rebuilt and rolled out.
