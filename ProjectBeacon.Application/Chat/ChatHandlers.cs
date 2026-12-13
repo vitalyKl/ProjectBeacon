@@ -294,17 +294,17 @@ public class SendChatPromptHandler : ICommandHandler<SendChatPromptCommand, Resu
                         return Result.Failure<ChatSessionDto>("Device not found.");
                     if (!device.IsOnline(DateTime.UtcNow))
                         return Result.Failure<ChatSessionDto>("Device is not connected.", ErrorKind.Conflict);
+                    // SendChatPrompt inserts its own project command row instead of going
+                    // through EnqueueCommandHandler. Take the shared project lock before
+                    // authorizing membership so a concurrent member removal either commits
+                    // first (and is observed below) or waits until this prompt is committed.
+                    if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
+                        return Result.Failure<ChatSessionDto>("Project not found.", ErrorKind.NotFound);
+
                     var member = await db.ProjectMembers.IgnoreQueryFilters()
                         .AnyAsync(m => m.ProjectId == session.ProjectId && m.UserId == command.Request.UserId, ct);
                     if (!member)
                         return Result.Failure<ChatSessionDto>("Project not found.");
-
-                    // SendChatPrompt inserts its own project command row instead of going
-                    // through EnqueueCommandHandler. Take the shared project lock here so
-                    // Attach/Detach cannot switch LocalRoot between runtime resolution and
-                    // the durable Pending command commit.
-                    if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
-                        return Result.Failure<ChatSessionDto>("Project not found.", ErrorKind.NotFound);
 
                     var resolved = await ProjectRuntimeResolver.ResolveAsync(db, session.ProjectId, session.DeviceId, ct);
                     if (!resolved.Success)
