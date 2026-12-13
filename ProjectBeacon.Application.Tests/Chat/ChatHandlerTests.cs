@@ -588,6 +588,48 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.Equal(ChatSessionStatus.Idle, status);
     }
 
+
+    [Fact]
+    public async Task SendChatPrompt_RejectsUserWhoseProjectMembershipWasRevoked()
+    {
+        var (projectId, userId, _, _, sessionId) = await SeedSendableAsync();
+        var ct = TestContext.Current.CancellationToken;
+
+        // Leave the user-owned runtime/session in place to isolate the membership check.
+        // A revocation racing with prompt submission is serialized by the project row lock.
+        using (TenantScope.EnterUnscoped())
+        {
+            var membership = await _db.ProjectMembers.SingleAsync(
+                item => item.ProjectId == projectId && item.UserId == userId, ct);
+            _db.ProjectMembers.Remove(membership);
+            await _db.SaveChangesAsync(ct);
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var sent = await new SendChatPromptHandler(factory, new ChatEventSignal())
+            .HandleAsync(new SendChatPromptCommand(
+                new SendChatPromptRequest(sessionId, userId, "must not run", null)), ct);
+
+        Assert.False(sent.Success);
+        Assert.Equal("Project not found.", sent.Error);
+
+        await using var verify = factory.CreateDbContext();
+        Assert.Empty(await verify.ChatParts
+            .Where(part => part.SessionId == sessionId)
+            .ToListAsync(ct));
+        Assert.Empty(await verify.WorkstationCommands
+            .Where(command => command.ProjectId == projectId
+                && command.Kind == WorkstationCommandKind.ChatPrompt)
+            .ToListAsync(ct));
+        var status = await verify.ChatSessions.AsNoTracking()
+            .Where(session => session.Id == sessionId)
+            .Select(session => session.Status)
+            .SingleAsync(ct);
+        Assert.Equal(ChatSessionStatus.Idle, status);
+    }
+
     [Fact]
     public async Task SendChatPrompt_PersistsPartCommandAndStreaming()
     {
