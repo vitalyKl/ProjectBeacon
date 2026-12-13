@@ -302,63 +302,9 @@ else
             <a href="/project/settings">@L["GitSyncTitle"]</a>
         </MudAlert>
     }
-    <section class="beacon-task-content-history">
-        <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.History"
-                   OnClick="LoadTaskContentHistory" Disabled="_busy || _taskHistoryLoading"
-                   data-testid="task-content-history">
-            @L["ContentHistory"]
-        </MudButton>
-        @if (_showTaskContentHistory)
-        {
-            <MudPaper Outlined="true" Elevation="0" Class="beacon-panel mt-2">
-                <MudText Typo="Typo.subtitle2">@L["ContentHistory"] (@_taskContentHistory.Count)</MudText>
-                @if (_taskHistoryLoading)
-                {
-                    <MudProgressLinear Indeterminate="true" Class="my-2" />
-                }
-                else if (_taskContentHistory.Count == 0)
-                {
-                    <MudText Typo="Typo.caption" Class="mt-2">@L["NoHistory"]</MudText>
-                }
-                else
-                {
-                    <MudExpansionPanels>
-                    @foreach (var version in _taskContentHistory)
-                    {
-                        <MudExpansionPanel Text="@($"{L["Revision"]} {version.Revision} · {version.At.ToLocalTime():g}")"
-                                             data-testid="@($"task-history-panel-{version.Revision}")">
-                            <MudStack Spacing="2">
-                                <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                    @version.ChangedByType · @version.ChangedById
-                                </MudText>
-                                <MudText Typo="Typo.subtitle2">@L["Description"]</MudText>
-                                @if (!string.IsNullOrWhiteSpace(TaskHistoryDescription(version)))
-                                {
-                                    <MarkdownView Text="@TaskHistoryDescription(version)" />
-                                }
-                                else
-                                {
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">—</MudText>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(TaskHistoryReviewNotes(version)))
-                                {
-                                    <MudText Typo="Typo.subtitle2">@L["ReviewNotes"]</MudText>
-                                    <MarkdownView Text="@TaskHistoryReviewNotes(version)" />
-                                }
-                                <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small"
-                                           Disabled="_busy || _task is null || version.Revision >= _task.ContentRevision"
-                                           OnClick="@(() => RestoreTaskContentVersion(version))"
-                                           data-testid="@($"restore-task-revision-{version.Revision}")">
-                                    @L["RestoreRevision"]
-                                </MudButton>
-                            </MudStack>
-                        </MudExpansionPanel>
-                    }
-                    </MudExpansionPanels>
-                }
-            </MudPaper>
-        }
-    </section>
+    <TaskContentHistoryPanel Task="@_task!" Versions="_taskContentHistory"
+                          ShowHistory="_showTaskContentHistory" Loading="_taskHistoryLoading" Busy="_busy"
+                          OnLoad="LoadTaskContentHistory" OnRestore="RestoreTaskContentVersion" />
     @if (_pipeline is { } resolverPipeline)
     {
         <PipelinePendingFormsPanel TaskId="TaskId" Sessions="resolverPipeline.Sessions" />
@@ -464,41 +410,9 @@ else
                     }
                 </div>
             </section>
-                <section class="beacon-panel beacon-surface-section">
-                    <header class="beacon-ops-head">
-                        <div class="beacon-ops-title">@L["TaskSteps"]</div>
-                    </header>
-                    <div class="beacon-ops-pad">
-                        <MudStack Row="true" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Spacing="2">
-                            <MudTextField @bind-Value="_stepTitle" Label="@L["StepTitle"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="flex-grow-1" />
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OnAddStep" Disabled="_busy || string.IsNullOrWhiteSpace(_stepTitle)">@L["AddStep"]</MudButton>
-                        </MudStack>
-                        @if (_steps.Count == 0)
-                        {
-                            <MudText Typo="Typo.body2" Class="mt-2">@L["NoStepsYet"]</MudText>
-                        }
-                        @foreach (var step in _steps)
-                        {
-                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-2">
-                                @if (_canManageTaskSteps)
-                                {
-                                    <MudCheckBox T="bool" Value="step.IsDone" ValueChanged="done => OnToggleStep(step, done)" Dense="true" aria-label="@step.Title" data-testid="task-step-toggle" />
-                                }
-                                else
-                                {
-                                    <MudText Typo="Typo.caption" Class="mud-text-secondary" data-testid="task-step-status">
-                                        @(step.IsDone ? L["Done"] : L["Todo"])
-                                    </MudText>
-                                }
-                                <MudText Typo="Typo.body2" Class="@StepTitleClass(step.IsDone)">@step.Title</MudText>
-                                @if (_canManageTaskSteps)
-                                {
-                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => OnDeleteStep(step)" data-testid="task-step-delete">@L["Delete"]</MudButton>
-                                }
-                            </MudStack>
-                        }
-                    </div>
-                </section>
+                <TaskStepsPanel Steps="_steps" CanManage="_canManageTaskSteps" Busy="_busy"
+                 @bind-StepTitle="_stepTitle"
+                 OnAdd="OnAddStep" OnToggle="OnToggleStep" OnDelete="OnDeleteStep" />
                 <TaskReviewNotesPanel Task="_task" OnSaved="Reload" />
         </aside>
     </div>
@@ -511,46 +425,8 @@ else
         <TaskContextPanel Task="_task" />
     </MudTabPanel>
     <MudTabPanel Text="@($"{L["TaskProposals"]} ({_taskProposals.Count})")">
-        <MudStack Spacing="2" Class="pa-2">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
-                <MudText Typo="Typo.body2">@L["TaskProposalsHint"]</MudText>
-                <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="ReloadTaskProposals" Disabled="_busy">
-                    @L["Refresh"]
-                </MudButton>
-            </MudStack>
-            @if (_taskProposals.Count == 0)
-            {
-                <EmptyState>@L["NoTaskProposals"]</EmptyState>
-            }
-            @foreach (var proposal in _taskProposals)
-            {
-                <MudPaper @key="proposal.Id" Elevation="0" Outlined="true" Class="pa-3">
-                    <MudStack Spacing="1">
-                        <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
-                            <MudText Typo="Typo.subtitle2">@proposal.TargetKind</MudText>
-                            <StatusChip Color="@TaskProposalColor(proposal.Status)" Label="@TaskProposalStatus(proposal.Status)" />
-                            <MudSpacer />
-                            <MudText Typo="Typo.caption">rev. @proposal.BaseRevision</MudText>
-                        </MudStack>
-                        <MarkdownView Text="@proposal.RationaleMarkdown" />
-                        @if (proposal.Status == ProposalStatus.Conflicted)
-                        {
-                            <MudAlert Severity="Severity.Warning" Dense="true">
-                                @L["ProposalConflict"]: @proposal.ConflictReason
-                            </MudAlert>
-                        }
-                        @if (proposal.Status == ProposalStatus.Accepted)
-                        {
-                            <MudText Typo="Typo.caption">@L["AppliedRevision"]: @(proposal.AppliedRevision?.ToString() ?? "—")</MudText>
-                        }
-                    </MudStack>
-                </MudPaper>
-            }
-            <MudButton Href="/inbox" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Inbox">
-                @L["OpenProposalInbox"]
-            </MudButton>
-        </MudStack>
-    </MudTabPanel>
+    <TaskProposalsPanel Proposals="_taskProposals" Busy="_busy" OnRefresh="ReloadTaskProposals" />
+</MudTabPanel>
     <MudTabPanel Text="@L["TaskAgentResults"]">
         @{
             var agentReports = _workspaceSections
@@ -1230,21 +1106,6 @@ else
                 new { TaskId, Resource = "proposals" }));
     }
 
-    private string TaskProposalStatus(ProposalStatus status) => status switch
-    {
-        ProposalStatus.Pending => L["Pending"].Value,
-        ProposalStatus.Conflicted => L["Conflicted"].Value,
-        _ => L[status.ToString()].Value
-    };
-
-    private static Color TaskProposalColor(ProposalStatus status) => status switch
-    {
-        ProposalStatus.Pending => Color.Warning,
-        ProposalStatus.Conflicted => Color.Error,
-        ProposalStatus.Accepted => Color.Success,
-        _ => Color.Default
-    };
-
     private async Task LoadTaskContentHistory()
     {
         if (_task is null || _taskHistoryLoading)
@@ -1304,28 +1165,6 @@ else
         finally
         {
             _busy = false;
-        }
-    }
-
-    private static string TaskHistoryDescription(ContentVersionDto version) =>
-        TaskHistoryField(version.ContentJson, "description");
-
-    private static string TaskHistoryReviewNotes(ContentVersionDto version) =>
-        TaskHistoryField(version.ContentJson, "reviewNotes");
-
-    private static string TaskHistoryField(string json, string propertyName)
-    {
-        try
-        {
-            using var document = System.Text.Json.JsonDocument.Parse(json);
-            return document.RootElement.TryGetProperty(propertyName, out var value)
-                && value.ValueKind == System.Text.Json.JsonValueKind.String
-                    ? value.GetString() ?? string.Empty
-                    : string.Empty;
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return string.Empty;
         }
     }
 
@@ -2433,6 +2272,4 @@ else
         _ => role.ToString()
     };
 
-    private static string StepTitleClass(bool isDone) =>
-        isDone ? "grow beacon-step-done" : "grow";
 }
