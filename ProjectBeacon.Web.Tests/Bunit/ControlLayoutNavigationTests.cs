@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Bunit;
 using Bunit.TestDoubles;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Application.Admin;
 using ProjectBeacon.Domain.Enums;
@@ -12,6 +13,12 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
     public ControlLayoutNavigationTests()
     {
         Bunit.Services.AddScoped<IAdminGate, DatabaseAdminGate>();
+        Bunit.Services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Control:Host"] = "localhost"
+            })
+            .Build());
     }
 
     [Theory]
@@ -39,6 +46,20 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
         Assert.Equal(billing, links.Contains("/admin/billing/invoices"));
         Assert.Equal(operatorManagement, links.Contains("/admin/operators"));
         Assert.Equal(emailSettings, links.Contains("/admin/email"));
+    }
+
+    [Fact]
+    public void OperatorsPage_DeniesDirectNavigationToSupportOperator()
+    {
+        AuthenticateAs(OperatorRole.Support);
+
+        var cut = Bunit.RenderComponent<Features.Admin.Operators>();
+
+        Assert.Contains(
+            "Only an authorized SystemAdministrator can manage operator roles.",
+            cut.Markup);
+        Assert.Empty(cut.FindAll("table"));
+        Assert.Empty(cut.FindAll("button"));
     }
 
     [Fact]
