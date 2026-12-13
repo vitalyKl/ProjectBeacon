@@ -127,6 +127,42 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
     }
 
     [Fact]
+    public void SecurityPage_DeniesRevokedOperatorBeforeTreatingItAsExpiredTOTPUnlock()
+    {
+        AuthenticateAs(OperatorRole.SystemAdministrator);
+
+        var user = DbContext.Users.Single();
+        user.BeginTotp("test-totp-cipher");
+        user.ConfirmTotp();
+        user.SetTotpRecoveryCodeHashes(
+            Enumerable.Range(1, 10).Select(value => value.ToString("x64")));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Admin.Security>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Authenticator enabled", cut.Markup);
+            Assert.Contains("Replace recovery codes", cut.Markup);
+        });
+
+        user.RemoveOperatorRole();
+        DbContext.SaveChanges();
+
+        cut.FindAll("button")
+            .Single(button => button.TextContent.Contains("Replace recovery codes", StringComparison.Ordinal))
+            .Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("You do not have permission to manage operator security.", cut.Markup);
+            Assert.DoesNotContain("Authenticator enabled", cut.Markup);
+            Assert.DoesNotContain("Replace recovery codes", cut.Markup);
+            Assert.DoesNotContain("Unlock the Control Plane for ten minutes", cut.Markup);
+        });
+    }
+
+    [Fact]
     public void EmailPage_ClearsSmtpSettingsAndDeliveryHistoryWhenReadPermissionIsRevoked()
     {
         AuthenticateAs(OperatorRole.SystemAdministrator);
