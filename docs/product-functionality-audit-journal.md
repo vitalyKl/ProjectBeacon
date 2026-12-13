@@ -1018,3 +1018,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Clarified that current TaskStep updates/deletes remain Project/Administer-only because TaskStep has no creator identity; human reviewer assignment is not persisted and human approval remains Owner/Admin-only.
 - Clarified the Chat privacy boundary: human Chat history remains private to the workstation owner, project membership/runtime sharing does not grant transcript access, and participant-sharing is not implemented.
 - No application behavior, permission, API, schema or route changed. This is a documentation reconciliation only.
+
+
+## 2026-12-13 — Close the break-glass bootstrap/recovery route review
+
+### Current behavior verified across handler, endpoint and host boundaries
+- `POST /v1/auth/bootstrap` is an anonymous endpoint by route metadata, but not a customer/public API. Web `ControlHostMiddleware` is applied before static-file handling and routing; it allows bootstrap only on the configured Control Plane host and returns 404 on the customer host. The standalone API has an independent `PublicApiOperatorRouteMiddleware` that always returns 404 for bootstrap and recovery.
+- Bootstrap requires the dedicated `BOOTSTRAP_ADMIN_TOKEN`, compares it using `CryptographicOperations.FixedTimeEquals`, and fails closed when absent. A process gate plus PostgreSQL transaction-scoped advisory lock serialize the one-time global transition across Web replicas. The administrator row and completion audit event are committed together; competing calls return Conflict and are audited.
+- `POST /v1/auth/recover-admin` uses the independent `ADMIN_RECOVERY_TOKEN`; it does not fall back to the bootstrap secret. It selects only an active System Administrator, replaces the password, clears enabled or pending TOTP/recovery state, increments `SessionVersion`, invalidates the session-version cache and records success/denial/failure events without storing the supplied secret.
+- Both routes use the shared fixed-window `auth` rate-limit policy. Anonymous callers are partitioned by trusted client IP; customer host and standalone API access are separately hidden by host middleware.
+- Existing API/handler tests already covered bootstrap one-time concurrency/audit, recovery secret separation, missing/invalid secrets and recovery effects. Added direct HTTP rate-limit tests for both break-glass endpoints and positive Control Plane host allowlist tests; existing tests continue to assert customer-host and standalone-API 404 behavior.
+- No production behavior or schema changes. The two stale `REVIEW REQUIRED` entries in the current-behavior matrix are replaced with the verified enforcement contract.

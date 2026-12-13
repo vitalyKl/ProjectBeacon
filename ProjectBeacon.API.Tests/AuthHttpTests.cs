@@ -87,6 +87,60 @@ public sealed class AuthHttpTests
     }
 
     [Fact]
+    public async Task BootstrapEndpoint_RateLimited()
+    {
+        var previousLimit = Environment.GetEnvironmentVariable("RATE_LIMIT_PER_WINDOW");
+        var previousWindow = Environment.GetEnvironmentVariable("RATE_LIMIT_WINDOW_SECONDS");
+        Environment.SetEnvironmentVariable("RATE_LIMIT_PER_WINDOW", "5");
+        Environment.SetEnvironmentVariable("RATE_LIMIT_WINDOW_SECONDS", "60");
+        try
+        {
+            await using var factory = new AuthApiFactory();
+            using var client = factory.CreateClient();
+            HttpResponseMessage? last = null;
+            for (var i = 0; i < 6; i++)
+            {
+                using var request = BootstrapRequest("wrong-bootstrap-token");
+                last = await client.SendAsync(request, cancellationToken: TestContext.Current.CancellationToken);
+            }
+
+            Assert.Equal(HttpStatusCode.TooManyRequests, last!.StatusCode);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("RATE_LIMIT_PER_WINDOW", previousLimit);
+            Environment.SetEnvironmentVariable("RATE_LIMIT_WINDOW_SECONDS", previousWindow);
+        }
+    }
+
+    [Fact]
+    public async Task RecoverAdminEndpoint_RateLimited()
+    {
+        var previousLimit = Environment.GetEnvironmentVariable("RATE_LIMIT_PER_WINDOW");
+        var previousWindow = Environment.GetEnvironmentVariable("RATE_LIMIT_WINDOW_SECONDS");
+        Environment.SetEnvironmentVariable("RATE_LIMIT_PER_WINDOW", "5");
+        Environment.SetEnvironmentVariable("RATE_LIMIT_WINDOW_SECONDS", "60");
+        try
+        {
+            await using var factory = new AuthApiFactory();
+            using var client = factory.CreateClient();
+            HttpResponseMessage? last = null;
+            for (var i = 0; i < 6; i++)
+            {
+                using var request = RecoverRequest("wrong-recovery-token");
+                last = await client.SendAsync(request, cancellationToken: TestContext.Current.CancellationToken);
+            }
+
+            Assert.Equal(HttpStatusCode.TooManyRequests, last!.StatusCode);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("RATE_LIMIT_PER_WINDOW", previousLimit);
+            Environment.SetEnvironmentVariable("RATE_LIMIT_WINDOW_SECONDS", previousWindow);
+        }
+    }
+
+    [Fact]
     public async Task AuthReadEndpoints_RateLimited_SeparateFromAuth()
     {
         Environment.SetEnvironmentVariable("RATE_LIMIT_PER_WINDOW", "20");

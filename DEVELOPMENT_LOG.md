@@ -3834,3 +3834,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Updated stale target-matrix implementation notes for project deletion, invite consent/seat accounting, runtime revocation and first-run workstation selection to match merged PRs #399, #396, #330 and #321.
 - Recorded remaining non-shipped boundaries explicitly: TaskStep has no creator identity, no persisted human reviewer assignment exists, and Chat participant-sharing has no persisted access model. Existing authorization restrictions remain unchanged.
 - Documentation-only change; no application, API, permission or schema behavior changed.
+
+
+### Verify Control Plane-only bootstrap and recovery route boundaries
+
+- Reconciled the current authorization matrix with the existing host controls: Web serves bootstrap/recovery only on the configured Control Plane origin; customer origin and the standalone public API return 404.
+- Confirmed one-time bootstrap token validation, the cross-replica advisory lock, dedicated recovery-secret separation, TOTP/session-version reset, audit events and the shared anonymous IP rate-limit policy.
+- Added HTTP rate-limit regressions for both bootstrap and recovery plus positive Control Plane allowlist cases. No production authorization or schema behavior changed.
