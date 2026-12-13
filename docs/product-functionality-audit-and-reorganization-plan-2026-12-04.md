@@ -604,12 +604,14 @@ Scope and sequence:
 ### Phase 2 — Chat consolidation
 
 - [x] Описать parity matrix /chat vs ChatDock (код проверен 04.12.2026).
-- [ ] Ограничить Dock quick-access сценарием после parity tests и извлечения общего controller/state.
+- [x] Ограничить Dock quick-access сценарием после parity tests и извлечения общего controller/state (ChatDock quick-access + общий `ChatSessionPollController`, merged PR #505).
 - [x] Сохранить session identity и возможность продолжить сессию в /chat: Dock handoff сохраняет `sessionId` и валидированный в full Chat `taskId`.
 - [x] Сохранить abort, retry, pending forms, Plan/Act, reasoning effort, tool outputs и usage в полном Chat; Dock больше не дублирует эти полноценные controls.
 - [ ] Проверить mobile Chat, visual viewport и экранную клавиатуру.
 
 **Progress 12 Dec 2026:** `ChatDock` now uses a compact `ChatPane` quick-access mode: latest-assistant preview, phase/context usage, short prompt, account-default model and explicit handoff to `/chat`. It selects the most recently active session instead of offering a second history selector. Unanswered questions require the full Chat workflow. BUnit parity/handoff tests cover the compact surface. The original host-specific polling/session orchestration has not yet been extracted into a common controller, so the first checklist item remains open until that remaining duplication and browser verification are addressed.
+
+**Progress 13 Dec 2026:** PR #505 extracted the shared `ChatSessionPollController` used by `/chat` and ChatDock for event waits, safety-net polling, owner-scoped reads, stale-session handling and transient retry. Chat and Dock retain their host-specific visibility, callbacks and UI error presentation. This closes the shared polling/controller item; visualViewport/keyboard browser checks remain open and are tracked in Phase 7.
 
 Критерий выхода: один полный Chat workflow; Dock не является вторым полным приложением.
 
@@ -634,13 +636,13 @@ Diff/revision/conflict/restore/audit acceptance remains open and is being covere
 - [x] Уточнить navigation между Roadmap, Version Policy, Git policies и task delivery.
 - [x] Определить read model для task/branch/PR/checks/GitLand/release.
 - [x] Сделать read-only delivery overview без второго executor.
-- [ ] Сохранить pinned review base, server authorization и GitLand rollback semantics.
+- [x] Сохранить pinned review base, server authorization и GitLand rollback semantics (immutable attempt snapshot and server revalidation; PR #514 review-base completion regression; existing handler authorization and CLI exact-commit/target-advanced revert tests).
 - [ ] Проверить hotfix и forward-port как сквозной сценарий.
 
 **Progress 13 Dec 2026:** `GetDeliveryOverviewHandler` and `/delivery` now provide the read-only project delivery model for task/branch, ReviewRun, local LandingAttempt, RemoteLandingProof and immutable Release Candidate evidence.
 The handler requires `Task/Read`, scopes each read to the exact ProjectId, bounds task and Candidate result sets, and reports truncation independently.
 It exposes no second review/landing/publish executor. Handler tests cover exact proof linkage, authorization and independent Candidate truncation.
-Navigation/policy cross-links, rollback invariants and hotfix/forward-port E2E remain open.
+Navigation/policy cross-links are closed by PR #513. Pinned review-base, server authorization and GitLand rollback invariants are closed by merged PR #514 plus the existing Application/CLI test coverage. Hotfix/forward-port E2E remains open.
 **Progress 13 Dec 2026:** `/delivery`, `/roadmap` and Project Settings > Delivery now cross-link in both directions. The Delivery tab exposes Git policy, Version policy and Git sync controls; `/project/settings?tab=delivery` selects the correct tab on direct entry.
 BUnit coverage checks the Delivery and Roadmap links and verifies the settings deep link. This closes navigation discovery only; pinned review base, rollback semantics and hotfix/forward-port E2E remain open.
 Критерий выхода: пользователь может понять состояние поставки изменений без поиска по нескольким несвязанным экранам.
