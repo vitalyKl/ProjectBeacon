@@ -3827,3 +3827,10 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Centrally pinned the patched `Microsoft.Bcl.Cryptography`, `System.Formats.Cbor` and `System.Text.Json` transitive packages to 10.0.16; updated `dotnet-ef` and the EF snapshot ProductVersion.
 - Kept the Npgsql EF Core 10.0.4 provider and existing schema unchanged. CI must confirm that no pending EF model changes are introduced.
 - Production images have not been rebuilt or redeployed by this change; deployment acceptance follows the protected release workflow.
+
+
+### Reconcile authorization target matrix with shipped controls
+
+- Updated stale target-matrix implementation notes for project deletion, invite consent/seat accounting, runtime revocation and first-run workstation selection to match merged PRs #399, #396, #330 and #321.
+- Recorded remaining non-shipped boundaries explicitly: TaskStep has no creator identity, no persisted human reviewer assignment exists, and Chat participant-sharing has no persisted access model. Existing authorization restrictions remain unchanged.
+- Documentation-only change; no application, API, permission or schema behavior changed.
