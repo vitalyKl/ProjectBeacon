@@ -1,14 +1,14 @@
-namespace ProjectBeacon.Web.Tests.Bunit;
-
 using System.Security.Claims;
 using Bunit;
-using global::Bunit.TestDoubles;
+using Bunit.TestDoubles;
 using Application.Admin;
 using Application.Audit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Domain.Enums;
+
+namespace ProjectBeacon.Web.Tests.Bunit;
 
 public sealed class ControlPlaneAuditAuthorizationTests : BUnitRenderBase
 {
