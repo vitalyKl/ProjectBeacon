@@ -1149,3 +1149,17 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 ### Control Plane route matrix
 - Updated the route matrix to reflect merged PR #530: ControlLayout uses persisted operator permissions for link visibility, consistent with the page-level `IAdminGate` boundary. PR #536 records navigation preservation as complete.
 - Direct URL authorization remains a server/page permission concern; the route matrix does not claim that navigation hiding is authorization. PR #538 adds additional direct-page BUnit coverage for non-admin operator roles and is undergoing CI.
+
+## 2026-12-13 — Phase 1 Agents/Workstations component-boundary review
+
+- Reviewed the current `Agents.razor` composition: `AgentModelTable`, `AgentProfiles`, `TaskKindEditor`, `ProjectMcpServers` and `HostLoadView` are already separate feature components.
+- The remaining Agents panels share user/contextual scope, model role bindings, template editing and runtime diagnostics state owned by the page. No independent state boundary or second consumer justifies further extraction at present.
+- Reviewed `Workstations.razor`: its Workstation, Probe, Daemon Updates and Commands panels are compact. The page-level operations share selected-device lifecycle, probe state, command polling and update progress; extracting each panel would add parameter/callback plumbing without making state ownership clearer.
+- Marked the two conditional extraction items evaluated: no further component split is required until behavior changes or a genuine second consumer appears.
+- Pure UI decomposition/navigation work did not alter Application authorization contracts or persistence. Existing handlers remain the authorization boundary; that guardrail is preserved.
+
+## 2026-12-13 — Recent audit PRs merged
+
+- PR #523 fixed the GitLand command sanitizer to accept only validated server-pinned `reviewBaseBranch` and Preview-only `allowIntegrationFallback` metadata. The exact ProjectId→OrgId tenant metadata lookup is recorded in `docs/ignore-query-filters.allowlist`; the new Hotfix→GitLand integration scenario and all Linux/Windows/macOS CI lanes passed.
+- PR #538 added direct-page BUnit coverage for persisted Support, Billing and Auditor role denial at `/admin/operators`, SystemAdministrator success, Support denial at Billing Plans, Auditor read-only Billing Plans access and Auditor denial at Email settings. Linux/Windows/macOS CI passed.
+- PR #539 reconciled the route matrix and audit journal: PR #530 permission-aware Control Plane navigation is recorded as merged, and PR #535's dedicated Chromium Chat browser CI passed 5/5 scenarios. A native physical-device keyboard test remains outstanding.
