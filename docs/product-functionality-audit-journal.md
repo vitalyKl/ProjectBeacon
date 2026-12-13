@@ -1010,3 +1010,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Updated the EF model snapshot's ProductVersion only; no entity/model/schema changes are intended. The existing CI `has-pending-model-changes` guard must remain green.
 - Container images remain on the floating .NET 10 Ubuntu Noble tags and must be rebuilt from the patched base before deployment. This PR does not deploy or claim production remediation until the image is rebuilt and rolled out.
 - Advisory: https://github.com/advisories/GHSA-jhxf-6qff-p2jg
+
+
+## 2026-12-13 — Reconcile authorization target matrix with delivered lifecycle and privacy controls
+
+- Replaced stale implementation-gap notes with current evidence for the 30-day Project Trash/restore/purge lifecycle (PR #399), project-only invite consent and shared workspace seat accounting (PR #396), last-effective-access runtime revocation and owner self-detach (PR #330), and explicit first-run workstation selection (PR #321).
+- Clarified that current TaskStep updates/deletes remain Project/Administer-only because TaskStep has no creator identity; human reviewer assignment is not persisted and human approval remains Owner/Admin-only.
+- Clarified the Chat privacy boundary: human Chat history remains private to the workstation owner, project membership/runtime sharing does not grant transcript access, and participant-sharing is not implemented.
+- No application behavior, permission, API, schema or route changed. This is a documentation reconciliation only.
