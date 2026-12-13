@@ -9,6 +9,8 @@ using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Entities.Roadmap;
+using Domain.Entities.Tasks;
+using System.Text.Json;
 using Domain.Enums;
 using Infrastructure.Audit;
 using Infrastructure.Data;
@@ -178,6 +180,97 @@ public sealed class CreateHotfixTaskHandlerTests : IDisposable
             item => item.Action == "project.release.hotfix_task_created",
             TestContext.Current.CancellationToken);
         Assert.Equal(created.Value.Id.ToString("D"), audit.TargetId);
+    }
+
+    [Fact]
+    public async Task VerifiedHotfixCreationAndLanding_CreatesExactlyOneForwardPortTask()
+    {
+        const string deployedSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const string sourceSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        const string reviewTreeSha = "cccccccccccccccccccccccccccccccccccccccc";
+        const string commandHash = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
+        const string targetHeadSha = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+        const string candidateTreeSha = "ffffffffffffffffffffffffffffffffffffffff";
+        const string checkOutputHash = "1111111111111111111111111111111111111111111111111111111111111111";
+        const string mergeCommitSha = "2222222222222222222222222222222222222222";
+
+        var release = CreatePublishedRelease(
+            "Current production", "0.7.5.8", deployedSha, DateTime.UtcNow.AddMinutes(-1));
+        _db.Releases.Add(release);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var requestId = Guid.NewGuid();
+        var created = await CreateHandler().HandleAsync(new CreateHotfixTaskCommand(
+            _projectId,
+            release.Id,
+            new CreateHotfixTaskRequest("Fix production regression", "Correct the deployed behavior.", requestId),
+            OwnerActor()), TestContext.Current.CancellationToken);
+
+        Assert.True(created.Success, created.Error);
+        var hotfix = created.Value!;
+
+        var attempt = LandingAttempt.Start(
+            _projectId, hotfix.Id, Guid.NewGuid(), _ownerId, _deviceId, "main",
+            sourceSha, reviewTreeSha, commandHash, "Land the verified production Hotfix.");
+        attempt.SetGitPolicySnapshot(
+            1,
+            """{"autonomyLevel":0,"dirtyCheckoutBehavior":"Escalate","protectedPaths":[],"maxChangedFiles":200,"maxChangedLines":20000,"autoRevertMode":"Off","reviewBaseBranch":"main"}""");
+        attempt.RecordPreview("main", targetHeadSha, candidateTreeSha, checkOutputHash, 0, null);
+        attempt.MarkExecutePending();
+        _db.LandingAttempts.Add(attempt);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var commandPayload = JsonSerializer.Serialize(new
+        {
+            projectId = _projectId,
+            taskId = hotfix.Id,
+            landingAttemptId = attempt.Id,
+            action = "Execute",
+            targetBranch = "main",
+            reviewBaseBranch = "main",
+            allowIntegrationFallback = false,
+            sourceSha,
+            reviewTreeSha,
+            checkCommandHash = commandHash,
+            targetHeadSha,
+            targetTreeSha = candidateTreeSha,
+            mergeCommitSha = (string?)null
+        });
+        var command = WorkstationCommand.Create(
+            _deviceId, WorkstationCommandKind.GitLand, commandPayload, _projectId, _ownerId);
+        var completion = JsonSerializer.Serialize(new
+        {
+            status = "landed",
+            targetBranch = "main",
+            sourceSha,
+            targetHeadSha,
+            candidateTreeSha,
+            mergeCommitSha,
+            postMergeCheckExitCode = 0,
+            postMergeCheckOutputHash = checkOutputHash
+        });
+
+        await new GitLandCompletion().ApplyAsync(
+            _db, command, true, completion, null, TestContext.Current.CancellationToken);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(LandingAttemptStatus.Landed, attempt.Status);
+        var forwardPort = await _db.Tasks.SingleAsync(
+            task => task.ProjectId == _projectId && task.ForwardPortOfTaskId == hotfix.Id,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(TaskType.Task, forwardPort.Type);
+        Assert.Equal(TaskPriority.High, forwardPort.Priority);
+        Assert.Equal(_deviceId, forwardPort.PipelineDeviceId);
+        Assert.Contains("Production deployed SHA: " + deployedSha, forwardPort.Description);
+        Assert.Contains("Hotfix landing merge commit: " + mergeCommitSha, forwardPort.Description);
+        Assert.Contains("Source Release: " + release.Id.ToString("D"), forwardPort.Description);
+
+        await new GitLandCompletion().ApplyAsync(
+            _db, command, true, completion, null, TestContext.Current.CancellationToken);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, await _db.Tasks.CountAsync(
+            task => task.ProjectId == _projectId && task.ForwardPortOfTaskId == hotfix.Id,
+            TestContext.Current.CancellationToken));
     }
 
     [Fact]
