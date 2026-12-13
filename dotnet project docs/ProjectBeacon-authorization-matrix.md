@@ -172,8 +172,8 @@ Actor-type requirement shorthand (effective, after all three layers):
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
-| POST | `/v1/auth/bootstrap` | AuthEndpoints.cs:20 | Anon | — | break-glass admin token | global | `REVIEW REQUIRED`: break-glass; gated by `BOOTSTRAP_ADMIN_TOKEN`, rate-limited |
-| POST | `/v1/auth/recover-admin` | AuthEndpoints.cs:21 | Anon | — | break-glass admin token | global | `REVIEW REQUIRED`: break-glass recovery path |
+| POST | `/v1/auth/bootstrap` | AuthEndpoints.cs:20 | Anon | — | `BOOTSTRAP_ADMIN_TOKEN` checked in constant time; one-time bootstrap transaction with process gate + PostgreSQL advisory lock; denied attempts audited | global / Control Plane host only | CURRENT BEHAVIOR: Web ControlHostMiddleware permits the route only on the control origin; customer host returns 404; standalone API always returns 404. Endpoint uses the `auth` IP rate-limit policy. Creates exactly one initial System Administrator and returns its generated password once. |
+| POST | `/v1/auth/recover-admin` | AuthEndpoints.cs:21 | Anon | — | separate `ADMIN_RECOVERY_TOKEN` checked in constant time; requires an active System Administrator; password + TOTP/recovery state reset and SessionVersion invalidation are audited | global / Control Plane host only | CURRENT BEHAVIOR: available only through the Web Control Plane origin; customer host and standalone API return 404. Uses the `auth` IP rate-limit policy; fails closed if the dedicated secret is absent and never accepts the bootstrap token. Generated password is returned once. |
 | POST | `/v1/auth/login` | AuthEndpoints.cs:22 | Anon | — | credential check | global | rate-limited (`auth`) |
 | POST | `/v1/auth/register` | AuthEndpoints.cs:23 | Anon | — | invite required if `AUTH_LOCAL_INVITE_ONLY` | global | rate-limited |
 | POST | `/v1/auth/forgot-password` | AuthEndpoints.cs:24 | Anon | — | always 200 (no enumeration) | global | rate-limited |
