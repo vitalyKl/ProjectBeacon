@@ -32,6 +32,15 @@ public sealed class ShellChromeTests : BUnitRenderBase
         var cut = RenderAuthenticatedLayout();
 
         Assert.DoesNotContain("href=\"/organization\"", cut.Markup);
+
+        cut.Find(".beacon-mobile-more-trigger").Click();
+        cut.WaitForAssertion(() =>
+            Assert.DoesNotContain("href=\"/organization\"", cut.Markup));
+
+        cut.Find(".beacon-command-trigger").Click();
+        cut.WaitForAssertion(() =>
+            Assert.DoesNotContain(cut.FindAll(".beacon-command-row"),
+                row => row.TextContent.Contains("Organization", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -46,6 +55,15 @@ public sealed class ShellChromeTests : BUnitRenderBase
         var cut = RenderAuthenticatedLayout();
 
         Assert.Contains("href=\"/organization\"", cut.Markup);
+
+        cut.Find(".beacon-mobile-more-trigger").Click();
+        cut.WaitForAssertion(() =>
+            Assert.Contains("href=\"/organization\"", cut.Markup));
+
+        cut.Find(".beacon-command-trigger").Click();
+        cut.WaitForAssertion(() =>
+            Assert.Contains(cut.FindAll(".beacon-command-row"),
+                row => row.TextContent.Contains("Organization", StringComparison.Ordinal)));
     }
 
     [Fact]
