@@ -153,6 +153,13 @@
             }
         }
 
+        @if (_logAccessRevoked)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-4">
+                ContainerLogsRead permission is no longer available. Reload the page after an operator restores the permission.
+            </MudAlert>
+        }
+
         <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-4">
             Process metadata is collected separately from the restricted log agent. The agent has no Docker socket, database access or public port; only allowlisted Web, Control Plane, Worker and Migrate JSON logs are available.
         </MudAlert> 
@@ -167,6 +174,7 @@
     private PlatformOperationsSnapshot? _snapshot;
     private AdminActor? _logAdmin;
     private bool _canReadContainerLogs;
+    private bool _logAccessRevoked;
     private bool _logsBusy;
     private string? _logError;
     private PlatformLogTarget _logTarget = PlatformLogTarget.Web;
@@ -216,6 +224,7 @@
         _logAdmin = _canReadContainerLogs ? logAccess.Value : null;
         if (!_canReadContainerLogs)
             _logResponse = null;
+        _logAccessRevoked = false;
 
         _busy = true;
         _error = null;
@@ -318,11 +327,13 @@
             _logAdmin = null;
             _logResponse = null;
             _logError = "ContainerLogsRead permission is required.";
+            _logAccessRevoked = true;
             return false;
         }
 
         _canReadContainerLogs = true;
         _logAdmin = logAccess.Value;
+        _logAccessRevoked = false;
         return true;
     }
 
