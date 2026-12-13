@@ -75,6 +75,15 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
 
     public async Task<Result<ProjectDto>> HandleAsync(CreateProjectCommand command, CancellationToken ct = default)
     {
+        // Project creation is a Human-only operation even when this handler is called
+        // directly without the shared AuthorizationService. ApiToken UserId is creator
+        // metadata, not human authorship or authority to create another project.
+        if (!command.Actor.IsHuman
+            || command.Actor.UserId is not { } actorUserId
+            || actorUserId == Guid.Empty)
+            return Result.Forbidden<ProjectDto>(
+                "A verified Human actor is required to create a project.");
+
         var orgId = command.Request.OrgId;
 
         // Bind to the explicitly requested organization, not the circuit's current project.
@@ -178,7 +187,7 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
 
     private async Task<bool> CanCreateInOrgAsync(IBeaconDb db, ActorContext actor, Guid orgId, CancellationToken ct)
     {
-        if (actor.UserId is not { } userId)
+        if (!actor.IsHuman || actor.UserId is not { } userId)
             return false;
 
         if (_auth is not null)
