@@ -1,0 +1,64 @@
+@using ProjectBeacon.Application.Proposals
+@using ProjectBeacon.Domain.Enums
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+
+<MudStack Spacing="2" Class="pa-2">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+        <MudText Typo="Typo.body2">@L["TaskProposalsHint"]</MudText>
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="OnRefresh" Disabled="Busy">
+            @L["Refresh"]
+        </MudButton>
+    </MudStack>
+    @if (Proposals.Count == 0)
+    {
+        <EmptyState>@L["NoTaskProposals"]</EmptyState>
+    }
+    @foreach (var proposal in Proposals)
+    {
+        <MudPaper @key="proposal.Id" Elevation="0" Outlined="true" Class="pa-3">
+            <MudStack Spacing="1">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                    <MudText Typo="Typo.subtitle2">@proposal.TargetKind</MudText>
+                    <StatusChip Color="@TaskProposalColor(proposal.Status)" Label="@TaskProposalStatus(proposal.Status)" />
+                    <MudSpacer />
+                    <MudText Typo="Typo.caption">rev. @proposal.BaseRevision</MudText>
+                </MudStack>
+                <MarkdownView Text="@proposal.RationaleMarkdown" />
+                @if (proposal.Status == ProposalStatus.Conflicted)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true">
+                        @L["ProposalConflict"]: @proposal.ConflictReason
+                    </MudAlert>
+                }
+                @if (proposal.Status == ProposalStatus.Accepted)
+                {
+                    <MudText Typo="Typo.caption">@L["AppliedRevision"]: @(proposal.AppliedRevision?.ToString() ?? "—")</MudText>
+                }
+            </MudStack>
+        </MudPaper>
+    }
+    <MudButton Href="/inbox" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Inbox">
+        @L["ProposalInbox"]
+    </MudButton>
+</MudStack>
+
+@code {
+    [Parameter] public IReadOnlyList<ProposalDto> Proposals { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback OnRefresh { get; set; }
+
+    private string TaskProposalStatus(ProposalStatus status) => status switch
+    {
+        ProposalStatus.Pending => L["Pending"].Value,
+        ProposalStatus.Conflicted => L["Conflicted"].Value,
+        _ => L[status.ToString()].Value
+    };
+
+    private static Color TaskProposalColor(ProposalStatus status) => status switch
+    {
+        ProposalStatus.Pending => Color.Warning,
+        ProposalStatus.Conflicted => Color.Error,
+        ProposalStatus.Accepted => Color.Success,
+        _ => Color.Default
+    };
+}
