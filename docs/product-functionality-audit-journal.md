@@ -1117,3 +1117,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Replaying the same completion is asserted idempotent; unverified landing still does not create forward-port work in the existing completion tests.
 - Existing `ProjectBeacon.Cli.Tests/GitLandExecutorTests.cs` exercises Preview/Execute/Revert against a real temporary Git repository, including duplicate retry reconciliation, conflicts that do not mutate the target, target advancement between Preview and Execute, and target advancement after landing that blocks Revert.
 - Marked the Phase 4 Hotfix/forward-port scenario complete as an Application/CLI integration contract. This is not a live enrolled-workstation or browser smoke test; operational deployment acceptance remains separate.
+
+## 2026-12-13 — Role-aware navigation and deep-link preservation
+
+- Verified customer shell role visibility: project-only Members do not see Organization entry points; Organization members see Organization; Billing navigation is shown only when the organization billing permission is available. `ShellChromeTests` also asserts the existing desktop/mobile primary navigation destinations.
+- Verified Control Plane navigation against persisted operator roles through `ControlLayoutNavigationTests`: Support, Billing, Auditor and System Administrator receive only their allowed destinations; customer sessions receive no operator links. This test and implementation were merged in PR #530.
+- No existing route was renamed or removed; the Control Plane layout only hides destinations the current operator cannot use. Marked the preservation checklist item complete.
+- Direct URL authorization, actual browser navigation/redirect behavior and full per-role page acceptance remain open under Phase 0 and Phase 7. This documentation entry does not claim that browser acceptance has been run.
