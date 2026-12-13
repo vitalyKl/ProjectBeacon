@@ -574,7 +574,7 @@ Scope and sequence:
 ### Phase 0 — Baseline and contract cleanup
 
 - [x] Сверить main и зафиксировать этот audit plan.
-- [ ] Завершить route-by-route сверку customer/control pages и permissions; базовая role/scope модель и representative UI/backend checks уже описаны в §6.4, но полный маршрутный inventory ещё не закрыт.
+- [x] Завершить статическую route-by-route сверку customer/control pages и permissions; полный 40-template inventory и ссылки на handler/HTTP/host boundaries — docs/customer-control-route-permission-inventory-2026-12-13.md. Реальные browser/deep-link/responsive/accessibility checks остаются в Phase 7.
 **Progress 13 Dec 2026:** First-pass customer/Control Plane Razor route inventory is now recorded in `docs/customer-control-page-route-matrix-2026-12-13.md`: 39 page files, 40 route templates, 9 anonymous entry points, 22 authenticated customer pages and 9 Control Plane routes. The matrix records host/layout boundaries, page-level authentication, operator permission gates, customer resource-scope ownership and the role permission sets. It explicitly does not treat `[Authorize]` as resource authorization. The checklist remains open until direct Application handler entry points outside the current UI/API call graph and browser role/route acceptance are completed.
 - [x] Обновить authoritative feature index (features.md) по фактическим функциям продукта.
 - [x] Исправить устаревшие runtime и workstation-command statements в mcp-host.md и SECURITY.md.
