@@ -294,17 +294,17 @@ public class SendChatPromptHandler : ICommandHandler<SendChatPromptCommand, Resu
                         return Result.Failure<ChatSessionDto>("Device not found.");
                     if (!device.IsOnline(DateTime.UtcNow))
                         return Result.Failure<ChatSessionDto>("Device is not connected.", ErrorKind.Conflict);
+                    // SendChatPrompt inserts its own project command row instead of going
+                    // through EnqueueCommandHandler. Take the shared project lock before
+                    // authorizing membership so a concurrent removal either commits first
+                    // (and is observed below) or waits until this prompt has committed.
+                    if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
+                        return Result.Failure<ChatSessionDto>("Project not found.", ErrorKind.NotFound);
+
                     var member = await db.ProjectMembers.IgnoreQueryFilters()
                         .AnyAsync(m => m.ProjectId == session.ProjectId && m.UserId == command.Request.UserId, ct);
                     if (!member)
                         return Result.Failure<ChatSessionDto>("Project not found.");
-
-                    // SendChatPrompt inserts its own project command row instead of going
-                    // through EnqueueCommandHandler. Take the shared project lock here so
-                    // Attach/Detach cannot switch LocalRoot between runtime resolution and
-                    // the durable Pending command commit.
-                    if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
-                        return Result.Failure<ChatSessionDto>("Project not found.", ErrorKind.NotFound);
 
                     var resolved = await ProjectRuntimeResolver.ResolveAsync(db, session.ProjectId, session.DeviceId, ct);
                     if (!resolved.Success)
@@ -761,18 +761,32 @@ public class MarkChatIdleHandler : ICommandHandler<MarkChatIdleCommand, Result<C
     public async Task<Result<ChatSessionDto>> HandleAsync(MarkChatIdleCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var session = await db.ChatSessions.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
-        if (session is null || session.DeviceId != command.Request.DeviceId)
-            return Result.Failure<ChatSessionDto>("Chat session not found.");
-        if (!db.FilterUnscoped
-            && db.FilterProjectId is { } scopedProjectId
-            && session.ProjectId != scopedProjectId)
-            return Result.Failure<ChatSessionDto>("Chat session not found.");
-        session.SetIdle();
-        await db.SaveChangesAsync(ct);
-        _events.Signal(session.Id);
-        return Result.Ok(CreateChatSessionHandler.Map(session));
+        var strategy = db.Database.CreateExecutionStrategy();
+        var result = await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var session = await db.ChatSessions.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
+            if (session is null || session.DeviceId != command.Request.DeviceId)
+                return Result.Failure<ChatSessionDto>("Chat session not found.");
+            if (!db.FilterUnscoped
+                && db.FilterProjectId is { } scopedProjectId
+                && session.ProjectId != scopedProjectId)
+                return Result.Failure<ChatSessionDto>("Chat session not found.");
+            // Hold the active-project row lock through commit. A late device callback must
+            // not update a Chat session after DeleteProject enters the recovery window.
+            if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
+                return Result.Failure<ChatSessionDto>("Chat session not found.");
+
+            session.SetIdle();
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return Result.Ok(CreateChatSessionHandler.Map(session));
+        });
+        if (result.Success)
+            _events.Signal(command.Request.SessionId);
+        return result;
     }
 }
 /// <summary>
@@ -792,18 +806,31 @@ public class ReportChatUsageHandler : ICommandHandler<ReportChatUsageCommand, Re
     public async Task<Result<ChatSessionDto>> HandleAsync(ReportChatUsageCommand command, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-        var session = await db.ChatSessions.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
-        if (session is null || session.DeviceId != command.Request.DeviceId)
-            return Result.Failure<ChatSessionDto>("Chat session not found.");
-        if (!db.FilterUnscoped
-            && db.FilterProjectId is { } scopedProjectId
-            && session.ProjectId != scopedProjectId)
-            return Result.Failure<ChatSessionDto>("Chat session not found.");
-        session.SetUsage(command.Request.PromptTokens, command.Request.CompletionTokens,
-            command.Request.AssistantMessages, command.Request.TotalCost, command.Request.ContextLimit, command.Request.GenerationSeconds);
-        await db.SaveChangesAsync(ct);
-        _events.Signal(session.Id);
-        return Result.Ok(CreateChatSessionHandler.Map(session));
+        var strategy = db.Database.CreateExecutionStrategy();
+        var result = await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var session = await db.ChatSessions.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(s => s.Id == command.Request.SessionId && s.ArchivedAt == null, ct);
+            if (session is null || session.DeviceId != command.Request.DeviceId)
+                return Result.Failure<ChatSessionDto>("Chat session not found.");
+            if (!db.FilterUnscoped
+                && db.FilterProjectId is { } scopedProjectId
+                && session.ProjectId != scopedProjectId)
+                return Result.Failure<ChatSessionDto>("Chat session not found.");
+            // Match AppendChatPart: serialize the write with project Trash/delete lifecycle.
+            if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
+                return Result.Failure<ChatSessionDto>("Chat session not found.");
+
+            session.SetUsage(command.Request.PromptTokens, command.Request.CompletionTokens,
+                command.Request.AssistantMessages, command.Request.TotalCost, command.Request.ContextLimit, command.Request.GenerationSeconds);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return Result.Ok(CreateChatSessionHandler.Map(session));
+        });
+        if (result.Success)
+            _events.Signal(command.Request.SessionId);
+        return result;
     }
 }

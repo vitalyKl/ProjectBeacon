@@ -982,3 +982,22 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Every Audit page/list read now checks the current Control Plane host/session, reloads `AuditRead` from `IAdminGate`, and refreshes the separate `AuditExport` permission. Revoked access clears the cached actor, page data and export affordance. CSV navigation also performs a fresh gate check before leaving the page.
 - Added a BUnit regression that opens Audit as SystemAdministrator, removes the persisted role while the circuit remains active, and verifies that the next filter action is denied without a second `IAuditReader` call or stale table output.
 - No database schema or API route changes.
+
+
+
+## 2026-12-13 — Serialize Chat prompt authorization with membership revocation
+
+### Confirmed authorization race and correction
+- `SendChatPromptHandler` checked the caller's `ProjectMember` row before acquiring the project mutation lock. `RemoveProjectMemberHandler` removes membership under that same project-row lock.
+- Under a READ COMMITTED transaction, a membership removal could acquire and release the lock after the prompt's initial membership query but before the prompt acquired the lock. The prompt would then proceed using the stale pre-lock result.
+- Moved the direct `ProjectMember` check after the prompt handler acquires the shared project lock. Membership revocation now serializes cleanly: either the prompt commits first or the removal commits first and the prompt observes the missing membership.
+- Added regression coverage for a removed member whose own device/runtime remains attached; no user part, ChatPrompt command or Streaming transition is created.
+- No schema or API changes.
+
+## 2026-12-13 — Hold the project lifecycle lock for all Chat device callbacks
+
+- The Chat device append path already held the active-project lock until commit, but the Idle and Usage callback handlers only validated the session/device/project tuple and then saved without the project lifecycle lock.
+- A late Idle/Usage callback could therefore mutate a session after the project entered Trash, or race with DeleteProject between validation and save.
+- Both handlers now use the database execution strategy and an explicit transaction, acquire the same active-project lock as AppendPart, commit the state change, and signal SSE only after commit. Deleted projects fail closed with the same not-found result.
+- Added a regression test that places a session in a soft-deleted project and verifies Append, Idle and Usage all reject the callback without changing status, usage totals or transcript rows.
+- No schema, API or route changes.
