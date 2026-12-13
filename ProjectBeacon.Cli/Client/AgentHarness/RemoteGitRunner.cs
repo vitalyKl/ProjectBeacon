@@ -13,6 +13,7 @@ internal static class RemoteGitRunner
         "GH_TOKEN", "GITHUB_TOKEN", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR",
         "LANG", "LC_ALL"
     ];
+
     internal static async Task<(int ExitCode, string StdOut, string StdErr, bool TimedOut)> RunGitHubCliAsync(
         string ghPath,
         string workingDirectory,
