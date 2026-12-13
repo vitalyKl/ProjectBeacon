@@ -63,6 +63,35 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
     }
 
     [Fact]
+    public void OperationsPage_RechecksContainerLogPermissionAfterRoleRevocation()
+    {
+        AuthenticateAs(OperatorRole.Support);
+
+        var cut = Bunit.RenderComponent<Features.Admin.Operations>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Restricted container logs", cut.Markup);
+            Assert.Equal(1, _operations.SnapshotCalls);
+        });
+
+        var user = DbContext.Users.Single();
+        user.AssignOperatorRole(OperatorRole.Auditor.ToString());
+        DbContext.SaveChanges();
+
+        cut.FindAll("button")
+            .Single(button => button.TextContent.Contains("Load logs", StringComparison.Ordinal))
+            .Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("Restricted container logs", cut.Markup);
+            Assert.Contains("ContainerLogsRead permission is required.", cut.Markup);
+            Assert.Equal(0, _containerLogs.CallCount);
+        });
+    }
+
+    [Fact]
     public void BillingInvoicesPage_DeniesDirectAccessToSupportRoleBeforeRenderingInvoiceData()
     {
         AuthenticateAs(OperatorRole.Support);
