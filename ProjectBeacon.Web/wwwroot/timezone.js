@@ -45,8 +45,30 @@
         root.querySelectorAll?.("[data-local-time]").forEach(formatElement);
     }
 
+    function formatTimes(values) {
+        const locale = document.documentElement.lang || undefined;
+        const makeFormatter = timeZone => new Intl.DateTimeFormat(locale, {
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23",
+            timeZone
+        });
+        let formatter;
+        try {
+            formatter = makeFormatter(selectedZone());
+        } catch {
+            formatter = makeFormatter(systemZone());
+        }
+
+        return (values || []).map(raw => {
+            const date = new Date(raw);
+            return Number.isNaN(date.getTime()) ? "" : formatter.format(date);
+        });
+    }
+
     window.beaconTimeZone = {
         getPreference: () => localStorage.getItem(storageKey) || "",
+        formatTimes: values => formatTimes(values),
         getCurrent: selectedZone,
         getSystem: systemZone,
         setPreference: value => {
