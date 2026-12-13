@@ -1110,3 +1110,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Confirmed the important distinction: customer `[Authorize]` is authentication only; resource access and writes remain in Application handlers. Control Plane pages require the database-backed `IAdminGate`; individual action writes add their own permission and TOTP elevation.
 - Linked the UI route map from the API authorization matrix without conflating the generated `/v1` endpoint inventory with Blazor page routes.
 - Kept Phase 0 route-by-route acceptance open pending direct Application handler entry-point review and browser role/route verification. No application behavior changed in this documentation PR.
+
+## 2026-12-13 — Hotfix to forward-port integration acceptance
+
+- Merged PR #527 adds one Application integration scenario that creates a Hotfix through the real `CreateHotfixTaskHandler`, applies verified `GitLandCompletion` evidence, and asserts exactly one ordinary high-priority forward-port task with the source Release, deployed production SHA, landing merge commit and pinned workstation.
+- Replaying the same completion is asserted idempotent; unverified landing still does not create forward-port work in the existing completion tests.
+- Existing `ProjectBeacon.Cli.Tests/GitLandExecutorTests.cs` exercises Preview/Execute/Revert against a real temporary Git repository, including duplicate retry reconciliation, conflicts that do not mutate the target, target advancement between Preview and Execute, and target advancement after landing that blocks Revert.
+- Marked the Phase 4 Hotfix/forward-port scenario complete as an Application/CLI integration contract. This is not a live enrolled-workstation or browser smoke test; operational deployment acceptance remains separate.

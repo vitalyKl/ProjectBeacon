@@ -638,12 +638,12 @@ Diff/revision/conflict/restore/audit acceptance is closed by the Proposal Inbox 
 - [x] Определить read model для task/branch/PR/checks/GitLand/release.
 - [x] Сделать read-only delivery overview без второго executor.
 - [x] Сохранить pinned review base, server authorization и GitLand rollback semantics (immutable attempt snapshot and server revalidation; PR #514 review-base completion regression; existing handler authorization and CLI exact-commit/target-advanced revert tests).
-- [ ] Проверить hotfix и forward-port как сквозной сценарий.
+- [x] Проверить hotfix и forward-port как сквозной Application/CLI сценарий (merged PR #527 plus real-Git GitLand executor tests; live workstation/browser smoke remains an operational acceptance item).
 
 **Progress 13 Dec 2026:** `GetDeliveryOverviewHandler` and `/delivery` now provide the read-only project delivery model for task/branch, ReviewRun, local LandingAttempt, RemoteLandingProof and immutable Release Candidate evidence.
 The handler requires `Task/Read`, scopes each read to the exact ProjectId, bounds task and Candidate result sets, and reports truncation independently.
 It exposes no second review/landing/publish executor. Handler tests cover exact proof linkage, authorization and independent Candidate truncation.
-Navigation/policy cross-links are closed by PR #513. Pinned review-base, server authorization and GitLand rollback invariants are closed by merged PR #514 plus the existing Application/CLI test coverage. Hotfix/forward-port E2E remains open.
+Navigation/policy cross-links are closed by PR #513. Pinned review-base, server authorization and GitLand rollback invariants are closed by merged PR #514 plus the existing Application/CLI test coverage. Hotfix/forward-port Application integration is closed by merged PR #527: the real Hotfix creation handler is linked to verified GitLand completion, a single forward-port task is created with the published deployed SHA and landing merge commit, and replay is idempotent. CLI GitLand tests exercise Preview/Execute/Revert and conflict/target-advance behavior against a real temporary Git repository. This is not a live enrolled-workstation or browser smoke test; deployment acceptance remains in the operational workstream.
 **Progress 13 Dec 2026:** `/delivery`, `/roadmap` and Project Settings > Delivery now cross-link in both directions. The Delivery tab exposes Git policy, Version policy and Git sync controls; `/project/settings?tab=delivery` selects the correct tab on direct entry.
 BUnit coverage checks the Delivery and Roadmap links and verifies the settings deep link. This closes navigation discovery; pinned review base, server authorization and GitLand rollback invariants are closed by PR #514; hotfix/forward-port E2E remains open.
 Критерий выхода: пользователь может понять состояние поставки изменений без поиска по нескольким несвязанным экранам.
