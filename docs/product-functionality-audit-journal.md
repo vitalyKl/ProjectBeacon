@@ -982,3 +982,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Every Audit page/list read now checks the current Control Plane host/session, reloads `AuditRead` from `IAdminGate`, and refreshes the separate `AuditExport` permission. Revoked access clears the cached actor, page data and export affordance. CSV navigation also performs a fresh gate check before leaving the page.
 - Added a BUnit regression that opens Audit as SystemAdministrator, removes the persisted role while the circuit remains active, and verifies that the next filter action is denied without a second `IAuditReader` call or stale table output.
 - No database schema or API route changes.
+
+
+
+## 2026-12-13 — Apply December .NET 10 security servicing
+
+- The December 8, 2026 .NET advisory `GHSA-jhxf-6qff-p2jg` / `CVE-2026-128145` identifies `Microsoft.Bcl.Cryptography` versions 10.0.0–10.0.15 as affected by a remotely triggerable denial-of-service condition in crafted JSON/CBOR validation. The patched standalone package is 10.0.16.
+- Updated the coordinated ASP.NET Core, EF Core, SQLite, Microsoft.Extensions and System.Security.Cryptography package pins to 10.0.16, and the local `dotnet-ef` tool to 10.0.16. Npgsql EF Core remains on its compatible 10.0.4 provider line.
+- Updated `global.json`, CI and release workflows to SDK 10.0.405, which carries the .NET 10.0.16 runtime and the SDK dependency-resolution fixes for the December security servicing.
+- Updated the EF model snapshot's ProductVersion only; no entity/model/schema changes are intended. The existing CI `has-pending-model-changes` guard must remain green.
+- Container images remain on the floating .NET 10 Ubuntu Noble tags and must be rebuilt from the patched base before deployment. This PR does not deploy or claim production remediation until the image is rebuilt and rolled out.
+- Advisory: https://github.com/advisories/GHSA-jhxf-6qff-p2jg
