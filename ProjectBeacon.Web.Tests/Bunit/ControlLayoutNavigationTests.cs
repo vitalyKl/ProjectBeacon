@@ -109,8 +109,12 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Admin.Email>();
 
         Assert.Contains("You do not have permission to view platform email settings.", cut.Markup);
-        Assert.DoesNotContain("SMTP configuration", cut.Markup);
+        // The page header explains the feature even on the denied state; no
+        // settings fields, delivery history or actions may be rendered.
+        Assert.DoesNotContain("SMTP host", cut.Markup);
+        Assert.DoesNotContain("Recent delivery attempts", cut.Markup);
         Assert.Empty(cut.FindAll("input"));
+        Assert.Empty(cut.FindAll("button"));
     }
 
     [Fact]
