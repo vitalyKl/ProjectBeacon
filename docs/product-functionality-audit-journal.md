@@ -1037,22 +1037,22 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Kept the primary routes distinct: `/context` manages Context sections, revision/restore and Constraints; `/decisions` manages Decision lifecycle and history; `/inbox` aggregates revision-bound Proposals and other reviewable legacy items.
 - Confirmed separate domain lifecycle and permission contracts. Project Members may submit knowledge proposals and review eligible Context drafts; Decision/Constraint governance actions remain Owner/Admin-only. Application handler tests cover the relevant allowed and denied paths.
 - Checked the public integration consumers before considering route removal: Context and Decision HTTP endpoints remain distinct, while MCP exposes Context, Decision, Constraint and revision-bound Proposal tools through separate tool catalogs. These are not redundant CRUD links; the Inbox is a review aggregation surface. No route, endpoint or MCP tool was removed.
-- Phase 3 diff/revision/conflict/restore/audit acceptance remains open pending the end-to-end acceptance matrix and final entry-point review.
+- Phase 3 diff/revision/conflict/restore/audit acceptance is closed by merged PR #512's Proposal Inbox diff regression, ProposalHandler stale-revision/atomic-audit tests and ContentVersionRestore regression coverage. The separate duplicate-entry-point review is closed: no safe redundant route or MCP/API consumer was found.
 
 ### Delivery
 - Verified the existing `GetDeliveryOverviewHandler` and `/delivery` page as the read model and read-only overview. It requires `Task/Read`, scopes evidence to the exact project, links ReviewRun/LandingAttempt/RemoteLandingProof and immutable Candidate snapshots, and exposes no execution actions.
 - Handler tests cover proof identity, authorization, Candidate snapshot linkage and separate truncation signaling for task and Candidate results.
-- Marked the read-model and read-only-overview checklist items complete. Navigation to Version/Git policy, rollback invariants and hotfix/forward-port E2E remain open.
+- Marked the read-model, read-only overview and navigation items complete. PR #514 plus existing Application/CLI tests cover pinned review base, server authorization and rollback invariants. Full Hotfix/forward-port E2E remains open.
 
 ### Current review gap found
-- Proposal Inbox revision-bound cards rendered `CreatedAt` through `DateTime.ToString("u")`, bypassing the selected browser timezone used by the shared `LocalTime` component elsewhere on the page. PR #507 changes that display to `LocalTime` and adds a BUnit regression test; its CI is pending at the time of this journal entry.
+- Proposal Inbox revision-bound cards rendered `CreatedAt` through `DateTime.ToString("u")`, bypassing the selected browser timezone used by the shared `LocalTime` component elsewhere on the page. Merged PR #507 changes that display to `LocalTime`; exact-head Linux/Windows/macOS CI passed.
 
 ## 2026-12-13 — Delivery navigation connected
 
 - Added bidirectional navigation between `/delivery`, `/roadmap` and Project Settings > Delivery. The settings route supports the `/project/settings?tab=delivery` deep link.
 - The settings tab groups Git policy, Version policy and Git sync settings; no executor or authorization behavior was added.
 - BUnit tests cover the links on Delivery and Roadmap plus direct selection of the Delivery settings tab.
-- Marked only the navigation item complete. Pinned review base, GitLand rollback semantics and hotfix/forward-port E2E remain open.
+- Marked Delivery navigation complete. Pinned review base, server authorization and GitLand rollback semantics were verified in PR #514 and its existing handler/CLI tests; only full Hotfix/forward-port E2E remains open.
 
 ## 2026-12-13 — Project Knowledge entry-point consumer review
 
@@ -1061,7 +1061,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Context and Decisions retain distinct HTTP endpoint groups. MCP retains distinct Context, Decision, Constraint and revision-bound Proposal tools. No redundant operation was identified that could safely be removed without breaking a supported flow.
 - Marked the conditional duplicate-entry-point item complete as a verified no-removal decision. No route, endpoint, MCP tool, data or authorization behavior changed.
 - Corrected the stale audit note: PR #507 is merged and the Proposal Inbox timestamp now uses the browser-selected timezone.
-- The separate diff/revision/conflict/restore/audit acceptance item remains open pending PR #512's UI regression and final test-matrix review.
+- The diff/revision/conflict/restore/audit acceptance item is closed by merged PR #512's base-revision UI regression and the existing Application/restore test matrix.
 
 ## 2026-12-13 — Reconcile endpoint-classification documentation with current route policy
 
@@ -1081,3 +1081,18 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - `CreateProjectHandler` now requires `ActorType.Human` before any database/tenant operation, and its fallback authorization predicate repeats the Human check.
 - Added regression coverage for a creator-bound `Admin` token whose creator is an Org Owner and `AuthorizationService = null`. It must return Forbidden without inserting a Project or ProjectMember.
 - No route or schema changes.
+
+## 2026-12-13 — Chat polling and GitLand contract verification
+
+- Merged PR #505's shared `ChatSessionPollController` for `/chat` and ChatDock event waits, safety-net polling, owner-scoped reads, stale-session handling and transient retry. Host-specific visibility, UI callbacks and error state remain local to each host.
+- Merged PR #514 adds a completion regression proving that the workstation payload must retain the exact reviewed base branch when autonomy level 1 lands to `beacon/integration`.
+- Existing tests additionally cover the full pinned review tuple, landing actor authorization, exact merge-commit rollback, idempotent retry and refusal to revert after the target branch advanced (`GitLandExecutorTests.GitLand_RevertRejectsTargetAdvancedAfterLanding`).
+- Marked Phase 2 shared polling and Phase 4 pinned review-base/authorization/rollback checks complete. Mobile visualViewport/software-keyboard verification and the end-to-end Hotfix-to-forward-port workflow remain open.
+
+## 2026-12-13 — Project Knowledge diff, revision, conflict, restore and audit acceptance
+
+- Merged PR #512 adds a Proposal Inbox BUnit regression that expands Proposal details, loads the exact base revision and verifies removed/added diff lines and both base/proposed values.
+- `ProposalHandlerTests.StaleBaseRevision_MarksProposalConflictedWithoutChangingTarget` verifies that a stale acceptance marks the Proposal Conflicted and leaves the target description/revision untouched.
+- `ProposalHandlerTests.CreateThenAccept_AppendsRevisionAndAuditsInSameUnitOfWork` verifies a successful acceptance appends a ContentVersion and both created/accepted audit events in the same unit of work. `Accept_WhenContentVersionInsertFails_RollsBackTargetProposalAndAudit` verifies transactional rollback when history insertion fails.
+- `ContentVersionRestoreTests` covers revision-checked restores and audit behavior for Project Description, task description, Context, Decision, Constraint and Milestone snapshots, including delete tombstone recreation and stale/unauthorized restore rejection.
+- Marked the Phase 3 diff/revision/conflict/restore/audit item complete. The original domain permissions and separate API/MCP entry points remain unchanged.
