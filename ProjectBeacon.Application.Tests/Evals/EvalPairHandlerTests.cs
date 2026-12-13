@@ -360,7 +360,56 @@ public sealed class EvalPairHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Pair_NotProjectMember_Fails()
+    public async Task Pair_ActorIdMismatch_IsForbiddenBeforeCreatingRunsOrCommands()
+    {
+        var (user, project, task, device) = await SeedAsync();
+        var otherUser = User.Create("other", "other@beacon.local", "hash");
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.Users.Add(otherUser);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var request = Pinned(project.Id, task.Id, device.Id, otherUser.Id, "Do the work");
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(request, HumanActor(user.Id, project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        Assert.Empty(await _db.EvalRuns.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Pair_ApiTokenIsRejectedEvenWhenCreatorUserMatchesActorId()
+    {
+        var (user, project, task, device) = await SeedAsync();
+        var tokenActor = new ActorContext(
+            ActorType.ApiToken,
+            user.Id,
+            IsAdmin: false,
+            TokenId: Guid.NewGuid(),
+            DeviceId: null,
+            ProjectId: project.Id,
+            OrgId: null,
+            Capabilities: ApiTokenCapability.Admin);
+
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(
+                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                tokenActor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        Assert.Empty(await _db.EvalRuns.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Pair_NotProjectMember_FailsBeforeUsingAnotherOwnersDevice()
     {
         var (user, project, task, device) = await SeedAsync();
         await MakeOnlineAsync(device, project, user);
@@ -372,9 +421,16 @@ public sealed class EvalPairHandlerTests : IDisposable
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var handler = CreateHandler();
-        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, otherUser.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(
+                Pinned(project.Id, task.Id, device.Id, otherUser.Id, "Do the work"),
+                HumanActor(otherUser.Id, project.Id)),
+            TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
+        Assert.Equal("Project not found.", result.Error);
+        Assert.Empty(await _db.EvalRuns.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
     }
+
 }
