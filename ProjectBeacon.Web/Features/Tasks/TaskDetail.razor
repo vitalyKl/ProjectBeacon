@@ -302,7 +302,7 @@ else
             <a href="/project/settings">@L["GitSyncTitle"]</a>
         </MudAlert>
     }
-    <TaskContentHistoryPanel Task="@_task!" Versions="_taskContentHistory"
+    <TaskContentHistoryPanel Task="@(_task!)" Versions="_taskContentHistory"
                           ShowHistory="_showTaskContentHistory" Loading="_taskHistoryLoading" Busy="_busy"
                           OnLoad="LoadTaskContentHistory" OnRestore="RestoreTaskContentVersion" />
     @if (_pipeline is { } resolverPipeline)
