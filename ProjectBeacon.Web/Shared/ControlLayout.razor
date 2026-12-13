@@ -1,6 +1,14 @@
 @inherits LayoutComponentBase
 @using MudBlazor
 @using ProjectBeacon.Web.Theme
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using ProjectBeacon.Application.Admin
+@using ProjectBeacon.Application.Authorization
+@inject AuthenticationStateProvider Auth
+@inject IAdminGate AdminGate
+@inject NavigationManager Navigation
+@implements IDisposable
 
 <MudThemeProvider Theme="BeaconTheme.Theme" IsDarkMode="false" ObserveSystemDarkModeChange="false" />
 <MudDialogProvider />
@@ -49,37 +57,64 @@
                 <span class="beacon-brand">Platform administration</span>
             </MudDrawerHeader>
             <MudNavMenu Dense="true" Class="beacon-nav">
-                <div class="beacon-nav-label">Platform</div>
-                <MudNavLink Href="/admin/organizations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
-                    Organizations
-                </MudNavLink>
-                <MudNavLink Href="/admin/operators" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.People">
-                    Operators
-                </MudNavLink>
-                <MudNavLink Href="/admin/operations" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Computer">
-                    Operations
-                </MudNavLink>
+                @if (_canViewOrganizations || _canManageOperators || _canViewOperations)
+                {
+                    <div class="beacon-nav-label">Platform</div>
+                    @if (_canViewOrganizations)
+                    {
+                        <MudNavLink Href="/admin/organizations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Folder">
+                            Organizations
+                        </MudNavLink>
+                    }
+                    @if (_canManageOperators)
+                    {
+                        <MudNavLink Href="/admin/operators" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.People">
+                            Operators
+                        </MudNavLink>
+                    }
+                    @if (_canViewOperations)
+                    {
+                        <MudNavLink Href="/admin/operations" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Computer">
+                            Operations
+                        </MudNavLink>
+                    }
+                }
 
-                <div class="beacon-nav-label">Billing</div>
-                <MudNavLink Href="/admin/billing/plans" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.List">
-                    Billing plans
-                </MudNavLink>
-                <MudNavLink Href="/admin/billing/invoices" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Receipt">
-                    Invoices
-                </MudNavLink>
+                @if (_canViewBilling)
+                {
+                    <div class="beacon-nav-label">Billing</div>
+                    <MudNavLink Href="/admin/billing/plans" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.List">
+                        Billing plans
+                    </MudNavLink>
+                    <MudNavLink Href="/admin/billing/invoices" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Receipt">
+                        Invoices
+                    </MudNavLink>
+                }
 
-                <div class="beacon-nav-label">Security &amp; Audit</div>
-                <MudNavLink Href="/admin/audit" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.History">
-                    Audit
-                </MudNavLink>
-                <MudNavLink Href="/control/security" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Security">
-                    Security
-                </MudNavLink>
+                @if (_canViewAudit || _canViewOrganizations)
+                {
+                    <div class="beacon-nav-label">Security &amp; Audit</div>
+                    @if (_canViewAudit)
+                    {
+                        <MudNavLink Href="/admin/audit" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.History">
+                            Audit
+                        </MudNavLink>
+                    }
+                    @if (_canViewOrganizations)
+                    {
+                        <MudNavLink Href="/control/security" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Security">
+                            Security
+                        </MudNavLink>
+                    }
+                }
 
-                <div class="beacon-nav-label">Infrastructure</div>
-                <MudNavLink Href="/admin/email" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Email">
-                    Email
-                </MudNavLink>
+                @if (_canViewEmail)
+                {
+                    <div class="beacon-nav-label">Infrastructure</div>
+                    <MudNavLink Href="/admin/email" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Email">
+                        Email
+                    </MudNavLink>
+                }
             </MudNavMenu>
         </div>
     </MudDrawer>
@@ -95,4 +130,59 @@
 
 @code {
     private bool _drawerOpen = true;
+    private bool _canViewOrganizations;
+    private bool _canManageOperators;
+    private bool _canViewOperations;
+    private bool _canViewBilling;
+    private bool _canViewAudit;
+    private bool _canViewEmail;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        Auth.AuthenticationStateChanged += OnAuthenticationStateChanged;
+        await RefreshNavigationAsync();
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args) =>
+        _ = InvokeAsync(() => RefreshAndRenderAsync());
+
+    private void OnAuthenticationStateChanged(Task<AuthenticationState> authenticationState) =>
+        _ = InvokeAsync(() => RefreshAndRenderAsync(authenticationState));
+
+    private async Task RefreshAndRenderAsync(Task<AuthenticationState>? authenticationState = null)
+    {
+        await RefreshNavigationAsync(authenticationState);
+        StateHasChanged();
+    }
+
+    private async Task RefreshNavigationAsync(Task<AuthenticationState>? authenticationState = null)
+    {
+        _canViewOrganizations = false;
+        _canManageOperators = false;
+        _canViewOperations = false;
+        _canViewBilling = false;
+        _canViewAudit = false;
+        _canViewEmail = false;
+
+        var principal = (await (authenticationState ?? Auth.GetAuthenticationStateAsync())).User;
+        var actor = ActorContextFactory.FromPrincipal(principal);
+        var access = await AdminGate.RequireAsync(actor, OperatorPermission.OrganizationsRead);
+        if (!access.Success || access.Value is null)
+            return;
+
+        var permissions = access.Value;
+        _canViewOrganizations = permissions.HasPermission(OperatorPermission.OrganizationsRead);
+        _canManageOperators = permissions.HasPermission(OperatorPermission.OperatorRolesManage);
+        _canViewOperations = permissions.HasPermission(OperatorPermission.OperationsRead);
+        _canViewBilling = permissions.HasPermission(OperatorPermission.BillingRead);
+        _canViewAudit = permissions.HasPermission(OperatorPermission.AuditRead);
+        _canViewEmail = permissions.HasPermission(OperatorPermission.EmailSettingsRead);
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        Auth.AuthenticationStateChanged -= OnAuthenticationStateChanged;
+    }
 }
