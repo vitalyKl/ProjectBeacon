@@ -13,7 +13,6 @@
 @using ProjectBeacon.Application.Proposals
 @using ProjectBeacon.Application.Projects
 @using ProjectBeacon.Application.Tasks
-@using ProjectBeacon.Application.Persistence
 @using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.Web.Theme
 @using Microsoft.AspNetCore.Components.Authorization
@@ -45,8 +44,7 @@
 @inject CancelPipelineHandler CancelPipeline
 @inject RestartPipelineHandler RestartPipeline
 @inject DeleteTaskHandler DeleteTask
-@inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
-@inject IBeaconDbFactory DbFactory
+@inject GetTaskDetailPermissionsHandler GetTaskPermissions
 @inject StartReviewHandler StartReview
 @inject ListTaskStepsHandler ListSteps
 @inject ListTaskPhasesHandler ListPhases
@@ -1057,8 +1055,7 @@ else
         _taskLoadFailures.RecordSuccess();
         _taskLoadErrorMessage = null;
         _task = result.Value;
-        await ReloadTaskDeletePermissionAsync();
-        await ReloadTaskStepPermissionAsync();
+        await ReloadTaskPermissionsAsync();
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus)
             ? parsedStatus
             : TaskItemStatus.Todo;
@@ -1109,8 +1106,7 @@ else
         _taskLoadFailures.RecordSuccess();
         _taskLoadErrorMessage = null;
         _task = result.Value;
-        await ReloadTaskDeletePermissionAsync();
-        await ReloadTaskStepPermissionAsync();
+        await ReloadTaskPermissionsAsync();
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus) ? parsedStatus : TaskItemStatus.Todo;
         if (_task is not null)
         {
@@ -1136,36 +1132,22 @@ else
         }
     }
 
-    private async Task ReloadTaskDeletePermissionAsync()
+    private async Task ReloadTaskPermissionsAsync()
     {
         _canDeleteTask = false;
         _canSubmitReviewVerdict = false;
-        if (_task is null)
-            return;
-
-        await using var db = DbFactory.CreateDbContext();
-        var permission = await Authorization.CanAsync(
-            db, _actorContext, ResourceType.Task, AuthAction.Delete,
-            projectId: _task.ProjectId, ct: CancellationToken.None);
-        _canDeleteTask = permission.Success;
-
-        var reviewPermission = await Authorization.CanAsync(
-            db, _actorContext, ResourceType.Project, AuthAction.Administer,
-            projectId: _task.ProjectId, ct: CancellationToken.None);
-        _canSubmitReviewVerdict = reviewPermission.Success;
-    }
-
-    private async Task ReloadTaskStepPermissionAsync()
-    {
         _canManageTaskSteps = false;
         if (_task is null)
             return;
 
-        await using var db = DbFactory.CreateDbContext();
-        var permission = await Authorization.CanAsync(
-            db, _actorContext, ResourceType.TaskStep, AuthAction.Update,
-            projectId: _task.ProjectId, ct: CancellationToken.None);
-        _canManageTaskSteps = permission.Success;
+        var result = await GetTaskPermissions.HandleAsync(
+            new GetTaskDetailPermissionsQuery(_task.ProjectId, _actorContext));
+        if (!result.Success || result.Value is null)
+            return;
+
+        _canDeleteTask = result.Value.CanDeleteTask;
+        _canSubmitReviewVerdict = result.Value.CanSubmitReviewVerdict;
+        _canManageTaskSteps = result.Value.CanManageTaskSteps;
     }
 
     private async Task ReloadVersionImpactAsync()
