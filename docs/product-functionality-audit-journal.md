@@ -981,3 +981,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Moved the direct `ProjectMember` check after the prompt handler acquires the shared project lock. Membership revocation now serializes cleanly: either the prompt commits first or the removal commits first and the prompt observes the missing membership.
 - Added regression coverage for a removed member whose own device/runtime remains attached; no user part, ChatPrompt command or Streaming transition is created.
 - No schema or API changes.
+
+## 2026-12-13 — Hold the project lifecycle lock for all Chat device callbacks
+
+- The Chat device append path already held the active-project lock until commit, but the Idle and Usage callback handlers only validated the session/device/project tuple and then saved without the project lifecycle lock.
+- A late Idle/Usage callback could therefore mutate a session after the project entered Trash, or race with DeleteProject between validation and save.
+- Both handlers now use the database execution strategy and an explicit transaction, acquire the same active-project lock as AppendPart, commit the state change, and signal SSE only after commit. Deleted projects fail closed with the same not-found result.
+- Added a regression test that places a session in a soft-deleted project and verifies Append, Idle and Usage all reject the callback without changing status, usage totals or transcript rows.
+- No schema, API or route changes.
