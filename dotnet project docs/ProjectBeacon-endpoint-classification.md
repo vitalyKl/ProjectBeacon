@@ -1,272 +1,75 @@
-# ProjectBeacon — Endpoint Classification (H1.3)
+# ProjectBeacon — API endpoint classification and capability model
 
-> **H1.3/H1.4 (Hardening Roadmap).** Per-route classification of every `/v1` endpoint: who may call it, which token capability unlocks it, and which mechanism enforces it. This is the **target + enforced state** — the capability wall H1.4 installs. The H1.1 matrix (`ProjectBeacon-authorization-matrix.md`) remains the *current-behavior* record; do not edit it here.
+> Current enforcement reference, checked 2026-12-13. This document describes the route filters and API-token capability semantics that are enforced by the current source.
+>
+> The full current-behavior route appendix and resource-specific handler checks live in [ProjectBeacon-authorization-matrix.md](ProjectBeacon-authorization-matrix.md). The approved policy target lives in [ProjectBeacon-authorization-target-matrix.md](ProjectBeacon-authorization-target-matrix.md).
+>
+> The manually copied H1.3 route tables formerly in this file were an October/November 2026 snapshot and had drifted from current endpoints. They are intentionally replaced by the generated route inventory described below; do not use that historical table for current permissions.
 
----
+## 1. Enforcement layers
 
-## 1. Actor classes
+A successful route filter is not, by itself, permission to read or mutate a resource. Authorization is enforced in layers:
 
-| Class | Meaning |
-|---|---|
-| **Public** | `AllowAnonymous` — no credential. Rate-limited where marked. |
-| **Human only** | JWT user session. `bcn_` tokens get **403 even with the `Admin` capability** (`RequireHuman`). |
-| **Human + ApiToken** | JWT user, or `bcn_` token with the listed capability. The `Admin` capability flag unlocks any capability-gated route. |
-| **Device only** | `bcd_` workstation token. Humans and project tokens get **403** (`RequireDevice`). |
+1. **Host boundary.** Web Control Plane routes are constrained by `ControlHostMiddleware`; the standalone public API separately hides operator bootstrap/recovery and `/v1/admin` routes.
+2. **Route actor policy.** Every mapped `/v1` endpoint must declare an anonymous or typed actor policy. The typed filters reject actors outside that class before handler execution.
+3. **Credential and tenant boundary.** API-token authentication, device-actor boundary and tenant middleware bind the request to the credential's project, device or organization scope.
+4. **Application authorization.** Handlers recheck resource/action permissions, target ownership, task/session pinning and exact project scope. EF query filters and PostgreSQL RLS remain active except for narrow, explicit unscoped operations.
 
-Capability flags (`ApiTokenCapability`, `long`, `[Flags]`):
+A route inventory records layers 1–2 only where they are expressed as endpoint metadata. It does not replace the Application checks or resource-specific behavior documented in H1.1.
 
-| Flag | Value |
-|---|---|
-| `TaskRead` | 1 |
-| `TaskWrite` | 2 |
-| `SessionDrive` | 4 (reserved; not referenced by any HTTP route) |
-| `ContextRead` | 8 |
-| `Admin` | 16 (bypasses `RequireHumanOrApiToken` only — never `RequireHuman`/`RequireDevice`) |
+## 2. Actor filters
 
-## 2. Enforcement mechanisms
-
-| Mechanism | Where | Behavior |
+| Filter | Accepted actor | Important boundary |
 |---|---|---|
-| `RequireHumanOrApiToken(caps)` | `ActorRequirementExtensions` endpoint filter | JWT passes; `bcn_` token passes iff `caps.HasFlag(Admin) || caps.HasFlag(required)`; device → 403; missing → 403 |
-| `RequireHuman()` | `ActorRequirementExtensions` endpoint filter | JWT passes; any `bcn_`/`bcd_` bearer → 403 (closes the creator-token hole: tokens carry `CreatedByUserId` and would otherwise look human) |
-| `RequireDevice()` | `ActorRequirementExtensions` endpoint filter + `AllowDeviceActorAttribute` | `bcd_` device passes; human/token → 401 |
-| Handler guard | e.g. `actor.UserId is null → 401` | Second layer inside capability-gated handlers that need a concrete user (creator identity) |
+| `AllowAnonymous` | No credential required | Sensitive anonymous endpoints still use explicit secrets, host restrictions and/or rate limits. |
+| `RequireHuman()` | Authenticated Human with `UserId` | API tokens and device tokens are rejected, including a token with `Admin`. |
+| `RequireApiToken(capability)` | API token with the required capability or `Admin` | A Human or Device actor is rejected. |
+| `RequireHumanOrApiToken(capability)` | Human, or API token with the required capability or `Admin` | Device actors are rejected. Application authorization still runs. |
+| `RequireDevice()` | Device token with `DeviceId` | Adds `AllowDeviceActorAttribute`; Human and API-token actors are rejected. |
 
-**Fail-closed guarantee:** a capability-0 token reaches only Public routes; every other route returns 403 at the filter before handler execution. No route in `ProjectBeacon.API` carries bare `RequireAuthorization()` without one of the three filters.
+An API token can carry `CreatedByUserId` in the `UserId` field as creator metadata, but its `ActorType` remains `ApiToken` and `IsHuman` remains false. Never use `UserId != null` as a substitute for `IsHuman`. Content attribution maps a token to `ApiToken`/`TokenId` (or to its pinned Agent identity for a harness Actor); `finish_work` writes human task comments only for a Human actor.
 
-**REVIEW REQUIRED (deferred to H2):** routes marked `REVIEW: creator identity` pass the capability wall, but the handler executes as the token creator's `UserId` (`ActorContextFactory` sets `NameIdentifier` from `CreatedByUserId`). The wall is enforced; the identity semantics are the H2 fix.
+The device-actor boundary rejects a device credential on any route that does not explicitly opt in through `RequireDevice()`. A bare `RequireAuthorization()` does not provide a complete actor classification and is rejected by the route-inventory test.
 
-## 3. Classification tables
+## 3. API-token capability flags
 
-Status: `ENFORCED` — gate present and covered by `CapabilityWallHttpTests` / route scan. `REVIEW: creator identity` — H2 item.
+`ApiTokenCapability` is a flags enum. The current wire values are:
 
-### 3.1 Auth (`AuthEndpoints.cs`) — H1.1 §4.1
+| Capability | Value | Current purpose |
+|---|---:|---|
+| `TaskRead` | 1 | Read project-bound tasks and read-only Pipeline state; read label taxonomy where allowed. |
+| `TaskWrite` | 2 | Create/update task data and checklist steps; task-scoped work completion; selected landing request/revert operations. |
+| `SessionDrive` | 4 | Drive pinned Pipeline work (start/cancel/retry/subtask/session/review operations) and use the explicitly Actor-scoped Context draft / Constraint proposal paths. |
+| `ContextRead` | 8 | Read and compile/export reviewed project knowledge, subject to exact project and TaskRead checks where task scope is requested. |
+| `Admin` | 16 | Satisfy a capability check on routes that accept API tokens; currently used for privileged token force-close paths. It is not a Human role or a Project/Organization Admin membership. |
 
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| POST | `/v1/auth/bootstrap` | Public | — | AllowAnonymous + rate limit | global | ENFORCED |
-| POST | `/v1/auth/recover-admin` | Public | — | AllowAnonymous + rate limit | global | ENFORCED |
-| POST | `/v1/auth/login` | Public | — | AllowAnonymous + rate limit | — | ENFORCED |
-| POST | `/v1/auth/register` | Public | — | AllowAnonymous + rate limit | — | ENFORCED |
-| POST | `/v1/auth/forgot-password` | Public | — | AllowAnonymous + rate limit | — | ENFORCED |
-| POST | `/v1/auth/reset-password` | Public | — | AllowAnonymous + rate limit | reset token | ENFORCED |
-| GET | `/v1/auth/options` | Public | — | AllowAnonymous | — | ENFORCED |
-| GET | `/v1/invites/{token}` | Public | — | AllowAnonymous + rate limit | invite | ENFORCED |
-| POST | `/v1/auth/change-password` | Human only | — | RequireHuman + rate limit | self | ENFORCED |
-| POST | `/v1/auth/logout` | Human only | — | RequireHuman + rate limit | self | ENFORCED |
-| GET | `/v1/auth/me` | Human only | — | RequireHuman | self | ENFORCED |
-| POST | `/v1/invites/{token}/accept` | Human only | — | RequireHuman | invite | ENFORCED |
+`SessionDrive` is actively used by current HTTP routes; it is not reserved or unused. In particular, Pipeline drive routes do not use `TaskWrite`. Application handlers additionally require the exact project-bound token and the pinned task/session/role context where applicable.
 
-### 3.2 Version (`VersionEndpoints.cs`) — H1.1 §4.2
+The `Admin` flag bypasses the capability comparison in `RequireApiToken` and `RequireHumanOrApiToken`. It does **not** make an API token a Human or Device actor, does not pass `RequireHuman()` or `RequireDevice()`, and does not create Project Owner/Admin or Organization Owner/Admin membership. Resource/action checks in Application remain authoritative. Issuance of a token carrying `Admin` is Owner/System Admin controlled.
 
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| GET | `/v1/version` | Public | — | AllowAnonymous | — | ENFORCED |
+## 4. Important current route distinctions
 
-### 3.3 Context / brief (`ContextEndpoints.cs`) — H1.1 §4.6
+This is a behavior summary, not a second copy of the full route appendix:
 
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| GET | `/v1/projects/{p}/context/nodes` | Human + ApiToken | ContextRead | RequireHumanOrApiToken | project | ENFORCED |
-| POST | `/v1/projects/{p}/context/nodes` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/context/nodes/{nodeId}` | Human + ApiToken | ContextRead | RequireHumanOrApiToken | project | ENFORCED |
-| DELETE | `/v1/projects/{p}/context/nodes/{nodeId}` | Human only | — | RequireHuman | project | ENFORCED |
-| POST | `/v1/projects/{p}/context/import` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/context/export/agents-md` | Human + ApiToken | ContextRead | RequireHumanOrApiToken | project | ENFORCED |
-| POST | `/v1/projects/{p}/context/compile` | Human + ApiToken | ContextRead | RequireHumanOrApiToken | project | ENFORCED |
-| GET | `/v1/projects/{p}/constraints` | Human + ApiToken | ContextRead | RequireHumanOrApiToken | project | ENFORCED |
-| POST | `/v1/projects/{p}/constraints` | Human only | — | RequireHuman | project | ENFORCED |
-| POST | `/v1/projects/{p}/constraints/{id}/activate` | Human only | — | RequireHuman | project | ENFORCED |
-| POST | `/v1/projects/{p}/constraints/{id}/reject` | Human only | — | RequireHuman | project | ENFORCED |
+- **Task and checklist routes:** read uses `TaskRead`; task writes and TaskStep creation use `TaskWrite`. TaskStep update/delete and task deletion have stricter Project Administer checks in Application.
+- **Pipeline:** read uses `TaskRead`; Pipeline drive and execution orchestration use `SessionDrive`. Review tokens must also match the exact task/session-pinned Review role. Human Approve/Reopen and final approval are stricter Owner/Admin operations. The separate landing flow is not one uniform permission: requesting a landing and reverting use `TaskWrite`, reading an attempt uses `TaskRead`, and executing the local landing is Human-only.
+- **Project Knowledge:** Context/Decision/Constraint reads use `ContextRead`; Actor draft creation and Constraint proposal use `SessionDrive`; authoritative Context mutations and constraint activation/rejection are Human-only and receive their own Application authorization.
+- **Model backends:** all `/v1/models` registry, role-binding and proxy routes are Human-only. Project/Organization administration is additionally required for project role bindings and proxy reload/unload. A `TaskWrite` or `Admin` API token does not pass these Human-only routes.
+- **Work completion:** `POST /v1/work/finish_work` accepts a Human or a project-bound API token with `TaskWrite`; the handler applies the separate task-scoped `Work/Execute` authorization. For a token, the request is attributed to `ApiToken`/`TokenId`, not to its creator as a Human; token completion creates no human-authored task comment.
+- **Chat:** human session list/read/transcript/mutation routes are Human-only and further scoped to the owner of the workstation backing the session. Device ingestion routes require the exact bound device; when a project is already selected in request scope, that project must match the session as well.
+- **Project, Organization, membership, invitations, model settings and other human management surfaces:** use Human-only route filters. A token capability must never be treated as a substitute for persisted membership or manager authorization.
 
-### 3.4 Tasks (`TaskEndpoints.cs`) — H1.1 §4.4
+For the exact current method, route template, actor policy, handler check and resource scope, use H1.1 §4 in [ProjectBeacon-authorization-matrix.md](ProjectBeacon-authorization-matrix.md).
 
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| GET | `/v1/projects/{p}/tasks` | Human + ApiToken | TaskRead | RequireHumanOrApiToken | project | ENFORCED |
-| GET | `/v1/projects/{p}/tasks/{taskId}` | Human + ApiToken | TaskRead | RequireHumanOrApiToken | project | ENFORCED |
-| GET | `/v1/tasks/{taskId}` | Human + ApiToken | TaskRead | RequireHumanOrApiToken | task | ENFORCED |
-| GET | `/v1/tasks/{taskId}/steps` | Human + ApiToken | TaskRead | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/projects/{p}/tasks` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | project | ENFORCED |
-| PUT | `/v1/projects/{p}/tasks/{taskId}` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | project | ENFORCED |
-| PUT | `/v1/tasks/{taskId}` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| DELETE | `/v1/projects/{p}/tasks/{taskId}` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | project | ENFORCED |
-| DELETE | `/v1/tasks/{taskId}` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| PATCH | `/v1/projects/{p}/tasks/{taskId}/status` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | project | ENFORCED |
-| PATCH | `/v1/tasks/{taskId}/status` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| PATCH | `/v1/projects/{p}/tasks/{taskId}/substage` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | project | ENFORCED |
-| PATCH | `/v1/tasks/{taskId}/substage` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| PATCH | `/v1/projects/{p}/tasks/{taskId}/claim` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | project | ENFORCED |
-| PATCH | `/v1/tasks/{taskId}/claim` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/projects/{p}/tasks/{taskId}/comments` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | project | ENFORCED |
-| POST | `/v1/tasks/{taskId}/comments` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| PUT | `/v1/projects/{p}/tasks/{taskId}/dependencies` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | project | ENFORCED |
-| PUT | `/v1/tasks/{taskId}/dependencies` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| PATCH | `/v1/projects/{p}/tasks/{taskId}/review-notes` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | project | ENFORCED |
-| POST | `/v1/tasks/{taskId}/steps` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| PATCH | `/v1/steps/{stepId}` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | step | ENFORCED |
-| DELETE | `/v1/steps/{stepId}` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | step | ENFORCED |
+## 5. Generated route-policy inventory
 
-### 3.5 Pipeline (`PipelineEndpoints.cs`) — H1.1 §4.5
+`EndpointAuthorizationInventory.Create(EndpointDataSource)` builds the mapped `/v1` method/path/route-policy inventory from live endpoint metadata. `EndpointAuthorizationInventory.ToMarkdown(...)` renders it. It reports `Anonymous`, `Human`, `Device`, `API token`, `Human or API token`, and any required capability.
 
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| GET | `/v1/tasks/{taskId}/pipeline` | Human + ApiToken | TaskRead | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/tasks/{taskId}/pipeline/start` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/tasks/{taskId}/subtasks` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/tasks/{taskId}/subtasks/{subtaskId}/session` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/sessions/{sessionId}/launch` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | session | ENFORCED |
-| POST | `/v1/tasks/{taskId}/subtasks/{subtaskId}/result` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/tasks/{taskId}/subtasks/{subtaskId}/fail` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/tasks/{taskId}/pipeline/review/start` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/tasks/{taskId}/pipeline/verdict` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/tasks/{taskId}/pipeline/review/check` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/tasks/{taskId}/pipeline/approve` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | ENFORCED |
-| POST | `/v1/tasks/{taskId}/pipeline/force-close` | Human + ApiToken | Admin | RequireHumanOrApiToken | task | ENFORCED |
+`ProjectBeacon.API.Tests/EndpointAuthorizationInventoryTests.cs` verifies that:
 
-### 3.6 Model backends (`ModelEndpoints.cs`) — H1.1 §4.13
+- every mapped `/v1` route has explicit anonymous or typed actor metadata;
+- no route is left `UNCLASSIFIED`;
+- representative Human, Device, API-token and capability-specific routes have the expected current policy;
+- the rendered inventory is stable Markdown.
 
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| GET | `/v1/models` | Human + ApiToken | TaskRead | RequireHumanOrApiToken | user | REVIEW: creator identity (H2) |
-| GET | `/v1/models/proxy/status` | Human + ApiToken | TaskRead | RequireHumanOrApiToken | device proxy | ENFORCED |
-| POST | `/v1/models` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | user | REVIEW: creator identity (H2) |
-| DELETE | `/v1/models/{id}` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | user | REVIEW: creator identity (H2) |
-| POST | `/v1/models/bind` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken + Application Project Administer (human) / TaskWrite (token) | project | Direct Application invocation enforces the same policy |
-| DELETE | `/v1/models/bind/{role}` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken + Application Project Administer (human) / TaskWrite (token) | project | Direct Application invocation enforces the same policy |
-| POST | `/v1/models/proxy/reload` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | device proxy | ENFORCED |
-| POST | `/v1/models/proxy/unload` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | device proxy | ENFORCED |
-
-### 3.7 Work (`WorkEndpoints.cs`) — H1.1 §4.16
-
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| POST | `/v1/work/finish_work` | Human + ApiToken | TaskWrite | RequireHumanOrApiToken | task | REVIEW: creator identity (H2) |
-
-### 3.8 Chat (`ChatEndpoints.cs`) — H1.1 §4.11
-
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| GET | `/v1/chat/sessions` | Human only | — | RequireHuman | user | ENFORCED |
-| POST | `/v1/chat/sessions` | Human only | — | RequireHuman | user | ENFORCED |
-| GET | `/v1/chat/sessions/{id}` | Human only | — | RequireHuman | user | ENFORCED |
-| GET | `/v1/chat/sessions/{id}/parts` | Human only | — | RequireHuman | user | ENFORCED |
-| POST | `/v1/chat/sessions/{id}/prompt` | Human only | — | RequireHuman | user | ENFORCED |
-| POST | `/v1/chat/sessions/{id}/abort` | Human only | — | RequireHuman | user | ENFORCED |
-| POST | `/v1/chat/sessions/{id}/parts` | Device only | — | RequireDevice | chat session | ENFORCED |
-| POST | `/v1/chat/sessions/{id}/idle` | Device only | — | RequireDevice | chat session | ENFORCED |
-
-### 3.9 Decisions (`DecisionEndpoints.cs`) — H1.1 §4.7
-
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| POST | `/v1/projects/{p}/decisions` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/decisions` | Human only | — | RequireHuman | project | ENFORCED |
-| POST | `/v1/projects/{p}/decisions/{id}/accept` | Human only | — | RequireHuman | project | ENFORCED |
-| POST | `/v1/projects/{p}/decisions/{id}/deprecate` | Human only | — | RequireHuman | project | ENFORCED |
-| POST | `/v1/projects/{p}/decisions/{id}/supersede` | Human only | — | RequireHuman | project | ENFORCED |
-
-### 3.10 Milestones (`MilestoneEndpoints.cs`) — H1.1 §4.8
-
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| POST | `/v1/projects/{p}/milestones` | Human only | — | RequireHuman | project | ENFORCED |
-| PUT | `/v1/projects/{p}/milestones/{id}` | Human only | — | RequireHuman | project | ENFORCED |
-| PUT | `/v1/milestones/{id}` | Human only | — | RequireHuman | milestone | ENFORCED |
-| DELETE | `/v1/projects/{p}/milestones/{id}` | Human only | — | RequireHuman | project | ENFORCED |
-| DELETE | `/v1/milestones/{id}` | Human only | — | RequireHuman | milestone | ENFORCED |
-| GET | `/v1/projects/{p}/milestones` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/milestones/{id}` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/milestones/{id}` | Human only | — | RequireHuman | milestone | ENFORCED |
-| POST | `/v1/projects/{p}/milestones/{id}/close` | Human only | — | RequireHuman | project | ENFORCED |
-| POST | `/v1/projects/{p}/milestones/{id}/reopen` | Human only | — | RequireHuman | project | ENFORCED |
-
-### 3.11 Labels (`LabelEndpoints.cs`) — H1.1 §4.9
-
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| GET | `/v1/projects/{p}/labels` | Human or API token | TaskRead for token | RequireHumanOrApiToken(TaskRead) | project | ENFORCED |
-| GET | `/v1/projects/{p}/labels/match` | Human or API token | TaskRead for token | RequireHumanOrApiToken(TaskRead) | project | ENFORCED |
-| POST | `/v1/projects/{p}/labels/{id}/paths` | Human only | — | RequireHuman + Application `Label/Update` Project Administer check | project | ENFORCED |
-
-### 3.12 Reports (`ReportEndpoints.cs`) — H1.1 §4.10
-
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| POST | `/v1/projects/{p}/reports` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/reports` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/reports/{id}` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/reports/context-cost/{taskId}` | Human only | — | RequireHuman | task | ENFORCED |
-
-### 3.13 Orgs (`OrgEndpoints.cs`) — H1.1 §4.15
-
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| POST | `/v1/orgs` | Human only | — | RequireHuman + CreateOrgHandler; disabled in invite-only SaaS mode | global/new Org | ENFORCED |
-| PUT | `/v1/orgs/{orgId}` | Human only | — | RequireHuman + `Org/Administer` | org | ENFORCED; Owner/Admin |
-| GET | `/v1/orgs/{orgId}` | Human only | — | RequireHuman + `Org/Read` | org | ENFORCED; Org member |
-| GET | `/v1/orgs` | Human only | — | RequireHuman + UserId and membership query | memberships | ENFORCED; caller's own Orgs only |
-| GET | `/v1/orgs/{orgId}/members` | Human only | — | RequireHuman + `OrgMember/Read` | org | ENFORCED; Owner/Admin only |
-| PUT | `/v1/orgs/{orgId}/members/{userId}/role` | Human only | — | RequireHuman + `OrgMember/Update`; Owner transfer requires Org Owner | org | ENFORCED; row lock protects last active Owner |
-| DELETE | `/v1/orgs/{orgId}/members/{userId}` | Human only | — | RequireHuman + `OrgMember/Delete`; self-leave also supported | org | ENFORCED; last active Owner cannot leave/be removed; separate ProjectMember rows are not cascaded |
-| POST | `/v1/orgs/{orgId}/invites` | Human only | — | RequireHuman + `CanAddOrgMemberAsync` | org | ENFORCED; Owner-only Owner grant |
-| GET | `/v1/orgs/{orgId}/invites` | Human only | — | RequireHuman + `Org/Administer` | org | ENFORCED; Owner/Admin |
-| DELETE | `/v1/orgs/{orgId}/invites/{inviteId}` | Human only | — | RequireHuman + `Org/Administer` | org | ENFORCED; Owner/Admin |
-| GET | `/v1/orgs/{orgId}/export.zip` | Human only | — | RequireHuman + owner/admin export check | org | ENFORCED; rate-limited, no-store |
-
-### 3.14 Projects (`ProjectEndpoints.cs`) — H1.1 §4.3
-
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| POST | `/v1/projects` | Human only | — | RequireHuman | project | ENFORCED |
-| PUT | `/v1/projects/{p}` | Human only | — | RequireHuman | project | ENFORCED |
-| DELETE | `/v1/projects/{p}` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/orgs/{orgId}/projects` | Human only | — | RequireHuman | org | ENFORCED |
-| GET | `/v1/projects` | Human only | — | RequireHuman | projects | ENFORCED |
-| POST | `/v1/projects/{p}/members` | Human only | — | RequireHuman | project | ENFORCED |
-| PUT | `/v1/projects/{p}/members/{userId}/role` | Human only | — | RequireHuman + `ProjectMember/Update`; change to/from Owner also requires `CanAddMemberAsync(Owner)` | project | ENFORCED; Admin may change Member/Admin, Owner/System Admin controls Owner transitions, last Owner cannot be demoted. |
-| DELETE | `/v1/projects/{p}/members/{userId}` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/members` | Human only | — | RequireHuman + `ProjectMember/Read` Application authorization | project | ENFORCED; Project/Org Owner/Admin only |
-| POST | `/v1/projects/{p}/invites` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/invites` | Human only | — | RequireHuman | project | ENFORCED |
-| DELETE | `/v1/projects/{p}/invites/{inviteId}` | Human only | — | RequireHuman | project | ENFORCED |
-| POST | `/v1/projects/{p}/tokens` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/tokens` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/projects/{p}/tokens/{tokenId}` | Human only | — | RequireHuman | project | ENFORCED |
-| DELETE | `/v1/projects/{p}/tokens/{tokenId}` | Human only | — | RequireHuman | project | ENFORCED |
-| DELETE | `/v1/tokens/{tokenId}` | Human only | — | RequireHuman | token | ENFORCED |
-| GET | `/v1/tokens/{tokenId}` | Human only | — | RequireHuman | token | ENFORCED |
-
-### 3.15 Eval (`EvalEndpoints.cs`) — H1.1 §4.14
-
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| POST | `/v1/projects/{p}/evals/pair` | Human only | — | RequireHuman | project | ENFORCED |
-
-### 3.16 Devices (`DeviceEndpoints.cs`) — H1.1 §4.12
-
-| Method | Route | Actor class | Capability | Enforcement | Resource scope | Status |
-|---|---|---|---|---|---|---|
-| POST | `/v1/devices` | Human only | — | RequireHuman | org/user | ENFORCED |
-| GET | `/v1/devices` | Human only | — | RequireHuman | user | ENFORCED |
-| DELETE | `/v1/devices/{id}` | Human only | — | RequireHuman | device | ENFORCED |
-| POST | `/v1/devices/me/heartbeat` | Device only | — | RequireDevice | device (own) | ENFORCED |
-| GET | `/v1/devices/me/commands` | Device only | — | RequireDevice | device (own) | ENFORCED |
-| POST | `/v1/commands/{id}/complete` | Device only | — | RequireDevice | command | ENFORCED |
-| POST | `/v1/devices/{id}/commands` | Human only | — | RequireHuman | device | ENFORCED |
-| GET | `/v1/commands/{id}` | Human only | — | RequireHuman | command | ENFORCED |
-| GET | `/v1/projects/{p}/runtimes` | Human only | — | RequireHuman | project | ENFORCED |
-| POST | `/v1/projects/{p}/runtimes` | Human only | — | RequireHuman | project | ENFORCED |
-| POST | `/v1/projects/{projectId}/git-sync` | Human only | Project Owner/Admin | RequireHuman + application project-role check | project/workstation command | ENFORCED |
-| GET | `/v1/projects/{projectId}/git-sync/{commandId}` | Human only | Project Owner/Admin | RequireHuman + application project-role check | project/workstation command | ENFORCED |
-| DELETE | `/v1/projects/{p}/runtimes/{id}` | Human only | — | RequireHuman | project | ENFORCED |
-| GET | `/v1/devices/me/llamaswap-config` | Device only | — | RequireDevice | device (own) | ENFORCED |
-| GET | `/v1/devices/me/provider-connections` | Device only | — | RequireDevice | device (own) | ENFORCED |
-
-## 4. Verification
-
-- **Route scan**: `grep` of `ProjectBeacon.API/Endpoints/*.cs` shows no route mapped with bare `RequireAuthorization()` — every authenticated route carries `RequireHumanOrApiToken`, `RequireHuman`, or `RequireDevice`.
-- **Integration tests**: `ProjectBeacon.API.Tests/CapabilityWallHttpTests.cs` covers: TaskRead/TaskWrite task gates, ContextRead read gate + human-only context writes, pipeline TaskWrite/TaskRead/Admin force-close, model TaskWrite/TaskRead, finish_work TaskWrite, full-capability token rejected on all human-only domains (orgs, projects, chat, auth self), and human regression (no 403/401 on human-only routes). `ProjectBeacon.API.Tests/ActorRequirementMatrixHttpTests.cs` covers the 5×4 actor-type × endpoint-class matrix (Human, ApiToken-full, ApiToken-limited, Device, Anonymous).
-- **Application service alignment**: `AuthorizationService.TokenCanAccess` mirrors the wall — Task/TaskStep/Pipeline reads → `TaskRead`, writes/execute → `TaskWrite`; Context reads → `ContextRead`; ChatSession → `Forbidden` (no chat route for tokens); `TokenCan` applies the same Admin bypass as the HTTP filter. Covered by `AuthorizationServiceTests`.
-
+Additional enforcement coverage lives in `ActorRequirementMatrixHttpTests`, `CapabilityWallHttpTests`, `P0SecurityHttpTests`, and Application authorization tests. These validate the route filter and selected resource/action behavior; the H1.1 matrix remains the full human-reviewed route-by-route current-behavior record.
