@@ -590,7 +590,7 @@ Scope and sequence:
 
 - [x] Уточнить основной shell: Workspace, Project Knowledge, Delivery, AI & Runtime, Administration — общие группы в desktop drawer, mobile More и Command Palette; Search остаётся отдельной глобальной точкой входа.
 - [x] Разделить Account & Security, Preferences и AI/Chat defaults отдельными вкладками `/settings`; переместить Organization Data Export в Organization → Data & Export и удалить его дубль из `/settings`.
-- [ ] Сохранить role-conditional visibility и все действующие deep links.
+- [x] Сохранить role-conditional visibility и все действующие deep links; customer shell role/scope visibility is covered by `ShellChromeTests`, Control Plane persisted operator-role visibility by `ControlLayoutNavigationTests` (merged PR #530), and existing route destinations remain unchanged.
 - [x] Завершить и влить grouped tabs Project Settings (merged PR #300); сохранить прежний `/project/settings` route и проверить browser behavior без дополнительных routes.
 - [x] Слить permission-affordance PR #281 и governance-action PR #282 после exact-head CI. Browser checks Member/Owner views и locales остаются в Phase 7.
 - [x] Сохранить существующий `/project/settings` route; новый backend/API route не добавлялся.
@@ -600,6 +600,8 @@ Scope and sequence:
 - [ ] Выносить крупные Workstations panels в отдельные компоненты только при изменении/расширении поведения.
 - [ ] Не менять authorization contracts и persistence в рамках чистой UI decomposition.
 
+**Progress 13 Dec 2026:** Verified the customer shell's Organization/Billing role visibility and the primary desktop/mobile navigation destinations through `ShellChromeTests`. Verified persisted Control Plane Support/Billing/Auditor/System Administrator navigation through `ControlLayoutNavigationTests` (merged PR #530). The existing route destinations were preserved; no customer or operator route was renamed or removed.
+This closes the preservation item, not the browser route acceptance: direct URL access and per-role page behavior remain part of Phase 0/Phase 7 browser verification.
 Критерий выхода: ни одна существующая функция не потеряна, каждый экран имеет одного владельца scope и понятный primary job.
 
 ### Phase 2 — Chat consolidation
