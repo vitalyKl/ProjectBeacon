@@ -47,8 +47,11 @@ public sealed class ControlPlaneAuditAuthorizationTests : BUnitRenderBase
 
         var cut = Bunit.RenderComponent<Features.Admin.Audit>();
 
-        Assert.Equal(1, _reader.CallCount);
-        Assert.NotEmpty(cut.FindAll("table"));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(1, _reader.CallCount);
+            Assert.NotEmpty(cut.FindAll("table"));
+        });
 
         // A different SystemAdministrator revokes this account's operator role while
         // the page's Blazor circuit remains open. The next filter read must not reuse
