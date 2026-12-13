@@ -3801,3 +3801,20 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - The Audit page no longer retains the `AdminActor` captured during initial page load. Each filter, clear, page navigation and export action rechecks the Control Plane host/session and the persisted `AuditRead`/`AuditExport` grants through `IAdminGate`.
 - On role/session revocation, the page clears its cached actor and audit rows instead of continuing to query with stale permissions. The CSV endpoint remains independently gated.
 - Added BUnit coverage for role removal while the circuit remains open; the next read must be denied before `IAuditReader` is called again.
+
+
+
+### Serialize Chat prompt authorization with project membership revocation
+
+- `SendChatPromptHandler` now takes the shared project mutation lock before checking the caller's direct `ProjectMember` row.
+- `RemoveProjectMemberHandler` takes the same project-row lock before removing membership. The ordered check means a concurrent revocation either commits first and is observed by the prompt, or waits until an already-authorized prompt has committed.
+- Added regression coverage for a removed member with their own workstation/runtime still attached; prompt submission leaves the transcript, workstation command queue and session status unchanged.
+- No schema or API changes.
+
+
+### Guard every Chat device callback against project Trash
+
+- `AppendChatPartHandler`, `MarkChatIdleHandler` and `ReportChatUsageHandler` now all acquire the active-project mutation lock and hold it through the database commit.
+- Idle and Usage callbacks now run inside the provider execution strategy/transaction, matching AppendPart. A late callback cannot update a session once the project has entered its recovery window, and a concurrent delete serializes with the callback.
+- Added regression coverage for all three callback paths against a soft-deleted project; no status, usage or transcript fields may change.
+- Event signals are emitted only after the transaction succeeds.
