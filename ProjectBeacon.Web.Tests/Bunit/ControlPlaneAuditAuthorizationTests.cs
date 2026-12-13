@@ -76,7 +76,24 @@ public sealed class ControlPlaneAuditAuthorizationTests : BUnitRenderBase
             CancellationToken ct = default)
         {
             CallCount++;
-            return Task.FromResult(new AuditPage([], 0, query.Page, query.PageSize));
+            var entry = new AuditEntry(
+                Guid.NewGuid(),
+                DateTime.UtcNow,
+                ProjectBeacon.Domain.Entities.Audit.AuditActorKind.Human,
+                actor.UserId,
+                null,
+                null,
+                "platform.operator_role.assigned",
+                "User",
+                actor.UserId.ToString("D"),
+                null,
+                null,
+                ProjectBeacon.Domain.Entities.Audit.AuditOutcome.Success,
+                null,
+                null,
+                null,
+                null);
+            return Task.FromResult(new AuditPage([entry], 1, query.Page, query.PageSize));
         }
     }
 }
