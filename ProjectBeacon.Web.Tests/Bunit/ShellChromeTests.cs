@@ -52,9 +52,15 @@ public sealed class ShellChromeTests : BUnitRenderBase
             org.Id, user.Id, ProjectBeacon.Domain.Enums.MemberRole.Member));
         DbContext.SaveChanges();
 
+        var project = DbContext.Projects.Single();
+        var tenant = Bunit.Services.GetRequiredService<TenantContext>();
+        tenant.Assign(project.Id, org.Id, unscoped: false);
+        tenant.SetLifecycleStatus(org.LifecycleStatus, enforced: true);
+
         var cut = RenderAuthenticatedLayout();
 
         Assert.Contains("href=\"/organization\"", cut.Markup);
+        Assert.DoesNotContain("href=\"/billing\"", cut.Markup);
 
         cut.Find(".beacon-mobile-more-trigger").Click();
         cut.WaitForAssertion(() =>
@@ -64,6 +70,33 @@ public sealed class ShellChromeTests : BUnitRenderBase
         cut.WaitForAssertion(() =>
             Assert.Contains(cut.FindAll(".beacon-command-row"),
                 row => row.TextContent.Contains("Organization", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void MainLayout_ShowsBillingNavigationToOrganizationAdministrators()
+    {
+        var user = DbContext.Users.Single();
+        var org = DbContext.Orgs.Single();
+        var project = DbContext.Projects.Single();
+        DbContext.OrgMembers.Add(ProjectBeacon.Domain.Entities.Identity.OrgMember.Create(
+            org.Id, user.Id, ProjectBeacon.Domain.Enums.MemberRole.Admin));
+        DbContext.SaveChanges();
+
+        var tenant = Bunit.Services.GetRequiredService<TenantContext>();
+        tenant.Assign(project.Id, org.Id, unscoped: false);
+        tenant.SetLifecycleStatus(org.LifecycleStatus, enforced: true);
+
+        var cut = RenderAuthenticatedLayout();
+        Assert.Contains("href=\"/billing\"", cut.Markup);
+
+        cut.Find(".beacon-mobile-more-trigger").Click();
+        cut.WaitForAssertion(() =>
+            Assert.Contains("href=\"/billing\"", cut.Markup));
+
+        cut.Find(".beacon-command-trigger").Click();
+        cut.WaitForAssertion(() =>
+            Assert.Contains(cut.FindAll(".beacon-command-row"),
+                row => row.TextContent.Contains("Billing", StringComparison.Ordinal)));
     }
 
     [Fact]
