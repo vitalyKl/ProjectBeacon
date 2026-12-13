@@ -66,6 +66,18 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
     }
 
     [Fact]
+    public void OperatorsPage_AllowsDirectNavigationToSystemAdministrator()
+    {
+        AuthenticateAs(OperatorRole.SystemAdministrator);
+
+        var cut = Bunit.RenderComponent<Features.Admin.Operators>();
+
+        Assert.Contains("Assign least-privilege Control Plane roles", cut.Markup);
+        Assert.NotEmpty(cut.FindAll("table"));
+        Assert.NotEmpty(cut.FindAll("button"));
+    }
+
+    [Fact]
     public void ControlLayout_HidesOperatorDestinationsFromCustomerSession()
     {
         using var cut = Bunit.RenderComponent<Shared.ControlLayout>();
