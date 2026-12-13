@@ -100,6 +100,83 @@ test('mobile chat keeps the transcript scrollable and the composer reachable', a
   await expect(page.getByText(fx.partOneText)).toBeVisible();
 });
 
+test('mobile chat composer follows visual viewport resize when the software keyboard opens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    // Desktop Chromium does not open a native software keyboard. Model the browser's
+    // visualViewport resize event while leaving the layout viewport unchanged.
+    if (window.location.pathname !== '/chat') return;
+    const visualViewport = new EventTarget();
+    visualViewport.width = window.innerWidth;
+    visualViewport.height = window.innerHeight;
+    visualViewport.scale = 1;
+    visualViewport.offsetLeft = 0;
+    visualViewport.offsetTop = 0;
+    visualViewport.pageLeft = 0;
+    visualViewport.pageTop = 0;
+    Object.defineProperty(window, 'visualViewport', {
+      configurable: true,
+      value: visualViewport,
+    });
+    window.__beaconTestVisualViewport = visualViewport;
+  });
+
+  await login(page, fx.login, fx.password);
+  await page.goto('/chat');
+
+  const composer = page.locator('.beacon-chat-message-input textarea');
+  await expect(composer).toBeVisible({ timeout: 20000 });
+  await composer.focus();
+
+  const initialHeight = await page.evaluate(() =>
+    getComputedStyle(document.documentElement)
+      .getPropertyValue('--beacon-visual-viewport-height').trim());
+  expect(initialHeight).toBe('844px');
+
+  await page.evaluate(() => {
+    window.__beaconTestVisualViewport.height = 430;
+    window.__beaconTestVisualViewport.dispatchEvent(new Event('resize'));
+  });
+
+  await expect.poll(() => page.evaluate(() =>
+    getComputedStyle(document.documentElement)
+      .getPropertyValue('--beacon-visual-viewport-height').trim()))
+    .toBe('430px');
+
+  const geometry = await page.evaluate(() => {
+    const rect = (selector) => {
+      const element = document.querySelector(selector);
+      if (!element) return null;
+      const box = element.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, height: box.height };
+    };
+    return {
+      visualHeight: window.visualViewport.height,
+      layoutHeight: document.documentElement.clientHeight,
+      viewportWidth: document.documentElement.clientWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      main: rect('.mud-main-content:has(.beacon-chat-page)'),
+      pane: rect('.beacon-chat-pane'),
+      transcript: rect('.beacon-chat-log'),
+      controls: rect('.beacon-chat-controls'),
+      composer: rect('.beacon-chat-message-input textarea'),
+    };
+  });
+
+  expect(geometry.visualHeight).toBe(430);
+  expect(geometry.layoutHeight).toBeGreaterThan(geometry.visualHeight);
+  expect(geometry.main.height).toBeCloseTo(430, 0);
+  expect(geometry.transcript.height, 'transcript keeps a scrollable region above the composer').toBeGreaterThan(0);
+  expect(geometry.controls.bottom, 'composer controls remain inside the resized chat pane')
+    .toBeLessThanOrEqual(geometry.pane.bottom + 1);
+  expect(geometry.transcript.bottom, 'transcript ends before the composer controls')
+    .toBeLessThanOrEqual(geometry.controls.top + 1);
+  expect(geometry.composer.bottom, 'message input remains inside the controls')
+    .toBeLessThanOrEqual(geometry.controls.bottom + 1);
+  expect(geometry.documentWidth, 'keyboard resize must not introduce horizontal page overflow')
+    .toBeLessThanOrEqual(geometry.viewportWidth);
+});
+
 test('SSE events endpoint delivers the ready event from a real browser', async ({ page }) => {
   await login(page, fx.login, fx.password);
   await page.goto('/chat');

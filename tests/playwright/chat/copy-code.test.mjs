@@ -23,7 +23,26 @@ function makeClassList() {
   };
 }
 
-function makeDom() {
+function makeDom({ withVisualViewport = true } = {}) {
+  const cssVars = new Map();
+  const windowListeners = new Map();
+  const visualViewportListeners = new Map();
+  const visualViewport = {
+    width: 390,
+    height: 844,
+    scale: 1,
+    offsetLeft: 0,
+    offsetTop: 0,
+    pageLeft: 0,
+    pageTop: 0,
+    addEventListener: (name, fn) => visualViewportListeners.set(name, fn),
+  };
+  const window = {
+    visualViewport: withVisualViewport ? visualViewport : null,
+    innerHeight: 844,
+    addEventListener: (name, fn) => windowListeners.set(name, fn),
+    scrollTo: () => {},
+  };
   const pre = { innerText: "line one\nline two" };
   const box = {
     classList: makeClassList(),
@@ -38,6 +57,11 @@ function makeDom() {
   const created = [];
   const timeouts = [];
   const document = {
+    documentElement: {
+      style: {
+        setProperty: (name, value) => cssVars.set(name, value),
+      },
+    },
     createElement: (tag) => {
       const el = { tag, value: "", style: {}, select: () => {} };
       created.push(el);
@@ -50,17 +74,41 @@ function makeDom() {
     addEventListener: () => {},
   };
   const context = {
-    window: {},
+    window,
     document,
     navigator: {},
     setTimeout: (fn, ms) => { timeouts.push({ fn, ms }); },
   };
   vm.createContext(context);
   vm.runInContext(chatJs, context);
-  return { btn, pre, document, context, created, timeouts };
+  return {
+    btn, pre, document, context, created, timeouts,
+    cssVars, windowListeners, visualViewport, visualViewportListeners,
+  };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+// 0. The mobile composer height tracks visualViewport resize, with a window fallback.
+{
+  const dom = makeDom();
+  const cssName = "--beacon-visual-viewport-height";
+  assert.equal(dom.cssVars.get(cssName), "844px", "initial visual viewport height is applied");
+
+  dom.visualViewport.height = 430;
+  dom.visualViewportListeners.get("resize")();
+  assert.equal(dom.cssVars.get(cssName), "430px", "software-keyboard visual resize is applied");
+
+  dom.context.window.innerHeight = 500;
+  dom.windowListeners.get("resize")();
+  assert.equal(dom.cssVars.get(cssName), "430px", "visualViewport remains authoritative when available");
+
+  const fallback = makeDom({ withVisualViewport: false });
+  assert.equal(fallback.cssVars.get(cssName), "844px", "innerHeight is used when visualViewport is unavailable");
+  fallback.context.window.innerHeight = 512;
+  fallback.windowListeners.get("orientationchange")();
+  assert.equal(fallback.cssVars.get(cssName), "512px", "window resize/orientation fallback is applied");
+}
 
 // 1. Async clipboard success: text is copied, success class set, cleared after 1500 ms.
 {
