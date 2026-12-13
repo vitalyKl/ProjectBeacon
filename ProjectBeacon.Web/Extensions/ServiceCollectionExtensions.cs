@@ -48,9 +48,12 @@ public static class ServiceCollectionExtensions
         // only; it never becomes the current data key.
         DataKeyPolicy.ResolveDataKeys(configuration, environmentName);
 
+        var postgresContainerName = Environment.GetEnvironmentVariable("BEACON_POSTGRES_CONTAINER_NAME");
         services.Configure<DockerPostgresConfig>(config =>
         {
             config.PostgresPassword = Environment.GetEnvironmentVariable("POSTGRES_PASSWORD");
+            if (!string.IsNullOrWhiteSpace(postgresContainerName))
+                config.ContainerName = postgresContainerName;
         });
 
         services.AddSingleton<DockerPostgresHelper>();
