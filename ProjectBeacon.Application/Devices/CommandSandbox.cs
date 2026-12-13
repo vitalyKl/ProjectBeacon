@@ -98,6 +98,21 @@ public static class CommandSandbox
                     || !IsGitSha(sha))
                     return Result.Failure<string>($"GitLand {key} is invalid.");
             }
+
+            if (obj.ContainsKey("reviewBaseBranch")
+                && (obj["reviewBaseBranch"] is not JsonValue reviewBaseValue
+                    || !reviewBaseValue.TryGetValue<string>(out var reviewBaseBranch)
+                    || !ProjectVersionPolicyCatalog.IsSafeBranchName(reviewBaseBranch)))
+                return Result.Failure<string>("GitLand reviewBaseBranch is invalid.");
+
+            var allowIntegrationFallback = false;
+            if (obj.ContainsKey("allowIntegrationFallback")
+                && (obj["allowIntegrationFallback"] is not JsonValue fallbackValue
+                    || !fallbackValue.TryGetValue<bool>(out allowIntegrationFallback)))
+                return Result.Failure<string>("GitLand allowIntegrationFallback must be a boolean.");
+            if (allowIntegrationFallback && action != "Preview")
+                return Result.Failure<string>("GitLand integration fallback is allowed only for Preview.");
+
             if (obj["maxChangedFiles"] is not JsonValue maxFilesValue
                 || !maxFilesValue.TryGetValue<int>(out var maxFiles)
                 || maxFiles is < 1 or > 200
@@ -114,9 +129,10 @@ public static class CommandSandbox
 
             var allowed = new HashSet<string>(StringComparer.Ordinal)
             {
-                "projectId", "taskId", "landingAttemptId", "action", "targetBranch", "sourceSha",
-                "reviewTreeSha", "checkCommandHash", "targetHeadSha", "targetTreeSha", "mergeCommitSha",
-                "maxChangedFiles", "maxChangedLines", "protectedPaths"
+                "projectId", "taskId", "landingAttemptId", "action", "targetBranch", "reviewBaseBranch",
+                "allowIntegrationFallback", "sourceSha", "reviewTreeSha", "checkCommandHash",
+                "targetHeadSha", "targetTreeSha", "mergeCommitSha", "maxChangedFiles", "maxChangedLines",
+                "protectedPaths"
             };
             if (obj.Any(pair => !allowed.Contains(pair.Key)))
                 return Result.Failure<string>("GitLand payload contains unsupported properties.");
