@@ -86,7 +86,7 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
         cut.WaitForAssertion(() =>
         {
             Assert.DoesNotContain("Restricted container logs", cut.Markup);
-            Assert.Contains("ContainerLogsRead permission is required.", cut.Markup);
+            Assert.Contains("ContainerLogsRead permission is no longer available.", cut.Markup);
             Assert.Equal(0, _containerLogs.CallCount);
         });
     }
