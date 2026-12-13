@@ -1062,3 +1062,22 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Marked the conditional duplicate-entry-point item complete as a verified no-removal decision. No route, endpoint, MCP tool, data or authorization behavior changed.
 - Corrected the stale audit note: PR #507 is merged and the Proposal Inbox timestamp now uses the browser-selected timezone.
 - The separate diff/revision/conflict/restore/audit acceptance item remains open pending PR #512's UI regression and final test-matrix review.
+
+## 2026-12-13 — Reconcile endpoint-classification documentation with current route policy
+
+### Confirmed documentation drift and correction
+- The static H1.3 route tables were an older snapshot. They described `SessionDrive` as unused, classified Pipeline drive as `TaskWrite`, and listed Model registry/proxy routes as API-token-accessible, despite current source using `SessionDrive` for Pipeline drive and Human-only filters for every `/v1/models` route.
+- Replaced the stale copied route tables with the current actor-filter and capability contract. The document now points to the H1.1 current-behavior matrix for exact route and handler scope, and to the generated `EndpointAuthorizationInventory` for live route metadata.
+- Pinned additional representative route policies in `EndpointAuthorizationInventoryTests`: TaskWrite landing request vs Human-only landing execute, SessionDrive Constraint proposal, TaskWrite finish_work, Human-only Chat SSE and Human-only Model registry.
+- Updated README, AGENTS and SECURITY references; README now identifies .NET 10 LTS. Closed the stale C6 proposal in the original session-token plan: Model API remains Human-only, while SessionDrive is active on Pipeline and Actor-scoped Knowledge routes.
+- No production route, Application permission, token capability or schema behavior changed. The broader route-by-route/handler-level audit remains open; this entry closes only the conflicting documentation snapshot.
+- Reviewed the remaining H2 creator-identity note. API tokens remain `ActorType.ApiToken` even when `CreatedByUserId` is exposed as metadata in `ActorContext.UserId`; audit and content history identify the token by `TokenId`. `finish_work` adds comments only for Human actors. Added API regression assertions for null human audit author, token attribution in immutable ContentVersion and no human task comment, plus an ActorContextFactory assertion that a creator-bound token is still not Human.
+
+## 2026-12-13 — Enforce Human identity for direct Project creation
+
+### Confirmed Application-boundary gap and correction
+- The HTTP `POST /v1/projects` route was already Human-only. However, `CreateProjectHandler` also supports a legacy fallback when no `AuthorizationService` is supplied; that fallback checked only `ActorContext.UserId` against OrgMember Owner/Admin rows.
+- API-token actors may carry `CreatedByUserId` in `UserId` as creator metadata while remaining `ActorType.ApiToken`. A direct Application invocation using the fallback could therefore mistake the token owner for the acting Human and create a Project/ProjectMember.
+- `CreateProjectHandler` now requires `ActorType.Human` before any database/tenant operation, and its fallback authorization predicate repeats the Human check.
+- Added regression coverage for a creator-bound `Admin` token whose creator is an Org Owner and `AuthorizationService = null`. It must return Forbidden without inserting a Project or ProjectMember.
+- No route or schema changes.
