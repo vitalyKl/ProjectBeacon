@@ -631,7 +631,7 @@ Diff/revision/conflict/restore/audit acceptance and the final duplicate-entry-po
 
 ### Phase 4 — Delivery visibility
 
-- [ ] Уточнить navigation между Roadmap, Version Policy, Git policies и task delivery.
+- [x] Уточнить navigation между Roadmap, Version Policy, Git policies и task delivery.
 - [x] Определить read model для task/branch/PR/checks/GitLand/release.
 - [x] Сделать read-only delivery overview без второго executor.
 - [ ] Сохранить pinned review base, server authorization и GitLand rollback semantics.
@@ -641,6 +641,8 @@ Diff/revision/conflict/restore/audit acceptance and the final duplicate-entry-po
 The handler requires `Task/Read`, scopes each read to the exact ProjectId, bounds task and Candidate result sets, and reports truncation independently.
 It exposes no second review/landing/publish executor. Handler tests cover exact proof linkage, authorization and independent Candidate truncation.
 Navigation/policy cross-links, rollback invariants and hotfix/forward-port E2E remain open.
+**Progress 13 Dec 2026:** `/delivery`, `/roadmap` and Project Settings > Delivery now cross-link in both directions. The Delivery tab exposes Git policy, Version policy and Git sync controls; `/project/settings?tab=delivery` selects the correct tab on direct entry.
+BUnit coverage checks the Delivery and Roadmap links and verifies the settings deep link. This closes navigation discovery only; pinned review base, rollback semantics and hotfix/forward-port E2E remain open.
 Критерий выхода: пользователь может понять состояние поставки изменений без поиска по нескольким несвязанным экранам.
 
 ### Phase 5 — Organization Management and project hierarchy UX
