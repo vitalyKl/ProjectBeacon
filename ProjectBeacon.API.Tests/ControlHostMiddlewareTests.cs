@@ -157,6 +157,8 @@ public sealed class ControlHostMiddlewareTests
     [InlineData("/control/logout")]
     [InlineData("/control/security")]
     [InlineData("/control/elevate")]
+    [InlineData("/v1/auth/bootstrap")]
+    [InlineData("/v1/auth/recover-admin")]
     public async Task ControlHost_AllowsAuditApiShellAssetsAndControlPages(string path)
     {
         var context = Context(ControlHost, path);
