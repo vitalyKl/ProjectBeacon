@@ -3794,3 +3794,11 @@ The cross-platform run #46001832895 on `40339eb` exposed one remaining mismatch 
 - Updated the current-behavior matrix after checking the merged Project trash/restore/purge handlers, shared Org/Project seat capacity paths and runtime-consent model.
 - Corrected stale route notes for Project DELETE, direct ProjectMember add/remove, Project invitation reservation, Project metadata reads and model proxy status.
 - Kept Personal workspace onboarding and provider-backed billing as open commercial/product work; no behavior change or pricing assumption was introduced.
+
+
+### Serialize Chat prompt authorization with project membership revocation
+
+- `SendChatPromptHandler` now takes the shared project mutation lock before checking the caller's direct `ProjectMember` row.
+- `RemoveProjectMemberHandler` takes the same project-row lock before removing membership. The ordered check means a concurrent revocation either commits first and is observed by the prompt, or waits until an already-authorized prompt has committed.
+- Added regression coverage for a removed member with their own workstation/runtime still attached; prompt submission leaves the transcript, workstation command queue and session status unchanged.
+- No schema or API changes.
