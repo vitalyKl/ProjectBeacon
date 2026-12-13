@@ -14,7 +14,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 /// <summary>
-/// Opens a chat on the current project's online device. Fails without a project folder, a client, or an OpenCode session id.
+/// Opens a chat on the current project's online device. Fails without a project folder, an online client, or a runtime session id.
 /// </summary>
 public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand, Result<ChatSessionDto>>
 {
@@ -93,11 +93,11 @@ public class CreateChatSessionHandler : ICommandHandler<CreateChatSessionCommand
 
         var finished = await WaitAsync(queued.Value.Id, command.Request.UserId, ct);
         if (finished is null || finished.Status != WorkstationCommandStatus.Succeeded || string.IsNullOrEmpty(finished.ResultJson))
-            return Result.Failure<ChatSessionDto>(finished?.Error ?? "OpenCode did not create a session.");
+            return Result.Failure<ChatSessionDto>(finished?.Error ?? "The workstation runtime did not create a chat session.");
 
         var externalId = ReadSessionId(finished.ResultJson);
         if (string.IsNullOrWhiteSpace(externalId))
-            return Result.Failure<ChatSessionDto>("OpenCode session id missing.");
+            return Result.Failure<ChatSessionDto>("Runtime session id is missing.");
 
         // Use the LocalRoot resolved atomically with command enqueue, not the earlier display
         // read. AttachRuntime may have changed the path between the UI lookup and queue insertion.
@@ -246,8 +246,8 @@ public class ListChatPartsHandler : ICommandHandler<ListChatPartsCommand, Result
             p.Tool, p.ToolStatus, p.ToolInput, p.ToolResult, p.DurationMs, p.Complete);
 }
 /// <summary>
-/// Queues a prompt on the device. The message is required and the OpenCode session must already
-/// exist. The user part, the streaming flag, and the command row commit in one transaction, so a
+/// Queues a prompt on the device. The message is required and the workstation runtime session must
+/// already exist. The user part, the streaming flag, and the command row commit in one transaction, so a
 /// failed insert leaves neither the part nor the flag.
 /// </summary>
 public class SendChatPromptHandler : ICommandHandler<SendChatPromptCommand, Result<ChatSessionDto>>
@@ -287,7 +287,7 @@ public class SendChatPromptHandler : ICommandHandler<SendChatPromptCommand, Resu
                     if (session is null)
                         return Result.Failure<ChatSessionDto>("Chat session not found.");
                     if (string.IsNullOrWhiteSpace(session.ExternalSessionId))
-                        return Result.Failure<ChatSessionDto>("OpenCode session is not ready.");
+                        return Result.Failure<ChatSessionDto>("Workstation runtime session is not ready.");
                     var device = await db.DaemonDevices
                         .FirstOrDefaultAsync(d => d.Id == session.DeviceId, ct);
                     if (device is null || device.IsRevoked || device.UserId != command.Request.UserId)
@@ -436,7 +436,7 @@ public class AbortChatHandler : ICommandHandler<AbortChatCommand, Result<ChatSes
     }
 }
 /// <summary>
-/// Switches a chat session's agent on its device (OpenCode 2.x agent switch).
+/// Switches the active agent for a chat session through its workstation runtime.
 /// </summary>
 public class SwitchChatAgentHandler : ICommandHandler<SwitchChatAgentCommand, Result<ChatSessionDto>>
 {
