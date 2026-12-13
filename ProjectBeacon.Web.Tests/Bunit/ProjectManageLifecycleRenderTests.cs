@@ -1,4 +1,6 @@
 using Bunit;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Application.Persistence;
 using ProjectBeacon.Domain.Entities.Identity;
 using ProjectBeacon.Domain.Entities.Projects;
@@ -36,6 +38,20 @@ public sealed class ProjectManageLifecycleRenderTests : BUnitRenderBase
         Assert.Single(cut.FindAll("[data-testid='project-trash']"));
         Assert.Contains("Deleted sample", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='project-trash-restore']"));
+    }
+
+    [Fact]
+    public void ProjectSettings_DeliveryDeepLinkSelectsDeliveryTab()
+    {
+        Bunit.Services.GetRequiredService<NavigationManager>()
+            .NavigateTo("/project/settings?tab=delivery");
+
+        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+
+        cut.WaitForAssertion(() =>
+            Assert.Equal(
+                "delivery",
+                cut.Find("[data-testid='project-settings-tabs']").GetAttribute("data-active-tab")));
     }
 
     [Fact]

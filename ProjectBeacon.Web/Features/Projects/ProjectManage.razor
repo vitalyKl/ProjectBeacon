@@ -7,6 +7,7 @@
 @using System.Text.Json.Serialization
 @using Microsoft.EntityFrameworkCore
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.WebUtilities
 @using ProjectBeacon.Domain.Enums
 @using ProjectBeacon.Domain.Entities.Projects
 @using ProjectBeacon.Application.Authorization
@@ -142,8 +143,10 @@
 
 @if (_projectId is not null)
 {
-    <div data-testid="project-settings-tabs">
+    <div data-testid="project-settings-tabs"
+         data-active-tab="@(_activeSettingsTab == 1 ? "delivery" : "general")">
         <MudTabs Rounded="true" ApplyEffectsToContainer="true" KeepPanelsAlive="true"
+                 @bind-ActivePanelIndex="_activeSettingsTab"
                  Class="mt-2 project-settings-tabs" PanelClass="pa-4">
             <MudTabPanel Text="@L["ThisProject"]">
                 <div data-testid="project-settings-general-tab">
@@ -219,6 +222,10 @@
             </MudTabPanel>
             <MudTabPanel Text="@L["ProjectSettingsDeliveryTab"]">
                 <div data-testid="project-settings-delivery-tab">
+                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
+                        <MudButton Variant="Variant.Outlined" Href="/delivery">@L["DeliveryOverview"]</MudButton>
+                        <MudButton Variant="Variant.Text" Href="/roadmap">@L["Roadmap"]</MudButton>
+                    </MudStack>
                     <MudText Typo="Typo.subtitle1" Class="mb-1" id="project-settings-git-policy">@L["ProjectGitPolicyTitle"]</MudText>
                     <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ProjectGitPolicyHelp"]</MudText>
                     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
@@ -633,6 +640,7 @@
     private GitSyncResultDto? _gitSyncResult;
     private bool _gitSyncBusy;
     private bool _canManageRepositorySync;
+    private int _activeSettingsTab;
     private bool _gitSyncCommandPending;
     private Guid? _gitSyncCommandId;
     private string? _gitSyncRestoreErrorMessage;
@@ -708,6 +716,13 @@
 
     protected override async Task OnInitializedAsync()
     {
+        var query = QueryHelpers.ParseQuery(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
+        if (query.TryGetValue("tab", out var tab)
+            && string.Equals(tab.ToString(), "delivery", StringComparison.OrdinalIgnoreCase))
+        {
+            _activeSettingsTab = 1;
+        }
+
         var user = (await Auth.GetAuthenticationStateAsync()).User;
         _actor = ActorContextFactory.FromPrincipal(user);
         if (Guid.TryParse(user.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id))
