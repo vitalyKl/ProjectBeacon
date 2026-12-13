@@ -41,6 +41,8 @@
 
 <PageTitle>@L["Roadmap"]</PageTitle>
 <PageHeader Title="@L["Roadmap"]">
+    <MudButton Variant="Variant.Text" Href="/delivery">@L["DeliveryOverview"]</MudButton>
+    <MudButton Variant="Variant.Text" Href="/project/settings?tab=delivery">@L["ProjectSettingsDeliveryTab"]</MudButton>
     @if (_releaseManagementEnabled && _canManageReleases)
     {
         <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@ShowCreateReleaseForm">@L["NewRelease"]</MudButton>
