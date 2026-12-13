@@ -1029,3 +1029,20 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Both routes use the shared fixed-window `auth` rate-limit policy. Anonymous callers are partitioned by trusted client IP; customer host and standalone API access are separately hidden by host middleware.
 - Existing API/handler tests already covered bootstrap one-time concurrency/audit, recovery secret separation, missing/invalid secrets and recovery effects. Added direct HTTP rate-limit tests for both break-glass endpoints and positive Control Plane host allowlist tests; existing tests continue to assert customer-host and standalone-API 404 behavior.
 - No production behavior or schema changes. The two stale `REVIEW REQUIRED` entries in the current-behavior matrix are replaced with the verified enforcement contract.
+
+## 2026-12-13 — Reconcile Project Knowledge grouping and Delivery overview progress
+
+### Project Knowledge
+- Verified the shared Project Knowledge navigation group in the desktop drawer, mobile More menu and Ctrl+K Command Palette; `ShellChromeTests` covers the three surfaces.
+- Kept the primary routes distinct: `/context` manages Context sections, revision/restore and Constraints; `/decisions` manages Decision lifecycle and history; `/inbox` aggregates revision-bound Proposals and other reviewable legacy items.
+- Confirmed separate domain lifecycle and permission contracts. Project Members may submit knowledge proposals and review eligible Context drafts; Decision/Constraint governance actions remain Owner/Admin-only. Application handler tests cover the relevant allowed and denied paths.
+- Checked the public integration consumers before considering route removal: Context and Decision HTTP endpoints remain distinct, while MCP exposes Context, Decision, Constraint and revision-bound Proposal tools through separate tool catalogs. These are not redundant CRUD links; the Inbox is a review aggregation surface. No route, endpoint or MCP tool was removed.
+- Phase 3 diff/revision/conflict/restore/audit acceptance remains open pending the end-to-end acceptance matrix and final entry-point review.
+
+### Delivery
+- Verified the existing `GetDeliveryOverviewHandler` and `/delivery` page as the read model and read-only overview. It requires `Task/Read`, scopes evidence to the exact project, links ReviewRun/LandingAttempt/RemoteLandingProof and immutable Candidate snapshots, and exposes no execution actions.
+- Handler tests cover proof identity, authorization, Candidate snapshot linkage and separate truncation signaling for task and Candidate results.
+- Marked the read-model and read-only-overview checklist items complete. Navigation to Version/Git policy, rollback invariants and hotfix/forward-port E2E remain open.
+
+### Current review gap found
+- Proposal Inbox revision-bound cards rendered `CreatedAt` through `DateTime.ToString("u")`, bypassing the selected browser timezone used by the shared `LocalTime` component elsewhere on the page. PR #507 changes that display to `LocalTime` and adds a BUnit regression test; its CI is pending at the time of this journal entry.
