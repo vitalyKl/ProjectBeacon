@@ -1029,3 +1029,14 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Both routes use the shared fixed-window `auth` rate-limit policy. Anonymous callers are partitioned by trusted client IP; customer host and standalone API access are separately hidden by host middleware.
 - Existing API/handler tests already covered bootstrap one-time concurrency/audit, recovery secret separation, missing/invalid secrets and recovery effects. Added direct HTTP rate-limit tests for both break-glass endpoints and positive Control Plane host allowlist tests; existing tests continue to assert customer-host and standalone-API 404 behavior.
 - No production behavior or schema changes. The two stale `REVIEW REQUIRED` entries in the current-behavior matrix are replaced with the verified enforcement contract.
+
+
+## 2026-12-13 — Reconcile endpoint-classification documentation with current route policy
+
+### Confirmed documentation drift and correction
+- The static H1.3 route tables were an older snapshot. They described `SessionDrive` as unused, classified Pipeline drive as `TaskWrite`, and listed Model registry/proxy routes as API-token-accessible, despite current source using `SessionDrive` for Pipeline drive and Human-only filters for every `/v1/models` route.
+- Replaced the stale copied route tables with the current actor-filter and capability contract. The document now points to the H1.1 current-behavior matrix for exact route and handler scope, and to the generated `EndpointAuthorizationInventory` for live route metadata.
+- Pinned additional representative route policies in `EndpointAuthorizationInventoryTests`: TaskWrite landing request vs Human-only landing execute, SessionDrive Constraint proposal, TaskWrite finish_work, Human-only Chat SSE and Human-only Model registry.
+- Updated README, AGENTS and SECURITY references; README now identifies .NET 10 LTS. Closed the stale C6 proposal in the original session-token plan: Model API remains Human-only, while SessionDrive is active on Pipeline and Actor-scoped Knowledge routes.
+- Reviewed the remaining H2 creator-identity note. API tokens remain `ActorType.ApiToken` even when `CreatedByUserId` is exposed as metadata in `ActorContext.UserId`; audit and content history identify the token by `TokenId`. `finish_work` adds comments only for Human actors. Added API regression assertions for null human audit author, token attribution in immutable ContentVersion and no human task comment, plus an ActorContextFactory assertion that a creator-bound token is still not Human.
+- No production route, Application permission, token capability or schema behavior changed. The broader route-by-route/handler-level audit remains open; this entry closes only the conflicting documentation snapshot.
