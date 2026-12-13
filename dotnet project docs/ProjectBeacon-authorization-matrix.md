@@ -106,7 +106,7 @@ Capability gates work as follows (`ActorRequirementExtensions.HasCapability`):
 2. **Device-actor boundary** — `DeviceActorBoundaryMiddleware` runs on every request: if the actor is a `Device` and the endpoint **lacks** the `AllowDeviceActorAttribute` (added by `RequireDevice()`), the request is rejected with **403**. A device can therefore **only** reach the `RequireDevice()` routes.
 3. **Handler-level checks** — Application handler role checks:
    - `ProjectAuthorization.*` role checks (see 2.2).
-   - `actor.UserId is null → 401`: still present on `RequireHumanOrApiToken` routes where a concrete creator identity is needed (e.g. `finish_work`, model registry).
+   - **Do not infer Human identity from a non-null `UserId`.** An API token may carry `CreatedByUserId` as creator metadata (including rate-limit partitioning), but remains `ActorType.ApiToken`; human-only actions must check `IsHuman`. `finish_work` accepts a token by `TokenId`, binds it to its project and `Work/Execute`, records `ApiToken`/`TokenId` attribution, and does not create a human-authored comment. Model registry/proxy endpoints use `RequireHuman()`.
 
 Because of layer 2, a Device can reach only routes marked with `RequireDevice()`. The current device surface contains five device-management/daemon routes plus three chat ingestion routes: append part, mark idle, and report usage.
 
