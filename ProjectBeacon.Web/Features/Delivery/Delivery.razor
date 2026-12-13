@@ -12,7 +12,10 @@
 @inject GetDeliveryOverviewHandler GetOverview
 
 <PageTitle>@L["DeliveryOverview"]</PageTitle>
-<PageHeader Title="@L["DeliveryOverview"]" Subtitle="@L["DeliveryOverviewSubtitle"]" />
+<PageHeader Title="@L["DeliveryOverview"]" Subtitle="@L["DeliveryOverviewSubtitle"]">
+    <MudButton Variant="Variant.Outlined" Href="/roadmap">@L["Roadmap"]</MudButton>
+    <MudButton Variant="Variant.Outlined" Href="/project/settings?tab=delivery">@L["ProjectSettingsDeliveryTab"]</MudButton>
+</PageHeader>
 
 @if (_loading)
 {
