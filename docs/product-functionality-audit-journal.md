@@ -1062,3 +1062,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Marked the conditional duplicate-entry-point item complete as a verified no-removal decision. No route, endpoint, MCP tool, data or authorization behavior changed.
 - Corrected the stale audit note: PR #507 is merged and the Proposal Inbox timestamp now uses the browser-selected timezone.
 - The separate diff/revision/conflict/restore/audit acceptance item remains open pending PR #512's UI regression and final test-matrix review.
+
+## 2026-12-13 — Project Knowledge diff, revision, conflict, restore and audit acceptance
+
+- Merged PR #512 adds a Proposal Inbox BUnit regression that expands Proposal details, loads the exact base revision and verifies removed/added diff lines and both base/proposed values.
+- `ProposalHandlerTests.StaleBaseRevision_MarksProposalConflictedWithoutChangingTarget` verifies that a stale acceptance marks the Proposal Conflicted and leaves the target description/revision untouched.
+- `ProposalHandlerTests.CreateThenAccept_AppendsRevisionAndAuditsInSameUnitOfWork` verifies a successful acceptance appends a ContentVersion and both created/accepted audit events in the same unit of work. `Accept_WhenContentVersionInsertFails_RollsBackTargetProposalAndAudit` verifies transactional rollback when history insertion fails.
+- `ContentVersionRestoreTests` covers revision-checked restores and audit behavior for Project Description, task description, Context, Decision, Constraint and Milestone snapshots, including delete tombstone recreation and stale/unauthorized restore rejection.
+- Marked the Phase 3 diff/revision/conflict/restore/audit item complete. The original domain permissions and separate API/MCP entry points remain unchanged.
