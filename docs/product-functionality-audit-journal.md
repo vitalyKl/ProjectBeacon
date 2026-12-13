@@ -972,3 +972,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Closed the stale Project metadata read note against `GetProjectHandler`'s exact `Project/Read` check. Updated proxy status to reflect exact tenant-selected project scope and online `ProjectRuntime` consent.
 - Kept the distinct Personal workspace lifecycle, self-service onboarding, payer/payment method and payment-provider work explicitly open. The shared Team seat evaluator is implemented; billing/business policy is not implied by that change.
 - Documentation-only change; no authorization, persistence or runtime behavior changed.
+
+## 2026-12-13 — Serialize Chat prompt authorization with membership revocation
+
+### Confirmed authorization race and correction
+- `SendChatPromptHandler` checked the caller's `ProjectMember` row before acquiring the project mutation lock. `RemoveProjectMemberHandler` removes membership under that same project-row lock.
+- Under a READ COMMITTED transaction, a membership removal could acquire and release the lock after the prompt's initial membership query but before the prompt acquired the lock. The prompt would then proceed using the stale pre-lock result.
+- Moved the direct `ProjectMember` check after the prompt handler acquires the shared project lock. Membership revocation now serializes cleanly: either the prompt commits first or the removal commits first and the prompt observes the missing membership.
+- Added regression coverage for a removed member whose own device/runtime remains attached; no user part, ChatPrompt command or Streaming transition is created.
+- No schema or API changes.
