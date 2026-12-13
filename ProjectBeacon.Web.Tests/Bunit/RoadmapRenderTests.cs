@@ -43,5 +43,7 @@ public sealed class RoadmapRenderTests : BUnitRenderBase
 
         Assert.Contains("Quarterly delivery", cut.Markup);
         Assert.Contains("Task One", cut.Markup);
+        Assert.Contains("href=\"/delivery\"", cut.Markup);
+        Assert.Contains("href=\"/project/settings?tab=delivery\"", cut.Markup);
     }
 }
