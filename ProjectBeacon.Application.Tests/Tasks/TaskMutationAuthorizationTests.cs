@@ -216,4 +216,46 @@ public sealed class TaskMutationAuthorizationTests : IDisposable
         Assert.False(tokenGet.Success);
         Assert.False(tokenList.Success);
     }
+
+    [Fact]
+    public async Task TaskDetailPermissions_ReflectProjectRoleAndDenyNonMembers()
+    {
+        var handler = new GetTaskDetailPermissionsHandler(_factory, _authorization);
+        var member = new ActorContext(
+            ActorType.Human, _memberId, false, null, null, null, null, ApiTokenCapability.None);
+
+        var memberResult = await handler.HandleAsync(
+            new GetTaskDetailPermissionsQuery(_projectId, member),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(memberResult.Success, memberResult.Error);
+        Assert.Equal(
+            new TaskDetailPermissionsDto(false, false, false, true),
+            memberResult.Value);
+
+        var owner = User.Create("mutation-owner", "mutation-owner@example.test", "hash");
+        _db.Users.Add(owner);
+        _db.ProjectMembers.Add(ProjectMember.Create(_projectId, owner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var ownerActor = new ActorContext(
+            ActorType.Human, owner.Id, false, null, null, null, null, ApiTokenCapability.None);
+        var ownerResult = await handler.HandleAsync(
+            new GetTaskDetailPermissionsQuery(_projectId, ownerActor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(ownerResult.Success, ownerResult.Error);
+        Assert.Equal(
+            new TaskDetailPermissionsDto(true, true, true, true),
+            ownerResult.Value);
+
+        var stranger = new ActorContext(
+            ActorType.Human, Guid.NewGuid(), false, null, null, null, null, ApiTokenCapability.None);
+        var strangerResult = await handler.HandleAsync(
+            new GetTaskDetailPermissionsQuery(_projectId, stranger),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(strangerResult.Success);
+    }
+
 }
