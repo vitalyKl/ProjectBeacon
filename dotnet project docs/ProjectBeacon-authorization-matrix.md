@@ -106,7 +106,7 @@ Capability gates work as follows (`ActorRequirementExtensions.HasCapability`):
 2. **Device-actor boundary** — `DeviceActorBoundaryMiddleware` runs on every request: if the actor is a `Device` and the endpoint **lacks** the `AllowDeviceActorAttribute` (added by `RequireDevice()`), the request is rejected with **403**. A device can therefore **only** reach the `RequireDevice()` routes.
 3. **Handler-level checks** — Application handler role checks:
    - `ProjectAuthorization.*` role checks (see 2.2).
-   - `actor.UserId is null → 401`: still present on `RequireHumanOrApiToken` routes where a concrete creator identity is needed (e.g. `finish_work`, model registry).
+   - - **Do not infer Human identity from a non-null `UserId`.** An API token may carry `CreatedByUserId` as creator metadata, but remains `ActorType.ApiToken`; human-only actions must check `IsHuman`. `finish_work` accepts a token by `TokenId`, binds it to its project and `Work/Execute`, records `ApiToken`/`TokenId` attribution, and does not create a human-authored comment. Model registry/proxy endpoints are `RequireHuman()`.
 
 Because of layer 2, a Device can reach only routes marked with `RequireDevice()`. The current device surface contains five device-management/daemon routes plus three chat ingestion routes: append part, mark idle, and report usage.
 
@@ -195,7 +195,7 @@ Actor-type requirement shorthand (effective, after all three layers):
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
-| POST | `/v1/projects` | ProjectEndpoints.cs | Human-only | — | `CreateProjectHandler`: Org/Administer, project entitlement and persisted user; creator becomes Project Owner | org → project | Not open to every authenticated user. |
+| POST | `/v1/projects` | ProjectEndpoints.cs | Human-only | — | `CreateProjectHandler` requires `ActorType.Human` even on direct Application invocation, then checks Org/Administer, project entitlement and persisted user; creator becomes Project Owner | org → project | API-token `CreatedByUserId` is metadata, not Human identity; the legacy no-AuthorizationService fallback is Human-only. |
 | PUT | `/v1/projects/{projectId}` | ProjectEndpoints.cs | Human-only | — | `Project/Administer` | project | Rename and description. |
 | DELETE | `/v1/projects/{projectId}` | ProjectEndpoints.cs | Human-only | — | owning Org Owner or System Admin (`ProjectLifecycleAuthorization`), independent of `Project/Administer` | exact project → owning Org | Soft-deletes to Trash for 30 calendar days. Restore is allowed only while the original fixed deadline is still in the future. Worker purges after expiry. Delete conflicts while workstation commands, live Pipeline sessions or streaming Chat remain. Project API tokens are revoked and pending Project invites expire; neither is reactivated on restore. User-owned workstation directories/worktrees are never deleted. |
 | POST | `/v1/projects/{projectId}/restore` | ProjectEndpoints.cs | Human-only | — | owning Org Owner or System Admin (`ProjectLifecycleAuthorization`); restore also rechecks project entitlement | exact project → owning Org | Restores only while the original fixed 30-calendar-day purge deadline is still in the future. Expired projects cannot be restored; tokens and pending invites stay revoked/expired. |
