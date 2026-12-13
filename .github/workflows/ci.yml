@@ -72,6 +72,8 @@ jobs:
         run: dotnet restore ProjectBeacon.sln
       - name: Build
         run: dotnet build ProjectBeacon.sln --no-restore
+      - name: Test Chat JavaScript helpers
+        run: node tests/playwright/chat/copy-code.test.mjs
       - name: No pending model changes
         id: model_drift
         run: |

@@ -140,6 +140,25 @@ npx playwright test --config p15.config.js
 - If the run is interrupted, cleanup: the suite deletes its own `P15-`/`p15-` rows via `cleanupCase`/`cleanupAll` on normal completion; on interruption the same `p15-`-prefixed rows are the exact cleanup set.
 - Other Playwright assets are legacy and not part of this path: `tests/playwright/playwright.config.json` (testDir `./screenshots`), `sprint6-check.js`, `screenshot-matrix.js`.
 
+
+### D. Chat mobile visual-viewport E2E (`tests/playwright/chat/`)
+
+Prerequisites:
+
+- Web app running at **http://localhost:5083** in `Development` (§3).
+- `beacon-postgres` healthy. `chat/seed.js` creates one run-id-scoped Org, Project, User, ProjectMember, offline Device, ChatSession and ChatPart through `docker exec beacon-postgres psql`; `afterAll` removes only those exact rows.
+- Chromium installed for the checked-in `@playwright/test` package.
+
+Command (working directory `tests/playwright/chat`):
+
+```
+npx playwright test --config chat.config.js
+```
+
+- The mobile keyboard scenario focuses the Chat composer and simulates a `VisualViewport` height change from 844px to 430px while leaving the layout viewport unchanged. It verifies that the Chat CSS height follows the visual viewport, that the focused composer remains reachable above the emulated keyboard, and that transcript space and horizontal overflow remain valid.
+- This is a deterministic viewport-resize simulation, **not** a native iOS/Android keyboard test and not browser/device certification. Real-device verification remains a separate acceptance step.
+- The suite also covers the 5-second Chat polling safety net, the SSE `ready` event, the 390×844 mobile layout and the mobile ChatDock bottom sheet. It is not run by the normal `.github/workflows/ci.yml` matrix; record the exact browser run separately.
+
 ## 5. What counts as evidence in a final report
 
 For every validation run, record:
