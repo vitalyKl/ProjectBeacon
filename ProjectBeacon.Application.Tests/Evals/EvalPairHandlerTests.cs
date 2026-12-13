@@ -429,6 +429,16 @@ public sealed class EvalPairHandlerTests : IDisposable
 
         Assert.False(result.Success);
         Assert.Equal("Project not found.", result.Error);
+
+        // A non-member receives the same response for an existing and a missing task id.
+        var missingTask = await CreateHandler().HandleAsync(
+            new EvalPairCommand(
+                Pinned(project.Id, Guid.NewGuid(), device.Id, otherUser.Id, "Do the work"),
+                HumanActor(otherUser.Id, project.Id)),
+            TestContext.Current.CancellationToken);
+        Assert.False(missingTask.Success);
+        Assert.Equal(result.Error, missingTask.Error);
+
         Assert.Empty(await _db.EvalRuns.ToListAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
     }
