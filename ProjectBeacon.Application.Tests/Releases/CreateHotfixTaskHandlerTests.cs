@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Tests.Releases;
 
+using System.Text.Json;
 using Application.Authorization;
 using Application.Common;
 using Application.Devices;
@@ -10,7 +11,6 @@ using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Entities.Roadmap;
 using Domain.Entities.Tasks;
-using System.Text.Json;
 using Domain.Enums;
 using Infrastructure.Audit;
 using Infrastructure.Data;
