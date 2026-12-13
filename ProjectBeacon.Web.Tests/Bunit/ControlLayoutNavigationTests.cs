@@ -48,10 +48,13 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
         Assert.Equal(emailSettings, links.Contains("/admin/email"));
     }
 
-    [Fact]
-    public void OperatorsPage_DeniesDirectNavigationToSupportOperator()
+    [Theory]
+    [InlineData(OperatorRole.Support)]
+    [InlineData(OperatorRole.Billing)]
+    [InlineData(OperatorRole.Auditor)]
+    public void OperatorsPage_DeniesDirectNavigationToRolesWithoutManagementPermission(OperatorRole role)
     {
-        AuthenticateAs(OperatorRole.Support);
+        AuthenticateAs(role);
 
         var cut = Bunit.RenderComponent<Features.Admin.Operators>();
 
@@ -59,6 +62,58 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
             "Only an authorized SystemAdministrator can manage operator roles.",
             cut.Markup);
         Assert.Empty(cut.FindAll("table"));
+        Assert.Empty(cut.FindAll("button"));
+    }
+
+    [Fact]
+    public void OperatorsPage_AllowsDirectNavigationToSystemAdministrator()
+    {
+        AuthenticateAs(OperatorRole.SystemAdministrator);
+
+        var cut = Bunit.RenderComponent<Features.Admin.Operators>();
+
+        Assert.Contains("Assign least-privilege Control Plane roles", cut.Markup);
+        Assert.NotEmpty(cut.FindAll("table"));
+        Assert.NotEmpty(cut.FindAll("button"));
+    }
+
+    [Fact]
+    public void BillingPlansPage_DeniesDirectNavigationToSupportOperator()
+    {
+        AuthenticateAs(OperatorRole.Support);
+
+        var cut = Bunit.RenderComponent<Features.Admin.BillingPlans>();
+
+        Assert.Contains("BillingRead permission is required to view the plan catalog.", cut.Markup);
+        Assert.DoesNotContain("Product plans", cut.Markup);
+        Assert.Empty(cut.FindAll("table"));
+    }
+
+    [Fact]
+    public void BillingPlansPage_AllowsAuditorReadWithoutMutationControls()
+    {
+        AuthenticateAs(OperatorRole.Auditor);
+
+        var cut = Bunit.RenderComponent<Features.Admin.BillingPlans>();
+
+        Assert.Contains("Product plans", cut.Markup);
+        Assert.DoesNotContain("New plan", cut.Markup);
+        Assert.DoesNotContain(">Edit<", cut.Markup);
+    }
+
+    [Fact]
+    public void EmailPage_DeniesDirectNavigationToAuditor()
+    {
+        AuthenticateAs(OperatorRole.Auditor);
+
+        var cut = Bunit.RenderComponent<Features.Admin.Email>();
+
+        Assert.Contains("You do not have permission to view platform email settings.", cut.Markup);
+        // The page header explains the feature even on the denied state; no
+        // settings fields, delivery history or actions may be rendered.
+        Assert.DoesNotContain("SMTP host", cut.Markup);
+        Assert.DoesNotContain("Recent delivery attempts", cut.Markup);
+        Assert.Empty(cut.FindAll("input"));
         Assert.Empty(cut.FindAll("button"));
     }
 
