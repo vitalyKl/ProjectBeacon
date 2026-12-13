@@ -762,7 +762,7 @@ public class MarkChatIdleHandler : ICommandHandler<MarkChatIdleCommand, Result<C
     {
         await using var db = _dbFactory.CreateDbContext();
         var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
+        var result = await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -782,9 +782,11 @@ public class MarkChatIdleHandler : ICommandHandler<MarkChatIdleCommand, Result<C
             session.SetIdle();
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
-            _events.Signal(session.Id);
             return Result.Ok(CreateChatSessionHandler.Map(session));
         });
+        if (result.Success)
+            _events.Signal(command.Request.SessionId);
+        return result;
     }
 }
 /// <summary>
@@ -805,7 +807,7 @@ public class ReportChatUsageHandler : ICommandHandler<ReportChatUsageCommand, Re
     {
         await using var db = _dbFactory.CreateDbContext();
         var strategy = db.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
+        var result = await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -825,8 +827,10 @@ public class ReportChatUsageHandler : ICommandHandler<ReportChatUsageCommand, Re
                 command.Request.AssistantMessages, command.Request.TotalCost, command.Request.ContextLimit, command.Request.GenerationSeconds);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
-            _events.Signal(session.Id);
             return Result.Ok(CreateChatSessionHandler.Map(session));
         });
+        if (result.Success)
+            _events.Signal(command.Request.SessionId);
+        return result;
     }
 }
