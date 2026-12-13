@@ -95,6 +95,13 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
         string runtime;
         await using (var db = _dbFactory.CreateDbContext())
         {
+            // Authorize project membership before resolving a task id. Looking up the
+            // task first would let a non-member distinguish existing task ids from random ones.
+            var isMember = await db.ProjectMembers.IgnoreQueryFilters()
+                .AnyAsync(m => m.ProjectId == request.ProjectId && m.UserId == request.ActorId, ct);
+            if (!isMember)
+                return Result.Failure<EvalPairResult>("Project not found.");
+
             taskTitle = await db.Tasks.IgnoreQueryFilters()
                 .Where(t => t.Id == request.TaskId && t.ProjectId == request.ProjectId)
                 .Select(t => t.Title)
@@ -102,11 +109,6 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
 
             if (taskTitle is null)
                 return Result.Failure<EvalPairResult>("Task not found.");
-
-            var isMember = await db.ProjectMembers.IgnoreQueryFilters()
-                .AnyAsync(m => m.ProjectId == request.ProjectId && m.UserId == request.ActorId, ct);
-            if (!isMember)
-                return Result.Failure<EvalPairResult>("Project not found.");
 
             var device = await db.DaemonDevices.FirstOrDefaultAsync(d => d.Id == request.DeviceId, ct);
             if (device is null || device.IsRevoked || device.UserId != request.ActorId)
