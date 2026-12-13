@@ -405,8 +405,26 @@ public class CompleteCommandHandler : ICommandHandler<CompleteCommandCommand, Re
         if (bootstrapRow is null || bootstrapRow.DeviceId != command.Request.DeviceId)
             return Result.Failure<WorkstationCommandDto>("Command not found.");
 
+        Guid? commandOrgId = null;
+        if (bootstrapRow.ProjectId is { } commandProjectId)
+        {
+            // Workstation callbacks have no tenant route. Resolve only the organization
+            // routing key for the immutable project bound to this device command, then
+            // create the normal project-scoped context for all completion reads/writes.
+            // The unscoped lookup returns metadata only; business data stays project-scoped.
+            var metadataTenant = new TenantContext();
+            metadataTenant.Assign(null, null, unscoped: true);
+            await using var metadataDb = _dbFactory.CreateDbContext(metadataTenant);
+            commandOrgId = await metadataDb.Projects.IgnoreQueryFilters()
+                .Where(project => project.Id == commandProjectId && project.DeletedAtUtc == null)
+                .Select(project => (Guid?)project.OrgId)
+                .SingleOrDefaultAsync(ct);
+            if (commandOrgId is null)
+                return Result.Failure<WorkstationCommandDto>("Command not found.");
+        }
+
         var commandTenant = new TenantContext();
-        commandTenant.Assign(bootstrapRow.ProjectId, null, unscoped: false);
+        commandTenant.Assign(bootstrapRow.ProjectId, commandOrgId, unscoped: false);
         await using var db = _dbFactory.CreateDbContext(commandTenant);
         var strategy = db.Database.CreateExecutionStrategy();
         Guid? dispatchTaskId = null;

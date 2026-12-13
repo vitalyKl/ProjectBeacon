@@ -89,6 +89,97 @@ public sealed class CommandSandboxTests
 
 
     [Fact]
+    public void SanitizeProjectPayload_GitLandAcceptsPinnedReviewBaseAndPreviewFallback()
+    {
+        var payload = new JsonObject
+        {
+            ["projectId"] = Guid.NewGuid().ToString("D"),
+            ["taskId"] = Guid.NewGuid().ToString("D"),
+            ["landingAttemptId"] = Guid.NewGuid().ToString("D"),
+            ["action"] = "Preview",
+            ["targetBranch"] = "beacon/integration",
+            ["reviewBaseBranch"] = "main",
+            ["allowIntegrationFallback"] = true,
+            ["sourceSha"] = new string('a', 40),
+            ["reviewTreeSha"] = new string('b', 40),
+            ["checkCommandHash"] = new string('c', 64),
+            ["maxChangedFiles"] = 100,
+            ["maxChangedLines"] = 5_000,
+            ["protectedPaths"] = new JsonArray()
+        };
+
+        var result = CommandSandbox.SanitizeProjectPayload(
+            payload.ToJsonString(), WorkstationCommandKind.GitLand);
+
+        Assert.True(result.Success, result.Error);
+        using var document = JsonDocument.Parse(result.Value!);
+        Assert.Equal("main", document.RootElement.GetProperty("reviewBaseBranch").GetString());
+        Assert.True(document.RootElement.GetProperty("allowIntegrationFallback").GetBoolean());
+    }
+
+    [Fact]
+    public void SanitizeProjectPayload_GitLandRejectsUnsafeReviewBaseAndInvalidFallback()
+    {
+        var payload = new JsonObject
+        {
+            ["projectId"] = Guid.NewGuid().ToString("D"),
+            ["taskId"] = Guid.NewGuid().ToString("D"),
+            ["landingAttemptId"] = Guid.NewGuid().ToString("D"),
+            ["action"] = "Preview",
+            ["targetBranch"] = "main",
+            ["reviewBaseBranch"] = "../outside",
+            ["allowIntegrationFallback"] = true,
+            ["sourceSha"] = new string('a', 40),
+            ["reviewTreeSha"] = new string('b', 40),
+            ["checkCommandHash"] = new string('c', 64),
+            ["maxChangedFiles"] = 100,
+            ["maxChangedLines"] = 5_000,
+            ["protectedPaths"] = new JsonArray()
+        };
+
+        var unsafeBranch = CommandSandbox.SanitizeProjectPayload(
+            payload.ToJsonString(), WorkstationCommandKind.GitLand);
+        Assert.False(unsafeBranch.Success);
+        Assert.Equal("GitLand reviewBaseBranch is invalid.", unsafeBranch.Error);
+
+        payload["reviewBaseBranch"] = "main";
+        payload["allowIntegrationFallback"] = "true";
+        var invalidFallback = CommandSandbox.SanitizeProjectPayload(
+            payload.ToJsonString(), WorkstationCommandKind.GitLand);
+        Assert.False(invalidFallback.Success);
+        Assert.Equal("GitLand allowIntegrationFallback must be a boolean.", invalidFallback.Error);
+    }
+
+    [Fact]
+    public void SanitizeProjectPayload_GitLandRejectsIntegrationFallbackForExecute()
+    {
+        var payload = new JsonObject
+        {
+            ["projectId"] = Guid.NewGuid().ToString("D"),
+            ["taskId"] = Guid.NewGuid().ToString("D"),
+            ["landingAttemptId"] = Guid.NewGuid().ToString("D"),
+            ["action"] = "Execute",
+            ["targetBranch"] = "main",
+            ["reviewBaseBranch"] = "main",
+            ["allowIntegrationFallback"] = true,
+            ["sourceSha"] = new string('a', 40),
+            ["reviewTreeSha"] = new string('b', 40),
+            ["checkCommandHash"] = new string('c', 64),
+            ["targetHeadSha"] = new string('d', 40),
+            ["targetTreeSha"] = new string('e', 40),
+            ["maxChangedFiles"] = 100,
+            ["maxChangedLines"] = 5_000,
+            ["protectedPaths"] = new JsonArray()
+        };
+
+        var result = CommandSandbox.SanitizeProjectPayload(
+            payload.ToJsonString(), WorkstationCommandKind.GitLand);
+
+        Assert.False(result.Success);
+        Assert.Equal("GitLand integration fallback is allowed only for Preview.", result.Error);
+    }
+
+    [Fact]
     public void SanitizeProjectPayload_GitSyncAcceptsOnlyTypedProjectAndMode()
     {
         var projectId = Guid.NewGuid();
