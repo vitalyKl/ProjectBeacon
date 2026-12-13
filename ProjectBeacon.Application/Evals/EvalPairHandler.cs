@@ -16,7 +16,6 @@ public record EvalPairRequest(
     Guid ProjectId,
     Guid TaskId,
     Guid DeviceId,
-    Guid ActorId,
     string Prompt,
     string? Path = null,
     string? Model = null,
@@ -71,11 +70,10 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
     {
         var request = command.Request;
 
-        // Eval pairs are human-operated. The legacy request ActorId must match the
-        // trusted principal supplied at the API boundary; it is never an identity source.
+        // Eval pairs are human-operated. Caller identity comes only from the trusted ActorContext.
         if (!command.Actor.IsHuman
             || command.Actor.UserId is not { } callerId
-            || callerId != request.ActorId)
+            || callerId == Guid.Empty)
             return Result.Forbidden<EvalPairResult>();
 
         if (string.IsNullOrWhiteSpace(request.Prompt))
@@ -98,7 +96,7 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
             // Authorize project membership before resolving a task id. Looking up the
             // task first would let a non-member distinguish existing task ids from random ones.
             var isMember = await db.ProjectMembers.IgnoreQueryFilters()
-                .AnyAsync(m => m.ProjectId == request.ProjectId && m.UserId == request.ActorId, ct);
+                .AnyAsync(m => m.ProjectId == request.ProjectId && m.UserId == callerId, ct);
             if (!isMember)
                 return Result.Failure<EvalPairResult>("Project not found.");
 
@@ -111,7 +109,7 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
                 return Result.Failure<EvalPairResult>("Task not found.");
 
             var device = await db.DaemonDevices.FirstOrDefaultAsync(d => d.Id == request.DeviceId, ct);
-            if (device is null || device.IsRevoked || device.UserId != request.ActorId)
+            if (device is null || device.IsRevoked || device.UserId != callerId)
                 return Result.Failure<EvalPairResult>("Device not found.");
 
             if (!device.IsOnline(DateTime.UtcNow))
@@ -183,7 +181,7 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
 
             var enqueued = await _enqueueCommand.HandleAsync(new EnqueueCommandCommand(new EnqueueCommandRequest(
                 request.DeviceId,
-                request.ActorId,
+                callerId,
                 WorkstationCommandKind.RunEvalTurn,
                 BuildPayload(recorded.Value!.Id, request.TaskId, taskTitle!, variant.Prompt, variant.Runtime, request),
                 request.ProjectId)), ct);
