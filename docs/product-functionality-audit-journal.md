@@ -1110,3 +1110,12 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Confirmed the important distinction: customer `[Authorize]` is authentication only; resource access and writes remain in Application handlers. Control Plane pages require the database-backed `IAdminGate`; individual action writes add their own permission and TOTP elevation.
 - Linked the UI route map from the API authorization matrix without conflating the generated `/v1` endpoint inventory with Blazor page routes.
 - Kept Phase 0 route-by-route acceptance open pending direct Application handler entry-point review and browser role/route verification. No application behavior changed in this documentation PR.
+
+## 2026-12-13 — Static customer and Control Plane route inventory
+
+- Inventoried all 39 Web Razor page components and their 40 @page route templates, classified as six public customer pages, three anonymous-but-Control-host-only entry points, 22 authenticated customer routes and nine Control Plane operator route templates.
+- Recorded each customer route's effective scope and action boundary: Project/Org membership resolution, Task/Report/Context permissions, owner-private Chat transcripts, account-owned model/provider/workstation data, Org Owner/Admin billing, and the per-action Project Administer gates.
+- Recorded operator route permissions by the persisted IAdminGate contract (Organizations, Users, Billing, Operations, ContainerLogs, Audit, Email and OperatorRoles), with TOTP elevation for sensitive mutations.
+- Cross-checked HTTP host restrictions in ControlHostMiddleware, client-circuit ControlPlaneHostGuard, standalone PublicApiOperatorRouteMiddleware, persisted DatabaseAdminGate role/permission resolution, and the generated /v1 EndpointAuthorizationInventory test contract.
+- Added docs/customer-control-route-permission-inventory-2026-12-13.md. Marked only the static route/permission inventory complete. Desktop/tablet/mobile browser behavior, role-conditioned deep links, keyboard/accessibility, locale and UI/API/MCP parity remain explicitly open in Phase 7.
+- No route, endpoint, customer permission, operator permission, persistence or runtime behavior changed.
