@@ -319,6 +319,7 @@
     {
         if (!ControlPlaneHostGuard.IsCurrentHost(Navigation, Configuration))
         {
+            ClearOperatorState();
             _blocked = true;
             Navigation.NavigateTo("/", forceLoad: true);
             return false;
@@ -326,27 +327,55 @@
 
         var principal = (await Auth.GetAuthenticationStateAsync()).User;
         var actor = ActorContextFactory.FromPrincipal(principal);
-        var result = await AdminGate.RequireAsync(
-            actor, OperatorPermission.OrganizationsRead, requireElevation);
-        if (principal.Identity?.IsAuthenticated == true
-            && string.Equals(principal.FindFirst("control_plane")?.Value, "true", StringComparison.Ordinal)
-            && actor.UserId == _userId)
+        if (principal.Identity?.IsAuthenticated != true
+            || !string.Equals(principal.FindFirst("control_plane")?.Value, "true", StringComparison.Ordinal)
+            || actor.UserId != _userId)
         {
-            if (result.Success && result.Value is not null)
-            {
-                _operatorActor = result.Value;
-                return true;
-            }
+            ClearOperatorState();
+            Snackbar.Add("Operator access is no longer available. Sign in again.", Severity.Error);
+            return false;
+        }
 
-            if (requireElevation)
+        // Check the persisted role separately from step-up. A revoked operator must not
+        // be mistaken for an operator whose ten-minute TOTP unlock merely expired.
+        var access = await AdminGate.RequireAsync(actor, OperatorPermission.OrganizationsRead);
+        if (!access.Success || access.Value is null)
+        {
+            ClearOperatorState();
+            Snackbar.Add("Operator access is no longer available. Sign in again.", Severity.Error);
+            return false;
+        }
+
+        if (requireElevation)
+        {
+            var elevated = await AdminGate.RequireAsync(
+                actor, OperatorPermission.OrganizationsRead, requireElevation: true);
+            if (!elevated.Success || elevated.Value is null)
             {
                 Snackbar.Add("Unlock the Control Plane for ten minutes using the authenticator code in the top bar.", Severity.Warning);
                 return false;
             }
+
+            _operatorActor = elevated.Value;
+            return true;
         }
 
+        _operatorActor = access.Value;
+        return true;
+    }
+
+    private void ClearOperatorState()
+    {
         _authorized = false;
-        Snackbar.Add("Operator access is no longer available. Sign in again.", Severity.Error);
-        return false;
+        _operatorActor = null;
+        _userId = null;
+        _enabled = false;
+        _pending = false;
+        _otpUri = string.Empty;
+        _secret = string.Empty;
+        _code = string.Empty;
+        _recoveryCode = string.Empty;
+        _recoveryCodeCount = 0;
+        _recoveryCodes = [];
     }
 }
