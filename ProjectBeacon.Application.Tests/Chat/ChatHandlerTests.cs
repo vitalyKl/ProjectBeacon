@@ -589,6 +589,47 @@ public sealed class ChatHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task SendChatPrompt_RejectsUserWhoseProjectMembershipWasRevoked()
+    {
+        var (projectId, userId, _, _, sessionId) = await SeedSendableAsync();
+        var ct = TestContext.Current.CancellationToken;
+
+        // Leave the user-owned runtime/session in place to isolate the membership check.
+        // A revocation racing with prompt submission is serialized by the project row lock.
+        using (TenantScope.EnterUnscoped())
+        {
+            var membership = await _db.ProjectMembers.SingleAsync(
+                item => item.ProjectId == projectId && item.UserId == userId, ct);
+            _db.ProjectMembers.Remove(membership);
+            await _db.SaveChangesAsync(ct);
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+        var sent = await new SendChatPromptHandler(factory, new ChatEventSignal())
+            .HandleAsync(new SendChatPromptCommand(
+                new SendChatPromptRequest(sessionId, userId, "must not run", null)), ct);
+
+        Assert.False(sent.Success);
+        Assert.Equal("Project not found.", sent.Error);
+
+        await using var verify = factory.CreateDbContext();
+        Assert.Empty(await verify.ChatParts
+            .Where(part => part.SessionId == sessionId)
+            .ToListAsync(ct));
+        Assert.Empty(await verify.WorkstationCommands
+            .Where(command => command.ProjectId == projectId
+                && command.Kind == WorkstationCommandKind.ChatPrompt)
+            .ToListAsync(ct));
+        var status = await verify.ChatSessions.AsNoTracking()
+            .Where(session => session.Id == sessionId)
+            .Select(session => session.Status)
+            .SingleAsync(ct);
+        Assert.Equal(ChatSessionStatus.Idle, status);
+    }
+
+    [Fact]
     public async Task SendChatPrompt_PersistsPartCommandAndStreaming()
     {
         var (projectId, userId, _, _, sessionId) = await SeedSendableAsync();
@@ -855,6 +896,58 @@ public sealed class ChatHandlerTests : IDisposable
         Assert.Equal(12.5, fetched.Value!.GenerationSeconds);
     }
 
+
+    [Fact]
+    public async Task DeviceCallbacks_RejectProjectInTrashWithoutMutation()
+    {
+        var (projectId, _, _, deviceId, sessionId) = await SeedSessionAsync();
+        var ct = TestContext.Current.CancellationToken;
+
+        // A late callback must not mutate project data after the project lifecycle
+        // transition, even when the device still owns the historical chat session.
+        using (TenantScope.EnterUnscoped())
+        {
+            var session = await _db.ChatSessions.SingleAsync(item => item.Id == sessionId, ct);
+            session.SetStreaming();
+            var project = await _db.Projects.IgnoreQueryFilters()
+                .SingleAsync(item => item.Id == projectId, ct);
+            project.SoftDelete(DateTime.UtcNow);
+            await _db.SaveChangesAsync(ct);
+        }
+
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, null, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+
+        var append = await new AppendChatPartHandler(factory, new ChatEventSignal())
+            .HandleAsync(new AppendChatPartCommand(new AppendChatPartRequest(
+                sessionId, deviceId, "assistant", "text", "late callback", "trash-part")), ct);
+        var idle = await new MarkChatIdleHandler(factory, new ChatEventSignal())
+            .HandleAsync(new MarkChatIdleCommand(new MarkChatIdleRequest(sessionId, deviceId)), ct);
+        var usage = await new ReportChatUsageHandler(factory, new ChatEventSignal())
+            .HandleAsync(new ReportChatUsageCommand(new ReportChatUsageRequest(
+                sessionId, deviceId, 1200, 350, 4, 0.0123, 262144, 12.5)), ct);
+
+        Assert.False(append.Success);
+        Assert.False(idle.Success);
+        Assert.False(usage.Success);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var persisted = await _db.ChatSessions.AsNoTracking()
+                .SingleAsync(item => item.Id == sessionId, ct);
+            Assert.Equal(ChatSessionStatus.Streaming, persisted.Status);
+            Assert.Null(persisted.UsagePromptTokens);
+            Assert.Null(persisted.UsageCompletionTokens);
+            Assert.Null(persisted.UsageAssistantMessages);
+            Assert.Null(persisted.UsageTotalCost);
+            Assert.Null(persisted.UsageContextLimit);
+            Assert.Null(persisted.UsageGenerationSeconds);
+            Assert.Empty(await _db.ChatParts.AsNoTracking()
+                .Where(part => part.SessionId == sessionId)
+                .ToListAsync(ct));
+        }
+    }
 
     [Fact]
     public async Task DeviceCallbacks_RejectWrongDeviceForAppendIdleAndUsageWithoutMutation()
