@@ -206,4 +206,82 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 25));
   assert.equal(dom.context.window.BeaconChat.followLatest(null), true);
 }
 
+
+function makeViewportDom({ innerHeight = 844, visualHeight = innerHeight, hasVisualViewport = true } = {}) {
+  const target = () => {
+    const listeners = new Map();
+    return {
+      addEventListener(type, listener) {
+        const bucket = listeners.get(type) || [];
+        bucket.push(listener);
+        listeners.set(type, bucket);
+      },
+      dispatchEvent(event) {
+        for (const listener of listeners.get(event.type) || [])
+          listener(event);
+        return true;
+      },
+    };
+  };
+
+  const window = target();
+  window.innerHeight = innerHeight;
+  if (hasVisualViewport) {
+    window.visualViewport = target();
+    window.visualViewport.height = visualHeight;
+    window.visualViewport.width = 390;
+    window.visualViewport.scale = 1;
+    window.visualViewport.offsetLeft = 0;
+    window.visualViewport.offsetTop = 0;
+  }
+
+  const cssProperties = new Map();
+  const document = {
+    documentElement: {
+      style: {
+        setProperty: (name, value) => cssProperties.set(name, value),
+      },
+    },
+    addEventListener: () => {},
+  };
+  const context = { window, document, navigator: {}, setTimeout };
+  vm.createContext(context);
+  vm.runInContext(chatJs, context);
+  return { window, document, cssProperties };
+}
+
+// 9. visualViewport resize updates the CSS height on keyboard open and close,
+//    even while the layout viewport remains unchanged.
+{
+  const dom = makeViewportDom({ innerHeight: 844, visualHeight: 844 });
+  const property = "--beacon-visual-viewport-height";
+  assert.equal(dom.cssProperties.get(property), "844px", "initial viewport height is published");
+
+  // Mobile keyboard opens: visual viewport shrinks while layout viewport does not.
+  dom.window.visualViewport.height = 430;
+  dom.window.visualViewport.dispatchEvent({ type: "resize" });
+  assert.equal(dom.cssProperties.get(property), "430px", "keyboard-open height is published");
+  assert.equal(dom.window.innerHeight, 844, "layout viewport remains unchanged");
+
+  // Mobile keyboard closes: the visual viewport returns to its original height.
+  dom.window.visualViewport.height = 844;
+  dom.window.visualViewport.dispatchEvent({ type: "resize" });
+  assert.equal(dom.cssProperties.get(property), "844px", "keyboard-close height is restored");
+}
+
+// 10. Browsers without visualViewport use innerHeight and still respond to resize/orientation.
+{
+  const dom = makeViewportDom({ innerHeight: 780, hasVisualViewport: false });
+  const property = "--beacon-visual-viewport-height";
+  assert.equal(dom.cssProperties.get(property), "780px", "innerHeight is the fallback");
+
+  dom.window.innerHeight = 390;
+  dom.window.dispatchEvent({ type: "resize" });
+  assert.equal(dom.cssProperties.get(property), "390px", "resize fallback updates the CSS height");
+
+  dom.window.innerHeight = 780;
+  dom.window.dispatchEvent({ type: "orientationchange" });
+  assert.equal(dom.cssProperties.get(property), "780px", "orientation fallback restores the CSS height");
+}
+
 console.log("copy-code tests passed");
