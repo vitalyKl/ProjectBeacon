@@ -24,7 +24,7 @@
 
 @if (!_authorized)
 {
-    <MudAlert Severity="Severity.Error">@(_error ?? L["AuditAccessDenied"].Value)</MudAlert>
+    <MudAlert data-testid="audit-access-denied" Severity="Severity.Error">@(_error ?? L["AuditAccessDenied"].Value)</MudAlert>
 }
 else
 {
@@ -78,7 +78,7 @@ else
                 </MudExpansionPanels>
             </MudItem>
             <MudItem xs="12" Class="d-flex align-center flex-wrap gap-2">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyFilters" Disabled="_busy">@L["AuditApplyFilters"]</MudButton>
+                <MudButton data-testid="audit-apply-filters" Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyFilters" Disabled="_busy">@L["AuditApplyFilters"]</MudButton>
                 <MudButton Variant="Variant.Text" OnClick="ClearFilters" Disabled="_busy">@L["AuditClearFilters"]</MudButton>
                 @if (_canExport)
                 {
@@ -197,15 +197,24 @@ else
     private int _pageNumber = 1;
     private const int PageSize = 50;
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync() => LoadPage();
+
+    /// <summary>
+    /// A Blazor circuit can outlive an operator-role change. Resolve the persisted
+    /// permission set again for every audit read/export instead of trusting the
+    /// AdminActor captured when the page was first opened.
+    /// </summary>
+    private async Task<bool> EnsureAuditAccessAsync()
     {
-        // Component routing can occur inside an existing Blazor circuit without a new HTTP
-        // request, so enforce the Control Plane origin and session claim here as well.
         if (!ControlPlaneHostGuard.IsCurrentHost(Navigation, Configuration))
         {
             _blocked = true;
+            _admin = null;
+            _page = null;
+            _authorized = false;
+            _canExport = false;
             Navigation.NavigateTo("/", forceLoad: true);
-            return;
+            return false;
         }
 
         var principal = (await Auth.GetAuthenticationStateAsync()).User;
@@ -213,23 +222,31 @@ else
             || !string.Equals(principal.FindFirst("control_plane")?.Value, "true", StringComparison.Ordinal))
         {
             _blocked = true;
+            _admin = null;
+            _page = null;
+            _authorized = false;
+            _canExport = false;
             Navigation.NavigateTo("/control/login", forceLoad: true);
-            return;
+            return false;
         }
 
         var actor = ActorContextFactory.FromPrincipal(principal);
         var access = await AdminGate.RequireAsync(actor, OperatorPermission.AuditRead);
-        if (!access.Success)
+        if (!access.Success || access.Value is null)
         {
+            _admin = null;
+            _page = null;
+            _authorized = false;
+            _canExport = false;
             _error = L["AuditAccessDenied"].Value;
-            return;
+            return false;
         }
 
         _admin = access.Value;
         _authorized = true;
-        var export = await AdminGate.RequireAsync(actor, OperatorPermission.AuditExport);
-        _canExport = export.Success;
-        await LoadPage();
+        _error = null;
+        _canExport = (await AdminGate.RequireAsync(actor, OperatorPermission.AuditExport)).Success;
+        return true;
     }
 
     private async Task ApplyFilters()
@@ -261,7 +278,7 @@ else
 
     private async Task LoadPage()
     {
-        if (_admin is null)
+        if (!await EnsureAuditAccessAsync() || _admin is null)
             return;
 
         if (!TryGuid(_orgId, out var orgId)
@@ -309,8 +326,14 @@ else
         }
     }
 
-    private void ExportCsv()
+    private async Task ExportCsv()
     {
+        if (!await EnsureAuditAccessAsync() || !_canExport)
+        {
+            Snackbar.Add(L["AuditAccessDenied"].Value, Severity.Warning);
+            return;
+        }
+
         var query = new List<string>();
         AddQuery(query, "action", _action);
         AddQuery(query, "orgId", _orgId);
