@@ -214,6 +214,11 @@
         {
             _authorized = false;
             _snapshot = null;
+            _canReadContainerLogs = false;
+            _logAdmin = null;
+            _logResponse = null;
+            _logError = null;
+            _logAccessRevoked = false;
             _error = "OperationsRead permission is required for the operations overview.";
             return;
         }
