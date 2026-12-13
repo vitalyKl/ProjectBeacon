@@ -4,8 +4,7 @@ This document describes the trust boundaries, identity model, and tenant-isolati
 mechanisms of ProjectBeacon, and states explicitly what the mechanisms do **not**
 protect against. Implementation status per hardening block is tracked in
 [`dotnet project docs/ProjectBeacon-Hardening-Roadmap-Updated-2026-10-10.md`](dotnet%20project%20docs/ProjectBeacon-Hardening-Roadmap-Updated-2026-10-10.md);
-endpoint-by-endpoint behavior is recorded in `dotnet project docs/ProjectBeacon-authorization-matrix.md`
-and `dotnet project docs/ProjectBeacon-endpoint-classification.md`.
+endpoint-by-endpoint current behavior and handler scope are recorded in `dotnet project docs/ProjectBeacon-authorization-matrix.md`. Approved target permissions are recorded separately in `dotnet project docs/ProjectBeacon-authorization-target-matrix.md`. `dotnet project docs/ProjectBeacon-endpoint-classification.md` explains the actor-filter and API-token capability contract; the mapped route-policy inventory is generated from endpoint metadata and guarded by `EndpointAuthorizationInventoryTests`.
 
 ## Trust boundaries
 
