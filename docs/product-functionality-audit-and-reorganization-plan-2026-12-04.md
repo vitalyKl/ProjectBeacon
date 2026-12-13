@@ -595,13 +595,17 @@ Scope and sequence:
 - [x] Слить permission-affordance PR #281 и governance-action PR #282 после exact-head CI. Browser checks Member/Owner views и locales остаются в Phase 7.
 - [x] Сохранить существующий `/project/settings` route; новый backend/API route не добавлялся.
 - [x] Сверить Agents UI по user/project/workstation scope: текущие nested tabs уже разделяют scopes; новые уровни навигации не нужны.
-- [ ] При необходимости выделять крупные панели Agents/Workstations в компоненты без изменения пользовательской IA и контрактов.
+- [x] Оценить необходимость выделения крупных панелей Agents/Workstations: существующих feature-компонентов достаточно; дополнительное разделение не нужно до изменения поведения.
 - [x] Подтвердить текущую Workstations IA: settings, Probe, Daemon Updates, Commands уже разделены tabs; дополнительная навигационная декомпозиция не требуется.
-- [ ] Выносить крупные Workstations panels в отдельные компоненты только при изменении/расширении поведения.
-- [ ] Не менять authorization contracts и persistence в рамках чистой UI decomposition.
+- [x] Проверить Workstations panels: четыре компактные вкладки используют общее состояние выбранной станции; отдельный extraction отложен до изменения/расширения поведения.
+- [x] Сохранить authorization contracts и persistence в рамках чистой UI decomposition; соответствующие UI/navigation PR их не меняли.
 
 **Progress 13 Dec 2026:** Verified the customer shell's Organization/Billing role visibility and the primary desktop/mobile navigation destinations through `ShellChromeTests`. Verified persisted Control Plane Support/Billing/Auditor/System Administrator navigation through `ControlLayoutNavigationTests` (merged PR #530). The existing route destinations were preserved; no customer or operator route was renamed or removed.
 This closes the preservation item, not the browser route acceptance: direct URL access and per-role page behavior remain part of Phase 0/Phase 7 browser verification.
+**Progress 13 Dec 2026 — component-boundary review:** `Agents.razor` already composes `AgentModelTable`, `AgentProfiles`, `TaskKindEditor`, `ProjectMcpServers` and `HostLoadView`; its remaining user/contextual-scope panels share role-binding, template and runtime-diagnostic state owned by the route.
+`Workstations.razor` exposes four compact panels (Workstation, Probe, Daemon Updates, Commands). The surrounding operations share one selected-device lifecycle, probe snapshot, command queue and update state; extracting them now would add parameter/callback plumbing without a clearer state owner.
+No additional extraction is justified until a panel gains independent behavior or a second consumer. The UI decomposition/navigation work kept Application authorization and persistence unchanged; the existing server handlers remain the security boundary.
+
 Критерий выхода: ни одна существующая функция не потеряна, каждый экран имеет одного владельца scope и понятный primary job.
 
 ### Phase 2 — Chat consolidation
