@@ -359,6 +359,72 @@ public sealed class GitLandCompletionTests : IDisposable
     }
 
     [Fact]
+    public async Task PreviewCompletion_RequiresTheExactPinnedReviewBaseForIntegrationTarget()
+    {
+        var (org, project, device, userId) = CreateScope();
+        const string sourceSha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const string reviewTreeSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        const string commandHash = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+        const string targetHeadSha = "dddddddddddddddddddddddddddddddddddddddd";
+        const string candidateTreeSha = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+        const string outputHash = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+        const string integrationBranch = "beacon/integration";
+        const string reviewBaseBranch = "main";
+        var taskId = Guid.NewGuid();
+        var attempt = LandingAttempt.Start(
+            project.Id, taskId, Guid.NewGuid(), userId, device.Id,
+            integrationBranch, sourceSha, reviewTreeSha, commandHash,
+            "Keep the approved review base pinned independently of the integration target.");
+        attempt.SetGitPolicySnapshot(
+            3,
+            """{"autonomyLevel":1,"dirtyCheckoutBehavior":"Escalate","protectedPaths":[],"maxChangedFiles":200,"maxChangedLines":20000,"autoRevertMode":"Off","reviewBaseBranch":"main"}""");
+        attempt.MarkDispatchPending("Preview");
+
+        using (TenantScope.EnterUnscoped())
+        {
+            _db.Orgs.Add(org);
+            _db.Projects.Add(project);
+            _db.DaemonDevices.Add(device);
+            _db.LandingAttempts.Add(attempt);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+            var result = JsonSerializer.Serialize(new
+            {
+                status = "previewed",
+                targetBranch = integrationBranch,
+                targetHeadSha,
+                candidateTreeSha,
+                checkOutputHash = outputHash,
+                checkExitCode = 0
+            });
+
+            var wrongBaseCommand = CreateCommand(
+                device.Id, project.Id, userId, attempt.Id, taskId, "Preview",
+                sourceSha, reviewTreeSha, commandHash, integrationBranch,
+                null, null, null, reviewBaseBranch: "release/1.x");
+            await new GitLandCompletion().ApplyAsync(
+                _db, wrongBaseCommand, true, result, null,
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(LandingAttemptStatus.PreviewPending, attempt.Status);
+            Assert.Null(attempt.TargetHeadSha);
+
+            var command = CreateCommand(
+                device.Id, project.Id, userId, attempt.Id, taskId, "Preview",
+                sourceSha, reviewTreeSha, commandHash, integrationBranch,
+                null, null, null, reviewBaseBranch: reviewBaseBranch);
+            await new GitLandCompletion().ApplyAsync(
+                _db, command, true, result, null,
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(LandingAttemptStatus.Previewed, attempt.Status);
+            Assert.Equal(integrationBranch, attempt.TargetBranch);
+            Assert.Equal(targetHeadSha, attempt.TargetHeadSha);
+            Assert.Equal(candidateTreeSha, attempt.CandidateTreeSha);
+        }
+    }
+
+    [Fact]
     public async Task ExecuteCompletion_RecordsOnlyThePreviewedMergeEvidence()
     {
         var (org, project, device, userId) = CreateScope();
@@ -720,7 +786,8 @@ public sealed class GitLandCompletionTests : IDisposable
     private static WorkstationCommand CreateCommand(
         Guid deviceId, Guid projectId, Guid userId, Guid attemptId, Guid taskId,
         string action, string sourceSha, string reviewTreeSha, string checkCommandHash,
-        string targetBranch, string? targetHeadSha, string? targetTreeSha, string? mergeCommitSha)
+        string targetBranch, string? targetHeadSha, string? targetTreeSha, string? mergeCommitSha,
+        string? reviewBaseBranch = null)
     {
         var payload = new
         {
@@ -729,6 +796,7 @@ public sealed class GitLandCompletionTests : IDisposable
             landingAttemptId = attemptId,
             action,
             targetBranch,
+            reviewBaseBranch,
             sourceSha,
             reviewTreeSha,
             checkCommandHash,
