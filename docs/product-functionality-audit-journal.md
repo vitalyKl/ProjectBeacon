@@ -1102,3 +1102,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Verified `ProjectSearchHandler` uses bounded EF substring queries; the access boundary is delegated to `AuthorizationService`. The search execution path has no LLM, embedding, model provider or filesystem call.
 - Verified `AuthorizationService` derives decisions from actor identity, project/org scope, capability, membership and organization lifecycle. Operation status is read from persisted domain/application state, not generated model output.
 - Marked the non-LLM guardrail complete. The Notifications/Readiness contract remains in design-only state until recipients, event kinds, retention/erasure and opt-in credential/device consent are approved. No feed table, notification bell or automatic provider/MCP probe was introduced.
+
+## 2026-12-13 — Customer and Control Plane page-route inventory
+
+- Added `docs/customer-control-page-route-matrix-2026-12-13.md`, covering 39 Razor page files and 40 route templates: 9 anonymous entry points, 22 authenticated customer routes and 9 operator Control Plane routes.
+- Recorded each page route, layout, `[Authorize]` / `[AllowAnonymous]` metadata, ControlHostMiddleware and ControlPlaneHostGuard boundaries, resource/operator permission gates and the persisted operator role permission sets.
+- Confirmed the important distinction: customer `[Authorize]` is authentication only; resource access and writes remain in Application handlers. Control Plane pages require the database-backed `IAdminGate`; individual action writes add their own permission and TOTP elevation.
+- Linked the UI route map from the API authorization matrix without conflating the generated `/v1` endpoint inventory with Blazor page routes.
+- Kept Phase 0 route-by-route acceptance open pending direct Application handler entry-point review and browser role/route verification. No application behavior changed in this documentation PR.
