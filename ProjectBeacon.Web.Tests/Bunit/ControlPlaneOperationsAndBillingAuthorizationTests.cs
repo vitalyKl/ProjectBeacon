@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ProjectBeacon.Application.Admin;
 using ProjectBeacon.Application.Common;
 using ProjectBeacon.Application.Operations;
+using ProjectBeacon.Application.Organizations;
 using ProjectBeacon.Domain.Enums;
 
 namespace ProjectBeacon.Web.Tests.Bunit;
@@ -24,6 +25,7 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
             .Build());
         Bunit.Services.AddSingleton<IPlatformOperationsService>(_operations);
         Bunit.Services.AddSingleton<IPlatformContainerLogClient>(_containerLogs);
+        Bunit.Services.AddSingleton<IOrganizationAdminService, UnusedOrganizationAdminService>();
     }
 
     [Fact]
@@ -90,6 +92,42 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
                     new System.Security.Claims.Claim("control_plane", "true")
                 },
                 "ControlCookie");
+    }
+
+    private sealed class UnusedOrganizationAdminService : IOrganizationAdminService
+    {
+        public Task<Result<OrganizationAdminPage>> ListAsync(
+            AdminActor actor, string? search = null, int page = 1, int pageSize = 25,
+            CancellationToken ct = default) => throw new InvalidOperationException("Denied route must not read organizations.");
+
+        public Task<Result<OrganizationAdminDetails>> GetAsync(
+            AdminActor actor, Guid orgId, CancellationToken ct = default) =>
+            throw new InvalidOperationException("Denied route must not read organizations.");
+
+        public Task<Result<OperatorInviteCreated>> CreateAsync(
+            AdminActor actor, CreateOrganizationWithOwnerRequest request, CancellationToken ct = default) =>
+            throw new InvalidOperationException("Denied route must not create invitations.");
+
+        public Task<Result<OperatorInviteCreated>> InviteOwnerAsync(
+            AdminActor actor, Guid orgId, string email, CancellationToken ct = default) =>
+            throw new InvalidOperationException("Denied route must not create invitations.");
+
+        public Task<Result> RevokeInviteAsync(
+            AdminActor actor, Guid orgId, Guid inviteId, CancellationToken ct = default) =>
+            throw new InvalidOperationException("Denied route must not change invitations.");
+
+        public Task<Result> ChangeMemberRoleAsync(
+            AdminActor actor, Guid orgId, Guid userId, MemberRole role, CancellationToken ct = default) =>
+            throw new InvalidOperationException("Denied route must not change organization members.");
+
+        public Task<Result> SetAccountDisabledAsync(
+            AdminActor actor, Guid orgId, Guid userId, bool disabled, CancellationToken ct = default) =>
+            throw new InvalidOperationException("Denied route must not change account lifecycle.");
+
+        public Task<Result> SetLifecycleStatusAsync(
+            AdminActor actor, Guid orgId, OrganizationLifecycleStatus target, string reason,
+            CancellationToken ct = default) =>
+            throw new InvalidOperationException("Denied route must not change organization lifecycle.");
     }
 
     private sealed class TrackingPlatformOperationsService : IPlatformOperationsService
