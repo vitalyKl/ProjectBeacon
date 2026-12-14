@@ -393,7 +393,8 @@ else
     private bool _busy;
     private bool _canGovernance;
     private bool _hasMoreProposals;
-    private int _proposalOffset;
+    private DateTime? _proposalCursorCreatedAt;
+    private Guid? _proposalCursorId;
     private string? _error;
 
     private int OtherReviewItemCount =>
@@ -448,7 +449,8 @@ else
                 new ListProposalsQuery(
                     _project.Id,
                     Limit: ProposalPageSize + 1,
-                    Offset: _proposalOffset),
+                    BeforeCreatedAt: _proposalCursorCreatedAt,
+                    BeforeId: _proposalCursorId),
                 _actor);
             if (!page.Success)
             {
@@ -465,7 +467,11 @@ else
             foreach (var proposal in next)
                 _editedPayloads[proposal.Id] = proposal.AcceptedPayloadJson ?? proposal.PayloadJson;
 
-            _proposalOffset += ProposalPageSize;
+            if (next.Count > 0)
+            {
+                _proposalCursorCreatedAt = next[^1].CreatedAt;
+                _proposalCursorId = next[^1].Id;
+            }
             _hasMoreProposals = page.Value.Count > ProposalPageSize;
         }
         finally
@@ -497,7 +503,9 @@ else
                 return;
             }
             _proposals = proposals.Value!.Take(ProposalPageSize).ToList();
-            _proposalOffset = _proposals.Count;
+            var lastLoadedProposal = _proposals.LastOrDefault();
+            _proposalCursorCreatedAt = lastLoadedProposal?.CreatedAt;
+            _proposalCursorId = lastLoadedProposal?.Id;
             _hasMoreProposals = proposals.Value.Count > ProposalPageSize;
             _editedPayloads.Clear();
             foreach (var proposal in _proposals)
