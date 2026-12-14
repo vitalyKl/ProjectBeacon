@@ -113,6 +113,33 @@ public sealed class CurrentProjectLookupTests : IDisposable
     }
 
     [Fact]
+    public async Task PreferredSuspendedProjectFallsBackToAnotherActiveProject()
+    {
+        var suspendedOrg = Org.Create("Suspended preferred organization");
+        var activeOrg = Org.Create("Active fallback organization");
+        var suspendedProject = Project.Create("Suspended preferred project", null, suspendedOrg.Id);
+        var activeProject = Project.Create("Active fallback project", null, activeOrg.Id);
+        var user = User.Create("multi-org-member", "multi-org-member@example.test", "hash");
+        _db.Orgs.AddRange(suspendedOrg, activeOrg);
+        _db.Projects.AddRange(suspendedProject, activeProject);
+        _db.Users.Add(user);
+        _db.ProjectMembers.AddRange(
+            ProjectMember.Create(suspendedProject.Id, user.Id, MemberRole.Member),
+            ProjectMember.Create(activeProject.Id, user.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        suspendedOrg.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var (projectId, orgId) = await CurrentProjectLookup.ForUserAsync(
+            _db, user.Id, isAdmin: false, preferredProjectId: suspendedProject.Id,
+            ct: TestContext.Current.CancellationToken);
+
+        Assert.Equal(activeProject.Id, projectId);
+        Assert.Equal(activeOrg.Id, orgId);
+    }
+
+    [Fact]
     public async Task SystemAdminDoesNotResolveProjectsFromSuspendedOrganizations()
     {
         var org = Org.Create("Suspended administrator organization");
