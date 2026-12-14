@@ -11,6 +11,33 @@ using ProjectBeacon.Web.Shared;
 public sealed class UiNotificationServiceTests
 {
     [Fact]
+    public void ReportException_ReturnsDiagnosticIdForSafeUserMessage()
+    {
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
+            using var context = CreateContext();
+            var notifications = context.Services.GetRequiredService<IUiNotificationService>();
+
+            var diagnosticId = notifications.ReportException(
+                new InvalidOperationException("NpgsqlException: private-db.internal:5432"),
+                "AnErrorOccurred",
+                "load Control Plane data");
+
+            Assert.Matches("^[a-f0-9]{8}$", diagnosticId);
+            var message = notifications.FormatDiagnosticMessage("AnErrorOccurred", diagnosticId);
+            Assert.Contains(diagnosticId, message, StringComparison.Ordinal);
+            Assert.DoesNotContain("NpgsqlException", message, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-db.internal", message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+    }
+
+    [Fact]
     public void FormatFailure_IncludesOperationContextAndReturnedDetail()
     {
         var previousCulture = CultureInfo.CurrentUICulture;
