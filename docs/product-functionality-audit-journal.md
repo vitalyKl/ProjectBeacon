@@ -1198,3 +1198,6 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added a public deterministic ProposalReviewPolicy in the Application layer and made backend authorization and Inbox affordance visibility use the same target/operation predicate. Members can still review ordinary content proposals; governance proposals remain visible with an Owner/Admin-only hint and no action controls. Owners/Admins retain all review actions.
 - Added BUnit coverage with one ordinary proposal and four governance proposal shapes, asserting the Member sees exactly one action group and four read-only hints while the Owner sees five action groups and no hints.
 - Updated the authorization matrix to distinguish Decision/Constraint/Milestone and ContextSection Delete review from ordinary project-member review. Exact-head CI pending; no local .NET test run is claimed.
+
+
+- Batch-review hardening: the Inbox selection handler rejects non-reviewable governance proposals, and the batch accept loop rechecks the shared review policy before invoking Application handlers. BUnit now asserts disabled governance checkboxes for a Member and enabled review selection for an Owner.
