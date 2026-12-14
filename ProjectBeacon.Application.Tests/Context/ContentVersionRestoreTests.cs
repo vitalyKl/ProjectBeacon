@@ -573,6 +573,75 @@ public sealed class ContentVersionRestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ListContentVersions_RejectsHumanAndBoundReadTokensWhenOrganizationIsSuspended()
+    {
+        var task = TaskItem.Create("Suspended organization task history", _projectId);
+        _db.Tasks.Add(task);
+        _db.ContentVersions.AddRange(
+            ContentVersion.Create(
+                _projectId,
+                ContentTargetKind.ProjectDescription,
+                _projectId,
+                1,
+                """{"description":"Private project history"}""",
+                "Human",
+                _actorId.ToString("D")),
+            ContentVersion.Create(
+                _projectId,
+                ContentTargetKind.TaskDescription,
+                task.Id,
+                1,
+                """{"description":"Private task history","reviewNotes":null}""",
+                "Human",
+                _actorId.ToString("D")));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var org = await _db.Orgs.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == _db.Projects
+                .IgnoreQueryFilters()
+                .Where(project => project.Id == _projectId)
+                .Select(project => project.OrgId)
+                .Single(), TestContext.Current.CancellationToken);
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ListContentVersionsHandler(HandlerSqlite.Factory(_connection));
+        var human = await handler.HandleAsync(
+            _projectId,
+            ContentTargetKind.ProjectDescription,
+            _projectId,
+            HumanActor(),
+            ct: TestContext.Current.CancellationToken);
+        Assert.False(human.Success);
+        Assert.Equal(ErrorKind.Forbidden, human.Kind);
+
+        var contextReadToken = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, null, ApiTokenCapability.ContextRead);
+        var contextHistory = await handler.HandleAsync(
+            _projectId,
+            ContentTargetKind.ProjectDescription,
+            _projectId,
+            contextReadToken,
+            ct: TestContext.Current.CancellationToken);
+        Assert.False(contextHistory.Success);
+        Assert.Equal(ErrorKind.Forbidden, contextHistory.Kind);
+
+        var taskReadToken = contextReadToken with
+        {
+            Capabilities = ApiTokenCapability.TaskRead
+        };
+        var taskHistory = await handler.HandleAsync(
+            _projectId,
+            ContentTargetKind.TaskDescription,
+            task.Id,
+            taskReadToken,
+            ct: TestContext.Current.CancellationToken);
+        Assert.False(taskHistory.Success);
+        Assert.Equal(ErrorKind.Forbidden, taskHistory.Kind);
+    }
+
+    [Fact]
     public async Task ListDeletedContentTargets_RequiresProjectMembership()
     {
         var outsider = new ActorContext(
