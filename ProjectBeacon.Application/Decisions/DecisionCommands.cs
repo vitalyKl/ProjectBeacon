@@ -165,20 +165,22 @@ public class AcceptDecisionHandler
     }
 
     public async Task<Result<DecisionDto>> HandleAsync(
-        Guid decisionId, ActorContext actor, CancellationToken ct = default)
+        Guid projectId, Guid decisionId, ActorContext actor, CancellationToken ct = default)
     {
         if (!actor.IsHuman || actor.UserId is null)
             return Result.Forbidden<DecisionDto>("Only a human Owner/Admin can accept a decision.");
 
         await using var db = _dbFactory.CreateDbContext();
-        var decision = await db.Decisions.FindAsync([decisionId], ct);
-        if (decision is null)
-            return Result.Failure<DecisionDto>("Decision not found.");
         var permission = await _authorization.CanAsync(
             db, actor, ResourceType.Project, AuthAction.Administer,
-            projectId: decision.ProjectId, ct: ct);
+            projectId: projectId, ct: ct);
         if (!permission.Success)
             return Result.Forbidden<DecisionDto>("Only a project or organization Owner/Admin can accept decisions.");
+
+        var decision = await db.Decisions.FirstOrDefaultAsync(
+            item => item.Id == decisionId && item.ProjectId == projectId, ct);
+        if (decision is null)
+            return Result.Failure<DecisionDto>("Decision not found.");
 
         var previousRevision = decision.Revision;
         decision.Accept();
@@ -222,20 +224,22 @@ public class DeprecateDecisionHandler
     }
 
     public async Task<Result<DecisionDto>> HandleAsync(
-        Guid decisionId, ActorContext actor, CancellationToken ct = default)
+        Guid projectId, Guid decisionId, ActorContext actor, CancellationToken ct = default)
     {
         if (!actor.IsHuman || actor.UserId is null)
             return Result.Forbidden<DecisionDto>("Only a human Owner/Admin can deprecate a decision.");
 
         await using var db = _dbFactory.CreateDbContext();
-        var decision = await db.Decisions.FindAsync([decisionId], ct);
-        if (decision is null)
-            return Result.Failure<DecisionDto>("Decision not found.");
         var permission = await _authorization.CanAsync(
             db, actor, ResourceType.Project, AuthAction.Administer,
-            projectId: decision.ProjectId, ct: ct);
+            projectId: projectId, ct: ct);
         if (!permission.Success)
             return Result.Forbidden<DecisionDto>("Only a project or organization Owner/Admin can deprecate decisions.");
+
+        var decision = await db.Decisions.FirstOrDefaultAsync(
+            item => item.Id == decisionId && item.ProjectId == projectId, ct);
+        if (decision is null)
+            return Result.Failure<DecisionDto>("Decision not found.");
 
         var previousRevision = decision.Revision;
         decision.Deprecate();
@@ -278,7 +282,7 @@ public class SupersedeDecisionHandler
     }
 
     public async Task<Result<DecisionDto>> HandleAsync(
-        Guid decisionId, Guid replacementId, ActorContext actor, CancellationToken ct = default)
+        Guid projectId, Guid decisionId, Guid replacementId, ActorContext actor, CancellationToken ct = default)
     {
         if (!actor.IsHuman || actor.UserId is null)
             return Result.Forbidden<DecisionDto>("Only a human Owner/Admin can supersede a decision.");
@@ -286,17 +290,20 @@ public class SupersedeDecisionHandler
             return Result.Failure<DecisionDto>("Replacement must be a different decision.");
 
         await using var db = _dbFactory.CreateDbContext();
-        var decision = await db.Decisions.FindAsync([decisionId], ct);
-        if (decision is null)
-            return Result.Failure<DecisionDto>("Decision not found.");
         var permission = await _authorization.CanAsync(
             db, actor, ResourceType.Project, AuthAction.Administer,
-            projectId: decision.ProjectId, ct: ct);
+            projectId: projectId, ct: ct);
         if (!permission.Success)
             return Result.Forbidden<DecisionDto>("Only a project or organization Owner/Admin can supersede decisions.");
 
-        var replacement = await db.Decisions.FindAsync([replacementId], ct);
-        if (replacement is null || replacement.ProjectId != decision.ProjectId)
+        var decision = await db.Decisions.FirstOrDefaultAsync(
+            item => item.Id == decisionId && item.ProjectId == projectId, ct);
+        if (decision is null)
+            return Result.Failure<DecisionDto>("Decision not found.");
+
+        var replacement = await db.Decisions.FirstOrDefaultAsync(
+            item => item.Id == replacementId && item.ProjectId == projectId, ct);
+        if (replacement is null)
             return Result.Failure<DecisionDto>("Replacement not found.");
 
         try
