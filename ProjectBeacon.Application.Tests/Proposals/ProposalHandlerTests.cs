@@ -1537,6 +1537,34 @@ public sealed class ProposalHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ProjectBoundContextReadTokenWithoutLiveActorSessionCannotCreateProposal()
+    {
+        var manualProjectToken = new ActorContext(
+            ActorType.ApiToken,
+            _userId,
+            false,
+            Guid.NewGuid(),
+            null,
+            _projectId,
+            _orgId,
+            ApiTokenCapability.ContextRead);
+
+        var result = await new CreateProposalHandler(
+                HandlerSqlite.Factory(_connection),
+                new EfAuditWriter())
+            .HandleAsync(
+                new CreateProposalCommand(
+                    _projectId,
+                    Request() with { IdempotencyKey = "context-read-without-actor-session" },
+                    manualProjectToken),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        Assert.Empty(await _db.Proposals.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ApiTokenWithoutContextReadCannotCreateProposal()
     {
         var tokenActor = new ActorContext(
