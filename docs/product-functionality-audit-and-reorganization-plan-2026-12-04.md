@@ -2,13 +2,13 @@
 
 Дата исходного аудита: 4 декабря 2026  
 Последнее обновление продуктовых решений: 5 декабря 2026  
-Последняя сверка реализации и статусов: 9 декабря 2026  
-Проверенный `main`: `279a05ccb91cb49530fd71368dbea39e38900092`  
+Последняя сверка реализации и статусов: 15 декабря 2026  
+Проверенный `main`: `0d8a3c3053c005756bd8b0733e970cf27a87e5a3`  
 Базовая ветка: main  
 Базовый commit: e3dc3ff0f5e3aab800ee1ba144cf2a9c2a674701  
 Версия: 0.7.6.0  
 Рабочая ветка: audit/product-model-decisions-2026-12-05  
-Статус: аудит находится в исполнении. Продуктовые решения 5 декабря приняты и задокументированы; реализация ведётся отдельными проверяемыми workstream/PR. Статусы сверены с `main` на 8 декабря 2026.
+Статус: аудит находится в исполнении. Продуктовые решения 5 декабря приняты и задокументированы; реализация ведётся отдельными проверяемыми workstream/PR. Статусы сверены с `main` на 15 декабря 2026.
 
 ## 1. Резюме
 
@@ -576,6 +576,7 @@ Scope and sequence:
 - [x] Сверить main и зафиксировать этот audit plan.
 - [ ] Завершить route-by-route сверку customer/control pages и permissions; базовая role/scope модель и representative UI/backend checks уже описаны в §6.4, но полный маршрутный inventory ещё не закрыт.
 **Progress 13 Dec 2026:** First-pass customer/Control Plane Razor route inventory is now recorded in `docs/customer-control-page-route-matrix-2026-12-13.md`: 39 page files, 40 route templates, 9 anonymous entry points, 22 authenticated customer pages and 9 Control Plane routes. The matrix records host/layout boundaries, page-level authentication, operator permission gates, customer resource-scope ownership and the role permission sets. It explicitly does not treat `[Authorize]` as resource authorization. The checklist remains open until direct Application handler entry points outside the current UI/API call graph and browser role/route acceptance are completed.
+**Progress 15 Dec 2026:** The direct Application handler entry-point review outside the UI/API call graph is complete. Worker `LandingAutomationService` dispatches only through `ExecuteLandingHandler`/`RevertLandingHandler` into `EnqueueCommandHandler`, which authorizes via canonical `AuthorizationService.CanAsync(ProjectRuntime, Execute)` with active Project/Org lifecycle checks at preflight and inside the transaction-locked recheck (PR #554). `ExpiredRecordsCleanupService` performs direct EF cleanup whose 22 `IgnoreQueryFilters()` call sites are covered by the reviewed allowlist. `PipelineActorQueueDispatcher` carries no internal authorization and relies on its callers (device/pipeline completion callbacks, now lifecycle-guarded by PR #555, and `StaleCommandRecoveryService`); whether a Suspended organization's pipeline should keep advancing Actor turns is recorded as an open product question, not a code gap. The CLI is client-side only (no direct DB handler entry points), OpsAgent has no Application usage, and the Infrastructure background services (`LlamaSwapSupervisor`, `PlatformHeartbeatHostedService`) are infra-level rather than Application handlers. All production `IgnoreQueryFilters()` call sites, including Worker services, are covered by the reviewed 55-entry allowlist and enforced by `IgnoreQueryFiltersAllowlistTests`. What remains open on this checklist item: browser direct-route acceptance for customer and Control Plane by role, and the screenshots baseline.
 - [x] Обновить authoritative feature index (features.md) по фактическим функциям продукта.
 - [x] Исправить устаревшие runtime и workstation-command statements в mcp-host.md и SECURITY.md.
 - [x] Обновить README navigation groups и назначение Command Palette / ChatDock.
@@ -692,7 +693,8 @@ This closes only the deterministic non-LLM guardrail. Notification recipients/ev
 - [ ] Проверка empty/loading/error/queued/running/waiting/success/failed/offline states.
 - [ ] Проверка маршрутов и прав для Org Owner/Admin/Member, Project Owner/Admin/Member и operator roles.
 - [ ] Проверка UI/API/MCP parity для изменённых функций.
-- [ ] Обновить feature index, README, design doc, UI spec и соответствующие contract docs.
+- [x] Обновить feature index, README, design doc, UI spec и соответствующие contract docs.
+**Progress 15 Dec 2026:** Documentation sync verified after the 14–15 Dec merge wave: the feature index (`dotnet project docs/features.md`) already describes the shipped Search v1 contract and the Active-organization project read-model boundary (updated in PR #552); README navigation and the UI Migration Specification were reconciled in the Phase 0 items above; the current authorization matrix was updated for the lifecycle enforcement landed by PRs #549/#552/#554/#555 (customer project read models exclude inactive organizations, command enqueue authorizes through canonical AuthorizationService, device Chat callbacks and harness credential refresh require the active-tenant project lock). Historical snapshots (November Import roadmap, UI journal) remain in place and are not treated as replaced plans.
 - [ ] Архивировать только действительно заменённые планы; не удалять исторические решения и принятые ADR.
 
 Критерий выхода: зеленый CI на итоговом SHA, browser validation и обновлённые docs, которые соответствуют реальному приложению.
