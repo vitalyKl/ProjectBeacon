@@ -73,7 +73,7 @@ public class CreateConstraintHandler
         await using var db = _dbFactory.CreateDbContext();
         var permission = await KnowledgeWriteAuthorization.CanWriteAsync(
             db, _authorization, actor, ResourceType.Constraint, AuthAction.Create,
-            request.ProjectId, ct);
+            request.ProjectId, McpToolNames.ConstraintPropose, ct);
         if (!permission.Success)
             return Result.Failure<ConstraintDto>(permission);
 
