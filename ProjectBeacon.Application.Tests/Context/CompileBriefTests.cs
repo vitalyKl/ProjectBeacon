@@ -3,6 +3,7 @@ namespace ProjectBeacon.Application.Tests.Context;
 using Application.Common;
 using Application.Authorization;
 using Application.Context;
+using Domain.Common;
 using Domain.Entities.Context;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
