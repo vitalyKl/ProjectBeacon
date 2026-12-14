@@ -480,10 +480,35 @@ public sealed class CompileBriefTests : IDisposable
     [Fact]
     public async Task UpsertContextDraft_IsIdempotentForItsAuthorAndProtectsOtherAuthors()
     {
+        var task = TaskItem.Create("Create the project knowledge draft.", _projectId);
+        var subtask = Subtask.Create(
+            "Create and maintain a reviewable project knowledge draft.",
+            task.Id,
+            _projectId,
+            allowedMcpTools: [McpToolNames.ContextCreateDraft],
+            profileKey: "knowledge-curator");
+        subtask.Start();
+        var session = PipelineSession.Create(
+            task.Id,
+            _projectId,
+            PipelineRole.Actor,
+            "Create the project knowledge draft.",
+            subtask.Id);
+        session.Launch();
+        _db.Tasks.Add(task);
+        _db.Subtasks.Add(subtask);
+        _db.PipelineSessions.Add(session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
         var handler = new UpsertContextNodeHandler(HandlerSqlite.Factory(_connection));
         var agent = new ActorContext(
             ActorType.ApiToken, null, false, Guid.NewGuid(), null,
-            _projectId, null, ApiTokenCapability.ContextRead);
+            _projectId, _orgId,
+            ApiTokenCapability.ContextRead | ApiTokenCapability.SessionDrive,
+            PipelineRole: PipelineRole.Actor,
+            PipelineTaskId: task.Id,
+            PipelineSubtaskId: subtask.Id,
+            PipelineSessionId: session.Id);
         UpsertContextNodeCommand Command(string body, int? expectedRevision = null) => new(
             new UpsertContextNodeRequest(
                 _projectId, "Goals", body, "goals", ContextScopeType.Project,
