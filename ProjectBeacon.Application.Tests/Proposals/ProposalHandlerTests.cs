@@ -1772,6 +1772,80 @@ public sealed class ProposalHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ListProposals_UsesStableCursorAcrossTimestampTies()
+    {
+        var createdAt = DateTime.UtcNow;
+        var proposals = Enumerable.Range(0, 101)
+            .Select(index => Proposal.Create(
+                _projectId,
+                null,
+                null,
+                null,
+                ContentTargetKind.ProjectDescription,
+                _projectId,
+                ProposalOperation.Update,
+                1,
+                new string('a', 64),
+                """{"description":"Cursor proposal"}""",
+                "Proposal used to verify stable cursor ordering.",
+                ProposalAuthorKind.Human,
+                _userId,
+                null,
+                null,
+                "Human",
+                $"cursor-pagination-{index}",
+                createdAt))
+            .ToList();
+        _db.Proposals.AddRange(proposals);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ListProposalsHandler(
+            HandlerSqlite.Factory(_connection),
+            new EfAuditWriter());
+
+        var first = await handler.HandleAsync(
+            new ListProposalsQuery(_projectId, Limit: 50),
+            HumanActor(),
+            TestContext.Current.CancellationToken);
+        Assert.True(first.Success, first.Error);
+        Assert.Equal(50, first.Value!.Count);
+
+        var second = await handler.HandleAsync(
+            new ListProposalsQuery(
+                _projectId,
+                Limit: 50,
+                BeforeCreatedAt: first.Value[^1].CreatedAt,
+                BeforeId: first.Value[^1].Id),
+            HumanActor(),
+            TestContext.Current.CancellationToken);
+        Assert.True(second.Success, second.Error);
+        Assert.Equal(50, second.Value!.Count);
+
+        var third = await handler.HandleAsync(
+            new ListProposalsQuery(
+                _projectId,
+                Limit: 50,
+                BeforeCreatedAt: second.Value[^1].CreatedAt,
+                BeforeId: second.Value[^1].Id),
+            HumanActor(),
+            TestContext.Current.CancellationToken);
+        Assert.True(third.Success, third.Error);
+        Assert.Single(third.Value!);
+
+        var cursorIds = first.Value.Select(item => item.Id)
+            .Concat(second.Value.Select(item => item.Id))
+            .Concat(third.Value.Select(item => item.Id))
+            .ToList();
+        Assert.Equal(101, cursorIds.Count);
+        Assert.Equal(101, cursorIds.Distinct().Count());
+        Assert.Equal(
+            proposals.OrderByDescending(item => item.CreatedAt)
+                .ThenByDescending(item => item.Id.ToString())
+                .Select(item => item.Id),
+            cursorIds);
+    }
+
+    [Fact]
     public async Task NonMemberCannotAcceptOrRejectProjectProposals()
     {
         var factory = HandlerSqlite.Factory(_connection);
