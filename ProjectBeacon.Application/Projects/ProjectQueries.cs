@@ -152,7 +152,9 @@ public record ListMyProjectsDto(
     IReadOnlyList<ProjectSummaryDto> Projects,
     IReadOnlyList<RecentTaskDto> RecentTasks);
 /// <summary>
-/// Lists projects the caller can access through direct project membership or inherited organization administration, with task counts.
+/// Lists non-deleted projects in active organizations that the caller can access through direct
+/// project membership or inherited organization Owner/Admin rights, with task counts.
+/// System Admin does not bypass organization lifecycle in this customer read model.
 /// </summary>
 public class ListMyProjectsHandler
 {
