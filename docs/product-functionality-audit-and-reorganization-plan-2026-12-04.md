@@ -284,7 +284,7 @@ Delivery не дублирует Task Detail. В задаче остаётся �
 |---|---|---|
 | Command Palette | Есть, выполняет навигацию по известным маршрутам | KEEP, переименовать/объяснить как навигацию и команды |
 | Search across project data | `/search`, Ctrl+K, desktop navigation and mobile More | IMPLEMENTED — PR #411 merged 9 Dec 2026; exact-head Linux/PostgreSQL, Windows and macOS CI green | Deterministic project-scoped substring search covers metadata, tasks, Context, Decisions, feature-gated Releases and Reports; verified human + Project Read; exact ProjectId/EF/RLS enforced. No RAG, embedding or filesystem search. |
-| Snackbar/operation notifications | Есть общий UI notification service | KEEP как краткая обратная связь, не заменять toast-уведомлениями все события |
+| Snackbar/operation notifications | Есть общий UI notification service; customer и Control Plane страницы используют единый `IUiNotificationService` | KEEP как краткая обратная связь, не заменять toast-уведомлениями все события; unexpected exceptions должны идти через diagnostic ID, а не показывать технический detail |
 | Needs Attention / Inbox badge | Частичные сигналы в разных местах | GROUP в общий notification/attention read model |
 | Notification center | Не обнаружен | GAP |
 | Recent activity | Есть ограниченная активность на Dashboard | GAP для полноценной фильтруемой истории событий проекта |

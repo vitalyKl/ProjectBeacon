@@ -13,7 +13,6 @@
 @inject IAdminGate AdminGate
 @inject BillingPlanAdminService BillingPlanCatalog
 @inject NavigationManager Navigation
-@inject ISnackbar Snackbar
 
 <PageTitle>Control — Billing plans</PageTitle>
 
@@ -223,7 +222,7 @@
         {
             _authorized = false;
             _plans.Clear();
-            Snackbar.Add("BillingRead permission is no longer available.", Severity.Warning);
+            Notifications.Add("BillingRead permission is no longer available.", Severity.Warning);
             return;
         }
 
@@ -232,9 +231,9 @@
         {
             _plans = (await BillingPlanCatalog.ListAsync(access.Value)).ToList();
         }
-        catch
+        catch (Exception ex)
         {
-            Snackbar.Add("Could not load the billing plan catalog.", Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "load billing plan catalog");
         }
         finally
         {
@@ -279,7 +278,7 @@
             requireElevation: true);
         if (!access.Success || access.Value is null)
         {
-            Snackbar.Add("Plan changes require BillingManage and a current TOTP unlock.", Severity.Warning);
+            Notifications.Add("Plan changes require BillingManage and a current TOTP unlock.", Severity.Warning);
             return;
         }
 
@@ -310,25 +309,25 @@
                 features,
                 _isActive);
             await BillingPlanCatalog.SaveAsync(request, access.Value);
-            Snackbar.Add("Billing plan saved.", Severity.Success);
+            Notifications.Add("Billing plan saved.", Severity.Success);
             _editing = false;
             await Reload();
         }
         catch (JsonException)
         {
-            Snackbar.Add("Limits must be a valid JSON object.", Severity.Warning);
+            Notifications.Add("Limits must be a valid JSON object.", Severity.Warning);
         }
         catch (ArgumentException exception)
         {
-            Snackbar.Add(exception.Message, Severity.Warning);
+            Notifications.Add(exception.Message, Severity.Warning);
         }
         catch (UnauthorizedAccessException)
         {
-            Snackbar.Add("Billing plan management is not authorized.", Severity.Warning);
+            Notifications.Add("Billing plan management is not authorized.", Severity.Warning);
         }
-        catch
+        catch (Exception ex)
         {
-            Snackbar.Add("Could not save the billing plan.", Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "save billing plan");
         }
         finally
         {

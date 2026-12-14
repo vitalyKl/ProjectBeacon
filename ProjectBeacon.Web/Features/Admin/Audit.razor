@@ -13,7 +13,6 @@
 @inject IAdminGate AdminGate
 @inject IAuditReader AuditReader
 @inject NavigationManager Navigation
-@inject ISnackbar Snackbar
 
 <PageTitle>@L["AuditLog"]</PageTitle>
 
@@ -287,7 +286,7 @@ else
             || !TryGuid(_actorTokenId, out var actorTokenId)
             || !TryGuid(_actorDeviceId, out var actorDeviceId))
         {
-            Snackbar.Add(L["AuditInvalidGuid"].Value, Severity.Warning);
+            Notifications.Add(L["AuditInvalidGuid"].Value, Severity.Warning);
             return;
         }
 
@@ -296,7 +295,7 @@ else
             || !TryUtc(_fromUtc, out var fromUtc)
             || !TryUtc(_toUtc, out var toUtc))
         {
-            Snackbar.Add(L["AuditInvalidFilter"].Value, Severity.Warning);
+            Notifications.Add(L["AuditInvalidFilter"].Value, Severity.Warning);
             return;
         }
 
@@ -314,11 +313,11 @@ else
         }
         catch (ArgumentException ex)
         {
-            Snackbar.Add(ex.Message, Severity.Warning);
+            Notifications.Add(ex.Message, Severity.Warning);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            Snackbar.Add(L["AnErrorOccurred"].Value, Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "load audit events");
         }
         finally
         {
@@ -330,7 +329,7 @@ else
     {
         if (!await EnsureAuditAccessAsync() || !_canExport)
         {
-            Snackbar.Add(L["AuditAccessDenied"].Value, Severity.Warning);
+            Notifications.Add(L["AuditAccessDenied"].Value, Severity.Warning);
             return;
         }
 

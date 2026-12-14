@@ -20,7 +20,6 @@
 @inject IEntitlementService Entitlements
 @inject BillingPlanAdminService BillingPlanCatalog
 @inject NavigationManager Navigation
-@inject ISnackbar Snackbar
 @inject IDialogService Dialogs
 
 <PageTitle>Control — Organizations</PageTitle>
@@ -637,7 +636,7 @@
             if (!result.Success)
             {
                 _detail = null;
-                Snackbar.Add(result.Error ?? "Could not load organization.", Severity.Error);
+                Notifications.Add(result.Error ?? "Could not load organization.", Severity.Error);
                 return;
             }
             _detail = result.Value;
@@ -678,7 +677,7 @@
             _organizations = result.Value!.Items.ToList();
             _totalCount = result.Value.TotalCount;
         }
-        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        catch (Exception ex) { Notifications.ReportException(ex, "AnErrorOccurred", "manage organizations in Control Plane"); }
         finally { _loading = false; }
     }
 
@@ -693,10 +692,10 @@
             if (!result.Success) throw new InvalidOperationException(result.Error ?? "Could not create organization.");
             _createdInvite = result.Value;
             _newName = _newDescription = _ownerEmail = string.Empty;
-            Snackbar.Add("Organization and owner invitation created.", Severity.Success);
+            Notifications.Add("Organization and owner invitation created.", Severity.Success);
             await LoadList();
         }
-        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Warning); }
+        catch (Exception ex) { Notifications.ReportException(ex, "AnErrorOccurred", "manage organizations in Control Plane"); }
         finally { _saving = false; }
     }
 
@@ -711,10 +710,10 @@
             if (!result.Success) throw new InvalidOperationException(result.Error ?? "Could not invite owner.");
             _createdInvite = result.Value;
             _inviteEmail = string.Empty;
-            Snackbar.Add("Owner invitation created.", Severity.Success);
+            Notifications.Add("Owner invitation created.", Severity.Success);
             await ReloadDetail();
         }
-        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Warning); }
+        catch (Exception ex) { Notifications.ReportException(ex, "AnErrorOccurred", "manage organizations in Control Plane"); }
         finally { _saving = false; }
     }
 
@@ -723,8 +722,8 @@
         if (OrganizationId is not { } orgId
             || !await EnsurePermissionAsync(OperatorPermission.OrganizationsManage | OperatorPermission.UsersManage, requireElevation: true)) return;
         var result = await OrganizationAdmin.RevokeInviteAsync(await CurrentAdminActor(OperatorPermission.OrganizationsManage | OperatorPermission.UsersManage, requireElevation: true), orgId, inviteId);
-        if (!result.Success) Snackbar.Add(result.Error ?? "Could not revoke invitation.", Severity.Error);
-        else { Snackbar.Add("Invitation revoked.", Severity.Success); await ReloadDetail(); }
+        if (!result.Success) Notifications.Add(result.Error ?? "Could not revoke invitation.", Severity.Error);
+        else { Notifications.Add("Invitation revoked.", Severity.Success); await ReloadDetail(); }
     }
 
     private MemberRole SelectedRole(OrganizationAdminMember member) =>
@@ -754,10 +753,10 @@
             var result = await OrganizationAdmin.ChangeMemberRoleAsync(actor, orgId, userId, role);
             if (!result.Success)
                 throw new InvalidOperationException(result.Error ?? "Could not change member role.");
-            Snackbar.Add("Organization member role updated.", Severity.Success);
+            Notifications.Add("Organization member role updated.", Severity.Success);
             await ReloadDetail();
         }
-        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Warning); }
+        catch (Exception ex) { Notifications.ReportException(ex, "AnErrorOccurred", "manage organizations in Control Plane"); }
         finally { _saving = false; }
     }
 
@@ -786,10 +785,10 @@
             var result = await OrganizationAdmin.SetAccountDisabledAsync(actor, orgId, userId, disabled);
             if (!result.Success)
                 throw new InvalidOperationException(result.Error ?? $"Could not {action} account.");
-            Snackbar.Add(disabled ? "Global account disabled." : "Global account enabled.", Severity.Success);
+            Notifications.Add(disabled ? "Global account disabled." : "Global account enabled.", Severity.Success);
             await ReloadDetail();
         }
-        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Warning); }
+        catch (Exception ex) { Notifications.ReportException(ex, "AnErrorOccurred", "manage organizations in Control Plane"); }
         finally { _saving = false; }
     }
 
@@ -810,7 +809,7 @@
         var reason = _lifecycleReason.Trim();
         if (reason.Length is < 3 or > 500)
         {
-            Snackbar.Add("Enter a reason between 3 and 500 characters.", Severity.Warning);
+            Notifications.Add("Enter a reason between 3 and 500 characters.", Severity.Warning);
             return;
         }
 
@@ -835,11 +834,11 @@
             if (!result.Success)
                 throw new InvalidOperationException(result.Error ?? "Could not change organization lifecycle.");
             _lifecycleReason = string.Empty;
-            Snackbar.Add($"Organization lifecycle changed to {target}.", Severity.Success);
+            Notifications.Add($"Organization lifecycle changed to {target}.", Severity.Success);
             await ReloadDetail();
             await LoadList();
         }
-        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Warning); }
+        catch (Exception ex) { Notifications.ReportException(ex, "AnErrorOccurred", "manage organizations in Control Plane"); }
         finally { _saving = false; }
     }
 
@@ -877,12 +876,14 @@
                 ends, limits, features, _reason);
             var result = await Entitlements.GrantAsync(request, await CurrentAdminActor(OperatorPermission.EntitlementsManage, requireElevation: true));
             if (!result.Success) throw new InvalidOperationException(result.Error ?? "Could not grant Alpha access.");
-            Snackbar.Add("Alpha access granted.", Severity.Success);
+            Notifications.Add("Alpha access granted.", Severity.Success);
             _reason = "alpha_access";
             _endsAt = string.Empty;
             await LoadEntitlements(orgId);
         }
-        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Warning); }
+        catch (ArgumentException ex) { Notifications.Warning(ex.Message); }
+        catch (System.Text.Json.JsonException) { Notifications.Warning("Limits must be a valid JSON object."); }
+        catch (Exception ex) { Notifications.ReportException(ex, "AnErrorOccurred", "grant organization entitlement"); }
         finally { _saving = false; }
     }
 
@@ -907,7 +908,7 @@
         catch (Exception ex)
         {
             _productionPlans = [];
-            Snackbar.Add(ex.Message, Severity.Warning);
+            Notifications.ReportException(ex, "AnErrorOccurred", "manage organizations in Control Plane");
         }
     }
 
@@ -923,7 +924,7 @@
             item.IsActive && string.Equals(item.Key, _productionPlanKey, StringComparison.Ordinal));
         if (plan is null)
         {
-            Snackbar.Add("Select an active production plan.", Severity.Warning);
+            Notifications.Add("Select an active production plan.", Severity.Warning);
             return;
         }
 
@@ -937,7 +938,7 @@
                     out var parsedEnd)
                 || parsedEnd.Offset != TimeSpan.Zero)
             {
-                Snackbar.Add("Period end must be a valid ISO-8601 UTC timestamp ending in Z or +00:00.", Severity.Warning);
+                Notifications.Add("Period end must be a valid ISO-8601 UTC timestamp ending in Z or +00:00.", Severity.Warning);
                 return;
             }
 
@@ -946,19 +947,19 @@
 
         if ((plan.Cadence is BillingCadence.Monthly or BillingCadence.Annual) && periodEnd is null)
         {
-            Snackbar.Add("Monthly and annual plans require an explicit current-period end.", Severity.Warning);
+            Notifications.Add("Monthly and annual plans require an explicit current-period end.", Severity.Warning);
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_billingReference) || _billingReference.Trim().Length > 128)
         {
-            Snackbar.Add("Enter a manual invoice or receipt reference (1–128 characters).", Severity.Warning);
+            Notifications.Add("Enter a manual invoice or receipt reference (1–128 characters).", Severity.Warning);
             return;
         }
 
         if (string.IsNullOrWhiteSpace(_conversionReason) || _conversionReason.Trim().Length > 500)
         {
-            Snackbar.Add("Enter a conversion reason (1–500 characters).", Severity.Warning);
+            Notifications.Add("Enter a conversion reason (1–500 characters).", Severity.Warning);
             return;
         }
 
@@ -990,7 +991,7 @@
             if (!result.Success)
                 throw new InvalidOperationException(result.Error ?? "Could not convert Alpha access to Production.");
 
-            Snackbar.Add("Organization converted to Production. Its identity and customer data were preserved.", Severity.Success);
+            Notifications.Add("Organization converted to Production. Its identity and customer data were preserved.", Severity.Success);
             _billingReference = string.Empty;
             _productionEndsAt = string.Empty;
             _conversionReason = "alpha_to_production";
@@ -999,7 +1000,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Warning);
+            Notifications.ReportException(ex, "AnErrorOccurred", "manage organizations in Control Plane");
         }
         finally
         {
@@ -1011,8 +1012,8 @@
     {
         if (!await EnsurePermissionAsync(OperatorPermission.EntitlementsManage, requireElevation: true)) return;
         var result = await Entitlements.RevokeAsync(entitlementId, "operator_revoked", await CurrentAdminActor(OperatorPermission.EntitlementsManage, requireElevation: true));
-        if (!result.Success) Snackbar.Add(result.Error ?? "Could not revoke Alpha access.", Severity.Error);
-        else { Snackbar.Add("Alpha access revoked.", Severity.Success); await LoadEntitlements(OrganizationId!.Value); }
+        if (!result.Success) Notifications.Add(result.Error ?? "Could not revoke Alpha access.", Severity.Error);
+        else { Notifications.Add("Alpha access revoked.", Severity.Success); await LoadEntitlements(OrganizationId!.Value); }
     }
 
     private async Task ReloadDetail()
@@ -1062,7 +1063,7 @@
         if (result.Success) return true;
         if (requireElevation)
         {
-            Snackbar.Add("Sensitive changes require an active TOTP unlock. Enter a current authenticator code in the top bar.", Severity.Warning);
+            Notifications.Add("Sensitive changes require an active TOTP unlock. Enter a current authenticator code in the top bar.", Severity.Warning);
             return false;
         }
         if (permission == OperatorPermission.OrganizationsRead)
@@ -1075,7 +1076,7 @@
             _canManageOrganizations = false;
         if (permission == OperatorPermission.EntitlementsManage)
             _canManageEntitlements = false;
-        Snackbar.Add("Operator permission is no longer available. Reload the Control Plane session.", Severity.Warning);
+        Notifications.Add("Operator permission is no longer available. Reload the Control Plane session.", Severity.Warning);
         return false;
     }
 }

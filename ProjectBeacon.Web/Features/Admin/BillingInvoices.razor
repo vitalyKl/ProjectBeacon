@@ -15,7 +15,6 @@
 @inject BillingInvoiceAdminService InvoiceAdmin
 @inject IOrganizationAdminService OrganizationAdmin
 @inject NavigationManager Navigation
-@inject ISnackbar Snackbar
 @inject IDialogService Dialogs
 @inject TimeProvider Clock
 
@@ -251,7 +250,7 @@
             _authorized = false;
             _invoices.Clear();
             _selected = null;
-            Snackbar.Add("BillingRead permission is no longer available.", Severity.Warning);
+            Notifications.Add("BillingRead permission is no longer available.", Severity.Warning);
             return;
         }
 
@@ -262,9 +261,9 @@
             if (_selected is not null)
                 _selected = _invoices.FirstOrDefault(invoice => invoice.Id == _selected.Id);
         }
-        catch
+        catch (Exception ex)
         {
-            Snackbar.Add("Could not load billing invoices.", Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "load billing invoices");
         }
         finally
         {
@@ -279,14 +278,14 @@
             ActorContextFactory.FromPrincipal(principal), OperatorPermission.OrganizationsRead);
         if (!access.Success || access.Value is null)
         {
-            Snackbar.Add("OrganizationsRead permission is required to issue an invoice.", Severity.Warning);
+            Notifications.Add("OrganizationsRead permission is required to issue an invoice.", Severity.Warning);
             return;
         }
 
         var result = await OrganizationAdmin.ListAsync(access.Value, _organizationSearch, 1, 25);
         if (!result.Success)
         {
-            Snackbar.Add(result.Error ?? "Could not search organizations.", Severity.Error);
+            Notifications.Add(result.Error ?? "Could not search organizations.", Severity.Error);
             return;
         }
         _organizations = result.Value!.Items.ToList();
@@ -315,12 +314,12 @@
             return;
         if (_orgId == Guid.Empty)
         {
-            Snackbar.Add("Select an organization first.", Severity.Warning);
+            Notifications.Add("Select an organization first.", Severity.Warning);
             return;
         }
         if (!long.TryParse(_amountMinor, NumberStyles.None, CultureInfo.InvariantCulture, out var amount))
         {
-            Snackbar.Add("Amount must be a whole integer in minor currency units.", Severity.Warning);
+            Notifications.Add("Amount must be a whole integer in minor currency units.", Severity.Warning);
             return;
         }
         if (!DateTimeOffset.TryParse(
@@ -329,7 +328,7 @@
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
                 out var dueAt))
         {
-            Snackbar.Add("Due time must be a valid ISO-8601 UTC timestamp.", Severity.Warning);
+            Notifications.Add("Due time must be a valid ISO-8601 UTC timestamp.", Severity.Warning);
             return;
         }
 
@@ -340,14 +339,14 @@
             var invoice = await InvoiceAdmin.IssueAsync(
                 new IssueBillingInvoiceRequest(_orgId, _description, amount, _currency, dueAt),
                 actor);
-            Snackbar.Add($"Invoice {invoice.Number} issued.", Severity.Success);
+            Notifications.Add($"Invoice {invoice.Number} issued.", Severity.Success);
             _issuing = false;
             await Reload();
             SelectInvoice(invoice);
         }
         catch (Exception exception)
         {
-            Snackbar.Add(exception.Message, Severity.Warning);
+            Notifications.ReportException(exception, "AnErrorOccurred", "manage billing invoice");
         }
         finally
         {
@@ -372,12 +371,12 @@
             var actor = await CurrentAdminActor(OperatorPermission.BillingManage, requireElevation: true);
             _selected = await InvoiceAdmin.MarkPaidAsync(_selected.Id, _paymentReference, actor);
             _paymentReference = string.Empty;
-            Snackbar.Add("Invoice marked paid with the supplied receipt reference.", Severity.Success);
+            Notifications.Add("Invoice marked paid with the supplied receipt reference.", Severity.Success);
             await Reload();
         }
         catch (Exception exception)
         {
-            Snackbar.Add(exception.Message, Severity.Warning);
+            Notifications.ReportException(exception, "AnErrorOccurred", "manage billing invoice");
         }
         finally
         {
@@ -422,12 +421,12 @@
         {
             var updated = await action();
             _selected = updated;
-            Snackbar.Add($"Invoice moved to {updated.Status}.", Severity.Success);
+            Notifications.Add($"Invoice moved to {updated.Status}.", Severity.Success);
             await Reload();
         }
         catch (Exception exception)
         {
-            Snackbar.Add(exception.Message, Severity.Warning);
+            Notifications.ReportException(exception, "AnErrorOccurred", "manage billing invoice");
         }
         finally
         {
@@ -442,7 +441,7 @@
         var access = await AdminGate.RequireAsync(
             ActorContextFactory.FromPrincipal(principal), OperatorPermission.BillingManage, requireElevation: true);
         if (access.Success) return true;
-        Snackbar.Add("Sensitive billing actions require BillingManage and a current TOTP unlock.", Severity.Warning);
+        Notifications.Add("Sensitive billing actions require BillingManage and a current TOTP unlock.", Severity.Warning);
         return false;
     }
 
