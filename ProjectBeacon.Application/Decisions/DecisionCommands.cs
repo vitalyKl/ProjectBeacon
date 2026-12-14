@@ -180,7 +180,7 @@ public class AcceptDecisionHandler
         var decision = await db.Decisions.FirstOrDefaultAsync(
             item => item.Id == decisionId && item.ProjectId == projectId, ct);
         if (decision is null)
-            return Result.Failure<DecisionDto>("Decision not found.");
+            return Result.Failure<DecisionDto>("Decision not found.", ErrorKind.NotFound);
 
         var previousRevision = decision.Revision;
         decision.Accept();
@@ -239,7 +239,7 @@ public class DeprecateDecisionHandler
         var decision = await db.Decisions.FirstOrDefaultAsync(
             item => item.Id == decisionId && item.ProjectId == projectId, ct);
         if (decision is null)
-            return Result.Failure<DecisionDto>("Decision not found.");
+            return Result.Failure<DecisionDto>("Decision not found.", ErrorKind.NotFound);
 
         var previousRevision = decision.Revision;
         decision.Deprecate();
@@ -299,12 +299,12 @@ public class SupersedeDecisionHandler
         var decision = await db.Decisions.FirstOrDefaultAsync(
             item => item.Id == decisionId && item.ProjectId == projectId, ct);
         if (decision is null)
-            return Result.Failure<DecisionDto>("Decision not found.");
+            return Result.Failure<DecisionDto>("Decision not found.", ErrorKind.NotFound);
 
         var replacement = await db.Decisions.FirstOrDefaultAsync(
             item => item.Id == replacementId && item.ProjectId == projectId, ct);
         if (replacement is null)
-            return Result.Failure<DecisionDto>("Replacement not found.");
+            return Result.Failure<DecisionDto>("Replacement not found.", ErrorKind.NotFound);
 
         try
         {
