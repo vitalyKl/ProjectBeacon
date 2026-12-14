@@ -300,24 +300,24 @@ Reads are project-scoped and support Human actors plus ApiTokens carrying `Conte
 | POST | `/v1/projects/{pid}/decisions/{did}/accept` | Human-only | — | `Project/Administer` on the decision's actual owning project | project | Only project or inherited organization Owner/Admin. |
 | POST | `/v1/projects/{pid}/decisions/{did}/deprecate` | Human-only | — | `Project/Administer` on the decision's actual owning project | project | Only project or inherited organization Owner/Admin. |
 | POST | `/v1/projects/{pid}/decisions/{did}/supersede` | Human-only | — | `Project/Administer`; replacement must belong to the same project | project | Domain state transition is validated and persisted as a content revision. |
-| POST | `/v1/projects/{pid}/content-versions/{vid}/restore` | Human-only | — | `Project/Administer` when target kind is Decision | project | See §4.6; this restores historical governance state, not just Markdown. |
+| POST | `/v1/projects/{pid}/content-versions/{vid}/restore` | Human-only | — | `Project/Administer` when target kind is Milestone, Decision or Constraint | project | See §4.6; this restores historical/authoritative state, not just Markdown. |
 
 ### 4.8 Milestones (`MilestoneEndpoints.cs`)
 
-**No capability gate, no role gate.**
+**Actor gate:** all routes are Human-only. Read routes require `Milestone/Read`; create, update, delete, close and reopen require `Milestone/Create|Update|Delete|Execute`, which the canonical policy restricts to Project/Organization Owner/Admin (or System Administrator). No API-token capability is granted.
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
-| POST | `/v1/projects/{pid}/milestones` | MilestoneEndpoints.cs:23 | Human-only | — | Human project member or inherited org Owner/Admin; enforced by `CreateMilestoneHandler` | project | Creates initial ContentVersion atomically with the milestone. |
-| PUT | `/v1/projects/{pid}/milestones/{mid}` | MilestoneEndpoints.cs:24 | Human-only | — | Human project member or inherited org Owner/Admin; handler also verifies the URL projectId matches the milestone | project | Revision-checked update; appends ContentVersion. |
-| PUT | `/v1/milestones/{mid}` | MilestoneEndpoints.cs:25 | Human-only | — | Human project member or inherited org Owner/Admin after resolving the milestone project | project (resolved) | Legacy route; same revision and membership checks as the project-scoped update. |
-| DELETE | `/v1/projects/{pid}/milestones/{mid}` | MilestoneEndpoints.cs:26 | Human-only | — | `RequireHuman`; handler checks expected projectId and requires project membership or inherited org Owner/Admin | project | A mismatched projectId returns NotFound without deletion; writes a tombstone ContentVersion and `content.deleted` audit atomically. |
-| DELETE | `/v1/milestones/{mid}` | MilestoneEndpoints.cs:27 | Human-only | — | `RequireHuman`; handler resolves the milestone project and requires project membership or inherited org Owner/Admin | project (resolved) | Legacy route; same tombstone, audit and restore semantics as project-scoped delete. |
-| GET | `/v1/projects/{pid}/milestones` | MilestoneEndpoints.cs:28 | Human-only | — | Human project member or inherited org Owner/Admin; the handler checks membership before querying across tenant filters | project | Lists only the requested project's milestones. |
-| GET | `/v1/projects/{pid}/milestones/{mid}` | MilestoneEndpoints.cs:29 | Human-only | — | Human project member or inherited org Owner/Admin; handler matches route ProjectId and checks membership before returning the row | project | A mismatched project/target pair returns NotFound. |
-| GET | `/v1/milestones/{mid}` | MilestoneEndpoints.cs:30 | Human-only | — | Human project member or inherited org Owner/Admin after resolving the target project | project (resolved) | Legacy route; membership is enforced in the handler. |
-| POST | `/v1/projects/{pid}/milestones/{mid}/close` | MilestoneEndpoints.cs:31 | Human-only | — | Human project member or inherited org Owner/Admin; handler also verifies the URL projectId matches the milestone | project | Appends a ContentVersion when the state changes; repeated close is idempotent. |
-| POST | `/v1/projects/{pid}/milestones/{mid}/reopen` | MilestoneEndpoints.cs:32 | Human-only | — | Human project member or inherited org Owner/Admin; handler also verifies the URL projectId matches the milestone | project | Appends a ContentVersion when the state changes; repeated reopen is idempotent. |
+| POST | `/v1/projects/{pid}/milestones` | MilestoneEndpoints.cs:23 | Human-only | — | `Milestone/Create` → Project/Administer; Project/Org Owner/Admin or System Administrator | project | Creates initial ContentVersion atomically with the milestone. |
+| PUT | `/v1/projects/{pid}/milestones/{mid}` | MilestoneEndpoints.cs:24 | Human-only | — | `Milestone/Update` → Project/Administer; also verifies the URL projectId matches the milestone | project | Revision-checked update; appends ContentVersion. |
+| PUT | `/v1/milestones/{mid}` | MilestoneEndpoints.cs:25 | Human-only | — | `Milestone/Update` → Project/Administer after resolving the milestone project | project (resolved) | Legacy route; same authorization, revision and project binding as the project-scoped update. |
+| DELETE | `/v1/projects/{pid}/milestones/{mid}` | MilestoneEndpoints.cs:26 | Human-only | — | `Milestone/Delete` → Project/Administer; checks expected projectId | project | A mismatched projectId returns NotFound; writes a tombstone ContentVersion and `content.deleted` audit atomically. |
+| DELETE | `/v1/milestones/{mid}` | MilestoneEndpoints.cs:27 | Human-only | — | `Milestone/Delete` → Project/Administer after resolving the milestone project | project (resolved) | Legacy route; same tombstone, audit and authorization as the project-scoped delete. |
+| GET | `/v1/projects/{pid}/milestones` | MilestoneEndpoints.cs:28 | Human-only | — | `Milestone/Read`; Project Member or inherited Org Owner/Admin | project | Lists only the requested project's milestones. |
+| GET | `/v1/projects/{pid}/milestones/{mid}` | MilestoneEndpoints.cs:29 | Human-only | — | `Milestone/Read`; matches route ProjectId before returning the row | project | A mismatched project/target pair returns NotFound. |
+| GET | `/v1/milestones/{mid}` | MilestoneEndpoints.cs:30 | Human-only | — | `Milestone/Read` after resolving the target project | project (resolved) | Legacy route; uses the same read authorization. |
+| POST | `/v1/projects/{pid}/milestones/{mid}/close` | MilestoneEndpoints.cs:31 | Human-only | — | `Milestone/Execute` → Project/Administer; verifies the URL ProjectId and release mutation guard | project | Appends a ContentVersion when the state changes; repeated close is idempotent. |
+| POST | `/v1/projects/{pid}/milestones/{mid}/reopen` | MilestoneEndpoints.cs:32 | Human-only | — | `Milestone/Execute` → Project/Administer; verifies the URL ProjectId and release mutation guard | project | Appends a ContentVersion when the state changes; repeated reopen is idempotent. |
 
 ### 4.9 Labels (`LabelEndpoints.cs`)
 
