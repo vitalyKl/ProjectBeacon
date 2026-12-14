@@ -51,6 +51,16 @@ internal static class KnowledgeWriteAuthorization
             return Result.Forbidden(
                 $"The active Actor subtask is not granted the '{requiredMcpTool}' knowledge tool.");
 
+        if (requiredMcpTool is McpToolNames.ContextCreateDraft
+                or McpToolNames.ConstraintPropose
+                or McpToolNames.DecisionPropose
+            && !string.Equals(
+                subtask.ProfileKey,
+                "knowledge-curator",
+                StringComparison.OrdinalIgnoreCase))
+            return Result.Forbidden(
+                "Context draft, Decision and Constraint submissions require the knowledge-curator profile.");
+
         return await PipelineExecutionAuthorization.CanDriveAsync(
             db, authorization, actor, task, PipelineRole.Actor, subtaskId, ct);
     }
