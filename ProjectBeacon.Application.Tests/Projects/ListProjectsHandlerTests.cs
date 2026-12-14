@@ -8,6 +8,7 @@ using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ProjectBeacon.Application.Tests;
 
 public sealed class ListProjectsHandlerTests : IDisposable
 {
