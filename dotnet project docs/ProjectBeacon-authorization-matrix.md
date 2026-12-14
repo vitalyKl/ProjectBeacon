@@ -399,7 +399,7 @@ All model routes are Human-only at the API boundary. Personal backend registry o
 
 | Method | Route | Source | Actor | Cap | Handler check | Scope | Notes / status |
 |---|---|---|---|---|---|---|---|
-| POST | `/v1/projects/{projectId}/evals/pair` | EvalEndpoints.cs:11 | Human-only | — | `UserId is null → 401` (:23) | project | human-only (`StartPair`) |
+| POST | `/v1/projects/{projectId}/evals/pair` | EvalEndpoints.cs:11 | Human-only | — | `RequireHuman`; `EvalPairHandler` requires a Human `ActorContext` with UserId and `EvalRun/Create` authorization (ProjectMember or inherited Org Owner/Admin) before task lookup; device ownership and runtime readiness are checked before enqueue | project | Human-only paired evaluation; ordinary Org Members without ProjectMember and API tokens are denied. |
 
 ### 4.15 Orgs (`OrgEndpoints.cs`)
 

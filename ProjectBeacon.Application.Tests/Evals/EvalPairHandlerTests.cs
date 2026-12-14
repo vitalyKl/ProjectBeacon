@@ -78,14 +78,16 @@ public sealed class EvalPairHandlerTests : IDisposable
         Project project,
         User user,
         string workstationJson = "{}",
-        string probeJson = "{}")
+        string probeJson = "{}",
+        ActorContext? actor = null)
     {
         var beat = await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(device.Id, probeJson, workstationJson)));
         Assert.True(beat.Success, beat.Error);
 
+        var attachActor = actor ?? TestActorFactory.MemberFor(project.Id, user.Id);
         var attach = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Id, user.Id, @"A:\work\eval", TestActorFactory.MemberFor(project.Id, user.Id))));
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Id, user.Id, @"A:\work\eval", attachActor)));
         Assert.True(attach.Success, attach.Error);
     }
 
@@ -96,7 +98,7 @@ public sealed class EvalPairHandlerTests : IDisposable
         await MakeOnlineAsync(device, project, user);
 
         var handler = CreateHandler();
-        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
+        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
 
         Assert.True(result.Success, result.Error);
         var value = result.Value!;
@@ -169,7 +171,7 @@ public sealed class EvalPairHandlerTests : IDisposable
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
-                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
                 HumanActor(user.Id, project.Id)),
             TestContext.Current.CancellationToken);
 
@@ -197,7 +199,7 @@ public sealed class EvalPairHandlerTests : IDisposable
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
-                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
                 HumanActor(user.Id, project.Id)),
             TestContext.Current.CancellationToken);
 
@@ -225,7 +227,7 @@ public sealed class EvalPairHandlerTests : IDisposable
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
-                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
                 HumanActor(user.Id, project.Id)),
             TestContext.Current.CancellationToken);
 
@@ -254,7 +256,7 @@ public sealed class EvalPairHandlerTests : IDisposable
 
         var result = await CreateHandler().HandleAsync(
             new EvalPairCommand(
-                Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"),
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
                 HumanActor(user.Id, project.Id)),
             TestContext.Current.CancellationToken);
 
@@ -287,7 +289,7 @@ public sealed class EvalPairHandlerTests : IDisposable
         var (user, project, task, device) = await SeedAsync();
         await MakeOnlineAsync(device, project, user);
 
-        var request = Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work") with
+        var request = Pinned(project.Id, task.Id, device.Id, "Do the work") with
         {
             ContextLimit = contextLimit
         };
@@ -313,14 +315,14 @@ public sealed class EvalPairHandlerTests : IDisposable
         await MakeOnlineAsync(device, project, user);
 
         var result = await CreateHandler().HandleAsync(new EvalPairCommand(new EvalPairRequest(
-            project.Id, task.Id, device.Id, user.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
+            project.Id, task.Id, device.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Contains("Eval controls", result.Error);
     }
 
-    private static EvalPairRequest Pinned(Guid projectId, Guid taskId, Guid deviceId, Guid actorId, string prompt) =>
-        new(projectId, taskId, deviceId, actorId, prompt,
+    private static EvalPairRequest Pinned(Guid projectId, Guid taskId, Guid deviceId, string prompt) =>
+        new(projectId, taskId, deviceId, prompt,
             Model: "provider/test",
             Temperature: 0.2,
             ReasoningEffort: "low",
@@ -336,7 +338,7 @@ public sealed class EvalPairHandlerTests : IDisposable
         var (user, project, task, device) = await SeedAsync();
 
         var handler = CreateHandler();
-        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, user.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
+        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal("Device is not connected.", result.Error);
@@ -353,14 +355,104 @@ public sealed class EvalPairHandlerTests : IDisposable
         await MakeOnlineAsync(device, project, user);
 
         var handler = CreateHandler();
-        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, Guid.NewGuid(), device.Id, user.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
+        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, Guid.NewGuid(), device.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Equal("Task not found.", result.Error);
     }
 
     [Fact]
-    public async Task Pair_NotProjectMember_Fails()
+    public async Task Pair_OrganizationAdminWithoutDirectProjectMemberCanStartEvaluation()
+    {
+        var (_, project, task, _) = await SeedAsync();
+        var org = await _db.Orgs.SingleAsync(TestContext.Current.CancellationToken);
+        var orgAdmin = User.Create("org-admin", "org-admin@beacon.local", "hash");
+        var device = DaemonDevice.Create("eval-org-admin", orgAdmin.Id, "fp-org-admin", "hash-org-admin", "bcd_eval_admin");
+        _db.Users.Add(orgAdmin);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, orgAdmin.Id, MemberRole.Admin));
+        _db.DaemonDevices.Add(device);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = HumanActor(orgAdmin.Id, project.Id);
+        await MakeOnlineAsync(device, project, orgAdmin, actor: actor);
+
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, "Run under inherited org admin"), actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(2, await _db.EvalRuns.CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(2, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
+        Assert.False(await _db.ProjectMembers.AnyAsync(
+            member => member.ProjectId == project.Id && member.UserId == orgAdmin.Id,
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Pair_OrganizationMemberWithoutProjectMemberIsForbidden()
+    {
+        var (_, project, task, device) = await SeedAsync();
+        var org = await _db.Orgs.SingleAsync(TestContext.Current.CancellationToken);
+        var orgMember = User.Create("org-member", "org-member@beacon.local", "hash");
+        _db.Users.Add(orgMember);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, orgMember.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(
+                Pinned(project.Id, task.Id, device.Id, "Org membership alone is not project access"),
+                HumanActor(orgMember.Id, project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        Assert.Empty(await _db.EvalRuns.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Pair_HumanActorWithoutUserIdIsForbiddenBeforeCreatingRunsOrCommands()
+    {
+        var (_, project, task, device) = await SeedAsync();
+
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, "Do the work"), default),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        Assert.Empty(await _db.EvalRuns.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Pair_ApiTokenIsRejectedEvenWhenItCarriesCreatorUserId()
+    {
+        var (user, project, task, device) = await SeedAsync();
+        var tokenActor = new ActorContext(
+            ActorType.ApiToken,
+            user.Id,
+            IsAdmin: false,
+            TokenId: Guid.NewGuid(),
+            DeviceId: null,
+            ProjectId: project.Id,
+            OrgId: null,
+            Capabilities: ApiTokenCapability.Admin);
+
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
+                tokenActor),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        Assert.Empty(await _db.EvalRuns.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Pair_NotProjectMember_FailsBeforeUsingAnotherOwnersDevice()
     {
         var (user, project, task, device) = await SeedAsync();
         await MakeOnlineAsync(device, project, user);
@@ -372,9 +464,26 @@ public sealed class EvalPairHandlerTests : IDisposable
             await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
-        var handler = CreateHandler();
-        var result = await handler.HandleAsync(new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, otherUser.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(
+                Pinned(project.Id, task.Id, device.Id, "Do the work"),
+                HumanActor(otherUser.Id, project.Id)),
+            TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+
+        // A non-member receives the same response for an existing and a missing task id.
+        var missingTask = await CreateHandler().HandleAsync(
+            new EvalPairCommand(
+                Pinned(project.Id, Guid.NewGuid(), device.Id, "Do the work"),
+                HumanActor(otherUser.Id, project.Id)),
+            TestContext.Current.CancellationToken);
+        Assert.False(missingTask.Success);
+        Assert.Equal(result.Error, missingTask.Error);
+
+        Assert.Empty(await _db.EvalRuns.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
     }
+
 }

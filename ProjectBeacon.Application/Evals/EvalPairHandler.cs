@@ -16,7 +16,6 @@ public record EvalPairRequest(
     Guid ProjectId,
     Guid TaskId,
     Guid DeviceId,
-    Guid ActorId,
     string Prompt,
     string? Path = null,
     string? Model = null,
@@ -54,28 +53,30 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
     private readonly CompileBriefHandler _compileBrief;
     private readonly RecordEvalRunHandler _recordEvalRun;
     private readonly EnqueueCommandHandler _enqueueCommand;
+    private readonly IAuthorizationService _authorization;
 
     public EvalPairHandler(
         IBeaconDbFactory dbFactory,
         CompileBriefHandler compileBrief,
         RecordEvalRunHandler recordEvalRun,
-        EnqueueCommandHandler enqueueCommand)
+        EnqueueCommandHandler enqueueCommand,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _compileBrief = compileBrief;
         _recordEvalRun = recordEvalRun;
         _enqueueCommand = enqueueCommand;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<EvalPairResult>> HandleAsync(EvalPairCommand command, CancellationToken ct = default)
     {
         var request = command.Request;
 
-        // Eval pairs are human-operated. The legacy request ActorId must match the
-        // trusted principal supplied at the API boundary; it is never an identity source.
+        // Eval pairs are human-operated. Caller identity comes only from the trusted ActorContext.
         if (!command.Actor.IsHuman
             || command.Actor.UserId is not { } callerId
-            || callerId != request.ActorId)
+            || callerId == Guid.Empty)
             return Result.Forbidden<EvalPairResult>();
 
         if (string.IsNullOrWhiteSpace(request.Prompt))
@@ -95,6 +96,15 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
         string runtime;
         await using (var db = _dbFactory.CreateDbContext())
         {
+            // Use the canonical EvalRun/Create policy: direct project members and
+            // inherited Organization Owner/Admin can run an eval, but Org Members cannot.
+            // Keep this check before resolving the task id to prevent existence probing.
+            var access = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.EvalRun, AuthAction.Create,
+                projectId: request.ProjectId, ct: ct);
+            if (!access.Success)
+                return Result.Failure<EvalPairResult>(access);
+
             taskTitle = await db.Tasks.IgnoreQueryFilters()
                 .Where(t => t.Id == request.TaskId && t.ProjectId == request.ProjectId)
                 .Select(t => t.Title)
@@ -103,13 +113,8 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
             if (taskTitle is null)
                 return Result.Failure<EvalPairResult>("Task not found.");
 
-            var isMember = await db.ProjectMembers.IgnoreQueryFilters()
-                .AnyAsync(m => m.ProjectId == request.ProjectId && m.UserId == request.ActorId, ct);
-            if (!isMember)
-                return Result.Failure<EvalPairResult>("Project not found.");
-
             var device = await db.DaemonDevices.FirstOrDefaultAsync(d => d.Id == request.DeviceId, ct);
-            if (device is null || device.IsRevoked || device.UserId != request.ActorId)
+            if (device is null || device.IsRevoked || device.UserId != callerId)
                 return Result.Failure<EvalPairResult>("Device not found.");
 
             if (!device.IsOnline(DateTime.UtcNow))
@@ -181,7 +186,7 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
 
             var enqueued = await _enqueueCommand.HandleAsync(new EnqueueCommandCommand(new EnqueueCommandRequest(
                 request.DeviceId,
-                request.ActorId,
+                callerId,
                 WorkstationCommandKind.RunEvalTurn,
                 BuildPayload(recorded.Value!.Id, request.TaskId, taskTitle!, variant.Prompt, variant.Runtime, request),
                 request.ProjectId)), ct);
