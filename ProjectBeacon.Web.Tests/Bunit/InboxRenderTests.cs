@@ -218,11 +218,11 @@ public sealed class InboxRenderTests : BUnitRenderBase
         Assert.False(ordinaryCheckbox!.HasAttribute("disabled"));
         Assert.True(governanceCheckbox!.HasAttribute("disabled"));
 
-        ordinaryCard.Find(".mud-expand-panel-header").Click();
+        ordinaryCard.QuerySelector(".mud-expand-panel-header")!.Click();
         governanceCard = cut.FindAll("[data-testid='inbox-proposal-card']")
             .Single(card => card.TextContent.Contains(
                 "Governance change requires an Owner or Admin.", StringComparison.Ordinal));
-        governanceCard.Find(".mud-expand-panel-header").Click();
+        governanceCard.QuerySelector(".mud-expand-panel-header")!.Click();
 
         cut.WaitForAssertion(() =>
         {
