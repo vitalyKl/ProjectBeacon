@@ -1,4 +1,5 @@
 using Bunit;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using ProjectBeacon.Web.Features.Search;
@@ -12,9 +13,10 @@ public sealed class SearchRenderTests : BUnitRenderBase
     public void QueryParameterLoadsTaskResultsWithTheExactTaskRoute()
     {
         var task = DbContext.Tasks.Single(item => item.Title == "Task One");
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/search?q=Task%20One");
 
-        var cut = Bunit.RenderComponent<Search>(parameters => parameters
-            .Add(component => component.Query, "Task One"));
+        var cut = Bunit.RenderComponent<Search>();
 
         cut.WaitForAssertion(() =>
         {
@@ -28,14 +30,14 @@ public sealed class SearchRenderTests : BUnitRenderBase
     public void ShortQueryParameterClearsPreviouslyRenderedResults()
     {
         var task = DbContext.Tasks.Single(item => item.Title == "Task One");
-        var cut = Bunit.RenderComponent<Search>(parameters => parameters
-            .Add(component => component.Query, "Task One"));
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/search?q=Task%20One");
+        var cut = Bunit.RenderComponent<Search>();
 
         cut.WaitForAssertion(() =>
             Assert.Single(cut.FindAll($"a[href='/task/{task.Id:D}']")));
 
-        cut.SetParametersAndRender(parameters => parameters
-            .Add(component => component.Query, "x"));
+        navigation.NavigateTo("/search?q=x");
 
         cut.WaitForAssertion(() =>
         {
@@ -48,8 +50,10 @@ public sealed class SearchRenderTests : BUnitRenderBase
     [Fact]
     public void QueryWithoutMatchesRendersTheExplicitEmptyState()
     {
-        var cut = Bunit.RenderComponent<Search>(parameters => parameters
-            .Add(component => component.Query, "no-matching-project-content-7f2a"));
+        var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo("/search?q=no-matching-project-content-7f2a");
+
+        var cut = Bunit.RenderComponent<Search>();
 
         var emptyMessage = Bunit.Services.GetRequiredService<IStringLocalizer<WebResource>>()["NoSearchResults"].Value;
         cut.WaitForAssertion(() => Assert.Contains(emptyMessage, cut.Markup));
