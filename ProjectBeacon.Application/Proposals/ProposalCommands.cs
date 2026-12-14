@@ -189,7 +189,7 @@ public sealed class CreateProposalHandler : ICommandHandler<CreateProposalComman
         await using var db = _dbFactory.CreateDbContext();
 
         if (!await ProposalProjectAuthorization.CanSubmitAsync(
-                db, command.Actor, command.ProjectId, ct))
+                db, command.Actor, command.ProjectId, McpToolNames.KnowledgePropose, ct))
             return Result.Forbidden<ProposalDto>(
                 "An active project member or project-bound ContextRead Actor token is required to submit a proposal.");
 
@@ -1430,7 +1430,8 @@ public sealed class ListOwnProposalsHandler
             return Result.Forbidden<IReadOnlyList<OwnProposalDto>>("A live, project-bound Actor session with ContextRead is required.");
 
         await using var db = _dbFactory.CreateDbContext();
-        if (!await ProposalProjectAuthorization.CanSubmitAsync(db, actor, projectId, ct))
+        if (!await ProposalProjectAuthorization.CanSubmitAsync(
+                db, actor, projectId, McpToolNames.KnowledgeProposals, ct))
             return Result.Forbidden<IReadOnlyList<OwnProposalDto>>(
                 "The Actor token does not have active ContextRead access to this project.");
 
@@ -1523,6 +1524,7 @@ internal static class ProposalProjectAuthorization
         IBeaconDb db,
         ActorContext actor,
         Guid projectId,
+        string requiredMcpTool,
         CancellationToken ct)
     {
         if (actor.IsHuman)
@@ -1535,6 +1537,7 @@ internal static class ProposalProjectAuthorization
             ResourceType.Context,
             AuthAction.Create,
             projectId,
+            requiredMcpTool,
             ct);
         return permission.Success;
     }
