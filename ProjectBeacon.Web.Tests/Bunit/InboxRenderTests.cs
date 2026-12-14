@@ -103,7 +103,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         var selectionBoxes = cut.FindComponents<MudCheckBox<bool>>();
         Assert.Equal(5, selectionBoxes.Count);
         Assert.Equal(4, selectionBoxes.Count(item => item.Instance.Disabled));
-        Assert.Single(selectionBoxes.Where(item => !item.Instance.Disabled));
+        Assert.Single(selectionBoxes, item => !item.Instance.Disabled);
     }
 
     [Fact]
