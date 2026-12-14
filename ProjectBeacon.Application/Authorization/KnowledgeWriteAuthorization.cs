@@ -20,6 +20,7 @@ internal static class KnowledgeWriteAuthorization
         ResourceType resource,
         AuthAction action,
         Guid projectId,
+        string requiredMcpTool,
         CancellationToken ct)
     {
         if (actor.IsHuman)
@@ -30,7 +31,8 @@ internal static class KnowledgeWriteAuthorization
             || !actor.Capabilities.HasFlag(ApiTokenCapability.ContextRead)
             || actor.PipelineRole != PipelineRole.Actor
             || actor.PipelineTaskId is not { } taskId
-            || actor.PipelineSubtaskId is not { } subtaskId)
+            || actor.PipelineSubtaskId is not { } subtaskId
+            || string.IsNullOrWhiteSpace(requiredMcpTool))
             return Result.Forbidden(
                 "Knowledge writes require a project-bound ContextRead token from the active Actor session.");
 
@@ -38,6 +40,16 @@ internal static class KnowledgeWriteAuthorization
             item => item.Id == taskId && item.ProjectId == projectId, ct);
         if (task is null)
             return Result.Forbidden();
+
+        var subtask = await db.Subtasks.AsNoTracking().FirstOrDefaultAsync(item =>
+            item.Id == subtaskId
+            && item.TaskId == taskId
+            && item.ProjectId == projectId
+            && item.Status == SubtaskStatus.InProgress, ct);
+        if (subtask is null
+            || !subtask.AllowedMcpTools.Contains(requiredMcpTool, StringComparer.Ordinal))
+            return Result.Forbidden(
+                $"The active Actor subtask is not granted the '{requiredMcpTool}' knowledge tool.");
 
         return await PipelineExecutionAuthorization.CanDriveAsync(
             db, authorization, actor, task, PipelineRole.Actor, subtaskId, ct);
