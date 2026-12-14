@@ -1731,7 +1731,7 @@ public sealed class ProposalHandlerTests : IDisposable
                 null,
                 "Human",
                 $"inbox-pagination-{index}",
-                now.AddMinutes(index)))
+                now.AddMinutes(-index)))
             .ToList();
         _db.Proposals.AddRange(proposals);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
