@@ -202,29 +202,44 @@ public sealed class InboxRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
 
         cut.WaitForAssertion(() =>
-        {
-            var cards = cut.FindAll("[data-testid='inbox-proposal-card']");
-            Assert.Equal(2, cards.Count);
+            Assert.Equal(2, cut.FindAll("[data-testid='inbox-proposal-card']").Count),
+            TimeSpan.FromSeconds(10));
 
-            var ordinaryCard = cards.Single(card =>
+        var cards = cut.FindAll("[data-testid='inbox-proposal-card']");
+        var ordinaryCard = cards.Single(card =>
+            card.TextContent.Contains("Reviewable project change.", StringComparison.Ordinal));
+        var governanceCard = cards.Single(card =>
+            card.TextContent.Contains("Governance change requires an Owner or Admin.", StringComparison.Ordinal));
+
+        var ordinaryCheckbox = ordinaryCard.QuerySelector("input[type='checkbox']");
+        var governanceCheckbox = governanceCard.QuerySelector("input[type='checkbox']");
+        Assert.NotNull(ordinaryCheckbox);
+        Assert.NotNull(governanceCheckbox);
+        Assert.False(ordinaryCheckbox!.HasAttribute("disabled"));
+        Assert.True(governanceCheckbox!.HasAttribute("disabled"));
+
+        ordinaryCard.Find(".mud-expand-panel-header").Click();
+        governanceCard = cut.FindAll("[data-testid='inbox-proposal-card']")
+            .Single(card => card.TextContent.Contains(
+                "Governance change requires an Owner or Admin.", StringComparison.Ordinal));
+        governanceCard.Find(".mud-expand-panel-header").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            var renderedCards = cut.FindAll("[data-testid='inbox-proposal-card']");
+            var renderedOrdinary = renderedCards.Single(card =>
                 card.TextContent.Contains("Reviewable project change.", StringComparison.Ordinal));
-            var governanceCard = cards.Single(card =>
+            var renderedGovernance = renderedCards.Single(card =>
                 card.TextContent.Contains("Governance change requires an Owner or Admin.", StringComparison.Ordinal));
 
-            var ordinaryCheckbox = ordinaryCard.QuerySelector("input[type='checkbox']");
-            var governanceCheckbox = governanceCard.QuerySelector("input[type='checkbox']");
-            Assert.NotNull(ordinaryCheckbox);
-            Assert.NotNull(governanceCheckbox);
-            Assert.False(ordinaryCheckbox!.HasAttribute("disabled"));
-            Assert.True(governanceCheckbox!.HasAttribute("disabled"));
-
-            ordinaryCard.Find(".mud-expand-panel-header").Click();
-            governanceCard.Find(".mud-expand-panel-header").Click();
-
-            Assert.Contains("Accept", string.Join(" ", ordinaryCard.QuerySelectorAll("button").Select(button => button.TextContent)));
-            Assert.Contains("Reject", string.Join(" ", ordinaryCard.QuerySelectorAll("button").Select(button => button.TextContent)));
-            Assert.Empty(governanceCard.QuerySelectorAll("[data-testid='inbox-proposal-review-actions']"));
-            Assert.NotNull(governanceCard.QuerySelector("[data-testid='inbox-proposal-governance-hint']"));
+            var ordinaryButtons = string.Join(" ", renderedOrdinary.QuerySelectorAll("button")
+                .Select(button => button.TextContent));
+            Assert.Contains("Accept", ordinaryButtons);
+            Assert.Contains("Reject", ordinaryButtons);
+            Assert.Empty(renderedGovernance.QuerySelectorAll(
+                "[data-testid='inbox-proposal-review-actions']"));
+            Assert.NotNull(renderedGovernance.QuerySelector(
+                "[data-testid='inbox-proposal-governance-hint']"));
         }, TimeSpan.FromSeconds(10));
     }
 
