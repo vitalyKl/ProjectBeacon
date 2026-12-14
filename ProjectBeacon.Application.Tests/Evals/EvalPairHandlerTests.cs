@@ -367,7 +367,7 @@ public sealed class EvalPairHandlerTests : IDisposable
         var (_, project, task, _) = await SeedAsync();
         var org = await _db.Orgs.SingleAsync(TestContext.Current.CancellationToken);
         var orgAdmin = User.Create("org-admin", "org-admin@beacon.local", "hash");
-        var device = DaemonDevice.Create("eval-org-admin", orgAdmin.Id, "fp-org-admin", "hash", "bcd_eval_admin");
+        var device = DaemonDevice.Create("eval-org-admin", orgAdmin.Id, "fp-org-admin", "hash-org-admin", "bcd_eval_admin");
         _db.Users.Add(orgAdmin);
         _db.OrgMembers.Add(OrgMember.Create(org.Id, orgAdmin.Id, MemberRole.Admin));
         _db.DaemonDevices.Add(device);
