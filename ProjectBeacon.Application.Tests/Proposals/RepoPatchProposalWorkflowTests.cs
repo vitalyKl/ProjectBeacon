@@ -102,7 +102,7 @@ public sealed class RepoPatchProposalWorkflowTests : IDisposable
             "docs-writer-harness-token-hash-" + Guid.NewGuid().ToString("N"),
             "bcn_docs_writer",
             _projectId,
-            ApiTokenCapability.ContextRead,
+            ApiTokenCapability.ContextRead | ApiTokenCapability.SessionDrive,
             null,
             _userId,
             ApiTokenClientKind.Harness,
@@ -326,7 +326,11 @@ public sealed class RepoPatchProposalWorkflowTests : IDisposable
             null,
             _projectId,
             null,
-            ApiTokenCapability.ContextRead);
+            ApiTokenCapability.ContextRead | ApiTokenCapability.SessionDrive,
+            PipelineRole: PipelineRole.Actor,
+            PipelineTaskId: task.Id,
+            PipelineSubtaskId: subtask.Id,
+            PipelineSessionId: session.Id);
         var request = new CreateProposalRequest(
             ContentTargetKind.RepoPatch,
             _projectId,
