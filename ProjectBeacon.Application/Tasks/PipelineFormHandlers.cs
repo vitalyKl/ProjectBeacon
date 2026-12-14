@@ -27,11 +27,16 @@ public sealed class ReplyPipelineFormHandler : ICommandHandler<ReplyPipelineForm
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly EnqueueCommandHandler _enqueue;
+    private readonly IAuthorizationService _authorization;
 
-    public ReplyPipelineFormHandler(IBeaconDbFactory dbFactory, EnqueueCommandHandler enqueue)
+    public ReplyPipelineFormHandler(
+        IBeaconDbFactory dbFactory,
+        EnqueueCommandHandler enqueue,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _enqueue = enqueue;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<PipelineSessionDto>> HandleAsync(
@@ -60,17 +65,25 @@ public sealed class ReplyPipelineFormHandler : ICommandHandler<ReplyPipelineForm
         }
 
         await using var db = _dbFactory.CreateDbContext();
+        var sessionProjectId = await db.PipelineSessions.AsNoTracking()
+            .Where(s => s.Id == request.SessionId && s.TaskId == request.TaskId)
+            .Select(s => (Guid?)s.ProjectId)
+            .FirstOrDefaultAsync(ct);
+        if (sessionProjectId is not { } projectId)
+            return Result.Failure<PipelineSessionDto>("Pipeline session not found.", ErrorKind.NotFound);
+
+        var access = await _authorization.CanAsync(
+            db, command.Actor, ResourceType.Pipeline, AuthAction.Execute,
+            projectId: projectId, ct: ct);
+        if (!access.Success)
+            return Result.Failure<PipelineSessionDto>("Pipeline session not found.", ErrorKind.NotFound);
+
         var session = await db.PipelineSessions
             .FirstOrDefaultAsync(s => s.Id == request.SessionId && s.TaskId == request.TaskId, ct);
         if (session is null)
-            return Result.Failure<PipelineSessionDto>("Pipeline session not found.");
+            return Result.Failure<PipelineSessionDto>("Pipeline session not found.", ErrorKind.NotFound);
         if (session.Status != SessionStatus.WaitingForUser)
             return Result.Failure<PipelineSessionDto>("This pipeline session is not waiting for an answer.", ErrorKind.Conflict);
-
-        var member = await db.ProjectMembers.IgnoreQueryFilters()
-            .AnyAsync(m => m.ProjectId == session.ProjectId && m.UserId == userId, ct);
-        if (!member)
-            return Result.Failure<PipelineSessionDto>("Task not found.");
 
         PipelineActivityV1 activity;
         try
@@ -139,8 +152,15 @@ public sealed class ListWaitingPipelineTasksHandler
     : ICommandHandler<ListWaitingPipelineTasksCommand, Result<IReadOnlyList<WaitingPipelineTaskDto>>>
 {
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public ListWaitingPipelineTasksHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public ListWaitingPipelineTasksHandler(
+        IBeaconDbFactory dbFactory,
+        IAuthorizationService? authorization = null)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization ?? new AuthorizationService();
+    }
 
     public async Task<Result<IReadOnlyList<WaitingPipelineTaskDto>>> HandleAsync(
         ListWaitingPipelineTasksCommand command,
@@ -158,35 +178,47 @@ public sealed class ListWaitingPipelineTasksHandler
         // and EnqueueCommandHandler additionally requires that exact device to remain attached to
         // this project. Resolve those bindings first, then stream ordered sessions until the 20-item
         // result is full; do not materialize every WaitingForUser activity in memory.
-        var eligibleBindings = await (
+        var runtimeBindings = await (
             from runtime in db.ProjectRuntimes.IgnoreQueryFilters().AsNoTracking()
             join device in db.DaemonDevices.IgnoreQueryFilters().AsNoTracking()
                 on runtime.DeviceId equals device.Id
-            join member in db.ProjectMembers.IgnoreQueryFilters().AsNoTracking()
-                on runtime.ProjectId equals member.ProjectId
-            join project in db.Projects.IgnoreQueryFilters().AsNoTracking()
-                on runtime.ProjectId equals project.Id
-            where member.UserId == userId
-                && project.DeletedAtUtc == null
-                && device.UserId == userId
+            where device.UserId == userId
                 && device.RevokedAt == null
             select new { runtime.ProjectId, runtime.DeviceId })
+            .Distinct()
             .ToListAsync(ct);
-        if (eligibleBindings.Count == 0)
+        if (runtimeBindings.Count == 0)
             return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)Array.Empty<WaitingPipelineTaskDto>());
 
-        var eligible = eligibleBindings
+        // The user must have effective Pipeline/Execute access in each project. This
+        // includes inherited Org Owner/Admin access without granting Org Members access.
+        var accessibleProjectIds = new HashSet<Guid>();
+        foreach (var projectId in runtimeBindings.Select(binding => binding.ProjectId).Distinct())
+        {
+            var access = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Pipeline, AuthAction.Execute,
+                projectId: projectId, ct: ct);
+            if (access.Success)
+                accessibleProjectIds.Add(projectId);
+        }
+
+        if (accessibleProjectIds.Count == 0)
+            return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)Array.Empty<WaitingPipelineTaskDto>());
+
+        var eligible = runtimeBindings
+            .Where(binding => accessibleProjectIds.Contains(binding.ProjectId))
             .Select(binding => (binding.ProjectId, binding.DeviceId))
             .ToHashSet();
+        if (eligible.Count == 0)
+            return Result.Ok((IReadOnlyList<WaitingPipelineTaskDto>)Array.Empty<WaitingPipelineTaskDto>());
+        var projectIds = eligible.Select(binding => binding.ProjectId).Distinct().ToArray();
         var candidates =
             from session in db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
-            join member in db.ProjectMembers.IgnoreQueryFilters().AsNoTracking()
-                on session.ProjectId equals member.ProjectId
             join project in db.Projects.IgnoreQueryFilters().AsNoTracking()
                 on session.ProjectId equals project.Id
             join task in db.Tasks.IgnoreQueryFilters().AsNoTracking()
                 on new { session.ProjectId, session.TaskId } equals new { task.ProjectId, TaskId = task.Id }
-            where member.UserId == userId
+            where projectIds.Contains(session.ProjectId)
                 && project.DeletedAtUtc == null
                 && session.Status == SessionStatus.WaitingForUser
             orderby session.LaunchedAt descending, session.Id
