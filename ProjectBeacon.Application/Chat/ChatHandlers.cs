@@ -675,7 +675,7 @@ public class AppendChatPartHandler : ICommandHandler<AppendChatPartCommand, Resu
                     // A late device callback must not mutate a project after it entered
                     // Trash. This is the same row lock used by delete/restore/purge and
                     // by every other project-scoped workstation/runtime mutation.
-                    if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
+                    if (!await ProjectRuntimeMutationGate.TryLockActiveProjectAsync(db, session.ProjectId, ct))
                         return Result.Failure<ChatPartDto>("Chat session not found.");
                     ChatPart? existing = null;
                     if (!string.IsNullOrWhiteSpace(command.Request.ExternalId))
@@ -775,7 +775,7 @@ public class MarkChatIdleHandler : ICommandHandler<MarkChatIdleCommand, Result<C
                 && session.ProjectId != scopedProjectId)
                 return Result.Failure<ChatSessionDto>("Chat session not found.");
             // Hold the active-project row lock through commit. A late device callback must
-            // not update a Chat session after DeleteProject enters the recovery window.
+            if (!await ProjectRuntimeMutationGate.TryLockActiveProjectAsync(db, session.ProjectId, ct))
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
                 return Result.Failure<ChatSessionDto>("Chat session not found.");
 
@@ -819,7 +819,7 @@ public class ReportChatUsageHandler : ICommandHandler<ReportChatUsageCommand, Re
                 && db.FilterProjectId is { } scopedProjectId
                 && session.ProjectId != scopedProjectId)
                 return Result.Failure<ChatSessionDto>("Chat session not found.");
-            // Match AppendChatPart: serialize the write with project Trash/delete lifecycle.
+            if (!await ProjectRuntimeMutationGate.TryLockActiveProjectAsync(db, session.ProjectId, ct))
             if (!await ProjectRuntimeMutationGate.TryLockProjectAsync(db, session.ProjectId, ct))
                 return Result.Failure<ChatSessionDto>("Chat session not found.");
 
