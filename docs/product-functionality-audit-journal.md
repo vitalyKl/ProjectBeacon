@@ -1229,3 +1229,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Confirmed `DaemonDevice` carries a user owner, heartbeat/revocation state and diagnostic JSON; raw Probe/Workstation JSON is not suitable feed content. Online state uses the existing 45-second heartbeat rule.
 - Confirmed OrgInvite/ProjectInvite have nullable inviter identity and email-only invitee identity, while the provider-neutral BillingInvoice has no payer UserId. Billing ledger `ActorUserId` and invoice `CreatedByUserId` are mutation attribution, not proof of customer recipients; customer invoice reads are limited to active Org Owner/Admin.
 - Added these schema/handler facts to the Phase 6 design contract. No event kinds, audience, broadcast, retention, read/dismiss behavior, notification persistence, readiness probe or UI were approved or implemented. Missing recipient identity remains no recipient.
+
+## 2026-12-14 — Project creation lifecycle fallback
+
+- Reviewed CreateProjectHandler after finding that its optional IAuthorizationService constructor parameter selected a manual OrgMember/SystemAdmin fallback when omitted.
+- The fallback checked role membership but did not call EnsureOrganizationActiveAsync; the per-request tenant context used for the requested Org deliberately did not enforce lifecycle query filters. A directly constructed Application handler could therefore create a project in a Suspended/Closed Organization even though normal DI supplied the shared authorization service.
+- Replaced the manual fallback with a local AuthorizationService instance whenever no service is injected. Project creation now always uses Org/Administer, including the canonical active-Organization check, before entitlement evaluation or any project/owner/label/history writes.
+- Added regression coverage for both Suspended and Closed Organizations using the no-injected-service constructor; an Org Owner must receive Forbidden and no Project/ProjectMember rows may be written. The existing direct-construction API-token denial test remains.
+- Reduced ProjectHandlers IgnoreQueryFilters allowlist count from 7 to 5 by removing the fallback's direct OrgMember and User membership queries. Exact-head CI pending; no local .NET test run is claimed.

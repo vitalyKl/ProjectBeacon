@@ -75,6 +75,54 @@ public sealed class CreateProjectWizardTests : IDisposable
             TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData(OrganizationLifecycleStatus.Suspended)]
+    [InlineData(OrganizationLifecycleStatus.Closed)]
+    public async Task CreateProject_RejectsInactiveOrganizationWhenAuthorizationServiceIsAbsent(
+        OrganizationLifecycleStatus lifecycleStatus)
+    {
+        var owner = User.Create(
+            "inactive-org-owner-" + lifecycleStatus,
+            $"inactive-org-owner-{lifecycleStatus}@example.com",
+            "hash");
+        var org = Domain.Entities.Identity.Org.Create("Inactive workspace");
+        if (lifecycleStatus == OrganizationLifecycleStatus.Closed)
+        {
+            org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+            org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Closed, DateTime.UtcNow);
+        }
+        else
+        {
+            org.ChangeLifecycleStatus(lifecycleStatus, DateTime.UtcNow);
+        }
+
+        _db.Users.Add(owner);
+        _db.Orgs.Add(org);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, owner.Id, MemberRole.Owner));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new CreateProjectHandler(
+            HandlerSqlite.Factory(_connection),
+            auth: null,
+            new TenantContext());
+        var result = await handler.HandleAsync(
+            new CreateProjectCommand(
+                new CreateProjectRequest("Should not be created", null, org.Id),
+                new ActorContext(
+                    ActorType.Human, owner.Id, false, null, null, null, org.Id,
+                    ApiTokenCapability.None)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        Assert.False(await _db.Projects.IgnoreQueryFilters().AnyAsync(
+            project => project.OrgId == org.Id,
+            TestContext.Current.CancellationToken));
+        Assert.False(await _db.ProjectMembers.IgnoreQueryFilters().AnyAsync(
+            member => member.ProjectId != Guid.Empty && member.UserId == owner.Id,
+            TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task Wizard_CreatesOrgProjectAndStarterLabels()
     {
