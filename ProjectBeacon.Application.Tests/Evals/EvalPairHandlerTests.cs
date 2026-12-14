@@ -364,7 +364,7 @@ public sealed class EvalPairHandlerTests : IDisposable
     [Fact]
     public async Task Pair_OrganizationAdminWithoutDirectProjectMemberCanStartEvaluation()
     {
-        var (_, project, task, _,) = await SeedAsync();
+        var (_, project, task, _) = await SeedAsync();
         var org = await _db.Orgs.SingleAsync(TestContext.Current.CancellationToken);
         var orgAdmin = User.Create("org-admin", "org-admin@beacon.local", "hash");
         var device = DaemonDevice.Create("eval-org-admin", orgAdmin.Id, "fp-org-admin", "hash", "bcd_eval_admin");
