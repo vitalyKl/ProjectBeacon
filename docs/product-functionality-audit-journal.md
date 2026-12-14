@@ -1174,3 +1174,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Follow-up hardening: the shared predicate is also used by Actor `knowledge_proposals`/withdraw and API-token content-history reads; task-scoped history uses `Task/Read`, other content history uses `Context/Read`, both through `AuthorizationService`. Context draft and both Decision creation paths have explicit Suspended-Org regressions. Human Accept/Reject/Withdraw now authorize before proposal lookup, with tests asserting the same Forbidden result for existing and missing IDs, preventing proposal-existence probing. Exact-head CI is rerunning after these additions; no local .NET test run is claimed.
 - Decision Accept/Deprecate/Supersede now take the URL-bound `projectId`, authorize Project Administer before entity lookup, and require the Decision and replacement to belong to that same project. Proposal policy mutation now authorizes before reading the Project policy row; a member receives Forbidden for both an existing and a random project id.
 - Constraint Activate/Reject now use the same route-bound pattern as Decision governance: authorize Project Administer before lookup and query the exact `(projectId, constraintId)` pair. Cross-project Constraint IDs return NotFound, unauthorized route projects return Forbidden, and no lifecycle state changes occur.
+
+
+## 2026-12-14 — Milestone history restore authorization
+
+- Route/handler review against the approved authorization target matrix found that `RestoreContentVersionHandler` allowed any Project Member to restore a Milestone snapshot, even though all Milestone mutations require Project/Administer (project/organization Owner/Admin).
+- Added the same canonical `Project/Administer` check already used for Decision/Constraint history restores before any Milestone restoration, preserving revision and release-mutation guards.
+- Added an Application regression proving a Project Member receives Forbidden and the current Milestone name, description and revision remain unchanged. Updated the endpoint authorization matrix to distinguish ContextSection restore from governance/Milestone restores.
+- Exact-head CI pending; no local .NET test run is claimed.
