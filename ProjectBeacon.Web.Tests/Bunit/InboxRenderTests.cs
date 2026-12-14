@@ -37,6 +37,85 @@ public sealed class InboxRenderTests : BUnitRenderBase
         return (user.Id, project.Id);
     }
 
+    private (Guid UserId, Guid ProjectId) AuthenticateAsProjectMember()
+    {
+        var result = AuthenticateAsProjectOwner();
+        var membership = DbContext.ProjectMembers.Single(item =>
+            item.ProjectId == result.ProjectId && item.UserId == result.UserId);
+        membership.ChangeRole(MemberRole.Member);
+        DbContext.SaveChanges();
+        return result;
+    }
+
+    private void SeedReviewPolicyProposals(Guid userId, Guid projectId)
+    {
+        Proposal Create(
+            ContentTargetKind targetKind,
+            Guid targetId,
+            ProposalOperation operation,
+            string key,
+            int baseRevision = 1) =>
+            Proposal.Create(
+                projectId,
+                null,
+                null,
+                null,
+                targetKind,
+                targetId,
+                operation,
+                baseRevision,
+                new string('a', 64),
+                "{}",
+                $"Review policy fixture: {key}",
+                ProposalAuthorKind.Human,
+                userId,
+                null,
+                null,
+                "Human",
+                key,
+                DateTime.UtcNow);
+
+        DbContext.Proposals.AddRange(
+            Create(ContentTargetKind.ProjectDescription, projectId, ProposalOperation.Update, "review-policy-project"),
+            Create(ContentTargetKind.ContextSection, Guid.NewGuid(), ProposalOperation.Delete, "review-policy-context-delete"),
+            Create(ContentTargetKind.Decision, Guid.NewGuid(), ProposalOperation.Update, "review-policy-decision"),
+            Create(ContentTargetKind.Constraint, Guid.NewGuid(), ProposalOperation.Update, "review-policy-constraint"),
+            Create(ContentTargetKind.Milestone, Guid.NewGuid(), ProposalOperation.Update, "review-policy-milestone"));
+        DbContext.SaveChanges();
+    }
+
+    [Fact]
+    public void Inbox_ProjectMemberCanReviewOrdinaryProposalsButGovernanceProposalsAreReadOnly()
+    {
+        var (userId, projectId) = AuthenticateAsProjectMember();
+        SeedReviewPolicyProposals(userId, projectId);
+
+        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(5, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
+            Assert.Single(cut.FindAll("[data-testid='inbox-proposal-review-actions']"));
+            Assert.Equal(4, cut.FindAll("[data-testid='inbox-proposal-governance-hint']").Count);
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void Inbox_ProjectOwnerCanReviewGovernanceProposals()
+    {
+        var (userId, projectId) = AuthenticateAsProjectOwner();
+        SeedReviewPolicyProposals(userId, projectId);
+
+        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(5, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
+            Assert.Equal(5, cut.FindAll("[data-testid='inbox-proposal-review-actions']").Count);
+            Assert.Empty(cut.FindAll("[data-testid='inbox-proposal-governance-hint']"));
+        }, TimeSpan.FromSeconds(10));
+    }
+
     [Fact]
     public void Inbox_EmptyProject_RendersEmptyStateAndZeroCounts()
     {
