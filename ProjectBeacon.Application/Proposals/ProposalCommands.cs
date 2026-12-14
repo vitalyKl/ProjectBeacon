@@ -1205,7 +1205,7 @@ public sealed class WithdrawProposalHandler
         else if (command.Actor.IsApiToken)
         {
             if (!await ProposalProjectAuthorization.CanSubmitAsync(
-                    db, command.Actor, command.ProjectId, ct))
+                    db, command.Actor, command.ProjectId, McpToolNames.KnowledgeWithdraw, ct))
                 return Result.Forbidden<ProposalDto>(
                     "The Actor token does not have active ContextRead access to this project.");
         }
