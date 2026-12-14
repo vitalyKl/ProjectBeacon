@@ -200,12 +200,12 @@ public sealed class DecisionLifecycleHandlerTests : IDisposable
         var factory = HandlerSqlite.Factory(_connection);
 
         var accept = await new AcceptDecisionHandler(factory, new AuthorizationService())
-            .HandleAsync(decision.Value!.Id, actor, TestContext.Current.CancellationToken);
+            .HandleAsync(_projectId, decision.Value!.Id, actor, TestContext.Current.CancellationToken);
         Assert.False(accept.Success);
         Assert.Equal(ErrorKind.Forbidden, accept.Kind);
 
         var deprecate = await new DeprecateDecisionHandler(factory, new AuthorizationService())
-            .HandleAsync(decision.Value.Id, actor, TestContext.Current.CancellationToken);
+            .HandleAsync(_projectId, decision.Value.Id, actor, TestContext.Current.CancellationToken);
         Assert.False(deprecate.Success);
         Assert.Equal(ErrorKind.Forbidden, deprecate.Kind);
 
