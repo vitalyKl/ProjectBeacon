@@ -406,7 +406,8 @@ public class ListProjectsHandler : ICommandHandler<ListProjectsCommand, Result<I
             // Platform operators may inspect archived projects through the dedicated
             // Trash handler, but the normal project inventory remains active-only.
             query = db.Projects.IgnoreQueryFilters()
-                .Where(project => project.DeletedAtUtc == null);
+                .Where(project => project.DeletedAtUtc == null
+                    && project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active);
         }
         else
         {
@@ -421,7 +422,8 @@ public class ListProjectsHandler : ICommandHandler<ListProjectsCommand, Result<I
                     && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))
                 .Select(member => member.OrgId);
             query = db.Projects.Where(project =>
-                memberProjectIds.Contains(project.Id) || managedOrgIds.Contains(project.OrgId));
+                project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active
+                && (memberProjectIds.Contains(project.Id) || managedOrgIds.Contains(project.OrgId)));
         }
 
         if (command.Request.OrgId is { } orgId)
