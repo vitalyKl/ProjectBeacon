@@ -61,6 +61,15 @@ internal static class KnowledgeWriteAuthorization
             return Result.Forbidden(
                 "Context draft, Decision and Constraint submissions require the knowledge-curator profile.");
 
+        // ContextRead is a read capability at the authorization layer. The write
+        // permission for this Actor is the separate exact MCP grant above, plus
+        // SessionDrive and the active task/subtask/session tuple below.
+        var contextPermission = await authorization.CanAsync(
+            db, actor, ResourceType.Context, AuthAction.Read,
+            projectId: projectId, ct: ct);
+        if (!contextPermission.Success)
+            return contextPermission;
+
         return await PipelineExecutionAuthorization.CanDriveAsync(
             db, authorization, actor, task, PipelineRole.Actor, subtaskId, ct);
     }
