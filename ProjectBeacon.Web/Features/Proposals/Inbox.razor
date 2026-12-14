@@ -903,7 +903,7 @@ else
     private async Task AcceptLegacyDecision(DecisionDto decision)
     {
         if (!_canGovernance) return;
-        var result = await AcceptDecision.HandleAsync(decision.Id, _actor);
+        var result = await AcceptDecision.HandleAsync(_project!.Id, decision.Id, _actor);
         if (!result.Success) Notifications.Failure(result, L["ProposalInbox"].Value, L["Accept"].Value);
         else { Notifications.Add(L["Saved"].Value, Severity.Success); await Reload(); }
     }
@@ -911,7 +911,7 @@ else
     private async Task DeprecateLegacyDecision(DecisionDto decision)
     {
         if (!_canGovernance) return;
-        var result = await DeprecateDecision.HandleAsync(decision.Id, _actor);
+        var result = await DeprecateDecision.HandleAsync(_project!.Id, decision.Id, _actor);
         if (!result.Success) Notifications.Failure(result, L["ProposalInbox"].Value, L["Deprecate"].Value);
         else { Notifications.Add(L["Saved"].Value, Severity.Success); await Reload(); }
     }
