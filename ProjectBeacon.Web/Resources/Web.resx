@@ -4248,4 +4248,7 @@ No Beacon-hosted coding agent.</value>
   <data name="LoadMore" xml:space="preserve">
     <value>Load more</value>
   </data>
+  <data name="ProposalInboxMoreItemsHint" xml:space="preserve">
+    <value>Only loaded proposals are filtered. Load more to include older items.</value>
+  </data>
 </root>
