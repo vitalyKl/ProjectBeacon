@@ -981,7 +981,7 @@ public sealed class ProposalHandlerTests : IDisposable
             "Prepare a documentation-only patch.",
             task.Id,
             _projectId,
-            allowedMcpTools: [McpToolNames.KnowledgePropose],
+            allowedMcpTools: [McpToolNames.KnowledgePropose, McpToolNames.ContextCreateDraft],
             allowedPaths: ["docs"],
             profileKey: "docs-writer");
         subtask.Start();
@@ -1008,6 +1008,27 @@ public sealed class ProposalHandlerTests : IDisposable
             task.Id,
             subtask.Id,
             session.Id);
+        var draftRequest = new UpsertContextNodeRequest(
+            _projectId,
+            "Docs writer legacy context draft",
+            "The docs-writer profile must not create legacy context drafts.",
+            "docs_writer_legacy_draft",
+            ContextScopeType.Project,
+            null,
+            null,
+            null,
+            null,
+            ContextSource.Native,
+            "docs/guide.md");
+        var legacyDraft = await new UpsertContextNodeHandler(
+                HandlerSqlite.Factory(_connection), new ContentWriter())
+            .HandleDraftAsync(
+                new UpsertContextNodeCommand(draftRequest, actor),
+                subtask.Id.ToString("D"),
+                TestContext.Current.CancellationToken);
+        Assert.False(legacyDraft.Success);
+        Assert.Equal(ErrorKind.Forbidden, legacyDraft.Kind);
+
         var command = new CreateProposalHandler(
             HandlerSqlite.Factory(_connection), new EfAuditWriter());
 
