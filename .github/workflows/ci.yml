@@ -356,6 +356,13 @@ jobs:
         working-directory: tests/playwright
         run: |
           npm ci
+          # Playwright installs browser system libraries from Ubuntu repositories.
+          # The hosted Ubuntu 26.04 image can expose a Microsoft apt feed that returns
+          # 403 during apt-get update; setup-dotnet above uses the actions tool cache,
+          # so temporarily disable that unrelated feed for this ephemeral runner step.
+          while IFS= read -r source; do
+            sudo mv "$source" "$source.projectbeacon-disabled"
+          done < <(sudo grep -rl 'packages.microsoft.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
           npx playwright install --with-deps chromium
       - name: Start Web against the disposable database
         shell: bash
