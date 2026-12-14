@@ -1257,3 +1257,9 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added explicit `Org.LifecycleStatus == Active` to every current-project candidate path, including preferred project, direct ProjectMember, inherited Org Owner/Admin and System Admin selection. Suspended/Closed org-only membership no longer binds a customer project/org tenant.
 - `ListMyProjectsHandler` now filters non-active owning Organizations for both regular users and System Admin, before loading any project/task summaries. `GetProjectOverviewHandler` now uses canonical `AuthorizationService` `Project/Read` and explicitly bounds its summary to a non-deleted Project in an Active Org. `GetProjectPulseHandler` inherits the same guard through `CurrentProjectLookup`.
 - Added regression coverage for Project Members and Org Owner/Admin, System Admin, and the integrated current-project/list/overview/pulse read models. Exact-head CI pending; no local .NET test run is claimed.
+
+
+### Follow-up: all-project inventory API
+
+- The route inventory identified a separate System Admin branch in `ListProjectsHandler` behind `GET /v1/projects`. Because it deliberately uses `IgnoreQueryFilters()`, it also needed an explicit active owning-Org predicate; the regular member branch now states the same condition explicitly rather than relying only on ambient tenant filters.
+- Added a handler regression covering System Admin, direct ProjectMember and inherited Org Admin lists against active and suspended organizations. The existing `ProjectHandlers.cs` allowlist count remains 7, with the reviewed lifecycle constraint recorded.
