@@ -78,14 +78,16 @@ public sealed class EvalPairHandlerTests : IDisposable
         Project project,
         User user,
         string workstationJson = "{}",
-        string probeJson = "{}")
+        string probeJson = "{}",
+        ActorContext? actor = null)
     {
         var beat = await new HeartbeatDeviceHandler(Factory()).HandleAsync(
             new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(device.Id, probeJson, workstationJson)));
         Assert.True(beat.Success, beat.Error);
 
+        var attachActor = actor ?? TestActorFactory.MemberFor(project.Id, user.Id);
         var attach = await new AttachRuntimeHandler(Factory()).HandleAsync(
-            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Id, user.Id, @"A:\work\eval", TestActorFactory.MemberFor(project.Id, user.Id))));
+            new AttachRuntimeCommand(new AttachRuntimeRequest(project.Id, device.Id, user.Id, @"A:\work\eval", attachActor)));
         Assert.True(attach.Success, attach.Error);
     }
 
@@ -360,6 +362,55 @@ public sealed class EvalPairHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Pair_OrganizationAdminWithoutDirectProjectMemberCanStartEvaluation()
+    {
+        var (_, project, task, _,) = await SeedAsync();
+        var org = await _db.Orgs.SingleAsync(TestContext.Current.CancellationToken);
+        var orgAdmin = User.Create("org-admin", "org-admin@beacon.local", "hash");
+        var device = DaemonDevice.Create("eval-org-admin", orgAdmin.Id, "fp-org-admin", "hash", "bcd_eval_admin");
+        _db.Users.Add(orgAdmin);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, orgAdmin.Id, MemberRole.Admin));
+        _db.DaemonDevices.Add(device);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = HumanActor(orgAdmin.Id, project.Id);
+        await MakeOnlineAsync(device, project, orgAdmin, actor: actor);
+
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(Pinned(project.Id, task.Id, device.Id, "Run under inherited org admin"), actor),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(2, await _db.EvalRuns.CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(2, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
+        Assert.False(await _db.ProjectMembers.AnyAsync(
+            member => member.ProjectId == project.Id && member.UserId == orgAdmin.Id,
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Pair_OrganizationMemberWithoutProjectMemberIsForbidden()
+    {
+        var (_, project, task, device) = await SeedAsync();
+        var org = await _db.Orgs.SingleAsync(TestContext.Current.CancellationToken);
+        var orgMember = User.Create("org-member", "org-member@beacon.local", "hash");
+        _db.Users.Add(orgMember);
+        _db.OrgMembers.Add(OrgMember.Create(org.Id, orgMember.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await CreateHandler().HandleAsync(
+            new EvalPairCommand(
+                Pinned(project.Id, task.Id, device.Id, "Org membership alone is not project access"),
+                HumanActor(orgMember.Id, project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        Assert.Empty(await _db.EvalRuns.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await _db.WorkstationCommands.CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Pair_HumanActorWithoutUserIdIsForbiddenBeforeCreatingRunsOrCommands()
     {
         var (_, project, task, device) = await SeedAsync();
@@ -420,7 +471,7 @@ public sealed class EvalPairHandlerTests : IDisposable
             TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
-        Assert.Equal("Project not found.", result.Error);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
 
         // A non-member receives the same response for an existing and a missing task id.
         var missingTask = await CreateHandler().HandleAsync(
