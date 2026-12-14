@@ -461,6 +461,77 @@ public sealed partial class DeviceHandlerTests
     }
 
     [Fact]
+    public async Task ProjectCommandQueue_DeniesDirectProjectMemberWhenOrganizationIsSuspended()
+    {
+        var (user, project, deviceId) = await OnlineProjectDeviceAsync();
+        var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
+            new AttachRuntimeCommand(new AttachRuntimeRequest(
+                project.Id,
+                deviceId,
+                user.Id,
+                "/workspace/suspended-org",
+                RuntimeActor(user.Id, project.Id))),
+            TestContext.Current.CancellationToken);
+        Assert.True(attached.Success, attached.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var org = await _db.Orgs.IgnoreQueryFilters()
+                .SingleAsync(item => item.Id == project.OrgId, TestContext.Current.CancellationToken);
+            org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var queued = await new EnqueueCommandHandler(Factory()).HandleAsync(
+            new EnqueueCommandCommand(new EnqueueCommandRequest(
+                deviceId,
+                user.Id,
+                WorkstationCommandKind.ChatEnsureSession,
+                JsonSerializer.Serialize(new { title = "Suspended tenant chat" }),
+                project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(queued.Success);
+        Assert.Equal("Project not found.", queued.Error);
+        Assert.Empty(await _db.WorkstationCommands.IgnoreQueryFilters()
+            .Where(command => command.ProjectId == project.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(MemberRole.Owner)]
+    [InlineData(MemberRole.Admin)]
+    public async Task ProjectCommandQueue_PreservesInheritedOrganizationOwnerAndAdminAccess(MemberRole role)
+    {
+        var seed = await SeedOrganizationRuntimeActorsAsync();
+        var commandOwner = role == MemberRole.Owner ? seed.OrgOwner : seed.OrgAdmin;
+        var device = await CreateOnlineRuntimeDeviceAsync(commandOwner, $"command-{role}");
+        var actor = RuntimeOrgActor(commandOwner.Id, seed.Org.Id);
+        var attached = await new AttachRuntimeHandler(Factory()).HandleAsync(
+            new AttachRuntimeCommand(new AttachRuntimeRequest(
+                seed.Project.Id,
+                device.Id,
+                commandOwner.Id,
+                "/workspace/org-command",
+                actor)),
+            TestContext.Current.CancellationToken);
+        Assert.True(attached.Success, attached.Error);
+
+        var queued = await new EnqueueCommandHandler(Factory()).HandleAsync(
+            new EnqueueCommandCommand(new EnqueueCommandRequest(
+                device.Id,
+                commandOwner.Id,
+                WorkstationCommandKind.ChatEnsureSession,
+                JsonSerializer.Serialize(new { title = $"Org {role} chat" }),
+                seed.Project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(queued.Success, queued.Error);
+        Assert.Equal(seed.Project.Id, queued.Value!.ProjectId);
+        Assert.Equal("/workspace/org-command", queued.Value.LocalRoot);
+    }
+
+    [Fact]
     public async Task ProjectCommand_WithoutRuntime_Fails()
     {
         var (user, project, deviceId) = await OnlineProjectDeviceAsync();
