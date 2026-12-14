@@ -768,12 +768,13 @@ public sealed class AcceptProposalHandler
                 decisionCommitted = false;
                 db.ChangeTracker.Clear();
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                if (!await ProposalProjectAuthorization.CanWriteAsync(db, command.Actor, command.ProjectId, ct))
+                    return Result.Forbidden<ProposalDto>("Project membership is required to accept a proposal.");
+
                 var proposal = await db.Proposals.FirstOrDefaultAsync(
                     item => item.Id == command.ProposalId && item.ProjectId == command.ProjectId, ct);
                 if (proposal is null)
                     return Result.Failure<ProposalDto>("Proposal not found.");
-                if (!await ProposalProjectAuthorization.CanWriteAsync(db, command.Actor, proposal.ProjectId, ct))
-                    return Result.Forbidden<ProposalDto>("Project membership is required to accept a proposal.");
 
                 if (ProposalProjectAuthorization.RequiresProjectAdministration(proposal))
                 {
@@ -1103,12 +1104,13 @@ public sealed class RejectProposalHandler
         if (!command.Actor.IsHuman || command.Actor.UserId is null)
             return Result.Forbidden<ProposalDto>("Only a human can reject a proposal.");
         await using var db = _dbFactory.CreateDbContext();
+        if (!await ProposalProjectAuthorization.CanWriteAsync(db, command.Actor, command.ProjectId, ct))
+            return Result.Forbidden<ProposalDto>("Project membership is required to reject a proposal.");
+
         var proposal = await db.Proposals.FirstOrDefaultAsync(
             item => item.Id == command.ProposalId && item.ProjectId == command.ProjectId, ct);
         if (proposal is null)
             return Result.Failure<ProposalDto>("Proposal not found.");
-        if (!await ProposalProjectAuthorization.CanWriteAsync(db, command.Actor, proposal.ProjectId, ct))
-            return Result.Forbidden<ProposalDto>("Project membership is required to reject a proposal.");
         if (ProposalProjectAuthorization.RequiresProjectAdministration(proposal))
         {
             var governance = await _authorization.CanAsync(
@@ -1193,11 +1195,24 @@ public sealed class WithdrawProposalHandler
             return Result.Forbidden<ProposalDto>("The API token requires ContextRead capability to withdraw proposals.");
 
         await using var db = _dbFactory.CreateDbContext();
-        if (command.Actor.IsApiToken
-            && !await ProposalProjectAuthorization.CanSubmitAsync(
-                db, command.Actor, command.ProjectId, ct))
-            return Result.Forbidden<ProposalDto>(
-                "The Actor token does not have active ContextRead access to this project.");
+        if (command.Actor.IsHuman)
+        {
+            if (command.Actor.UserId is null
+                || !await ProposalProjectAuthorization.CanWriteAsync(db, command.Actor, command.ProjectId, ct))
+                return Result.Forbidden<ProposalDto>(
+                    "Project membership is required to withdraw a proposal.");
+        }
+        else if (command.Actor.IsApiToken)
+        {
+            if (!await ProposalProjectAuthorization.CanSubmitAsync(
+                    db, command.Actor, command.ProjectId, ct))
+                return Result.Forbidden<ProposalDto>(
+                    "The Actor token does not have active ContextRead access to this project.");
+        }
+        else
+        {
+            return Result.Forbidden<ProposalDto>();
+        }
 
         var proposal = await db.Proposals.FirstOrDefaultAsync(
             item => item.Id == command.ProposalId && item.ProjectId == command.ProjectId, ct);
@@ -1218,9 +1233,6 @@ public sealed class WithdrawProposalHandler
             && string.Equals(command.PipelineRole, PipelineRole.Actor.ToString(), StringComparison.Ordinal);
         if (!isOriginalHuman && !isOriginalAgent)
             return Result.Forbidden<ProposalDto>("Only the original author can withdraw this proposal.");
-        if (isOriginalHuman
-            && !await ProposalProjectAuthorization.CanWriteAsync(db, command.Actor, proposal.ProjectId, ct))
-            return Result.Forbidden<ProposalDto>("Project membership is required to withdraw this proposal.");
         if (isOriginalAgent)
         {
             if (command.Actor.ProjectId != command.ProjectId)
