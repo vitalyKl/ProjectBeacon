@@ -52,7 +52,7 @@ public sealed class RoadmapGovernanceAffordanceRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void Roadmap_ProjectMemberCannotManageMilestoneButCanRestoreHistory()
+    public void Roadmap_ProjectMemberCannotManageMilestoneOrRestoreHistory()
     {
         var (_, _, milestoneId) = SeedRoadmapAs(MemberRole.Member);
         var cut = Bunit.RenderComponent<RoadmapDialogTestHost>();
@@ -65,7 +65,8 @@ public sealed class RoadmapGovernanceAffordanceRenderTests : BUnitRenderBase
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)).Click();
 
-        Assert.Contains("restore-milestone-revision-1", cut.Markup);
+        Assert.DoesNotContain("restore-milestone-revision-1", cut.Markup);
+        Assert.Contains("roadmap-milestone-history-readonly-hint", cut.Markup);
     }
 
     [Fact]
