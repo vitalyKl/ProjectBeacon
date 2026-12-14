@@ -1273,6 +1273,47 @@ public sealed class ContentVersionRestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ProjectMemberCannotRestoreMilestoneHistory()
+    {
+        var milestone = Milestone.Create(
+            "Restricted milestone", "Current milestone description", _projectId, 2);
+        _db.Milestones.Add(milestone);
+        var writer = new ContentWriter();
+        writer.AddVersion(_db, milestone, "Human", _actorId.ToString("D"));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var source = await _db.ContentVersions.SingleAsync(
+            item => item.TargetKind == ContentTargetKind.Milestone
+                && item.TargetId == milestone.Id
+                && item.Revision == milestone.Revision,
+            TestContext.Current.CancellationToken);
+        milestone.Update("Changed milestone", "New milestone description", 3);
+        var changed = await writer.SaveAsync(
+            _db, milestone, "Human", _actorId.ToString("D"),
+            TestContext.Current.CancellationToken);
+        Assert.True(changed.Success, changed.Error);
+        var currentRevision = milestone.Revision;
+
+        var memberActor = await CreateProjectMemberActorAsync();
+        var result = await CreateRestoreHandler().HandleAsync(
+            new RestoreContentVersionCommand(
+                _projectId,
+                source.Id,
+                currentRevision,
+                memberActor,
+                ContentTargetKind.Milestone,
+                milestone.Id),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        await _db.Entry(milestone).ReloadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("Changed milestone", milestone.Name);
+        Assert.Equal("New milestone description", milestone.Description);
+        Assert.Equal(currentRevision, milestone.Revision);
+    }
+
+    [Fact]
     public async Task DeleteDecisionAndConstraintProposals_TransitionAndRestoreLifecycleStatus()
     {
         var decision = Decision.Create(
