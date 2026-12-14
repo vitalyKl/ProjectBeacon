@@ -5,6 +5,8 @@ using Application.Authorization;
 using Application.Common;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
+using Domain.Entities.Tasks;
+using Domain.Common;
 using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.Data.Sqlite;
@@ -97,14 +99,41 @@ public sealed class ConstraintHandlerTests : IDisposable
 
         // A project-bound token with broad capabilities is still not an Actor harness.
         // Agent proposals require a server-pinned task/subtask/session context.
-        var agent = new ActorContext(
+        var manualProjectToken = new ActorContext(
             ActorType.ApiToken, null, false, Guid.NewGuid(), null,
             _projectId, null, ApiTokenCapability.ContextRead | ApiTokenCapability.SessionDrive);
         var rejectedAgent = await handler.HandleProposalAsync(
-            new CreateConstraintRequest(_projectId, "Unscoped Actor rule", ConstraintKind.Must, agent),
-            agent, TestContext.Current.CancellationToken);
+            new CreateConstraintRequest(_projectId, "Unscoped Actor rule", ConstraintKind.Must, manualProjectToken),
+            manualProjectToken, TestContext.Current.CancellationToken);
         Assert.False(rejectedAgent.Success);
         Assert.Equal(ErrorKind.Forbidden, rejectedAgent.Kind);
+
+        var task = TaskItem.Create("Review project constraints.", _projectId);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var subtask = Subtask.Create(
+            "Propose a constraint.",
+            task.Id,
+            _projectId,
+            allowedMcpTools: [McpToolNames.ConstraintPropose],
+            profileKey: "knowledge-curator");
+        subtask.Start();
+        _db.Subtasks.Add(subtask);
+        var session = PipelineSession.Create(
+            task.Id, _projectId, PipelineRole.Actor, "Constraint proposal session.", subtask.Id);
+        session.Launch();
+        _db.PipelineSessions.Add(session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, null, HarnessApiTokenCapabilities.Pipeline,
+            null, PipelineRole.Actor, task.Id, subtask.Id, session.Id);
+        var accepted = await handler.HandleProposalAsync(
+            new CreateConstraintRequest(_projectId, "Bound Actor rule", ConstraintKind.Must, actor),
+            actor, TestContext.Current.CancellationToken);
+        Assert.True(accepted.Success, accepted.Error);
+        Assert.Equal(ConstraintStatus.Proposed, accepted.Value!.Status);
     }
 
     [Fact]
