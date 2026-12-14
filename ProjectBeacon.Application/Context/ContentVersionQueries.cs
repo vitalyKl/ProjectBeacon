@@ -56,6 +56,16 @@ public sealed class ListContentVersionsHandler
                     || actor.Capabilities.HasFlag(ApiTokenCapability.Admin)))
                 return Result.Forbidden<IList<ContentVersionDto>>(
                     $"The API token must be bound to this project and have {requiredCapability} capability.");
+
+            var permission = await new AuthorizationService().CanAsync(
+                db,
+                actor,
+                targetKind == ContentTargetKind.TaskDescription ? ResourceType.Task : ResourceType.Context,
+                AuthAction.Read,
+                projectId: projectId,
+                ct: ct);
+            if (!permission.Success)
+                return Result.Failure<IList<ContentVersionDto>>(permission);
         }
         else
         {
