@@ -25,10 +25,14 @@ internal static class KnowledgeWriteAuthorization
         if (actor.IsHuman)
             return await authorization.CanAsync(db, actor, resource, action, projectId: projectId, ct: ct);
 
-        if (!actor.IsApiToken || actor.PipelineRole != PipelineRole.Actor
+        if (!actor.IsApiToken
+            || actor.ProjectId != projectId
+            || !actor.Capabilities.HasFlag(ApiTokenCapability.ContextRead)
+            || actor.PipelineRole != PipelineRole.Actor
             || actor.PipelineTaskId is not { } taskId
             || actor.PipelineSubtaskId is not { } subtaskId)
-            return Result.Forbidden();
+            return Result.Forbidden(
+                "Knowledge writes require a project-bound ContextRead token from the active Actor session.");
 
         var task = await db.Tasks.FirstOrDefaultAsync(
             item => item.Id == taskId && item.ProjectId == projectId, ct);
