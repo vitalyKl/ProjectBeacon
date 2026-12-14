@@ -81,7 +81,8 @@ public class CreateDecisionHandler
             return Result.Forbidden<DecisionDto>("A verified actor is required to propose a decision.");
 
         await using var db = _dbFactory.CreateDbContext();
-        if (!await ProposalProjectAuthorization.CanSubmitAsync(db, actor, request.ProjectId, ct))
+        if (!await ProposalProjectAuthorization.CanSubmitAsync(
+                db, actor, request.ProjectId, McpToolNames.DecisionPropose, ct))
             return Result.Forbidden<DecisionDto>("Project membership is required to propose a decision.");
 
         var title = request.Title.Trim();
