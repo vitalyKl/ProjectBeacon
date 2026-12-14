@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Devices;
 
 using Application.Agents;
+using Application.Authorization;
 using Application.Auth;
 using Application.Common;
 using Application.Tasks;
@@ -229,22 +230,26 @@ public class EnqueueCommandHandler : ICommandHandler<EnqueueCommandCommand, Resu
     private static async Task<bool> HasProjectRuntimeAccessAsync(
         IBeaconDb db, Guid projectId, Guid userId, CancellationToken ct)
     {
-        if (await db.ProjectMembers.IgnoreQueryFilters()
-            .AnyAsync(member => member.ProjectId == projectId && member.UserId == userId, ct))
-            return true;
-
-        // Organization Owner/Admin inherits project access. This matters when the device
-        // owner has no direct ProjectMember row but their explicitly attached runtime is
-        // still valid under ProjectRuntimeAccessRevocation's effective-access policy.
-        var orgId = await db.Projects
-            .Where(project => project.Id == projectId)
-            .Select(project => (Guid?)project.OrgId)
-            .FirstOrDefaultAsync(ct);
-        return orgId is { } resolvedOrgId
-            && await db.OrgMembers.IgnoreQueryFilters().AnyAsync(member =>
-                member.OrgId == resolvedOrgId
-                && member.UserId == userId
-                && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin), ct);
+        // Queue callers are Humans resolved at the HTTP boundary. Use the same Project/Read
+        // decision as runtime binding: direct ProjectMember or inherited Org Owner/Admin,
+        // but never access to a soft-deleted Project or a Suspended/Closed Organization.
+        var actor = new ActorContext(
+            ActorType.Human,
+            userId,
+            false,
+            null,
+            null,
+            projectId,
+            null,
+            ApiTokenCapability.None);
+        var permission = await new AuthorizationService().CanAsync(
+            db,
+            actor,
+            ResourceType.Project,
+            AuthAction.Read,
+            projectId: projectId,
+            ct: ct);
+        return permission.Success;
     }
 
     private static bool IsGitLandRevert(string? payloadJson) =>
