@@ -285,7 +285,7 @@ else
     private async Task Accept(DecisionDto decision)
     {
         if (!_canGovernance) return;
-        var result = await AcceptDecision.HandleAsync(decision.Id, _actor);
+        var result = await AcceptDecision.HandleAsync(_project!.Id, decision.Id, _actor);
         if (!result.Success)
         {
             Notifications.Failure(result, L["Decisions"].Value, L["Accept"].Value);
@@ -298,7 +298,7 @@ else
     private async Task Deprecate(DecisionDto decision)
     {
         if (!_canGovernance) return;
-        var result = await DeprecateDecision.HandleAsync(decision.Id, _actor);
+        var result = await DeprecateDecision.HandleAsync(_project!.Id, decision.Id, _actor);
         if (!result.Success)
         {
             Notifications.Failure(result, L["Decisions"].Value, L["Deprecate"].Value);
@@ -404,7 +404,7 @@ else
     {
         if (!_canGovernance || _superseding is null || _replacementId is null)
             return;
-        var result = await SupersedeDecision.HandleAsync(_superseding.Id, _replacementId.Value, _actor);
+        var result = await SupersedeDecision.HandleAsync(_project!.Id, _superseding.Id, _replacementId.Value, _actor);
         if (!result.Success)
         {
             Notifications.Failure(result, L["Decisions"].Value, L["Replace"].Value);
