@@ -79,7 +79,8 @@ public class UpsertContextNodeHandler
         {
             if (command.Actor is not { } draftActor
                 || !await ProposalProjectAuthorization.CanSubmitAsync(
-                    db, draftActor, command.Request.ProjectId, ct))
+                    db, draftActor, command.Request.ProjectId,
+                    McpToolNames.ContextCreateDraft, ct))
                 return Result.Forbidden<ContextSectionDto>(
                     "Project membership or a project-bound ContextRead Actor token is required to create a context draft.");
         }
