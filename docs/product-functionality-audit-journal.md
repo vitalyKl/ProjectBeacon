@@ -1244,3 +1244,9 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Replaced the duplicated direct/inherited membership query with `AuthorizationService.CanAsync(ProjectRuntime, Execute)`. This preserves direct ProjectMember and inherited Organization Owner/Admin access while enforcing active Organization and non-deleted Project state at both preflight and the transaction-locked recheck.
 - Added a regression proving a direct ProjectMember cannot enqueue ChatEnsureSession after Organization suspension, and Owner/Admin regressions proving inherited organization access still queues against an explicitly attached runtime.
 - The `WorkstationCommandHandlers.cs` IgnoreQueryFilters count is reduced from 10 to 8; the remaining entries are separately scoped queue/completion metadata and are unchanged. Exact-head CI pending; no local .NET test run is claimed.
+
+## 2026-12-14 — Reconcile Project Search inventory
+
+- Cross-checked the 5.1 functional inventory against the shipped `ProjectSearchHandler`, `/search` page, Application tests and the already-completed Phase 6 checkbox / P1 backlog entry for merged PR #411.
+- Replaced the stale “Global data search absent” GAP with the implemented project-scoped Search v1 contract: project metadata, Tasks, Context, Decisions, Reports and feature-gated Releases; Human + Project/Read; exact ProjectId, EF/RLS isolation; 2–120 character queries, up to 50 results and bounded snippets.
+- Explicitly retained cross-project/Org search as unimplemented; no code or search scope changed. This is a documentation reconciliation only and does not change the formal audit checklist count.
