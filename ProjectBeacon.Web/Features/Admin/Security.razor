@@ -17,7 +17,6 @@
 @inject RotateOperatorTotpRecoveryCodesHandler RecoveryCodeService
 @inject RecoverOperatorTotpHandler RecoverTotp
 @inject NavigationManager Navigation
-@inject ISnackbar Snackbar
 
 <PageTitle>Control — Security</PageTitle>
 
@@ -185,9 +184,9 @@
                 _secret = string.Empty;
             }
         }
-        catch
+        catch (Exception ex)
         {
-            Snackbar.Add("Could not load operator security settings.", Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "load operator security settings");
         }
     }
 
@@ -215,7 +214,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Warning);
+            Notifications.ReportException(ex, "AnErrorOccurred", "manage operator authenticator");
         }
         finally
         {
@@ -230,7 +229,7 @@
 
         if (_code.Length != 6 || _code.Any(c => !char.IsAsciiDigit(c)))
         {
-            Snackbar.Add("Enter the six-digit authenticator code.", Severity.Warning);
+            Notifications.Add("Enter the six-digit authenticator code.", Severity.Warning);
             return;
         }
 
@@ -243,12 +242,12 @@
 
             _code = string.Empty;
             _recoveryCodes = result.Value.RecoveryCodes.ToList();
-            Snackbar.Add("Authenticator enabled. Save the recovery codes now; they will not be shown again.", Severity.Success);
+            Notifications.Add("Authenticator enabled. Save the recovery codes now; they will not be shown again.", Severity.Success);
             await Reload();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Warning);
+            Notifications.ReportException(ex, "AnErrorOccurred", "manage operator authenticator");
         }
         finally
         {
@@ -271,11 +270,11 @@
 
             _recoveryCodes = result.Value.RecoveryCodes.ToList();
             _recoveryCodeCount = _recoveryCodes.Count;
-            Snackbar.Add("Recovery codes replaced. Save this new set now.", Severity.Success);
+            Notifications.Add("Recovery codes replaced. Save this new set now.", Severity.Success);
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Warning);
+            Notifications.ReportException(ex, "AnErrorOccurred", "manage operator authenticator");
         }
         finally
         {
@@ -289,7 +288,7 @@
             return;
         if (string.IsNullOrWhiteSpace(_recoveryCode))
         {
-            Snackbar.Add("Enter one of your saved recovery codes.", Severity.Warning);
+            Notifications.Add("Enter one of your saved recovery codes.", Severity.Warning);
             return;
         }
 
@@ -302,12 +301,12 @@
                 throw new InvalidOperationException(result.Error ?? "Recovery code was not accepted.");
 
             _recoveryCode = string.Empty;
-            Snackbar.Add("Authenticator disabled and sessions revoked. Sign in again to enroll a new authenticator.", Severity.Success);
+            Notifications.Add("Authenticator disabled and sessions revoked. Sign in again to enroll a new authenticator.", Severity.Success);
             Navigation.NavigateTo("/control/login", forceLoad: true);
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Warning);
+            Notifications.ReportException(ex, "AnErrorOccurred", "manage operator authenticator");
         }
         finally
         {
@@ -332,7 +331,7 @@
             || actor.UserId != _userId)
         {
             ClearOperatorState();
-            Snackbar.Add("Operator access is no longer available. Sign in again.", Severity.Error);
+            Notifications.Add("Operator access is no longer available. Sign in again.", Severity.Error);
             return false;
         }
 
@@ -342,7 +341,7 @@
         if (!access.Success || access.Value is null)
         {
             ClearOperatorState();
-            Snackbar.Add("Operator access is no longer available. Sign in again.", Severity.Error);
+            Notifications.Add("Operator access is no longer available. Sign in again.", Severity.Error);
             return false;
         }
 
@@ -352,7 +351,7 @@
                 actor, OperatorPermission.OrganizationsRead, requireElevation: true);
             if (!elevated.Success || elevated.Value is null)
             {
-                Snackbar.Add("Unlock the Control Plane for ten minutes using the authenticator code in the top bar.", Severity.Warning);
+                Notifications.Add("Unlock the Control Plane for ten minutes using the authenticator code in the top bar.", Severity.Warning);
                 return false;
             }
 
