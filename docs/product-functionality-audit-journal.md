@@ -1182,3 +1182,8 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added the same canonical `Project/Administer` check already used for Decision/Constraint history restores before any Milestone restoration, preserving revision and release-mutation guards.
 - Added an Application regression proving a Project Member receives Forbidden and the current Milestone name, description and revision remain unchanged. Updated the endpoint authorization matrix to distinguish ContextSection restore from governance/Milestone restores.
 - Exact-head CI pending; no local .NET test run is claimed.
+
+
+### Milestone route-matrix reconciliation
+- Cross-checked `MilestoneAuthorizationTests` and `MilestoneMutationCoordinator`: Project Members can read milestones but receive Forbidden for create/update/delete/close/reopen. The canonical Milestone action policy maps those mutations to Project/Administer; inherited organization Owner/Admin is supported.
+- Corrected the stale route matrix section that had described all milestone mutations as project-member actions and incorrectly claimed there was no role gate. The target matrix was already correct.
