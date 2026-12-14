@@ -596,12 +596,12 @@ public sealed class ContentVersionRestoreTests : IDisposable
                 _actorId.ToString("D")));
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
+        var orgId = await _db.Projects.IgnoreQueryFilters()
+            .Where(project => project.Id == _projectId)
+            .Select(project => project.OrgId)
+            .SingleAsync(TestContext.Current.CancellationToken);
         var org = await _db.Orgs.IgnoreQueryFilters()
-            .SingleAsync(item => item.Id == _db.Projects
-                .IgnoreQueryFilters()
-                .Where(project => project.Id == _projectId)
-                .Select(project => project.OrgId)
-                .Single(), TestContext.Current.CancellationToken);
+            .SingleAsync(item => item.Id == orgId, TestContext.Current.CancellationToken);
         org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
