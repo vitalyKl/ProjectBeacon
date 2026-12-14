@@ -919,7 +919,7 @@ else
     private async Task ActivateLegacyConstraint(ConstraintDto constraint)
     {
         if (!_canGovernance) return;
-        var result = await ActivateConstraint.HandleAsync(constraint.Id, _actor);
+        var result = await ActivateConstraint.HandleAsync(_project!.Id, constraint.Id, _actor);
         if (!result.Success) Notifications.Failure(result, L["ProposalInbox"].Value, L["Activate"].Value);
         else { Notifications.Add(L["Saved"].Value, Severity.Success); await Reload(); }
     }
@@ -927,7 +927,7 @@ else
     private async Task RejectLegacyConstraint(ConstraintDto constraint)
     {
         if (!_canGovernance) return;
-        var result = await RejectConstraint.HandleAsync(constraint.Id, _actor);
+        var result = await RejectConstraint.HandleAsync(_project!.Id, constraint.Id, _actor);
         if (!result.Success) Notifications.Failure(result, L["ProposalInbox"].Value, L["Reject"].Value);
         else { Notifications.Add(L["Saved"].Value, Severity.Success); await Reload(); }
     }
