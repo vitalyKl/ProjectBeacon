@@ -3,6 +3,8 @@ namespace ProjectBeacon.Application.Tests;
 using Domain.Entities.Context;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
+using Domain.Entities.Tasks;
+using Domain.Common;
 using Application.Authorization;
 using Application.Common;
 using Domain.Enums;
