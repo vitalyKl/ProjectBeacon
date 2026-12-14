@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Devices;
 
 using Application.Agents;
 using Application.Auth;
+using Application.Authorization;
 using Application.Common;
 using Application.Tasks;
 using Application.Security;
@@ -19,11 +20,16 @@ public class EnqueueCommandHandler : ICommandHandler<EnqueueCommandCommand, Resu
 {
     private readonly IBeaconDbFactory _dbFactory;
     private readonly TimeProvider _timeProvider;
+    private readonly IAuthorizationService _authorization;
 
-    public EnqueueCommandHandler(IBeaconDbFactory dbFactory, TimeProvider? timeProvider = null)
+    public EnqueueCommandHandler(
+        IBeaconDbFactory dbFactory,
+        TimeProvider? timeProvider = null,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<WorkstationCommandDto>> HandleAsync(EnqueueCommandCommand command, CancellationToken ct = default)
@@ -226,25 +232,29 @@ public class EnqueueCommandHandler : ICommandHandler<EnqueueCommandCommand, Resu
     }
 
 
-    private static async Task<bool> HasProjectRuntimeAccessAsync(
+    private async Task<bool> HasProjectRuntimeAccessAsync(
         IBeaconDb db, Guid projectId, Guid userId, CancellationToken ct)
     {
-        if (await db.ProjectMembers.IgnoreQueryFilters()
-            .AnyAsync(member => member.ProjectId == projectId && member.UserId == userId, ct))
-            return true;
-
-        // Organization Owner/Admin inherits project access. This matters when the device
-        // owner has no direct ProjectMember row but their explicitly attached runtime is
-        // still valid under ProjectRuntimeAccessRevocation's effective-access policy.
-        var orgId = await db.Projects
-            .Where(project => project.Id == projectId)
-            .Select(project => (Guid?)project.OrgId)
-            .FirstOrDefaultAsync(ct);
-        return orgId is { } resolvedOrgId
-            && await db.OrgMembers.IgnoreQueryFilters().AnyAsync(member =>
-                member.OrgId == resolvedOrgId
-                && member.UserId == userId
-                && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin), ct);
+        // Keep the command owner's effective project access in one canonical policy path.
+        // AuthorizationService checks the active Project and Organization lifecycle before
+        // resolving direct ProjectMember or inherited Organization Owner/Admin access.
+        var actor = new ActorContext(
+            ActorType.Human,
+            userId,
+            false,
+            null,
+            null,
+            projectId,
+            null,
+            ApiTokenCapability.None);
+        var permission = await _authorization.CanAsync(
+            db,
+            actor,
+            ResourceType.ProjectRuntime,
+            AuthAction.Execute,
+            projectId: projectId,
+            ct: ct);
+        return permission.Success;
     }
 
     private static bool IsGitLandRevert(string? payloadJson) =>
