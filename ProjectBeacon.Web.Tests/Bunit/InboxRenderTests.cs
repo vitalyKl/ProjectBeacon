@@ -175,6 +175,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         {
             Assert.Equal(50, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
             Assert.NotNull(cut.Find("[data-testid='inbox-load-more']"));
+            Assert.Contains("Only loaded proposals are filtered. Load more to include older items.", cut.Markup);
         }, TimeSpan.FromSeconds(10));
 
         cut.Find("[data-testid='inbox-load-more']").Click();
@@ -183,6 +184,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         {
             Assert.Equal(51, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
             Assert.Empty(cut.FindAll("[data-testid='inbox-load-more']"));
+            Assert.DoesNotContain("Only loaded proposals are filtered. Load more to include older items.", cut.Markup);
             Assert.Contains("Inbox pagination item 50.", cut.Markup);
         }, TimeSpan.FromSeconds(10));
     }
