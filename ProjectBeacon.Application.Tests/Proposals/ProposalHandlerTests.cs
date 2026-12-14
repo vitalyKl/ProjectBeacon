@@ -1746,6 +1746,89 @@ public sealed class ProposalHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ActorCannotWithdrawProposalWithoutKnowledgeWithdrawGrant()
+    {
+        var task = TaskItem.Create("Review project knowledge.", _projectId);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var subtask = Subtask.Create(
+            "Propose a knowledge change but do not withdraw it.",
+            task.Id,
+            _projectId,
+            allowedMcpTools: [McpToolNames.KnowledgePropose, McpToolNames.KnowledgeProposals],
+            profileKey: "knowledge-curator");
+        subtask.Start();
+        _db.Subtasks.Add(subtask);
+
+        var session = PipelineSession.Create(
+            task.Id, _projectId, PipelineRole.Actor,
+            "Actor without knowledge_withdraw permission.", subtask.Id);
+        session.Launch();
+        _db.PipelineSessions.Add(session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var tokenId = Guid.NewGuid();
+        var proposal = Proposal.Create(
+            _projectId,
+            task.Id,
+            subtask.Id,
+            session.Id,
+            ContentTargetKind.ProjectDescription,
+            _projectId,
+            ProposalOperation.Update,
+            1,
+            new string('a', 64),
+            """{"description":"Proposed project description"}""",
+            "A scoped Actor proposal.",
+            ProposalAuthorKind.Agent,
+            null,
+            tokenId,
+            "knowledge-curator",
+            PipelineRole.Actor.ToString(),
+            "actor-withdraw-without-grant",
+            DateTime.UtcNow);
+        _db.Proposals.Add(proposal);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.ApiToken,
+            _userId,
+            false,
+            tokenId,
+            null,
+            _projectId,
+            _orgId,
+            HarnessApiTokenCapabilities.Pipeline,
+            null,
+            PipelineRole.Actor,
+            task.Id,
+            subtask.Id,
+            session.Id);
+        var withdrawn = await new WithdrawProposalHandler(
+                HandlerSqlite.Factory(_connection),
+                new EfAuditWriter())
+            .HandleAsync(
+                new WithdrawProposalCommand(
+                    _projectId,
+                    proposal.Id,
+                    actor,
+                    task.Id,
+                    subtask.Id,
+                    session.Id,
+                    PipelineRole.Actor.ToString()),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(withdrawn.Success);
+        Assert.Equal(ErrorKind.Forbidden, withdrawn.Kind);
+        Assert.Equal(
+            ProposalStatus.Pending,
+            (await _db.Proposals.SingleAsync(
+                item => item.Id == proposal.Id,
+                TestContext.Current.CancellationToken)).Status);
+    }
+
+    [Fact]
     public async Task NonAuthorCannotReplayWithdrawnProposalAndReadItsDetails()
     {
         var factory = HandlerSqlite.Factory(_connection);
