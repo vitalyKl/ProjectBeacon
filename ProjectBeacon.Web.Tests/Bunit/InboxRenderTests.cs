@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Bunit;
 using Bunit.TestDoubles;
+using MudBlazor;
 using ProjectBeacon.Application.Persistence;
 using MudBlazor.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -98,6 +99,11 @@ public sealed class InboxRenderTests : BUnitRenderBase
             Assert.Single(cut.FindAll("[data-testid='inbox-proposal-review-actions']"));
             Assert.Equal(4, cut.FindAll("[data-testid='inbox-proposal-governance-hint']").Count);
         }, TimeSpan.FromSeconds(10));
+
+        var selectionBoxes = cut.FindComponents<MudCheckBox<bool>>();
+        Assert.Equal(5, selectionBoxes.Count);
+        Assert.Equal(4, selectionBoxes.Count(item => item.Instance.Disabled));
+        Assert.Single(selectionBoxes.Where(item => !item.Instance.Disabled));
     }
 
     [Fact]
@@ -114,6 +120,10 @@ public sealed class InboxRenderTests : BUnitRenderBase
             Assert.Equal(5, cut.FindAll("[data-testid='inbox-proposal-review-actions']").Count);
             Assert.Empty(cut.FindAll("[data-testid='inbox-proposal-governance-hint']"));
         }, TimeSpan.FromSeconds(10));
+
+        var selectionBoxes = cut.FindComponents<MudCheckBox<bool>>();
+        Assert.Equal(5, selectionBoxes.Count);
+        Assert.All(selectionBoxes, item => Assert.False(item.Instance.Disabled));
     }
 
     [Fact]
