@@ -168,11 +168,13 @@ public class ListMyProjectsHandler
         await using var db = _dbFactory.CreateDbContext();
         var projectIds = isAdmin
             ? await db.Projects.IgnoreQueryFilters()
-                .Where(project => project.DeletedAtUtc == null)
+                .Where(project => project.DeletedAtUtc == null
+                    && project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active)
                 .Select(p => p.Id)
                 .ToListAsync(ct)
             : await db.Projects.IgnoreQueryFilters()
                 .Where(project => project.DeletedAtUtc == null
+                    && project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active
                     && (db.ProjectMembers.IgnoreQueryFilters().Any(member =>
                         member.UserId == userId && member.ProjectId == project.Id)
                     || db.OrgMembers.IgnoreQueryFilters().Any(member =>
@@ -187,7 +189,9 @@ public class ListMyProjectsHandler
             return Result.Ok(new ListMyProjectsDto(0, 0, 0, 0, [], []));
 
         var projects = await db.Projects.IgnoreQueryFilters()
-            .Where(p => p.DeletedAtUtc == null && projectIds.Contains(p.Id))
+            .Where(p => p.DeletedAtUtc == null
+                && p.Org.LifecycleStatus == OrganizationLifecycleStatus.Active
+                && projectIds.Contains(p.Id))
             .OrderBy(p => p.CreatedAt)
             .ToListAsync(ct);
 
@@ -262,22 +266,42 @@ public class GetProjectOverviewHandler
     private const int RecentLimit = 10;
 
     private readonly IBeaconDbFactory _dbFactory;
+    private readonly IAuthorizationService _authorization;
 
-    public GetProjectOverviewHandler(IBeaconDbFactory dbFactory) => _dbFactory = dbFactory;
+    public GetProjectOverviewHandler(IBeaconDbFactory dbFactory)
+        : this(dbFactory, new AuthorizationService())
+    {
+    }
+
+    public GetProjectOverviewHandler(IBeaconDbFactory dbFactory, IAuthorizationService authorization)
+    {
+        _dbFactory = dbFactory;
+        _authorization = authorization;
+    }
 
     public async Task<Result<ProjectOverviewDto?>> HandleAsync(
         Guid userId, bool isAdmin, Guid projectId, CancellationToken ct = default)
     {
         await using var db = _dbFactory.CreateDbContext();
-
-        var isMember = isAdmin
-            || await db.ProjectMembers.IgnoreQueryFilters()
-                .AnyAsync(m => m.ProjectId == projectId && m.UserId == userId, ct);
-        if (!isMember)
+        var actor = new ActorContext(
+            ActorType.Human,
+            userId,
+            isAdmin,
+            null,
+            null,
+            projectId,
+            null,
+            ApiTokenCapability.None);
+        var permission = await _authorization.CanAsync(
+            db, actor, ResourceType.Project, AuthAction.Read,
+            projectId: projectId, ct: ct);
+        if (!permission.Success)
             return Result.Ok<ProjectOverviewDto?>(null);
 
         var project = await db.Projects.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(p => p.Id == projectId && p.DeletedAtUtc == null, ct);
+            .FirstOrDefaultAsync(p => p.Id == projectId
+                && p.DeletedAtUtc == null
+                && p.Org.LifecycleStatus == OrganizationLifecycleStatus.Active, ct);
         if (project is null)
             return Result.Ok<ProjectOverviewDto?>(null);
 
@@ -316,6 +340,7 @@ public class GetProjectOverviewHandler
             recent));
     }
 }
+
 /// <summary>
 /// A short section of the compiled brief shown on the overview.
 /// </summary>
