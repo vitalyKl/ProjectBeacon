@@ -276,7 +276,7 @@ public static class ContextEndpoints
     private static async Task<IResult> ActivateConstraint(
         Guid projectId, Guid constraintId, HttpContext context, ActivateConstraintHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(constraintId, context.GetActor(), ct);
+        var result = await handler.HandleAsync(projectId, constraintId, context.GetActor(), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult(404);
@@ -285,7 +285,7 @@ public static class ContextEndpoints
     private static async Task<IResult> RejectConstraint(
         Guid projectId, Guid constraintId, HttpContext context, RejectConstraintHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(constraintId, context.GetActor(), ct);
+        var result = await handler.HandleAsync(projectId, constraintId, context.GetActor(), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult(404);
