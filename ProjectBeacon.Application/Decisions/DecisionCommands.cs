@@ -50,13 +50,12 @@ public class CreateDecisionHandler
         if (string.IsNullOrWhiteSpace(request.Title) || string.IsNullOrWhiteSpace(request.Body))
             return Result.Failure<DecisionDto>("Title and body are required.");
 
-        if (request.Actor is not { } actor)
-            return Result.Forbidden<DecisionDto>("A verified actor is required to propose a decision.");
+        if (request.Actor is not { IsHuman: true, UserId: not null } actor)
+            return Result.Forbidden<DecisionDto>("A verified human project member is required to create a decision.");
 
         await using var db = _dbFactory.CreateDbContext();
-        if (!await ProposalProjectAuthorization.CanSubmitAsync(
-                db, actor, request.ProjectId, McpToolNames.DecisionPropose, ct))
-            return Result.Forbidden<DecisionDto>("Project membership is required to propose a decision.");
+        if (!await ProposalProjectAuthorization.CanWriteAsync(db, actor, request.ProjectId, ct))
+            return Result.Forbidden<DecisionDto>("Project membership is required to create a decision.");
 
         var decision = Decision.Create(
             request.Title.Trim(),
