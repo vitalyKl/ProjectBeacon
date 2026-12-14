@@ -1264,3 +1264,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 
 - The route inventory identified a separate System Admin branch in `ListProjectsHandler` behind `GET /v1/projects`. Because it deliberately uses `IgnoreQueryFilters()`, it also needed an explicit active owning-Org predicate; the regular member branch now states the same condition explicitly rather than relying only on ambient tenant filters.
 - Added a handler regression covering System Admin, direct ProjectMember and inherited Org Admin lists against active and suspended organizations. The existing `ProjectHandlers.cs` allowlist count remains 7, with the reviewed lifecycle constraint recorded.
+
+## 2026-12-14 — Block device Chat callbacks after Organization suspension
+
+- Further Chat boundary review found that device-originated `AppendChatPart`, `MarkChatIdle` and `ReportChatUsage` intentionally read session rows through `IgnoreQueryFilters()` and used the ordinary project mutation lock. That lock rejected soft-deleted Projects, but did not check the owning Organization lifecycle, so a late device callback could still update a session after Organization suspension.
+- Added a separate exact-ProjectId active-tenant row lock that requires `DeletedAtUtc == null` and `Project.Org.LifecycleStatus == Active`. Applied it only to the three device callback handlers; the original lock remains unchanged for runtime detach/revocation cleanup paths.
+- Added a regression that suspends the owning Organization and verifies all three callbacks are rejected without changing Chat status, adding parts or storing usage totals. Existing Project Trash and wrong-device callback regressions remain intact.
+- Updated the reviewed `ProjectRuntimeHandlers.cs` IgnoreQueryFilters count from 25 to 26 for the one additional exact-project lock query. Exact-head CI pending; no local .NET test run is claimed.
