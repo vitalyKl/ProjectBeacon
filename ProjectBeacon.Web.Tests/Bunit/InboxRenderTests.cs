@@ -249,13 +249,17 @@ public sealed class InboxRenderTests : BUnitRenderBase
 
         cut.Find("[data-testid='inbox-load-more']").Click();
         cut.WaitForAssertion(() =>
-            Assert.Contains("Older audit item 050.", cut.Markup),
-            TimeSpan.FromSeconds(10));
+        {
+            Assert.Equal(51, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
+            Assert.Contains("New arrival", cut.Markup);
+        }, TimeSpan.FromSeconds(10));
 
         cut.Find("[data-testid='inbox-load-more']").Click();
         cut.WaitForAssertion(() =>
-            Assert.Contains("Older audit item 098.", cut.Markup),
-            TimeSpan.FromSeconds(10));
+        {
+            Assert.Contains("Older audit item 050.", cut.Markup);
+            Assert.Contains("Older audit item 098.", cut.Markup);
+        }, TimeSpan.FromSeconds(10));
 
         cut.Find("[data-testid='inbox-load-more']").Click();
         cut.WaitForAssertion(() =>
