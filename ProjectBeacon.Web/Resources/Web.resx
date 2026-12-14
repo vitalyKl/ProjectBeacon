@@ -4245,4 +4245,10 @@ No Beacon-hosted coding agent.</value>
   <data name="NavAdministration" xml:space="preserve"><value>Administration</value></data>
   <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>Showing up to 100 recent Release Candidate snapshots. Older Candidates are not represented in this overview; open the release in Roadmap for its full evidence.</value></data>
   <data name="ChatDockPendingQuestions" xml:space="preserve"><value>This conversation has unanswered questions. Open full Chat to respond.</value></data>
+  <data name="LoadMore" xml:space="preserve">
+    <value>Load more</value>
+  </data>
+  <data name="ProposalInboxMoreItemsHint" xml:space="preserve">
+    <value>Only loaded proposals are filtered. Load more to include older items.</value>
+  </data>
 </root>

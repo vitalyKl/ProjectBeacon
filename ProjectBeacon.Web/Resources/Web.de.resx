@@ -4224,4 +4224,10 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="NavAdministration" xml:space="preserve"><value>Verwaltung</value></data>
   <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>Es werden bis zu 100 aktuelle Release-Candidate-Snapshots angezeigt. Ältere Candidates sind in dieser Übersicht nicht enthalten; öffnen Sie das Release in der Roadmap, um die vollständigen Nachweise zu sehen.</value></data>
   <data name="ChatDockPendingQuestions" xml:space="preserve"><value>Diese Unterhaltung enthält unbeantwortete Fragen. Öffnen Sie den vollständigen Chat, um zu antworten.</value></data>
+  <data name="LoadMore" xml:space="preserve">
+    <value>Mehr laden</value>
+  </data>
+  <data name="ProposalInboxMoreItemsHint" xml:space="preserve">
+    <value>Filter gelten für bereits geladene Vorschläge. Laden Sie weitere, um ältere Elemente einzubeziehen.</value>
+  </data>
 </root>

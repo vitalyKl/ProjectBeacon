@@ -4201,4 +4201,10 @@
   <data name="NavAdministration" xml:space="preserve"><value>Администрирование</value></data>
   <data name="DeliveryCandidateRecentLimit" xml:space="preserve"><value>Показаны до 100 последних снимков Release Candidate. Более ранние Candidate не входят в этот обзор; откройте релиз в Roadmap, чтобы посмотреть полные доказательства.</value></data>
   <data name="ChatDockPendingQuestions" xml:space="preserve"><value>В этом диалоге есть вопросы без ответа. Откройте полный чат, чтобы ответить.</value></data>
+  <data name="LoadMore" xml:space="preserve">
+    <value>Загрузить ещё</value>
+  </data>
+  <data name="ProposalInboxMoreItemsHint" xml:space="preserve">
+    <value>Фильтры применяются к уже загруженным предложениям. Загрузите ещё, чтобы включить более старые.</value>
+  </data>
 </root>

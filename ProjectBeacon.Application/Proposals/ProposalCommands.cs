@@ -63,7 +63,10 @@ public sealed record ListProposalsQuery(
     Guid ProjectId,
     ProposalStatus? Status = null,
     Guid? TaskId = null,
-    int Limit = 100);
+    int Limit = 100,
+    int Offset = 0,
+    DateTime? BeforeCreatedAt = null,
+    Guid? BeforeId = null);
 
 public sealed record ProposalDto(
     Guid Id,
@@ -1321,6 +1324,14 @@ public sealed class ListProposalsHandler
     {
         if (!actor.IsHuman || actor.UserId is null)
             return Result.Forbidden<IReadOnlyList<ProposalDto>>("The proposal Inbox is human-only.");
+        if (query.BeforeCreatedAt.HasValue != query.BeforeId.HasValue)
+            return Result.Failure<IReadOnlyList<ProposalDto>>(
+                "Both BeforeCreatedAt and BeforeId are required for cursor pagination.",
+                ErrorKind.Validation);
+        if (query.BeforeCreatedAt.HasValue && query.Offset != 0)
+            return Result.Failure<IReadOnlyList<ProposalDto>>(
+                "Cursor pagination cannot be combined with a non-zero offset.",
+                ErrorKind.Validation);
 
         await using var db = _dbFactory.CreateDbContext();
         if (!await ProposalProjectAuthorization.CanWriteAsync(db, actor, query.ProjectId, ct))
@@ -1354,11 +1365,30 @@ public sealed class ListProposalsHandler
             await db.SaveChangesAsync(ct);
         }
 
-        var items = await db.Proposals
+        IQueryable<Proposal> proposalQuery = db.Proposals
             .Where(proposal => proposal.ProjectId == query.ProjectId
                 && (query.Status == null || proposal.Status == query.Status)
                 && (query.TaskId == null || proposal.TaskId == query.TaskId))
             .OrderByDescending(proposal => proposal.CreatedAt)
+            .ThenByDescending(proposal => proposal.Id);
+
+        if (query.BeforeCreatedAt is { } beforeCreatedAt && query.BeforeId is { } beforeId)
+        {
+            // The keyset predicate and the ordering above compare the Guid with the
+            // same provider-level semantics, so cursor pages never overlap or skip rows.
+            proposalQuery = proposalQuery.Where(proposal =>
+                proposal.CreatedAt < beforeCreatedAt
+                || (proposal.CreatedAt == beforeCreatedAt && proposal.Id < beforeId));
+        }
+        else
+        {
+            // Skip must follow ordering: EF Core translates a Skip placed before
+            // OrderBy into an unordered LIMIT/OFFSET subquery, which makes offset
+            // pages overlap and drop rows.
+            proposalQuery = proposalQuery.Skip(Math.Clamp(query.Offset, 0, 100_000));
+        }
+
+        var items = await proposalQuery
             .Take(Math.Clamp(query.Limit, 1, 100))
             .Select(proposal => new ProposalDto(
                 proposal.Id, proposal.ProjectId, proposal.TaskId, proposal.SubtaskId, proposal.SessionId,

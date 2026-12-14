@@ -141,6 +141,156 @@ public sealed class InboxRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void Inbox_LoadMoreShowsProposalsBeyondTheFirstPage()
+    {
+        var (userId, projectId) = AuthenticateAsProjectOwner();
+        var now = DateTime.UtcNow;
+        var proposals = Enumerable.Range(0, 51)
+            .Select(index => Proposal.Create(
+                projectId,
+                null,
+                null,
+                null,
+                ContentTargetKind.ProjectDescription,
+                projectId,
+                ProposalOperation.Update,
+                1,
+                new string('a', 64),
+                """{"description":"Paginated proposal"}""",
+                $"Inbox pagination item {index:D2}.",
+                ProposalAuthorKind.Human,
+                userId,
+                null,
+                null,
+                "Human",
+                $"inbox-render-pagination-{index}",
+                now.AddMinutes(-index)))
+            .ToList();
+        DbContext.Proposals.AddRange(proposals);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(50, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
+            Assert.NotNull(cut.Find("[data-testid='inbox-load-more']"));
+            Assert.Contains("Only loaded proposals are filtered. Load more to include older items.", cut.Markup);
+        }, TimeSpan.FromSeconds(10));
+
+        cut.Find("[data-testid='inbox-load-more']").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(51, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
+            Assert.Empty(cut.FindAll("[data-testid='inbox-load-more']"));
+            Assert.DoesNotContain("Only loaded proposals are filtered. Load more to include older items.", cut.Markup);
+            Assert.Contains("Inbox pagination item 50.", cut.Markup);
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void Inbox_LoadMoreKeepsAdvancingWhenNewProposalsArriveBetweenPages()
+    {
+        var (userId, projectId) = AuthenticateAsProjectOwner();
+        var now = DateTime.UtcNow;
+        var older = Enumerable.Range(0, 101)
+            .Select(index => Proposal.Create(
+                projectId,
+                null,
+                null,
+                null,
+                ContentTargetKind.ProjectDescription,
+                projectId,
+                ProposalOperation.Update,
+                1,
+                new string('a', 64),
+                """{"description":"Older proposal"}""",
+                $"Older audit item {index:D3}.",
+                ProposalAuthorKind.Human,
+                userId,
+                null,
+                null,
+                "Human",
+                $"inbox-render-older-{index}",
+                now.AddMinutes(-index)))
+            .ToList();
+        DbContext.Proposals.AddRange(older);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        cut.WaitForAssertion(() =>
+            Assert.Equal(50, cut.FindAll("[data-testid='inbox-proposal-card']").Count),
+            TimeSpan.FromSeconds(10));
+
+        var firstArrival = Enumerable.Range(0, 51)
+            .Select(index => Proposal.Create(
+                projectId,
+                null,
+                null,
+                null,
+                ContentTargetKind.ProjectDescription,
+                projectId,
+                ProposalOperation.Update,
+                1,
+                new string('b', 64),
+                """{"description":"New proposal during paging"}""",
+                $"First arrival {index:D2}.",
+                ProposalAuthorKind.Human,
+                userId,
+                null,
+                null,
+                "Human",
+                $"inbox-render-first-arrival-{index}",
+                now.AddMinutes(1)))
+            .ToList();
+        DbContext.Proposals.AddRange(firstArrival);
+        DbContext.SaveChanges();
+
+        cut.Find("[data-testid='inbox-load-more']").Click();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(100, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
+            Assert.Contains("Older audit item 050.", cut.Markup);
+            Assert.Contains("Older audit item 099.", cut.Markup);
+            Assert.DoesNotContain("First arrival", cut.Markup);
+        }, TimeSpan.FromSeconds(10));
+
+        var secondArrival = Enumerable.Range(0, 51)
+            .Select(index => Proposal.Create(
+                projectId,
+                null,
+                null,
+                null,
+                ContentTargetKind.ProjectDescription,
+                projectId,
+                ProposalOperation.Update,
+                1,
+                new string('c', 64),
+                """{"description":"Another new proposal during paging"}""",
+                $"Second arrival {index:D2}.",
+                ProposalAuthorKind.Human,
+                userId,
+                null,
+                null,
+                "Human",
+                $"inbox-render-second-arrival-{index}",
+                now.AddMinutes(2)))
+            .ToList();
+        DbContext.Proposals.AddRange(secondArrival);
+        DbContext.SaveChanges();
+
+        cut.Find("[data-testid='inbox-load-more']").Click();
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(101, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
+            Assert.Contains("Older audit item 100.", cut.Markup);
+            Assert.DoesNotContain("Second arrival", cut.Markup);
+            Assert.Empty(cut.FindAll("[data-testid='inbox-load-more']"));
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public void Inbox_OtherReviewItems_AreCountedVisibleAndKeepResourceSpecificActions()
     {
         var (_, projectId) = AuthenticateAsProjectOwner();
