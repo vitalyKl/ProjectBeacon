@@ -8,6 +8,8 @@
 
 Документ фиксирует, что именно мешает закрыть аудит и какие работы ещё необходимы. Это не новый roadmap реализации продукта и не разрешение менять открытые продуктовые контракты.
 
+**Обновление 14 декабря 2026 (после исходного среза):** PR #541–#545 и #547 смержены в `main` (head `bd40f5eb`). Пагинационные тесты PR #546 исправлены; ветка перебазирована на актуальный `main`, exact-head CI перезапущен. Разделы ниже сохранены как исходный срез; актуальный статус указан в скобках.
+
 ---
 
 ## 1. Итоговое состояние
@@ -16,8 +18,8 @@
 
 Важные оговорки:
 
-- Сам план последний раз сверен с реализацией 9 декабря. Журнал содержит более поздние записи, но PR #541–#547 пока не влиты. Поэтому их нельзя считать выполненными пунктами основного чек-листа.
-- Все семь PR остаются открытыми. Шесть имеют зелёный CI на указанных ниже SHA; у PR #546 CI красный из-за двух регрессионных тестов пагинации.
+- Сам план последний раз сверен с реализацией 9 декабря. Журнал содержит более поздние записи, но PR #541–#547 пока не влиты. Поэтому их нельзя считать выполненными пунктами основного чек-листа. *(Обновление: #541–#545 и #547 смержены 14 декабря; пересчёт чек-листа основного плана всё ещё требует отдельной сверки.)*
+- Все семь PR остаются открытыми. Шесть имеют зелёный CI на указанных ниже SHA; у PR #546 CI красный из-за двух регрессионных тестов пагинации. *(Обновление: #541–#545 и #547 смержены; в PR #546 исправлены обе пагинационные ошибки, exact-head CI перезапускается.)*
 - Phase 3 (Project Knowledge) и Phase 4 (Delivery visibility) в основном завершены по функциональным контрактам. Их полное визуальное и эксплуатационное подтверждение относится к Phase 7 и отдельной операционной приёмке.
 - Реализация .NET 10 завершена в PR #400. Это не означает, что завершена эксплуатационная приёмка .NET 10 на staging/production.
 - Успешный CI не заменяет проверку реального устройства, production/staging smoke, screen-reader/accessibility review или проверку всех пользовательских ролей в браузере.
@@ -38,23 +40,28 @@
 
 ## 2. Что непосредственно блокирует дальнейшую работу
 
-### 2.1. CI-блокер: Proposal Inbox pagination — PR #546
+### 2.1. CI-блокер: Proposal Inbox pagination — PR #546 *(исправлено, ожидается CI)*
 
 [PR #546](https://github.com/vitalyKl/ProjectBeacon/pull/546) — текущий единственный красный CI среди рассматриваемых PR.
 
 Проверенный head: `f377996be6b71b03890eb6995f6479d98cb4b9a8`  
 Workflow run: [49317147765](https://github.com/vitalyKl/ProjectBeacon/actions/runs/49317147765)
 
-Chat Playwright завершился успешно. Application test job завершился ошибкой на Linux, Windows и macOS. В логах повторяются две ошибки:
+Chat Playwright завершился успешно. Application test job завершился ошибкой на Linux, Windows и macOS. В логах повторялись две ошибки:
 
 1. `ListProposals_ReturnsDeterministicOffsetPagesWithoutMissingRows`: ожидалось 101 уникальное Proposal ID, фактически получилось 97.
 2. `ListProposals_UsesStableCursorAcrossTimestampTies`: третья страница должна содержать одну запись, но запрос возвращает 50 записей.
 
-Следующий шаг: исправить и отдельно проверить offset/keyset pagination и одинаковые timestamp на всех тестовых провайдерах. Пока оба теста не проходят на точном head, PR нельзя считать готовым к merge. Причина расхождения в этом документе намеренно не объявляется установленной: логи доказывают дефект результата запросов, но не дают достаточного основания приписать его конкретной EF/SQL translation.
+**Обновление 14 декабря 2026:** причины установлены и исправлены (commit `fix(inbox): order before offset skip and compare Guid keyset directly`):
 
-### 2.2. Зелёные PR ещё не являются частью main
+1. Offset-пагинация: `Skip` применялся до `OrderByDescending`, и EF Core транслирует такой `Skip` в неупорядоченный `LIMIT/OFFSET` подзапрос — страницы перекрывались и теряли строки. Теперь сортировка строится первой, а `Skip`/`Take` применяются к ней (`ORDER BY ... LIMIT/OFFSET`).
+2. Cursor-пагинация: keyset-предикат сравнивал текст `Id.ToString()` с представлением GUID в хранилище. EF Core SQLite хранит `Guid` как TEXT в верхнем регистре, а параметр курсора приходит в нижнем регистре из .NET — сравнение на ties давало неверный результат. Предикат и сортировка теперь сравнивают `Guid` напрямую (на PostgreSQL — `uuid`-сравнение), что совпадает с уже принятым в Application способом (`.ThenByDescending(x => x.Id)`).
 
-Следующие изменения уже имеют успешные точные CI-запуски, но остаются вне `main` до merge:
+Локально на перебазированной ветке полный `ProjectBeacon.Application.Tests` зелёный: 1552 passed, 0 failed, 3 skipped. Ветка перебазирована на `main` (`bd40f5eb`); exact-head CI перезапущен (run 49352712694). До зелёного exact-head CI PR нельзя считать готовым к merge.
+
+### 2.2. Зелёные PR ещё не являются частью main *(смержены 14 декабря)*
+
+Исходный срез: следующие изменения имели успешные точные CI-запуски, но оставались вне `main` до merge:
 
 | PR | Содержание | Проверенный head | CI |
 |---|---|---|---|
@@ -65,7 +72,7 @@ Chat Playwright завершился успешно. Application test job зав
 | [#545](https://github.com/vitalyKl/ProjectBeacon/pull/545) | Pipeline waiting forms: inherited Org Owner/Admin access при сохранении exact device ownership/runtime | `c4ba62cbac64d6e415617c54964c1c6fcf0e5490` | Success — [49204519571](https://github.com/vitalyKl/ProjectBeacon/actions/runs/49204519571) |
 | [#547](https://github.com/vitalyKl/ProjectBeacon/pull/547) | Project Knowledge: canonical lifecycle authorization для Human и project-bound Actor writes | `e774894c4723f1065f9795493b06717585bd3321` | Success — [49313993621](https://github.com/vitalyKl/ProjectBeacon/actions/runs/49313993621) |
 
-Все перечисленные PR были открыты и mergeable на момент сверки. Перед merge нужно сверить, что GitHub по-прежнему показывает тот же head SHA и зелёные required checks. Ничего из этого не следует объявлять merged заранее.
+**Обновление 14 декабря 2026:** все перечисленные PR смержены в `main` (`bd40f5eb`); пункты чек-листа, которые они закрывают, можно учитывать как выполненные после сверки с основным планом.
 
 **Почему эти PR важны для аудита:** #543 и #545 закрывают подтверждённые расхождения с target authorization matrix; #547 исправляет lifecycle-проверку в Project Knowledge; #544 добавляет исполняемые UI-регрессии поиска; #541 добавляет Control Plane route guard tests; #542 синхронизирует feature index; #546 закрывает доступность старых элементов Proposal Inbox, но пока заблокирован CI.
 
@@ -139,8 +146,8 @@ Route matrix — инвентаризация маршрутов, а не док
 
 Осталось:
 
-- довести PR #546 до зелёного CI и включить корректную pagination старых Proposal в main;
-- завершить merge PR #547 с lifecycle authorization;
+- довести PR #546 до зелёного CI и включить корректную pagination старых Proposal в main; *(исправлено 14 декабря; exact-head CI перезапущен, merge — после зелёного CI)*
+- завершить merge PR #547 с lifecycle authorization; *(выполнено: #547 смержен 14 декабря в `bd40f5eb`)*
 - после merge повторно проверить Human/Actor/API/MCP paths и актуализировать checklist;
 - сохранить legacy review paths до миграции всех сценариев и истории.
 
@@ -249,14 +256,15 @@ Route matrix — инвентаризация маршрутов, а не док
 
 ## 5. Рекомендуемый порядок снятия блокеров
 
-1. **Исправить PR #546.** Довести offset/keyset pagination tests до зелёного состояния на Linux, Windows и macOS; сохранить успешный Chat Playwright job.
-2. **Слить зелёные PR #541–#545 и #547 после проверки exact-head required checks.** Только после фактического merge обновлять основной audit checklist и считать соответствующие пункты закрытыми.
+1. **Исправить PR #546.** Довести offset/keyset pagination tests до зелёного состояния на Linux, Windows и macOS; сохранить успешный Chat Playwright job. *(Выполнено 14 декабря: обе ошибки найдены и исправлены, ветка перебазирована на `bd40f5eb`, exact-head CI перезапущен; merge — после зелёного CI.)*
+2. **Слить зелёные PR #541–#545 и #547 после проверки exact-head required checks.** Только после фактического merge обновлять основной audit checklist и считать соответствующие пункты закрытыми. *(Выполнено 14 декабря: все шесть PR смержены в `main`.)*
 3. **Обновить основной audit plan и feature index.** Пересчитать checkbox progress после merge, отметить то, что закрыто CI/кодом, но отдельно сохранить native device и operational acceptance gaps.
-4. **Закрыть Phase 0.** Довести direct Application handler review, direct URL role checks и screenshots baseline.
-5. **Закрыть оставшийся browser/device acceptance.** Физическое устройство для Chat keyboard; visual/accessibility/locale/state matrix для основных flows.
-6. **Получить product decisions.** Reviewer assignment и model backend/template ownership — до изменения связанных authorization boundaries.
-7. **Утвердить Notification/Readiness contract.** Только затем schema, outbox, durable feed и opt-in device diagnostics.
-8. **Вынести .NET 10, SaaS billing, data lifecycle и Control Plane operational checks в отдельные tracked workstreams** с собственными acceptance evidence.
+4. **Перебазировать новые открытые PR #548–#555 на актуальный `main`.** Они открыты 14 декабря после merge #541–#547 и большинство конфликтует с новым `main`; до rebase и зелёного exact-head CI их нельзя мержить.
+5. **Закрыть Phase 0.** Довести direct Application handler review, direct URL role checks и screenshots baseline.
+6. **Закрыть оставшийся browser/device acceptance.** Физическое устройство для Chat keyboard; visual/accessibility/locale/state matrix для основных flows.
+7. **Получить product decisions.** Reviewer assignment и model backend/template ownership — до изменения связанных authorization boundaries.
+8. **Утвердить Notification/Readiness contract.** Только затем schema, outbox, durable feed и opt-in device diagnostics.
+9. **Вынести .NET 10, SaaS billing, data lifecycle и Control Plane operational checks в отдельные tracked workstreams** с собственными acceptance evidence.
 
 До выполнения этих шагов не стоит объявлять аудит завершённым или переходить к широкому rewrite. Production/VPS изменения не входят в этот документ и требуют отдельного явного разрешения.
 
