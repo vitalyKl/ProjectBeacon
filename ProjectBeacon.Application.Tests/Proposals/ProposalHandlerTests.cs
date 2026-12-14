@@ -1709,6 +1709,69 @@ public sealed class ProposalHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ListProposals_ReturnsDeterministicOffsetPagesWithoutMissingRows()
+    {
+        var now = DateTime.UtcNow;
+        var proposals = Enumerable.Range(0, 101)
+            .Select(index => Proposal.Create(
+                _projectId,
+                null,
+                null,
+                null,
+                ContentTargetKind.ProjectDescription,
+                _projectId,
+                ProposalOperation.Update,
+                1,
+                new string('a', 64),
+                """{"description":"Paginated proposal"}""",
+                "Proposal used to verify Inbox pagination.",
+                ProposalAuthorKind.Human,
+                _userId,
+                null,
+                null,
+                "Human",
+                $"inbox-pagination-{index}",
+                now.AddMinutes(index)))
+            .ToList();
+        _db.Proposals.AddRange(proposals);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ListProposalsHandler(
+            HandlerSqlite.Factory(_connection),
+            new EfAuditWriter());
+
+        var first = await handler.HandleAsync(
+            new ListProposalsQuery(_projectId, Limit: 50, Offset: 0),
+            HumanActor(),
+            TestContext.Current.CancellationToken);
+        var second = await handler.HandleAsync(
+            new ListProposalsQuery(_projectId, Limit: 50, Offset: 50),
+            HumanActor(),
+            TestContext.Current.CancellationToken);
+        var third = await handler.HandleAsync(
+            new ListProposalsQuery(_projectId, Limit: 50, Offset: 100),
+            HumanActor(),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(first.Success, first.Error);
+        Assert.True(second.Success, second.Error);
+        Assert.True(third.Success, third.Error);
+        Assert.Equal(50, first.Value!.Count);
+        Assert.Equal(50, second.Value!.Count);
+        Assert.Single(third.Value!);
+
+        var pagedIds = first.Value.Select(item => item.Id)
+            .Concat(second.Value.Select(item => item.Id))
+            .Concat(third.Value.Select(item => item.Id))
+            .ToList();
+        Assert.Equal(101, pagedIds.Count);
+        Assert.Equal(101, pagedIds.Distinct().Count());
+        Assert.Equal(
+            proposals.OrderByDescending(item => item.CreatedAt).Select(item => item.Id),
+            pagedIds);
+    }
+
+    [Fact]
     public async Task NonMemberCannotAcceptOrRejectProjectProposals()
     {
         var factory = HandlerSqlite.Factory(_connection);
