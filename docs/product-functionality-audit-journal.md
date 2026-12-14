@@ -1237,3 +1237,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Replaced the manual fallback with a local AuthorizationService instance whenever no service is injected. Project creation now always uses Org/Administer, including the canonical active-Organization check, before entitlement evaluation or any project/owner/label/history writes.
 - Added regression coverage for both Suspended and Closed Organizations using the no-injected-service constructor; an Org Owner must receive Forbidden and no Project/ProjectMember rows may be written. The existing direct-construction API-token denial test remains.
 - Reduced ProjectHandlers IgnoreQueryFilters allowlist count from 7 to 5 by removing the fallback's direct OrgMember and User membership queries. Exact-head CI pending; no local .NET test run is claimed.
+
+## 2026-12-14 — Enforce active tenant lifecycle before project-runtime command enqueue
+
+- Chat/Pipeline review found that `EnqueueCommandHandler.HasProjectRuntimeAccessAsync` returned success immediately for a direct ProjectMember. That bypassed the canonical organization/project lifecycle check; `ProjectRuntimeMutationGate` separately checked only Project soft-delete, so a member of a Suspended organization could still enqueue `ChatEnsureSession` or another project-runtime command.
+- Replaced the duplicated direct/inherited membership query with `AuthorizationService.CanAsync(ProjectRuntime, Execute)`. This preserves direct ProjectMember and inherited Organization Owner/Admin access while enforcing active Organization and non-deleted Project state at both preflight and the transaction-locked recheck.
+- Added a regression proving a direct ProjectMember cannot enqueue ChatEnsureSession after Organization suspension, and Owner/Admin regressions proving inherited organization access still queues against an explicitly attached runtime.
+- The `WorkstationCommandHandlers.cs` IgnoreQueryFilters count is reduced from 10 to 8; the remaining entries are separately scoped queue/completion metadata and are unchanged. Exact-head CI pending; no local .NET test run is claimed.
