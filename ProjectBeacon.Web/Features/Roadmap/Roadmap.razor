@@ -553,6 +553,13 @@ else
     {
         <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-4">
             <MudExpansionPanel Text="@($"{L["DeletedContent"]} ({_deletedMilestones.Count})")">
+                @if (!_canManageMilestones)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary"
+                             data-testid="roadmap-deleted-milestone-readonly-hint">
+                        @L["GovernanceOwnerAdminOnly"]
+                    </MudText>
+                }
                 @foreach (var deleted in _deletedMilestones)
                 {
                     <MudPaper @key="deleted.TargetId" Elevation="0" Outlined="true" Class="pa-3 mb-2">
@@ -561,10 +568,13 @@ else
                             @L["Deleted"] · rev. @deleted.DeletedRevision · <LocalTime Value="deleted.DeletedAt" Format="g" />
                         </MudText>
                         <MarkdownView Text="@MilestoneSnapshotDescription(deleted.SourceContentJson)" MaxHeight="100" />
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
-                                   Disabled="_busy" OnClick="() => RestoreDeletedMilestone(deleted)">
-                            @L["RestoreRevision"]
-                        </MudButton>
+                        @if (_canManageMilestones)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                       Disabled="_busy" OnClick="() => RestoreDeletedMilestone(deleted)">
+                                @L["RestoreRevision"]
+                            </MudButton>
+                        }
                     </MudPaper>
                 }
             </MudExpansionPanel>
@@ -604,6 +614,13 @@ else
                         {
                             <MudText Typo="Typo.caption">@L["NoHistory"]</MudText>
                         }
+                        @if (_milestoneHistory.Count > 0 && !_canManageMilestones)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary"
+                                     data-testid="roadmap-milestone-history-readonly-hint">
+                                @L["GovernanceOwnerAdminOnly"]
+                            </MudText>
+                        }
                         @foreach (var version in _milestoneHistory)
                         {
                             <MudPaper @key="version.Id" Elevation="0" Outlined="true" Class="pa-2 mb-2">
@@ -613,12 +630,15 @@ else
                                     <LocalTime Value="version.At" Format="g" />
                                 </MudStack>
                                 <MarkdownView Text="@MilestoneHistoryMarkdown(version.ContentJson)" MaxHeight="140" />
-                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
-                                           data-testid="@($"restore-milestone-revision-{version.Revision}")"
-                                           Disabled="_busy || version.Revision == _open.Revision"
-                                           OnClick="() => RestoreMilestoneVersion(version)">
-                                    @L["RestoreRevision"]
-                                </MudButton>
+                                @if (_canManageMilestones)
+                                {
+                                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                               data-testid="@($"restore-milestone-revision-{version.Revision}")"
+                                               Disabled="_busy || version.Revision == _open.Revision"
+                                               OnClick="() => RestoreMilestoneVersion(version)">
+                                        @L["RestoreRevision"]
+                                    </MudButton>
+                                }
                             </MudPaper>
                         }
                     </MudExpansionPanel>
@@ -1113,7 +1133,7 @@ else
 
     private async Task RestoreDeletedMilestone(DeletedContentTargetDto deleted)
     {
-        if (_project is null || _busy)
+        if (!_canManageMilestones || _project is null || _busy)
             return;
 
         _busy = true;
@@ -1249,7 +1269,7 @@ else
 
     private async Task RestoreMilestoneVersion(ContentVersionDto version)
     {
-        if (_project is null || _open is null || _busy)
+        if (!_canManageMilestones || _project is null || _open is null || _busy)
             return;
 
         var milestoneId = _open.Id;
