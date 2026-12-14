@@ -156,6 +156,16 @@ public sealed class ProposalPolicyHandlerTests : IDisposable
         Assert.False(memberAttempt.Success);
         Assert.Equal(ErrorKind.Forbidden, memberAttempt.Kind);
 
+        var missingProjectAttempt = await setter.HandleAsync(new SetProposalPolicyCommand(
+            Guid.NewGuid(),
+            ContentTargetKind.ProjectDescription,
+            ProposalOperation.Update,
+            ProposalDecisionMode.Manual,
+            1,
+            MemberActor()), TestContext.Current.CancellationToken);
+        Assert.False(missingProjectAttempt.Success);
+        Assert.Equal(ErrorKind.Forbidden, missingProjectAttempt.Kind);
+
         var project = await _db.Projects.SingleAsync(
             item => item.Id == _projectId, TestContext.Current.CancellationToken);
         project.SetProposalPoliciesJson("""{"ProjectDescription:Update":"Manual"}""");
