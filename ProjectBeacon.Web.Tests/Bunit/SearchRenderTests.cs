@@ -2,7 +2,7 @@ using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using ProjectBeacon.Web.Features.Search;
-using ProjectBeacon.Web.Resources;
+using WebResource = ProjectBeacon.Web.Resources.Web;
 
 namespace ProjectBeacon.Web.Tests.Bunit;
 
@@ -40,7 +40,7 @@ public sealed class SearchRenderTests : BUnitRenderBase
         cut.WaitForAssertion(() =>
         {
             Assert.Empty(cut.FindAll($"a[href='/task/{task.Id:D}']"));
-            var emptyMessage = Bunit.Services.GetRequiredService<IStringLocalizer<Web>>()["NoSearchResults"].Value;
+            var emptyMessage = Bunit.Services.GetRequiredService<IStringLocalizer<WebResource>>()["NoSearchResults"].Value;
             Assert.DoesNotContain(emptyMessage, cut.Markup);
         });
     }
@@ -51,7 +51,7 @@ public sealed class SearchRenderTests : BUnitRenderBase
         var cut = Bunit.RenderComponent<Search>(parameters => parameters
             .Add(component => component.Query, "no-matching-project-content-7f2a"));
 
-        var emptyMessage = Bunit.Services.GetRequiredService<IStringLocalizer<Web>>()["NoSearchResults"].Value;
+        var emptyMessage = Bunit.Services.GetRequiredService<IStringLocalizer<WebResource>>()["NoSearchResults"].Value;
         cut.WaitForAssertion(() => Assert.Contains(emptyMessage, cut.Markup));
         Assert.Empty(cut.FindAll("a[href^='/task/']"));
     }
