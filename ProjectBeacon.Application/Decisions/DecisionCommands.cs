@@ -1,8 +1,8 @@
 namespace ProjectBeacon.Application.Decisions;
 
-
-using Domain.Common;using Application.Common;
+using Application.Common;
 using Application.Authorization;
+using Domain.Common;
 using Domain.Entities.Context;
 using Domain.Entities.Projects;
 using Domain.Enums;
