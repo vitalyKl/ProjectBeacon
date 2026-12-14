@@ -1271,3 +1271,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added a separate exact-ProjectId active-tenant row lock that requires `DeletedAtUtc == null` and `Project.Org.LifecycleStatus == Active`. Applied it only to the three device callback handlers; the original lock remains unchanged for runtime detach/revocation cleanup paths.
 - Added a regression that suspends the owning Organization and verifies all three callbacks are rejected without changing Chat status, adding parts or storing usage totals. Existing Project Trash and wrong-device callback regressions remain intact.
 - Updated the reviewed `ProjectRuntimeHandlers.cs` IgnoreQueryFilters count from 25 to 26 for the one additional exact-project lock query. Exact-head CI pending; no local .NET test run is claimed.
+
+
+## 2026-12-14 — Block harness credential refresh for inactive tenants
+
+- Follow-up review of the device-only harness endpoint found that `IssueHarnessTokenHandler` validated the running command/session and runtime binding, but read Project MCP configuration via `IgnoreQueryFilters()` and could return a fresh harness token after Organization suspension.
+- The handler now revokes any previous harness credential first, then requires the exact active-tenant project lock before reading MCP configuration. It repeats that gate inside the final token-persistence transaction before locking the exact ProjectRuntime and inserting the replacement token.
+- Added a regression that issues a valid token, suspends its owning Organization, retries the same command generation, and verifies the refresh is Forbidden and the previous token is revoked with no replacement credential.
+- The existing `HarnessTokenCommands.cs` IgnoreQueryFilters count remains 10; its reviewed allowlist entry now documents the active project/organization gate. Exact-head CI pending; no local .NET test run is claimed.
