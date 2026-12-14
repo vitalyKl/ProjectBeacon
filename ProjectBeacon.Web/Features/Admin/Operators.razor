@@ -10,7 +10,6 @@
 @inject IAdminGate AdminGate
 @inject OperatorRoleAdminService OperatorRoles
 @inject NavigationManager Navigation
-@inject ISnackbar Snackbar
 
 <PageTitle>Control — Operators</PageTitle>
 
@@ -175,7 +174,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "manage Control Plane operator roles");
         }
         finally
         {
@@ -196,16 +195,16 @@
             var result = await OperatorRoles.AssignAsync(access, userId, role);
             if (!result.Success)
             {
-                Snackbar.Add(result.Error ?? "Could not assign operator role.", Severity.Warning);
+                Notifications.Add(result.Error ?? "Could not assign operator role.", Severity.Warning);
                 return;
             }
 
-            Snackbar.Add("Operator role saved. The account's previous sessions are invalidated.", Severity.Success);
+            Notifications.Add("Operator role saved. The account's previous sessions are invalidated.", Severity.Success);
             await Reload();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "manage Control Plane operator roles");
         }
         finally
         {
@@ -225,16 +224,16 @@
             var result = await OperatorRoles.RemoveAsync(access, userId);
             if (!result.Success)
             {
-                Snackbar.Add(result.Error ?? "Could not remove operator role.", Severity.Warning);
+                Notifications.Add(result.Error ?? "Could not remove operator role.", Severity.Warning);
                 return;
             }
 
-            Snackbar.Add("Operator access removed. The account's previous sessions are invalidated.", Severity.Success);
+            Notifications.Add("Operator access removed. The account's previous sessions are invalidated.", Severity.Success);
             await Reload();
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "manage Control Plane operator roles");
         }
         finally
         {
@@ -267,7 +266,7 @@
         if (result.Success)
             return result.Value;
 
-        Snackbar.Add(requireElevation
+        Notifications.Add(requireElevation
             ? "Operator role changes require a current TOTP unlock."
             : "Only SystemAdministrator can manage operator roles.", Severity.Warning);
         return null;
