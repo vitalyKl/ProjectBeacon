@@ -223,7 +223,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
             Assert.Equal(50, cut.FindAll("[data-testid='inbox-proposal-card']").Count),
             TimeSpan.FromSeconds(10));
 
-        var newer = Enumerable.Range(0, 51)
+        var firstArrival = Enumerable.Range(0, 51)
             .Select(index => Proposal.Create(
                 projectId,
                 null,
@@ -235,36 +235,57 @@ public sealed class InboxRenderTests : BUnitRenderBase
                 1,
                 new string('b', 64),
                 """{"description":"New proposal during paging"}""",
-                $"New arrival {index:D2}.",
+                $"First arrival {index:D2}.",
                 ProposalAuthorKind.Human,
                 userId,
                 null,
                 null,
                 "Human",
-                $"inbox-render-new-arrival-{index}",
+                $"inbox-render-first-arrival-{index}",
                 now.AddMinutes(1)))
             .ToList();
-        DbContext.Proposals.AddRange(newer);
+        DbContext.Proposals.AddRange(firstArrival);
         DbContext.SaveChanges();
 
         cut.Find("[data-testid='inbox-load-more']").Click();
         cut.WaitForAssertion(() =>
         {
-            Assert.Equal(51, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
-            Assert.Contains("New arrival", cut.Markup);
-        }, TimeSpan.FromSeconds(10));
-
-        cut.Find("[data-testid='inbox-load-more']").Click();
-        cut.WaitForAssertion(() =>
-        {
+            Assert.Equal(100, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
             Assert.Contains("Older audit item 050.", cut.Markup);
-            Assert.Contains("Older audit item 098.", cut.Markup);
+            Assert.Contains("Older audit item 099.", cut.Markup);
+            Assert.DoesNotContain("First arrival", cut.Markup);
         }, TimeSpan.FromSeconds(10));
+
+        var secondArrival = Enumerable.Range(0, 51)
+            .Select(index => Proposal.Create(
+                projectId,
+                null,
+                null,
+                null,
+                ContentTargetKind.ProjectDescription,
+                projectId,
+                ProposalOperation.Update,
+                1,
+                new string('c', 64),
+                """{"description":"Another new proposal during paging"}""",
+                $"Second arrival {index:D2}.",
+                ProposalAuthorKind.Human,
+                userId,
+                null,
+                null,
+                "Human",
+                $"inbox-render-second-arrival-{index}",
+                now.AddMinutes(2)))
+            .ToList();
+        DbContext.Proposals.AddRange(secondArrival);
+        DbContext.SaveChanges();
 
         cut.Find("[data-testid='inbox-load-more']").Click();
         cut.WaitForAssertion(() =>
         {
+            Assert.Equal(101, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
             Assert.Contains("Older audit item 100.", cut.Markup);
+            Assert.DoesNotContain("Second arrival", cut.Markup);
             Assert.Empty(cut.FindAll("[data-testid='inbox-load-more']"));
         }, TimeSpan.FromSeconds(10));
     }
