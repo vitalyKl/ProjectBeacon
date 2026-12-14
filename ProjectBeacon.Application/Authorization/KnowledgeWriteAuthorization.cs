@@ -51,9 +51,9 @@ internal static class KnowledgeWriteAuthorization
             return Result.Forbidden(
                 $"The active Actor subtask is not granted the '{requiredMcpTool}' knowledge tool.");
 
-        if (requiredMcpTool is McpToolNames.ContextCreateDraft
+        if ((requiredMcpTool is McpToolNames.ContextCreateDraft
                 or McpToolNames.ConstraintPropose
-                or McpToolNames.DecisionPropose
+                or McpToolNames.DecisionPropose)
             && !string.Equals(
                 subtask.ProfileKey,
                 "knowledge-curator",
