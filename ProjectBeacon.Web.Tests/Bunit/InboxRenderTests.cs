@@ -141,6 +141,53 @@ public sealed class InboxRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void Inbox_LoadMoreShowsProposalsBeyondTheFirstPage()
+    {
+        var (userId, projectId) = AuthenticateAsProjectOwner();
+        var now = DateTime.UtcNow;
+        var proposals = Enumerable.Range(0, 51)
+            .Select(index => Proposal.Create(
+                projectId,
+                null,
+                null,
+                null,
+                ContentTargetKind.ProjectDescription,
+                projectId,
+                ProposalOperation.Update,
+                1,
+                new string('a', 64),
+                """{"description":"Paginated proposal"}""",
+                $"Inbox pagination item {index:D2}.",
+                ProposalAuthorKind.Human,
+                userId,
+                null,
+                null,
+                "Human",
+                $"inbox-render-pagination-{index}",
+                now.AddMinutes(index)))
+            .ToList();
+        DbContext.Proposals.AddRange(proposals);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(50, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
+            Assert.NotNull(cut.Find("[data-testid='inbox-load-more']"));
+        }, TimeSpan.FromSeconds(10));
+
+        cut.Find("[data-testid='inbox-load-more']").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(51, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
+            Assert.Empty(cut.FindAll("[data-testid='inbox-load-more']"));
+            Assert.Contains("Inbox pagination item 00.", cut.Markup);
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public void Inbox_OtherReviewItems_AreCountedVisibleAndKeepResourceSpecificActions()
     {
         var (_, projectId) = AuthenticateAsProjectOwner();
