@@ -125,17 +125,60 @@ public sealed class ConstraintHandlerTests : IDisposable
         var factory = HandlerSqlite.Factory(_connection);
 
         var activate = await new ActivateConstraintHandler(factory, new AuthorizationService())
-            .HandleAsync(created.Value!.Id, actor, TestContext.Current.CancellationToken);
+            .HandleAsync(_projectId, created.Value!.Id, actor, TestContext.Current.CancellationToken);
         Assert.False(activate.Success);
         Assert.Equal(ErrorKind.Forbidden, activate.Kind);
 
         var reject = await new RejectConstraintHandler(factory, new AuthorizationService())
-            .HandleAsync(created.Value.Id, actor, TestContext.Current.CancellationToken);
+            .HandleAsync(_projectId, created.Value.Id, actor, TestContext.Current.CancellationToken);
         Assert.False(reject.Success);
         Assert.Equal(ErrorKind.Forbidden, reject.Kind);
 
         Assert.Equal(ConstraintStatus.Proposed,
             (await _db.Constraints.SingleAsync(item => item.Id == created.Value.Id, TestContext.Current.CancellationToken)).Status);
+    }
+
+    [Fact]
+    public async Task ConstraintGovernance_IsBoundToAuthorizedRouteProject()
+    {
+        var orgId = await _db.Projects
+            .Where(item => item.Id == _projectId)
+            .Select(item => item.OrgId)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var otherProject = Project.Create("Other project", null, orgId);
+        var foreignConstraint = Domain.Entities.Context.Constraint.Create(
+            "Foreign project constraint", ConstraintKind.Must, otherProject.Id);
+        var localConstraint = Domain.Entities.Context.Constraint.Create(
+            "Local project constraint", ConstraintKind.Must, _projectId);
+        _db.Projects.Add(otherProject);
+        _db.Constraints.AddRange(foreignConstraint, localConstraint);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var factory = HandlerSqlite.Factory(_connection);
+        var activate = new ActivateConstraintHandler(factory, new AuthorizationService());
+        var reject = new RejectConstraintHandler(factory, new AuthorizationService());
+
+        var foreignActivate = await activate.HandleAsync(
+            _projectId, foreignConstraint.Id, HumanActor(), TestContext.Current.CancellationToken);
+        Assert.False(foreignActivate.Success);
+        Assert.Equal(ErrorKind.NotFound, foreignActivate.Kind);
+
+        var foreignReject = await reject.HandleAsync(
+            _projectId, foreignConstraint.Id, HumanActor(), TestContext.Current.CancellationToken);
+        Assert.False(foreignReject.Success);
+        Assert.Equal(ErrorKind.NotFound, foreignReject.Kind);
+
+        var unauthorizedRoute = await activate.HandleAsync(
+            otherProject.Id, localConstraint.Id, HumanActor(), TestContext.Current.CancellationToken);
+        Assert.False(unauthorizedRoute.Success);
+        Assert.Equal(ErrorKind.Forbidden, unauthorizedRoute.Kind);
+
+        Assert.Equal(ConstraintStatus.Proposed,
+            await _db.Constraints.Where(item => item.Id == foreignConstraint.Id)
+                .Select(item => item.Status).SingleAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ConstraintStatus.Proposed,
+            await _db.Constraints.Where(item => item.Id == localConstraint.Id)
+                .Select(item => item.Status).SingleAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -146,7 +189,7 @@ public sealed class ConstraintHandlerTests : IDisposable
         Assert.True(created.Success);
         Assert.Equal(ConstraintStatus.Proposed, created.Value!.Status);
 
-        var activated = await new ActivateConstraintHandler(HandlerSqlite.Factory(_connection), new AuthorizationService()).HandleAsync(created.Value!.Id, HumanActor(), TestContext.Current.CancellationToken);
+        var activated = await new ActivateConstraintHandler(HandlerSqlite.Factory(_connection), new AuthorizationService()).HandleAsync(_projectId, created.Value!.Id, HumanActor(), TestContext.Current.CancellationToken);
         Assert.True(activated.Success);
         Assert.Equal(ConstraintStatus.Active, activated.Value!.Status);
         Assert.Equal(2, activated.Value.Revision);
