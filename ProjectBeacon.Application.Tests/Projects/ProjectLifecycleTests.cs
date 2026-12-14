@@ -430,6 +430,44 @@ public sealed class ProjectLifecycleTests : IDisposable
     }
 
     [Fact]
+    public async Task SuspendedOrganization_IsExcludedFromActiveProjectReadModels()
+    {
+        var (actor, projectId) = await CreateOwnedProject();
+        var userId = actor.UserId!.Value;
+        var orgId = await _db.Projects.IgnoreQueryFilters()
+            .Where(project => project.Id == projectId)
+            .Select(project => project.OrgId)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var org = await _db.Orgs.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == orgId, TestContext.Current.CancellationToken);
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var factory = HandlerSqlite.Factory(_connection);
+        var current = await new GetCurrentProjectHandler(factory, _auth)
+            .HandleAsync(actor, TestContext.Current.CancellationToken);
+        Assert.True(current.Success, current.Error);
+        Assert.Null(current.Value);
+
+        var projects = await new ListMyProjectsHandler(factory)
+            .HandleAsync(userId, isAdmin: false, TestContext.Current.CancellationToken);
+        Assert.True(projects.Success, projects.Error);
+        Assert.Empty(projects.Value!.Projects);
+        Assert.Empty(projects.Value.RecentTasks);
+
+        var overview = await new GetProjectOverviewHandler(factory, _auth)
+            .HandleAsync(userId, isAdmin: false, projectId, TestContext.Current.CancellationToken);
+        Assert.True(overview.Success, overview.Error);
+        Assert.Null(overview.Value);
+
+        var pulse = await new GetProjectPulseHandler(factory)
+            .HandleAsync(userId, isAdmin: false, preferredProjectId: projectId,
+                TestContext.Current.CancellationToken);
+        Assert.True(pulse.Success, pulse.Error);
+        Assert.Null(pulse.Value);
+    }
+
+    [Fact]
     public async Task Restore_BeforeDeadline_RestoresProjectDataButNotRevokedCredentialsOrExpiredInvites()
     {
         var (actor, projectId) = await CreateOwnedProject();

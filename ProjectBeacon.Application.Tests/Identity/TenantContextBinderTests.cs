@@ -98,7 +98,7 @@ public sealed class TenantContextBinderTests : IDisposable
     }
 
     [Fact]
-    public async Task BindUserAsync_PreservesSuspendedMarkerWhenNoActiveMembershipExists()
+    public async Task BindUserAsync_DoesNotBindSuspendedOrganizationProjectMembership()
     {
         var org = Org.Create("Only suspended organization");
         org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
@@ -117,10 +117,11 @@ public sealed class TenantContextBinderTests : IDisposable
 
         await binder.BindUserAsync(Actor(user.Id, isAdmin: false), TestContext.Current.CancellationToken);
 
-        Assert.Equal(project.Id, tenant.ProjectId);
-        Assert.Equal(org.Id, tenant.OrgId);
-        Assert.True(tenant.LifecycleEnforced);
-        Assert.Equal(OrganizationLifecycleStatus.Suspended, tenant.LifecycleStatus);
+        Assert.Null(tenant.ProjectId);
+        Assert.Null(tenant.OrgId);
+        Assert.False(tenant.Unscoped);
+        Assert.False(tenant.LifecycleEnforced);
+        Assert.Null(tenant.LifecycleStatus);
     }
 
     [Fact]
@@ -172,7 +173,7 @@ public sealed class TenantContextBinderTests : IDisposable
     }
 
     [Fact]
-    public async Task BindUserAsync_PreservesSuspendedOrganizationOnlyMembership()
+    public async Task BindUserAsync_DoesNotBindSuspendedOrganizationOnlyMembership()
     {
         var org = Org.Create("Suspended org-only member");
         org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
@@ -189,9 +190,10 @@ public sealed class TenantContextBinderTests : IDisposable
         await binder.BindUserAsync(Actor(user.Id, isAdmin: false), TestContext.Current.CancellationToken);
 
         Assert.Null(tenant.ProjectId);
-        Assert.Equal(org.Id, tenant.OrgId);
-        Assert.True(tenant.LifecycleEnforced);
-        Assert.Equal(OrganizationLifecycleStatus.Suspended, tenant.LifecycleStatus);
+        Assert.Null(tenant.OrgId);
+        Assert.False(tenant.Unscoped);
+        Assert.False(tenant.LifecycleEnforced);
+        Assert.Null(tenant.LifecycleStatus);
     }
 
     [Fact]

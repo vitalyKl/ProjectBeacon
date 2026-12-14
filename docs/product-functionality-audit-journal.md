@@ -1250,3 +1250,17 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Cross-checked the 5.1 functional inventory against the shipped `ProjectSearchHandler`, `/search` page, Application tests and the already-completed Phase 6 checkbox / P1 backlog entry for merged PR #411.
 - Replaced the stale “Global data search absent” GAP with the implemented project-scoped Search v1 contract: project metadata, Tasks, Context, Decisions, Reports and feature-gated Releases; Human + Project/Read; exact ProjectId, EF/RLS isolation; 2–120 character queries, up to 50 results and bounded snippets.
 - Explicitly retained cross-project/Org search as unimplemented; no code or search scope changed. This is a documentation reconciliation only and does not change the formal audit checklist count.
+
+## 2026-12-14 — Exclude inactive organizations from customer project read models
+
+- Route/read-model review found that `CurrentProjectLookup`, `ListMyProjectsHandler` and the legacy `GetProjectOverviewHandler` used `IgnoreQueryFilters()` and checked Project membership/soft-delete, but did not consistently check the owning Organization lifecycle. A suspended or closed tenant could therefore still appear in the customer project switcher/current-project metadata, summaries, or pulse path. The path also allowed a preferred deleted project to resolve before the downstream DTO query hid it.
+- Added explicit `Org.LifecycleStatus == Active` to every current-project candidate path, including preferred project, direct ProjectMember, inherited Org Owner/Admin and System Admin selection. Suspended/Closed org-only membership no longer binds a customer project/org tenant.
+- `ListMyProjectsHandler` now filters non-active owning Organizations for both regular users and System Admin, before loading any project/task summaries. `GetProjectOverviewHandler` now uses canonical `AuthorizationService` `Project/Read` and explicitly bounds its summary to a non-deleted Project in an Active Org. `GetProjectPulseHandler` inherits the same guard through `CurrentProjectLookup`.
+- Added regression coverage for Project Members and Org Owner/Admin, System Admin, and the integrated current-project/list/overview/pulse read models. Exact-head CI pending; no local .NET test run is claimed.
+- Aligned live circuit revalidation with the fail-closed contract. `CurrentProjectLookup` now resolves active organizations only, so a suspended-only membership binds no tenant; a live InteractiveServer circuit whose organization was suspended is signed out unless another active membership remains. Updated the circuit regression that previously expected the suspended tenant to be retained with an inactive marker, and refreshed the revalidation comment that still described the old suspended-tenant fallback.
+
+
+### Follow-up: all-project inventory API
+
+- The route inventory identified a separate System Admin branch in `ListProjectsHandler` behind `GET /v1/projects`. Because it deliberately uses `IgnoreQueryFilters()`, it also needed an explicit active owning-Org predicate; the regular member branch now states the same condition explicitly rather than relying only on ambient tenant filters.
+- Added a handler regression covering System Admin, direct ProjectMember and inherited Org Admin lists against active and suspended organizations. The existing `ProjectHandlers.cs` allowlist count remains 7, with the reviewed lifecycle constraint recorded.

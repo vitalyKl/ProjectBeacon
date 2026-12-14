@@ -5,8 +5,9 @@ using Microsoft.EntityFrameworkCore;
 using ProjectBeacon.Domain.Enums;
 
 /// <summary>
-/// Picks the user's current project and org. An admin may use a preferred project id that ignores membership.
-/// Organization Owner/Admin roles also inherit project scope within their organizations.
+/// Picks the user's current project and org from active organizations only. A System Admin may
+/// select any non-deleted project in an active organization; organization Owner/Admin roles
+/// inherit project scope, while ordinary organization Members still need direct ProjectMember access.
 /// </summary>
 public static class CurrentProjectLookup
 {
@@ -20,14 +21,19 @@ public static class CurrentProjectLookup
             if (isAdmin)
             {
                 orgId = await db.Projects.IgnoreQueryFilters()
-                    .Where(p => p.Id == preferred && p.DeletedAtUtc == null)
+                    .Where(p => p.Id == preferred
+                        && p.DeletedAtUtc == null
+                        && p.Org.LifecycleStatus == OrganizationLifecycleStatus.Active)
                     .Select(p => (Guid?)p.OrgId)
                     .FirstOrDefaultAsync(ct);
             }
             else
             {
                 orgId = await db.ProjectMembers.IgnoreQueryFilters()
-                    .Where(m => m.UserId == userId && m.ProjectId == preferred)
+                    .Where(m => m.UserId == userId
+                        && m.ProjectId == preferred
+                        && m.Project.DeletedAtUtc == null
+                        && m.Project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active)
                     .Select(m => (Guid?)m.Project.OrgId)
                     .FirstOrDefaultAsync(ct);
 
@@ -44,9 +50,9 @@ public static class CurrentProjectLookup
                 .ThenInclude(project => project.Org)
             .Where(member => member.UserId == userId
                 && member.Project.DeletedAtUtc == null
+                && member.Project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active
                 && (preferredOrgId == null || member.Project.OrgId == preferredOrgId))
-            .OrderBy(member => member.Project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active ? 0 : 1)
-            .ThenBy(member => member.JoinedAt)
+            .OrderBy(member => member.JoinedAt)
             .FirstOrDefaultAsync(ct);
         if (member is not null)
             return (member.ProjectId, member.Project.OrgId);
@@ -55,6 +61,7 @@ public static class CurrentProjectLookup
         {
             var managed = await db.Projects.IgnoreQueryFilters()
                 .Where(project => project.DeletedAtUtc == null
+                    && project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active
                     && (preferredOrgId == null || project.OrgId == preferredOrgId)
                     && db.OrgMembers.IgnoreQueryFilters().Any(orgMember =>
                     orgMember.OrgId == project.OrgId
@@ -72,17 +79,18 @@ public static class CurrentProjectLookup
             var organizationId = await db.OrgMembers.IgnoreQueryFilters()
                 .Include(member => member.Org)
                 .Where(member => member.UserId == userId
+                    && member.Org.LifecycleStatus == OrganizationLifecycleStatus.Active
                     && (preferredOrgId == null || member.OrgId == preferredOrgId)
                     && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin))
-                .OrderBy(member => member.Org.LifecycleStatus == OrganizationLifecycleStatus.Active ? 0 : 1)
-                .ThenBy(member => member.JoinedAt)
+                .OrderBy(member => member.JoinedAt)
                 .Select(member => (Guid?)member.OrgId)
                 .FirstOrDefaultAsync(ct);
             return (null, organizationId);
         }
 
         var projects = db.Projects.IgnoreQueryFilters()
-            .Where(project => project.DeletedAtUtc == null)
+            .Where(project => project.DeletedAtUtc == null
+                && project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active)
             .AsQueryable();
         if (preferredOrgId is { } selectedOrgId)
             projects = projects.Where(project => project.OrgId == selectedOrgId);
@@ -101,6 +109,7 @@ public static class CurrentProjectLookup
         db.Projects.IgnoreQueryFilters()
             .Where(project => project.Id == projectId
                 && project.DeletedAtUtc == null
+                && project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active
                 && db.OrgMembers.IgnoreQueryFilters().Any(member =>
                     member.OrgId == project.OrgId
                     && member.UserId == userId

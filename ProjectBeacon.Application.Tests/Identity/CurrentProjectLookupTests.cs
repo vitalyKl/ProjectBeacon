@@ -83,6 +83,88 @@ public sealed class CurrentProjectLookupTests : IDisposable
         Assert.Equal(org.Id, orgId);
     }
 
+    [Theory]
+    [InlineData(MemberRole.Owner)]
+    [InlineData(MemberRole.Admin)]
+    [InlineData(MemberRole.Member)]
+    public async Task SuspendedOrganizationDoesNotResolveProjectOrOrganizationScope(MemberRole role)
+    {
+        var org = Org.Create("Suspended organization");
+        var project = Project.Create("Suspended project", null, org.Id);
+        var user = User.Create("suspended-member-" + role, $"suspended-{role}@example.test", "hash");
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.Users.Add(user);
+        if (role == MemberRole.Member)
+            _db.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
+        else
+            _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, role));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var (projectId, orgId) = await CurrentProjectLookup.ForUserAsync(
+            _db, user.Id, isAdmin: false, preferredProjectId: project.Id,
+            ct: TestContext.Current.CancellationToken);
+
+        Assert.Null(projectId);
+        Assert.Null(orgId);
+    }
+
+    [Fact]
+    public async Task PreferredSuspendedProjectFallsBackToAnotherActiveProject()
+    {
+        var suspendedOrg = Org.Create("Suspended preferred organization");
+        var activeOrg = Org.Create("Active fallback organization");
+        var suspendedProject = Project.Create("Suspended preferred project", null, suspendedOrg.Id);
+        var activeProject = Project.Create("Active fallback project", null, activeOrg.Id);
+        var user = User.Create("multi-org-member", "multi-org-member@example.test", "hash");
+        _db.Orgs.AddRange(suspendedOrg, activeOrg);
+        _db.Projects.AddRange(suspendedProject, activeProject);
+        _db.Users.Add(user);
+        _db.ProjectMembers.AddRange(
+            ProjectMember.Create(suspendedProject.Id, user.Id, MemberRole.Member),
+            ProjectMember.Create(activeProject.Id, user.Id, MemberRole.Member));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        suspendedOrg.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var (projectId, orgId) = await CurrentProjectLookup.ForUserAsync(
+            _db, user.Id, isAdmin: false, preferredProjectId: suspendedProject.Id,
+            ct: TestContext.Current.CancellationToken);
+
+        Assert.Equal(activeProject.Id, projectId);
+        Assert.Equal(activeOrg.Id, orgId);
+    }
+
+    [Fact]
+    public async Task SystemAdminDoesNotResolveProjectsFromSuspendedOrganizations()
+    {
+        var org = Org.Create("Suspended administrator organization");
+        var project = Project.Create("Suspended administrator project", null, org.Id);
+        var admin = User.Create("suspended-org-admin", "suspended-org-admin@example.test", "hash", isAdmin: true);
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.Users.Add(admin);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var withoutPreference = await CurrentProjectLookup.ForUserAsync(
+            _db, admin.Id, isAdmin: true, ct: TestContext.Current.CancellationToken);
+        var withPreference = await CurrentProjectLookup.ForUserAsync(
+            _db, admin.Id, isAdmin: true, preferredProjectId: project.Id,
+            ct: TestContext.Current.CancellationToken);
+
+        Assert.Null(withoutPreference.ProjectId);
+        Assert.Null(withoutPreference.OrgId);
+        Assert.Null(withPreference.ProjectId);
+        Assert.Null(withPreference.OrgId);
+    }
+
     [Fact]
     public async Task OrganizationMemberPreferredOrganizationCannotResolveAnotherOrganization()
     {

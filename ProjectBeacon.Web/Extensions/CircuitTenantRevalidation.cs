@@ -59,8 +59,9 @@ public static class CircuitTenantRevalidation
                     return false;
 
                 // Do not pin a circuit to its previous project once that organization
-                // is suspended or closed. The lookup prefers active memberships and only
-                // falls back to a suspended tenant when no active membership remains.
+                // is suspended or closed: the lookup resolves active organizations only,
+                // so a suspended-only membership binds no tenant and the circuit is
+                // signed out unless another active membership remains.
                 var retainCurrentTenant = true;
                 if (currentOrgId is { } selectedOrgId)
                 {
