@@ -173,10 +173,10 @@ public sealed class ListWaitingPipelineTasksHandler
             return Result.Failure<IReadOnlyList<WaitingPipelineTaskDto>>("Forbidden.", ErrorKind.Forbidden);
 
         await using var db = _dbFactory.CreateDbContext();
-        // Project membership alone is not enough to answer a Pipeline form. ReplyPipelineFormHandler
-        // requires the responder to own the non-revoked workstation pinned in the activity snapshot,
-        // and EnqueueCommandHandler additionally requires that exact device to remain attached to
-        // this project. Resolve those bindings first, then stream ordered sessions until the 20-item
+        // Effective project access alone is not enough to answer a Pipeline form. The responder
+        // must own the non-revoked workstation pinned in the activity snapshot, and
+        // EnqueueCommandHandler additionally requires that exact device to remain attached to this
+        // project. Resolve those bindings first, then stream ordered sessions until the 20-item
         // result is full; do not materialize every WaitingForUser activity in memory.
         var runtimeBindings = await (
             from runtime in db.ProjectRuntimes.IgnoreQueryFilters().AsNoTracking()
