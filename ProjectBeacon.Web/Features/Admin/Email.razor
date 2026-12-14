@@ -11,7 +11,6 @@
 @inject IAdminGate AdminGate
 @inject PlatformEmailAdminService EmailAdmin
 @inject NavigationManager Navigation
-@inject ISnackbar Snackbar
 
 <PageTitle>Control — Email</PageTitle>
 
@@ -226,9 +225,9 @@
             _clearPassword = false;
             await ReloadLogs();
         }
-        catch
+        catch (Exception ex)
         {
-            Snackbar.Add("Could not load SMTP settings.", Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "load SMTP settings");
         }
     }
 
@@ -245,16 +244,16 @@
             var request = new SavePlatformEmailSettingsRequest(
                 _enabled, _host, _port, _username, _fromAddress, _useStartTls, _password, _clearPassword);
             await EmailAdmin.SaveAsync(request, actor);
-            Snackbar.Add("SMTP settings saved.", Severity.Success);
+            Notifications.Add("SMTP settings saved.", Severity.Success);
             await Reload();
         }
         catch (ArgumentException ex)
         {
-            Snackbar.Add(ex.Message, Severity.Warning);
+            Notifications.Add(ex.Message, Severity.Warning);
         }
-        catch
+        catch (Exception ex)
         {
-            Snackbar.Add("Could not save SMTP settings.", Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "save SMTP settings");
         }
         finally
         {
@@ -272,15 +271,15 @@
         {
             var principal = (await Auth.GetAuthenticationStateAsync()).User;
             await EmailAdmin.TestConnectionAsync(ActorContextFactory.FromPrincipal(principal));
-            Snackbar.Add("SMTP connection and authentication succeeded.", Severity.Success);
+            Notifications.Add("SMTP connection and authentication succeeded.", Severity.Success);
         }
         catch (ArgumentException ex)
         {
-            Snackbar.Add(ex.Message, Severity.Warning);
+            Notifications.Add(ex.Message, Severity.Warning);
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "test SMTP delivery");
         }
         finally
         {
@@ -298,15 +297,15 @@
         {
             var principal = (await Auth.GetAuthenticationStateAsync()).User;
             await EmailAdmin.SendTestAsync(_testRecipient, ActorContextFactory.FromPrincipal(principal));
-            Snackbar.Add("Test email accepted by the SMTP server.", Severity.Success);
+            Notifications.Add("Test email accepted by the SMTP server.", Severity.Success);
         }
         catch (ArgumentException ex)
         {
-            Snackbar.Add(ex.Message, Severity.Warning);
+            Notifications.Add(ex.Message, Severity.Warning);
         }
         catch (Exception ex)
         {
-            Snackbar.Add(ex.Message, Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "test SMTP delivery");
         }
         finally
         {
@@ -352,7 +351,7 @@
             _testRecipient = string.Empty;
         }
 
-        Snackbar.Add(requireElevation
+        Notifications.Add(requireElevation
             ? "SMTP changes and test messages require an active TOTP unlock. Enter a current authenticator code in the top bar."
             : "Operator permission is no longer available. Reload the Control Plane session.", Severity.Warning);
         return false;
@@ -389,9 +388,9 @@
                         var principal = (await Auth.GetAuthenticationStateAsync()).User;
             _logs = (await EmailAdmin.ListRecentAsync(ActorContextFactory.FromPrincipal(principal))).ToList();
         }
-        catch
+        catch (Exception ex)
         {
-            Snackbar.Add("Could not load email delivery history.", Severity.Error);
+            Notifications.ReportException(ex, "AnErrorOccurred", "load email delivery history");
         }
         finally
         {
