@@ -273,6 +273,19 @@ else
             }
         }
 
+        @if (_hasMoreProposals)
+        {
+            <MudStack AlignItems="AlignItems.Center">
+                <MudButton data-testid="inbox-load-more"
+                           Variant="Variant.Outlined"
+                           Color="Color.Primary"
+                           Disabled="_busy"
+                           OnClick="LoadMoreProposals">
+                    @L["LoadMore"]
+                </MudButton>
+            </MudStack>
+        }
+
         <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-4">
             <MudExpansionPanel data-testid="inbox-other-review-items"
                                Expanded="@HasOtherReviewItems"
@@ -354,6 +367,8 @@ else
 }
 
 @code {
+    private const int ProposalPageSize = 50;
+
     private ProjectDto? _project;
     private ActorContext _actor = ActorContext.Anonymous;
     private ProposalInboxSummaryDto? _summary;
@@ -373,6 +388,7 @@ else
     private bool _loading = true;
     private bool _busy;
     private bool _canGovernance;
+    private bool _hasMoreProposals;
     private string? _error;
 
     private int OtherReviewItemCount =>
@@ -415,6 +431,43 @@ else
         _loading = false;
     }
 
+    private async Task LoadMoreProposals()
+    {
+        if (_project is null || _busy || !_hasMoreProposals)
+            return;
+
+        _busy = true;
+        try
+        {
+            var page = await ListProposals.HandleAsync(
+                new ListProposalsQuery(
+                    _project.Id,
+                    Limit: ProposalPageSize + 1,
+                    Offset: _proposals.Count),
+                _actor);
+            if (!page.Success)
+            {
+                Notifications.Failure(page, L["ProposalInbox"].Value, L["Load"].Value);
+                return;
+            }
+
+            var existingIds = _proposals.Select(item => item.Id).ToHashSet();
+            var next = page.Value!
+                .Where(item => existingIds.Add(item.Id))
+                .Take(ProposalPageSize)
+                .ToList();
+            _proposals.AddRange(next);
+            foreach (var proposal in next)
+                _editedPayloads[proposal.Id] = proposal.AcceptedPayloadJson ?? proposal.PayloadJson;
+
+            _hasMoreProposals = page.Value.Count > ProposalPageSize;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
     private async Task Reload()
     {
         if (_project is null) return;
@@ -430,13 +483,15 @@ else
             }
             _summary = summary.Value;
 
-            var proposals = await ListProposals.HandleAsync(new ListProposalsQuery(_project.Id, Limit: 100), _actor);
+            var proposals = await ListProposals.HandleAsync(
+                new ListProposalsQuery(_project.Id, Limit: ProposalPageSize + 1), _actor);
             if (!proposals.Success)
             {
                 _error = Notifications.FormatFailure(proposals.Error ?? L["ProjectAccessRequired"].Value, L["ProposalInbox"].Value, proposals.ErrorCode, L["Load"].Value);
                 return;
             }
-            _proposals = proposals.Value!.ToList();
+            _proposals = proposals.Value!.Take(ProposalPageSize).ToList();
+            _hasMoreProposals = proposals.Value.Count > ProposalPageSize;
             _editedPayloads.Clear();
             foreach (var proposal in _proposals)
                 _editedPayloads[proposal.Id] = proposal.AcceptedPayloadJson ?? proposal.PayloadJson;
