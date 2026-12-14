@@ -4235,4 +4235,7 @@
   <data name="LoadMore" xml:space="preserve">
     <value>加载更多</value>
   </data>
+  <data name="ProposalInboxMoreItemsHint" xml:space="preserve">
+    <value>筛选仅应用于已加载的提案。继续加载以包含更早的项目。</value>
+  </data>
 </root>
