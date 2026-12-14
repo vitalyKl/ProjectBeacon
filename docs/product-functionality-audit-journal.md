@@ -1201,3 +1201,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 
 
 - Batch-review hardening: the Inbox selection handler rejects non-reviewable governance proposals, and the batch accept loop rechecks the shared review policy before invoking Application handlers. BUnit now asserts disabled governance checkboxes for a Member and enabled review selection for an Owner.
+
+## 2026-12-14 — Enforce lifecycle for project-bound workstation commands
+
+- Reviewed the Human-only `POST /v1/devices/{id}/commands` path. The endpoint correctly derives the device owner `UserId` from `ctx.GetActor()`, but `EnqueueCommandHandler.HasProjectRuntimeAccessAsync` used an unscoped direct ProjectMember lookup and inherited Org Owner/Admin query without an active lifecycle check.
+- The helper runs before command-kind dispatch, so a Device-scope command carrying an optional `ProjectId` could be associated with a Suspended/Closed organization or soft-deleted Project even though ProjectRuntime command kinds separately require the exact attached runtime.
+- Replaced the manual checks with canonical `AuthorizationService.Project/Read` for the Human device owner. This preserves direct ProjectMember and inherited Org Owner/Admin access while enforcing active Organization/Project lifecycle; Org Member without direct ProjectMember stays denied. No request-body identity or API contract change.
+- Added regression coverage for a Device-scope Install command with a ProjectId: it is rejected for a Suspended Organization, inherited Org Admin without direct ProjectMember remains allowed, and ordinary Org Member remains denied. Exact-head CI pending; no local .NET test run is claimed.
