@@ -7,6 +7,7 @@ using Application.Audit;
 using Application.Authorization;
 using Application.Common;
 using Application.Context;
+using Application.Decisions;
 using Application.Persistence;
 using Application.Proposals;
 using Application.Tasks;
@@ -241,6 +242,69 @@ public sealed class ProposalHandlerTests : IDisposable
             TestContext.Current.CancellationToken);
         Assert.Equal(ProposalStatus.Pending, stored.Status);
         Assert.Single(await _db.Proposals.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SuspendedOrganizationBlocksActorContextDraftAndDecisionSubmissions()
+    {
+        var org = await _db.Orgs.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == _orgId, TestContext.Current.CancellationToken);
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.ApiToken,
+            _userId,
+            false,
+            Guid.NewGuid(),
+            null,
+            _projectId,
+            _orgId,
+            ApiTokenCapability.ContextRead);
+        var factory = HandlerSqlite.Factory(_connection);
+
+        var contextRequest = new UpsertContextNodeRequest(
+            _projectId,
+            "Suspended organization draft",
+            "This draft must not be persisted.",
+            "suspended_org_draft",
+            ContextScopeType.Project,
+            null,
+            null,
+            null,
+            null,
+            ContextSource.Native,
+            "docs/suspended.md");
+        var draft = await new UpsertContextNodeHandler(factory, new ContentWriter())
+            .HandleDraftAsync(
+                new UpsertContextNodeCommand(contextRequest, actor),
+                "suspended-org-actor",
+                TestContext.Current.CancellationToken);
+        Assert.False(draft.Success);
+        Assert.Equal(ErrorKind.Forbidden, draft.Kind);
+
+        var decisionHandler = new CreateDecisionHandler(factory, new ContentWriter());
+        var decisionRequest = new CreateDecisionRequest(
+            _projectId,
+            "Suspended organization decision",
+            "This proposal must not be persisted.",
+            "Use the proposed architecture.",
+            null,
+            actor);
+        var decision = await decisionHandler.HandleAsync(
+            decisionRequest,
+            TestContext.Current.CancellationToken);
+        Assert.False(decision.Success);
+        Assert.Equal(ErrorKind.Forbidden, decision.Kind);
+
+        var proposedDecision = await decisionHandler.HandleProposalAsync(
+            decisionRequest with { Title = "Suspended organization proposed decision" },
+            TestContext.Current.CancellationToken);
+        Assert.False(proposedDecision.Success);
+        Assert.Equal(ErrorKind.Forbidden, proposedDecision.Kind);
+
+        Assert.Empty(await _db.ContextSections.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await _db.Decisions.ToListAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
