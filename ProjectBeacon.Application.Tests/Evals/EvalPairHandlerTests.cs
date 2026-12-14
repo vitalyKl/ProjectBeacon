@@ -313,7 +313,7 @@ public sealed class EvalPairHandlerTests : IDisposable
         await MakeOnlineAsync(device, project, user);
 
         var result = await CreateHandler().HandleAsync(new EvalPairCommand(new EvalPairRequest(
-            project.Id, task.Id, device.Id, user.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
+            project.Id, task.Id, device.Id, "Do the work"), HumanActor(user.Id, project.Id)), TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
         Assert.Contains("Eval controls", result.Error);
