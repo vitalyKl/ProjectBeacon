@@ -164,7 +164,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
                 null,
                 "Human",
                 $"inbox-render-pagination-{index}",
-                now.AddMinutes(index)))
+                now.AddMinutes(-index)))
             .ToList();
         DbContext.Proposals.AddRange(proposals);
         DbContext.SaveChanges();
@@ -183,7 +183,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         {
             Assert.Equal(51, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
             Assert.Empty(cut.FindAll("[data-testid='inbox-load-more']"));
-            Assert.Contains("Inbox pagination item 00.", cut.Markup);
+            Assert.Contains("Inbox pagination item 50.", cut.Markup);
         }, TimeSpan.FromSeconds(10));
     }
 
