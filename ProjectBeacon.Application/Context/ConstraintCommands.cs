@@ -167,7 +167,7 @@ public class ActivateConstraintHandler
         var constraint = await db.Constraints.FirstOrDefaultAsync(
             item => item.Id == constraintId && item.ProjectId == projectId, ct);
         if (constraint is null)
-            return Result.Failure<ConstraintDto>("Constraint not found.");
+            return Result.Failure<ConstraintDto>("Constraint not found.", ErrorKind.NotFound);
 
         var previousRevision = constraint.Revision;
         constraint.Activate();
@@ -222,7 +222,7 @@ public class RejectConstraintHandler
         var constraint = await db.Constraints.FirstOrDefaultAsync(
             item => item.Id == constraintId && item.ProjectId == projectId, ct);
         if (constraint is null)
-            return Result.Failure<ConstraintDto>("Constraint not found.");
+            return Result.Failure<ConstraintDto>("Constraint not found.", ErrorKind.NotFound);
 
         var previousRevision = constraint.Revision;
         constraint.Reject();
