@@ -1840,7 +1840,7 @@ public sealed class ProposalHandlerTests : IDisposable
         Assert.Equal(101, cursorIds.Distinct().Count());
         Assert.Equal(
             proposals.OrderByDescending(item => item.CreatedAt)
-                .ThenByDescending(item => item.Id.ToString())
+                .ThenByDescending(item => item.Id)
                 .Select(item => item.Id),
             cursorIds);
     }

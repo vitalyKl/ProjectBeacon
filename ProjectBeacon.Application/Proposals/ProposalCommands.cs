@@ -1365,30 +1365,30 @@ public sealed class ListProposalsHandler
             await db.SaveChangesAsync(ct);
         }
 
-        var proposalQuery = db.Proposals
+        IQueryable<Proposal> proposalQuery = db.Proposals
             .Where(proposal => proposal.ProjectId == query.ProjectId
                 && (query.Status == null || proposal.Status == query.Status)
-                && (query.TaskId == null || proposal.TaskId == query.TaskId));
+                && (query.TaskId == null || proposal.TaskId == query.TaskId))
+            .OrderByDescending(proposal => proposal.CreatedAt)
+            .ThenByDescending(proposal => proposal.Id);
 
-        if (query.BeforeCreatedAt is { } beforeCreatedAt
-            && query.BeforeId is { } beforeId)
+        if (query.BeforeCreatedAt is { } beforeCreatedAt && query.BeforeId is { } beforeId)
         {
-            // The UUID is compared through its canonical text representation so the
-            // keyset has the same ordering on PostgreSQL, SQL Server and SQLite.
-            var beforeIdText = beforeId.ToString();
+            // The keyset predicate and the ordering above compare the Guid with the
+            // same provider-level semantics, so cursor pages never overlap or skip rows.
             proposalQuery = proposalQuery.Where(proposal =>
                 proposal.CreatedAt < beforeCreatedAt
-                || (proposal.CreatedAt == beforeCreatedAt
-                    && string.Compare(proposal.Id.ToString(), beforeIdText) < 0));
+                || (proposal.CreatedAt == beforeCreatedAt && proposal.Id < beforeId));
         }
         else
         {
+            // Skip must follow ordering: EF Core translates a Skip placed before
+            // OrderBy into an unordered LIMIT/OFFSET subquery, which makes offset
+            // pages overlap and drop rows.
             proposalQuery = proposalQuery.Skip(Math.Clamp(query.Offset, 0, 100_000));
         }
 
         var items = await proposalQuery
-            .OrderByDescending(proposal => proposal.CreatedAt)
-            .ThenByDescending(proposal => proposal.Id.ToString())
             .Take(Math.Clamp(query.Limit, 1, 100))
             .Select(proposal => new ProposalDto(
                 proposal.Id, proposal.ProjectId, proposal.TaskId, proposal.SubtaskId, proposal.SessionId,
