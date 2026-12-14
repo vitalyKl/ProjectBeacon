@@ -494,6 +494,15 @@ else
 
     private void SetSelected(Guid id, bool selected)
     {
+        var proposal = _proposals.FirstOrDefault(item => item.Id == id);
+        if (proposal is null
+            || proposal.Status != ProposalStatus.Pending
+            || !CanReviewProposal(proposal))
+        {
+            _selectedIds.Remove(id);
+            return;
+        }
+
         if (selected)
             _selectedIds.Add(id);
         else
@@ -858,7 +867,10 @@ else
         var batchResults = new List<BatchAcceptResult>();
         try
         {
-            foreach (var proposal in _proposals.Where(item => _selectedIds.Contains(item.Id) && item.Status == ProposalStatus.Pending))
+            foreach (var proposal in _proposals.Where(item =>
+                _selectedIds.Contains(item.Id)
+                && item.Status == ProposalStatus.Pending
+                && CanReviewProposal(item)))
             {
                 var result = await AcceptProposal.HandleAsync(new AcceptProposalCommand(
                     _project.Id, proposal.Id, _actor, GetAcceptedPayload(proposal)));
