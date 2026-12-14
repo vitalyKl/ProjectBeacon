@@ -2,7 +2,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
-using ProjectBeacon.Web;
+using ProjectBeacon.Web.Resources;
 
 namespace ProjectBeacon.Web.Tests.Bunit;
 
