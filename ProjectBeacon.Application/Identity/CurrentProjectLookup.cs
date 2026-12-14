@@ -5,8 +5,9 @@ using Microsoft.EntityFrameworkCore;
 using ProjectBeacon.Domain.Enums;
 
 /// <summary>
-/// Picks the user's current project and org. An admin may use a preferred project id that ignores membership.
-/// Organization Owner/Admin roles also inherit project scope within their organizations.
+/// Picks the user's current project and org from active organizations only. A System Admin may
+/// select any non-deleted project in an active organization; organization Owner/Admin roles
+/// inherit project scope, while ordinary organization Members still need direct ProjectMember access.
 /// </summary>
 public static class CurrentProjectLookup
 {
