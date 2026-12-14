@@ -249,6 +249,61 @@ public sealed partial class DeviceHandlerTests
     }
 
     [Fact]
+    public async Task DeviceScopedCommandWithProjectId_IsDeniedForSuspendedOrganization()
+    {
+        var (user, project, deviceId) = await OnlineProjectDeviceAsync();
+        var org = await _db.Orgs.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == project.OrgId, TestContext.Current.CancellationToken);
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var queued = await new EnqueueCommandHandler(Factory()).HandleAsync(
+            new EnqueueCommandCommand(new EnqueueCommandRequest(
+                deviceId,
+                user.Id,
+                WorkstationCommandKind.Install,
+                JsonSerializer.Serialize(new { id = "git" }),
+                project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(queued.Success);
+        Assert.Equal("Project not found.", queued.Error);
+        Assert.Empty(await _db.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task DeviceScopedCommandWithProjectId_PreservesInheritedOrganizationAdminAccess()
+    {
+        var seed = await SeedOrganizationRuntimeActorsAsync();
+        var adminDevice = await CreateOnlineRuntimeDeviceAsync(seed.OrgAdmin, "command-org-admin-device");
+        var adminQueued = await new EnqueueCommandHandler(Factory()).HandleAsync(
+            new EnqueueCommandCommand(new EnqueueCommandRequest(
+                adminDevice.Id,
+                seed.OrgAdmin.Id,
+                WorkstationCommandKind.Install,
+                JsonSerializer.Serialize(new { id = "git" }),
+                seed.Project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(adminQueued.Success, adminQueued.Error);
+        Assert.Equal(seed.Project.Id, adminQueued.Value!.ProjectId);
+
+        var memberDevice = await CreateOnlineRuntimeDeviceAsync(seed.OrgMember, "command-org-member-device");
+        var memberQueued = await new EnqueueCommandHandler(Factory()).HandleAsync(
+            new EnqueueCommandCommand(new EnqueueCommandRequest(
+                memberDevice.Id,
+                seed.OrgMember.Id,
+                WorkstationCommandKind.Install,
+                JsonSerializer.Serialize(new { id = "git" }),
+                seed.Project.Id)),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(memberQueued.Success);
+        Assert.Equal("Project not found.", memberQueued.Error);
+        Assert.Single(await _db.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ForeignUser_CannotSeeCommand()
     {
         var owner = await SeedUserAsync("owner");
