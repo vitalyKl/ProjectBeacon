@@ -1,7 +1,10 @@
 namespace ProjectBeacon.Application.Tests;
 
+using Domain.Entities.Context;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
+using Domain.Entities.Tasks;
+using Domain.Common;
 using Application.Authorization;
 using Application.Common;
 using Domain.Enums;
@@ -96,9 +99,36 @@ public sealed class DecisionLifecycleHandlerTests : IDisposable
         Assert.False(capabilityResult.Success);
         Assert.Equal(ErrorKind.Forbidden, capabilityResult.Kind);
 
-        var agent = new ActorContext(
+        var manualProjectToken = new ActorContext(
             ActorType.ApiToken, null, false, Guid.NewGuid(), null,
             _projectId, null, ApiTokenCapability.ContextRead);
+        var manualResult = await handler.HandleProposalAsync(
+            new CreateDecisionRequest(_projectId, "Manual token", "ctx", "body", null, manualProjectToken),
+            TestContext.Current.CancellationToken);
+        Assert.False(manualResult.Success);
+        Assert.Equal(ErrorKind.Forbidden, manualResult.Kind);
+
+        var task = TaskItem.Create("Review proposed decisions.", _projectId);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var subtask = Subtask.Create(
+            "Propose a decision.",
+            task.Id,
+            _projectId,
+            allowedMcpTools: [McpToolNames.DecisionPropose],
+            profileKey: "knowledge-curator");
+        subtask.Start();
+        _db.Subtasks.Add(subtask);
+        var session = PipelineSession.Create(
+            task.Id, _projectId, PipelineRole.Actor, "Decision proposal session.", subtask.Id);
+        session.Launch();
+        _db.PipelineSessions.Add(session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var agent = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, null, HarnessApiTokenCapabilities.Pipeline,
+            null, PipelineRole.Actor, task.Id, subtask.Id, session.Id);
         var accepted = await handler.HandleProposalAsync(
             new CreateDecisionRequest(_projectId, "Bound Actor", "ctx", "body", null, agent),
             TestContext.Current.CancellationToken);
@@ -153,18 +183,18 @@ public sealed class DecisionLifecycleHandlerTests : IDisposable
         Assert.True(second.Success);
 
         var accept = new AcceptDecisionHandler(HandlerSqlite.Factory(_connection), new AuthorizationService());
-        var accepted = await accept.HandleAsync(first.Value!.Id, HumanActor(), TestContext.Current.CancellationToken);
+        var accepted = await accept.HandleAsync(_projectId, first.Value!.Id, HumanActor(), TestContext.Current.CancellationToken);
         Assert.Equal(DecisionStatus.Accepted, accepted.Value!.Status);
         Assert.Equal(2, accepted.Value.Revision);
 
         var supersede = new SupersedeDecisionHandler(HandlerSqlite.Factory(_connection), new AuthorizationService());
-        var replaced = await supersede.HandleAsync(first.Value.Id, second.Value!.Id, HumanActor(), TestContext.Current.CancellationToken);
+        var replaced = await supersede.HandleAsync(_projectId, first.Value.Id, second.Value!.Id, HumanActor(), TestContext.Current.CancellationToken);
         Assert.True(replaced.Success, replaced.Error);
         Assert.Equal(DecisionStatus.Superseded, replaced.Value!.Status);
         Assert.Equal(3, replaced.Value.Revision);
 
         var deprecate = new DeprecateDecisionHandler(HandlerSqlite.Factory(_connection), new AuthorizationService());
-        var deprecated = await deprecate.HandleAsync(second.Value.Id, HumanActor(), TestContext.Current.CancellationToken);
+        var deprecated = await deprecate.HandleAsync(_projectId, second.Value.Id, HumanActor(), TestContext.Current.CancellationToken);
         Assert.True(deprecated.Success, deprecated.Error);
         Assert.Equal(DecisionStatus.Deprecated, deprecated.Value!.Status);
         Assert.Equal(2, deprecated.Value.Revision);
@@ -200,17 +230,75 @@ public sealed class DecisionLifecycleHandlerTests : IDisposable
         var factory = HandlerSqlite.Factory(_connection);
 
         var accept = await new AcceptDecisionHandler(factory, new AuthorizationService())
-            .HandleAsync(decision.Value!.Id, actor, TestContext.Current.CancellationToken);
+            .HandleAsync(_projectId, decision.Value!.Id, actor, TestContext.Current.CancellationToken);
         Assert.False(accept.Success);
         Assert.Equal(ErrorKind.Forbidden, accept.Kind);
 
         var deprecate = await new DeprecateDecisionHandler(factory, new AuthorizationService())
-            .HandleAsync(decision.Value.Id, actor, TestContext.Current.CancellationToken);
+            .HandleAsync(_projectId, decision.Value.Id, actor, TestContext.Current.CancellationToken);
         Assert.False(deprecate.Success);
         Assert.Equal(ErrorKind.Forbidden, deprecate.Kind);
 
         Assert.Equal(DecisionStatus.Proposed,
             (await _db.Decisions.SingleAsync(item => item.Id == decision.Value.Id, TestContext.Current.CancellationToken)).Status);
+    }
+
+    [Fact]
+    public async Task DecisionMutations_AreBoundToAuthorizedRouteProject()
+    {
+        var orgId = await _db.Projects
+            .Where(item => item.Id == _projectId)
+            .Select(item => item.OrgId)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var otherProject = Project.Create("Other project", null, orgId);
+        var foreignDecision = Decision.Create(
+            "Foreign decision", "Other project context", "Do not expose or mutate through the route project.",
+            otherProject.Id);
+        var localDecision = Decision.Create(
+            "Local accepted decision", "Local project context", "A locally authorized decision.",
+            _projectId);
+        localDecision.Accept();
+        var replacement = Decision.Create(
+            "Foreign replacement", "Other project context", "Must not be used by the local project.",
+            otherProject.Id);
+        _db.Projects.Add(otherProject);
+        _db.Decisions.AddRange(foreignDecision, localDecision, replacement);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var factory = HandlerSqlite.Factory(_connection);
+        var accept = new AcceptDecisionHandler(factory, new AuthorizationService());
+        var deprecate = new DeprecateDecisionHandler(factory, new AuthorizationService());
+        var supersede = new SupersedeDecisionHandler(factory, new AuthorizationService());
+
+        var foreignAccept = await accept.HandleAsync(
+            _projectId, foreignDecision.Id, HumanActor(), TestContext.Current.CancellationToken);
+        Assert.False(foreignAccept.Success);
+        Assert.Equal(ErrorKind.NotFound, foreignAccept.Kind);
+
+        var foreignDeprecate = await deprecate.HandleAsync(
+            _projectId, foreignDecision.Id, HumanActor(), TestContext.Current.CancellationToken);
+        Assert.False(foreignDeprecate.Success);
+        Assert.Equal(ErrorKind.NotFound, foreignDeprecate.Kind);
+
+        var foreignReplacement = await supersede.HandleAsync(
+            _projectId, localDecision.Id, replacement.Id, HumanActor(), TestContext.Current.CancellationToken);
+        Assert.False(foreignReplacement.Success);
+        Assert.Equal(ErrorKind.NotFound, foreignReplacement.Kind);
+
+        var outsiderRoute = await accept.HandleAsync(
+            otherProject.Id, localDecision.Id, HumanActor(), TestContext.Current.CancellationToken);
+        Assert.False(outsiderRoute.Success);
+        Assert.Equal(ErrorKind.Forbidden, outsiderRoute.Kind);
+
+        Assert.Equal(DecisionStatus.Proposed,
+            await _db.Decisions.Where(item => item.Id == foreignDecision.Id)
+                .Select(item => item.Status).SingleAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(DecisionStatus.Accepted,
+            await _db.Decisions.Where(item => item.Id == localDecision.Id)
+                .Select(item => item.Status).SingleAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(DecisionStatus.Proposed,
+            await _db.Decisions.Where(item => item.Id == replacement.Id)
+                .Select(item => item.Status).SingleAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -222,7 +310,7 @@ public sealed class DecisionLifecycleHandlerTests : IDisposable
         Assert.True(first.Success, first.Error);
         Assert.True(second.Success, second.Error);
         var supersede = new SupersedeDecisionHandler(HandlerSqlite.Factory(_connection), new AuthorizationService());
-        var result = await supersede.HandleAsync(first.Value!.Id, second.Value!.Id, HumanActor(), TestContext.Current.CancellationToken);
+        var result = await supersede.HandleAsync(_projectId, first.Value!.Id, second.Value!.Id, HumanActor(), TestContext.Current.CancellationToken);
         Assert.False(result.Success);
     }
 }

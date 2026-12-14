@@ -56,6 +56,71 @@ public sealed class ListContentVersionsHandler
                     || actor.Capabilities.HasFlag(ApiTokenCapability.Admin)))
                 return Result.Forbidden<IList<ContentVersionDto>>(
                     $"The API token must be bound to this project and have {requiredCapability} capability.");
+
+            var resource = targetKind switch
+            {
+                ContentTargetKind.TaskDescription => ResourceType.Task,
+                ContentTargetKind.ContextSection => ResourceType.Context,
+                ContentTargetKind.Decision => ResourceType.Decision,
+                ContentTargetKind.Constraint => ResourceType.Constraint,
+                ContentTargetKind.Milestone => ResourceType.Milestone,
+                // Project description history is part of the ContextRead surface exposed
+                // by the existing generic content-history endpoint.
+                ContentTargetKind.ProjectDescription => ResourceType.Context,
+                _ => (ResourceType?)null
+            };
+            if (resource is null)
+                return Result.Forbidden<IList<ContentVersionDto>>(
+                    "This content target is not available through the token history endpoint.");
+
+            var permission = await new AuthorizationService().CanAsync(
+                db, actor, resource.Value, AuthAction.Read,
+                projectId: projectId, ct: ct);
+            if (!permission.Success)
+                return Result.Failure<IList<ContentVersionDto>>(permission);
+
+            // Non-human Context reads expose only currently Reviewed sections, matching
+            // the list/get contract. A historical snapshot is not a back door to NeedsReview
+            // drafts or physically deleted ContextSections.
+            if (targetKind == ContentTargetKind.ContextSection)
+            {
+                var reviewed = await db.ContextSections.AsNoTracking().AnyAsync(section =>
+                    section.Id == targetId
+                    && section.ProjectId == projectId
+                    && section.ReviewState == ContextReviewState.Reviewed, ct);
+                if (!reviewed)
+                    return Result.Failure<IList<ContentVersionDto>>(
+                        "Content history target not found.", ErrorKind.NotFound);
+            }
+            else if (targetKind == ContentTargetKind.Decision)
+            {
+                var exists = await db.Decisions.AsNoTracking().AnyAsync(item =>
+                    item.Id == targetId && item.ProjectId == projectId, ct);
+                if (!exists)
+                    return Result.Failure<IList<ContentVersionDto>>(
+                        "Content history target not found.", ErrorKind.NotFound);
+            }
+            else if (targetKind == ContentTargetKind.Constraint)
+            {
+                var exists = await db.Constraints.AsNoTracking().AnyAsync(item =>
+                    item.Id == targetId && item.ProjectId == projectId, ct);
+                if (!exists)
+                    return Result.Failure<IList<ContentVersionDto>>(
+                        "Content history target not found.", ErrorKind.NotFound);
+            }
+            else if (targetKind == ContentTargetKind.ProjectDescription && targetId != projectId)
+            {
+                return Result.Failure<IList<ContentVersionDto>>(
+                    "Content history target not found.", ErrorKind.NotFound);
+            }
+            else if (targetKind == ContentTargetKind.TaskDescription)
+            {
+                var exists = await db.Tasks.AsNoTracking().AnyAsync(item =>
+                    item.Id == targetId && item.ProjectId == projectId, ct);
+                if (!exists)
+                    return Result.Failure<IList<ContentVersionDto>>(
+                        "Content history target not found.", ErrorKind.NotFound);
+            }
         }
         else
         {

@@ -513,6 +513,113 @@ public sealed class ContentVersionRestoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ListContentVersions_ContextReadTokenCannotInspectUnreviewedDeletedOrMilestoneTargets()
+    {
+        var reviewed = ContextSection.Create(
+            "reviewed-guidance",
+            "Reviewed guidance",
+            "Visible to ContextRead tokens.",
+            _projectId,
+            ContextScopeType.Project,
+            reviewState: ContextReviewState.Reviewed);
+        var draft = ContextSection.Create(
+            "pending-guidance",
+            "Pending guidance",
+            "Must remain hidden from ContextRead tokens.",
+            _projectId,
+            ContextScopeType.Project,
+            reviewState: ContextReviewState.NeedsReview);
+        var decision = Decision.Create(
+            "Readable decision",
+            "Decision context",
+            "Decision history remains in the ContextRead surface.",
+            _projectId);
+        var constraint = Constraint.Create(
+            "Readable constraint",
+            ConstraintKind.Must,
+            _projectId);
+        var milestone = Milestone.Create(
+            "Human-only milestone",
+            "Milestone history is not available to API tokens.",
+            _projectId,
+            1);
+        var deletedContextId = Guid.NewGuid();
+
+        _db.ContextSections.AddRange(reviewed, draft);
+        _db.Decisions.Add(decision);
+        _db.Constraints.Add(constraint);
+        _db.Milestones.Add(milestone);
+        _db.ContentVersions.AddRange(
+            ContentVersion.Create(
+                _projectId, ContentTargetKind.ContextSection, reviewed.Id, 1,
+                """{"title":"Reviewed guidance","bodyMarkdown":"Visible to ContextRead tokens."}""",
+                "Human", _actorId.ToString("D")),
+            ContentVersion.Create(
+                _projectId, ContentTargetKind.ContextSection, draft.Id, 1,
+                """{"title":"Pending guidance","bodyMarkdown":"Must remain hidden."}""",
+                "Agent", "actor"),
+            ContentVersion.Create(
+                _projectId, ContentTargetKind.ContextSection, deletedContextId, 2,
+                """{"deleted":true,"title":"Deleted guidance","bodyMarkdown":"Old private draft."}""",
+                "Human", _actorId.ToString("D")),
+            ContentVersion.Create(
+                _projectId, ContentTargetKind.Decision, decision.Id, 1,
+                """{"title":"Readable decision","context":"Decision context","decisionBody":"Decision history remains in the ContextRead surface."}""",
+                "Human", _actorId.ToString("D")),
+            ContentVersion.Create(
+                _projectId, ContentTargetKind.Constraint, constraint.Id, 1,
+                """{"body":"Readable constraint","scopePath":"","kind":0}""",
+                "Human", _actorId.ToString("D")),
+            ContentVersion.Create(
+                _projectId, ContentTargetKind.Milestone, milestone.Id, 1,
+                """{"name":"Human-only milestone","description":"Milestone history is not available to API tokens.","order":1}""",
+                "Human", _actorId.ToString("D")));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ListContentVersionsHandler(HandlerSqlite.Factory(_connection));
+        var token = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, null, ApiTokenCapability.ContextRead);
+
+        var reviewedHistory = await handler.HandleAsync(
+            _projectId, ContentTargetKind.ContextSection, reviewed.Id, token,
+            ct: TestContext.Current.CancellationToken);
+        Assert.True(reviewedHistory.Success, reviewedHistory.Error);
+        Assert.Single(reviewedHistory.Value!);
+        Assert.Contains("Reviewed guidance", reviewedHistory.Value![0].ContentJson);
+
+        var draftHistory = await handler.HandleAsync(
+            _projectId, ContentTargetKind.ContextSection, draft.Id, token,
+            ct: TestContext.Current.CancellationToken);
+        Assert.False(draftHistory.Success);
+        Assert.Equal(ErrorKind.NotFound, draftHistory.Kind);
+
+        var deletedHistory = await handler.HandleAsync(
+            _projectId, ContentTargetKind.ContextSection, deletedContextId, token,
+            ct: TestContext.Current.CancellationToken);
+        Assert.False(deletedHistory.Success);
+        Assert.Equal(ErrorKind.NotFound, deletedHistory.Kind);
+
+        var decisionHistory = await handler.HandleAsync(
+            _projectId, ContentTargetKind.Decision, decision.Id, token,
+            ct: TestContext.Current.CancellationToken);
+        Assert.True(decisionHistory.Success, decisionHistory.Error);
+        Assert.Single(decisionHistory.Value!);
+
+        var constraintHistory = await handler.HandleAsync(
+            _projectId, ContentTargetKind.Constraint, constraint.Id, token,
+            ct: TestContext.Current.CancellationToken);
+        Assert.True(constraintHistory.Success, constraintHistory.Error);
+        Assert.Single(constraintHistory.Value!);
+
+        var milestoneHistory = await handler.HandleAsync(
+            _projectId, ContentTargetKind.Milestone, milestone.Id, token,
+            ct: TestContext.Current.CancellationToken);
+        Assert.False(milestoneHistory.Success);
+        Assert.Equal(ErrorKind.Forbidden, milestoneHistory.Kind);
+    }
+
+    [Fact]
     public async Task ListContentVersions_TaskDescriptionRequiresTaskReadAndProjectBinding()
     {
         var task = TaskItem.Create("Private task history", _projectId, description: "Task description");
@@ -570,6 +677,75 @@ public sealed class ContentVersionRestoreTests : IDisposable
             HumanActor(),
             ct: TestContext.Current.CancellationToken);
         Assert.True(human.Success, human.Error);
+    }
+
+    [Fact]
+    public async Task ListContentVersions_RejectsHumanAndBoundReadTokensWhenOrganizationIsSuspended()
+    {
+        var task = TaskItem.Create("Suspended organization task history", _projectId);
+        _db.Tasks.Add(task);
+        _db.ContentVersions.AddRange(
+            ContentVersion.Create(
+                _projectId,
+                ContentTargetKind.ProjectDescription,
+                _projectId,
+                1,
+                """{"description":"Private project history"}""",
+                "Human",
+                _actorId.ToString("D")),
+            ContentVersion.Create(
+                _projectId,
+                ContentTargetKind.TaskDescription,
+                task.Id,
+                1,
+                """{"description":"Private task history","reviewNotes":null}""",
+                "Human",
+                _actorId.ToString("D")));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var orgId = await _db.Projects.IgnoreQueryFilters()
+            .Where(project => project.Id == _projectId)
+            .Select(project => project.OrgId)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        var org = await _db.Orgs.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == orgId, TestContext.Current.CancellationToken);
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ListContentVersionsHandler(HandlerSqlite.Factory(_connection));
+        var human = await handler.HandleAsync(
+            _projectId,
+            ContentTargetKind.ProjectDescription,
+            _projectId,
+            HumanActor(),
+            ct: TestContext.Current.CancellationToken);
+        Assert.False(human.Success);
+        Assert.Equal(ErrorKind.Forbidden, human.Kind);
+
+        var contextReadToken = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, null, ApiTokenCapability.ContextRead);
+        var contextHistory = await handler.HandleAsync(
+            _projectId,
+            ContentTargetKind.ProjectDescription,
+            _projectId,
+            contextReadToken,
+            ct: TestContext.Current.CancellationToken);
+        Assert.False(contextHistory.Success);
+        Assert.Equal(ErrorKind.Forbidden, contextHistory.Kind);
+
+        var taskReadToken = contextReadToken with
+        {
+            Capabilities = ApiTokenCapability.TaskRead
+        };
+        var taskHistory = await handler.HandleAsync(
+            _projectId,
+            ContentTargetKind.TaskDescription,
+            task.Id,
+            taskReadToken,
+            ct: TestContext.Current.CancellationToken);
+        Assert.False(taskHistory.Success);
+        Assert.Equal(ErrorKind.Forbidden, taskHistory.Kind);
     }
 
     [Fact]
@@ -1270,6 +1446,47 @@ public sealed class ContentVersionRestoreTests : IDisposable
         await _db.Entry(decision).ReloadAsync(TestContext.Current.CancellationToken);
         Assert.Equal(DecisionStatus.Deprecated, decision.Status);
         Assert.Equal(3, decision.Revision);
+    }
+
+    [Fact]
+    public async Task ProjectMemberCannotRestoreMilestoneHistory()
+    {
+        var milestone = Milestone.Create(
+            "Restricted milestone", "Current milestone description", _projectId, 2);
+        _db.Milestones.Add(milestone);
+        var writer = new ContentWriter();
+        writer.AddVersion(_db, milestone, "Human", _actorId.ToString("D"));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var source = await _db.ContentVersions.SingleAsync(
+            item => item.TargetKind == ContentTargetKind.Milestone
+                && item.TargetId == milestone.Id
+                && item.Revision == milestone.Revision,
+            TestContext.Current.CancellationToken);
+        milestone.Update("Changed milestone", "New milestone description", 3);
+        var changed = await writer.SaveAsync(
+            _db, milestone, "Human", _actorId.ToString("D"),
+            TestContext.Current.CancellationToken);
+        Assert.True(changed.Success, changed.Error);
+        var currentRevision = milestone.Revision;
+
+        var memberActor = await CreateProjectMemberActorAsync();
+        var result = await CreateRestoreHandler().HandleAsync(
+            new RestoreContentVersionCommand(
+                _projectId,
+                source.Id,
+                currentRevision,
+                memberActor,
+                ContentTargetKind.Milestone,
+                milestone.Id),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        await _db.Entry(milestone).ReloadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("Changed milestone", milestone.Name);
+        Assert.Equal("New milestone description", milestone.Description);
+        Assert.Equal(currentRevision, milestone.Revision);
     }
 
     [Fact]

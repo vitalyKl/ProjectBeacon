@@ -91,7 +91,7 @@ public static class DecisionEndpoints
     private static async Task<IResult> Accept(
         Guid projectId, Guid decisionId, HttpContext context, AcceptDecisionHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(decisionId, context.GetActor(), ct);
+        var result = await handler.HandleAsync(projectId, decisionId, context.GetActor(), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult(404);
@@ -100,7 +100,7 @@ public static class DecisionEndpoints
     private static async Task<IResult> Deprecate(
         Guid projectId, Guid decisionId, HttpContext context, DeprecateDecisionHandler handler, CancellationToken ct)
     {
-        var result = await handler.HandleAsync(decisionId, context.GetActor(), ct);
+        var result = await handler.HandleAsync(projectId, decisionId, context.GetActor(), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult(404);
@@ -114,7 +114,7 @@ public static class DecisionEndpoints
         SupersedeDecisionHandler handler,
         CancellationToken ct)
     {
-        var result = await handler.HandleAsync(decisionId, body.ReplacementId, context.GetActor(), ct);
+        var result = await handler.HandleAsync(projectId, decisionId, body.ReplacementId, context.GetActor(), ct);
         return result.Success
             ? Results.Ok(result.Value)
             : result.FromResult();

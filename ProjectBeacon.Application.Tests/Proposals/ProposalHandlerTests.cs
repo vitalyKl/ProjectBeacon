@@ -7,6 +7,7 @@ using Application.Audit;
 using Application.Authorization;
 using Application.Common;
 using Application.Context;
+using Application.Decisions;
 using Application.Persistence;
 using Application.Proposals;
 using Application.Tasks;
@@ -114,6 +115,231 @@ public sealed class ProposalHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task SuspendedOrganizationBlocksHumanProposalCreateAndList()
+    {
+        var org = await _db.Orgs.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == _orgId, TestContext.Current.CancellationToken);
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var factory = HandlerSqlite.Factory(_connection);
+        var created = await new CreateProposalHandler(factory, new EfAuditWriter())
+            .HandleAsync(
+                new CreateProposalCommand(_projectId, Request(), HumanActor()),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(created.Success);
+        Assert.Equal(ErrorKind.Forbidden, created.Kind);
+        Assert.Empty(await _db.Proposals.ToListAsync(TestContext.Current.CancellationToken));
+
+        var listed = await new ListProposalsHandler(factory, new EfAuditWriter())
+            .HandleAsync(
+                new ListProposalsQuery(_projectId),
+                HumanActor(),
+                TestContext.Current.CancellationToken);
+        Assert.False(listed.Success);
+        Assert.Equal(ErrorKind.Forbidden, listed.Kind);
+    }
+
+    [Fact]
+    public async Task SuspendedOrganizationBlocksProjectBoundActorProposalSubmission()
+    {
+        var task = TaskItem.Create("Review the project description.", _projectId);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var grants = new[]
+        {
+            McpToolNames.KnowledgePropose,
+            McpToolNames.KnowledgeProposals,
+            McpToolNames.KnowledgeWithdraw
+        };
+        var subtask = Subtask.Create(
+            "Review the project description and propose a precise update.",
+            task.Id,
+            _projectId,
+            allowedMcpTools: grants,
+            profileKey: "knowledge-curator");
+        subtask.Start();
+        _db.Subtasks.Add(subtask);
+
+        var session = PipelineSession.Create(
+            task.Id,
+            _projectId,
+            PipelineRole.Actor,
+            "Actor proposal lifecycle authorization test.",
+            subtask.Id);
+        session.Launch();
+        _db.PipelineSessions.Add(session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.ApiToken,
+            _userId,
+            false,
+            Guid.NewGuid(),
+            null,
+            _projectId,
+            _orgId,
+            HarnessApiTokenCapabilities.Pipeline,
+            null,
+            PipelineRole.Actor,
+            task.Id,
+            subtask.Id,
+            session.Id);
+        var factory = HandlerSqlite.Factory(_connection);
+        var createHandler = new CreateProposalHandler(factory, new EfAuditWriter());
+        var activeCommand = new CreateProposalCommand(
+            _projectId,
+            Request() with { IdempotencyKey = "active-org-actor-proposal" },
+            actor,
+            task.Id,
+            subtask.Id,
+            session.Id,
+            PipelineRole.Actor.ToString());
+        var activeProposal = await createHandler.HandleAsync(
+            activeCommand, TestContext.Current.CancellationToken);
+        Assert.True(activeProposal.Success, activeProposal.Error);
+
+        var org = await _db.Orgs.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == _orgId, TestContext.Current.CancellationToken);
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var blockedCreate = await createHandler.HandleAsync(
+            new CreateProposalCommand(
+                _projectId,
+                Request() with { IdempotencyKey = "suspended-org-actor-proposal" },
+                actor,
+                task.Id,
+                subtask.Id,
+                session.Id,
+                PipelineRole.Actor.ToString()),
+            TestContext.Current.CancellationToken);
+        Assert.False(blockedCreate.Success);
+        Assert.Equal(ErrorKind.Forbidden, blockedCreate.Kind);
+
+        var ownProposals = await new ListOwnProposalsHandler(factory, new EfAuditWriter())
+            .HandleAsync(
+                _projectId, actor, task.Id, subtask.Id, session.Id, PipelineRole.Actor.ToString(),
+                ct: TestContext.Current.CancellationToken);
+        Assert.False(ownProposals.Success);
+        Assert.Equal(ErrorKind.Forbidden, ownProposals.Kind);
+
+        var history = await new ListContentVersionsHandler(factory)
+            .HandleAsync(
+                _projectId, ContentTargetKind.ProjectDescription, _projectId, actor,
+                ct: TestContext.Current.CancellationToken);
+        Assert.False(history.Success);
+        Assert.Equal(ErrorKind.Forbidden, history.Kind);
+
+        var withdrawn = await new WithdrawProposalHandler(factory, new EfAuditWriter())
+            .HandleAsync(
+                new WithdrawProposalCommand(
+                    _projectId, activeProposal.Value!.Id, actor,
+                    task.Id, subtask.Id, session.Id, PipelineRole.Actor.ToString()),
+                TestContext.Current.CancellationToken);
+        Assert.False(withdrawn.Success);
+        Assert.Equal(ErrorKind.Forbidden, withdrawn.Kind);
+
+        var stored = await _db.Proposals.SingleAsync(
+            item => item.Id == activeProposal.Value.Id,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(ProposalStatus.Pending, stored.Status);
+        Assert.Single(await _db.Proposals.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SuspendedOrganizationBlocksActorContextDraftAndDecisionSubmissions()
+    {
+        var task = TaskItem.Create("Review Project Knowledge.", _projectId);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var subtask = Subtask.Create(
+            "Propose project knowledge updates.",
+            task.Id,
+            _projectId,
+            allowedMcpTools: [McpToolNames.ContextCreateDraft, McpToolNames.DecisionPropose],
+            profileKey: "knowledge-curator");
+        subtask.Start();
+        _db.Subtasks.Add(subtask);
+        var session = PipelineSession.Create(
+            task.Id, _projectId, PipelineRole.Actor,
+            "Submit project knowledge proposals.", subtask.Id);
+        session.Launch();
+        _db.PipelineSessions.Add(session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.ApiToken,
+            _userId,
+            false,
+            Guid.NewGuid(),
+            null,
+            _projectId,
+            _orgId,
+            HarnessApiTokenCapabilities.Pipeline,
+            null,
+            PipelineRole.Actor,
+            task.Id,
+            subtask.Id,
+            session.Id);
+
+        var org = await _db.Orgs.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == _orgId, TestContext.Current.CancellationToken);
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var factory = HandlerSqlite.Factory(_connection);
+
+        var contextRequest = new UpsertContextNodeRequest(
+            _projectId,
+            "Suspended organization draft",
+            "This draft must not be persisted.",
+            "suspended_org_draft",
+            ContextScopeType.Project,
+            null,
+            null,
+            null,
+            null,
+            ContextSource.Native,
+            "docs/suspended.md");
+        var draft = await new UpsertContextNodeHandler(factory, new ContentWriter())
+            .HandleDraftAsync(
+                new UpsertContextNodeCommand(contextRequest, actor),
+                "suspended-org-actor",
+                TestContext.Current.CancellationToken);
+        Assert.False(draft.Success);
+        Assert.Equal(ErrorKind.Forbidden, draft.Kind);
+
+        var decisionHandler = new CreateDecisionHandler(factory, new ContentWriter());
+        var decisionRequest = new CreateDecisionRequest(
+            _projectId,
+            "Suspended organization decision",
+            "This proposal must not be persisted.",
+            "Use the proposed architecture.",
+            null,
+            actor);
+        var humanDecisionActor = new ActorContext(
+            ActorType.Human, _userId, false, null, null,
+            _projectId, _orgId, ApiTokenCapability.None);
+        var humanDecision = await decisionHandler.HandleAsync(
+            decisionRequest with { Actor = humanDecisionActor },
+            TestContext.Current.CancellationToken);
+        Assert.False(humanDecision.Success);
+        Assert.Equal(ErrorKind.Forbidden, humanDecision.Kind);
+
+        var proposedDecision = await decisionHandler.HandleProposalAsync(
+            decisionRequest with { Title = "Suspended organization proposed decision" },
+            TestContext.Current.CancellationToken);
+        Assert.False(proposedDecision.Success);
+        Assert.Equal(ErrorKind.Forbidden, proposedDecision.Kind);
+
+        Assert.Empty(await _db.ContextSections.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await _db.Decisions.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Create_AgentProposalCapturesAuthorModel()
     {
         var task = TaskItem.Create("Review the project description.", _projectId);
@@ -163,7 +389,12 @@ public sealed class ProposalHandlerTests : IDisposable
             null,
             _projectId,
             _orgId,
-            ApiTokenCapability.ContextRead);
+            HarnessApiTokenCapabilities.Pipeline,
+            null,
+            PipelineRole.Actor,
+            task.Id,
+            subtask.Id,
+            session.Id);
         var request = Request() with { IdempotencyKey = "actor-model-attribution" };
         var command = new CreateProposalCommand(
             _projectId,
@@ -190,6 +421,23 @@ public sealed class ProposalHandlerTests : IDisposable
     [Fact]
     public async Task AgentDraft_SourcePathOnlyChangeAppendsContentVersion()
     {
+        var task = TaskItem.Create("Draft project context.", _projectId);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var subtask = Subtask.Create(
+            "Create a context draft.",
+            task.Id,
+            _projectId,
+            allowedMcpTools: [McpToolNames.ContextCreateDraft],
+            profileKey: "knowledge-curator");
+        subtask.Start();
+        _db.Subtasks.Add(subtask);
+        var session = PipelineSession.Create(
+            task.Id, _projectId, PipelineRole.Actor, "Draft project context.", subtask.Id);
+        session.Launch();
+        _db.PipelineSessions.Add(session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
         var factory = HandlerSqlite.Factory(_connection);
         var handler = new UpsertContextNodeHandler(factory, new ContentWriter());
         var actor = new ActorContext(
@@ -200,7 +448,12 @@ public sealed class ProposalHandlerTests : IDisposable
             null,
             _projectId,
             _orgId,
-            ApiTokenCapability.ContextRead);
+            HarnessApiTokenCapabilities.Pipeline,
+            null,
+            PipelineRole.Actor,
+            task.Id,
+            subtask.Id,
+            session.Id);
 
         var request = new UpsertContextNodeRequest(
             _projectId,
@@ -217,7 +470,7 @@ public sealed class ProposalHandlerTests : IDisposable
 
         var created = await handler.HandleDraftAsync(
             new UpsertContextNodeCommand(request, actor),
-            "actor-subtask-1",
+            subtask.Id.ToString("D"),
             TestContext.Current.CancellationToken);
         Assert.True(created.Success, created.Error);
         Assert.Equal(1, created.Value!.Revision);
@@ -226,7 +479,7 @@ public sealed class ProposalHandlerTests : IDisposable
             new UpsertContextNodeCommand(
                 request with { SourcePath = "docs/renamed.md", ExpectedRevision = 1 },
                 actor),
-            "actor-subtask-1",
+            subtask.Id.ToString("D"),
             TestContext.Current.CancellationToken);
         Assert.True(renamed.Success, renamed.Error);
         Assert.Equal(2, renamed.Value!.Revision);
@@ -236,7 +489,7 @@ public sealed class ProposalHandlerTests : IDisposable
             new UpsertContextNodeCommand(
                 request with { SourcePath = "docs/renamed.md", ExpectedRevision = 2 },
                 actor),
-            "actor-subtask-1",
+            subtask.Id.ToString("D"),
             TestContext.Current.CancellationToken);
         Assert.True(replay.Success, replay.Error);
         Assert.Equal(2, replay.Value!.Revision);
@@ -366,7 +619,8 @@ public sealed class ProposalHandlerTests : IDisposable
         var tokenId = Guid.NewGuid();
         var actor = new ActorContext(
             ActorType.ApiToken, _userId, false, tokenId, null,
-            _projectId, _orgId, ApiTokenCapability.ContextRead);
+            _projectId, _orgId, HarnessApiTokenCapabilities.Pipeline,
+            null, PipelineRole.Actor, projectTask.Id, subtask.Id, session.Id);
         var now = DateTime.UtcNow;
         var existing = Enumerable.Range(0, 50)
             .Select(index => Proposal.Create(
@@ -489,7 +743,8 @@ public sealed class ProposalHandlerTests : IDisposable
 
         var actor = new ActorContext(
             ActorType.ApiToken, _userId, false, tokenId, null,
-            _projectId, _orgId, ApiTokenCapability.ContextRead);
+            _projectId, _orgId, HarnessApiTokenCapabilities.Pipeline,
+            null, PipelineRole.Actor, projectTask.Id, subtask.Id, session.Id);
         var request = Request() with { IdempotencyKey = "replacement-actor-proposal" };
         var result = await new CreateProposalHandler(
                 HandlerSqlite.Factory(_connection), new EfAuditWriter())
@@ -726,7 +981,7 @@ public sealed class ProposalHandlerTests : IDisposable
             "Prepare a documentation-only patch.",
             task.Id,
             _projectId,
-            allowedMcpTools: [McpToolNames.KnowledgePropose],
+            allowedMcpTools: [McpToolNames.KnowledgePropose, McpToolNames.ContextCreateDraft],
             allowedPaths: ["docs"],
             profileKey: "docs-writer");
         subtask.Start();
@@ -747,7 +1002,33 @@ public sealed class ProposalHandlerTests : IDisposable
             null,
             _projectId,
             _orgId,
-            ApiTokenCapability.ContextRead);
+            HarnessApiTokenCapabilities.Pipeline,
+            null,
+            PipelineRole.Actor,
+            task.Id,
+            subtask.Id,
+            session.Id);
+        var draftRequest = new UpsertContextNodeRequest(
+            _projectId,
+            "Docs writer legacy context draft",
+            "The docs-writer profile must not create legacy context drafts.",
+            "docs_writer_legacy_draft",
+            ContextScopeType.Project,
+            null,
+            null,
+            null,
+            null,
+            ContextSource.Native,
+            "docs/guide.md");
+        var legacyDraft = await new UpsertContextNodeHandler(
+                HandlerSqlite.Factory(_connection), new ContentWriter())
+            .HandleDraftAsync(
+                new UpsertContextNodeCommand(draftRequest, actor),
+                subtask.Id.ToString("D"),
+                TestContext.Current.CancellationToken);
+        Assert.False(legacyDraft.Success);
+        Assert.Equal(ErrorKind.Forbidden, legacyDraft.Kind);
+
         var command = new CreateProposalHandler(
             HandlerSqlite.Factory(_connection), new EfAuditWriter());
 
@@ -905,7 +1186,8 @@ public sealed class ProposalHandlerTests : IDisposable
         var tokenId = Guid.NewGuid();
         var actor = new ActorContext(
             ActorType.ApiToken, _userId, false, tokenId, null,
-            _projectId, _orgId, ApiTokenCapability.ContextRead);
+            _projectId, _orgId, HarnessApiTokenCapabilities.Pipeline,
+            null, PipelineRole.Actor, projectTask.Id, subtask.Id, session.Id);
         var command = new CreateProposalCommand(
             _projectId,
             Request(),
@@ -960,8 +1242,13 @@ public sealed class ProposalHandlerTests : IDisposable
         _db.PipelineSessions.Add(noListSession);
         _db.SaveChanges();
 
+        var noListActor = actor with
+        {
+            PipelineSubtaskId = noListGrant.Id,
+            PipelineSessionId = noListSession.Id
+        };
         var denied = await handler.HandleAsync(
-            _projectId, actor, projectTask.Id, noListGrant.Id, noListSession.Id,
+            _projectId, noListActor, projectTask.Id, noListGrant.Id, noListSession.Id,
             PipelineRole.Actor.ToString(), ct: TestContext.Current.CancellationToken);
         Assert.False(denied.Success);
         Assert.Equal(ErrorKind.Forbidden, denied.Kind);
@@ -1343,6 +1630,34 @@ public sealed class ProposalHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ProjectBoundContextReadTokenWithoutLiveActorSessionCannotCreateProposal()
+    {
+        var manualProjectToken = new ActorContext(
+            ActorType.ApiToken,
+            _userId,
+            false,
+            Guid.NewGuid(),
+            null,
+            _projectId,
+            _orgId,
+            ApiTokenCapability.ContextRead);
+
+        var result = await new CreateProposalHandler(
+                HandlerSqlite.Factory(_connection),
+                new EfAuditWriter())
+            .HandleAsync(
+                new CreateProposalCommand(
+                    _projectId,
+                    Request() with { IdempotencyKey = "context-read-without-actor-session" },
+                    manualProjectToken),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Equal(ErrorKind.Forbidden, result.Kind);
+        Assert.Empty(await _db.Proposals.ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ApiTokenWithoutContextReadCannotCreateProposal()
     {
         var tokenActor = new ActorContext(
@@ -1410,13 +1725,107 @@ public sealed class ProposalHandlerTests : IDisposable
         Assert.False(accepted.Success);
         Assert.Equal(ErrorKind.Forbidden, accepted.Kind);
 
+        var missingAccept = await new AcceptProposalHandler(
+                factory, new AuthorizationService(), new EfAuditWriter(), new ContentWriter())
+            .HandleAsync(new AcceptProposalCommand(_projectId, Guid.NewGuid(), outsider), TestContext.Current.CancellationToken);
+        Assert.False(missingAccept.Success);
+        Assert.Equal(ErrorKind.Forbidden, missingAccept.Kind);
+
         var rejected = await new RejectProposalHandler(factory, new AuthorizationService(), new EfAuditWriter())
             .HandleAsync(new RejectProposalCommand(_projectId, created.Value.Id, outsider), TestContext.Current.CancellationToken);
         Assert.False(rejected.Success);
         Assert.Equal(ErrorKind.Forbidden, rejected.Kind);
 
+        var missingReject = await new RejectProposalHandler(factory, new AuthorizationService(), new EfAuditWriter())
+            .HandleAsync(new RejectProposalCommand(_projectId, Guid.NewGuid(), outsider), TestContext.Current.CancellationToken);
+        Assert.False(missingReject.Success);
+        Assert.Equal(ErrorKind.Forbidden, missingReject.Kind);
+
         var proposal = await _db.Proposals.SingleAsync(item => item.Id == created.Value.Id, TestContext.Current.CancellationToken);
         Assert.Equal(ProposalStatus.Pending, proposal.Status);
+    }
+
+    [Fact]
+    public async Task ActorCannotWithdrawProposalWithoutKnowledgeWithdrawGrant()
+    {
+        var task = TaskItem.Create("Review project knowledge.", _projectId);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var subtask = Subtask.Create(
+            "Propose a knowledge change but do not withdraw it.",
+            task.Id,
+            _projectId,
+            allowedMcpTools: [McpToolNames.KnowledgePropose, McpToolNames.KnowledgeProposals],
+            profileKey: "knowledge-curator");
+        subtask.Start();
+        _db.Subtasks.Add(subtask);
+
+        var session = PipelineSession.Create(
+            task.Id, _projectId, PipelineRole.Actor,
+            "Actor without knowledge_withdraw permission.", subtask.Id);
+        session.Launch();
+        _db.PipelineSessions.Add(session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var tokenId = Guid.NewGuid();
+        var proposal = Proposal.Create(
+            _projectId,
+            task.Id,
+            subtask.Id,
+            session.Id,
+            ContentTargetKind.ProjectDescription,
+            _projectId,
+            ProposalOperation.Update,
+            1,
+            new string('a', 64),
+            """{"description":"Proposed project description"}""",
+            "A scoped Actor proposal.",
+            ProposalAuthorKind.Agent,
+            null,
+            tokenId,
+            "knowledge-curator",
+            PipelineRole.Actor.ToString(),
+            "actor-withdraw-without-grant",
+            DateTime.UtcNow);
+        _db.Proposals.Add(proposal);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var actor = new ActorContext(
+            ActorType.ApiToken,
+            _userId,
+            false,
+            tokenId,
+            null,
+            _projectId,
+            _orgId,
+            HarnessApiTokenCapabilities.Pipeline,
+            null,
+            PipelineRole.Actor,
+            task.Id,
+            subtask.Id,
+            session.Id);
+        var withdrawn = await new WithdrawProposalHandler(
+                HandlerSqlite.Factory(_connection),
+                new EfAuditWriter())
+            .HandleAsync(
+                new WithdrawProposalCommand(
+                    _projectId,
+                    proposal.Id,
+                    actor,
+                    task.Id,
+                    subtask.Id,
+                    session.Id,
+                    PipelineRole.Actor.ToString()),
+                TestContext.Current.CancellationToken);
+
+        Assert.False(withdrawn.Success);
+        Assert.Equal(ErrorKind.Forbidden, withdrawn.Kind);
+        Assert.Equal(
+            ProposalStatus.Pending,
+            (await _db.Proposals.SingleAsync(
+                item => item.Id == proposal.Id,
+                TestContext.Current.CancellationToken)).Status);
     }
 
     [Fact]
@@ -1439,6 +1848,11 @@ public sealed class ProposalHandlerTests : IDisposable
             .HandleAsync(new WithdrawProposalCommand(_projectId, created.Value.Id, outsider), TestContext.Current.CancellationToken);
         Assert.False(replay.Success);
         Assert.Equal(ErrorKind.Forbidden, replay.Kind);
+
+        var missingReplay = await new WithdrawProposalHandler(factory, new EfAuditWriter())
+            .HandleAsync(new WithdrawProposalCommand(_projectId, Guid.NewGuid(), outsider), TestContext.Current.CancellationToken);
+        Assert.False(missingReplay.Success);
+        Assert.Equal(ErrorKind.Forbidden, missingReplay.Kind);
     }
 
     [Fact]

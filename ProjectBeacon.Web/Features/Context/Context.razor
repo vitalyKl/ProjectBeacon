@@ -1069,7 +1069,7 @@ else
     private async Task ActivateConstraint(ConstraintDto constraint)
     {
         if (!_canGovernance) return;
-        var result = await ActivateConstraintHandler.HandleAsync(constraint.Id, _actor);
+        var result = await ActivateConstraintHandler.HandleAsync(_project!.Id, constraint.Id, _actor);
         if (!result.Success)
         {
             Notifications.Failure(result, L["Context"].Value, L["Apply"].Value);
@@ -1082,7 +1082,7 @@ else
     private async Task RejectConstraint(ConstraintDto constraint)
     {
         if (!_canGovernance) return;
-        var result = await RejectConstraintHandler.HandleAsync(constraint.Id, _actor);
+        var result = await RejectConstraintHandler.HandleAsync(_project!.Id, constraint.Id, _actor);
         if (!result.Success)
         {
             Notifications.Failure(result, L["Context"].Value, L["Reject"].Value);

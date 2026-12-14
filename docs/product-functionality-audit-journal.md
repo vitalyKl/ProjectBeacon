@@ -1163,3 +1163,41 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - PR #523 fixed the GitLand command sanitizer to accept only validated server-pinned `reviewBaseBranch` and Preview-only `allowIntegrationFallback` metadata. The exact ProjectId→OrgId tenant metadata lookup is recorded in `docs/ignore-query-filters.allowlist`; the new Hotfix→GitLand integration scenario and all Linux/Windows/macOS CI lanes passed.
 - PR #538 added direct-page BUnit coverage for persisted Support, Billing and Auditor role denial at `/admin/operators`, SystemAdministrator success, Support denial at Billing Plans, Auditor read-only Billing Plans access and Auditor denial at Email settings. Linux/Windows/macOS CI passed.
 - PR #539 reconciled the route matrix and audit journal: PR #530 permission-aware Control Plane navigation is recorded as merged, and PR #535's dedicated Chromium Chat browser CI passed 5/5 scenarios. A native physical-device keyboard test remains outstanding.
+
+
+## 2026-12-14 — Enforce Project Knowledge authorization against lifecycle
+
+- Route/handler review found that `ProposalProjectAuthorization` used direct membership queries through `IgnoreQueryFilters()` and did not verify the active owning Organization or Project lifecycle. Global EF filters protect reads, but cannot reject a new write by themselves. This affected Human proposal/Context/Decision paths and the project-bound Actor `ContextRead` proposal path.
+- Replaced Human membership checks with canonical `AuthorizationService` `Project/Read`, preserving direct ProjectMember and inherited Org Owner/Admin access while enforcing active Organization and non-deleted Project state. Actor submissions retain the exact project-bound `ContextRead` requirement and now also call canonical `Context/Read` authorization before content write.
+- `CreateProposalHandler` now uses the shared submit predicate for both Human and ApiToken actors instead of separate membership/capability checks. The only remaining `IgnoreQueryFilters()` in `ProposalCommands.cs` is the exact ApplyProposalPatch command recheck used for idempotent approval retry; the allowlist count is reduced from 4 to 1.
+- Added regression coverage for Human Proposal create/list and a live project-bound Actor against a Suspended Organization: new submission, own-proposal listing, content revision history and withdrawal all fail Forbidden. The pre-existing Actor Proposal remains Pending and no second Proposal is inserted. Exact-head CI pending; no local .NET test run is claimed.
+- Follow-up hardening: the shared predicate is also used by Actor `knowledge_proposals`/withdraw and API-token content-history reads; task-scoped history uses `Task/Read`, other content history uses `Context/Read`, both through `AuthorizationService`. Context draft and both Decision creation paths have explicit Suspended-Org regressions. Human Accept/Reject/Withdraw now authorize before proposal lookup, with tests asserting the same Forbidden result for existing and missing IDs, preventing proposal-existence probing. Exact-head CI is rerunning after these additions; no local .NET test run is claimed.
+- Decision Accept/Deprecate/Supersede now take the URL-bound `projectId`, authorize Project Administer before entity lookup, and require the Decision and replacement to belong to that same project. Proposal policy mutation now authorizes before reading the Project policy row; a member receives Forbidden for both an existing and a random project id.
+- Constraint Activate/Reject now use the same route-bound pattern as Decision governance: authorize Project Administer before lookup and query the exact `(projectId, constraintId)` pair. Cross-project Constraint IDs return NotFound, unauthorized route projects return Forbidden, and no lifecycle state changes occur.
+- Added `ContentVersionRestoreTests.ListContentVersions_RejectsHumanAndBoundReadTokensWhenOrganizationIsSuspended`: a suspended organization blocks Human project history, a manual project-bound `ContextRead` token and a project-bound `TaskRead` token from reading their respective histories.
+
+
+## 2026-12-14 — Milestone history restore authorization
+
+- Route/handler review against the approved authorization target matrix found that `RestoreContentVersionHandler` allowed any Project Member to restore a Milestone snapshot, even though all Milestone mutations require Project/Administer (project/organization Owner/Admin).
+- Added the same canonical `Project/Administer` check already used for Decision/Constraint history restores before any Milestone restoration, preserving revision and release-mutation guards.
+- Added an Application regression proving a Project Member receives Forbidden and the current Milestone name, description and revision remain unchanged. Updated the endpoint authorization matrix to distinguish ContextSection restore from governance/Milestone restores.
+- Exact-head CI pending; no local .NET test run is claimed.
+
+
+### Milestone route-matrix reconciliation
+- Cross-checked `MilestoneAuthorizationTests` and `MilestoneMutationCoordinator`: Project Members can read milestones but receive Forbidden for create/update/delete/close/reopen. The canonical Milestone action policy maps those mutations to Project/Administer; inherited organization Owner/Admin is supported.
+- Corrected the stale route matrix section that had described all milestone mutations as project-member actions and incorrectly claimed there was no role gate. The target matrix was already correct.
+
+- Closed a target-level history exposure found during the lifecycle review: the generic ContentVersion handler previously treated every non-Task target as ContextRead, which could reveal tombstone/NeedsReview ContextSection snapshots and Milestone history despite their read policy. Token reads now map Decision/Constraint to their own resource permission, require a currently existing Reviewed ContextSection, require live Decision/Constraint/Task targets, bind ProjectDescription history to the project id, and rely on the Milestone policy (Human-only). Human member history behavior is unchanged. Added coverage for reviewed-vs-draft-vs-deleted ContextSection, Decision/Constraint availability and Milestone denial.
+
+
+## 2026-12-14 — Proposal Inbox governance affordance parity
+
+- UI review found that the Proposal Inbox displayed Accept/Reject actions to ordinary Project Members for Decision, Constraint, Milestone and ContextSection Delete proposals, even though the Application handlers require Project/Administer for those governance transitions.
+- Added a public deterministic ProposalReviewPolicy in the Application layer and made backend authorization and Inbox affordance visibility use the same target/operation predicate. Members can still review ordinary content proposals; governance proposals remain visible with an Owner/Admin-only hint and no action controls. Owners/Admins retain all review actions.
+- Added BUnit coverage with one ordinary proposal and four governance proposal shapes, asserting the Member sees exactly one action group and four read-only hints while the Owner sees five action groups and no hints.
+- Updated the authorization matrix to distinguish Decision/Constraint/Milestone and ContextSection Delete review from ordinary project-member review. Exact-head CI pending; no local .NET test run is claimed.
+
+
+- Batch-review hardening: the Inbox selection handler rejects non-reviewable governance proposals, and the batch accept loop rechecks the shared review policy before invoking Application handlers. BUnit now asserts disabled governance checkboxes for a Member and enabled review selection for an Owner.

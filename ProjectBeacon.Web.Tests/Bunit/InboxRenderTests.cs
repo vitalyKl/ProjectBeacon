@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Bunit;
 using Bunit.TestDoubles;
+using MudBlazor;
 using ProjectBeacon.Application.Persistence;
 using MudBlazor.Extensions;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +36,94 @@ public sealed class InboxRenderTests : BUnitRenderBase
             "TestAuth");
 
         return (user.Id, project.Id);
+    }
+
+    private (Guid UserId, Guid ProjectId) AuthenticateAsProjectMember()
+    {
+        var result = AuthenticateAsProjectOwner();
+        var membership = DbContext.ProjectMembers.Single(item =>
+            item.ProjectId == result.ProjectId && item.UserId == result.UserId);
+        membership.ChangeRole(MemberRole.Member);
+        DbContext.SaveChanges();
+        return result;
+    }
+
+    private void SeedReviewPolicyProposals(Guid userId, Guid projectId)
+    {
+        Proposal Create(
+            ContentTargetKind targetKind,
+            Guid targetId,
+            ProposalOperation operation,
+            string key,
+            int baseRevision = 1) =>
+            Proposal.Create(
+                projectId,
+                null,
+                null,
+                null,
+                targetKind,
+                targetId,
+                operation,
+                baseRevision,
+                new string('a', 64),
+                "{}",
+                $"Review policy fixture: {key}",
+                ProposalAuthorKind.Human,
+                userId,
+                null,
+                null,
+                "Human",
+                key,
+                DateTime.UtcNow);
+
+        DbContext.Proposals.AddRange(
+            Create(ContentTargetKind.ProjectDescription, projectId, ProposalOperation.Update, "review-policy-project"),
+            Create(ContentTargetKind.ContextSection, Guid.NewGuid(), ProposalOperation.Delete, "review-policy-context-delete"),
+            Create(ContentTargetKind.Decision, Guid.NewGuid(), ProposalOperation.Update, "review-policy-decision"),
+            Create(ContentTargetKind.Constraint, Guid.NewGuid(), ProposalOperation.Update, "review-policy-constraint"),
+            Create(ContentTargetKind.Milestone, Guid.NewGuid(), ProposalOperation.Update, "review-policy-milestone"));
+        DbContext.SaveChanges();
+    }
+
+    [Fact]
+    public void Inbox_ProjectMemberCanReviewOrdinaryProposalsButGovernanceProposalsAreReadOnly()
+    {
+        var (userId, projectId) = AuthenticateAsProjectMember();
+        SeedReviewPolicyProposals(userId, projectId);
+
+        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(5, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
+            Assert.Single(cut.FindAll("[data-testid='inbox-proposal-review-actions']"));
+            Assert.Equal(4, cut.FindAll("[data-testid='inbox-proposal-governance-hint']").Count);
+        }, TimeSpan.FromSeconds(10));
+
+        var selectionBoxes = cut.FindComponents<MudCheckBox<bool>>();
+        Assert.Equal(5, selectionBoxes.Count);
+        Assert.Equal(4, selectionBoxes.Count(item => item.Instance.Disabled));
+        Assert.Single(selectionBoxes, item => !item.Instance.Disabled);
+    }
+
+    [Fact]
+    public void Inbox_ProjectOwnerCanReviewGovernanceProposals()
+    {
+        var (userId, projectId) = AuthenticateAsProjectOwner();
+        SeedReviewPolicyProposals(userId, projectId);
+
+        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(5, cut.FindAll("[data-testid='inbox-proposal-card']").Count);
+            Assert.Equal(5, cut.FindAll("[data-testid='inbox-proposal-review-actions']").Count);
+            Assert.Empty(cut.FindAll("[data-testid='inbox-proposal-governance-hint']"));
+        }, TimeSpan.FromSeconds(10));
+
+        var selectionBoxes = cut.FindComponents<MudCheckBox<bool>>();
+        Assert.Equal(5, selectionBoxes.Count);
+        Assert.All(selectionBoxes, item => Assert.False(item.Instance.Disabled));
     }
 
     [Fact]
@@ -163,6 +252,84 @@ public sealed class InboxRenderTests : BUnitRenderBase
         Assert.DoesNotContain(buttons, text => text == "Activate");
         Assert.Equal(2,
             cut.Markup.Split("Only a project or organization Owner/Admin", StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
+    public void Inbox_ProjectMember_CannotSelectOrReviewGovernanceProposals()
+    {
+        var (userId, projectId) = AuthenticateAsProjectOwner();
+        DbContext.ProjectMembers.Single().ChangeRole(MemberRole.Member);
+
+        var decision = Decision.Create(
+            "Existing governance decision",
+            "Current project context",
+            "Use the accepted project architecture.",
+            projectId);
+        DbContext.Decisions.Add(decision);
+
+        var ordinaryProposal = Proposal.Create(
+            projectId, null, null, null,
+            ContentTargetKind.ProjectDescription, projectId,
+            ProposalOperation.Update, 1, new string('a', 64),
+            """{"description":"A proposed project description"}""",
+            "Reviewable project change.",
+            ProposalAuthorKind.Human, userId, null, null, "Human",
+            "inbox-member-reviewable-" + Guid.NewGuid().ToString("N"), DateTime.UtcNow);
+
+        var governanceProposal = Proposal.Create(
+            projectId, null, null, null,
+            ContentTargetKind.Decision, decision.Id,
+            ProposalOperation.Update, decision.Revision, new string('b', 64),
+            """{"title":"Updated governance decision","context":"Updated context","decisionBody":"Updated decision body","consequences":null}""",
+            "Governance change requires an Owner or Admin.",
+            ProposalAuthorKind.Human, userId, null, null, "Human",
+            "inbox-member-governance-" + Guid.NewGuid().ToString("N"), DateTime.UtcNow.AddSeconds(1));
+
+        DbContext.Proposals.AddRange(ordinaryProposal, governanceProposal);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+
+        cut.WaitForAssertion(() =>
+            Assert.Equal(2, cut.FindAll("[data-testid='inbox-proposal-card']").Count),
+            TimeSpan.FromSeconds(10));
+
+        var cards = cut.FindAll("[data-testid='inbox-proposal-card']");
+        var ordinaryCard = cards.Single(card =>
+            card.TextContent.Contains("Reviewable project change.", StringComparison.Ordinal));
+        var governanceCard = cards.Single(card =>
+            card.TextContent.Contains("Governance change requires an Owner or Admin.", StringComparison.Ordinal));
+
+        var ordinaryCheckbox = ordinaryCard.QuerySelector("input[type='checkbox']");
+        var governanceCheckbox = governanceCard.QuerySelector("input[type='checkbox']");
+        Assert.NotNull(ordinaryCheckbox);
+        Assert.NotNull(governanceCheckbox);
+        Assert.False(ordinaryCheckbox!.HasAttribute("disabled"));
+        Assert.True(governanceCheckbox!.HasAttribute("disabled"));
+
+        ordinaryCard.QuerySelector(".mud-expand-panel-header")!.Click();
+        governanceCard = cut.FindAll("[data-testid='inbox-proposal-card']")
+            .Single(card => card.TextContent.Contains(
+                "Governance change requires an Owner or Admin.", StringComparison.Ordinal));
+        governanceCard.QuerySelector(".mud-expand-panel-header")!.Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            var renderedCards = cut.FindAll("[data-testid='inbox-proposal-card']");
+            var renderedOrdinary = renderedCards.Single(card =>
+                card.TextContent.Contains("Reviewable project change.", StringComparison.Ordinal));
+            var renderedGovernance = renderedCards.Single(card =>
+                card.TextContent.Contains("Governance change requires an Owner or Admin.", StringComparison.Ordinal));
+
+            var ordinaryButtons = string.Join(" ", renderedOrdinary.QuerySelectorAll("button")
+                .Select(button => button.TextContent));
+            Assert.Contains("Accept", ordinaryButtons);
+            Assert.Contains("Reject", ordinaryButtons);
+            Assert.Empty(renderedGovernance.QuerySelectorAll(
+                "[data-testid='inbox-proposal-review-actions']"));
+            Assert.NotNull(renderedGovernance.QuerySelector(
+                "[data-testid='inbox-proposal-governance-hint']"));
+        }, TimeSpan.FromSeconds(10));
     }
 
     [Fact]

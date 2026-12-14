@@ -52,7 +52,7 @@ public sealed class RoadmapGovernanceAffordanceRenderTests : BUnitRenderBase
     }
 
     [Fact]
-    public void Roadmap_ProjectMemberCannotManageMilestoneButCanRestoreHistory()
+    public void Roadmap_ProjectMemberCannotManageMilestoneOrRestoreHistory()
     {
         var (_, _, milestoneId) = SeedRoadmapAs(MemberRole.Member);
         var cut = Bunit.RenderComponent<RoadmapDialogTestHost>();
@@ -65,7 +65,44 @@ public sealed class RoadmapGovernanceAffordanceRenderTests : BUnitRenderBase
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)).Click();
 
-        Assert.Contains("restore-milestone-revision-1", cut.Markup);
+        Assert.DoesNotContain("restore-milestone-revision-1", cut.Markup);
+        Assert.Contains("roadmap-milestone-history-readonly-hint", cut.Markup);
+    }
+
+    [Fact]
+    public void Roadmap_ProjectMemberCannotRestoreDeletedMilestone()
+    {
+        var (userId, _, milestoneId) = SeedRoadmapAs(MemberRole.Member);
+        var milestone = DbContext.Milestones.Single(item => item.Id == milestoneId);
+        milestone.Delete();
+        DbContext.Milestones.Remove(milestone);
+        new ContentWriter().AddVersion(
+            DbContext, milestone, "Human", userId.ToString("D"), deleted: true);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<RoadmapDialogTestHost>();
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains("roadmap-deleted-milestone-readonly-hint", cut.Markup));
+        Assert.DoesNotContain("roadmap-deleted-milestone-restore", cut.Markup);
+    }
+
+    [Fact]
+    public void Roadmap_ProjectOwnerCanRestoreDeletedMilestone()
+    {
+        var (userId, _, milestoneId) = SeedRoadmapAs(MemberRole.Owner);
+        var milestone = DbContext.Milestones.Single(item => item.Id == milestoneId);
+        milestone.Delete();
+        DbContext.Milestones.Remove(milestone);
+        new ContentWriter().AddVersion(
+            DbContext, milestone, "Human", userId.ToString("D"), deleted: true);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<RoadmapDialogTestHost>();
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains("roadmap-deleted-milestone-restore", cut.Markup));
+        Assert.DoesNotContain("roadmap-deleted-milestone-readonly-hint", cut.Markup);
     }
 
     [Fact]

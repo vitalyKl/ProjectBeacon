@@ -124,10 +124,10 @@ else
         {
             @foreach (var proposal in _filteredProposals)
             {
-                <MudPaper @key="proposal.Id" Elevation="0" Outlined="true" Class="beacon-card">
+                <MudPaper @key="proposal.Id" data-testid="inbox-proposal-card" Elevation="0" Outlined="true" Class="beacon-card">
                     <MudStack Spacing="2">
                         <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
-                            <MudCheckBox T="bool" Value="@IsSelected(proposal.Id)" ValueChanged="value => SetSelected(proposal.Id, value)" Disabled="@(proposal.Status != ProposalStatus.Pending || _busy)" />
+                            <MudCheckBox T="bool" Value="@IsSelected(proposal.Id)" ValueChanged="value => SetSelected(proposal.Id, value)" Disabled="@(proposal.Status != ProposalStatus.Pending || _busy || !CanReviewProposal(proposal))" />
                             <MudText Typo="Typo.subtitle1">@proposal.TargetKind</MudText>
                             <MudText Typo="Typo.caption">@proposal.Operation</MudText>
                             <StatusChip Color="@ProposalStatusColor(proposal.Status)" Label="@ProposalStatusLabel(proposal.Status)" />
@@ -246,15 +246,24 @@ else
                                     }
                                     @if (proposal.Status == ProposalStatus.Pending)
                                     {
-                                        <MudTextField @bind-Value="_decisionNote" Label="@L["DecisionNote"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                                        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
-                                            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="() => AcceptOne(proposal)" Disabled="_busy">
-                                                @L["Accept"]
-                                            </MudButton>
-                                            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="() => RejectOne(proposal)" Disabled="_busy">
-                                                @L["Reject"]
-                                            </MudButton>
-                                        </MudStack>
+                                        @if (CanReviewProposal(proposal))
+                                        {
+                                            <MudTextField @bind-Value="_decisionNote" Label="@L["DecisionNote"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" data-testid="inbox-proposal-review-actions">
+                                                <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="() => AcceptOne(proposal)" Disabled="_busy">
+                                                    @L["Accept"]
+                                                </MudButton>
+                                                <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="() => RejectOne(proposal)" Disabled="_busy">
+                                                    @L["Reject"]
+                                                </MudButton>
+                                            </MudStack>
+                                        }
+                                        else
+                                        {
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary" data-testid="inbox-proposal-governance-hint">
+                                                @L["GovernanceOwnerAdminOnly"]
+                                            </MudText>
+                                        }
                                     }
                                 </MudStack>
                             </MudExpansionPanel>
@@ -371,6 +380,13 @@ else
 
     private bool HasOtherReviewItems => OtherReviewItemCount > 0;
 
+    private bool CanReviewProposal(ProposalDto proposal) =>
+        _canGovernance || !RequiresProjectAdministration(proposal);
+
+    private static bool RequiresProjectAdministration(ProposalDto proposal) =>
+        ProposalReviewPolicy.RequiresProjectAdministration(
+            proposal.TargetKind, proposal.Operation);
+
     private List<ProposalDto> _filteredProposals => _proposals
         .Where(item => string.IsNullOrWhiteSpace(_statusFilter) || item.Status.ToString() == _statusFilter)
         .Where(item => string.IsNullOrWhiteSpace(_targetFilter) || item.TargetKind.ToString() == _targetFilter)
@@ -478,6 +494,15 @@ else
 
     private void SetSelected(Guid id, bool selected)
     {
+        var proposal = _proposals.FirstOrDefault(item => item.Id == id);
+        if (proposal is null
+            || proposal.Status != ProposalStatus.Pending
+            || !CanReviewProposal(proposal))
+        {
+            _selectedIds.Remove(id);
+            return;
+        }
+
         if (selected)
             _selectedIds.Add(id);
         else
@@ -842,7 +867,10 @@ else
         var batchResults = new List<BatchAcceptResult>();
         try
         {
-            foreach (var proposal in _proposals.Where(item => _selectedIds.Contains(item.Id) && item.Status == ProposalStatus.Pending))
+            foreach (var proposal in _proposals.Where(item =>
+                _selectedIds.Contains(item.Id)
+                && item.Status == ProposalStatus.Pending
+                && CanReviewProposal(item)))
             {
                 var result = await AcceptProposal.HandleAsync(new AcceptProposalCommand(
                     _project.Id, proposal.Id, _actor, GetAcceptedPayload(proposal)));
@@ -903,7 +931,7 @@ else
     private async Task AcceptLegacyDecision(DecisionDto decision)
     {
         if (!_canGovernance) return;
-        var result = await AcceptDecision.HandleAsync(decision.Id, _actor);
+        var result = await AcceptDecision.HandleAsync(_project!.Id, decision.Id, _actor);
         if (!result.Success) Notifications.Failure(result, L["ProposalInbox"].Value, L["Accept"].Value);
         else { Notifications.Add(L["Saved"].Value, Severity.Success); await Reload(); }
     }
@@ -911,7 +939,7 @@ else
     private async Task DeprecateLegacyDecision(DecisionDto decision)
     {
         if (!_canGovernance) return;
-        var result = await DeprecateDecision.HandleAsync(decision.Id, _actor);
+        var result = await DeprecateDecision.HandleAsync(_project!.Id, decision.Id, _actor);
         if (!result.Success) Notifications.Failure(result, L["ProposalInbox"].Value, L["Deprecate"].Value);
         else { Notifications.Add(L["Saved"].Value, Severity.Success); await Reload(); }
     }
@@ -919,7 +947,7 @@ else
     private async Task ActivateLegacyConstraint(ConstraintDto constraint)
     {
         if (!_canGovernance) return;
-        var result = await ActivateConstraint.HandleAsync(constraint.Id, _actor);
+        var result = await ActivateConstraint.HandleAsync(_project!.Id, constraint.Id, _actor);
         if (!result.Success) Notifications.Failure(result, L["ProposalInbox"].Value, L["Activate"].Value);
         else { Notifications.Add(L["Saved"].Value, Severity.Success); await Reload(); }
     }
@@ -927,7 +955,7 @@ else
     private async Task RejectLegacyConstraint(ConstraintDto constraint)
     {
         if (!_canGovernance) return;
-        var result = await RejectConstraint.HandleAsync(constraint.Id, _actor);
+        var result = await RejectConstraint.HandleAsync(_project!.Id, constraint.Id, _actor);
         if (!result.Success) Notifications.Failure(result, L["ProposalInbox"].Value, L["Reject"].Value);
         else { Notifications.Add(L["Saved"].Value, Severity.Success); await Reload(); }
     }

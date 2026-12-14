@@ -209,16 +209,16 @@ public sealed class SetProposalPolicyHandler
                 ProposalPolicyCatalog.RestrictionReason(command.TargetKind, command.Operation));
 
         await using var db = _dbFactory.CreateDbContext();
-        var project = await db.Projects.FirstOrDefaultAsync(item => item.Id == command.ProjectId, ct);
-        if (project is null)
-            return Result.Failure<ProposalPolicyDto>("Project not found.");
-
         var permission = await _authorization.CanAsync(
             db, command.Actor, ResourceType.Project, AuthAction.Administer,
             projectId: command.ProjectId, ct: ct);
         if (!permission.Success)
             return Result.Forbidden<ProposalPolicyDto>(
                 "Only a project or organization Owner/Admin can change proposal policies.");
+
+        var project = await db.Projects.FirstOrDefaultAsync(item => item.Id == command.ProjectId, ct);
+        if (project is null)
+            return Result.Failure<ProposalPolicyDto>("Project not found.");
 
         if (command.ExpectedPolicyRevision < 1
             || command.ExpectedPolicyRevision != project.ProposalPolicyRevision)
