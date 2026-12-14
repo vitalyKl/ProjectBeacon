@@ -460,6 +460,26 @@ internal static class ProjectRuntimeMutationGate
     }
 
     /// <summary>
+    /// Serializes a device callback with project mutations while requiring both the
+    /// Project and its owning Organization to remain active. Device callbacks cannot
+    /// use AuthorizationService as a human/API-token actor, so this is their canonical
+    /// active-tenant gate before any IgnoreQueryFilters write.
+    /// </summary>
+    public static async Task<bool> TryLockActiveProjectAsync(
+        IBeaconDb db,
+        Guid projectId,
+        CancellationToken ct)
+    {
+        var locked = await db.Projects.IgnoreQueryFilters()
+            .Where(project => project.Id == projectId
+                && project.DeletedAtUtc == null
+                && project.Org.LifecycleStatus == OrganizationLifecycleStatus.Active)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(project => project.Revision, project => project.Revision), ct);
+        return locked == 1;
+    }
+
+    /// <summary>
     /// Lifecycle-only row lock. Delete/restore must also lock an already deleted Project,
     /// so this overload is intentionally separate from the active-project mutation gate.
     /// Callers must already be using the bounded, explicitly unscoped lifecycle context and
