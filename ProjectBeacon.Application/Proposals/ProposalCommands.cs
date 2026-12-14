@@ -1509,11 +1509,8 @@ internal static class ProposalProjectAuthorization
     /// member-reviewable; Decision and Constraint governance always remains manager-only.
     /// </summary>
     public static bool RequiresProjectAdministration(Proposal proposal) =>
-        (proposal.TargetKind is ContentTargetKind.Decision
-            or ContentTargetKind.Constraint
-            or ContentTargetKind.Milestone)
-        || (proposal.TargetKind == ContentTargetKind.ContextSection
-            && proposal.Operation == ProposalOperation.Delete);
+        ProposalReviewPolicy.RequiresProjectAdministration(
+            proposal.TargetKind, proposal.Operation);
 
     /// <summary>
     /// Human writes require the canonical active-project read permission. Actor submissions
