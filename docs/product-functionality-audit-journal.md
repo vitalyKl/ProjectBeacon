@@ -1190,3 +1190,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Corrected the stale route matrix section that had described all milestone mutations as project-member actions and incorrectly claimed there was no role gate. The target matrix was already correct.
 
 - Closed a target-level history exposure found during the lifecycle review: the generic ContentVersion handler previously treated every non-Task target as ContextRead, which could reveal tombstone/NeedsReview ContextSection snapshots and Milestone history despite their read policy. Token reads now map Decision/Constraint to their own resource permission, require a currently existing Reviewed ContextSection, require live Decision/Constraint/Task targets, bind ProjectDescription history to the project id, and rely on the Milestone policy (Human-only). Human member history behavior is unchanged. Added coverage for reviewed-vs-draft-vs-deleted ContextSection, Decision/Constraint availability and Milestone denial.
+
+
+## 2026-12-14 — Proposal Inbox governance affordance parity
+
+- UI review found that the Proposal Inbox displayed Accept/Reject actions to ordinary Project Members for Decision, Constraint, Milestone and ContextSection Delete proposals, even though the Application handlers require Project/Administer for those governance transitions.
+- Added a public deterministic ProposalReviewPolicy in the Application layer and made backend authorization and Inbox affordance visibility use the same target/operation predicate. Members can still review ordinary content proposals; governance proposals remain visible with an Owner/Admin-only hint and no action controls. Owners/Admins retain all review actions.
+- Added BUnit coverage with one ordinary proposal and four governance proposal shapes, asserting the Member sees exactly one action group and four read-only hints while the Owner sees five action groups and no hints.
+- Updated the authorization matrix to distinguish Decision/Constraint/Milestone and ContextSection Delete review from ordinary project-member review. Exact-head CI pending; no local .NET test run is claimed.
