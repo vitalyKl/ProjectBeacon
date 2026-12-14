@@ -153,6 +153,13 @@
             }
         }
 
+        @if (_logAccessRevoked)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-4">
+                ContainerLogsRead permission is no longer available. Reload the page after an operator restores the permission.
+            </MudAlert>
+        }
+
         <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-4">
             Process metadata is collected separately from the restricted log agent. The agent has no Docker socket, database access or public port; only allowlisted Web, Control Plane, Worker and Migrate JSON logs are available.
         </MudAlert> 
@@ -167,6 +174,7 @@
     private PlatformOperationsSnapshot? _snapshot;
     private AdminActor? _logAdmin;
     private bool _canReadContainerLogs;
+    private bool _logAccessRevoked;
     private bool _logsBusy;
     private string? _logError;
     private PlatformLogTarget _logTarget = PlatformLogTarget.Web;
@@ -206,6 +214,11 @@
         {
             _authorized = false;
             _snapshot = null;
+            _canReadContainerLogs = false;
+            _logAdmin = null;
+            _logResponse = null;
+            _logError = null;
+            _logAccessRevoked = false;
             _error = "OperationsRead permission is required for the operations overview.";
             return;
         }
@@ -216,6 +229,7 @@
         _logAdmin = _canReadContainerLogs ? logAccess.Value : null;
         if (!_canReadContainerLogs)
             _logResponse = null;
+        _logAccessRevoked = false;
 
         _busy = true;
         _error = null;
@@ -250,6 +264,11 @@
             return;
         }
 
+        // Re-read persisted operator permissions on every log action. The verified
+        // AdminActor captured during page load is not a durable authorization grant.
+        if (!await EnsureContainerLogsAccessAsync())
+            return;
+
         _logsBusy = true;
         _logError = null;
         _logResponse = null;
@@ -273,6 +292,69 @@
         {
             _logsBusy = false;
         }
+    }
+
+    private async Task<bool> EnsureContainerLogsAccessAsync()
+    {
+        if (!ControlPlaneHostGuard.IsCurrentHost(Navigation, Configuration))
+        {
+            _authorized = false;
+            _snapshot = null;
+            _canReadContainerLogs = false;
+            _logAdmin = null;
+            _logResponse = null;
+            _logError = null;
+            _logAccessRevoked = false;
+            _blocked = true;
+            Navigation.NavigateTo("/", forceLoad: true);
+            return false;
+        }
+
+        var principal = (await Auth.GetAuthenticationStateAsync()).User;
+        if (principal.Identity?.IsAuthenticated != true
+            || !string.Equals(principal.FindFirst("control_plane")?.Value, "true", StringComparison.Ordinal))
+        {
+            _authorized = false;
+            _snapshot = null;
+            _canReadContainerLogs = false;
+            _logAdmin = null;
+            _logResponse = null;
+            _logError = null;
+            _logAccessRevoked = false;
+            _blocked = true;
+            Navigation.NavigateTo("/control/login", forceLoad: true);
+            return false;
+        }
+
+        var actor = ActorContextFactory.FromPrincipal(principal);
+        var operationsAccess = await AdminGate.RequireAsync(actor, OperatorPermission.OperationsRead);
+        if (!operationsAccess.Success || operationsAccess.Value is null)
+        {
+            _authorized = false;
+            _snapshot = null;
+            _canReadContainerLogs = false;
+            _logAdmin = null;
+            _logResponse = null;
+            _logError = "OperationsRead permission is required for the operations overview.";
+            _logAccessRevoked = false;
+            return false;
+        }
+
+        var logAccess = await AdminGate.RequireAsync(actor, OperatorPermission.ContainerLogsRead);
+        if (!logAccess.Success || logAccess.Value is null)
+        {
+            _canReadContainerLogs = false;
+            _logAdmin = null;
+            _logResponse = null;
+            _logError = "ContainerLogsRead permission is required.";
+            _logAccessRevoked = true;
+            return false;
+        }
+
+        _canReadContainerLogs = true;
+        _logAdmin = logAccess.Value;
+        _logAccessRevoked = false;
+        return true;
     }
 
     private static string StatusText(PlatformServiceInstance instance) =>

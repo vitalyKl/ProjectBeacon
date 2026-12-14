@@ -341,14 +341,41 @@
             return true;
 
         if (permission == OperatorPermission.EmailSettingsRead)
-            _authorized = false;
-        if (permission == OperatorPermission.EmailSettingsManage && !requireElevation)
+        {
+            ClearReadState();
+        }
+        else if (permission == OperatorPermission.EmailSettingsManage && !requireElevation)
+        {
             _canManage = false;
+            _password = string.Empty;
+            _clearPassword = false;
+            _testRecipient = string.Empty;
+        }
 
         Snackbar.Add(requireElevation
             ? "SMTP changes and test messages require an active TOTP unlock. Enter a current authenticator code in the top bar."
             : "Operator permission is no longer available. Reload the Control Plane session.", Severity.Warning);
         return false;
+    }
+
+    private void ClearReadState()
+    {
+        _authorized = false;
+        _canManage = false;
+        _enabled = false;
+        _useStartTls = true;
+        _hasPassword = false;
+        _clearPassword = false;
+        _host = string.Empty;
+        _username = string.Empty;
+        _fromAddress = string.Empty;
+        _password = string.Empty;
+        _testRecipient = string.Empty;
+        _source = "not_configured";
+        _port = 587;
+        _updatedAt = null;
+        _hasConfig = false;
+        _logs = [];
     }
 
     private async Task ReloadLogs()
