@@ -188,18 +188,10 @@ public sealed class CreateProposalHandler : ICommandHandler<CreateProposalComman
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         await using var db = _dbFactory.CreateDbContext();
 
-        if (command.Actor.IsHuman
-            && !await ProposalProjectAuthorization.CanWriteAsync(db, command.Actor, command.ProjectId, ct))
-            return Result.Forbidden<ProposalDto>("Project membership is required to create a proposal.");
-
-        if (!command.Actor.IsHuman && !command.Actor.IsApiToken)
-            return Result.Forbidden<ProposalDto>();
-        if (command.Actor.IsApiToken
-            && !command.Actor.Capabilities.HasFlag(ApiTokenCapability.ContextRead))
-            return Result.Forbidden<ProposalDto>("The API token requires ContextRead capability to submit proposals.");
-
-        if (command.Actor.IsApiToken && command.Actor.ProjectId != command.ProjectId)
-            return Result.Forbidden<ProposalDto>("The API token is not bound to this project.");
+        if (!await ProposalProjectAuthorization.CanSubmitAsync(
+                db, command.Actor, command.ProjectId, ct))
+            return Result.Forbidden<ProposalDto>(
+                "An active project member or project-bound ContextRead Actor token is required to submit a proposal.");
 
         var author = await ResolveAuthorAsync(db, command, ct);
         if (!author.Success)
@@ -1501,9 +1493,9 @@ internal static class ProposalProjectAuthorization
             && proposal.Operation == ProposalOperation.Delete);
 
     /// <summary>
-    /// Human writes require project membership or inherited Owner/Admin rights. Agent proposals
-    /// require a project-bound ContextRead token; the HTTP harness independently enforces the
-    /// live Actor session and per-profile MCP grant before reaching these handlers.
+    /// Human writes require the canonical active-project read permission. Actor submissions
+    /// require the exact project-bound ContextRead capability and pass through the same
+    /// organization/project lifecycle gate before any content is written.
     /// </summary>
     public static async Task<bool> CanSubmitAsync(
         IBeaconDb db,
@@ -1514,14 +1506,22 @@ internal static class ProposalProjectAuthorization
         if (actor.IsHuman)
             return await CanWriteAsync(db, actor, projectId, ct);
 
-        return actor.IsApiToken
-            && actor.ProjectId == projectId
-            && actor.Capabilities.HasFlag(ApiTokenCapability.ContextRead);
+        if (!actor.IsApiToken
+            || actor.ProjectId != projectId
+            || !actor.Capabilities.HasFlag(ApiTokenCapability.ContextRead))
+            return false;
+
+        var permission = await new AuthorizationService().CanAsync(
+            db, actor, ResourceType.Context, AuthAction.Read,
+            projectId: projectId, ct: ct);
+        return permission.Success;
     }
 
     /// <summary>
-    /// Ordinary proposal access follows project membership. Org Owner/Admin and system
-    /// administrators inherit access; an org Member without project membership does not.
+    /// Ordinary proposal access follows the canonical project read boundary. Project Members
+    /// and inherited organization Owner/Admin can access the project; organization Members
+    /// without direct project membership cannot. The authorization service also rejects
+    /// suspended/closed organizations and soft-deleted projects.
     /// </summary>
     public static async Task<bool> CanWriteAsync(
         IBeaconDb db,
@@ -1529,27 +1529,10 @@ internal static class ProposalProjectAuthorization
         Guid projectId,
         CancellationToken ct)
     {
-        if (!actor.IsHuman || actor.UserId is not { } userId)
-            return false;
-        if (actor.IsAdmin)
-            return true;
-
-        var orgId = await db.Projects.IgnoreQueryFilters()
-            .Where(project => project.Id == projectId)
-            .Select(project => (Guid?)project.OrgId)
-            .FirstOrDefaultAsync(ct);
-        if (orgId is null)
-            return false;
-
-        var isProjectMember = await db.ProjectMembers.IgnoreQueryFilters()
-            .AnyAsync(member => member.ProjectId == projectId && member.UserId == userId, ct);
-        if (isProjectMember)
-            return true;
-
-        return await db.OrgMembers.IgnoreQueryFilters()
-            .AnyAsync(member => member.OrgId == orgId.Value
-                && member.UserId == userId
-                && (member.Role == MemberRole.Owner || member.Role == MemberRole.Admin), ct);
+        var permission = await new AuthorizationService().CanAsync(
+            db, actor, ResourceType.Project, AuthAction.Read,
+            projectId: projectId, ct: ct);
+        return permission.Success;
     }
 }
 
