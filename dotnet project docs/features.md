@@ -192,7 +192,6 @@ Privileged mutations require operator permissions and current TOTP step-up as co
 - Public self-service registration in deployed SaaS mode.
 
 - Unified customer notification/attention center (design/source inventory only; no durable feed/read/dismiss store or UI yet; see [Attention/Notifications/Readiness contract proposal](../docs/customer-attention-notifications-readiness-contract-2026-12-09.md)).
-- Full live production smoke-test evidence for Delivery and enrolled-workstation workflows remains separate from the implemented read-only `/delivery` overview and its application/handler coverage.
 - Broad task/model/delivery analytics beyond the read-only Delivery overview, Dashboard and Reports.
 - Payment provider adapters, checkout/portal, verified webhooks, fund verification, refunds and automated reconciliation.
 - Server-generated PDF invoice artifact delivery and tax/fiscal invoice compliance.
