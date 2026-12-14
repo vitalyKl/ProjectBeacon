@@ -97,9 +97,36 @@ public sealed class DecisionLifecycleHandlerTests : IDisposable
         Assert.False(capabilityResult.Success);
         Assert.Equal(ErrorKind.Forbidden, capabilityResult.Kind);
 
-        var agent = new ActorContext(
+        var manualProjectToken = new ActorContext(
             ActorType.ApiToken, null, false, Guid.NewGuid(), null,
             _projectId, null, ApiTokenCapability.ContextRead);
+        var manualResult = await handler.HandleProposalAsync(
+            new CreateDecisionRequest(_projectId, "Manual token", "ctx", "body", null, manualProjectToken),
+            TestContext.Current.CancellationToken);
+        Assert.False(manualResult.Success);
+        Assert.Equal(ErrorKind.Forbidden, manualResult.Kind);
+
+        var task = TaskItem.Create("Review proposed decisions.", _projectId);
+        _db.Tasks.Add(task);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var subtask = Subtask.Create(
+            "Propose a decision.",
+            task.Id,
+            _projectId,
+            allowedMcpTools: [McpToolNames.DecisionPropose],
+            profileKey: "knowledge-curator");
+        subtask.Start();
+        _db.Subtasks.Add(subtask);
+        var session = PipelineSession.Create(
+            task.Id, _projectId, PipelineRole.Actor, "Decision proposal session.", subtask.Id);
+        session.Launch();
+        _db.PipelineSessions.Add(session);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var agent = new ActorContext(
+            ActorType.ApiToken, null, false, Guid.NewGuid(), null,
+            _projectId, null, HarnessApiTokenCapabilities.Pipeline,
+            null, PipelineRole.Actor, task.Id, subtask.Id, session.Id);
         var accepted = await handler.HandleProposalAsync(
             new CreateDecisionRequest(_projectId, "Bound Actor", "ctx", "body", null, agent),
             TestContext.Current.CancellationToken);
