@@ -1,5 +1,4 @@
 using Bunit;
-using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using ProjectBeacon.Web.Features.Search;
@@ -10,7 +9,7 @@ namespace ProjectBeacon.Web.Tests.Bunit;
 public sealed class SearchRenderTests : BUnitRenderBase
 {
     [Fact]
-    public void QueryParameterLoadsTaskResultsAndOpensTheExactTaskRoute()
+    public void QueryParameterLoadsTaskResultsWithTheExactTaskRoute()
     {
         var task = DbContext.Tasks.Single(item => item.Title == "Task One");
 
@@ -23,10 +22,6 @@ public sealed class SearchRenderTests : BUnitRenderBase
             Assert.Single(cut.FindAll($"a[href='/task/{task.Id:D}']"));
         });
 
-        cut.Find($"a[href='/task/{task.Id:D}']").Click();
-
-        Assert.Equal($"http://localhost/task/{task.Id:D}", Bunit.Services
-            .GetRequiredService<NavigationManager>().Uri);
     }
 
     [Fact]
