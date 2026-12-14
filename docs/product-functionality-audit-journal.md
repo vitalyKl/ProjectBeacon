@@ -1222,3 +1222,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Success/info/warning messages and intentional validation detail remain transient operation feedback. Unexpected exceptions now go through `ReportException`, which logs the exception and presents a localized generic message with a diagnostic ID instead of exposing `Exception.Message` to the operator.
 - This closes the UI-service usage gap only. It does not add a durable customer notification feed, bell, read/dismiss state, notification storage or delivery pipeline. Phase 6 remains blocked on approved event/recipient and retention/erasure contracts in `customer-attention-notifications-readiness-contract-2026-12-09.md`.
 - Exact-head CI is pending; no local .NET build or test run is claimed.
+
+## 2026-12-14 — Phase 6 source identity reconciliation
+
+- Rechecked the current source models and handlers without changing runtime behavior: `WorkstationCommand.RequestedByUserId` is nullable, and user-initiated Release Prepare/Verify/Publish commands set it from the exact authenticated `Actor.UserId`. Release completion resolves the exact command and immutable evidence, records the Release state, and stages a Worker-attributed AuditEvent; the AuditEvent is not a customer notification source.
+- Confirmed `DaemonDevice` carries a user owner, heartbeat/revocation state and diagnostic JSON; raw Probe/Workstation JSON is not suitable feed content. Online state uses the existing 45-second heartbeat rule.
+- Confirmed OrgInvite/ProjectInvite have nullable inviter identity and email-only invitee identity, while the provider-neutral BillingInvoice has no payer UserId. Billing ledger `ActorUserId` and invoice `CreatedByUserId` are mutation attribution, not proof of customer recipients; customer invoice reads are limited to active Org Owner/Admin.
+- Added these schema/handler facts to the Phase 6 design contract. No event kinds, audience, broadcast, retention, read/dismiss behavior, notification persistence, readiness probe or UI were approved or implemented. Missing recipient identity remains no recipient.
