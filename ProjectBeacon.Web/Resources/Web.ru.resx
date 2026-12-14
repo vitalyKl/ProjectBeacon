@@ -4204,4 +4204,7 @@
   <data name="LoadMore" xml:space="preserve">
     <value>Загрузить ещё</value>
   </data>
+  <data name="ProposalInboxMoreItemsHint" xml:space="preserve">
+    <value>Фильтры применяются к уже загруженным предложениям. Загрузите ещё, чтобы включить более старые.</value>
+  </data>
 </root>
