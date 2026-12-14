@@ -152,20 +152,22 @@ public class ActivateConstraintHandler
     }
 
     public async Task<Result<ConstraintDto>> HandleAsync(
-        Guid constraintId, ActorContext actor, CancellationToken ct = default)
+        Guid projectId, Guid constraintId, ActorContext actor, CancellationToken ct = default)
     {
         if (!actor.IsHuman || actor.UserId is null)
             return Result.Forbidden<ConstraintDto>("Only a human Owner/Admin can activate a constraint.");
 
         await using var db = _dbFactory.CreateDbContext();
-        var constraint = await db.Constraints.FindAsync([constraintId], ct);
-        if (constraint is null)
-            return Result.Failure<ConstraintDto>("Constraint not found.");
         var permission = await _authorization.CanAsync(
             db, actor, ResourceType.Project, AuthAction.Administer,
-            projectId: constraint.ProjectId, ct: ct);
+            projectId: projectId, ct: ct);
         if (!permission.Success)
             return Result.Forbidden<ConstraintDto>("Only a project or organization Owner/Admin can activate constraints.");
+
+        var constraint = await db.Constraints.FirstOrDefaultAsync(
+            item => item.Id == constraintId && item.ProjectId == projectId, ct);
+        if (constraint is null)
+            return Result.Failure<ConstraintDto>("Constraint not found.");
 
         var previousRevision = constraint.Revision;
         constraint.Activate();
@@ -205,20 +207,22 @@ public class RejectConstraintHandler
     }
 
     public async Task<Result<ConstraintDto>> HandleAsync(
-        Guid constraintId, ActorContext actor, CancellationToken ct = default)
+        Guid projectId, Guid constraintId, ActorContext actor, CancellationToken ct = default)
     {
         if (!actor.IsHuman || actor.UserId is null)
             return Result.Forbidden<ConstraintDto>("Only a human Owner/Admin can reject a constraint.");
 
         await using var db = _dbFactory.CreateDbContext();
-        var constraint = await db.Constraints.FindAsync([constraintId], ct);
-        if (constraint is null)
-            return Result.Failure<ConstraintDto>("Constraint not found.");
         var permission = await _authorization.CanAsync(
             db, actor, ResourceType.Project, AuthAction.Administer,
-            projectId: constraint.ProjectId, ct: ct);
+            projectId: projectId, ct: ct);
         if (!permission.Success)
             return Result.Forbidden<ConstraintDto>("Only a project or organization Owner/Admin can reject constraints.");
+
+        var constraint = await db.Constraints.FirstOrDefaultAsync(
+            item => item.Id == constraintId && item.ProjectId == projectId, ct);
+        if (constraint is null)
+            return Result.Failure<ConstraintDto>("Constraint not found.");
 
         var previousRevision = constraint.Revision;
         constraint.Reject();
