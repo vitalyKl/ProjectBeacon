@@ -2,6 +2,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
+using ProjectBeacon.Web.Features.Search;
 using ProjectBeacon.Web.Resources;
 
 namespace ProjectBeacon.Web.Tests.Bunit;
@@ -13,7 +14,7 @@ public sealed class SearchRenderTests : BUnitRenderBase
     {
         var task = DbContext.Tasks.Single(item => item.Title == "Task One");
 
-        var cut = Bunit.RenderComponent<Features.Search.Search>(parameters => parameters
+        var cut = Bunit.RenderComponent<Search>(parameters => parameters
             .Add(component => component.Query, "Task One"));
 
         cut.WaitForAssertion(() =>
@@ -32,7 +33,7 @@ public sealed class SearchRenderTests : BUnitRenderBase
     public void ShortQueryParameterClearsPreviouslyRenderedResults()
     {
         var task = DbContext.Tasks.Single(item => item.Title == "Task One");
-        var cut = Bunit.RenderComponent<Features.Search.Search>(parameters => parameters
+        var cut = Bunit.RenderComponent<Search>(parameters => parameters
             .Add(component => component.Query, "Task One"));
 
         cut.WaitForAssertion(() =>
@@ -52,7 +53,7 @@ public sealed class SearchRenderTests : BUnitRenderBase
     [Fact]
     public void QueryWithoutMatchesRendersTheExplicitEmptyState()
     {
-        var cut = Bunit.RenderComponent<Features.Search.Search>(parameters => parameters
+        var cut = Bunit.RenderComponent<Search>(parameters => parameters
             .Add(component => component.Query, "no-matching-project-content-7f2a"));
 
         var emptyMessage = Bunit.Services.GetRequiredService<IStringLocalizer<Web>>()["NoSearchResults"].Value;
