@@ -186,23 +186,66 @@ public sealed class ProposalHandlerTests : IDisposable
             _projectId,
             _orgId,
             ApiTokenCapability.ContextRead);
-        var command = new CreateProposalCommand(
+        var factory = HandlerSqlite.Factory(_connection);
+        var createHandler = new CreateProposalHandler(factory, new EfAuditWriter());
+        var activeCommand = new CreateProposalCommand(
             _projectId,
-            Request() with { IdempotencyKey = "suspended-org-actor-proposal" },
+            Request() with { IdempotencyKey = "active-org-actor-proposal" },
             actor,
             task.Id,
             subtask.Id,
             session.Id,
             PipelineRole.Actor.ToString());
+        var activeProposal = await createHandler.HandleAsync(
+            activeCommand, TestContext.Current.CancellationToken);
+        Assert.True(activeProposal.Success, activeProposal.Error);
 
-        var created = await new CreateProposalHandler(
-                HandlerSqlite.Factory(_connection),
-                new EfAuditWriter())
-            .HandleAsync(command, TestContext.Current.CancellationToken);
+        var org = await _db.Orgs.IgnoreQueryFilters()
+            .SingleAsync(item => item.Id == _orgId, TestContext.Current.CancellationToken);
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        Assert.False(created.Success);
-        Assert.Equal(ErrorKind.Forbidden, created.Kind);
-        Assert.Empty(await _db.Proposals.ToListAsync(TestContext.Current.CancellationToken));
+        var blockedCreate = await createHandler.HandleAsync(
+            new CreateProposalCommand(
+                _projectId,
+                Request() with { IdempotencyKey = "suspended-org-actor-proposal" },
+                actor,
+                task.Id,
+                subtask.Id,
+                session.Id,
+                PipelineRole.Actor.ToString()),
+            TestContext.Current.CancellationToken);
+        Assert.False(blockedCreate.Success);
+        Assert.Equal(ErrorKind.Forbidden, blockedCreate.Kind);
+
+        var ownProposals = await new ListOwnProposalsHandler(factory, new EfAuditWriter())
+            .HandleAsync(
+                _projectId, actor, task.Id, subtask.Id, session.Id, PipelineRole.Actor.ToString(),
+                ct: TestContext.Current.CancellationToken);
+        Assert.False(ownProposals.Success);
+        Assert.Equal(ErrorKind.Forbidden, ownProposals.Kind);
+
+        var history = await new ListContentVersionsHandler(factory)
+            .HandleAsync(
+                _projectId, ContentTargetKind.ProjectDescription, _projectId, actor,
+                ct: TestContext.Current.CancellationToken);
+        Assert.False(history.Success);
+        Assert.Equal(ErrorKind.Forbidden, history.Kind);
+
+        var withdrawn = await new WithdrawProposalHandler(factory, new EfAuditWriter())
+            .HandleAsync(
+                new WithdrawProposalCommand(
+                    _projectId, activeProposal.Value!.Id, actor,
+                    task.Id, subtask.Id, session.Id, PipelineRole.Actor.ToString()),
+                TestContext.Current.CancellationToken);
+        Assert.False(withdrawn.Success);
+        Assert.Equal(ErrorKind.Forbidden, withdrawn.Kind);
+
+        var stored = await _db.Proposals.SingleAsync(
+            item => item.Id == activeProposal.Value.Id,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(ProposalStatus.Pending, stored.Status);
+        Assert.Single(await _db.Proposals.ToListAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
