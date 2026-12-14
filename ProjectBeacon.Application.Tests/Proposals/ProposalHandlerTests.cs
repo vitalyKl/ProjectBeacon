@@ -1604,10 +1604,21 @@ public sealed class ProposalHandlerTests : IDisposable
         Assert.False(accepted.Success);
         Assert.Equal(ErrorKind.Forbidden, accepted.Kind);
 
+        var missingAccept = await new AcceptProposalHandler(
+                factory, new AuthorizationService(), new EfAuditWriter(), new ContentWriter())
+            .HandleAsync(new AcceptProposalCommand(_projectId, Guid.NewGuid(), outsider), TestContext.Current.CancellationToken);
+        Assert.False(missingAccept.Success);
+        Assert.Equal(ErrorKind.Forbidden, missingAccept.Kind);
+
         var rejected = await new RejectProposalHandler(factory, new AuthorizationService(), new EfAuditWriter())
             .HandleAsync(new RejectProposalCommand(_projectId, created.Value.Id, outsider), TestContext.Current.CancellationToken);
         Assert.False(rejected.Success);
         Assert.Equal(ErrorKind.Forbidden, rejected.Kind);
+
+        var missingReject = await new RejectProposalHandler(factory, new AuthorizationService(), new EfAuditWriter())
+            .HandleAsync(new RejectProposalCommand(_projectId, Guid.NewGuid(), outsider), TestContext.Current.CancellationToken);
+        Assert.False(missingReject.Success);
+        Assert.Equal(ErrorKind.Forbidden, missingReject.Kind);
 
         var proposal = await _db.Proposals.SingleAsync(item => item.Id == created.Value.Id, TestContext.Current.CancellationToken);
         Assert.Equal(ProposalStatus.Pending, proposal.Status);
@@ -1633,6 +1644,11 @@ public sealed class ProposalHandlerTests : IDisposable
             .HandleAsync(new WithdrawProposalCommand(_projectId, created.Value.Id, outsider), TestContext.Current.CancellationToken);
         Assert.False(replay.Success);
         Assert.Equal(ErrorKind.Forbidden, replay.Kind);
+
+        var missingReplay = await new WithdrawProposalHandler(factory, new EfAuditWriter())
+            .HandleAsync(new WithdrawProposalCommand(_projectId, Guid.NewGuid(), outsider), TestContext.Current.CancellationToken);
+        Assert.False(missingReplay.Success);
+        Assert.Equal(ErrorKind.Forbidden, missingReplay.Kind);
     }
 
     [Fact]
