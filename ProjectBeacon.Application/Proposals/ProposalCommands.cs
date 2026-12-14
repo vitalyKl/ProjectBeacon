@@ -1103,12 +1103,6 @@ public sealed class RejectProposalHandler
         if (!command.Actor.IsHuman || command.Actor.UserId is null)
             return Result.Forbidden<ProposalDto>("Only a human can reject a proposal.");
         await using var db = _dbFactory.CreateDbContext();
-        if (command.Actor.IsApiToken
-            && !await ProposalProjectAuthorization.CanSubmitAsync(
-                db, command.Actor, command.ProjectId, ct))
-            return Result.Forbidden<ProposalDto>(
-                "The Actor token does not have active ContextRead access to this project.");
-
         var proposal = await db.Proposals.FirstOrDefaultAsync(
             item => item.Id == command.ProposalId && item.ProjectId == command.ProjectId, ct);
         if (proposal is null)
@@ -1199,6 +1193,12 @@ public sealed class WithdrawProposalHandler
             return Result.Forbidden<ProposalDto>("The API token requires ContextRead capability to withdraw proposals.");
 
         await using var db = _dbFactory.CreateDbContext();
+        if (command.Actor.IsApiToken
+            && !await ProposalProjectAuthorization.CanSubmitAsync(
+                db, command.Actor, command.ProjectId, ct))
+            return Result.Forbidden<ProposalDto>(
+                "The Actor token does not have active ContextRead access to this project.");
+
         var proposal = await db.Proposals.FirstOrDefaultAsync(
             item => item.Id == command.ProposalId && item.ProjectId == command.ProjectId, ct);
         if (proposal is null)
