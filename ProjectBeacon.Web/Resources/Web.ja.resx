@@ -4235,4 +4235,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="LoadMore" xml:space="preserve">
     <value>さらに読み込む</value>
   </data>
+  <data name="ProposalInboxMoreItemsHint" xml:space="preserve">
+    <value>フィルターは読み込み済みの提案に適用されます。さらに読み込むと古い項目も対象になります。</value>
+  </data>
 </root>
