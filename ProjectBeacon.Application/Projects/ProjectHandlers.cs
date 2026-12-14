@@ -187,18 +187,15 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
 
     private async Task<bool> CanCreateInOrgAsync(IBeaconDb db, ActorContext actor, Guid orgId, CancellationToken ct)
     {
-        if (!actor.IsHuman || actor.UserId is not { } userId)
+        if (!actor.IsHuman || actor.UserId is null)
             return false;
 
-        if (_auth is not null)
-            return (await _auth.CanAsync(db, actor, ResourceType.Org, AuthAction.Administer, orgId: orgId, ct: ct)).Success;
-
-        if (await db.OrgMembers.IgnoreQueryFilters()
-                .AnyAsync(m => m.OrgId == orgId && m.UserId == userId
-                    && (m.Role == MemberRole.Owner || m.Role == MemberRole.Admin), ct))
-            return true;
-        return await db.Users.IgnoreQueryFilters()
-            .AnyAsync(u => u.Id == userId && u.IsAdmin, ct);
+        // The handler supports direct Application construction as well as DI. A missing
+        // injected service must not fall back to membership-only checks: those bypass the
+        // Organization lifecycle gate and could create Projects in a suspended/closed Org.
+        var authorization = _auth ?? new AuthorizationService();
+        return (await authorization.CanAsync(
+            db, actor, ResourceType.Org, AuthAction.Administer, orgId: orgId, ct: ct)).Success;
     }
 
     private static ProjectDto MapToDto(Domain.Entities.Projects.Project project) =>
