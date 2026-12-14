@@ -158,6 +158,61 @@ public sealed class ListMyProjectsHandlerTests : IDisposable
         Assert.Contains("B", names);
     }
 
+    [Theory]
+    [InlineData(MemberRole.Member)]
+    [InlineData(MemberRole.Owner)]
+    [InlineData(MemberRole.Admin)]
+    public async Task SuspendedOrganization_IsExcludedForProjectAndOrganizationMembers(MemberRole role)
+    {
+        var org = Org.Create("Suspended org");
+        var project = Project.Create("Suspended project", null, org.Id);
+        var user = User.Create("suspended-list-" + role, $"suspended-list-{role}@example.test", "hash");
+        _db.Orgs.Add(org);
+        _db.Projects.Add(project);
+        _db.Users.Add(user);
+        if (role == MemberRole.Member)
+            _db.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
+        else
+            _db.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, role));
+        _db.Tasks.Add(TaskItem.Create("Hidden task", project.Id));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await new ListMyProjectsHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(user.Id, isAdmin: false, ct: TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Empty(result.Value!.Projects);
+        Assert.Empty(result.Value.RecentTasks);
+        Assert.Equal(0, result.Value.TotalTasks);
+    }
+
+    [Fact]
+    public async Task Admin_SeesActiveProjectsButNotSuspendedOrganizationProjects()
+    {
+        var activeOrg = Org.Create("Active org");
+        var suspendedOrg = Org.Create("Suspended org");
+        var activeProject = Project.Create("Active project", null, activeOrg.Id);
+        var suspendedProject = Project.Create("Suspended project", null, suspendedOrg.Id);
+        var admin = User.Create("project-list-admin", "project-list-admin@example.test", "hash", isAdmin: true);
+        _db.Orgs.AddRange(activeOrg, suspendedOrg);
+        _db.Projects.AddRange(activeProject, suspendedProject);
+        _db.Users.Add(admin);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        suspendedOrg.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await new ListMyProjectsHandler(HandlerSqlite.Factory(_connection))
+            .HandleAsync(admin.Id, isAdmin: true, ct: TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        var project = Assert.Single(result.Value!.Projects);
+        Assert.Equal(activeProject.Id, project.Id);
+    }
+
     [Fact]
     public async Task UserWithoutMembership_ReturnsEmpty()
     {
