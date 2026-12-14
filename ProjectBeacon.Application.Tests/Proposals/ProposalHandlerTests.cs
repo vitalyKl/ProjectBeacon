@@ -172,11 +172,6 @@ public sealed class ProposalHandlerTests : IDisposable
         _db.PipelineSessions.Add(session);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        var org = await _db.Orgs.IgnoreQueryFilters()
-            .SingleAsync(item => item.Id == _orgId, TestContext.Current.CancellationToken);
-        org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
-        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-
         var actor = new ActorContext(
             ActorType.ApiToken,
             _userId,
