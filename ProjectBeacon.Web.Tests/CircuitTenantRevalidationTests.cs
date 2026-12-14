@@ -168,7 +168,7 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
     }
 
     [Fact]
-    public async Task SuspendedCurrentOrganization_KeepsSessionAndMarksTenantInactive()
+    public async Task SuspendedCurrentOrganization_WithoutOtherMembership_SignsOut()
     {
         var (org, user, project) = await SeedUserInProjectAsync();
         org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
@@ -179,11 +179,10 @@ public sealed class CircuitTenantRevalidationTests : IDisposable
             circuit.Scope, Principal(user.Id, isAdmin: false, projectId: project.Id),
             null, TestContext.Current.CancellationToken);
 
-        Assert.True(ok);
-        Assert.Equal(project.Id, circuit.Tenant.ProjectId);
-        Assert.Equal(org.Id, circuit.Tenant.OrgId);
-        Assert.True(circuit.Tenant.LifecycleEnforced);
-        Assert.Equal(OrganizationLifecycleStatus.Suspended, circuit.Tenant.LifecycleStatus);
+        // Suspended-only memberships bind no tenant (fail-closed), so the live circuit
+        // cannot rebind and must be signed out. The ActivePreferredProject test above
+        // covers the case where another active membership remains.
+        Assert.False(ok);
     }
 
     [Fact]

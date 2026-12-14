@@ -1257,6 +1257,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Added explicit `Org.LifecycleStatus == Active` to every current-project candidate path, including preferred project, direct ProjectMember, inherited Org Owner/Admin and System Admin selection. Suspended/Closed org-only membership no longer binds a customer project/org tenant.
 - `ListMyProjectsHandler` now filters non-active owning Organizations for both regular users and System Admin, before loading any project/task summaries. `GetProjectOverviewHandler` now uses canonical `AuthorizationService` `Project/Read` and explicitly bounds its summary to a non-deleted Project in an Active Org. `GetProjectPulseHandler` inherits the same guard through `CurrentProjectLookup`.
 - Added regression coverage for Project Members and Org Owner/Admin, System Admin, and the integrated current-project/list/overview/pulse read models. Exact-head CI pending; no local .NET test run is claimed.
+- Aligned live circuit revalidation with the fail-closed contract. `CurrentProjectLookup` now resolves active organizations only, so a suspended-only membership binds no tenant; a live InteractiveServer circuit whose organization was suspended is signed out unless another active membership remains. Updated the circuit regression that previously expected the suspended tenant to be retained with an inactive marker, and refreshed the revalidation comment that still described the old suspended-tenant fallback.
 
 
 ### Follow-up: all-project inventory API
