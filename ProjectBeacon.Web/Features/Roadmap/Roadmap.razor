@@ -571,6 +571,7 @@ else
                         @if (_canManageMilestones)
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                       data-testid="roadmap-deleted-milestone-restore"
                                        Disabled="_busy" OnClick="() => RestoreDeletedMilestone(deleted)">
                                 @L["RestoreRevision"]
                             </MudButton>
