@@ -1201,3 +1201,10 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 
 
 - Batch-review hardening: the Inbox selection handler rejects non-reviewable governance proposals, and the batch accept loop rechecks the shared review policy before invoking Application handlers. BUnit now asserts disabled governance checkboxes for a Member and enabled review selection for an Owner.
+
+## 2026-12-14 — Proposal Inbox pagination
+
+- Route/Application review found that the human Proposal list was capped at the newest 100 rows, while the Inbox exposed local filters without a way to load older results. This could hide reviewable proposals behind unrelated newer records.
+- Added bounded offset paging to `ListProposalsQuery` and the human list API, with deterministic `CreatedAt DESC, Id DESC` ordering and clamped limit/offset values. Actor-only `knowledge_proposals` remains scoped to the current Actor subtask and is unchanged.
+- Inbox now loads 50 cards at a time, uses one look-ahead row to determine whether another page exists, and provides a localized Load more action. Filters and selection continue to operate across all loaded pages.
+- Added Application coverage for 101 proposals across three pages and a BUnit regression for loading the 51st card. Exact-head CI is pending; no local .NET test run is claimed.
