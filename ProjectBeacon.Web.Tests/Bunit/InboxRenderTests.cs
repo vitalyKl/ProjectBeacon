@@ -166,6 +166,69 @@ public sealed class InboxRenderTests : BUnitRenderBase
     }
 
     [Fact]
+    public void Inbox_ProjectMember_CannotSelectOrReviewGovernanceProposals()
+    {
+        var (userId, projectId) = AuthenticateAsProjectOwner();
+        DbContext.ProjectMembers.Single().ChangeRole(MemberRole.Member);
+
+        var decision = Decision.Create(
+            "Existing governance decision",
+            "Current project context",
+            "Use the accepted project architecture.",
+            projectId);
+        DbContext.Decisions.Add(decision);
+
+        var ordinaryProposal = Proposal.Create(
+            projectId, null, null, null,
+            ContentTargetKind.ProjectDescription, projectId,
+            ProposalOperation.Update, 1, new string('a', 64),
+            """{"description":"A proposed project description"}""",
+            "Reviewable project change.",
+            ProposalAuthorKind.Human, userId, null, null, "Human",
+            "inbox-member-reviewable-" + Guid.NewGuid().ToString("N"), DateTime.UtcNow);
+
+        var governanceProposal = Proposal.Create(
+            projectId, null, null, null,
+            ContentTargetKind.Decision, decision.Id,
+            ProposalOperation.Update, decision.Revision, new string('b', 64),
+            """{"title":"Updated governance decision","context":"Updated context","decisionBody":"Updated decision body","consequences":null}""",
+            "Governance change requires an Owner or Admin.",
+            ProposalAuthorKind.Human, userId, null, null, "Human",
+            "inbox-member-governance-" + Guid.NewGuid().ToString("N"), DateTime.UtcNow.AddSeconds(1));
+
+        DbContext.Proposals.AddRange(ordinaryProposal, governanceProposal);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+
+        cut.WaitForAssertion(() =>
+        {
+            var cards = cut.FindAll("[data-testid='inbox-proposal-card']");
+            Assert.Equal(2, cards.Count);
+
+            var ordinaryCard = cards.Single(card =>
+                card.TextContent.Contains("Reviewable project change.", StringComparison.Ordinal));
+            var governanceCard = cards.Single(card =>
+                card.TextContent.Contains("Governance change requires an Owner or Admin.", StringComparison.Ordinal));
+
+            var ordinaryCheckbox = ordinaryCard.QuerySelector("input[type='checkbox']");
+            var governanceCheckbox = governanceCard.QuerySelector("input[type='checkbox']");
+            Assert.NotNull(ordinaryCheckbox);
+            Assert.NotNull(governanceCheckbox);
+            Assert.False(ordinaryCheckbox!.HasAttribute("disabled"));
+            Assert.True(governanceCheckbox!.HasAttribute("disabled"));
+
+            ordinaryCard.Find(".mud-expand-panel-header").Click();
+            governanceCard.Find(".mud-expand-panel-header").Click();
+
+            Assert.Contains("Accept", string.Join(" ", ordinaryCard.QuerySelectorAll("button").Select(button => button.TextContent)));
+            Assert.Contains("Reject", string.Join(" ", ordinaryCard.QuerySelectorAll("button").Select(button => button.TextContent)));
+            Assert.Empty(governanceCard.QuerySelectorAll("[data-testid='inbox-proposal-review-actions']"));
+            Assert.NotNull(governanceCard.QuerySelector("[data-testid='inbox-proposal-governance-hint']"));
+        }, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public void Inbox_ShowsAgentAuthorModel()
     {
         var (userId, projectId) = AuthenticateAsProjectOwner();
