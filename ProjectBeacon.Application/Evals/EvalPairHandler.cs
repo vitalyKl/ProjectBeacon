@@ -53,17 +53,20 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
     private readonly CompileBriefHandler _compileBrief;
     private readonly RecordEvalRunHandler _recordEvalRun;
     private readonly EnqueueCommandHandler _enqueueCommand;
+    private readonly IAuthorizationService _authorization;
 
     public EvalPairHandler(
         IBeaconDbFactory dbFactory,
         CompileBriefHandler compileBrief,
         RecordEvalRunHandler recordEvalRun,
-        EnqueueCommandHandler enqueueCommand)
+        EnqueueCommandHandler enqueueCommand,
+        IAuthorizationService? authorization = null)
     {
         _dbFactory = dbFactory;
         _compileBrief = compileBrief;
         _recordEvalRun = recordEvalRun;
         _enqueueCommand = enqueueCommand;
+        _authorization = authorization ?? new AuthorizationService();
     }
 
     public async Task<Result<EvalPairResult>> HandleAsync(EvalPairCommand command, CancellationToken ct = default)
@@ -93,12 +96,14 @@ public class EvalPairHandler : ICommandHandler<EvalPairCommand, Result<EvalPairR
         string runtime;
         await using (var db = _dbFactory.CreateDbContext())
         {
-            // Authorize project membership before resolving a task id. Looking up the
-            // task first would let a non-member distinguish existing task ids from random ones.
-            var isMember = await db.ProjectMembers.IgnoreQueryFilters()
-                .AnyAsync(m => m.ProjectId == request.ProjectId && m.UserId == callerId, ct);
-            if (!isMember)
-                return Result.Failure<EvalPairResult>("Project not found.");
+            // Use the canonical EvalRun/Create policy: direct project members and
+            // inherited Organization Owner/Admin can run an eval, but Org Members cannot.
+            // Keep this check before resolving the task id to prevent existence probing.
+            var access = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.EvalRun, AuthAction.Create,
+                projectId: request.ProjectId, ct: ct);
+            if (!access.Success)
+                return Result.Failure<EvalPairResult>(access);
 
             taskTitle = await db.Tasks.IgnoreQueryFilters()
                 .Where(t => t.Id == request.TaskId && t.ProjectId == request.ProjectId)
