@@ -1,10 +1,10 @@
 namespace ProjectBeacon.Application.Context;
 
-
-using Domain.Common;using Application.Common;
+using Application.Common;
 using Application.Authorization;
 using Application.Proposals;
 using Application.Releases;
+using Domain.Common;
 using Domain.Entities.Context;
 using Domain.Enums;
 using Application.Persistence;
