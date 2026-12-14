@@ -320,11 +320,14 @@ public sealed class ProposalHandlerTests : IDisposable
             "Use the proposed architecture.",
             null,
             actor);
-        var decision = await decisionHandler.HandleAsync(
-            decisionRequest,
+        var humanDecisionActor = new ActorContext(
+            ActorType.Human, _userId, false, null, null,
+            _projectId, _orgId, ApiTokenCapability.None);
+        var humanDecision = await decisionHandler.HandleAsync(
+            decisionRequest with { Actor = humanDecisionActor },
             TestContext.Current.CancellationToken);
-        Assert.False(decision.Success);
-        Assert.Equal(ErrorKind.Forbidden, decision.Kind);
+        Assert.False(humanDecision.Success);
+        Assert.Equal(ErrorKind.Forbidden, humanDecision.Kind);
 
         var proposedDecision = await decisionHandler.HandleProposalAsync(
             decisionRequest with { Title = "Suspended organization proposed decision" },
