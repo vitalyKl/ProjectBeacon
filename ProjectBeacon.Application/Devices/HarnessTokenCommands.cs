@@ -93,6 +93,14 @@ public sealed class IssueHarnessTokenHandler(
         if (previous.Count > 0)
             await db.SaveChangesAsync(ct);
 
+        // A running command is not sufficient authority after its owning Organization
+        // was suspended or its Project entered Trash. Reject before reading project MCP
+        // configuration or returning any credential material.
+        if (!await ProjectRuntimeMutationGate.TryLockActiveProjectAsync(db, projectId, ct))
+            return Result.Failure<HarnessTokenDto>(
+                "The harness project is inactive or no longer available.",
+                ErrorKind.Forbidden);
+
         IReadOnlyList<string>? allowedMcpTools = null;
         IReadOnlyList<string>? allowedPaths = null;
         string? profileKey = null;
@@ -343,9 +351,9 @@ public sealed class IssueHarnessTokenHandler(
             deviceId,
             work.Id);
 
-        // Bind token issuance to the exact runtime row. Runtime revocation takes the
-        // same row lock before querying/revoking command credentials, so a concurrent
-        // detach cannot miss a token that is being issued at the same time.
+        // Bind token issuance to the active Project row and exact runtime row. Runtime
+        // revocation takes the runtime lock before querying/revoking command credentials,
+        // so a concurrent detach cannot miss a token that is being issued at the same time.
         var tokenTenant = new TenantContext();
         tokenTenant.Assign(projectId, null, unscoped: false);
         await using var tokenDb = dbFactory.CreateDbContext(tokenTenant);
@@ -354,6 +362,12 @@ public sealed class IssueHarnessTokenHandler(
         {
             tokenDb.ChangeTracker.Clear();
             await using var transaction = await tokenDb.Database.BeginTransactionAsync(ct);
+            if (!await ProjectRuntimeMutationGate.TryLockActiveProjectAsync(tokenDb, projectId, ct))
+            {
+                await transaction.RollbackAsync(ct);
+                return false;
+            }
+
             var locked = await tokenDb.ProjectRuntimes.IgnoreQueryFilters()
                 .Where(runtime => runtime.ProjectId == projectId && runtime.DeviceId == deviceId)
                 .ExecuteUpdateAsync(update => update
@@ -372,7 +386,7 @@ public sealed class IssueHarnessTokenHandler(
 
         if (!persisted)
             return Result.Failure<HarnessTokenDto>(
-                "The workstation is no longer attached to this project. Reconnect the project runtime before requesting an agent credential.",
+                "The project is no longer active or the workstation is no longer attached. Reconnect an active project runtime before requesting an agent credential.",
                 ErrorKind.Forbidden);
 
         return Result.Ok(new HarnessTokenDto(

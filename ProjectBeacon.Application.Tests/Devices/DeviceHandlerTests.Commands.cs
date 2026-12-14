@@ -763,6 +763,74 @@ public sealed partial class DeviceHandlerTests
     }
 
     [Fact]
+    public async Task HarnessToken_RejectsSuspendedOrganizationAndRevokesPreviousCredential()
+    {
+        var (owner, _, project) = await SeedOwnerAndMemberAsync();
+        var device = await new CreateDeviceHandler(Factory()).HandleAsync(
+            new CreateDeviceCommand(new CreateDeviceRequest(
+                "suspended-org-harness", "harness-suspended-" + Guid.NewGuid().ToString("N"), owner.Id)),
+            TestContext.Current.CancellationToken);
+        var deviceId = device.Value!.Id;
+        var instanceId = "harness-suspended-instance-" + Guid.NewGuid().ToString("N");
+        var heartbeat = await new HeartbeatDeviceHandler(Factory()).HandleAsync(
+            new HeartbeatDeviceCommand(new HeartbeatDeviceRequest(deviceId, "{}", "{}", instanceId)),
+            TestContext.Current.CancellationToken);
+        Assert.True(heartbeat.Success, heartbeat.Error);
+
+        var commandId = Guid.NewGuid();
+        await using (var db = Factory().CreateDbContext())
+        {
+            var chatSession = ChatSession.Create(project.Id, deviceId, "Suspension test", "/workspace/harness");
+            chatSession.SetExternalSessionId("external-suspended-session");
+            chatSession.SetStreaming();
+            var work = Domain.Entities.Devices.WorkstationCommand.Create(
+                deviceId,
+                WorkstationCommandKind.ChatPrompt,
+                JsonSerializer.Serialize(new
+                {
+                    chatSessionId = chatSession.Id,
+                    externalSessionId = chatSession.ExternalSessionId
+                }),
+                project.Id,
+                owner.Id);
+            work.Claim(TimeSpan.FromMinutes(10), instanceId);
+            db.ChatSessions.Add(chatSession);
+            db.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, deviceId, "/workspace/harness"));
+            db.WorkstationCommands.Add(work);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+            commandId = work.Id;
+        }
+
+        var actor = new Application.Authorization.ActorContext(
+            ActorType.Device, owner.Id, false, null, deviceId, null, null, ApiTokenCapability.None);
+        var handler = new IssueHarnessTokenHandler(Factory(), TestProtectors.Dev());
+        var first = await handler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.True(first.Success, first.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var org = await _db.Orgs.IgnoreQueryFilters()
+                .SingleAsync(item => item.Id == project.OrgId, TestContext.Current.CancellationToken);
+            org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var refresh = await handler.HandleAsync(
+            new IssueHarnessTokenCommand(commandId, 1, actor), TestContext.Current.CancellationToken);
+        Assert.False(refresh.Success);
+        Assert.Equal(ErrorKind.Forbidden, refresh.Kind);
+        Assert.Null(refresh.Value);
+
+        await using var verify = Factory().CreateDbContext();
+        var stored = await verify.ApiTokens.IgnoreQueryFilters()
+            .Where(token => token.CommandId == commandId && token.ClientKind == ApiTokenClientKind.Harness)
+            .ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Single(stored);
+        Assert.NotNull(stored[0].RevokedAt);
+    }
+
+    [Fact]
     public async Task HarnessToken_WithholdsMcpCredentialsUntilDeviceReportsLocalApproval()
     {
         var (owner, _, project) = await SeedOwnerAndMemberAsync();

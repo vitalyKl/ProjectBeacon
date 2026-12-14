@@ -950,6 +950,61 @@ public sealed class ChatHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task DeviceCallbacks_RejectSuspendedOrganizationWithoutMutation()
+    {
+        var (projectId, _, orgId, deviceId, sessionId) = await SeedSessionAsync();
+        var ct = TestContext.Current.CancellationToken;
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var session = await _db.ChatSessions.SingleAsync(item => item.Id == sessionId, ct);
+            session.SetStreaming();
+            var org = await _db.Orgs.IgnoreQueryFilters()
+                .SingleAsync(item => item.Id == orgId, ct);
+            org.ChangeLifecycleStatus(OrganizationLifecycleStatus.Suspended, DateTime.UtcNow);
+            await _db.SaveChangesAsync(ct);
+        }
+
+        // Do not set LifecycleEnforced on this test tenant: the callback lock itself
+        // must read the persisted Organization state, not rely on an HTTP EF query filter.
+        var tenant = new TenantContext();
+        tenant.Assign(projectId, orgId, false);
+        var factory = HandlerSqlite.Factory(_connection, tenant);
+
+        var append = await new AppendChatPartHandler(factory, new ChatEventSignal())
+            .HandleAsync(new AppendChatPartCommand(new AppendChatPartRequest(
+                sessionId, deviceId, "assistant", "text", "late suspended callback", "suspended-part")), ct);
+        var idle = await new MarkChatIdleHandler(factory, new ChatEventSignal())
+            .HandleAsync(new MarkChatIdleCommand(new MarkChatIdleRequest(sessionId, deviceId)), ct);
+        var usage = await new ReportChatUsageHandler(factory, new ChatEventSignal())
+            .HandleAsync(new ReportChatUsageCommand(new ReportChatUsageRequest(
+                sessionId, deviceId, 1200, 350, 4, 0.0123, 262144, 12.5)), ct);
+
+        Assert.False(append.Success);
+        Assert.Equal("Chat session not found.", append.Error);
+        Assert.False(idle.Success);
+        Assert.Equal("Chat session not found.", idle.Error);
+        Assert.False(usage.Success);
+        Assert.Equal("Chat session not found.", usage.Error);
+
+        using (TenantScope.EnterUnscoped())
+        {
+            var persisted = await _db.ChatSessions.AsNoTracking()
+                .SingleAsync(item => item.Id == sessionId, ct);
+            Assert.Equal(ChatSessionStatus.Streaming, persisted.Status);
+            Assert.Null(persisted.UsagePromptTokens);
+            Assert.Null(persisted.UsageCompletionTokens);
+            Assert.Null(persisted.UsageAssistantMessages);
+            Assert.Null(persisted.UsageTotalCost);
+            Assert.Null(persisted.UsageContextLimit);
+            Assert.Null(persisted.UsageGenerationSeconds);
+            Assert.Empty(await _db.ChatParts.AsNoTracking()
+                .Where(part => part.SessionId == sessionId)
+                .ToListAsync(ct));
+        }
+    }
+
+    [Fact]
     public async Task DeviceCallbacks_RejectWrongDeviceForAppendIdleAndUsageWithoutMutation()
     {
         var (projectId, _, _, deviceId, sessionId) = await SeedSessionAsync();
