@@ -1528,14 +1528,14 @@ internal static class ProposalProjectAuthorization
         if (actor.IsHuman)
             return await CanWriteAsync(db, actor, projectId, ct);
 
-        if (!actor.IsApiToken
-            || actor.ProjectId != projectId
-            || !actor.Capabilities.HasFlag(ApiTokenCapability.ContextRead))
-            return false;
-
-        var permission = await new AuthorizationService().CanAsync(
-            db, actor, ResourceType.Context, AuthAction.Read,
-            projectId: projectId, ct: ct);
+        var permission = await KnowledgeWriteAuthorization.CanWriteAsync(
+            db,
+            new AuthorizationService(),
+            actor,
+            ResourceType.Context,
+            AuthAction.Create,
+            projectId,
+            ct);
         return permission.Success;
     }
 
