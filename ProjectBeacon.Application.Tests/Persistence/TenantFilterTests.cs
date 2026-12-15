@@ -62,7 +62,7 @@ public sealed class TenantFilterTests : IDisposable
                 || clr == typeof(Domain.Entities.Billing.BillingPlan)
                 || clr == typeof(Domain.Entities.Email.PlatformEmailSettings)
                 || clr == typeof(Domain.Entities.Email.EmailDeliveryLog);
-            var hasFilter = entityType.GetQueryFilter() is not null;
+            var hasFilter = entityType.FindDeclaredQueryFilter(null) is not null;
             var expectsFilter = isScoped || isSpecialTenantFiltered;
             Assert.True(expectsFilter == hasFilter,
                 $"{clr.FullName}: expected query filter={expectsFilter} but hasFilter={hasFilter}");
