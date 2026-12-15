@@ -188,7 +188,7 @@ For every validation run, record:
 | Playwright: `browserType.launch: executable doesn't exist` | `npx playwright install chromium` in `tests/playwright`. **(unverified command path; environment already has browsers)** |
 | Playwright: S4 hangs before reconnect evidence | Verify the proxy is up (suite logs `proxy dropped N circuit socket(s)`); confirm nothing else binds 5084/5085. |
 | API.Tests PostgreSQL tests all `Failed` with "PostgreSQL test infrastructure is unavailable" | Docker daemon down or `BEACON_TEST_DATABASE_URL` unreachable. Start Docker or fix the URL; do not redirect to the shared DB. `BEACON_TEST_SKIP_POSTGRES=1` is only for an intentional, reported skip. |
-| `dotnet ef` not found | `dotnet tool restore` (local tool `dotnet-ef 10.0.16` declared in `dotnet-tools.json`), then e.g. `dotnet ef migrations has-pending-model-changes --project ProjectBeacon.Infrastructure --startup-project ProjectBeacon.Infrastructure` (CI step). |
+| `dotnet ef` not found | `dotnet tool restore` (local tool `dotnet-ef 11.0.1` declared in `dotnet-tools.json`), then e.g. `dotnet ef migrations has-pending-model-changes --project ProjectBeacon.Infrastructure --startup-project ProjectBeacon.Infrastructure` (CI step). |
 | Web aborts with `The application database role ... has SUPERUSER privileges` (Production) | The `ConnectionStrings__Default` login is privileged (legacy self-host config). Follow the migration order in `README.md`: create `beacon_app` as superuser, repoint `Default` to it, re-run the migrate Job. |
 | Web aborts with `The application database role could not be verified` (Production) | The guard could not reach/verify the role (DB down, bad credentials). Restore connectivity; the guard is fail-closed by design and must not be disabled. |
 

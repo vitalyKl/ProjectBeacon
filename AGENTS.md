@@ -28,7 +28,7 @@ ProjectBeacon is a project operating system for mixed human + agent development.
 
 ## Architecture
 
-.NET 10 monorepo (C#). Rebuild of the TypeScript implementation; `typescript/` is a local reference copy (git-ignored), not part of the repository.
+.NET 11 monorepo (C#). Rebuild of the TypeScript implementation; `typescript/` is a local reference copy (git-ignored), not part of the repository.
 
 - `ProjectBeacon.Domain` — entity models, value objects, domain enums. Entities live in `Entities/{Identity,Projects,Tasks,Roadmap,Context,Reports,Chat,Agents,Devices,Evals}/` — feature means bounded context, not "has a ProjectId".
 - `ProjectBeacon.Application` — CQRS interfaces, Result pattern, all handlers (commands, queries, command/query DTOs). Intentionally uses the EF Core API through `IBeaconDb` and handler queries (explicit package reference); that is a documented compromise, not a leak to hide.
