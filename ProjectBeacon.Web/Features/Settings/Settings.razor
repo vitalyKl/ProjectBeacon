@@ -31,9 +31,9 @@
             <MudText Typo="Typo.h6" Class="mb-3">@L["Appearance"]</MudText>
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                 <div class="beacon-appearance" role="radiogroup" aria-label="@L["Appearance"]">
-                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Dark)" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Dark ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Dark)">@L["ThemeDark"]</button>
-                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Light)" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Light ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Light)">@L["ThemeLight"]</button>
-                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.System)" class="beacon-appearance-option @(Theme.Preference == ThemePreference.System ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.System)">@L["ThemeSystem"]</button>
+                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Dark ? "true" : "false")" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Dark ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Dark)">@L["ThemeDark"]</button>
+                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Light ? "true" : "false")" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Light ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Light)">@L["ThemeLight"]</button>
+                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.System ? "true" : "false")" class="beacon-appearance-option @(Theme.Preference == ThemePreference.System ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.System)">@L["ThemeSystem"]</button>
                 </div>
             </MudPaper>
 
