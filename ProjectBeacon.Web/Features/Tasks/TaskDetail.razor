@@ -311,7 +311,9 @@ else
     }
     </div>
     <div class="beacon-task-grid">
-        <main class="beacon-task-main">
+        @* The layout already supplies the main landmark; this column stays a
+           div so the page does not nest two mains (cold-review finding). *@
+        <div class="beacon-task-main">
             <section class="beacon-task-workflow">
                 <header class="beacon-task-workflow-head">
                     <MudText Typo="Typo.h6">@L["Work"]</MudText>
@@ -375,7 +377,7 @@ else
                                        OnLaunch="OnLaunchSession" OnRetry="OnRetrySession" OnCancel="OnCancelPipelineSession" />
                 }
             </section>
-        </main>
+        </div>
         <aside class="beacon-task-aside">
             <section class="beacon-panel beacon-surface-section">
                 <header class="beacon-ops-head">

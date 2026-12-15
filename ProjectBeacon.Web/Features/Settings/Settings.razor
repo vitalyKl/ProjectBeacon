@@ -28,7 +28,7 @@
          Class="mt-2 beacon-settings-tabs" PanelClass="pa-4">
     <MudTabPanel Text="@L["SettingsPreferencesTab"]">
         <div data-testid="settings-preferences-tab">
-            <MudText Typo="Typo.h6" Class="mb-3">@L["Appearance"]</MudText>
+            <h2 class="mud-typography mud-typography-h6 mb-3">@L["Appearance"]</h2>
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                 <div class="beacon-appearance" role="radiogroup" aria-label="@L["Appearance"]">
                     <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Dark ? "true" : "false")" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Dark ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Dark)">@L["ThemeDark"]</button>
@@ -37,7 +37,7 @@
                 </div>
             </MudPaper>
 
-            <MudText Typo="Typo.h6" Class="mb-3">@L["TimeZone"]</MudText>
+            <h2 class="mud-typography mud-typography-h6 mb-3">@L["TimeZone"]</h2>
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                 <div class="beacon-form">
                     <MudSelect T="string" Value="_timeZone" ValueChanged="SaveTimeZone" Label="@L["TimeZone"]" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
@@ -54,7 +54,7 @@
     </MudTabPanel>
     <MudTabPanel Text="@L["SettingsAccountSecurityTab"]">
         <div data-testid="settings-account-security-tab">
-            <MudText Typo="Typo.h6" Class="mb-3">@L["Account"]</MudText>
+            <h2 class="mud-typography mud-typography-h6 mb-3">@L["Account"]</h2>
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                 <div class="beacon-form">
                     <MudTextField @bind-Value="_currentPassword" Label="@L["CurrentPassword"]" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -63,7 +63,7 @@
                 </div>
             </MudPaper>
 
-            <MudText Typo="Typo.h6" Class="mb-3">@L["Authenticator"]</MudText>
+            <h2 class="mud-typography mud-typography-h6 mb-3">@L["Authenticator"]</h2>
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                 @if (_totpEnabled)
                 {
@@ -90,7 +90,7 @@
     </MudTabPanel>
     <MudTabPanel Text="@L["SettingsAiChatTab"]">
         <div data-testid="settings-ai-chat-tab">
-            <MudText Typo="Typo.h6" Class="mb-3">@L["AgentChat"]</MudText>
+            <h2 class="mud-typography mud-typography-h6 mb-3">@L["AgentChat"]</h2>
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                 <div class="beacon-form">
                     @if (_chatModelsLoadErrorMessage is not null)
