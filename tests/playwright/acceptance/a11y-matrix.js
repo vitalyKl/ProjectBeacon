@@ -27,6 +27,11 @@ const authPages = [
   { path: '/settings', name: 'settings' },
   { path: '/organization', name: 'organization' },
   { path: '/chat', name: 'chat' },
+  { path: '/backlog', name: 'backlog' },
+  { path: '/roadmap', name: 'roadmap' },
+  { path: '/context', name: 'context' },
+  { path: '/settings/workstations', name: 'workstations' },
+  { path: '/settings/agents', name: 'agents' },
 ];
 
 async function runAxe(page, name, note, results) {
@@ -91,6 +96,23 @@ async function runAxe(page, name, note, results) {
       console.log('FAILURES: ' + failures.join('; '));
       process.exitCode = 1;
       return;
+    }
+    // Task detail needs a seeded id; reuse the first task link the dashboard
+    // renders so the matrix never hardcodes a database row.
+    {
+      try {
+        // domcontentloaded + selector wait: the dashboard keeps a SignalR
+        // connection open, so networkidle may never settle there.
+        await page.goto(BASE + '/dashboard', { waitUntil: 'domcontentloaded', timeout: 15000 });
+        await page.waitForSelector('a[href*="/task/"]', { timeout: 10000 });
+        const href = await page.evaluate(() => {
+          const a = document.querySelector('a[href*="/task/"]');
+          return a ? a.getAttribute('href') : null;
+        });
+        if (href) authPages.push({ path: href, name: 'task' });
+      } catch {
+        // Without a seeded task the page is simply not scanned.
+      }
     }
     for (const p of authPages) {
       try {

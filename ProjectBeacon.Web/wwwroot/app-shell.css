@@ -34,7 +34,8 @@
 
 .beacon-page-subtitle a {
     color: var(--color-text-secondary);
-    text-decoration: none;
+    /* Underline so the breadcrumb link is not distinguished by color alone. */
+    text-decoration: underline;
 }
 
 .beacon-page-subtitle a:hover {
