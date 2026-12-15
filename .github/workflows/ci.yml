@@ -214,7 +214,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # macOS lane removed 2026-12-15: its job sat in the runner queue for the
+        # full 15 minutes without executing a single step and was then cancelled
+        # (runner exhaustion on hosted macOS), so it never produced a signal and
+        # only marked every run failed/unstable. Platform coverage stays with
+        # windows-latest here plus build-test-linux and the chat E2E lane; the
+        # case-sensitive filesystem risks macOS would add are covered by the
+        # Linux lane. Acceptance matrices run locally on the project machine.
+        os: [windows-latest]
     env:
       TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
       # Web/API test hosts resolve the runtime role even when PostgreSQL tests are explicitly skipped.
@@ -222,7 +229,7 @@ jobs:
       # The Testcontainers fallback is unreliable on shared GHA egress IPs
       # (observed: "No such image: postgres:16-alpine" -> all 35 Postgres tests
       # failed on both matrix lanes). Linux is the authoritative Postgres lane
-      # (service container + TRX guards); windows/macos opt out explicitly, so
+      # (service container + TRX guards); the windows lane opts out explicitly, so
       # the Postgres tests report a genuine "Skipped" with a reason.
       BEACON_TEST_SKIP_POSTGRES: "1"
     steps:
