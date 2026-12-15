@@ -35,6 +35,14 @@ const pages = [
   { path: '/board', name: 'board' },
   { path: '/settings', name: 'settings' },
   { path: '/organization', name: 'organization' },
+  // Same page set as the a11y matrix (minus the dynamic task route): the
+  // shell nav token check works on every MainLayout page, and localization
+  // misses on secondary pages were exactly what this matrix should catch.
+  { path: '/backlog', name: 'backlog' },
+  { path: '/roadmap', name: 'roadmap' },
+  { path: '/context', name: 'context' },
+  { path: '/settings/workstations', name: 'workstations' },
+  { path: '/settings/agents', name: 'agents' },
 ];
 
 (async () => {
