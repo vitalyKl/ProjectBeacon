@@ -15,7 +15,10 @@
 </head>
 
 <body>
-    <Routes @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />
+    @* prerender must stay enabled: with prerender disabled the static HeadOutlet and the
+       interactive page tree never share a renderer, so <PageTitle> never reaches the document
+       (dotnet/aspnetcore#53917) and every page ships without a <title>. *@
+    <Routes @rendermode="@(new InteractiveServerRenderMode(prerender: true))" />
     <script src="shell.js"></script>
     <script src="timezone.js"></script>
     <script src="chat.js"></script>
