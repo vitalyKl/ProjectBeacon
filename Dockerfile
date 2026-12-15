@@ -31,9 +31,11 @@ RUN dotnet publish ProjectBeacon.Web/ProjectBeacon.Web.csproj -c Release -o /app
     -p:Version=${BEACON_VERSION}
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
-# Keep the entire Debian runtime layer current with the configured repositories.
-# A package allowlist is insufficient: newly disclosed HIGH/CRITICAL CVEs can
-# affect packages that were not previously known to need an upgrade.
+# Keep the entire runtime layer current with the configured repositories.
+# The default .NET 11 images are Ubuntu Resolute based (the 11.0 tag resolves to
+# the same digest as 11.0-resolute), so apt-get applies; an allowlist is
+# insufficient because newly disclosed HIGH/CRITICAL CVEs can affect packages
+# that were not previously known to need an upgrade.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get clean \

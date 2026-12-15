@@ -6,8 +6,8 @@ One reference for running the Web app locally and executing the three test execu
 
 | Requirement | Value / source |
 |---|---|
-| .NET SDK/runtime | .NET 10 LTS baseline. `global.json` pins SDK 10.0.405 with `rollForward: latestPatch`; all 16 application/test projects target `net10.0`. CI and release workflows install 10.0.405. Container build/runtime use explicit .NET 10 Ubuntu Noble tags (`sdk:10.0-noble` and `aspnet:10.0-noble`); .NET 10 no longer publishes Debian-based images. Framework/EF packages are aligned to 10.0.16 and Npgsql EF provider to 10.0.4. |
-| Test runner | xUnit v3 (`xunit.v3` 4.0.2) on Microsoft Testing Platform 2.5.1. `global.json` sets `test.runner: Microsoft.Testing.Platform`, so `dotnet test` drives the MTP controller. Set `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` for clean logs. |
+| .NET SDK/runtime | .NET 11 baseline. `global.json` pins SDK 11.0.101 with `rollForward: latestPatch`; all 16 application/test projects target `net11.0`. CI and release workflows install 11.0.101. Container build/runtime use the .NET 11 tags (`sdk:11.0` and `aspnet:11.0`); .NET 11 no longer publishes Noble or Debian images (variants are Azure Linux and Ubuntu Resolute based). Framework/EF packages are aligned to 11.0.1 and Npgsql EF provider to 11.0.0. |
+| Test runner | xUnit v3 (`xunit.v3` 4.0.4) on Microsoft Testing Platform 2.5.1. `global.json` sets `test.runner: Microsoft.Testing.Platform`, so `dotnet test` drives the MTP controller. Set `TESTINGPLATFORM_TELEMETRY_OPTOUT=1` for clean logs. |
 | Docker | Required for the `beacon-postgres` container and for Testcontainers in `ProjectBeacon.API.Tests` (unless `BEACON_TEST_DATABASE_URL` points at a disposable PostgreSQL instance). |
 | Node.js + npm | Playwright suite: `tests/playwright/package.json` (`@playwright/test ^1.63.0`); `node_modules/` is checked in as installed — run `npm ci` in `tests/playwright` only if it is missing. Browser binaries: `npx playwright install chromium` **only if** the suite fails to launch a browser (already present in this environment; the command itself is unverified here). |
 | `.env` at the repo root | Copy `.env.example` → `.env`; set `POSTGRES_PASSWORD`, `ConnectionStrings__Default`, `BOOTSTRAP_ADMIN_TOKEN`, `JWT__Secret`. `AUTH_LOCAL_INVITE_ONLY=true` is the sample default (registration requires an invite). Never commit `.env`; never print its values. |
@@ -55,7 +55,7 @@ dotnet run --project ProjectBeacon.Web --launch-profile http
 
 ```
 dotnet build ProjectBeacon.Web
-dotnet ProjectBeacon.Web/bin/Debug/net10.0/ProjectBeacon.Web.dll --urls "http://localhost:5083"
+dotnet ProjectBeacon.Web/bin/Debug/net11.0/ProjectBeacon.Web.dll --urls "http://localhost:5083"
 ```
 
 Run it **from the repo root** so `EnvFile.Load()` finds `.env` (the connection string then resolves from `POSTGRES_PASSWORD`). Caveat: with CWD=repo root the content root is the repo root, so `ProjectBeacon.Web/appsettings.json` is **not** loaded — its `Logging:LogLevel` settings are inert in that mode (observed: framework `Information` logs stream to the console and `Microsoft.AspNetCore: Warning` is not applied). Prefer `dotnet run` when you need the appsettings logging configuration.
