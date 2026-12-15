@@ -48,10 +48,26 @@ async function runAxe(page, name, note, results) {
   return violations.length;
 }
 
-(async () => {
-  const browser = await chromium.launch();
-  const results = [];
-  const failures = [];
+const results = [];
+const failures = [];
+let browser = null;
+
+// Writes the report and derives the exit code from failures. Called from a
+// finally block so a mid-run exception can never leave the previous run's
+// artifact on disk (same pattern as role-route-matrix.js).
+function writeReport() {
+  const report = results.join('\n');
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'a11y-matrix.md'), report, 'utf8');
+  console.log(report);
+  if (failures.length) {
+    console.log('FAILURES: ' + failures.join('; '));
+    process.exitCode = 1;
+  }
+}
+
+async function main() {
+  browser = await chromium.launch();
 
   // Anonymous pass.
   {
@@ -88,13 +104,8 @@ async function runAxe(page, name, note, results) {
     }
     if (!loginOk) {
       await ctx.close();
-      await browser.close();
-      const report = results.join('\n');
-      fs.mkdirSync(OUT, { recursive: true });
-      fs.writeFileSync(path.join(OUT, 'a11y-matrix.md'), report, 'utf8');
-      console.log(report);
-      console.log('FAILURES: ' + failures.join('; '));
-      process.exitCode = 1;
+      // The finally block in the entry point writes the report and the exit
+      // code; the failures list already carries the login failure.
       return;
     }
     // Task detail needs a seeded id; reuse the first task link the dashboard
@@ -141,15 +152,20 @@ async function runAxe(page, name, note, results) {
     }
     await ctx.close();
   }
+}
 
-  await browser.close();
-  const report = results.join('\n');
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, 'a11y-matrix.md'), report, 'utf8');
-  console.log(report);
-  if (failures.length) {
-    console.log('FAILURES: ' + failures.join('; '));
-    process.exitCode = 1;
+(async () => {
+  try {
+    await main();
+  } finally {
+    if (browser) {
+      try {
+        await browser.close();
+      } catch {
+        // A dead or already-closed browser needs no further cleanup.
+      }
+    }
+    writeReport();
   }
 })().catch((e) => {
   console.error(e);
