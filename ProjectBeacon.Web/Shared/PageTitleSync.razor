@@ -99,10 +99,13 @@
     private string CurrentPath()
     {
         var path = Navigation.ToBaseRelativePath(Navigation.Uri);
-        var query = path.IndexOf('?');
-        if (query >= 0)
+        // ToBaseRelativePath keeps both the query string and the #fragment; the
+        // title tables are keyed on the route only, so cut at the first of either
+        // (a refreshed /page#anchor URL must not fall through to the fallback).
+        var cut = path.IndexOfAny(new[] { '?', '#' });
+        if (cut >= 0)
         {
-            path = path[..query];
+            path = path[..cut];
         }
 
         path = path.TrimEnd('/');
