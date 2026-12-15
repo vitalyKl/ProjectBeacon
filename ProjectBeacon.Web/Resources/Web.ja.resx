@@ -4238,4 +4238,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ProposalInboxMoreItemsHint" xml:space="preserve">
     <value>フィルターは読み込み済みの提案に適用されます。さらに読み込むと古い項目も対象になります。</value>
   </data>
+  <data name="ChatUsage" xml:space="preserve">
+    <value>使用状況</value>
+  </data>
 </root>

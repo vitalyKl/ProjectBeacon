@@ -13,19 +13,19 @@
         @if (host.CpuPercent is { } cpu)
         {
             <MudText Typo="Typo.caption" Class="mt-2">@L["Cpu"] @cpu.ToString("0")%</MudText>
-            <MudProgressLinear Value="@cpu" Color="Color.Info" Size="Size.Small" />
+            <MudProgressLinear Value="@cpu" Color="Color.Info" Size="Size.Small" aria-label="@L["Cpu"]" />
         }
         @if (RamPercent(host) is { } ram)
         {
             <MudText Typo="Typo.caption" Class="mt-2">@L["Ram"] @Bytes(host.RamUsedBytes) / @Bytes(host.RamTotalBytes)</MudText>
-            <MudProgressLinear Value="@ram" Color="Color.Info" Size="Size.Small" />
+            <MudProgressLinear Value="@ram" Color="Color.Info" Size="Size.Small" aria-label="@L["Ram"]" />
         }
         @if (host.Gpu is { } gpu)
         {
             <MudText Typo="Typo.caption" Class="mt-2">@L["Gpu"] @(gpu.Name ?? "-") @(gpu.UtilizationPercent is { } u ? u.ToString("0") + "%" : "")</MudText>
             @if (gpu.UtilizationPercent is { } util)
             {
-                <MudProgressLinear Value="@util" Color="Color.Warning" Size="Size.Small" />
+                <MudProgressLinear Value="@util" Color="Color.Warning" Size="Size.Small" aria-label="@L["Gpu"]" />
             }
             @if (gpu.MemoryUsedBytes is not null && gpu.MemoryTotalBytes is not null)
             {

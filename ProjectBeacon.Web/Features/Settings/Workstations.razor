@@ -253,7 +253,7 @@
         @if (_clientUpdateActive || _clientUpdateMessage is not null)
         {
             <MudProgressLinear Color="Color.Primary" Value="@(_clientUpdatePercent ?? 0d)"
-                               Indeterminate="@(_clientUpdateActive && _clientUpdatePercent is null)" Class="mt-2" />
+                               Indeterminate="@(_clientUpdateActive && _clientUpdatePercent is null)" Class="mt-2" aria-label="@L["Update"]" />
             <MudText Typo="Typo.caption" Class="mt-1">
                 @_clientUpdateMessage @(_clientUpdatePercent is { } percent ? $"· {percent:0}%" : string.Empty)
             </MudText>

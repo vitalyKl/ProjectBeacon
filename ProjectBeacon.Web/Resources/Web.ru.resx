@@ -4207,4 +4207,7 @@
   <data name="ProposalInboxMoreItemsHint" xml:space="preserve">
     <value>Фильтры применяются к уже загруженным предложениям. Загрузите ещё, чтобы включить более старые.</value>
   </data>
+  <data name="ChatUsage" xml:space="preserve">
+    <value>Использование</value>
+  </data>
 </root>
