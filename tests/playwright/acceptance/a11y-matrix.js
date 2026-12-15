@@ -110,8 +110,19 @@ async function runAxe(page, name, note, results) {
           return a ? a.getAttribute('href') : null;
         });
         if (href) authPages.push({ path: href, name: 'task' });
-      } catch {
-        // Without a seeded task the page is simply not scanned.
+        else {
+          // The dashboard rendered but exposed no task anchor: either the
+          // acceptance database lost its tasks or the link markup regressed.
+          // Both are environment failures, not a silent skip.
+          results.push('task          NOT SCANNED (dashboard rendered no task anchor)');
+          failures.push('task page not scanned: no anchor on dashboard');
+        }
+      } catch (e) {
+        // A failed discovery must never look like a clean run: record it in
+        // the report and in the failures so the exit code reflects it.
+        const reason = (e && e.message ? e.message : String(e)).split('\n')[0].slice(0, 80);
+        results.push('task          NOT SCANNED (' + reason + ')');
+        failures.push('task page not scanned: ' + reason);
       }
     }
     for (const p of authPages) {
@@ -125,6 +136,7 @@ async function runAxe(page, name, note, results) {
       // silently label one page's DOM as another page's violations.
       const finalPath = new URL(page.url()).pathname;
       const note = finalPath === p.path ? `url=${finalPath}` : `URL-MISMATCH(final=${finalPath})`;
+      if (finalPath !== p.path) failures.push(p.name + ' scanned at unexpected url ' + finalPath);
       await runAxe(page, p.name, note, results);
     }
     await ctx.close();
@@ -135,6 +147,10 @@ async function runAxe(page, name, note, results) {
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, 'a11y-matrix.md'), report, 'utf8');
   console.log(report);
+  if (failures.length) {
+    console.log('FAILURES: ' + failures.join('; '));
+    process.exitCode = 1;
+  }
 })().catch((e) => {
   console.error(e);
   process.exit(1);
