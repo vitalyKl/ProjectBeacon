@@ -45,8 +45,25 @@ const pages = [
   { path: '/settings/agents', name: 'agents' },
 ];
 
-(async () => {
-  const browser = await chromium.launch();
+const results = [];
+const failures = [];
+let browser = null;
+
+// Writes the report and derives the exit code from failures; called from a
+// finally block so a mid-run crash cannot leave the previous run's artifact.
+function writeReport() {
+  const report = results.join('\n');
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'locale-matrix.md'), report, 'utf8');
+  console.log(report);
+  if (failures.length) {
+    console.log('FAILURES: ' + failures.join('; '));
+    process.exitCode = 1;
+  }
+}
+
+async function main() {
+  browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
   const consoleErrors = [];
@@ -65,9 +82,12 @@ const pages = [
   else await page.keyboard.press('Enter');
   await nav;
   // A failed login must not be scanned as if it were the authenticated pages.
-  if (page.url().includes('login?error')) throw new Error('login failed for ' + LOGIN);
+  if (page.url().includes('login?error')) {
+    results.push('LOGIN-ERROR login failed for ' + LOGIN + ' - authenticated pass skipped');
+    failures.push('login failed for ' + LOGIN);
+    throw new Error('login failed for ' + LOGIN);
+  }
 
-  const results = [];
   const enText = {};
   for (const culture of cultures) {
     // Switch culture cookie; /culture redirects back to the return url.
@@ -94,6 +114,11 @@ const pages = [
       const tokenNote = text.includes(token) ? 'token-ok' : 'token-miss';
       const finalPath = new URL(page.url()).pathname;
       const urlNote = finalPath === p.path ? '' : ` URL-MISMATCH(final=${finalPath})`;
+      // Localization or navigation verdicts are failures, not just report lines.
+      if (lang !== culture) failures.push(`${culture} ${p.name}: lang-mismatch(${lang})`);
+      if (!text.includes(token)) failures.push(`${culture} ${p.name}: token-miss`);
+      if (culture !== 'en' && hash === enText[p.name]) failures.push(`${culture} ${p.name}: text identical to en`);
+      if (finalPath !== p.path) failures.push(`${culture} ${p.name}: scanned at unexpected url ${finalPath}`);
       const dir = path.join(OUT, culture);
       fs.mkdirSync(dir, { recursive: true });
       await page.screenshot({ path: path.join(dir, p.name + '.png'), fullPage: false });
@@ -105,11 +130,21 @@ const pages = [
   results.push('console errors captured: ' + consoleErrors.length);
   consoleErrors.slice(0, 10).forEach((e) => results.push('  console: ' + e.slice(0, 140)));
 
-  await browser.close();
-  const report = results.join('\n');
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, 'locale-matrix.md'), report, 'utf8');
-  console.log(report);
+}
+
+(async () => {
+  try {
+    await main();
+  } finally {
+    if (browser) {
+      try {
+        await browser.close();
+      } catch {
+        // A dead or already-closed browser needs no further cleanup.
+      }
+    }
+    writeReport();
+  }
 })().catch((e) => {
   console.error(e);
   process.exit(1);
