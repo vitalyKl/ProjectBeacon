@@ -120,7 +120,7 @@ else
                                 <MudTh>@L["Email"]</MudTh>
                                 <MudTh>@L["Role"]</MudTh>
                                 <MudTh>@L["Joined"]</MudTh>
-                                <MudTh></MudTh>
+                                <MudTh><span class="beacon-sr-only">@L["Actions"]</span></MudTh>
                             </HeaderContent>
                             <RowTemplate>
                                 <MudTd DataLabel="@L["Username"]">@context.Login</MudTd>
@@ -134,7 +134,8 @@ else
                                     {
                                         <MudSelect T="MemberRole" Value="context.Role"
                                                    ValueChanged="@(role => ChangeRole(context.UserId, role))"
-                                                   Dense="true" Variant="Variant.Outlined">
+                                                   Dense="true" Variant="Variant.Outlined"
+                                                   aria-label="@L["Role"]">
                                             <MudSelectItem Value="@MemberRole.Member">@L["RoleMember"]</MudSelectItem>
                                             <MudSelectItem Value="@MemberRole.Admin">@L["RoleAdmin"]</MudSelectItem>
                                             @if (_canGrantOwner)
