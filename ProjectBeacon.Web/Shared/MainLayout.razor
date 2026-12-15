@@ -70,8 +70,12 @@
         <ThemeSwitcher Presentation="ThemeSwitcherVariant.Icon" />
         <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
             <ActivatorContent>
-                <button type="button" class="beacon-avatar" aria-label="@_displayName" @onclick="context.ToggleAsync">
-                    @Initials(_displayName)
+                @* The accessible name leads with the visible initials so the
+                   name contains what sighted users see (axe
+                   label-content-name-mismatch) while still announcing the
+                   full account name. *@
+                <button type="button" class="beacon-avatar" aria-label="@Initials(_displayName) @_displayName" @onclick="context.ToggleAsync">
+                    <span aria-hidden="true">@Initials(_displayName)</span>
                 </button>
             </ActivatorContent>
             <ChildContent>
