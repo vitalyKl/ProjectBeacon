@@ -51,7 +51,9 @@
             OnClick="@(() => _drawerOpen = !_drawerOpen)" />
         <img class="beacon-app-mark" src="brand/beacon-mark.svg" alt="" aria-hidden="true" />
         <div class="beacon-heading">
-            <div class="beacon-page-title" title="@_pageTitle">@_pageTitle</div>
+            @* Semantic h1 for the shell page heading; the class keeps the
+               previous appbar typography. *@
+            <h1 class="beacon-page-title" title="@_pageTitle">@_pageTitle</h1>
             <div class="beacon-page-subtitle">
                 @if (!string.IsNullOrEmpty(_parentHref))
                 {
@@ -193,12 +195,15 @@
     <MudMainContent>
         <div class="beacon-main">
             <div class="beacon-content-max">
-                @if (_bodyReady)
-                {
-                    <div class="beacon-page-content">
+                @* <main> is always present so the page content lands inside a
+                   landmark even before the body is ready; the class keeps the
+                   previous styling. *@
+                <main class="beacon-page-content">
+                    @if (_bodyReady)
+                    {
                         @Body
-                    </div>
-                }
+                    }
+                </main>
             </div>
         </div>
     </MudMainContent>

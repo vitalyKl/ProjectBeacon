@@ -9,6 +9,11 @@
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter:wght@400;500;600;650;700&amp;display=swap" rel="stylesheet" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="app.css" />
+    @* Landing styles load statically: HeadContent only reaches the document
+       through the prerendered HeadOutlet, which never renders while Routes
+       use prerender: false (dotnet/aspnetcore#53917), so a HeadContent link
+       here would silently drop the landing stylesheet. *@
+    <link rel="stylesheet" href="landing.css" />
     <link rel="icon" type="image/svg+xml" href="brand/beacon-mark.svg" />
     <style>@((MarkupString)DesignTokens.RootCss)</style>
     <HeadOutlet />
