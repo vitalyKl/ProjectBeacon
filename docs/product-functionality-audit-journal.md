@@ -1296,3 +1296,19 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Verified correct boundaries in the same run: billing renders a restriction notice for Members without leaking data; `/projects/new` renders for authenticated users with creation gated in the Application handler; the suspended-org owner is signed out fail-closed on every customer route, confirming the #552 lifecycle behavior live.
 - Ran Control Plane acceptance (`tests/playwright/acceptance/control-plane-matrix.js` against an app started with `CONTROL_HOST=localhost`): unauthenticated `/admin/audit` redirects to `/control/login`; the operator login reaches all eight allowlisted control routes; customer routes 404 on the control host and `/admin/*` 404s on the customer host.
 - Regenerated the committed screenshot baseline (120 shots across six breakpoints with `BEACON_SCREENSHOT_UPDATE=1`); the previous baseline was stale, even on anonymous pages. The refreshed baseline is reproducible from the documented acceptance seed and shows the fixed dashboard.
+## 2026-12-15 — Dependency-migration spike: Bunit 2.x + HtmlSanitizer 11 deferred
+
+- Investigated dependabot #565 (Bunit 1.40 -> 2.15.2) and #566 (HtmlSanitizer 9.2.1039 -> 11.0.88) as one coordinated spike on a scratch branch; the branch was discarded and no repository change is claimed.
+- The two bumps are interdependent through AngleSharp: HtmlSanitizer 11 pulls a newer AngleSharp whose interface changes break the Bunit.Web 1.40 AngleSharp wrappers at runtime (`TypeLoadException: add_BeforeToggle ... does not have an implementation`), so #566 cannot be green with Bunit 1.40.
+- Bunit 2.x compiles after mechanical renames (`RenderComponent` -> `Render`, `FakeAuthenticationStateProvider` -> `BunitAuthenticationStateProvider`, `SetParametersAndRender` -> `Render`), but ~150 render tests then fail at runtime: MudBlazor `KeyInterceptorService` disposal semantics and changed markup-rendering expectations.
+- Decision: defer to a dedicated dependency-migration workstream (bump both together, migrate `BUnitRenderBase` disposal and markup expectations, exact-head CI green). Both PRs remain open with diagnostic comments; this is hygiene, not an audit gap.
+## 2026-12-15 — Locale and accessibility matrix for the main customer flows
+
+- Locale matrix (`tests/playwright/acceptance/locale-matrix.js`): five supported cultures (en, ru, de, ja, zh) over dashboard, board, settings and organization. Page text differs from the en baseline in every culture (localization applied), zero console errors across the run, and the ru spot check renders a fully localized shell and content without layout breakage.
+- Accessibility matrix (`tests/playwright/acceptance/a11y-matrix.js`; axe-core added as a tests/playwright devDependency): anonymous landing/login plus authenticated dashboard, board, settings, organization and chat. Findings are recorded as follow-up UI work and are deliberately not fixed here:
+  - `color-contrast` (serious) on every authenticated page (28 nodes on dashboard) - secondary text on the dark theme;
+  - `aria-required-attr` (critical, 3 nodes) on /settings;
+  - `nested-interactive` (serious) on dashboard, board, settings, organization and chat;
+  - `document-title` (serious) on every page, anonymous included;
+  - moderate rules: region (content outside landmarks), landmark-one-main, page-has-heading-one, heading-order, label-content-name-mismatch, aria-progressbar-name, aria-input-field-name (organization) and empty-table-header (organization).
+- These are automated-rule evidence only; a manual screen-reader pass remains open, and the physical-device Chat keyboard acceptance remains open because no device is available in this environment.
