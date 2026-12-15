@@ -63,7 +63,11 @@ async function login(page) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     const resp = await page.goto(BASE + '/admin/audit', { waitUntil: 'domcontentloaded', timeout: 20000 });
-    await page.waitForTimeout(500);
+    // The /admin/audit -> /control/login redirect is client-side (prerender:false
+    // circuit -> AuthorizeRouteView -> RedirectTo), so wait for it explicitly
+    // instead of sampling the URL after a fixed sleep; a fixed budget would fail
+    // a healthy run whenever the circuit chain is slow (cold review round 3).
+    await page.waitForURL((u) => u.pathname === '/control/login', { timeout: 15000 }).catch(() => {});
     const unauthFinal = new URL(page.url()).pathname;
     results.push(`UNAUTH /admin/audit -> status=${resp ? resp.status() : 'n/a'} final=${unauthFinal}`);
     // The most security-critical check: anonymous access to the audit log must

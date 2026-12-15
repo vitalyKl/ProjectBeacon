@@ -82,9 +82,11 @@ function classify(finalUrl, requestedPath, bodyText) {
     // first cold-review regex (bare "permission") misfired on the /projects/new
     // creation hint; the second round's four-marker regex matched nothing in any
     // culture. These phrases come from the compiled resx denial copy
-    // (UiOperationNotAllowed, PageNotFound) and deliberately do not match the
-    // creation hint ("verifies your permission again...").
-    if (/(don't have permission|do not have permission|недостаточно прав|keine berechtigung|権限がありません|您没有权限|page not found|страница не найдена|\b403\b|\b404\b)/.test(text)) {
+    // (UiOperationNotAllowed in five cultures, PageNotFound in en/ru/de/ja/zh)
+    // and deliberately do not match the creation hint ("verifies your
+    // permission again..."). The script runs in the default en culture, so the
+    // non-en alternatives are best-effort coverage.
+    if (/(don't have permission|do not have permission|недостаточно прав|keine berechtigung|権限がありません|您没有权限|page not found|страница не найдена|seite nicht gefunden|ページが見つかりません|页面未找到|\b403\b|\b404\b)/.test(text)) {
       return 'DENIED';
     }
     return 'ACCESS';
