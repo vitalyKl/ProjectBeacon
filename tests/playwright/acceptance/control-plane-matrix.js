@@ -64,16 +64,29 @@ async function login(page) {
     const page = await ctx.newPage();
     const resp = await page.goto(BASE + '/admin/audit', { waitUntil: 'domcontentloaded', timeout: 20000 });
     await page.waitForTimeout(500);
-    results.push(`UNAUTH /admin/audit -> status=${resp ? resp.status() : 'n/a'} final=${new URL(page.url()).pathname}`);
+    const unauthFinal = new URL(page.url()).pathname;
+    results.push(`UNAUTH /admin/audit -> status=${resp ? resp.status() : 'n/a'} final=${unauthFinal}`);
+    // The most security-critical check: anonymous access to the audit log must
+    // land on the control login, never on the audit page itself.
+    if (unauthFinal !== '/control/login') failures.push('unauth /admin/audit final=' + unauthFinal);
     await ctx.close();
   }
 
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
-  await login(page);
-  results.push(`LOGIN ${LOGIN} -> final=${new URL(page.url()).pathname}`);
+  let loginOk = true;
+  try {
+    await login(page);
+    results.push(`LOGIN ${LOGIN} -> final=${new URL(page.url()).pathname}`);
+  } catch (e) {
+    // Record the failure and keep the UNAUTH evidence; every control route then
+    // records REDIRECT->/control/login and fails the exit code below.
+    results.push(`LOGIN-ERROR ${e.message}`);
+    failures.push(e.message);
+    loginOk = false;
+  }
 
-  for (const r of controlRoutes) {
+  if (loginOk) for (const r of controlRoutes) {
     let resp = null;
     try {
       resp = await page.goto(BASE + r.path, { waitUntil: 'networkidle', timeout: 15000 });

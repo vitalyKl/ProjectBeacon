@@ -46,6 +46,7 @@ async function runAxe(page, name, note, results) {
 (async () => {
   const browser = await chromium.launch();
   const results = [];
+  const failures = [];
 
   // Anonymous pass.
   {
@@ -72,8 +73,25 @@ async function runAxe(page, name, note, results) {
     if (await submit.count()) await submit.click();
     else await page.keyboard.press('Enter');
     await nav;
-    // A failed login must not be scanned as if it were the authenticated pages.
-    if (page.url().includes('login?error')) throw new Error('login failed for ' + LOGIN);
+    // A failed login must not be scanned as if it were the authenticated pages,
+    // but the already-collected anonymous evidence must still be written.
+    let loginOk = true;
+    if (page.url().includes('login?error')) {
+      results.push('LOGIN-ERROR login failed for ' + LOGIN + ' - authenticated pass skipped');
+      failures.push('login failed for ' + LOGIN);
+      loginOk = false;
+    }
+    if (!loginOk) {
+      await ctx.close();
+      await browser.close();
+      const report = results.join('\n');
+      fs.mkdirSync(OUT, { recursive: true });
+      fs.writeFileSync(path.join(OUT, 'a11y-matrix.md'), report, 'utf8');
+      console.log(report);
+      console.log('FAILURES: ' + failures.join('; '));
+      process.exitCode = 1;
+      return;
+    }
     for (const p of authPages) {
       try {
         await page.goto(BASE + p.path, { waitUntil: 'networkidle', timeout: 15000 });

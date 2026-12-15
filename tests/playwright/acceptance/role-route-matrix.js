@@ -78,13 +78,13 @@ function classify(finalUrl, requestedPath, bodyText) {
   const requested = new URL(requestedPath, BASE).pathname;
   const text = (bodyText || '').toLowerCase();
   if (cur.pathname === requested) {
-    // Only explicit authorization-denial markers count as DENIED. A broader
-    // substring match previously misfired on innocuous hint text containing
-    // the word "permission" (cold-review finding 1): owners were recorded as
-    // DENIED on /projects/new because the creation form renders a hint about
-    // server-side permission re-checks. Localized denial copy is not detected
-    // and surfaces as ACCESS with its body snippet, so a human reviews it.
-    if (/(access denied|no access|forbidden|\b403\b)/.test(text)) {
+    // DENIED requires the application's actual denial/not-found copy. The
+    // first cold-review regex (bare "permission") misfired on the /projects/new
+    // creation hint; the second round's four-marker regex matched nothing in any
+    // culture. These phrases come from the compiled resx denial copy
+    // (UiOperationNotAllowed, PageNotFound) and deliberately do not match the
+    // creation hint ("verifies your permission again...").
+    if (/(don't have permission|do not have permission|недостаточно прав|keine berechtigung|権限がありません|您没有权限|page not found|страница не найдена|\b403\b|\b404\b)/.test(text)) {
       return 'DENIED';
     }
     return 'ACCESS';
@@ -96,6 +96,7 @@ function classify(finalUrl, requestedPath, bodyText) {
 (async () => {
   const browser = await chromium.launch();
   const results = [];
+  const failures = [];
 
   try {
   for (const role of roles) {
@@ -105,8 +106,10 @@ function classify(finalUrl, requestedPath, bodyText) {
     try {
       await login(page, role.login);
     } catch (e) {
-      // One role's login anomaly must not discard the other roles' results.
+      // One role's login anomaly must not discard the other roles' results,
+      // but it must still fail the run's exit code.
       results.push(`ROLE-ERROR login failed: ${e.message}`);
+      failures.push(role.login + ' login failed');
       results.push('');
       await ctx.close();
       continue;
@@ -145,6 +148,10 @@ function classify(finalUrl, requestedPath, bodyText) {
     fs.writeFileSync(reportFile, report, 'utf8');
     console.log(report);
     console.log('report written to ' + reportFile);
+    if (failures.length) {
+      console.log('FAILURES: ' + failures.join('; '));
+      process.exitCode = 1;
+    }
   }
 })().catch((e) => {
   console.error(e);

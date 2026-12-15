@@ -19,16 +19,16 @@ const PASSWORD = 'P15-e2e-pass-2026';
 const LOGIN = process.env.BEACON_ACCEPT_LOGIN || 'acc-orgowner';
 
 const cultures = ['en', 'ru', 'de', 'ja', 'zh'];
-// One localized string per culture that appears in the main shell, taken from
-// the compiled resx values (en neutral, ru Overview, de Tasks, ja/zh Dashboard).
-// Presence of the token is recorded per page as informational evidence that the
-// culture cookie actually reached the rendered page.
+// One localized string per culture that appears in the main shell nav on every
+// page, taken from the compiled resx Overview/Tasks values. The Dashboard resx
+// values are NOT used: they only render on the dashboard page itself, so they
+// would report false token-miss on the other pages (cold-review round 2).
 const cultureTokens = {
   en: 'Overview',
   ru: 'Обзор',
   de: 'Aufgaben',
-  ja: 'ダッシュボード',
-  zh: '仪表板',
+  ja: '概要',
+  zh: '概览',
 };
 const pages = [
   { path: '/dashboard', name: 'dashboard' },
