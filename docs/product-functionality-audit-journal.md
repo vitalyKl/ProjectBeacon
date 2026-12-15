@@ -1287,6 +1287,7 @@ This PR closes the project-only invitation and shared member-seat accounting ite
 - Closed the Phase 7 documentation-sync checklist item: the feature index was verified current (updated in #552), README/UI spec were reconciled in Phase 0, and the contract docs were updated by this PR. Checkbox progress recalculated; browser/device acceptance, screenshots baseline, the Notification/Readiness contract and the product-decision items remain explicitly open.
 - Documentation-only reconciliation; no code, schema or behavior changed. Exact-head CI pending; no local .NET test run is claimed.
 
+
 ## 2026-12-15 — Browser route acceptance and screenshot baseline refresh
 
 - Brought up the local acceptance environment: `beacon-postgres` container on port 5433 over the existing `pgdata` volume (the fleetcore-dev stack keeps 5432), `ConnectionStrings__Default` overridden to 5433, Web on http://localhost:5083 in Development.
@@ -1312,3 +1313,11 @@ This PR closes the project-only invitation and shared member-seat accounting ite
   - `document-title` (serious) on every page, anonymous included;
   - moderate rules: region (content outside landmarks), landmark-one-main, page-has-heading-one, heading-order, label-content-name-mismatch, aria-progressbar-name, aria-input-field-name (organization) and empty-table-header (organization).
 - These are automated-rule evidence only; a manual screen-reader pass remains open, and the physical-device Chat keyboard acceptance remains open because no device is available in this environment.
+
+## 2026-12-15 — a11y follow-ups: aria-checked fixed; nested-interactive and document-title recorded as open
+
+- Fixed the critical `aria-required-attr` violation on /settings: the appearance radios rendered `aria-checked=""` (selected) or no attribute (unselected) because Blazor renders bool-valued attributes as empty or omitted; they are now bound to explicit `"true"`/`"false"` strings. Verified with axe (0 violations) and live: clicking Light moves `aria-checked` to `Light=true` and clears the others.
+- `nested-interactive` on MudMenu activators is a library pattern constraint, not app markup: MudBlazor renders the activator wrapper as `role="button"` and expects the activator content to carry its own toggle handler. Replacing the inner button with a non-interactive span removes the axe violation but breaks menu toggling (verified live: `aria-expanded` stays false after clicking the wrapper), so the original markup was kept. Upstream candidate for MudBlazor.
+- `document-title` (serious) remains open: the rendered document has no `<title>` element at all. App.razor is the root document with `<HeadOutlet />`, but Routes use `InteractiveServerRenderMode(prerender: false)` and no head content reaches the outlet even though all 38 pages declare `<PageTitle>`. This needs deeper investigation (render-mode/prerender interaction, or a scripted title fallback); it is deliberately not guessed at here.
+- `color-contrast` (serious, dark-theme secondary text) is deferred: a palette change would affect every page and the screenshot baseline and needs a design decision.
+
