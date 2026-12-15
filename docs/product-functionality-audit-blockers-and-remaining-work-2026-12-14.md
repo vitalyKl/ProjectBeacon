@@ -111,16 +111,15 @@ Chat Playwright завершился успешно. Application test job зав
 
 ### Phase 0 — Baseline и route/authorization contract
 
-**Частично закрыт.** Создана route matrix, но полный acceptance не пройден.
+**Закрыт 15 декабря 2026.** Route matrix (13 декабря), review прямых Application handler entry points, browser direct-route acceptance по ролям и screenshots baseline выполнены; детали — в audit journal и Phase 0 прогресс-заметках плана.
 
-Осталось:
+Закрыто:
 
-- завершить route-by-route проверку прямых Application handler entry points, в том числе тех, которые не находятся в текущем UI/API call graph;
-- подтвердить, что каждый доступ/операция соответствует current и target authorization matrices;
-- выполнить browser direct-route acceptance для customer и Control Plane по ролям;
-- зафиксировать screenshots baseline desktop/tablet/mobile до следующих визуальных изменений.
+- route-by-route проверка прямых Application handler entry points, включая находящиеся вне текущего UI/API call graph (прогресс-заметка плана от 15 декабря);
+- browser direct-route acceptance: customer — 20 routes для Org Owner/Admin/Member плюс owner suspended-организации (fail-closed sign-out подтверждён live); Control Plane — 8 routes для operator-роли `SystemAdministrator`; host-boundary negatives подтверждены (customer host 404 на `/admin/*`, control host 404 на customer routes, unauthenticated `/admin/audit` → `/control/login`);
+- screenshots baseline desktop/tablet/mobile: 120 снимков × 6 breakpoints, пересозданы от документированного acceptance-сида (прежний baseline был устарел даже на anonymous-страницах).
 
-Route matrix — инвентаризация маршрутов, а не доказательство корректности всех handler-level границ или поведения браузера.
+Остаток вне item: `/billing/invoices/{InvoiceId}` требует billing-фикстуру (подписка + invoice); `/agents` — compatibility redirect на `/settings/agents`. Сверка «каждый доступ/операция соответствует current authorization matrix» выполнена в рамках reconciliation #569; остаточные продуктовые вопросы (pipeline под Suspended org, ownership agents/model backends) сохранены открытыми в §2.4.
 
 ### Phase 1 — Navigation и decomposition
 
@@ -260,7 +259,7 @@ Route matrix — инвентаризация маршрутов, а не док
 2. **Слить зелёные PR #541–#545 и #547 после проверки exact-head required checks.** Только после фактического merge обновлять основной audit checklist и считать соответствующие пункты закрытыми. *(Выполнено 14 декабря: все шесть PR смержены в `main`.)*
 3. **Обновить основной audit plan и feature index.** Пересчитать checkbox progress после merge, отметить то, что закрыто CI/кодом, но отдельно сохранить native device и operational acceptance gaps. *(Выполнено 15 декабря: план и feature index сверены с финальным `main` после merge-волны #548–#555; authorization matrix обновлена под lifecycle-гарды #549/#552/#554/#555; документационный пункт Phase 7 закрыт; native device и operational acceptance gaps явно сохранены открытыми.)*
 4. **Перебазировать новые открытые PR #548–#555 на актуальный `main`.** Они открыты 14 декабря после merge #541–#547 и большинство конфликтует с новым `main`; до rebase и зелёного exact-head CI их нельзя мержить. *(Выполнено 15 декабря: все PR #548–#555 плюс #556/#557 перебазированы на актуальный `main`, exact-head CI зелёный и все смержены в `main`.)*
-5. **Закрыть Phase 0.** Довести direct Application handler review, direct URL role checks и screenshots baseline.
+5. **Закрыть Phase 0.** Довести direct Application handler review, direct URL role checks и screenshots baseline. *(Выполнено 15 декабря: handler review, browser direct-route acceptance по ролям для customer и Control Plane и пересозданный screenshots baseline закрыты; см. журнал и Phase 0 плана. По ходу приёмки найден и исправлен дефект Dashboard с отсутствующим ActorContext.)*
 6. **Закрыть оставшийся browser/device acceptance.** Физическое устройство для Chat keyboard; visual/accessibility/locale/state matrix для основных flows.
 7. **Получить product decisions.** Reviewer assignment и model backend/template ownership — до изменения связанных authorization boundaries.
 8. **Утвердить Notification/Readiness contract.** Только затем schema, outbox, durable feed и opt-in device diagnostics.
