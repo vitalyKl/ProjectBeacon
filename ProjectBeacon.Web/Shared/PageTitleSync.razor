@@ -1,0 +1,163 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+
+@code {
+    // Blazor does not propagate <PageTitle> from the interactive page tree to the
+    // static <HeadOutlet /> (dotnet/aspnetcore#53917), so with prerender disabled
+    // the document never receives a title. This component mirrors the per-page
+    // <PageTitle> declarations client-side: keep the tables below in sync when
+    // adding or renaming a page title. Exact paths are matched first, then the
+    // parameterized prefixes, then the shared fallback.
+    private static readonly (string Path, string Key)[] LocalizedTitles =
+    {
+        ("/", "ProjectBeacon"),
+        ("/dashboard", "Dashboard"),
+        ("/board", "Board"),
+        ("/backlog", "Backlog"),
+        ("/chat", "Chat"),
+        ("/context", "Context"),
+        ("/decisions", "Decisions"),
+        ("/delivery", "DeliveryOverview"),
+        ("/organization", "Organization"),
+        ("/reports", "Reports"),
+        ("/roadmap", "Roadmap"),
+        ("/search", "SearchProjectData"),
+        ("/inbox", "ProposalInbox"),
+        ("/settings", "Settings"),
+        ("/settings/agents", "Agents"),
+        ("/settings/connections", "AgentProviderConnections"),
+        ("/settings/workstations", "Workstations"),
+        ("/agents", "Agents"),
+        ("/project/settings", "ProjectSettings"),
+        ("/projects/new", "CreateProject"),
+        ("/login", "Login"),
+        ("/register", "Register"),
+        ("/forgot", "ForgotPassword"),
+        ("/reset", "ResetPasswordTitle"),
+        ("/invite", "InviteTitle"),
+        ("/control/bootstrap", "Bootstrap"),
+        ("/control/recover", "RecoverPassword"),
+        ("/admin/audit", "AuditLog"),
+    };
+
+    private static readonly (string Path, string Title)[] LiteralTitles =
+    {
+        ("/billing", "Billing"),
+        ("/control/security", "Control — Security"),
+        ("/admin/billing/invoices", "Control — Billing invoices"),
+        ("/admin/billing/plans", "Control — Billing plans"),
+        ("/admin/email", "Control — Email"),
+        ("/admin/operations", "Control — Operations"),
+        ("/admin/operators", "Control — Operators"),
+        ("/admin/organizations", "Control — Organizations"),
+    };
+
+    private static readonly (string Prefix, string Key)[] LocalizedPrefixes =
+    {
+        ("/task/", "TaskDetail"),
+    };
+
+    private static readonly (string Prefix, string Title)[] PrefixedTitles =
+    {
+        ("/billing/invoices/", "Invoice record"),
+        ("/admin/organizations/", "Control — Organizations"),
+    };
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await ApplyAsync();
+        }
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        _ = ApplyAsync();
+    }
+
+    private async Task ApplyAsync()
+    {
+        var title = ResolveTitle(CurrentPath());
+        try
+        {
+            await JS.InvokeVoidAsync("beaconShell.setTitle", title);
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException)
+        {
+            // The circuit is tearing down during a full reload; nothing to update.
+        }
+    }
+
+    private string CurrentPath()
+    {
+        var path = Navigation.ToBaseRelativePath(Navigation.Uri);
+        var query = path.IndexOf('?');
+        if (query >= 0)
+        {
+            path = path[..query];
+        }
+
+        path = path.TrimEnd('/');
+        if (!path.StartsWith('/'))
+        {
+            path = "/" + path;
+        }
+
+        return path.Length == 0 ? "/" : path;
+    }
+
+    private string ResolveTitle(string path)
+    {
+        foreach (var (route, key) in LocalizedTitles)
+        {
+            if (string.Equals(route.TrimEnd('/'), path.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            {
+                return L[key].Value;
+            }
+        }
+
+        foreach (var (route, title) in LiteralTitles)
+        {
+            if (string.Equals(route.TrimEnd('/'), path.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+            {
+                return title;
+            }
+        }
+
+        if (string.Equals(path, "/control/login", StringComparison.OrdinalIgnoreCase))
+        {
+            return "ProjectBeacon Control — " + L["Login"].Value;
+        }
+
+        foreach (var (prefix, key) in LocalizedPrefixes)
+        {
+            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return L[key].Value;
+            }
+        }
+
+        foreach (var (prefix, title) in PrefixedTitles)
+        {
+            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return title;
+            }
+        }
+
+        return L["PageNotFound"].Value;
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}
