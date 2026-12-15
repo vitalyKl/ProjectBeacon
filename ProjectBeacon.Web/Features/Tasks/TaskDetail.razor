@@ -316,7 +316,7 @@ else
         <div class="beacon-task-main">
             <section class="beacon-task-workflow">
                 <header class="beacon-task-workflow-head">
-                    <MudText Typo="Typo.h6">@L["Work"]</MudText>
+                    <h2 class="mud-typography mud-typography-h6">@L["Work"]</h2>
                     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1" Class="beacon-task-work-actions">
                         @if (_pipeline?.Sessions.Any(x => x.Status == SessionStatus.WaitingForUser) == true)
                         {
@@ -378,7 +378,9 @@ else
                 }
             </section>
         </div>
-        <aside class="beacon-task-aside">
+        @* Named complementary landmark: the drawer aside and this one would
+           otherwise be two unnamed same-type landmarks (landmark-unique). *@
+        <aside class="beacon-task-aside" aria-label="@L["TaskDetail"]">
             <section class="beacon-panel beacon-surface-section">
                 <header class="beacon-ops-head">
                     <div class="beacon-ops-title">@L["TaskDetail"]</div>

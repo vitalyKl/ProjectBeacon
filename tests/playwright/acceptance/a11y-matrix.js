@@ -27,6 +27,11 @@ const authPages = [
   { path: '/settings', name: 'settings' },
   { path: '/organization', name: 'organization' },
   { path: '/chat', name: 'chat' },
+  { path: '/backlog', name: 'backlog' },
+  { path: '/roadmap', name: 'roadmap' },
+  { path: '/context', name: 'context' },
+  { path: '/settings/workstations', name: 'workstations' },
+  { path: '/settings/agents', name: 'agents' },
 ];
 
 async function runAxe(page, name, note, results) {
@@ -43,10 +48,26 @@ async function runAxe(page, name, note, results) {
   return violations.length;
 }
 
-(async () => {
-  const browser = await chromium.launch();
-  const results = [];
-  const failures = [];
+const results = [];
+const failures = [];
+let browser = null;
+
+// Writes the report and derives the exit code from failures. Called from a
+// finally block so a mid-run exception can never leave the previous run's
+// artifact on disk (same pattern as role-route-matrix.js).
+function writeReport() {
+  const report = results.join('\n');
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'a11y-matrix.md'), report, 'utf8');
+  console.log(report);
+  if (failures.length) {
+    console.log('FAILURES: ' + failures.join('; '));
+    process.exitCode = 1;
+  }
+}
+
+async function main() {
+  browser = await chromium.launch();
 
   // Anonymous pass.
   {
@@ -83,14 +104,37 @@ async function runAxe(page, name, note, results) {
     }
     if (!loginOk) {
       await ctx.close();
-      await browser.close();
-      const report = results.join('\n');
-      fs.mkdirSync(OUT, { recursive: true });
-      fs.writeFileSync(path.join(OUT, 'a11y-matrix.md'), report, 'utf8');
-      console.log(report);
-      console.log('FAILURES: ' + failures.join('; '));
-      process.exitCode = 1;
+      // The finally block in the entry point writes the report and the exit
+      // code; the failures list already carries the login failure.
       return;
+    }
+    // Task detail needs a seeded id; reuse the first task link the dashboard
+    // renders so the matrix never hardcodes a database row.
+    {
+      try {
+        // domcontentloaded + selector wait: the dashboard keeps a SignalR
+        // connection open, so networkidle may never settle there.
+        await page.goto(BASE + '/dashboard', { waitUntil: 'domcontentloaded', timeout: 15000 });
+        await page.waitForSelector('a[href*="/task/"]', { timeout: 10000 });
+        const href = await page.evaluate(() => {
+          const a = document.querySelector('a[href*="/task/"]');
+          return a ? a.getAttribute('href') : null;
+        });
+        if (href) authPages.push({ path: href, name: 'task' });
+        else {
+          // The dashboard rendered but exposed no task anchor: either the
+          // acceptance database lost its tasks or the link markup regressed.
+          // Both are environment failures, not a silent skip.
+          results.push('task          NOT SCANNED (dashboard rendered no task anchor)');
+          failures.push('task page not scanned: no anchor on dashboard');
+        }
+      } catch (e) {
+        // A failed discovery must never look like a clean run: record it in
+        // the report and in the failures so the exit code reflects it.
+        const reason = (e && e.message ? e.message : String(e)).split('\n')[0].slice(0, 80);
+        results.push('task          NOT SCANNED (' + reason + ')');
+        failures.push('task page not scanned: ' + reason);
+      }
     }
     for (const p of authPages) {
       try {
@@ -103,16 +147,26 @@ async function runAxe(page, name, note, results) {
       // silently label one page's DOM as another page's violations.
       const finalPath = new URL(page.url()).pathname;
       const note = finalPath === p.path ? `url=${finalPath}` : `URL-MISMATCH(final=${finalPath})`;
+      if (finalPath !== p.path) failures.push(p.name + ' scanned at unexpected url ' + finalPath);
       await runAxe(page, p.name, note, results);
     }
     await ctx.close();
   }
+}
 
-  await browser.close();
-  const report = results.join('\n');
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, 'a11y-matrix.md'), report, 'utf8');
-  console.log(report);
+(async () => {
+  try {
+    await main();
+  } finally {
+    if (browser) {
+      try {
+        await browser.close();
+      } catch {
+        // A dead or already-closed browser needs no further cleanup.
+      }
+    }
+    writeReport();
+  }
 })().catch((e) => {
   console.error(e);
   process.exit(1);

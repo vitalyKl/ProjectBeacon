@@ -6,7 +6,7 @@
 @inject AuthenticationStateProvider Auth
 
 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-4">
-    <MudText Typo="Typo.h6">@L["Comments"]</MudText>
+    <h2 class="mud-typography mud-typography-h6">@L["Comments"]</h2>
     @if (Task is null || Task.Comments.Count == 0)
     {
         <MudText Typo="Typo.caption" Class="mt-2">@L["NoCommentsYet"]</MudText>

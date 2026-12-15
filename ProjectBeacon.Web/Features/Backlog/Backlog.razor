@@ -65,7 +65,9 @@ else if (_error)
             <MudTh>@L["CreatedAt"]</MudTh>
             @if (_canDeleteTasks)
             {
-                <MudTh></MudTh>
+                @* Visually-hidden label so the delete-actions column keeps a
+                   named header (same pattern as the organization table). *@
+                <MudTh><span class="beacon-sr-only">@L["Actions"]</span></MudTh>
             }
         </HeaderContent>
         <RowTemplate>

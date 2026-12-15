@@ -62,7 +62,7 @@ else
                 <div class="beacon-context-split">
                     <div>
                         <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-3">
-                            <MudText Typo="Typo.h6">@L["Sections"]</MudText>
+                            <h2 class="mud-typography mud-typography-h6">@L["Sections"]</h2>
                             <MudSpacer />
                             <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="StartNewSection" Disabled="_busy">
                                 @L["NewSection"]
@@ -321,7 +321,7 @@ else
         </MudTabPanel>
         <MudTabPanel Text="@L["Constraints"]">
             <div data-testid="context-tab-constraints">
-                <MudText Typo="Typo.h6" Class="mb-3">@L["Constraints"]</MudText>
+                <h2 class="mud-typography mud-typography-h6 mb-3">@L["Constraints"]</h2>
                 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
                     <MarkdownEditor @bind-Value="_constraintBody" Label="@L["ConstraintBody"]" Lines="3" />
                     <MudSelect T="ConstraintKind" @bind-Value="_constraintKind" Label="@L["Kind"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
