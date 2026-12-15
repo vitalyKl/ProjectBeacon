@@ -32,7 +32,7 @@ else
         </MudStack>
         @if (_busy)
         {
-            <MudProgressLinear Indeterminate="true" Class="mt-2" Color="Color.Primary" />
+            <MudProgressLinear Indeterminate="true" Class="mt-2" Color="Color.Primary" aria-label="@L["Loading"]" />
         }
         <MudList T="string" Dense="true" Class="mt-2">
             @foreach (var entry in _listing.Entries.Where(e => e.IsDirectory))

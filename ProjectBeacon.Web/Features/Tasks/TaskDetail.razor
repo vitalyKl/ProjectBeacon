@@ -65,7 +65,7 @@
 
 @if (_loading)
 {
-    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" />
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" aria-label="@L["Loading"]" />
 }
 else if (_task is null && _taskLoadErrorMessage is not null)
 {
@@ -189,7 +189,7 @@ else
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GitSyncStillRunning"]</MudText>
                     @if (_gitSyncBusy)
                     {
-                        <MudProgressLinear Indeterminate="true" Class="mt-1" />
+                        <MudProgressLinear Indeterminate="true" Class="mt-1" aria-label="@L["Loading"]" />
                     }
                 }
                 else if (_pipeline?.Preflight is { PipelineGitSyncSupported: true, PipelineDeviceId: not null, HasOnlineSupportedWorkstation: true })
@@ -206,7 +206,7 @@ else
                         <MudText Typo="Typo.caption" Class="beacon-pipeline-start-hint">@L["GitSyncHelp"]</MudText>
                         @if (_gitSyncBusy)
                         {
-                            <MudProgressLinear Indeterminate="true" Class="mt-1" />
+                            <MudProgressLinear Indeterminate="true" Class="mt-1" aria-label="@L["Loading"]" />
                         }
                         @if (_gitSyncCommandPending && !_gitSyncBusy)
                         {

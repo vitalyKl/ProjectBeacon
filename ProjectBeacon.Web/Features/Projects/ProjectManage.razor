@@ -394,7 +394,7 @@
                         }
                         @if (_gitSyncBusy)
                         {
-                            <MudProgressLinear Indeterminate="true" Class="mt-3" />
+                            <MudProgressLinear Indeterminate="true" Class="mt-3" aria-label="@L["Loading"]" />
                             <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">@L["GitSyncWorking"]</MudText>
                         }
                         @if (_gitSyncResult is not null)

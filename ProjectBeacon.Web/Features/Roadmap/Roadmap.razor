@@ -496,7 +496,7 @@ else
                     </MudText>
                     <MudProgressLinear Value="@(_tasks.Count(task => task.MilestoneId == milestone.Id) == 0 ? 0 :
                         _tasks.Count(task => task.MilestoneId == milestone.Id && task.Status == "Done") * 100d /
-                        _tasks.Count(task => task.MilestoneId == milestone.Id))" Color="Color.Default" Class="mt-1 beacon-track" />
+                        _tasks.Count(task => task.MilestoneId == milestone.Id))" Color="Color.Default" Class="mt-1 beacon-track" aria-label="@L["Milestone"]" />
                     @foreach (var task in _tasks.Where(task => task.MilestoneId == milestone.Id).Take(3))
                     {
                         <MudText Typo="Typo.body2" Class="mt-1 beacon-ellipsis" title="@task.Title">@task.Title</MudText>

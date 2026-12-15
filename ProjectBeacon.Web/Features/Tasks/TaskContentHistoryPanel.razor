@@ -15,7 +15,7 @@
             <MudText Typo="Typo.subtitle2">@L["ContentHistory"] (@Versions.Count)</MudText>
             @if (Loading)
             {
-                <MudProgressLinear Indeterminate="true" Class="my-2" />
+                <MudProgressLinear Indeterminate="true" Class="my-2" aria-label="@L["Loading"]" />
             }
             else if (Versions.Count == 0)
             {

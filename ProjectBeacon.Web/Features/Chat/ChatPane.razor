@@ -99,7 +99,7 @@ else
                 <StatusChip Color="@PhaseColor" Label="@PhaseLabel" />
                 @if (Phase is "Generating" or "UsingTool" or "Waiting")
                 {
-                    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="beacon-chat-phase-progress" />
+                    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="beacon-chat-phase-progress" aria-label="@L["Loading"]" />
                 }
             </div>
         }
@@ -124,7 +124,7 @@ else
             {
                 @if (ModelStatus == "switching")
                 {
-                    <MudProgressLinear Indeterminate="true" Color="Color.Info" Class="beacon-chat-model-progress" />
+                    <MudProgressLinear Indeterminate="true" Color="Color.Info" Class="beacon-chat-model-progress" aria-label="@L["Loading"]" />
                 }
                 <MudText Typo="Typo.caption" Class="beacon-chat-model-status" title="@ModelStatusLabel">@ModelStatusLabel</MudText>
             }
@@ -134,7 +134,7 @@ else
                     <MudText Typo="Typo.caption" Class="beacon-chat-usage-label">@usage</MudText>
                     @if (UsagePercent is { } percent)
                     {
-                        <MudProgressLinear Value="@percent" Color="@(percent >= 90 ? Color.Warning : Color.Primary)" Class="beacon-chat-usage-meter" />
+                        <MudProgressLinear Value="@percent" Color="@(percent >= 90 ? Color.Warning : Color.Primary)" Class="beacon-chat-usage-meter" aria-label="@L["ChatUsage"]" />
                     }
                 </div>
             }

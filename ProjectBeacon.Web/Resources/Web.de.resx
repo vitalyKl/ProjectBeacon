@@ -4230,4 +4230,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ProposalInboxMoreItemsHint" xml:space="preserve">
     <value>Filter gelten für bereits geladene Vorschläge. Laden Sie weitere, um ältere Elemente einzubeziehen.</value>
   </data>
+  <data name="ChatUsage" xml:space="preserve">
+    <value>Auslastung</value>
+  </data>
 </root>

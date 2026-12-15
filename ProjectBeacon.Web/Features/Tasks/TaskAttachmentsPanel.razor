@@ -23,7 +23,7 @@
             <MudText Typo="Typo.caption">@L["TaskAttachmentsLimit"]</MudText>
         </div>
     }
-    @if (_busy) { <MudProgressLinear Indeterminate="true" Class="mt-2" /> }
+    @if (_busy) { <MudProgressLinear Indeterminate="true" Class="mt-2" aria-label="@L["Loading"]" /> }
     @if (_items.Count == 0 && !_busy) { <MudText Typo="Typo.caption" Class="mt-2">@L["TaskAttachmentsEmpty"]</MudText> }
     <div class="d-flex flex-column gap-3 mt-3">
         @foreach (var item in _items)
