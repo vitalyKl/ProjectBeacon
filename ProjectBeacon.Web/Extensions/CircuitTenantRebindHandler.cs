@@ -29,7 +29,9 @@ public sealed class CircuitTenantRebindHandler : CircuitHandler
 
     public override async Task OnConnectionUpAsync(Circuit circuit, CancellationToken cancellationToken)
     {
+#pragma warning disable BL0013 // The handler is per-circuit and lives only for the circuit lifetime; there is no long-lived subscription to hold. The state read below is deliberately revalidated against live tenant membership on every connection up.
         var state = await _auth.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
         var valid = await CircuitTenantRevalidation.RevalidateAsync(_scope, state.User, _logger, cancellationToken);
         if (!valid)
         {

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY global.json ./
 COPY Directory.Build.props ./
@@ -30,10 +30,12 @@ RUN dotnet publish ProjectBeacon.Web/ProjectBeacon.Web.csproj -c Release -o /app
  && dotnet publish ProjectBeacon.DockerLogProxy/ProjectBeacon.DockerLogProxy.csproj -c Release -o /app/docker-log-proxy --no-restore \
     -p:Version=${BEACON_VERSION}
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble AS runtime
-# Keep the entire Debian runtime layer current with the configured repositories.
-# A package allowlist is insufficient: newly disclosed HIGH/CRITICAL CVEs can
-# affect packages that were not previously known to need an upgrade.
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
+# Keep the entire runtime layer current with the configured repositories.
+# The default .NET 11 images are Ubuntu Resolute based (the 11.0 tag resolves to
+# the same digest as 11.0-resolute), so apt-get applies; an allowlist is
+# insufficient because newly disclosed HIGH/CRITICAL CVEs can affect packages
+# that were not previously known to need an upgrade.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get clean \
