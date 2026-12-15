@@ -104,7 +104,7 @@ else
                                 <strong title="@task.Title">@task.Title</strong>
                                 <span>@ChromeLabels.Status(L, task.Status)</span>
                             </span>
-                            <PbProgress Value="@(task.SubStage is { } stage ? SubStageToPercent(stage) : 0)" />
+                            <PbProgress Value="@(task.SubStage is { } stage ? SubStageToPercent(stage) : 0)" AriaLabel="@L["Pipeline"]" />
                             <StatusChip Color="@ChipPalette.ForPriority(task.Priority)" Label="@ChromeLabels.Priority(L, task.Priority)" />
                         </a>
                     }
@@ -166,7 +166,7 @@ else
                             </span>
                             @if (LatestFor(device.Id)?.CpuPercent is { } cpu)
                             {
-                                <PbProgress Value="cpu" />
+                                <PbProgress Value="cpu" AriaLabel="@L["SystemLoad"]" />
                             }
                         </div>
                     }
