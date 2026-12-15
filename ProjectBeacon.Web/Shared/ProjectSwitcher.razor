@@ -8,9 +8,11 @@
 
 <MudMenu AnchorOrigin="Origin.BottomLeft" TransformOrigin="Origin.TopLeft" Dense="true" Disabled="@(_projects.Count == 0)">
     <ActivatorContent>
+        @* No aria-label: the visible kicker + project name form the accessible
+           name, so the name always matches what sighted users see (axe
+           label-content-name-mismatch). *@
         <button type="button"
                 class="beacon-project-switcher @Class"
-                aria-label="@L["SwitchProject"]"
                 disabled="@(_projects.Count == 0)"
                 @onclick="context.ToggleAsync">
             <span class="beacon-project-glyph">@Glyph</span>
