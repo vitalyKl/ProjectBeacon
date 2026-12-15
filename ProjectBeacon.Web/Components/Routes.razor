@@ -9,6 +9,7 @@
 @inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 
 <CascadingAuthenticationState>
+    <PageTitleSync />
     <Router AppAssembly="typeof(App).Assembly">
         <Found Context="routeData">
             @if (!ControlPlaneHostGuard.IsRouteAllowed(Navigation, Configuration))

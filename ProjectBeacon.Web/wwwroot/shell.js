@@ -80,3 +80,9 @@ window.beaconAttachments = {
     window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 };
+
+// Used by PageTitleSync: Blazor never pushes <PageTitle> to the document when
+// the page tree is interactive without prerender (dotnet/aspnetcore#53917).
+window.beaconShell.setTitle = function (title) {
+  document.title = title;
+};
