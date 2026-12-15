@@ -45,11 +45,17 @@ async function login(page) {
   if (await submit.count()) await submit.click();
   else await page.keyboard.press('Enter');
   await nav;
+  // The waitForURL predicate also resolves on the error state; a failed
+  // operator login must abort instead of recording every route as REDIRECT.
+  if (new URL(page.url()).pathname.startsWith('/control/login')) {
+    throw new Error('operator login failed for ' + LOGIN);
+  }
 }
 
 (async () => {
   const browser = await chromium.launch();
   const results = [];
+  const failures = [];
   fs.mkdirSync(OUT, { recursive: true });
 
   // Unauthenticated boundary check.
@@ -84,19 +90,28 @@ async function login(page) {
       : 'UNEXPECTED status=' + status;
     const snippet = text.replace(/\s+/g, ' ').trim().slice(0, 120);
     results.push(`${verdict.padEnd(24)} ${r.path} | ${snippet}`);
+    if (verdict !== 'ACCESS') failures.push(r.path + ' -> ' + verdict);
     await page.screenshot({ path: path.join(OUT, r.name + '.png'), fullPage: true });
   }
 
   for (const r of negativeRoutes) {
     const resp = await page.goto(BASE + r.path, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => null);
     await page.waitForTimeout(300);
-    results.push(`NEGATIVE ${r.path} -> status=${resp ? resp.status() : 'n/a'} (expected 404 on control host)`);
+    const status = resp ? resp.status() : 0;
+    const verdict = status === 404 ? 'NEGATIVE-OK' : 'NEGATIVE-FAIL status=' + status;
+    results.push(`${verdict.padEnd(24)} ${r.path} (expected 404 on control host)`);
+    if (status !== 404) failures.push('negative ' + r.path + ' status=' + status);
   }
 
   await browser.close();
   const report = results.join('\n');
   fs.writeFileSync(path.join(OUT, 'control-plane-matrix.md'), report, 'utf8');
   console.log(report);
+  if (failures.length) {
+    // The report is written either way; the exit code reflects a broken boundary.
+    console.log('FAILURES: ' + failures.join('; '));
+    process.exitCode = 1;
+  }
 })().catch((e) => {
   console.error(e);
   process.exit(1);

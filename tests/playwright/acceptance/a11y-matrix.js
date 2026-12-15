@@ -29,7 +29,7 @@ const authPages = [
   { path: '/chat', name: 'chat' },
 ];
 
-async function runAxe(page, name, results) {
+async function runAxe(page, name, note, results) {
   await page.addScriptTag({ content: axeSource });
   const report = await page.evaluate(async () => {
     // @ts-expect-error axe injected above
@@ -39,7 +39,7 @@ async function runAxe(page, name, results) {
   const summary = violations
     .map((v) => `${v.impact}:${v.id}(${v.nodes.length})`)
     .join(', ');
-  results.push(`${name.padEnd(13)} violations=${violations.length}${summary ? ' | ' + summary : ''}`);
+  results.push(`${name.padEnd(13)} violations=${violations.length}${note ? ' ' + note : ''}${summary ? ' | ' + summary : ''}`);
   return violations.length;
 }
 
@@ -54,7 +54,7 @@ async function runAxe(page, name, results) {
     for (const p of anonymousPages) {
       await page.goto(BASE + p.path, { waitUntil: 'networkidle', timeout: 20000 });
       await page.waitForTimeout(600);
-      await runAxe(page, p.name, results);
+      await runAxe(page, p.name, `url=${new URL(page.url()).pathname}`, results);
     }
     await ctx.close();
   }
@@ -72,6 +72,8 @@ async function runAxe(page, name, results) {
     if (await submit.count()) await submit.click();
     else await page.keyboard.press('Enter');
     await nav;
+    // A failed login must not be scanned as if it were the authenticated pages.
+    if (page.url().includes('login?error')) throw new Error('login failed for ' + LOGIN);
     for (const p of authPages) {
       try {
         await page.goto(BASE + p.path, { waitUntil: 'networkidle', timeout: 15000 });
@@ -79,7 +81,11 @@ async function runAxe(page, name, results) {
         // networkidle may not settle with SignalR; continue with current DOM.
       }
       await page.waitForTimeout(900);
-      await runAxe(page, p.name, results);
+      // Record the settled URL so a swallowed navigation timeout can never
+      // silently label one page's DOM as another page's violations.
+      const finalPath = new URL(page.url()).pathname;
+      const note = finalPath === p.path ? `url=${finalPath}` : `URL-MISMATCH(final=${finalPath})`;
+      await runAxe(page, p.name, note, results);
     }
     await ctx.close();
   }

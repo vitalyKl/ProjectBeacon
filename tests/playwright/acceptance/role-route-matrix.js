@@ -78,9 +78,13 @@ function classify(finalUrl, requestedPath, bodyText) {
   const requested = new URL(requestedPath, BASE).pathname;
   const text = (bodyText || '').toLowerCase();
   if (cur.pathname === requested) {
-    // Page rendered at the requested route. Check for explicit denial markers.
-    if (/(no access|access denied|not a member|permission|forbidden|403|404|не найден|нет доступа)/.test(text)
-        && text.length < 4000) {
+    // Only explicit authorization-denial markers count as DENIED. A broader
+    // substring match previously misfired on innocuous hint text containing
+    // the word "permission" (cold-review finding 1): owners were recorded as
+    // DENIED on /projects/new because the creation form renders a hint about
+    // server-side permission re-checks. Localized denial copy is not detected
+    // and surfaces as ACCESS with its body snippet, so a human reviews it.
+    if (/(access denied|no access|forbidden|\b403\b)/.test(text)) {
       return 'DENIED';
     }
     return 'ACCESS';
@@ -93,11 +97,20 @@ function classify(finalUrl, requestedPath, bodyText) {
   const browser = await chromium.launch();
   const results = [];
 
+  try {
   for (const role of roles) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
-    await login(page, role.login);
     results.push(`## ${role.login} — ${role.label}`);
+    try {
+      await login(page, role.login);
+    } catch (e) {
+      // One role's login anomaly must not discard the other roles' results.
+      results.push(`ROLE-ERROR login failed: ${e.message}`);
+      results.push('');
+      await ctx.close();
+      continue;
+    }
     for (const r of customerRoutes) {
       let outcome = 'ERR';
       let detail = '';
@@ -123,14 +136,16 @@ function classify(finalUrl, requestedPath, bodyText) {
     results.push('');
     await ctx.close();
   }
-
-  await browser.close();
-  const report = results.join('\n');
-  const reportFile = path.join(OUT, 'role-route-matrix.md');
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(reportFile, report, 'utf8');
-  console.log(report);
-  console.log('report written to ' + reportFile);
+  } finally {
+    // The report is always written, even when a role or the browser failed mid-run.
+    await browser.close();
+    const report = results.join('\n');
+    const reportFile = path.join(OUT, 'role-route-matrix.md');
+    fs.mkdirSync(OUT, { recursive: true });
+    fs.writeFileSync(reportFile, report, 'utf8');
+    console.log(report);
+    console.log('report written to ' + reportFile);
+  }
 })().catch((e) => {
   console.error(e);
   process.exit(1);

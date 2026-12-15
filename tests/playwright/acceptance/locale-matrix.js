@@ -19,6 +19,17 @@ const PASSWORD = 'P15-e2e-pass-2026';
 const LOGIN = process.env.BEACON_ACCEPT_LOGIN || 'acc-orgowner';
 
 const cultures = ['en', 'ru', 'de', 'ja', 'zh'];
+// One localized string per culture that appears in the main shell, taken from
+// the compiled resx values (en neutral, ru Overview, de Tasks, ja/zh Dashboard).
+// Presence of the token is recorded per page as informational evidence that the
+// culture cookie actually reached the rendered page.
+const cultureTokens = {
+  en: 'Overview',
+  ru: 'Обзор',
+  de: 'Aufgaben',
+  ja: 'ダッシュボード',
+  zh: '仪表板',
+};
 const pages = [
   { path: '/dashboard', name: 'dashboard' },
   { path: '/board', name: 'board' },
@@ -45,6 +56,8 @@ const pages = [
   if (await submit.count()) await submit.click();
   else await page.keyboard.press('Enter');
   await nav;
+  // A failed login must not be scanned as if it were the authenticated pages.
+  if (page.url().includes('login?error')) throw new Error('login failed for ' + LOGIN);
 
   const results = [];
   const enText = {};
@@ -64,10 +77,19 @@ const pages = [
       let localized = 'baseline';
       if (culture === 'en') enText[p.name] = hash;
       else localized = hash === enText[p.name] ? 'SAME-AS-EN (not localized?)' : 'differs';
+      // Deterministic evidence that the culture cookie reached the page:
+      // the document lang attribute and one localized token. The hash diff
+      // alone cannot distinguish localization from transient UI content.
+      const lang = await page.evaluate(() => document.documentElement.lang);
+      const langNote = lang === culture ? 'lang-ok' : `lang-mismatch(${lang})`;
+      const token = cultureTokens[culture];
+      const tokenNote = text.includes(token) ? 'token-ok' : 'token-miss';
+      const finalPath = new URL(page.url()).pathname;
+      const urlNote = finalPath === p.path ? '' : ` URL-MISMATCH(final=${finalPath})`;
       const dir = path.join(OUT, culture);
       fs.mkdirSync(dir, { recursive: true });
       await page.screenshot({ path: path.join(dir, p.name + '.png'), fullPage: false });
-      results.push(`${culture} ${p.name.padEnd(13)} hash=${hash} ${localized}`);
+      results.push(`${culture} ${p.name.padEnd(13)} hash=${hash} ${localized} ${langNote} ${tokenNote}${urlNote}`);
     }
   }
 
