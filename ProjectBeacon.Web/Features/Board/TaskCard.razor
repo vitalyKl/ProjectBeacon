@@ -18,7 +18,7 @@
     }
     @if (Task.Status == "InProgress" && Task.SubStage.HasValue)
     {
-        <MudProgressLinear Value="@(SubStageToPercent(Task.SubStage.Value))" Color="Color.Default" Class="mt-2 beacon-track" />
+        <MudProgressLinear Value="@(SubStageToPercent(Task.SubStage.Value))" Color="Color.Default" Class="mt-2 beacon-track" aria-label="@L["Pipeline"]" />
     }
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mt-2">
         <StatusChip Color="@ChipPalette.ForStatus(Task.Status)" Label="@ChromeLabels.Status(L, Task.Status)" />
