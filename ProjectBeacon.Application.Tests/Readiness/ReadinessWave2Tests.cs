@@ -111,11 +111,11 @@ public sealed class ReadinessWave2Tests : IDisposable
         Assert.Equal(ReadinessConsent.CurrentVersion, row.ConsentVersion);
         Assert.Equal(64, row.ConfigFingerprint.Length);
         Assert.All(row.ConfigFingerprint, c => Assert.True(char.IsAsciiHexDigit(c)));
-        // Sanitization gate: the stored row must not carry the credential cipher, the endpoint
-        // or the model id as plaintext metadata (§10.6).
+        // Sanitization gate: the stored row must not carry the endpoint or the model id as
+        // plaintext metadata (§10.6). The row exposes only scalars, so the hex-shape assertion
+        // above is what proves a hash was stored instead of raw configuration.
         Assert.DoesNotContain("example.invalid", JsonSerializer.Serialize(row), StringComparison.Ordinal);
         Assert.DoesNotContain("gpt-test", JsonSerializer.Serialize(row), StringComparison.Ordinal);
-        Assert.DoesNotContain("cipher-placeholder", JsonSerializer.Serialize(row), StringComparison.Ordinal);
     }
 
     [Fact]

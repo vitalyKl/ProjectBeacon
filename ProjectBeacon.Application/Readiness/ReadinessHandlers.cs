@@ -371,7 +371,8 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
             row => row.UserId == userId
                 && row.TargetKind == targetKind
                 && row.TargetId == targetId, ct);
-        if (existing is null)
+        var inserted = existing is null;
+        if (inserted)
         {
             existing = ReadinessCheck.Create(
                 userId, targetKind, targetId, projectId,
@@ -390,11 +391,13 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException) when (inserted)
         {
-            // Two concurrent first-ever runs for one target can both pass the lookup above;
-            // the loser hits the unique index. Return the committed row instead of letting a
-            // raw database exception escape as a 500-class failure.
+            // Only the INSERT branch races: two concurrent first-ever runs for one target both
+            // pass the lookup above, and the loser hits the unique index. Recover with the
+            // committed row instead of letting a raw database exception escape as a 500. On the
+            // UPDATE branch any write failure is rethrown: recovering there could silently
+            // discard the new run and report the previous one as a success.
             var committed = await db.ReadinessChecks.AsNoTracking().FirstOrDefaultAsync(
                 row => row.UserId == userId
                     && row.TargetKind == targetKind
