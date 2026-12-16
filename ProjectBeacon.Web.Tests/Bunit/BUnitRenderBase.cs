@@ -43,12 +43,18 @@ public abstract class BUnitRenderBase : IAsyncDisposable
     protected BeaconDbContext DbContext => _dbContext;
 
     private readonly BeaconDbContext _dbContext;
+    private readonly System.Globalization.CultureInfo _previousCulture;
+    private readonly System.Globalization.CultureInfo _previousUICulture;
 
     protected BUnitRenderBase()
     {
         // The render tests assert English resource strings; the host machine's
-        // UI culture must not leak into them (CI runners are en, local machines
-        // may not be). Pin the thread culture for the synchronous render.
+        // culture must not leak into them. The process-wide default is set once
+        // at module init (TestCultureInitializer); here the current thread is
+        // pinned and the previous value remembered for DisposeAsync, so a later
+        // test on the same thread does not inherit this one's culture.
+        _previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+        _previousUICulture = System.Globalization.CultureInfo.CurrentUICulture;
         var testCulture = new System.Globalization.CultureInfo("en");
         System.Globalization.CultureInfo.CurrentCulture = testCulture;
         System.Globalization.CultureInfo.CurrentUICulture = testCulture;
@@ -159,6 +165,10 @@ public abstract class BUnitRenderBase : IAsyncDisposable
         await _bunit.DisposeAsync();
         _dbContext.Dispose();
         _sqliteConnection.Dispose();
+        // xunit v3 disposes the test class on the same thread that ran it, so
+        // restoring here returns the thread to the culture the harness had.
+        System.Globalization.CultureInfo.CurrentCulture = _previousCulture;
+        System.Globalization.CultureInfo.CurrentUICulture = _previousUICulture;
     }
 
     private sealed class TestHostEnvironment(string environmentName) : IHostEnvironment
