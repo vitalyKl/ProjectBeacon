@@ -141,6 +141,13 @@ async function main() {
     for (const route of PAGES) {
       await page.goto(BASE + route, { waitUntil: 'domcontentloaded', timeout: 20000 });
       await page.waitForTimeout(1200);
+      // Record the settled URL so a swallowed redirect can never label one
+      // page's DOM as another route's violations (same guard as a11y-matrix).
+      const settled = new URL(page.url()).pathname;
+      if (settled !== route) {
+        record(route, 'FAIL', `settled URL ${settled} is not the audited route ${route}`);
+        continue;
+      }
       await auditPage(page, route);
     }
   } finally {
