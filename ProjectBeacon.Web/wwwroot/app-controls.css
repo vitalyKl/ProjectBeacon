@@ -276,3 +276,29 @@
     outline-offset: 2px;
 }
 
+/* WCAG 2.2 target size (2026-12-16 audit follow-up): the numeric field spin
+   buttons and the inline caption links render below the 24px target size on
+   dense settings forms. Enlarge the targets without changing the visual
+   weight: the spin buttons get a 24px box and the caption links an
+   inline-flex box at least 24px high. */
+/* MudBlazor resets the spin buttons with min-width/min-height: unset at a
+   higher specificity, so the override names the same control chain plus the
+   page-scoped class to win without !important. */
+.mud-input-control.mud-input-number-control.beacon-numeric-field .mud-input-numeric-spin > button {
+    min-width: 24px;
+    min-height: 24px;
+}
+
+/* Two 24px spin buttons need a 48px input box, otherwise the arrow column
+   overflows the 42px dense input. */
+.beacon-numeric-field .mud-input {
+    min-height: 48px;
+}
+
+.beacon-parent-link,
+.beacon-inline-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+}
+

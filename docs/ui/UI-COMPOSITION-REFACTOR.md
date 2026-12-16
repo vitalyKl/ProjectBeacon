@@ -54,7 +54,7 @@ The work is split into reviewable increments. Each increment should avoid unrela
 - [x] Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths. (2026-12-16: `responsive-matrix.js` — six main customer pages at all eight widths, `scrollWidth == innerWidth` everywhere, zero horizontal overflow; screenshots captured at 1920 and 430, the two widths the committed baseline lacked.)
 - [x] Check long labels, dense tables, empty/loading/error states, keyboard focus and horizontal overflow in a running browser. (2026-12-16: German (longest of the five cultures) overflow pass at 430/360 clean; empty/loading/error states verified by `tests/playwright/acceptance/state-matrix.js`; keyboard focus stops covered above.)
 - [x] Update the Inbox render test to assert the local action area; the page title is now intentionally owned by MainLayout.
-- [ ] Enlarge the sub-24px interactive targets on /settings/workstations (eight 22x21 icon buttons and two 15px-high inline links) to WCAG 2.2 target size. (Found 2026-12-16 by the a11y-tree audit; recorded as a follow-up, not yet fixed.)
+- [x] Enlarge the sub-24px interactive targets on /settings/workstations (eight 22x21 icon buttons and two 15px-high inline links) to WCAG 2.2 target size. (Found 2026-12-16 by the a11y-tree audit; fixed 2026-12-16: numeric-field spin buttons get a 24px box via a page-scoped class that outranks MudBlazor's `min-width/min-height: unset` reset, dense numeric inputs grow to 48px so the arrow column fits, and the shell parent link plus the caption link become inline-flex boxes at least 24px high; the a11y-tree audit now reports `tap-targets<24px: 0` on the page.)
 
 ## Acceptance criteria
 

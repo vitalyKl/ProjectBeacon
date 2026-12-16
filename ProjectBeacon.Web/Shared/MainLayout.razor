@@ -57,7 +57,7 @@
             <div class="beacon-page-subtitle">
                 @if (!string.IsNullOrEmpty(_parentHref))
                 {
-                    <a href="@_parentHref">@_parentLabel</a>
+                    <a class="beacon-parent-link" href="@_parentHref">@_parentLabel</a>
                     <span aria-hidden="true"> · </span>
                 }
                 @_pageSubtitle
