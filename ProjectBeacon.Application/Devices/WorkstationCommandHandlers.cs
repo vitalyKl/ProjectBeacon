@@ -938,8 +938,15 @@ public class ReportCommandProgressHandler : ICommandHandler<ReportCommandProgres
                     .Select(project => project.OrgId)
                     .FirstOrDefaultAsync(ct);
                 if (attentionOrgId != Guid.Empty)
+                {
                     await Application.Attention.CustomerAttentionStager
                         .StagePipelineFormAwaitingAnswerAsync(db, session, activity, attentionOrgId, now, ct);
+
+                    // The progress lane persists everything else through guarded ExecuteUpdate
+                    // calls; the tracked pointer rows need an explicit flush before the
+                    // transaction commits, otherwise the commit would silently drop them.
+                    await db.SaveChangesAsync(ct);
+                }
             }
 
             // Renew only while this generation remains Running. This also prevents a heartbeat

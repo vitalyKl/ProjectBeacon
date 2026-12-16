@@ -3,7 +3,9 @@ namespace ProjectBeacon.Application.Tests.Attention;
 using Application.Attention;
 using Application.Authorization;
 using Application.Common;
+using Application.Devices;
 using Application.Persistence;
+using System.Text.Json;
 using Domain.Common;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
@@ -21,7 +23,7 @@ using ProjectBeacon.Application.Tests;
 /// form-pinned workstation responder, the feed hides it once the form is answered or the
 /// responder loses the binding, and the unread count mirrors the list. The staging unit of
 /// work itself is exercised through the stager because the workstation progress lane owns the
-/// transaction; the transition guard and idempotency key are pinned here.
+/// transaction; the transition guard is pinned by driving the progress handler end to end.
 /// </summary>
 public sealed class PipelineFormAttentionWave3Tests : IDisposable
 {
@@ -97,19 +99,74 @@ public sealed class PipelineFormAttentionWave3Tests : IDisposable
     }
 
     [Fact]
-    public async Task Stage_SameSnapshotTwice_CollapsesToOnePointer()
+    public async Task ProgressReport_NewWaitingTransition_StagesPointerOnce_RePollDoesNotRestage()
     {
-        var activity = WaitingActivity(forms: 1);
-        for (var attempt = 0; attempt < 2; attempt++)
-        {
-            await CustomerAttentionStager.StagePipelineFormAwaitingAnswerAsync(
-                _db, Session(), activity, _orgId, DateTime.UtcNow,
-                TestContext.Current.CancellationToken);
-            await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
+        var factory = HandlerSqlite.Factory(_connection);
+        var task = await _db.Tasks.FirstAsync(TestContext.Current.CancellationToken);
+        var reviewSession = PipelineSession.Create(
+            task.Id, _projectId, PipelineRole.Review, "Guard prompt");
+        reviewSession.Launch();
+        _db.PipelineSessions.Add(reviewSession);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        Assert.Single(await _db.CustomerAttentionItems
+        var device = await _db.DaemonDevices.AsNoTracking().SingleAsync(
+            row => row.Id == _deviceId, TestContext.Current.CancellationToken);
+        var command = WorkstationCommand.Create(
+            device.Id, WorkstationCommandKind.RunPipelineSession,
+            JsonSerializer.Serialize(new { sessionId = reviewSession.Id }), _projectId, _memberId);
+        command.Claim(TimeSpan.FromMinutes(5), "daemon-instance");
+        _db.WorkstationCommands.Add(command);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        const string progressJson =
+            """{"externalSessionId":"ws-guard","forms":[{"id":"form-1","title":"Approve?"}]}""";
+        var first = await new ReportCommandProgressHandler(factory).HandleAsync(
+            new ReportCommandProgressCommand(new ReportCommandProgressRequest(
+                command.Id, device.Id, 1, progressJson)),
+            TestContext.Current.CancellationToken);
+        Assert.True(first.Success, first.Error);
+
+        var pointer = Assert.Single(await _db.CustomerAttentionItems.AsNoTracking()
+            .Where(item => item.SourceId == reviewSession.Id)
             .ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1, pointer.SourceRevision);
+        Assert.Equal(_memberId, pointer.RecipientUserId);
+
+        // A re-poll of the already waiting session must not stage a second pointer.
+        var attempts = (await _db.WorkstationCommands.AsNoTracking().SingleAsync(
+            row => row.Id == command.Id, TestContext.Current.CancellationToken)).Attempts;
+        var rePoll = await new ReportCommandProgressHandler(factory).HandleAsync(
+            new ReportCommandProgressCommand(new ReportCommandProgressRequest(
+                command.Id, device.Id, attempts + 1, progressJson)),
+            TestContext.Current.CancellationToken);
+        Assert.True(rePoll.Success, rePoll.Error);
+
+        Assert.Single(await _db.CustomerAttentionItems.AsNoTracking()
+            .Where(item => item.SourceId == reviewSession.Id)
+            .ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Stage_FormCountShrinks_StagesNewRevisionInsteadOfColliding()
+    {
+        // A waiting cycle whose snapshot loses an unanswered form (the durable transcript only
+        // preserves answered forms) must still stage: the revision is a per-session counter, not
+        // the snapshot's form count.
+        await CustomerAttentionStager.StagePipelineFormAwaitingAnswerAsync(
+            _db, Session(), WaitingActivity(forms: 2), _orgId, DateTime.UtcNow,
+            TestContext.Current.CancellationToken);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var shrunk = WaitingActivity(forms: 1);
+        await CustomerAttentionStager.StagePipelineFormAwaitingAnswerAsync(
+            _db, Session(), shrunk, _orgId, DateTime.UtcNow,
+            TestContext.Current.CancellationToken);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var revisions = (await _db.CustomerAttentionItems.AsNoTracking()
+            .Select(item => item.SourceRevision)
+            .ToListAsync(TestContext.Current.CancellationToken)).OrderBy(rev => rev).ToArray();
+        Assert.Equal([1, 2], revisions);
     }
 
     [Fact]
@@ -227,7 +284,12 @@ public sealed class PipelineFormAttentionWave3Tests : IDisposable
         var list = new List<PipelineActivityFormV1>();
         for (var index = 0; index < forms; index++)
             list.Add(new PipelineActivityFormV1 { Id = $"form-{index + 1}", Title = "Approve?" });
-        return new PipelineActivityV1 { DeviceId = _deviceId.ToString("D"), Forms = list };
+        return new PipelineActivityV1
+        {
+            DeviceId = _deviceId.ToString("D"),
+            ExternalSessionId = "ws-family-two",
+            Forms = list,
+        };
     }
 
     private PipelineActivityV1 AnsweredActivity(int forms)
@@ -243,7 +305,12 @@ public sealed class PipelineFormAttentionWave3Tests : IDisposable
             });
         }
 
-        return new PipelineActivityV1 { DeviceId = _deviceId.ToString("D"), Forms = list };
+        return new PipelineActivityV1
+        {
+            DeviceId = _deviceId.ToString("D"),
+            ExternalSessionId = "ws-family-two",
+            Forms = list,
+        };
     }
 
     private Guid SeedUser(string login)

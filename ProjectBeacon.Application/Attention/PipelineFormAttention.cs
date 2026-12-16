@@ -19,8 +19,15 @@ using Microsoft.EntityFrameworkCore;
 /// </summary>
 internal static class PipelineFormAttention
 {
+    /// <summary>
+    /// Whether the snapshot carries at least one unanswered form. The workstation session id is
+    /// required, mirroring the canonical waiting screen and the reply path, which both refuse to
+    /// drive a session without it: a pointer for such a session would point the feed at a screen
+    /// that can never answer it.
+    /// </summary>
     internal static bool HasUnansweredForm(PipelineActivityV1? activity) =>
         activity is not null
+        && !string.IsNullOrWhiteSpace(activity.ExternalSessionId)
         && activity.Forms.Any(form => !string.IsNullOrWhiteSpace(form.Id) && form.Answer is null);
 
     internal static bool TryGetFormDeviceId(PipelineActivityV1? activity, out Guid deviceId)
