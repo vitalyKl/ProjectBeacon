@@ -777,7 +777,7 @@ This closes only the deterministic non-LLM guardrail. Notification recipients/ev
 
 - CI/merge PR #285/#286 completed; ProjectSwitcher and create-in-existing-Org UX are merged. Customer Organization UI PR #301 merged after exact-head Linux/Windows/macOS CI; browser verification remains open.
 - PR #298 runtime inherited-role authorization and PR #300 Project Settings tabs are merged. Real source for task/branch/PR/GitLand/release state for aggregated Delivery view — Phase 4.
-- Точный состав actionable events и их retention — Phase 6.
+- Точный состав actionable events и их retention — Phase 6; закрыто 2026-12-16: правила утверждены в §10 контракта [customer-attention-notifications-readiness-contract-2026-12-09.md](customer-attention-notifications-readiness-contract-2026-12-09.md).
 - Search index/filters, объемы данных и авторизация на запрос — Phase 6.
 - Возможность безопасного переиспользования session state между Dock и /chat — Phase 2.
 - Фактическая parity ролей и настроек между Agents и Workstations — Phase 1.
@@ -791,7 +791,7 @@ This closes only the deterministic non-LLM guardrail. Notification recipients/ev
 - [x] Align proxy reload/unload with the target matrix: Human Project/Org Owner/Admin only at both Application handler and Agents UI.
 - [x] Ensure a request project id cannot differ from the resolved tenant project.
 - [x] Add regression coverage for Member denial, Owner success, wrong-scope denial and unavailable supervisor behavior.
-- [ ] Decide whether personal model backend/template configuration should remain account-owned or move to the target matrix's Project/Org Owner/Admin boundary; no behavior change made pending product-contract confirmation. — Decided 2026-12-16: stays account-owned; revisit only on billing/quota enforcement or an org-level model governance requirement (contract doc §10.7). No behavior change.
+- [x] Decide whether personal model backend/template configuration should remain account-owned or move to the target matrix's Project/Org Owner/Admin boundary; no behavior change made pending product-contract confirmation. — Decided 2026-12-16: stays account-owned; revisit only on billing/quota enforcement or an org-level model governance requirement (contract doc §10.7). No behavior change.
 
 
 ## 2026-12-04 — Pipeline review verdict authorization

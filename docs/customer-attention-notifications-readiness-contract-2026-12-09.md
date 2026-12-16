@@ -180,13 +180,13 @@ This proposal changes no runtime behavior, database schema, billing, audit reten
 
 ## 10. Approved decisions (2026-12-16)
 
-The product owner approved the recommendations below after the audit-fix waves merged (PR #588/#589/#590). These decisions close the §7 questions; schema and implementation still follow §9 order and the §8 gates. No runtime behavior, schema or permission changes are included by this section.
+The product owner approved the recommendations below after the audit-fix waves merged (PR #588/#589/#590). These decisions close the §7 questions except the refresh-mechanism question, which stays open until the §5 Blazor-circuit measurement is done; schema and implementation still follow §9 order and the §8 gates. No runtime behavior, schema or permission changes are included by this section.
 
 ### 10.1 First-release event kinds and recipients
 
-- Family 1 (first release): Proposal Inbox review transitions (proposal awaiting review, conflicted proposal). Recipients: exactly the users for whom the existing Proposal Inbox review authorization of that Proposal holds at creation time; no broader audience, no new rights.
+- Family 1 (first release): Proposal Inbox review transitions (proposal awaiting review, conflicted proposal). Only sources that own a Proposal row qualify. Inbox governance drafts (Proposed Decision/Constraint, NeedsReview context drafts) are NOT in Family 1 — see the deferred list below. Recipients: exactly the users for whom the existing Proposal Inbox review authorization of that Proposal holds at creation time; no broader audience, no new rights.
 - Family 2 (after the family-1 recipient-resolver and idempotency tests pass): Pipeline form waiting events. Recipient: the direct ProjectMember who owns the non-revoked workstation still attached to the exact ProjectRuntime of the session (the responder rule reconciled in the audit plan). A user who can see but cannot answer receives nothing.
-- All other candidate sources (workstation command results, device health, release/publication, invitations, billing): no recipients and no events until their own per-source recipient contract and resolver tests exist. Missing recipient identity (e.g. legacy command rows without `RequestedByUserId`, invite rows without a user identity) means "no recipient", never a guessed broadcast.
+- All other candidate sources (workstation command results, device health, release/publication, invitations, billing) and Inbox governance drafts (Proposed Decision/Constraint, NeedsReview context drafts): no recipients and no events until their own per-source recipient contract and resolver tests exist. Governance drafts own no Proposal row, and when enabled their recipients must match the governance review authorization (manager-only), never the Inbox list gate. Missing recipient identity (e.g. legacy command rows without `RequestedByUserId`, invite rows without a user identity) means "no recipient", never a guessed broadcast.
 - Security/operator events stay out of the customer feed completely (recommended option in §4); they remain AuditEvent-only.
 
 ### 10.2 Deduplication and collapse
@@ -208,7 +208,7 @@ The product owner approved the recommendations below after the audit-fix waves m
 
 ### 10.5 Retention and erasure
 
-- Single retention rule for the first release: a pointer hidden because its source resolved or became invisible is purged 30 days after hiding. No second retention tier and no separate history view.
+- Single retention rule for the first release: a pointer hidden because its source resolved or became invisible is purged 30 days after hiding. A pointer dismissed while its source remains actionable is purged 30 days after dismissal. A read pointer stays in the active feed until its source resolves or becomes invisible, then follows the hiding rule. No second retention tier and no separate history view.
 - User disabled, leaves the Org, or loses Project access: the source re-authorization on list/open hides the pointer immediately; the purge clock starts then.
 - Account erasure request: all rows for that UserId are purged.
 - Project soft-delete/restore: pointers become inert on delete (source invisible) and revive only if the source becomes actionable and visible again; Project purge purges rows referencing purged sources.
@@ -229,8 +229,13 @@ The product owner approved the recommendations below after the audit-fix waves m
 
 ### 10.8 Human reviewer assignment contract (draft; rights unchanged until persisted)
 
-- Approvals by non-admin Members remain forbidden until this contract is persisted and enforced; today's Owner/Admin-only approval behavior is unchanged.
-- Contract shape: an explicit assignment row per (Proposal, ReviewerUserId) with assigned-by UserId, assigned-at and revoked-at; assignment is created/revoked only by users holding the Proposal's existing review authorization (no self-assignment by a Member without it).
-- Granting review/approval rights to a non-admin Member requires: an active, non-revoked assignment row; re-validation of the assignment on every approval attempt inside the mutation coordinator; and an AuditEvent for assignment create/revoke.
-- The Proposal Inbox lists assigned reviewers per Proposal and surfaces the assignment controls to authorized actors only; the Inbox remains the action surface.
+- Surface: pipeline task verdict approval (Approve/ReopenSubtask), the gap plan item 804 and the audit journal describe. Today non-admin Members cannot approve or reopen task verdicts (Project/Org Owner/Admin only); ordinary Proposal review stays member-reviewable and governance Proposal review stays manager-only. Neither is changed by this contract. Approval rights for non-admin Members on task verdicts remain forbidden until this contract is persisted and enforced.
+- Contract shape: an explicit assignment row per (TaskId, ReviewerUserId) with assigned-by UserId, assigned-at and revoked-at; assignment is created/revoked only by users holding Project/Org Owner/Admin on the task's project; no self-assignment.
+- Granting approval rights to a non-admin Member requires: an active, non-revoked assignment row; re-validation of the assignment on every approval attempt inside the pipeline/release mutation coordinator; and an AuditEvent for assignment create/revoke.
+- The Task Detail surface lists the assigned reviewer and exposes the assignment controls to Owner/Admin only; the Proposal Inbox is not part of this contract and keeps its existing review semantics.
 - Persistence, handlers and tests for this contract are a separate implementation wave; this section is the contract text they must implement.
+
+### 10.9 Bell and Attention UI
+
+- No bell or badge in the first release. The decorative-bell prohibition stays until a durable source, recipient semantics and the read/dismiss model actually ship, and the Attention UI (route plus unread count) ships only together with the §9 step 6 refresh path selected after the §5 measurement.
+- When those preconditions ship, a bell may replace the route entry point as the attention surface; until then no bell, badge or decorative attention indicator is added.
