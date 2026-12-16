@@ -572,7 +572,18 @@ public sealed class RunPipelineSessionDispatchTests
             Assert.Contains("server no longer accepts progress", error!, StringComparison.OrdinalIgnoreCase);
             Assert.True(tokenHandler.ProgressRequests >= 1,
                 "The initial progress request must be rejected; the terminal best-effort report may also be rejected.");
-            Assert.True(provider.CancellationObserved);
+            // The runtime cancels the chat loop when the server rejects progress, but the
+            // provider's cancellation callback runs on a thread-pool thread and can land
+            // just after ExecuteAsync returns; give it a bounded window instead of
+            // asserting the flag immediately.
+            var cancellationObserved = false;
+            for (var attempt = 0; attempt < 100 && !cancellationObserved; attempt++)
+            {
+                cancellationObserved = provider.CancellationObserved;
+                if (!cancellationObserved) await Task.Delay(50);
+            }
+            Assert.True(cancellationObserved,
+                "The provider must observe cancellation after the progress revocation aborts the runtime.");
         }
         finally
         {
