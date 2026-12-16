@@ -174,6 +174,8 @@ public class UpsertContextNodeHandler
                         : command.Request.Source == ContextSource.Native
                             ? ("Human", command.Request.SourcePath)
                             : ("System", command.Request.SourcePath);
+                await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                    db, existing, DateTime.UtcNow, ct);
                 var saved = await _contentWriter.SaveAsync(
                     db, existing, attribution.Item1, attribution.Item2, ct);
                 if (!saved.Success)
@@ -181,12 +183,12 @@ public class UpsertContextNodeHandler
             }
             else
             {
+                await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                    db, existing, DateTime.UtcNow, ct);
                 await db.SaveChangesAsync(ct);
             }
 
             savedId = existing.Id;
-            await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
-                db, existing, DateTime.UtcNow, ct);
         }
         else
         {
@@ -210,6 +212,8 @@ public class UpsertContextNodeHandler
                     : ContextReviewState.NeedsReview);
 
             db.ContextSections.Add(section);
+            await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                db, section, DateTime.UtcNow, ct);
             var attribution = isDraft
                 ? ("Agent", authorId)
                 : command.Actor is not null
@@ -222,8 +226,6 @@ public class UpsertContextNodeHandler
             if (!saved.Success)
                 return Result.Failure<ContextSectionDto>(saved.Error ?? "Content version could not be saved.");
             savedId = section.Id;
-            await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
-                db, section, DateTime.UtcNow, ct);
         }
 
         await db.SaveChangesAsync(ct);

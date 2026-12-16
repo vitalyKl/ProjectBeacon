@@ -30,6 +30,9 @@ public sealed class CustomerAttentionWave1Tests : IDisposable
     private const string ClampBaseHash =
         "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
+    private const string StalePageBaseHash =
+        "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
     private readonly SqliteConnection _connection;
     private readonly BeaconDbContext _db;
     private readonly IDisposable _unscoped;
@@ -357,6 +360,82 @@ public sealed class CustomerAttentionWave1Tests : IDisposable
         Assert.NotNull(pointersAfterList.Single(item => item.RecipientUserId == _memberId).HiddenAt);
         Assert.All(pointersAfterList.Where(item => item.RecipientUserId != _memberId),
             item => Assert.Null(item.HiddenAt));
+    }
+
+    [Fact]
+    public async Task List_FullyStaleFullPageStillYieldsACursor()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var now = DateTime.UtcNow;
+        for (var index = 0; index < CustomerAttentionQuery.MaxPageSize; index++)
+        {
+            var resolved = Proposal.Create(
+                _projectId, null, null, null,
+                ContentTargetKind.ProjectDescription, _projectId,
+                ProposalOperation.Update, 1, StalePageBaseHash, "{}", "Rationale",
+                ProposalAuthorKind.Human, _ownerId, null, null, null,
+                $"attention-stale-page-v{index}", now.AddMinutes(index));
+            resolved.Accept(_ownerId, 2, "{}", now.AddMinutes(index));
+            _db.Proposals.Add(resolved);
+            _db.CustomerAttentionItems.Add(CustomerAttentionItem.Create(
+                _orgId, _projectId, AttentionSourceKind.Proposal, resolved.Id,
+                AttentionEventKind.ProposalAwaitingReview, 1, _memberId,
+                now.AddMinutes(index)));
+        }
+        for (var index = 0; index < 10; index++)
+        {
+            var pending = Proposal.Create(
+                _projectId, null, null, null,
+                ContentTargetKind.ProjectDescription, _projectId,
+                ProposalOperation.Update, 1, StalePageBaseHash, "{}", "Rationale",
+                ProposalAuthorKind.Human, _ownerId, null, null, null,
+                $"attention-live-page-v{index}", now.AddDays(-1).AddMinutes(index));
+            _db.Proposals.Add(pending);
+            _db.CustomerAttentionItems.Add(CustomerAttentionItem.Create(
+                _orgId, _projectId, AttentionSourceKind.Proposal, pending.Id,
+                AttentionEventKind.ProposalAwaitingReview, 1, _memberId,
+                now.AddDays(-1).AddMinutes(index)));
+        }
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ListCustomerAttentionItemsHandler(factory);
+        var first = await handler.HandleAsync(
+            new ListCustomerAttentionItemsQuery(Actor(_memberId), _projectId, null, 50),
+            TestContext.Current.CancellationToken);
+
+        // The newest page is entirely resolved sources: every pointer hides, but the feed
+        // is not exhausted — the cursor must still continue into the older live pointers.
+        Assert.Empty(first.Items);
+        Assert.NotNull(first.NextCursor);
+
+        var second = await handler.HandleAsync(
+            new ListCustomerAttentionItemsQuery(Actor(_memberId), _projectId, first.NextCursor, 50),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(10, second.Items.Count);
+        Assert.Null(second.NextCursor);
+    }
+
+    [Fact]
+    public async Task ImportFiles_StagesNeedsReviewDraftsInSameUnitOfWork()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var imported = await new ImportFilesHandler(factory).HandleAsync(new ImportFilesCommand(
+            _projectId,
+            [new ImportFileRequest("NOTES.md", "# Notes\n\nBody", "docs/NOTES.md")],
+            Actor(_ownerId)), TestContext.Current.CancellationToken);
+        Assert.True(imported.Success, imported.Error);
+        Assert.Equal(1, imported.Value);
+
+        var section = await _db.ContextSections.SingleAsync(
+            item => item.ProjectId == _projectId && item.Title == "NOTES",
+            TestContext.Current.CancellationToken);
+        Assert.Equal(ContextReviewState.NeedsReview, section.ReviewState);
+
+        var pointers = await _db.CustomerAttentionItems
+            .Where(item => item.SourceId == section.Id)
+            .ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(3, pointers.Count);
+        Assert.All(pointers, item => Assert.Equal(AttentionEventKind.ContextDraftNeedsReview, item.EventKind));
     }
 
     private async Task<Result<ProposalDto>> CreateProposalAsync(

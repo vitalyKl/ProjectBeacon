@@ -149,8 +149,12 @@ public sealed class ListCustomerAttentionItemsHandler
             item.Id, item.SourceKind, item.SourceId, item.EventKind,
             item.SourceRevision, item.CreatedAt, item.ReadAt is null)).ToList();
 
-        var nextCursor = page.Count == pageSize && visible.Count > 0
-            ? CustomerAttentionQuery.EncodeCursor(visible[^1])
+        // A full page always yields a cursor, even when every item on it turned out stale
+        // and hidden: the stale rows drop out of the next query through the HiddenAt filter,
+        // and emitting no cursor would misreport the feed as exhausted while older
+        // actionable pointers still exist (cold review finding, wave 1).
+        var nextCursor = page.Count == pageSize
+            ? CustomerAttentionQuery.EncodeCursor(page[^1])
             : null;
         return new ListCustomerAttentionItemsResult(dtos, nextCursor);
     }
@@ -289,6 +293,27 @@ public sealed class GetCustomerAttentionUnreadCountHandler
             db.CustomerAttentionItems.AsNoTracking(), recipientUserId);
         if (query.ProjectId is { } projectId)
             latest = latest.Where(item => item.ProjectId == projectId);
+
+        // Access revocation mirrors the feed as well: the list hides a pointer whose project
+        // read access was removed, so such a pointer must not keep counting as unread
+        // either (cold review residual, wave 1).
+        var projectIds = await latest.Select(item => item.ProjectId).Distinct().ToListAsync(ct);
+        if (projectIds.Count > 0)
+        {
+            var authorization = new AuthorizationService();
+            var readable = new List<Guid>(projectIds.Count);
+            foreach (var candidateProjectId in projectIds)
+            {
+                var permission = await authorization.CanAsync(
+                    db, query.Actor, ResourceType.Project, AuthAction.Read,
+                    projectId: candidateProjectId, ct: ct);
+                if (permission.Success)
+                    readable.Add(candidateProjectId);
+            }
+            if (readable.Count == 0)
+                return 0;
+            latest = latest.Where(item => readable.Contains(item.ProjectId));
+        }
 
         // The unread count mirrors the feed: a pointer whose source resolved, expired or
         // was soft-deleted is inert until the next list hides it, and must not keep

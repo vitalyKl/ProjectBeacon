@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Context;
 
 using Application.Common;
+using Application.Attention;
 using Application.Authorization;
 using Domain.Entities.Context;
 using Domain.Entities.Projects;
@@ -152,6 +153,12 @@ public class ImportFilesHandler
                         stagedRevisions.Add((existing.Id, existing.Revision));
                     }
                 }
+
+                // Imported NeedsReview drafts enter the attention feed in the same unit of
+                // work as the imported content, so the feed and the Inbox summary cannot
+                // diverge for the import path (cold review finding, wave 1).
+                await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                    db, existing ?? section, DateTime.UtcNow, ct);
             }
         }
 
