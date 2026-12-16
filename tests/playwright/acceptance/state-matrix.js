@@ -137,7 +137,7 @@ async function main() {
     await page.goto(BASE + '/board', { waitUntil: 'commit', timeout: 20000 });
     let loadingCaptured = false;
     for (let i = 0; i < 10 && !loadingCaptured; i++) {
-      if (await page.locator('[role="progressbar"][aria-label="Loading"]').count()) loadingCaptured = true;
+      if (await page.locator('[role="progressbar"][aria-label^="Loading"]').count()) loadingCaptured = true;
       else await page.waitForTimeout(100);
     }
     record('loading', '/board', loadingCaptured ? 'OK' : 'NOT-CAPTURED',
