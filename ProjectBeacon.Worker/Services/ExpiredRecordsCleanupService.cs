@@ -115,7 +115,8 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
                         (item.SourceKind == Domain.Enums.AttentionSourceKind.Proposal
                             && db.Proposals.Any(proposal => proposal.Id == item.SourceId
                                 && (proposal.Status == Domain.Enums.ProposalStatus.Pending
-                                    || proposal.Status == Domain.Enums.ProposalStatus.Conflicted)))
+                                    || proposal.Status == Domain.Enums.ProposalStatus.Conflicted)
+                                && proposal.ExpiresAt > now))
                         || (item.SourceKind == Domain.Enums.AttentionSourceKind.ContextSection
                             && db.ContextSections.Any(section => section.Id == item.SourceId
                                 && section.ReviewState == Domain.Enums.ContextReviewState.NeedsReview))

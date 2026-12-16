@@ -3,6 +3,7 @@ namespace ProjectBeacon.Worker.Tests;
 using Domain.Common;
 using Domain.Entities.Attention;
 using Domain.Entities.Chat;
+using Domain.Entities.Content;
 using Domain.Entities.Context;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
@@ -19,6 +20,9 @@ using ProjectBeacon.Worker.Services;
 
 public class ExpiredRecordsCleanupServiceTests : IDisposable
 {
+    private const string PurgeBaseHash =
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
     private readonly SqliteConnection _connection;
     private readonly BeaconDbContext _db;
     private readonly IDisposable _unscoped;
@@ -495,11 +499,26 @@ public class ExpiredRecordsCleanupServiceTests : IDisposable
             org.Id, project.Id, AttentionSourceKind.ContextSection, Guid.NewGuid(),
             AttentionEventKind.ContextDraftNeedsReview, 1, user.Id, now.AddDays(-10));
         freshDismissed.Dismiss(now.AddDays(-29));
+        var pendingProposal = Proposal.Create(
+            project.Id, null, null, null, ContentTargetKind.ProjectDescription, project.Id,
+            ProposalOperation.Update, 1, PurgeBaseHash, "{}", "Rationale",
+            ProposalAuthorKind.Human, user.Id, null, null, null,
+            "purge-attention-pending", now);
+        var acceptedProposal = Proposal.Create(
+            project.Id, null, null, null, ContentTargetKind.ProjectDescription, project.Id,
+            ProposalOperation.Update, 1, PurgeBaseHash, "{}", "Rationale",
+            ProposalAuthorKind.Human, user.Id, null, null, null,
+            "purge-attention-accepted", now.AddDays(-40));
+        acceptedProposal.Accept(user.Id, 2, "{}", now.AddDays(-35));
         var active = CustomerAttentionItem.Create(
-            org.Id, project.Id, AttentionSourceKind.Proposal, Guid.NewGuid(),
+            org.Id, project.Id, AttentionSourceKind.Proposal, pendingProposal.Id,
             AttentionEventKind.ProposalAwaitingReview, 1, user.Id, now.AddDays(-40));
+        var resolved = CustomerAttentionItem.Create(
+            org.Id, project.Id, AttentionSourceKind.Proposal, acceptedProposal.Id,
+            AttentionEventKind.ProposalAwaitingReview, 1, user.Id, now.AddDays(-40));
+        _db.AddRange(pendingProposal, acceptedProposal);
         _db.CustomerAttentionItems.AddRange(
-            staleHidden, freshHidden, staleDismissed, freshDismissed, active);
+            staleHidden, freshHidden, staleDismissed, freshDismissed, active, resolved);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var service = CreateService(_connection);
@@ -515,6 +534,10 @@ public class ExpiredRecordsCleanupServiceTests : IDisposable
         Assert.Contains(active.Id, remaining);
         Assert.DoesNotContain(staleHidden.Id, remaining);
         Assert.DoesNotContain(staleDismissed.Id, remaining);
+
+        // A pointer whose source resolved but whose recipient never listed again is
+        // inert; 30 days after staging the purge deletes it even though HiddenAt is null.
+        Assert.DoesNotContain(resolved.Id, remaining);
     }
 
 }

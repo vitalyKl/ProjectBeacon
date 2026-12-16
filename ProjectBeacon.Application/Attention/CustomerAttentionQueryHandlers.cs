@@ -181,7 +181,8 @@ public sealed class ListCustomerAttentionItemsHandler
                     : await authorization.CanAsync(db, actor, ResourceType.Project, AuthAction.Read,
                         projectId: item.ProjectId, ct: ct);
                 return proposalPermission.Success
-                    && proposal.Status is ProposalStatus.Pending or ProposalStatus.Conflicted;
+                    && proposal.Status is ProposalStatus.Pending or ProposalStatus.Conflicted
+                    && proposal.ExpiresAt > DateTime.UtcNow;
             case AttentionSourceKind.ContextSection:
                 var section = await db.ContextSections.AsNoTracking().FirstOrDefaultAsync(
                     entity => entity.Id == item.SourceId && entity.ProjectId == item.ProjectId, ct);
@@ -318,11 +319,13 @@ public sealed class GetCustomerAttentionUnreadCountHandler
         // The unread count mirrors the feed: a pointer whose source resolved, expired or
         // was soft-deleted is inert until the next list hides it, and must not keep
         // counting as unread in the meantime (contract §4 invariant 6, §10.5).
+        var nowUtc = DateTime.UtcNow;
         return await latest.CountAsync(item => item.ReadAt == null && (
             (item.SourceKind == AttentionSourceKind.Proposal
                 && db.Proposals.Any(proposal => proposal.Id == item.SourceId
                     && (proposal.Status == ProposalStatus.Pending
-                        || proposal.Status == ProposalStatus.Conflicted)))
+                        || proposal.Status == ProposalStatus.Conflicted)
+                    && proposal.ExpiresAt > nowUtc))
             || (item.SourceKind == AttentionSourceKind.ContextSection
                 && db.ContextSections.Any(section => section.Id == item.SourceId
                     && section.ReviewState == ContextReviewState.NeedsReview))

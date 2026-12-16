@@ -438,6 +438,35 @@ public sealed class CustomerAttentionWave1Tests : IDisposable
         Assert.All(pointers, item => Assert.Equal(AttentionEventKind.ContextDraftNeedsReview, item.EventKind));
     }
 
+    [Fact]
+    public async Task List_HidesExpiredPendingProposal()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var expired = Proposal.Create(
+            _projectId, null, null, null,
+            ContentTargetKind.ProjectDescription, _projectId,
+            ProposalOperation.Update, 1, ClampBaseHash, "{}", "Rationale",
+            ProposalAuthorKind.Human, _ownerId, null, null, null,
+            "attention-expired-v1", DateTime.UtcNow.AddDays(-40));
+        _db.Proposals.Add(expired);
+        _db.CustomerAttentionItems.Add(CustomerAttentionItem.Create(
+            _orgId, _projectId, AttentionSourceKind.Proposal, expired.Id,
+            AttentionEventKind.ProposalAwaitingReview, 1, _memberId, DateTime.UtcNow.AddDays(-40)));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // An expired proposal is dead to the Inbox and to Accept; the feed and the unread
+        // count must not disclose it while the expiry sweep has not hidden the pointer.
+        var list = await new ListCustomerAttentionItemsHandler(factory).HandleAsync(
+            new ListCustomerAttentionItemsQuery(Actor(_memberId), _projectId, null, 50),
+            TestContext.Current.CancellationToken);
+        Assert.Empty(list.Items);
+
+        var count = await new GetCustomerAttentionUnreadCountHandler(factory).HandleAsync(
+            new GetCustomerAttentionUnreadCountQuery(Actor(_memberId), _projectId),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(0, count);
+    }
+
     private async Task<Result<ProposalDto>> CreateProposalAsync(
         IBeaconDbFactory factory, Guid actorId, string idempotencyKey)
     {
