@@ -119,8 +119,10 @@ public static class CustomerAttentionStager
     /// forms, so the total form count can shrink when an unanswered form is dropped from a later
     /// snapshot, and a subsequent waiting cycle could then recompute an already-used revision and
     /// collide with the unique key. The counter is monotonic by construction, and the caller's
-    /// session row lock serializes concurrent staging for the same session; repeated delivery of
-    /// one waiting cycle is prevented by the caller's transition guard, not by the revision key.
+    /// session row lock serializes concurrent staging for the same session. Sequential repeated
+    /// delivery of one waiting cycle is prevented by the caller's transition guard; a concurrent
+    /// same-generation race can still stage an extra row, which the feed suppresses (newest
+    /// revision per source wins) as one dead invisible pointer.
     /// </summary>
     public static async Task StagePipelineFormAwaitingAnswerAsync(
         IBeaconDb db,

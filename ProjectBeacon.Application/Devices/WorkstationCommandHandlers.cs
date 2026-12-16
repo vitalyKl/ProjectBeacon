@@ -927,8 +927,12 @@ public class ReportCommandProgressHandler : ICommandHandler<ReportCommandProgres
 
             // Family 2 staging (notifications contract §10.1): a NEW transition into
             // WaitingForUser with an unanswered form stages the attention pointer for the
-            // form-pinned responder inside the same transaction. Re-polls of an already waiting
-            // session do not restage: the transition guard and the idempotency key both hold.
+            // form-pinned responder inside the same transaction. Re-polls of an already
+            // waiting session do not restage. A concurrent duplicate delivery of the same
+            // command generation can still race past this guard (both loads see the session
+            // as Active); the feed suppresses the extra row because the newest revision per
+            // source wins, so the race leaves one dead invisible pointer, never a visible
+            // duplicate.
             if (waitingForUser
                 && session.Status != SessionStatus.WaitingForUser
                 && Application.Attention.PipelineFormAttention.HasUnansweredForm(activity))
