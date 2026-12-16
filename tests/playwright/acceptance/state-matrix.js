@@ -130,10 +130,10 @@ async function main() {
     await shot(page, 'board-running');
 
     // --- loading: early capture of the board loading indicator -------------------
-    // The board loading bar (aria-label "Loading") renders only while _loading is
-    // true, and OnInitializedAsync clears it before the first render, so it is
-    // effectively unreachable. The pipeline track of InProgress cards (aria-label
-    // "Pipeline") persists and must not be counted as a loading indicator.
+    // The board loading bar (aria-label "Loading...") renders transiently while
+    // OnInitializedAsync is still pending; the persistent pipeline track of
+    // InProgress cards (aria-label "Pipeline") must not be counted as a loading
+    // indicator, hence the aria-label-scoped selector.
     await page.goto(BASE + '/board', { waitUntil: 'commit', timeout: 20000 });
     let loadingCaptured = false;
     for (let i = 0; i < 10 && !loadingCaptured; i++) {
@@ -142,7 +142,7 @@ async function main() {
     }
     record('loading', '/board', loadingCaptured ? 'OK' : 'NOT-CAPTURED',
       loadingCaptured ? 'loading indicator observed during load'
-        : 'board loading bar unreachable (_loading cleared before first render); only the persistent pipeline track exists');
+        : 'no loading indicator observed in the polling window (the bar is transient during async initialization)');
     await shot(page, 'board-loading-attempt');
 
     // --- success: done task detail ---------------------------------------------
