@@ -84,14 +84,6 @@ async function main() {
   const deviceId = crypto.randomUUID();
   const commandId = crypto.randomUUID();
   const deviceName = `ST-device-${runId}`;
-  psql([
-    `INSERT INTO "Tasks" ("Id","Title","Description","Status","Priority","Type","SubStage","ProjectId","CreatedAt","ReviewNotes")
-     VALUES ('${failedTaskId}', 'ST-failed-${runId}', 'State-matrix seeded failed task', 'Todo', 'Medium', 'Task', 'RequirementGathering', '${projectId}', now(), 'Failed: state-matrix seeded failure');`,
-    `INSERT INTO "DaemonDevices" ("Id","Name","UserId","Fingerprint","TokenHash","TokenPrefix","LastHeartbeatAt","ProbeJson","WorkstationJson","CreatedAt")
-     VALUES ('${deviceId}', '${deviceName}', '${ownerId}', 'st-fp-${runId}', 'st-hash-${runId}', 'bcd_st', NULL, '{}', '{}', now());`,
-    `INSERT INTO "WorkstationCommands" ("Id","DeviceId","ProjectId","RequestedByUserId","Kind","Status","PayloadJson","CreatedAt","PendingSince","Version","Attempts")
-     VALUES ('${commandId}', '${deviceId}', '${projectId}', '${ownerId}', 'Probe', 'Pending', '{}', now(), now(), 1, 0);`,
-  ].join('\n'));
 
   const cleanup = () => {
     try {
@@ -105,8 +97,19 @@ async function main() {
     }
   };
 
-  const browser = await chromium.launch();
+  let browser = null;
   try {
+    browser = await chromium.launch();
+    // Seed only after the browser launched: cleanup is armed from here on, and a
+    // launch failure can no longer leak fixture rows into the shared acceptance DB.
+    psql([
+      `INSERT INTO "Tasks" ("Id","Title","Description","Status","Priority","Type","SubStage","ProjectId","CreatedAt","ReviewNotes")
+       VALUES ('${failedTaskId}', 'ST-failed-${runId}', 'State-matrix seeded failed task', 'Todo', 'Medium', 'Task', 'RequirementGathering', '${projectId}', now(), 'Failed: state-matrix seeded failure');`,
+      `INSERT INTO "DaemonDevices" ("Id","Name","UserId","Fingerprint","TokenHash","TokenPrefix","LastHeartbeatAt","ProbeJson","WorkstationJson","CreatedAt")
+       VALUES ('${deviceId}', '${deviceName}', '${ownerId}', 'st-fp-${runId}', 'st-hash-${runId}', 'bcd_st', NULL, '{}', '{}', now());`,
+      `INSERT INTO "WorkstationCommands" ("Id","DeviceId","ProjectId","RequestedByUserId","Kind","Status","PayloadJson","CreatedAt","PendingSince","Version","Attempts")
+       VALUES ('${commandId}', '${deviceId}', '${projectId}', '${ownerId}', 'Probe', 'Pending', '{}', now(), now(), 1, 0);`,
+    ].join('\n'));
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     attachConsole(page, 'main');
@@ -115,25 +118,31 @@ async function main() {
 
     // --- running: board card carries the running state ------------------------
     await page.goto(BASE + '/board', { waitUntil: 'domcontentloaded', timeout: 20000 });
-    const card = page.locator('.mud-card-root, .beacon-task-card, a, div').filter({ hasText: 'Accept task in progress' }).first();
     await page.waitForSelector('text=Accept task in progress', { timeout: 15000 });
-    const runningCard = page.locator('.is-running').first();
+    // Card-scoped on purpose: the fixture's own card must carry is-running. A
+    // page-level match would pass on any other InProgress card of the shared board.
+    const runningCard = page.locator('.beacon-board-card.is-running', { hasText: 'Accept task in progress' });
     if (await runningCard.count()) {
-      record('running', '/board', 'OK', 'card carries is-running');
+      record('running', '/board', 'OK', 'fixture card carries is-running');
     } else {
-      record('running', '/board', 'FAIL', 'no .is-running card');
+      record('running', '/board', 'FAIL', 'fixture card lacks is-running');
     }
     await shot(page, 'board-running');
 
-    // --- loading: best-effort early capture of the board loading indicator ----
+    // --- loading: early capture of the board loading indicator -------------------
+    // The board loading bar (aria-label "Loading") renders only while _loading is
+    // true, and OnInitializedAsync clears it before the first render, so it is
+    // effectively unreachable. The pipeline track of InProgress cards (aria-label
+    // "Pipeline") persists and must not be counted as a loading indicator.
     await page.goto(BASE + '/board', { waitUntil: 'commit', timeout: 20000 });
     let loadingCaptured = false;
     for (let i = 0; i < 10 && !loadingCaptured; i++) {
-      if (await page.locator('[role="progressbar"], .mud-progress-linear').count()) loadingCaptured = true;
+      if (await page.locator('[role="progressbar"][aria-label="Loading"]').count()) loadingCaptured = true;
       else await page.waitForTimeout(100);
     }
     record('loading', '/board', loadingCaptured ? 'OK' : 'NOT-CAPTURED',
-      loadingCaptured ? 'progress indicator observed during load' : 'transient indicator not observable deterministically');
+      loadingCaptured ? 'loading indicator observed during load'
+        : 'board loading bar unreachable (_loading cleared before first render); only the persistent pipeline track exists');
     await shot(page, 'board-loading-attempt');
 
     // --- success: done task detail ---------------------------------------------
@@ -235,7 +244,7 @@ async function main() {
     record('waiting', '(pipeline form)', 'NOT-CAPTURED',
       'requires an active pipeline session; covered by Application pipeline waiting-form tests and the Chat Playwright suite');
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
     cleanup();
   }
 

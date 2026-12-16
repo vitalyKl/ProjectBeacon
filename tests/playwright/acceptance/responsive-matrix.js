@@ -20,6 +20,10 @@ const LOGIN = 'acc-orgowner';
 const WIDTHS = (process.env.BEACON_RESPONSIVE_WIDTHS
   || '1920,1440,1280,1024,768,430,390,360')
   .split(',').map((w) => Number(w.trim())).filter((w) => Number.isFinite(w) && w > 0);
+if (WIDTHS.length === 0) {
+  console.error('BEACON_RESPONSIVE_WIDTHS produced no valid widths; refusing to report a pass without coverage');
+  process.exit(2);
+}
 // Optional culture override: switch the culture cookie after login and measure the
 // same overflow contract with the longer localized strings (evidence for the
 // long-translation check). Screenshots are skipped in override runs.
@@ -91,6 +95,12 @@ async function main() {
       if (CULTURE) {
         await page.goto(BASE + `/culture?culture=${CULTURE}&returnUrl=/dashboard`, { waitUntil: 'domcontentloaded', timeout: 20000 });
         await page.waitForTimeout(800);
+        // /culture silently coerces unsupported values to en; verify the override
+        // actually applied so a typo cannot produce culture-named false evidence.
+        const lang = await page.evaluate(() => document.documentElement.lang);
+        if (String(lang).toLowerCase() !== CULTURE.toLowerCase()) {
+          throw new Error(`culture ${CULTURE} did not apply (document.lang=${lang}) at width ${width}`);
+        }
       }
 
       for (const p of PAGES) {
@@ -144,6 +154,15 @@ async function main() {
   } finally {
     await browser.close();
     try { fs.unlinkSync(stateFile); } catch { /* best effort */ }
+  }
+
+  const widthRecords = results.filter((r) => r.kind === 'width').length;
+  const expectedWidthRecords = WIDTHS.length * PAGES.length;
+  const keyboardExpected = WIDTHS.includes(1440) || WIDTHS.includes(390);
+  const keyboardRecords = results.filter((r) => r.kind === 'keyboard').length;
+  if (widthRecords !== expectedWidthRecords || (keyboardExpected && keyboardRecords === 0)) {
+    console.error(`COVERAGE GAP: width records ${widthRecords}/${expectedWidthRecords}, keyboard records ${keyboardRecords}${keyboardExpected ? ' (expected)' : ''}`);
+    process.exit(2);
   }
 
   const report = results.map((r) => `${r.kind}\t${r.route}\t${r.verdict}\t${r.detail}`).join('\n');

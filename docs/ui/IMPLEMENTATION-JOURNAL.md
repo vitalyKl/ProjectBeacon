@@ -44,7 +44,7 @@
 
 ### Validation and remaining work
 - CI passed at the pre-follow-up head `656b615d95c3da5984764d8978cb12835cd5171a` on Linux, Windows and macOS, including all Web tests and formatting checks.
-- Browser-level visual regression has not yet been run in this environment. Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths; review keyboard navigation, active-route states, long translations and horizontal overflow.
+- Browser-level visual regression had not been run at that point; the 2026-12-16 closing section above records the completed verification: eight-width overflow pass, keyboard activation and focus-reachability pass, long-translation overflow pass and the state-surface matrix.
 - The viewport-aware mobile More menu, bottom-nav labels and localized desktop/mobile navigation were covered by the successful CI run at `1216ddda49cc388bb44695ee4d1df64523230d45`.
 - The `803248c` head passed Linux and macOS immediately; its first Windows attempt had one unrelated `CookieLoginHttpTests` teardown `NullReferenceException` in `WebTestFactory.Dispose`. The test source is unchanged from `main`; the Windows retry passed all tests and formatting.
 - The `d9bd683` head passed the full CI matrix (Linux, Windows and macOS), including all Web tests and formatting.
