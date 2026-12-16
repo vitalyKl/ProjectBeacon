@@ -12,7 +12,7 @@ public sealed class ContextRenderTests : BUnitRenderBase
     [Fact]
     public void Context_RendersSectionsCompiledBriefAndConstraintsTabs()
     {
-        var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Context.Context>();
+        var cut = Bunit.Render<ProjectBeacon.Web.Features.Context.Context>();
 
         Assert.Contains("context-tab-sections", cut.Markup);
         Assert.Contains("context-tab-compiled", cut.Markup);
@@ -23,7 +23,7 @@ public sealed class ContextRenderTests : BUnitRenderBase
     [Fact]
     public async Task Context_EditorAndCompileTargetsHaveIndependentScopeSelectors()
     {
-        var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Context.Context>();
+        var cut = Bunit.Render<ProjectBeacon.Web.Features.Context.Context>();
         var selectors = cut.FindComponents<MudSelect<ContextScopeType>>();
         Assert.Equal(2, selectors.Count);
 
@@ -62,7 +62,7 @@ public sealed class ContextRenderTests : BUnitRenderBase
         DbContext.Tasks.Add(task);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Context.Context>();
+        var cut = Bunit.Render<ProjectBeacon.Web.Features.Context.Context>();
         var scopeSelectors = cut.FindComponents<MudSelect<ContextScopeType>>();
         await cut.InvokeAsync(() => scopeSelectors[1].Instance.ValueChanged.InvokeAsync(ContextScopeType.Task));
 
@@ -92,7 +92,7 @@ public sealed class ContextRenderTests : BUnitRenderBase
         DbContext.ContextSections.Add(section);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Context.Context>();
+        var cut = Bunit.Render<ProjectBeacon.Web.Features.Context.Context>();
         var editorScope = cut.FindComponents<MudSelect<ContextScopeType>>()[0];
         Assert.False(editorScope.Instance.Disabled);
 
@@ -112,7 +112,7 @@ public sealed class ContextRenderTests : BUnitRenderBase
     [Fact]
     public async Task Context_NewSectionConfirmsBeforeDiscardingUnsavedDraft()
     {
-        var cut = Bunit.RenderComponent<ContextDialogTestHost>();
+        var cut = Bunit.Render<ContextDialogTestHost>();
         var editorScope = cut.FindComponents<MudSelect<ContextScopeType>>()[0];
 
         await cut.InvokeAsync(() => editorScope.Instance.ValueChanged.InvokeAsync(ContextScopeType.Task));
@@ -154,7 +154,7 @@ public sealed class ContextRenderTests : BUnitRenderBase
         DbContext.ContextSections.AddRange(first, second);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<ContextDialogTestHost>();
+        var cut = Bunit.Render<ContextDialogTestHost>();
         cut.FindAll(".beacon-section-row").Single(row =>
             row.TextContent.Contains("First section", StringComparison.Ordinal)).Click();
 
@@ -197,7 +197,7 @@ public sealed class ContextRenderTests : BUnitRenderBase
         DbContext.ContextSections.AddRange(reviewed, pending);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Context.Context>();
+        var cut = Bunit.Render<ProjectBeacon.Web.Features.Context.Context>();
 
         Assert.Contains("Reviewed", cut.Markup);
         Assert.Contains("Needs review", cut.Markup);

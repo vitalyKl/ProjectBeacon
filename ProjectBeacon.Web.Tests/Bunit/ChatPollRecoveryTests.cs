@@ -30,7 +30,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         Bunit.Services.AddTransient<GetChatSessionHandler>(
             sp => new RecoveringGetSessionHandler(sp.GetRequiredService<IBeaconDbFactory>()));
         AuthAsSeededUser();
-        var cut = Bunit.RenderComponent<Chat>(parameters => parameters
+        var cut = Bunit.Render<Chat>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(150)));
         cut.WaitForElement(".beacon-chat-part", TimeSpan.FromSeconds(10));
         Assert.Contains("recovered-marker", cut.Markup);
@@ -45,7 +45,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo($"/task/{task.Id:D}");
 
-        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+        var cut = Bunit.Render<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
         cut.WaitForAssertion(
@@ -75,7 +75,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         await SeedSessionAsync("Earlier session", "older-preview");
         AuthAsSeededUser();
         Bunit.Services.GetRequiredService<NavigationManager>().NavigateTo("/dashboard");
-        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+        var cut = Bunit.Render<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
 
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
@@ -110,7 +110,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
                 TimeSpan.FromMilliseconds(500)));
         AuthAsSeededUser();
         Bunit.Services.GetRequiredService<NavigationManager>().NavigateTo("/dashboard");
-        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+        var cut = Bunit.Render<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(100)));
 
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
@@ -156,7 +156,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
         Bunit.Services.GetRequiredService<NavigationManager>()
             .NavigateTo($"/chat?sessionId={sessionId:D}&taskId={task.Id:D}");
 
-        var cut = Bunit.RenderComponent<Chat>(parameters => parameters
+        var cut = Bunit.Render<Chat>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromSeconds(10)));
 
         cut.WaitForAssertion(
@@ -173,7 +173,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             sp => new RecoveringGetSessionHandler(sp.GetRequiredService<IBeaconDbFactory>()));
         AuthAsSeededUser();
         Bunit.Services.GetRequiredService<NavigationManager>().NavigateTo("/dashboard");
-        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+        var cut = Bunit.Render<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(150)));
         await cut.InvokeAsync(() => cut.Find(".beacon-chat-fab").Click(new MouseEventArgs()));
         cut.WaitForAssertion(
@@ -194,7 +194,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
 
         var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/chat");
-        var cut = Bunit.RenderComponent<ChatDock>(parameters => parameters
+        var cut = Bunit.Render<ChatDock>(parameters => parameters
             .Add(p => p.PollSafetyNet, TimeSpan.FromMilliseconds(50)));
 
         await Task.Delay(250, Xunit.TestContext.Current.CancellationToken);
@@ -235,7 +235,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
             sp => delayed ??= new DelayedGetSessionHandler(sp.GetRequiredService<IBeaconDbFactory>()));
         AuthAsSeededUser();
         var signal = Bunit.Services.GetRequiredService<ChatEventSignal>();
-        var cut = Bunit.RenderComponent<Chat>();
+        var cut = Bunit.Render<Chat>();
         var handler = (DelayedGetSessionHandler)Bunit.Services.GetRequiredService<GetChatSessionHandler>();
         // Settle the component's own async initialization before interacting: the newest
         // session (A) must be selected and its parts loaded, which also guarantees the poll
@@ -291,7 +291,7 @@ public sealed class ChatPollRecoveryTests : BUnitRenderBase
     {
         var user = DbContext.Users.Single(u => u.Login == "tester");
         var project = DbContext.Projects.Single(p => p.Name == "TestProject");
-        Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>().TriggerAuthenticationStateChanged(
+        Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>().TriggerAuthenticationStateChanged(
             "tester",
             [],
             [

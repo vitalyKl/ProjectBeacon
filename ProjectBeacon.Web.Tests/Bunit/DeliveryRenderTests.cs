@@ -5,7 +5,7 @@ public sealed class DeliveryRenderTests : BUnitRenderBase
     [Fact]
     public void DeliveryOverview_ProvidesNavigationToRoadmapAndProjectPolicies()
     {
-        var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Delivery.Delivery>();
+        var cut = Bunit.Render<ProjectBeacon.Web.Features.Delivery.Delivery>();
 
         Assert.Contains("Delivery overview", cut.Markup);
         Assert.Contains("href=\"/roadmap\"", cut.Markup);

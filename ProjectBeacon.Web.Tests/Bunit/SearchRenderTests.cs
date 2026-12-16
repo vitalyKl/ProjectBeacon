@@ -16,7 +16,7 @@ public sealed class SearchRenderTests : BUnitRenderBase
         var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/search?q=Task%20One");
 
-        var cut = Bunit.RenderComponent<Search>();
+        var cut = Bunit.Render<Search>();
 
         cut.WaitForAssertion(() =>
         {
@@ -32,7 +32,7 @@ public sealed class SearchRenderTests : BUnitRenderBase
         var task = DbContext.Tasks.Single(item => item.Title == "Task One");
         var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/search?q=Task%20One");
-        var cut = Bunit.RenderComponent<Search>();
+        var cut = Bunit.Render<Search>();
 
         cut.WaitForAssertion(() =>
             Assert.Single(cut.FindAll($"a[href='/task/{task.Id:D}']")));
@@ -53,7 +53,7 @@ public sealed class SearchRenderTests : BUnitRenderBase
         var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/search?q=no-matching-project-content-7f2a");
 
-        var cut = Bunit.RenderComponent<Search>();
+        var cut = Bunit.Render<Search>();
 
         var emptyMessage = Bunit.Services.GetRequiredService<IStringLocalizer<WebResource>>()["NoSearchResults"].Value;
         cut.WaitForAssertion(() => Assert.Contains(emptyMessage, cut.Markup));

@@ -18,7 +18,7 @@ public sealed class PipelinePendingFormsPanelTests : BUnitRenderBase
             """{"state":"waiting-for-user","forms":[{"id":"implementation-check","title":"Confirm implementation","metadata":"Review the generated implementation before it continues.","fields":[{"key":"decision","type":"string","label":"Decision"}]}]}""",
             now);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.PipelinePendingFormsPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.PipelinePendingFormsPanel>(parameters => parameters
             .Add(component => component.TaskId, taskId)
             .Add(component => component.Sessions, new[] { session }));
 
@@ -39,7 +39,7 @@ public sealed class PipelinePendingFormsPanelTests : BUnitRenderBase
             """{"state":"closed","forms":[{"id":"stale-form","title":"Stale question","fields":[{"key":"answer","type":"string","label":"Answer"}]}]}""",
             DateTime.UtcNow);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.PipelinePendingFormsPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.PipelinePendingFormsPanel>(parameters => parameters
             .Add(component => component.TaskId, taskId)
             .Add(component => component.Sessions, new[] { session }));
 
@@ -57,7 +57,7 @@ public sealed class PipelinePendingFormsPanelTests : BUnitRenderBase
             """{"state":"closed","forms":[{"id":"answered-form","title":"Implementation choice","fields":[{"key":"decision","type":"string","label":"Decision"}],"answer":{"decision":"approved"}}]}""",
             DateTime.UtcNow);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.PipelinePendingFormsPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.PipelinePendingFormsPanel>(parameters => parameters
             .Add(component => component.TaskId, taskId)
             .Add(component => component.Sessions, new[] { session }));
 

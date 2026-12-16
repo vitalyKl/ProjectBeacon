@@ -39,7 +39,7 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
         DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Owner));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Projects.New>();
+        var cut = Bunit.Render<Features.Projects.New>();
 
         Assert.Contains("Organization to create the project in", cut.Markup);
         Assert.Contains("Acme", cut.Markup);
@@ -55,7 +55,7 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
         DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Projects.New>();
+        var cut = Bunit.Render<Features.Projects.New>();
 
         Assert.DoesNotContain("create-project-org-select", cut.Markup);
         Assert.Contains("Organization name", cut.Markup);
@@ -69,7 +69,7 @@ public sealed class NewProjectRenderTests : BUnitRenderBase
         DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Admin));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Projects.New>();
+        var cut = Bunit.Render<Features.Projects.New>();
 
         Assert.DoesNotContain("Organization name", cut.Markup);
         Assert.Contains("Only active organizations where you have Owner or Admin rights are listed.", cut.Markup);

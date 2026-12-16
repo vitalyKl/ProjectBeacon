@@ -8,7 +8,7 @@ public sealed class BoardRenderTests : BUnitRenderBase
     public void Board_RendersBoardContent()
     {
         // Act
-        var cut = Bunit.RenderComponent<Features.Board.Board>();
+        var cut = Bunit.Render<Features.Board.Board>();
 
         // Assert
         var html = cut.Markup;
@@ -24,7 +24,7 @@ public sealed class BoardRenderTests : BUnitRenderBase
     public void Board_RendersColumns()
     {
         // Act
-        var cut = Bunit.RenderComponent<Features.Board.Board>();
+        var cut = Bunit.Render<Features.Board.Board>();
 
         // Assert
         var columns = cut.FindAll(".kanban-column");
@@ -35,7 +35,7 @@ public sealed class BoardRenderTests : BUnitRenderBase
     public void Board_RendersTaskCards()
     {
         // Act
-        var cut = Bunit.RenderComponent<Features.Board.Board>();
+        var cut = Bunit.Render<Features.Board.Board>();
 
         // Assert
         var cards = cut.FindAll(".beacon-board-card");

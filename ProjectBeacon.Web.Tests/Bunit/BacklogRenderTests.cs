@@ -12,7 +12,7 @@ public sealed class BacklogRenderTests : BUnitRenderBase
     [Fact]
     public void Backlog_LoadsTasksForAuthenticatedActor()
     {
-        var cut = Bunit.RenderComponent<Features.Backlog.Backlog>();
+        var cut = Bunit.Render<Features.Backlog.Backlog>();
 
         Assert.Contains("Task One", cut.Markup);
         Assert.Contains("Task Two", cut.Markup);
@@ -24,7 +24,7 @@ public sealed class BacklogRenderTests : BUnitRenderBase
     {
         AuthenticateAsProjectMember();
 
-        var cut = Bunit.RenderComponent<Features.Backlog.Backlog>();
+        var cut = Bunit.Render<Features.Backlog.Backlog>();
 
         Assert.Contains("Task One", cut.Markup);
         Assert.Contains("Task Two", cut.Markup);
@@ -34,7 +34,7 @@ public sealed class BacklogRenderTests : BUnitRenderBase
     [Fact]
     public void Backlog_ProjectOwnerCanSeeDeleteActions()
     {
-        var cut = Bunit.RenderComponent<Features.Backlog.Backlog>();
+        var cut = Bunit.Render<Features.Backlog.Backlog>();
 
         Assert.NotEmpty(cut.FindAll("[data-testid='backlog-delete-task']"));
     }
@@ -49,7 +49,7 @@ public sealed class BacklogRenderTests : BUnitRenderBase
         DbContext.ProjectMembers.Add(ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
         DbContext.SaveChanges();
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),

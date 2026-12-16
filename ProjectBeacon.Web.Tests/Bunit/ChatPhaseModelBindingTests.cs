@@ -26,7 +26,7 @@ public sealed class ChatPhaseModelBindingTests : BUnitRenderBase
     {
         await SeedSessionAsync("Session One", "alpha-part");
         AuthAsSeededUser();
-        var cut = Bunit.RenderComponent<Chat>();
+        var cut = Bunit.Render<Chat>();
         var head = cut.WaitForElement(".beacon-chat-session-head", TimeSpan.FromSeconds(10));
         var completed = Bunit.Services.GetRequiredService<IStringLocalizer<Web>>()["ChatCompleted"].Value;
         Assert.Contains(completed, head.TextContent);
@@ -42,7 +42,7 @@ public sealed class ChatPhaseModelBindingTests : BUnitRenderBase
         user.SetChatModel(backend.Id);
         await SeedSessionAsync("Session One", null);
         AuthAsSeededUser();
-        var cut = Bunit.RenderComponent<Chat>();
+        var cut = Bunit.Render<Chat>();
         var status = cut.WaitForElement(".beacon-chat-model-status", TimeSpan.FromSeconds(10));
         var notLoaded = Bunit.Services.GetRequiredService<IStringLocalizer<Web>>()["ChatModelNotLoaded"].Value;
         Assert.Equal(string.Format(notLoaded, "test-model"), status.TextContent);
@@ -53,7 +53,7 @@ public sealed class ChatPhaseModelBindingTests : BUnitRenderBase
     {
         var user = DbContext.Users.Single(u => u.Login == "tester");
         var project = DbContext.Projects.Single(p => p.Name == "TestProject");
-        Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>().TriggerAuthenticationStateChanged(
+        Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>().TriggerAuthenticationStateChanged(
             "tester",
             [],
             [

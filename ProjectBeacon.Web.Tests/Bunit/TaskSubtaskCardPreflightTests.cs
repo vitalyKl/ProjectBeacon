@@ -22,7 +22,7 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             DateTime.UtcNow,
             null);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskSubtaskCard>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.TaskSubtaskCard>(parameters => parameters
             .Add(component => component.TaskId, taskId)
             .Add(component => component.Subtask, subtask)
             .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
@@ -47,7 +47,7 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             Guid.NewGuid(), "Collect evidence", SubtaskStatus.Pending,
             null, null, 0, [], [], DateTime.UtcNow, null);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskSubtaskCard>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.TaskSubtaskCard>(parameters => parameters
             .Add(component => component.TaskId, Guid.NewGuid())
             .Add(component => component.Subtask, subtask)
             .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
@@ -74,7 +74,7 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             Guid.NewGuid(), "Collect evidence", SubtaskStatus.Pending,
             null, null, 0, [], [], DateTime.UtcNow, null);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskSubtaskCard>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.TaskSubtaskCard>(parameters => parameters
             .Add(component => component.TaskId, Guid.NewGuid())
             .Add(component => component.Subtask, subtask)
             .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
@@ -101,7 +101,7 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             Guid.NewGuid(), "Second item", SubtaskStatus.Pending,
             null, null, 0, [], [], DateTime.UtcNow, null);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskSubtaskCard>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.TaskSubtaskCard>(parameters => parameters
             .Add(component => component.TaskId, Guid.NewGuid())
             .Add(component => component.Subtask, subtask)
             .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
@@ -128,7 +128,7 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             Guid.NewGuid(), "Collect evidence", SubtaskStatus.Pending,
             null, null, 0, [], [], DateTime.UtcNow, null);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskSubtaskCard>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.TaskSubtaskCard>(parameters => parameters
             .Add(component => component.TaskId, Guid.NewGuid())
             .Add(component => component.Subtask, subtask)
             .Add(component => component.PipelineStage, TaskPipelineStage.Executing)
@@ -161,7 +161,7 @@ public sealed class TaskSubtaskCardPreflightTests : BUnitRenderBase
             DateTime.UtcNow,
             null);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskSubtaskCard>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.TaskSubtaskCard>(parameters => parameters
             .Add(component => component.TaskId, Guid.NewGuid())
             .Add(component => component.Subtask, subtask)
             .Add(component => component.PipelineStage, TaskPipelineStage.Executing)

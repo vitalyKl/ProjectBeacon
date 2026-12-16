@@ -12,7 +12,7 @@ public sealed class ProjectLabelsPanelRenderTests : BUnitRenderBase
         DbContext.Labels.Add(Label.Create("Public taxonomy", "#52525b", project.Id, "src"));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectLabelsPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Projects.ProjectLabelsPanel>(parameters => parameters
             .Add(component => component.ProjectId, project.Id)
             .Add(component => component.Actor, ProjectBeacon.Application.Authorization.ActorContext.Anonymous)
             .Add(component => component.CanManage, false));
@@ -30,7 +30,7 @@ public sealed class ProjectLabelsPanelRenderTests : BUnitRenderBase
         DbContext.Labels.Add(Label.Create("Editable taxonomy", "#52525b", project.Id, "src"));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectLabelsPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Projects.ProjectLabelsPanel>(parameters => parameters
             .Add(component => component.ProjectId, project.Id)
             .Add(component => component.Actor, ProjectBeacon.Application.Authorization.ActorContext.Anonymous)
             .Add(component => component.CanManage, true));

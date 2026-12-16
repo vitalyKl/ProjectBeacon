@@ -34,7 +34,7 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
         bool emailSettings)
     {
         AuthenticateAs(role);
-        using var cut = Bunit.RenderComponent<Shared.ControlLayout>();
+        using var cut = Bunit.Render<Shared.ControlLayout>();
         var links = Hrefs(cut);
 
         Assert.Contains("/admin/organizations", links);
@@ -56,7 +56,7 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
     {
         AuthenticateAs(role);
 
-        var cut = Bunit.RenderComponent<Features.Admin.Operators>();
+        var cut = Bunit.Render<Features.Admin.Operators>();
 
         Assert.Contains(
             "Only an authorized SystemAdministrator can manage operator roles.",
@@ -70,7 +70,7 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
     {
         AuthenticateAs(OperatorRole.SystemAdministrator);
 
-        var cut = Bunit.RenderComponent<Features.Admin.Operators>();
+        var cut = Bunit.Render<Features.Admin.Operators>();
 
         Assert.Contains("Assign least-privilege Control Plane roles", cut.Markup);
         Assert.NotEmpty(cut.FindAll("table"));
@@ -82,7 +82,7 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
     {
         AuthenticateAs(OperatorRole.Support);
 
-        var cut = Bunit.RenderComponent<Features.Admin.BillingPlans>();
+        var cut = Bunit.Render<Features.Admin.BillingPlans>();
 
         Assert.Contains("BillingRead permission is required to view the plan catalog.", cut.Markup);
         Assert.DoesNotContain("Product plans", cut.Markup);
@@ -94,7 +94,7 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
     {
         AuthenticateAs(OperatorRole.Auditor);
 
-        var cut = Bunit.RenderComponent<Features.Admin.BillingPlans>();
+        var cut = Bunit.Render<Features.Admin.BillingPlans>();
 
         Assert.Contains("Product plans", cut.Markup);
         Assert.DoesNotContain("New plan", cut.Markup);
@@ -106,7 +106,7 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
     {
         AuthenticateAs(OperatorRole.Auditor);
 
-        var cut = Bunit.RenderComponent<Features.Admin.Email>();
+        var cut = Bunit.Render<Features.Admin.Email>();
 
         Assert.Contains("You do not have permission to view platform email settings.", cut.Markup);
         // The page header explains the feature even on the denied state; no
@@ -120,7 +120,7 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
     [Fact]
     public void ControlLayout_HidesOperatorDestinationsFromCustomerSession()
     {
-        using var cut = Bunit.RenderComponent<Shared.ControlLayout>();
+        using var cut = Bunit.Render<Shared.ControlLayout>();
 
         Assert.Empty(Hrefs(cut));
     }
@@ -131,7 +131,7 @@ public sealed class ControlLayoutNavigationTests : BUnitRenderBase
         user.AssignOperatorRole(role.ToString());
         DbContext.SaveChanges();
 
-        Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>()
+        Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>()
             .TriggerAuthenticationStateChanged(
                 "operator-test",
                 Array.Empty<string>(),

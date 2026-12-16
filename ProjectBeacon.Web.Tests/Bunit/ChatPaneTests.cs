@@ -26,7 +26,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
     {
         var parts = new List<ChatPartDto> { Part(2, "assistant", "world pane"), Part(1, "user", "hello pane") };
 
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Parts, parts)
             .Add(p => p.Phase, "Completed")
             .Add(p => p.PhaseLabel, "Completed"));
@@ -45,12 +45,12 @@ public sealed class ChatPaneTests : BUnitRenderBase
             Guid.NewGuid(), Guid.NewGuid(), "Proj", Guid.NewGuid(), "ext-1", "Pane session",
             ChatSessionStatus.Idle, DateTime.UtcNow, null);
 
-        var withHead = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var withHead = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Session, session)
             .Add(p => p.ShowSessionHead, true));
         Assert.Contains("Pane session", withHead.Markup);
 
-        var withoutHead = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var withoutHead = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Session, session));
         Assert.DoesNotContain("Pane session", withoutHead.Markup);
     }
@@ -62,7 +62,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
         var backend = new LocalModelBackendDto(
             Guid.NewGuid(), "qwen3.8-Q3-medium", ModelBackendType.LlamaCpp,
             "llama-server -m qwen.gguf", 131072, 30, [], Guid.NewGuid(), null, false, "");
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.ShowModelSelect, true)
             .Add(p => p.Models, new List<LocalModelBackendDto> { backend })
             .Add(p => p.Model, "beacon-local/qwen3.8-Q3-medium")
@@ -86,7 +86,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
     public void InputContextUsage_RendersWithoutCostMetadata()
     {
         var session = SessionDto("Usage") with { PromptTokens = 12_345, ContextLimit = 65_536 };
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Session, session)
             .Add(p => p.SelectedContextLimit, 65_536));
 
@@ -99,7 +99,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
     public void RestoredSessionDisplaysPersistedPlanMode()
     {
         var session = SessionDto("Plan session") with { AgentMode = "plan" };
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Session, session)
             .Add(p => p.ShowModelSelect, true));
 
@@ -109,7 +109,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
     [Fact]
     public void ModelBarHiddenWithoutShowModelSelect()
     {
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.ShowSessionHead, true)
             .Add(p => p.Session, SessionDto("A")));
         Assert.DoesNotContain("beacon-chat-model-bar", cut.Markup);
@@ -121,7 +121,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
     {
         var session = SessionDto("Quick access") with { PromptTokens = 1024, ContextLimit = 8192 };
         var longAnswer = new string('x', 300);
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.QuickAccess, true)
             .Add(p => p.Session, session)
             .Add(p => p.ModelName, "Qwen local")
@@ -152,7 +152,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
     [Fact]
     public void QuickAccessShowsPendingQuestionNoticeAndDisablesQuickPrompt()
     {
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.QuickAccess, true)
             .Add(p => p.Session, SessionDto("Pending question"))
             .Add(p => p.Parts, new List<ChatPartDto> { QuestionPart(Guid.NewGuid(), answered: false) }));
@@ -166,7 +166,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
     public void Follow_InitialLoadStartsAtLatestPart()
     {
         Bunit.JSInterop.SetupVoid("BeaconChat.jumpToLatest", _ => true);
-        Bunit.RenderComponent<ChatPane>(parameters => parameters
+        Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Parts, new List<ChatPartDto> { Part(1, "user", "older"), Part(2, "assistant", "latest") }));
         Assert.Contains(Bunit.JSInterop.Invocations, invocation => invocation.Identifier == "BeaconChat.jumpToLatest");
     }
@@ -175,11 +175,11 @@ public sealed class ChatPaneTests : BUnitRenderBase
     public async Task Follow_ScrolledAway_ShowsJumpButton()
     {
         Bunit.JSInterop.Setup<bool>("BeaconChat.followLatest", _ => true).SetResult(false);
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Parts, new List<ChatPartDto> { Part(1, "user", "one") }));
         Assert.Empty(cut.FindAll(".beacon-chat-jump"));
 
-        cut.SetParametersAndRender(p => p.Add(x => x.Parts, new List<ChatPartDto>
+        cut.Render(p => p.Add(x => x.Parts, new List<ChatPartDto>
         {
             Part(1, "user", "one"), Part(2, "assistant", "two")
         }));
@@ -190,9 +190,9 @@ public sealed class ChatPaneTests : BUnitRenderBase
     public async Task Follow_NearLatest_KeepsLogPinned()
     {
         Bunit.JSInterop.Setup<bool>("BeaconChat.followLatest", _ => true).SetResult(true);
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Parts, new List<ChatPartDto> { Part(1, "user", "one") }));
-        cut.SetParametersAndRender(p => p.Add(x => x.Parts, new List<ChatPartDto>
+        cut.Render(p => p.Add(x => x.Parts, new List<ChatPartDto>
         {
             Part(1, "user", "one"), Part(2, "assistant", "two")
         }));
@@ -211,12 +211,12 @@ public sealed class ChatPaneTests : BUnitRenderBase
         var p1 = Part(1, "user", "one");
         var p2 = Part(2, "assistant", "two");
         var p3 = Part(3, "assistant", "three");
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Parts, new List<ChatPartDto> { p1, p2 }));
         var before = FollowCalls();
 
         // The dock pushes a sliding window: the part count stays two, the content moves.
-        cut.SetParametersAndRender(p => p.Add(x => x.Parts, new List<ChatPartDto> { p2, p3 }));
+        cut.Render(p => p.Add(x => x.Parts, new List<ChatPartDto> { p2, p3 }));
 
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (FollowCalls() == before && DateTime.UtcNow < deadline)
@@ -233,13 +233,13 @@ public sealed class ChatPaneTests : BUnitRenderBase
         var a2 = Part(2, "assistant", "two");
         var b1 = Part(1, "user", "three");
         var b2 = Part(2, "assistant", "four");
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Session, SessionDto("A"))
             .Add(p => p.Parts, new List<ChatPartDto> { a1, a2 }));
         var before = FollowCalls();
 
         // Same part count, different session: the log content is entirely new.
-        cut.SetParametersAndRender(p => p
+        cut.Render(p => p
             .Add(x => x.Session, SessionDto("B"))
             .Add(x => x.Parts, new List<ChatPartDto> { b1, b2 }));
 
@@ -261,13 +261,13 @@ public sealed class ChatPaneTests : BUnitRenderBase
     public void PendingQuestion_TabShownUntilAnswered()
     {
         var id = Guid.NewGuid();
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Parts, new List<ChatPartDto> { QuestionPart(id, false) }));
         var tabs = cut.FindAll(".beacon-chat-question-tabs");
         Assert.Single(tabs);
         Assert.Contains("Pick a tool", tabs.First().InnerHtml);
         // The part is answered in a later refresh: the tab drops off.
-        cut.SetParametersAndRender(p => p.Add(x => x.Parts, new List<ChatPartDto> { QuestionPart(id, true) }));
+        cut.Render(p => p.Add(x => x.Parts, new List<ChatPartDto> { QuestionPart(id, true) }));
         Assert.Empty(cut.FindAll(".beacon-chat-question-tabs"));
     }
 
@@ -276,7 +276,7 @@ public sealed class ChatPaneTests : BUnitRenderBase
     {
         Bunit.JSInterop.SetupVoid("BeaconChat.scrollToPart", (_args) => true);
         var id = Guid.NewGuid();
-        var cut = Bunit.RenderComponent<ChatPane>(parameters => parameters
+        var cut = Bunit.Render<ChatPane>(parameters => parameters
             .Add(p => p.Parts, new List<ChatPartDto> { QuestionPart(id, false) }));
         cut.Find(".beacon-chat-question-tabs .mud-button").Click();
         var inv = Bunit.JSInterop.Invocations.Single(i => i.Identifier == "BeaconChat.scrollToPart");

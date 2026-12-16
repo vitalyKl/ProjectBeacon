@@ -37,7 +37,7 @@ public sealed class TaskPipelinePanelTests : BUnitRenderBase
             [],
             LatestReviewRun: review);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(
+        var cut = Bunit.Render<Features.Tasks.TaskPipelinePanel>(
             parameters => parameters.Add(component => component.Pipeline, pipeline));
 
         var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
@@ -83,7 +83,7 @@ public sealed class TaskPipelinePanelTests : BUnitRenderBase
             [],
             RemoteLandingProof: proof);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(
+        var cut = Bunit.Render<Features.Tasks.TaskPipelinePanel>(
             parameters => parameters.Add(component => component.Pipeline, pipeline));
 
         var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
@@ -141,7 +141,7 @@ public sealed class TaskPipelinePanelTests : BUnitRenderBase
             [],
             LatestLandingAttempt: landing);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(
+        var cut = Bunit.Render<Features.Tasks.TaskPipelinePanel>(
             parameters => parameters.Add(component => component.Pipeline, pipeline));
 
         Assert.Contains(Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>()["LandingReasonGitHubAsyncMergeFailed"].Value, cut.Markup);
@@ -183,7 +183,7 @@ public sealed class TaskPipelinePanelTests : BUnitRenderBase
             [],
             LatestLandingAttempt: landing);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(
+        var cut = Bunit.Render<Features.Tasks.TaskPipelinePanel>(
             parameters => parameters.Add(component => component.Pipeline, pipeline));
 
         Assert.Contains(Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>()["LandingReasonGitHubMergePending"].Value, cut.Markup);
@@ -227,7 +227,7 @@ public sealed class TaskPipelinePanelTests : BUnitRenderBase
             [],
             LatestLandingAttempt: landing);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(
+        var cut = Bunit.Render<Features.Tasks.TaskPipelinePanel>(
             parameters => parameters.Add(component => component.Pipeline, pipeline));
 
         Assert.Contains(Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>()["LandingReasonGitHubMergeQueued"].Value, cut.Markup);

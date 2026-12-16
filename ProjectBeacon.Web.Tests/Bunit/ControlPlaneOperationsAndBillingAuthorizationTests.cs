@@ -34,7 +34,7 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
     {
         AuthenticateAs(OperatorRole.Billing);
 
-        var cut = Bunit.RenderComponent<Features.Admin.Operations>();
+        var cut = Bunit.Render<Features.Admin.Operations>();
 
         Assert.Contains(
             "OperationsRead permission is required for the operations overview.",
@@ -50,7 +50,7 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
     {
         AuthenticateAs(OperatorRole.Auditor);
 
-        var cut = Bunit.RenderComponent<Features.Admin.Operations>();
+        var cut = Bunit.Render<Features.Admin.Operations>();
 
         cut.WaitForAssertion(() =>
         {
@@ -67,7 +67,7 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
     {
         AuthenticateAs(OperatorRole.Support);
 
-        var cut = Bunit.RenderComponent<Features.Admin.Operations>();
+        var cut = Bunit.Render<Features.Admin.Operations>();
 
         cut.WaitForAssertion(() =>
         {
@@ -102,7 +102,7 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
     {
         AuthenticateAs(OperatorRole.Support);
 
-        var cut = Bunit.RenderComponent<Features.Admin.Operations>();
+        var cut = Bunit.Render<Features.Admin.Operations>();
 
         cut.WaitForAssertion(() =>
         {
@@ -138,7 +138,7 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
             Enumerable.Range(1, 10).Select(value => value.ToString("x64")));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Admin.Security>();
+        var cut = Bunit.Render<Features.Admin.Security>();
 
         cut.WaitForAssertion(() =>
         {
@@ -173,7 +173,7 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
     {
         AuthenticateAs(OperatorRole.SystemAdministrator);
 
-        var cut = Bunit.RenderComponent<Features.Admin.Email>();
+        var cut = Bunit.Render<Features.Admin.Email>();
 
         cut.WaitForAssertion(() =>
         {
@@ -205,7 +205,7 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
     {
         AuthenticateAs(OperatorRole.Support);
 
-        var cut = Bunit.RenderComponent<Features.Admin.BillingInvoices>();
+        var cut = Bunit.Render<Features.Admin.BillingInvoices>();
 
         Assert.Contains("BillingRead permission is required to view invoices.", cut.Markup);
         Assert.Empty(cut.FindAll("table"));
@@ -219,7 +219,7 @@ public sealed class ControlPlaneOperationsAndBillingAuthorizationTests : BUnitRe
         user.AssignOperatorRole(role.ToString());
         DbContext.SaveChanges();
 
-        Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>()
+        Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>()
             .TriggerAuthenticationStateChanged(
                 "operator-test",
                 Array.Empty<string>(),

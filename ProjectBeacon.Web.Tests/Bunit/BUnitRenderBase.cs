@@ -17,7 +17,7 @@ using ProjectBeacon.Web;
 using ProjectBeacon.Web.Shared;
 using Bunit;
 using Bunit.TestDoubles;
-using TestContext = Bunit.TestContext;
+using TestContext = Bunit.BunitContext; // bUnit 2 renamed TestContext to BunitContext; the alias keeps existing signatures.
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +33,7 @@ namespace ProjectBeacon.Web.Tests.Bunit;
 
 using Application.Persistence;
 
-public abstract class BUnitRenderBase : IDisposable
+public abstract class BUnitRenderBase : IAsyncDisposable
 {
     private readonly SqliteConnection _sqliteConnection;
     private readonly DbContextOptions<BeaconDbContext> _options;
@@ -43,9 +43,22 @@ public abstract class BUnitRenderBase : IDisposable
     protected BeaconDbContext DbContext => _dbContext;
 
     private readonly BeaconDbContext _dbContext;
+    private readonly System.Globalization.CultureInfo _previousCulture;
+    private readonly System.Globalization.CultureInfo _previousUICulture;
 
     protected BUnitRenderBase()
     {
+        // The render tests assert English resource strings; the host machine's
+        // culture must not leak into them. The process-wide default is set once
+        // at module init (TestCultureInitializer); here the current thread is
+        // pinned and the previous value remembered for DisposeAsync, so a later
+        // test on the same thread does not inherit this one's culture.
+        _previousCulture = System.Globalization.CultureInfo.CurrentCulture;
+        _previousUICulture = System.Globalization.CultureInfo.CurrentUICulture;
+        var testCulture = new System.Globalization.CultureInfo("en");
+        System.Globalization.CultureInfo.CurrentCulture = testCulture;
+        System.Globalization.CultureInfo.CurrentUICulture = testCulture;
+
         _sqliteConnection = new SqliteConnection("Data Source=:memory:");
         _sqliteConnection.Open();
 
@@ -83,7 +96,7 @@ public abstract class BUnitRenderBase : IDisposable
         _bunit.Services.AddSingleton<ITenantContext>(tenant);
         _bunit.Services.AddScoped(_ => TenantScope.EnterUnscoped());
 
-        var authProvider = new FakeAuthenticationStateProvider();
+        var authProvider = new BunitAuthenticationStateProvider();
         _bunit.Services.AddSingleton<AuthenticationStateProvider>(authProvider);
         _bunit.Services.AddSingleton(authProvider);
 
@@ -140,16 +153,22 @@ public abstract class BUnitRenderBase : IDisposable
         context.SaveChanges();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         // Dispose the renderer first so component timers/poll loops and scoped
         // DbContexts stop while the shared in-memory SQLite connection is still open.
         // Disposing the connection first races outstanding SQLite command cleanup on
         // Windows (SqliteConnection.Close can observe a prepared-statement collection
         // being modified by a poll that is concurrently being torn down).
-        _bunit.Dispose();
+        // bUnit 2's BunitContext also owns IAsyncDisposable services (MudBlazor
+        // registers several), so the synchronous Dispose path throws here.
+        await _bunit.DisposeAsync();
         _dbContext.Dispose();
         _sqliteConnection.Dispose();
+        // xunit v3 disposes the test class on the same thread that ran it, so
+        // restoring here returns the thread to the culture the harness had.
+        System.Globalization.CultureInfo.CurrentCulture = _previousCulture;
+        System.Globalization.CultureInfo.CurrentUICulture = _previousUICulture;
     }
 
     private sealed class TestHostEnvironment(string environmentName) : IHostEnvironment

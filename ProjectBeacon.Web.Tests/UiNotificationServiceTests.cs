@@ -2,7 +2,7 @@ namespace ProjectBeacon.Web.Tests;
 
 using System.Globalization;
 using System.Net;
-using TestContext = global::Bunit.TestContext;
+using TestContext = global::Bunit.BunitContext; // bUnit 2 renamed TestContext to BunitContext; the alias keeps existing signatures.
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor.Services;
 using ProjectBeacon.Application.Common;
@@ -11,13 +11,13 @@ using ProjectBeacon.Web.Shared;
 public sealed class UiNotificationServiceTests
 {
     [Fact]
-    public void ReportException_ReturnsDiagnosticIdForSafeUserMessage()
+    public async Task ReportException_ReturnsDiagnosticIdForSafeUserMessage()
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var diagnosticId = notifications.ReportException(
@@ -38,13 +38,13 @@ public sealed class UiNotificationServiceTests
     }
 
     [Fact]
-    public void FormatFailure_IncludesOperationContextAndReturnedDetail()
+    public async Task FormatFailure_IncludesOperationContextAndReturnedDetail()
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var failure = Result.Failure(
@@ -67,13 +67,13 @@ public sealed class UiNotificationServiceTests
     }
 
     [Fact]
-    public void FormatFailure_InternalError_DoesNotExposeTechnicalDetails()
+    public async Task FormatFailure_InternalError_DoesNotExposeTechnicalDetails()
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var message = notifications.FormatFailure(
@@ -97,13 +97,13 @@ public sealed class UiNotificationServiceTests
     [InlineData(ErrorCodes.Forbidden, "Недостаточно прав")]
     [InlineData(ErrorCodes.NotFound, "не найден")]
     [InlineData(ErrorCodes.Conflict, "конфликт")]
-    public void FormatFailure_MapsBusinessErrorCodesToSpecificMessages(string errorCode, string expectedText)
+    public async Task FormatFailure_MapsBusinessErrorCodesToSpecificMessages(string errorCode, string expectedText)
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var message = notifications.FormatFailure(
@@ -123,13 +123,13 @@ public sealed class UiNotificationServiceTests
     }
 
     [Fact]
-    public void FormatFailure_Unavailable_ExplainsTemporaryOutageAndIncludesDiagnosticId()
+    public async Task FormatFailure_Unavailable_ExplainsTemporaryOutageAndIncludesDiagnosticId()
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var message = notifications.FormatFailure(
@@ -152,13 +152,13 @@ public sealed class UiNotificationServiceTests
     [Theory]
     [InlineData(HttpStatusCode.BadRequest, "validation detail", "validation detail")]
     [InlineData(HttpStatusCode.UnprocessableEntity, "field is required", "field is required")]
-    public void FormatHttpFailure_ValidationStatus_PreservesSafeValidationDetail(HttpStatusCode statusCode, string detail, string expected)
+    public async Task FormatHttpFailure_ValidationStatus_PreservesSafeValidationDetail(HttpStatusCode statusCode, string detail, string expected)
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var message = notifications.FormatHttpFailure(statusCode, detail, "регистрация", "Отправить");
@@ -176,13 +176,13 @@ public sealed class UiNotificationServiceTests
     [InlineData(HttpStatusCode.Forbidden, "Недостаточно прав")]
     [InlineData(HttpStatusCode.NotFound, "не найден")]
     [InlineData(HttpStatusCode.Conflict, "конфликтуют")]
-    public void FormatHttpFailure_MapsKnownStatusCodes(HttpStatusCode statusCode, string expected)
+    public async Task FormatHttpFailure_MapsKnownStatusCodes(HttpStatusCode statusCode, string expected)
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var message = notifications.FormatHttpFailure(statusCode, "internal response detail", "настройки", "Сохранить");
@@ -198,13 +198,13 @@ public sealed class UiNotificationServiceTests
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, "временно недоступен")]
     [InlineData(HttpStatusCode.InternalServerError, "внутренней ошибки")]
-    public void FormatHttpFailure_ServerStatus_HidesResponseDetailsAndAddsDiagnosticId(HttpStatusCode statusCode, string expected)
+    public async Task FormatHttpFailure_ServerStatus_HidesResponseDetailsAndAddsDiagnosticId(HttpStatusCode statusCode, string expected)
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var message = notifications.FormatHttpFailure(statusCode, "private-db.internal:5432 connection failed", "регистрация", "Отправить");
@@ -216,13 +216,13 @@ public sealed class UiNotificationServiceTests
         finally { CultureInfo.CurrentUICulture = previousCulture; }
     }
     [Fact]
-    public void FormatUnknownReasonCode_UsesLocalizedFallbackAndDoesNotExposeMachineCode()
+    public async Task FormatUnknownReasonCode_UsesLocalizedFallbackAndDoesNotExposeMachineCode()
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
             var message = notifications.FormatUnknownReasonCode(
                 "FutureLandingFailureCode", "LandingReasonUnknown", "display Git landing reason");
@@ -235,13 +235,13 @@ public sealed class UiNotificationServiceTests
 
 
     [Fact]
-    public void FormatFailure_ResultOverload_UsesMachineReadableErrorCode()
+    public async Task FormatFailure_ResultOverload_UsesMachineReadableErrorCode()
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
             var result = Result.Failure<string>("internal detail should be ignored", ErrorCodes.Conflict, ErrorKind.Conflict);
 
@@ -259,13 +259,13 @@ public sealed class UiNotificationServiceTests
     }
 
     [Fact]
-    public void FormatFailure_InviteEmailMismatch_ShowsSafeSpecificExplanation()
+    public async Task FormatFailure_InviteEmailMismatch_ShowsSafeSpecificExplanation()
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var message = notifications.FormatFailure(
@@ -285,13 +285,13 @@ public sealed class UiNotificationServiceTests
     }
 
     [Fact]
-    public void FormatFailure_InviteInvalidOrExpired_UsesLocalizedRecoveryInstruction()
+    public async Task FormatFailure_InviteInvalidOrExpired_UsesLocalizedRecoveryInstruction()
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var message = notifications.FormatFailure(
@@ -311,13 +311,13 @@ public sealed class UiNotificationServiceTests
     }
 
     [Fact]
-    public void FormatFailure_UnknownMachineCode_DoesNotExposeBackendDetail()
+    public async Task FormatFailure_UnknownMachineCode_DoesNotExposeBackendDetail()
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var message = notifications.FormatFailure(
@@ -340,13 +340,13 @@ public sealed class UiNotificationServiceTests
     [Theory]
     [InlineData("Error")]
     [InlineData("")]
-    public void FormatFailure_GenericDetailWithoutErrorCode_ProducesDiagnosticId(string? detail)
+    public async Task FormatFailure_GenericDetailWithoutErrorCode_ProducesDiagnosticId(string? detail)
     {
         var previousCulture = CultureInfo.CurrentUICulture;
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ru");
-            using var context = CreateContext();
+            await using var context = CreateContext();
             var notifications = context.Services.GetRequiredService<IUiNotificationService>();
 
             var message = notifications.FormatFailure(detail, "сохранение шаблона");
@@ -362,9 +362,9 @@ public sealed class UiNotificationServiceTests
     }
 
     [Fact]
-    public void FormatFailure_SuccessfulResult_ReturnsNoErrorMessage()
+    public async Task FormatFailure_SuccessfulResult_ReturnsNoErrorMessage()
     {
-        using var context = CreateContext();
+        await using var context = CreateContext();
         var notifications = context.Services.GetRequiredService<IUiNotificationService>();
         var result = Result.Ok<string>("saved");
 
