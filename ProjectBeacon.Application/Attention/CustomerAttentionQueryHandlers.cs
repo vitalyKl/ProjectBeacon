@@ -289,6 +289,23 @@ public sealed class GetCustomerAttentionUnreadCountHandler
             db.CustomerAttentionItems.AsNoTracking(), recipientUserId);
         if (query.ProjectId is { } projectId)
             latest = latest.Where(item => item.ProjectId == projectId);
-        return await latest.CountAsync(item => item.ReadAt == null, ct);
+
+        // The unread count mirrors the feed: a pointer whose source resolved, expired or
+        // was soft-deleted is inert until the next list hides it, and must not keep
+        // counting as unread in the meantime (contract §4 invariant 6, §10.5).
+        return await latest.CountAsync(item => item.ReadAt == null && (
+            (item.SourceKind == AttentionSourceKind.Proposal
+                && db.Proposals.Any(proposal => proposal.Id == item.SourceId
+                    && (proposal.Status == ProposalStatus.Pending
+                        || proposal.Status == ProposalStatus.Conflicted)))
+            || (item.SourceKind == AttentionSourceKind.ContextSection
+                && db.ContextSections.Any(section => section.Id == item.SourceId
+                    && section.ReviewState == ContextReviewState.NeedsReview))
+            || (item.SourceKind == AttentionSourceKind.Decision
+                && db.Decisions.Any(decision => decision.Id == item.SourceId
+                    && decision.Status == DecisionStatus.Proposed))
+            || (item.SourceKind == AttentionSourceKind.Constraint
+                && db.Constraints.Any(constraint => constraint.Id == item.SourceId
+                    && constraint.Status == ConstraintStatus.Proposed))), ct);
     }
 }

@@ -8,6 +8,7 @@ using Application.Decisions;
 using Application.Persistence;
 using Application.Proposals;
 using Domain.Entities.Attention;
+using Domain.Entities.Content;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Enums;
@@ -26,6 +27,9 @@ using Microsoft.EntityFrameworkCore;
 /// </summary>
 public sealed class CustomerAttentionWave1Tests : IDisposable
 {
+    private const string ClampBaseHash =
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
     private readonly SqliteConnection _connection;
     private readonly BeaconDbContext _db;
     private readonly IDisposable _unscoped;
@@ -217,11 +221,41 @@ public sealed class CustomerAttentionWave1Tests : IDisposable
 
         var ids = first.Items.Select(item => item.Id).Concat(second.Items.Select(item => item.Id)).ToList();
         Assert.Equal(3, ids.Distinct().Count());
+    }
 
-        var oversized = await handler.HandleAsync(
+    [Fact]
+    public async Task List_PageSizeIsClampedToTheBoundedMaximum()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var now = DateTime.UtcNow;
+        for (var index = 0; index < CustomerAttentionQuery.MaxPageSize + 5; index++)
+        {
+            var proposal = Proposal.Create(
+                _projectId, null, null, null,
+                ContentTargetKind.ProjectDescription, _projectId,
+                ProposalOperation.Update, 1, ClampBaseHash, "{}", "Rationale",
+                ProposalAuthorKind.Human, _ownerId, null, null, null,
+                $"attention-page-clamp-v{index}", now.AddMinutes(index));
+            _db.Proposals.Add(proposal);
+            _db.CustomerAttentionItems.Add(CustomerAttentionItem.Create(
+                _orgId, _projectId, AttentionSourceKind.Proposal, proposal.Id,
+                AttentionEventKind.ProposalAwaitingReview, 1, _memberId,
+                now.AddMinutes(index)));
+        }
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var handler = new ListCustomerAttentionItemsHandler(factory);
+        var first = await handler.HandleAsync(
             new ListCustomerAttentionItemsQuery(Actor(_memberId), _projectId, null, 500),
             TestContext.Current.CancellationToken);
-        Assert.True(oversized.Items.Count <= CustomerAttentionQuery.MaxPageSize);
+        Assert.Equal(CustomerAttentionQuery.MaxPageSize, first.Items.Count);
+        Assert.NotNull(first.NextCursor);
+
+        var second = await handler.HandleAsync(
+            new ListCustomerAttentionItemsQuery(Actor(_memberId), _projectId, first.NextCursor, 500),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(5, second.Items.Count);
+        Assert.Null(second.NextCursor);
     }
 
     [Fact]

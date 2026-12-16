@@ -104,11 +104,27 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
             // Customer attention retention (notifications contract 2026-12-16, §10.5): a
             // pointer leaves the active feed when its source resolves, expires, is
             // soft-deleted or the recipient loses access; the purge clock starts at that
-            // moment (or at dismissal) and the row is deleted 30 days later.
+            // moment (or at dismissal) and the row is deleted 30 days later. Hiding is
+            // lazy (the feed hides on the next list), so the purge also deletes inert
+            // pointers whose source is no longer actionable 30 days after staging.
             var attentionCutoff = now.AddDays(-30);
             var staleAttention = await db.CustomerAttentionItems
                 .Where(item => (item.HiddenAt != null && item.HiddenAt < attentionCutoff)
-                    || (item.DismissedAt != null && item.DismissedAt < attentionCutoff))
+                    || (item.DismissedAt != null && item.DismissedAt < attentionCutoff)
+                    || (item.CreatedAt < attentionCutoff && !(
+                        (item.SourceKind == Domain.Enums.AttentionSourceKind.Proposal
+                            && db.Proposals.Any(proposal => proposal.Id == item.SourceId
+                                && (proposal.Status == Domain.Enums.ProposalStatus.Pending
+                                    || proposal.Status == Domain.Enums.ProposalStatus.Conflicted)))
+                        || (item.SourceKind == Domain.Enums.AttentionSourceKind.ContextSection
+                            && db.ContextSections.Any(section => section.Id == item.SourceId
+                                && section.ReviewState == Domain.Enums.ContextReviewState.NeedsReview))
+                        || (item.SourceKind == Domain.Enums.AttentionSourceKind.Decision
+                            && db.Decisions.Any(decision => decision.Id == item.SourceId
+                                && decision.Status == Domain.Enums.DecisionStatus.Proposed))
+                        || (item.SourceKind == Domain.Enums.AttentionSourceKind.Constraint
+                            && db.Constraints.Any(constraint => constraint.Id == item.SourceId
+                                && constraint.Status == Domain.Enums.ConstraintStatus.Proposed)))))
                 .ToListAsync(ct);
             if (staleAttention.Count > 0)
             {
