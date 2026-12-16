@@ -47,4 +47,8 @@ public enum ReadinessReason
     ConsentRequired = 6,
     RateLimited = 7,
     TargetNotFound = 8,
+
+    /// <summary>No attached workstation has reported the master-switch fact yet; the policy
+    /// state is unknown, which is not the same as the switch being off.</summary>
+    WorkstationNotReported = 9,
 }

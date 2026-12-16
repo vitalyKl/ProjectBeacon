@@ -90,10 +90,10 @@ internal static class ReadinessEvaluator
     internal static string McpFingerprint(
         IReadOnlyList<McpServerConfiguration> servers,
         IReadOnlyList<string> descriptorFingerprints,
-        bool masterSwitchOn)
+        bool? masterSwitchOn)
     {
         var builder = new StringBuilder("mcp|switch=");
-        builder.Append(masterSwitchOn ? "1" : "0");
+        builder.Append(masterSwitchOn switch { true => "1", false => "0", _ => "?" });
         for (var index = 0; index < servers.Count; index++)
             builder.Append('|').Append(servers[index].Name).Append('=').Append(descriptorFingerprints[index]);
         return Fingerprint(builder.ToString());
@@ -102,12 +102,14 @@ internal static class ReadinessEvaluator
     internal static (ReadinessStatus Status, ReadinessReason Reason) EvaluateMcp(
         IReadOnlyList<McpServerConfiguration> servers,
         IReadOnlyList<string> descriptorFingerprints,
-        bool masterSwitchOn,
+        bool? masterSwitchOn,
         bool anyApproved)
     {
         if (servers.Count == 0)
             return (ReadinessStatus.NotConfigured, ReadinessReason.NoEnabledServer);
-        if (!masterSwitchOn)
+        if (masterSwitchOn is null)
+            return (ReadinessStatus.Unavailable, ReadinessReason.WorkstationNotReported);
+        if (masterSwitchOn is false)
             return (ReadinessStatus.BlockedByPolicy, ReadinessReason.MasterSwitchOff);
         if (!anyApproved)
             return (ReadinessStatus.NotTested, ReadinessReason.NoApprovedServer);
@@ -117,23 +119,39 @@ internal static class ReadinessEvaluator
     /// <summary>
     /// The workstation-wide AllowProjectMcpServers master switch, mirrored from the pipeline
     /// handlers; kept local so the readiness surface stays free of pipeline dependencies.
+    /// Returns null when no attached workstation has reported the fact: "unknown" is not the
+    /// same as "off", and the diagnostic must not store a policy block that was never observed.
     /// </summary>
-    internal static bool TryReadMasterMcpSwitch(string? workstationJson)
+    internal static bool? TryReadMasterMcpSwitch(string? workstationJson)
     {
         if (string.IsNullOrWhiteSpace(workstationJson))
-            return false;
+            return null;
         try
         {
             using var document = JsonDocument.Parse(workstationJson);
             if (document.RootElement.ValueKind != JsonValueKind.Object
                 || !TryGetProperty(document.RootElement, "allowProjectMcpServers", out var value))
-                return false;
+                return null;
             return value.ValueKind == JsonValueKind.True;
         }
         catch (JsonException)
         {
-            return false;
+            return null;
         }
+    }
+
+    /// <summary>True wins over any reported false; null only when no device reported at all.</summary>
+    internal static bool? AggregateMasterSwitch(IEnumerable<string?> workstationJsons)
+    {
+        bool? aggregated = null;
+        foreach (var json in workstationJsons)
+        {
+            var reported = TryReadMasterMcpSwitch(json);
+            if (reported is null)
+                continue;
+            aggregated = aggregated == true ? true : reported;
+        }
+        return aggregated;
     }
 
     private static bool TryGetProperty(JsonElement element, string name, out JsonElement value)
@@ -156,10 +174,12 @@ internal static class ReadinessEvaluator
 /// <summary>
 /// Recomputes the sanitized configuration fingerprint for a target from live persisted facts,
 /// so a stored result can be presented as stale when the configuration changed after the run.
+/// Returns null when the target no longer exists, so callers can drop rows for deleted
+/// connections or projects instead of presenting them as permanently stale.
 /// </summary>
 internal static class ReadinessFingerprints
 {
-    internal static async Task<string> ForTargetAsync(
+    internal static async Task<string?> ForTargetAsync(
         IBeaconDb db,
         ISecretProtector secrets,
         Guid userId,
@@ -171,24 +191,24 @@ internal static class ReadinessFingerprints
         {
             var connection = await db.AgentProviderConnections.FirstOrDefaultAsync(
                 row => row.Id == targetId && row.UserId == userId, ct);
-            return connection is null
-                ? ReadinessEvaluator.Fingerprint("missing-provider")
-                : ReadinessEvaluator.ProviderFingerprint(connection);
+            return connection is null ? null : ReadinessEvaluator.ProviderFingerprint(connection);
         }
 
         var project = await db.Projects.FirstOrDefaultAsync(row => row.Id == targetId, ct);
         if (project is null)
-            return ReadinessEvaluator.Fingerprint("missing-project");
+            return null;
         return await McpAsync(db, secrets, project, ct);
     }
 
-    internal static async Task<string> McpAsync(
+    internal static async Task<string?> McpAsync(
         IBeaconDb db,
         ISecretProtector secrets,
         Project project,
         CancellationToken ct)
     {
         var loaded = ListProjectMcpServersHandler.ReadStored(project.McpServersCipher, secrets);
+        // An unreadable cipher is not a deleted target: evaluate it as "no servers", which can
+        // only disagree with the stored fingerprint and therefore present the row as stale.
         var servers = loaded.Success ? loaded.Value! : [];
         var deviceIds = await db.ProjectRuntimes
             .Where(runtime => runtime.ProjectId == project.Id)
@@ -198,8 +218,8 @@ internal static class ReadinessFingerprints
         var devices = await db.DaemonDevices
             .Where(device => deviceIds.Contains(device.Id))
             .ToListAsync(ct);
-        var masterSwitchOn = devices.Any(device =>
-            ReadinessEvaluator.TryReadMasterMcpSwitch(device.WorkstationJson));
+        var masterSwitchOn = ReadinessEvaluator.AggregateMasterSwitch(
+            devices.Select(device => device.WorkstationJson));
         var descriptors = servers
             .Select(server => ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(project.Id, server))
             .ToArray();
@@ -243,84 +263,92 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
                 && row.TargetKind == command.TargetKind
                 && row.TargetId == command.TargetId, ct);
 
+        // The project permission is checked before the cooldown early return, so a user whose
+        // access was revoked cannot read the last stored result through the rate-limit path.
+        if (command.TargetKind == ReadinessTargetKind.ProjectMcp)
+        {
+            var permission = await _authorization.CanAsync(
+                db, command.Actor, ResourceType.Project, AuthAction.Read,
+                projectId: command.TargetId, ct: ct);
+            if (!permission.Success)
+                return Result.Forbidden<ReadinessCheckDto>();
+        }
+
         if (existing is not null && nowUtc - existing.TestedAt < ReadinessEvaluator.Cooldown)
         {
             // Rate limit: within the cooldown the recorded result is returned as-is, so a
             // client hammering the button cannot amplify check work (§6 bounded tests).
             var currentFingerprint = await ReadinessFingerprints.ForTargetAsync(
                 db, _secrets, userId, command.TargetKind, command.TargetId, ct);
+            if (currentFingerprint is null)
+                return Result.Failure<ReadinessCheckDto>(
+                    ReadinessReason.TargetNotFound.ToString(), ErrorKind.NotFound);
             return Result.Ok(Map(existing, currentFingerprint));
         }
 
         switch (command.TargetKind)
         {
             case ReadinessTargetKind.AgentProviderConnection:
-            {
-                var connection = await db.AgentProviderConnections.FirstOrDefaultAsync(
-                    row => row.Id == command.TargetId && row.UserId == userId, ct);
-                if (connection is null)
-                    return Result.Failure<ReadinessCheckDto>(
-                        ReadinessReason.TargetNotFound.ToString(), ErrorKind.NotFound);
-
-                var statusReason = ReadinessEvaluator.EvaluateProvider(connection);
-                var fingerprint = ReadinessEvaluator.ProviderFingerprint(connection);
-                return Result.Ok(await UpsertAsync(
-                    db, userId, command.TargetKind, command.TargetId, null,
-                    statusReason.Status, statusReason.Reason, fingerprint, nowUtc, ct));
-            }
-            case ReadinessTargetKind.ProjectMcp:
-            {
-                var permission = await _authorization.CanAsync(
-                    db, command.Actor, ResourceType.Project, AuthAction.Read,
-                    projectId: command.TargetId, ct: ct);
-                if (!permission.Success)
-                    return Result.Forbidden<ReadinessCheckDto>();
-
-                var project = await db.Projects.FirstOrDefaultAsync(
-                    row => row.Id == command.TargetId, ct);
-                if (project is null)
-                    return Result.Failure<ReadinessCheckDto>(
-                        ReadinessReason.TargetNotFound.ToString(), ErrorKind.NotFound);
-
-                var loaded = ListProjectMcpServersHandler.ReadStored(project.McpServersCipher, _secrets);
-                if (!loaded.Success)
-                    return Result.Failure<ReadinessCheckDto>(
-                        ReadinessReason.ConfigIncomplete.ToString(), ErrorKind.Conflict);
-
-                var servers = loaded.Value!;
-                var deviceIds = await db.ProjectRuntimes
-                    .Where(runtime => runtime.ProjectId == command.TargetId)
-                    .Select(runtime => runtime.DeviceId)
-                    .Distinct()
-                    .ToListAsync(ct);
-                var devices = await db.DaemonDevices
-                    .Where(device => deviceIds.Contains(device.Id))
-                    .ToListAsync(ct);
-                var masterSwitchOn = devices.Any(device =>
-                    ReadinessEvaluator.TryReadMasterMcpSwitch(device.WorkstationJson));
-
-                var descriptors = servers
-                    .Select(server => ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(
-                        command.TargetId, server))
-                    .ToArray();
-                var anyApproved = false;
-                for (var index = 0; index < servers.Count; index++)
                 {
-                    var server = servers[index];
-                    if (devices.Any(device => ProjectMcpApprovalFingerprint.IsReportedApproved(
-                            device.WorkstationJson, command.TargetId, server.Name, descriptors[index])))
-                    {
-                        anyApproved = true;
-                        break;
-                    }
-                }
+                    var connection = await db.AgentProviderConnections.FirstOrDefaultAsync(
+                        row => row.Id == command.TargetId && row.UserId == userId, ct);
+                    if (connection is null)
+                        return Result.Failure<ReadinessCheckDto>(
+                            ReadinessReason.TargetNotFound.ToString(), ErrorKind.NotFound);
 
-                var statusReason = ReadinessEvaluator.EvaluateMcp(servers, descriptors, masterSwitchOn, anyApproved);
-                var fingerprint = ReadinessEvaluator.McpFingerprint(servers, descriptors, masterSwitchOn);
-                return Result.Ok(await UpsertAsync(
-                    db, userId, command.TargetKind, command.TargetId, command.TargetId,
-                    statusReason.Status, statusReason.Reason, fingerprint, nowUtc, ct));
-            }
+                    var statusReason = ReadinessEvaluator.EvaluateProvider(connection);
+                    var fingerprint = ReadinessEvaluator.ProviderFingerprint(connection);
+                    return Result.Ok(await UpsertAsync(
+                        db, userId, command.TargetKind, command.TargetId, null,
+                        statusReason.Status, statusReason.Reason, fingerprint, nowUtc, ct));
+                }
+            case ReadinessTargetKind.ProjectMcp:
+                {
+                    var project = await db.Projects.FirstOrDefaultAsync(
+                        row => row.Id == command.TargetId, ct);
+                    if (project is null)
+                        return Result.Failure<ReadinessCheckDto>(
+                            ReadinessReason.TargetNotFound.ToString(), ErrorKind.NotFound);
+
+                    var loaded = ListProjectMcpServersHandler.ReadStored(project.McpServersCipher, _secrets);
+                    if (!loaded.Success)
+                        return Result.Failure<ReadinessCheckDto>(
+                            ReadinessReason.ConfigIncomplete.ToString(), ErrorKind.Conflict);
+
+                    var servers = loaded.Value!;
+                    var deviceIds = await db.ProjectRuntimes
+                        .Where(runtime => runtime.ProjectId == command.TargetId)
+                        .Select(runtime => runtime.DeviceId)
+                        .Distinct()
+                        .ToListAsync(ct);
+                    var devices = await db.DaemonDevices
+                        .Where(device => deviceIds.Contains(device.Id))
+                        .ToListAsync(ct);
+                    var masterSwitchOn = ReadinessEvaluator.AggregateMasterSwitch(
+                        devices.Select(device => device.WorkstationJson));
+
+                    var descriptors = servers
+                        .Select(server => ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(
+                            command.TargetId, server))
+                        .ToArray();
+                    var anyApproved = false;
+                    for (var index = 0; index < servers.Count; index++)
+                    {
+                        var server = servers[index];
+                        if (devices.Any(device => ProjectMcpApprovalFingerprint.IsReportedApproved(
+                                device.WorkstationJson, command.TargetId, server.Name, descriptors[index])))
+                        {
+                            anyApproved = true;
+                            break;
+                        }
+                    }
+
+                    var statusReason = ReadinessEvaluator.EvaluateMcp(servers, descriptors, masterSwitchOn, anyApproved);
+                    var fingerprint = ReadinessEvaluator.McpFingerprint(servers, descriptors, masterSwitchOn);
+                    return Result.Ok(await UpsertAsync(
+                        db, userId, command.TargetKind, command.TargetId, command.TargetId,
+                        statusReason.Status, statusReason.Reason, fingerprint, nowUtc, ct));
+                }
             default:
                 return Result.Failure<ReadinessCheckDto>(
                     ReadinessReason.TargetNotFound.ToString(), ErrorKind.NotFound);
@@ -357,7 +385,25 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
                 status, reason, ReadinessEvaluator.CheckVersion,
                 fingerprint, ReadinessConsent.CurrentVersion, nowUtc);
         }
-        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Two concurrent first-ever runs for one target can both pass the lookup above;
+            // the loser hits the unique index. Return the committed row instead of letting a
+            // raw database exception escape as a 500-class failure.
+            var committed = await db.ReadinessChecks.AsNoTracking().FirstOrDefaultAsync(
+                row => row.UserId == userId
+                    && row.TargetKind == targetKind
+                    && row.TargetId == targetId, ct);
+            if (committed is null)
+                throw;
+            return Map(committed, fingerprint);
+        }
+
         return Map(existing, fingerprint);
     }
 
@@ -404,17 +450,30 @@ public sealed class EvaluateReadinessQueryHandler
             .OrderBy(row => row.TargetKind)
             .ThenBy(row => row.TargetId)
             .ToListAsync(ct);
+        var testedKeys = rows
+            .Select(row => (row.TargetKind, row.TargetId))
+            .ToHashSet();
         foreach (var row in rows)
         {
+            // Stored project rows are re-authorized on every read: membership can be revoked
+            // after a run, and the diagnostic must not keep disclosing the result then.
+            if (row.TargetKind == ReadinessTargetKind.ProjectMcp)
+            {
+                var permission = await _authorization.CanAsync(
+                    db, query.Actor, ResourceType.Project, AuthAction.Read,
+                    projectId: row.TargetId, ct: ct);
+                if (!permission.Success)
+                    continue;
+            }
+
             var current = await ReadinessFingerprints.ForTargetAsync(
                 db, _secrets, userId, row.TargetKind, row.TargetId, ct);
+            if (current is null)
+                continue; // the target was deleted; do not list a permanently stale row
             items.Add(RunReadinessCheckHandler.Map(row, current));
         }
 
         // Targets without a run yet appear as NotTested so the checklist explains itself.
-        var testedKeys = rows
-            .Select(row => (row.TargetKind, row.TargetId))
-            .ToHashSet();
         var connections = await db.AgentProviderConnections
             .Where(row => row.UserId == userId)
             .OrderBy(row => row.ProviderId)
@@ -434,7 +493,8 @@ public sealed class EvaluateReadinessQueryHandler
                 null));
         }
 
-        if (query.ProjectId is { } projectId)
+        if (query.ProjectId is { } projectId
+            && !testedKeys.Contains((ReadinessTargetKind.ProjectMcp, projectId)))
         {
             var permission = await _authorization.CanAsync(
                 db, query.Actor, ResourceType.Project, AuthAction.Read,
@@ -454,8 +514,8 @@ public sealed class EvaluateReadinessQueryHandler
                     var devices = await db.DaemonDevices
                         .Where(device => deviceIds.Contains(device.Id))
                         .ToListAsync(ct);
-                    var masterSwitchOn = devices.Any(device =>
-                        ReadinessEvaluator.TryReadMasterMcpSwitch(device.WorkstationJson));
+                    var masterSwitchOn = ReadinessEvaluator.AggregateMasterSwitch(
+                        devices.Select(device => device.WorkstationJson));
                     var descriptors = servers
                         .Select(server => ProjectMcpApprovalFingerprint.ComputeDescriptorFingerprint(projectId, server))
                         .ToArray();

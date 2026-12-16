@@ -110,11 +110,12 @@ public sealed class ReadinessWave2Tests : IDisposable
         Assert.Equal(_ownerId, row.UserId);
         Assert.Equal(ReadinessConsent.CurrentVersion, row.ConsentVersion);
         Assert.Equal(64, row.ConfigFingerprint.Length);
+        Assert.All(row.ConfigFingerprint, c => Assert.True(char.IsAsciiHexDigit(c)));
         // Sanitization gate: the stored row must not carry the credential cipher, the endpoint
         // or the model id as plaintext metadata (§10.6).
-        Assert.DoesNotContain(connection.ApiKeyCipher, row.ConfigFingerprint, StringComparison.Ordinal);
         Assert.DoesNotContain("example.invalid", JsonSerializer.Serialize(row), StringComparison.Ordinal);
         Assert.DoesNotContain("gpt-test", JsonSerializer.Serialize(row), StringComparison.Ordinal);
+        Assert.DoesNotContain("cipher-placeholder", JsonSerializer.Serialize(row), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -243,10 +244,99 @@ public sealed class ReadinessWave2Tests : IDisposable
         Assert.Equal(ReadinessReason.MasterSwitchOff, run.Value.Reason);
     }
 
+    [Fact]
+    public async Task Run_McpServersWithoutWorkstationFacts_IsUnavailableNotBlocked()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        SeedMcpServers(new McpServerConfiguration(
+            "context7", "http", Endpoint: "https://mcp.context7.com/mcp"));
+
+        var run = await new RunReadinessCheckHandler(factory, _secrets).HandleAsync(new RunReadinessCheckCommand(
+            Actor(_memberId), ReadinessTargetKind.ProjectMcp, _projectId,
+            ConsentConfirmed: true, ConsentVersion: ReadinessConsent.CurrentVersion),
+            TestContext.Current.CancellationToken);
+        Assert.True(run.Success, run.Error);
+        Assert.Equal(ReadinessStatus.Unavailable, run.Value!.Status);
+        Assert.Equal(ReadinessReason.WorkstationNotReported, run.Value.Reason);
+    }
+
+    [Fact]
+    public async Task Run_McpCooldownAfterRevokedAccess_IsForbidden()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        SeedMcpServers(new McpServerConfiguration(
+            "context7", "http", Endpoint: "https://mcp.context7.com/mcp"));
+        var handler = new RunReadinessCheckHandler(factory, _secrets);
+        var command = new RunReadinessCheckCommand(
+            Actor(_memberId), ReadinessTargetKind.ProjectMcp, _projectId,
+            ConsentConfirmed: true, ConsentVersion: ReadinessConsent.CurrentVersion);
+
+        var first = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
+        Assert.True(first.Success, first.Error);
+
+        var membership = await _db.ProjectMembers.SingleAsync(
+            member => member.ProjectId == _projectId && member.UserId == _memberId,
+            TestContext.Current.CancellationToken);
+        _db.ProjectMembers.Remove(membership);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // The rate-limit path must not disclose the stored result once access is revoked.
+        var second = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
+        Assert.False(second.Success);
+    }
+
+    [Fact]
+    public async Task Evaluate_ProjectIdAfterStoredRun_ListsSingleConsistentEntry()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        SeedMcpServers(new McpServerConfiguration(
+            "context7", "http", Endpoint: "https://mcp.context7.com/mcp"));
+        var run = await new RunReadinessCheckHandler(factory, _secrets).HandleAsync(new RunReadinessCheckCommand(
+            Actor(_memberId), ReadinessTargetKind.ProjectMcp, _projectId,
+            ConsentConfirmed: true, ConsentVersion: ReadinessConsent.CurrentVersion),
+            TestContext.Current.CancellationToken);
+        Assert.True(run.Success, run.Error);
+
+        var evaluate = await new EvaluateReadinessQueryHandler(factory, _secrets).HandleAsync(
+            new EvaluateReadinessQuery(Actor(_memberId), _projectId),
+            TestContext.Current.CancellationToken);
+        Assert.True(evaluate.Success, evaluate.Error);
+        var items = evaluate.Value!.Items
+            .Where(entry => entry.TargetKind == ReadinessTargetKind.ProjectMcp
+                && entry.TargetId == _projectId)
+            .ToList();
+        Assert.Single(items);
+        Assert.Equal(run.Value!.TestedAt, items[0].TestedAt);
+    }
+
+    [Fact]
+    public async Task Evaluate_MissingProviderTarget_RowIsSkipped()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var connection = SeedConnection("openai", "gpt-test");
+        var run = await new RunReadinessCheckHandler(factory, _secrets).HandleAsync(new RunReadinessCheckCommand(
+            Actor(_ownerId), ReadinessTargetKind.AgentProviderConnection, connection.Id,
+            ConsentConfirmed: true, ConsentVersion: ReadinessConsent.CurrentVersion),
+            TestContext.Current.CancellationToken);
+        Assert.True(run.Success, run.Error);
+
+        _db.AgentProviderConnections.Remove(connection);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var evaluate = await new EvaluateReadinessQueryHandler(factory, _secrets).HandleAsync(
+            new EvaluateReadinessQuery(Actor(_ownerId), null),
+            TestContext.Current.CancellationToken);
+        Assert.True(evaluate.Success, evaluate.Error);
+        Assert.DoesNotContain(evaluate.Value!.Items,
+            entry => entry.TargetKind == ReadinessTargetKind.AgentProviderConnection
+                && entry.TargetId == connection.Id);
+    }
+
     private void SeedMcpServers(params McpServerConfiguration[] servers)
     {
         var project = _db.Projects.Single(row => row.Id == _projectId);
         project.SetMcpServersCipher(_secrets.Seal(JsonSerializer.Serialize(servers)));
+        _db.SaveChanges();
     }
 
     private AgentProviderConnection SeedConnection(string providerId, string modelId)
