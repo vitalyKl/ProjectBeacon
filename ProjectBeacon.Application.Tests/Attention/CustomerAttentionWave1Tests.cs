@@ -575,6 +575,63 @@ public sealed class CustomerAttentionWave1Tests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(ContentTargetKind.Decision, ProposalOperation.Update)]
+    [InlineData(ContentTargetKind.Constraint, ProposalOperation.Update)]
+    [InlineData(ContentTargetKind.Milestone, ProposalOperation.Update)]
+    [InlineData(ContentTargetKind.ContextSection, ProposalOperation.Delete)]
+    public async Task Count_GovernanceProposalRequiresAdministration(
+        ContentTargetKind targetKind, ProposalOperation operation)
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var proposal = Proposal.Create(
+            _projectId, null, null, null,
+            targetKind, _projectId,
+            operation, 1, ClampBaseHash, "{}", "Rationale",
+            ProposalAuthorKind.Human, _ownerId, null, null, null,
+            $"attention-governance-count-{targetKind}-{operation}", DateTime.UtcNow);
+        _db.Proposals.Add(proposal);
+        _db.CustomerAttentionItems.Add(CustomerAttentionItem.Create(
+            _orgId, _projectId, AttentionSourceKind.Proposal, proposal.Id,
+            AttentionEventKind.ProposalAwaitingReview, 1, _memberId, DateTime.UtcNow));
+        _db.CustomerAttentionItems.Add(CustomerAttentionItem.Create(
+            _orgId, _projectId, AttentionSourceKind.Proposal, proposal.Id,
+            AttentionEventKind.ProposalAwaitingReview, 1, _ownerId, DateTime.UtcNow));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // The governance branch of the unread count must mirror the feed: a plain Member
+        // keeps no badge entry for a governance proposal, the administering owner does.
+        var count = new GetCustomerAttentionUnreadCountHandler(factory);
+        Assert.Equal(0, await count.HandleAsync(
+            new GetCustomerAttentionUnreadCountQuery(Actor(_memberId), _projectId),
+            TestContext.Current.CancellationToken));
+        Assert.Equal(1, await count.HandleAsync(
+            new GetCustomerAttentionUnreadCountQuery(Actor(_ownerId), _projectId),
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Count_OrdinaryProposalCountsForReaders()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var proposal = Proposal.Create(
+            _projectId, null, null, null,
+            ContentTargetKind.ProjectDescription, _projectId,
+            ProposalOperation.Update, 1, ClampBaseHash, "{}", "Rationale",
+            ProposalAuthorKind.Human, _ownerId, null, null, null,
+            "attention-ordinary-count-v1", DateTime.UtcNow);
+        _db.Proposals.Add(proposal);
+        _db.CustomerAttentionItems.Add(CustomerAttentionItem.Create(
+            _orgId, _projectId, AttentionSourceKind.Proposal, proposal.Id,
+            AttentionEventKind.ProposalAwaitingReview, 1, _memberId, DateTime.UtcNow));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var count = await new GetCustomerAttentionUnreadCountHandler(factory).HandleAsync(
+            new GetCustomerAttentionUnreadCountQuery(Actor(_memberId), _projectId),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(1, count);
+    }
+
     private async Task<Result<ProposalDto>> CreateProposalAsync(
         IBeaconDbFactory factory, Guid actorId, string idempotencyKey)
     {
