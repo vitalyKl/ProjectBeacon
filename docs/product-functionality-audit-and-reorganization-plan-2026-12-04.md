@@ -675,10 +675,10 @@ BUnit coverage checks the Delivery and Roadmap links and verifies the settings d
 
 - [x] Deterministic project search v1 completed in merged PR #411; final exact-head Linux/PostgreSQL, Windows and macOS checks passed.
 - [x] Inventory current Attention/Notification/Readiness sources and document a contract proposal in [customer-attention-notifications-readiness-contract-2026-12-09.md](customer-attention-notifications-readiness-contract-2026-12-09.md).
-- [ ] Approve exact event kinds, recipients, deduplication/collapse, read-vs-dismiss, source-resolution and retention/erasure rules before creating a notification table.
+- [x] Approve exact event kinds, recipients, deduplication/collapse, read-vs-dismiss, source-resolution and retention/erasure rules before creating a notification table. — Approved 2026-12-16 in [contract doc §10](customer-attention-notifications-readiness-contract-2026-12-09.md): first-release event families and exact recipients, idempotency key, per-recipient read/dismiss, source re-authorization on every open, single 30-day purge rule, erasure paths.
 - [x] Reconcile Pipeline waiting-form listing with reply authorization: the waiting list is scoped to the direct ProjectMember who owns the non-revoked workstation still attached to the exact ProjectRuntime; only valid sessions with unanswered forms are listed. Offline devices remain the intended responder and must reconnect before answer enqueue.
-- [ ] Implement a per-user durable source-reference feed with idempotent transactional creation/outbox, source reauthorization on open, exact tenant/project filtering and bounded pagination. Keep Proposal Inbox and existing task/release screens as action surfaces.
-- [ ] Implement readiness as a separate opt-in, non-blocking diagnostic; tests must run on the credential-owning/authorized device, respect MCP consent/grants, and persist only sanitized status/reason/tested-at metadata.
+- [ ] Implement a per-user durable source-reference feed with idempotent transactional creation/outbox, source reauthorization on open, exact tenant/project filtering and bounded pagination. Keep Proposal Inbox and existing task/release screens as action surfaces. — Contract approved in contract doc §10.1–10.5; implementation wave follows §9 order and the §8 gates.
+- [ ] Implement readiness as a separate opt-in, non-blocking diagnostic; tests must run on the credential-owning/authorized device, respect MCP consent/grants, and persist only sanitized status/reason/tested-at metadata. — Framework approved in contract doc §10.6; implementation follows §9 step 5.
 - [ ] Keep transient toast, actionable notification and security/operator AuditEvent separate. Do not query raw AuditEvents as a customer feed and do not add a notification bell before a real source exists.
 - [x] Не использовать LLM для детерминированного поиска, прав доступа или статусов операций.
 
@@ -791,7 +791,7 @@ This closes only the deterministic non-LLM guardrail. Notification recipients/ev
 - [x] Align proxy reload/unload with the target matrix: Human Project/Org Owner/Admin only at both Application handler and Agents UI.
 - [x] Ensure a request project id cannot differ from the resolved tenant project.
 - [x] Add regression coverage for Member denial, Owner success, wrong-scope denial and unavailable supervisor behavior.
-- [ ] Decide whether personal model backend/template configuration should remain account-owned or move to the target matrix's Project/Org Owner/Admin boundary; no behavior change made pending product-contract confirmation.
+- [ ] Decide whether personal model backend/template configuration should remain account-owned or move to the target matrix's Project/Org Owner/Admin boundary; no behavior change made pending product-contract confirmation. — Decided 2026-12-16: stays account-owned; revisit only on billing/quota enforcement or an org-level model governance requirement (contract doc §10.7). No behavior change.
 
 
 ## 2026-12-04 — Pipeline review verdict authorization
@@ -801,7 +801,7 @@ This closes only the deterministic non-LLM guardrail. Notification recipients/ev
 - [x] Repeat authorization before and inside the pipeline/release mutation coordinator.
 - [x] Hide Approve/Reopen UI actions from ordinary Project Members and guard dialog entry.
 - [x] Add regression coverage for Member denial, generic token denial, scoped Review token success and Project Owner success.
-- [ ] Define and persist an explicit human reviewer assignment contract before granting approval rights to non-admin Members.
+- [ ] Define and persist an explicit human reviewer assignment contract before granting approval rights to non-admin Members. — Contract drafted 2026-12-16 (contract doc §10.8); approval rights for non-admin Members remain forbidden until the contract is persisted and enforced.
 
 
 ### Recommended Personal-to-Team onboarding and seat accounting (approved target; not implemented)

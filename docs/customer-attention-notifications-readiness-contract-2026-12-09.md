@@ -177,3 +177,60 @@ The checklist is explanatory, not an all-or-nothing gate. Each item must link to
 6. Add the Attention UI only when a durable source, recipient, read/dismiss model and refresh path are actually shipped.
 
 This proposal changes no runtime behavior, database schema, billing, audit retention, Control Plane permissions or workstation command protocol.
+
+## 10. Approved decisions (2026-12-16)
+
+The product owner approved the recommendations below after the audit-fix waves merged (PR #588/#589/#590). These decisions close the §7 questions; schema and implementation still follow §9 order and the §8 gates. No runtime behavior, schema or permission changes are included by this section.
+
+### 10.1 First-release event kinds and recipients
+
+- Family 1 (first release): Proposal Inbox review transitions (proposal awaiting review, conflicted proposal). Recipients: exactly the users for whom the existing Proposal Inbox review authorization of that Proposal holds at creation time; no broader audience, no new rights.
+- Family 2 (after the family-1 recipient-resolver and idempotency tests pass): Pipeline form waiting events. Recipient: the direct ProjectMember who owns the non-revoked workstation still attached to the exact ProjectRuntime of the session (the responder rule reconciled in the audit plan). A user who can see but cannot answer receives nothing.
+- All other candidate sources (workstation command results, device health, release/publication, invitations, billing): no recipients and no events until their own per-source recipient contract and resolver tests exist. Missing recipient identity (e.g. legacy command rows without `RequestedByUserId`, invite rows without a user identity) means "no recipient", never a guessed broadcast.
+- Security/operator events stay out of the customer feed completely (recommended option in §4); they remain AuditEvent-only.
+
+### 10.2 Deduplication and collapse
+
+- Idempotency key: (source kind, source id, event code, source revision/state revision, recipient UserId), enforced by a unique database constraint.
+- Repeated delivery of the same transition collapses to one row; a new source revision is a new event row, not a duplicate.
+- Collapse in the UI: items for the same source id share one pointer slot; the newest revision wins.
+
+### 10.3 Read versus dismiss
+
+- Per-recipient `ReadAt` (opened/seen) and `DismissedAt` (removed from the active feed); neither touches the source record.
+- Actionable state is always derived from the source record, never from the read/dismiss flags.
+- No history view in the first release: an item whose source is resolved, expired or no longer visible becomes inert and leaves the active feed; it is not archived into a separate view.
+
+### 10.4 Source resolution
+
+- Every list/open re-runs the source's ordinary Application authorization and loads current source state before returning metadata or allowing navigation.
+- A stale pointer returns a generic "item unavailable" state or is omitted; it never replays a previously valid action and never discloses title/snippet after access loss.
+
+### 10.5 Retention and erasure
+
+- Single retention rule for the first release: a pointer hidden because its source resolved or became invisible is purged 30 days after hiding. No second retention tier and no separate history view.
+- User disabled, leaves the Org, or loses Project access: the source re-authorization on list/open hides the pointer immediately; the purge clock starts then.
+- Account erasure request: all rows for that UserId are purged.
+- Project soft-delete/restore: pointers become inert on delete (source invisible) and revive only if the source becomes actionable and visible again; Project purge purges rows referencing purged sources.
+- No notification data keeps deleted source content alive; only pointers and per-recipient state are stored per §2.2.
+
+### 10.6 Readiness framework
+
+- Approved as a separate opt-in, non-blocking diagnostic per §6: explicit user action with an opt-in confirmation naming the credential-owning workstation/provider; checks run on the credential-owning device; MCP checks respect project enabled state, workstation consent and profile grants; tests bounded, non-destructive, rate-limited.
+- Persist only sanitized metadata (status enum, reason code, tested-at, check version, safe target reference). Never secrets, provider bodies, prompts, tool results or raw exceptions.
+- Account-owned readiness stays private to its owner; project-shared readiness exposes only the minimum sanitized capability/availability signal.
+- Provider-cost or external-service tests require the user's explicit confirmation for that specific test; consent is recorded with the test run.
+- Implementation follows §9 step 5; the diagnostic must not gate task creation, editing or chat.
+
+### 10.7 Personal model backend configuration
+
+- Stays account-owned (current behavior). Moving it to the Project/Org Owner/Admin boundary changes behavior without a product contract and is not justified yet.
+- Revisit triggers: billing/quota enforcement per project, or an org-level model governance requirement. No behavior change now; plan item closed with this decision.
+
+### 10.8 Human reviewer assignment contract (draft; rights unchanged until persisted)
+
+- Approvals by non-admin Members remain forbidden until this contract is persisted and enforced; today's Owner/Admin-only approval behavior is unchanged.
+- Contract shape: an explicit assignment row per (Proposal, ReviewerUserId) with assigned-by UserId, assigned-at and revoked-at; assignment is created/revoked only by users holding the Proposal's existing review authorization (no self-assignment by a Member without it).
+- Granting review/approval rights to a non-admin Member requires: an active, non-revoked assignment row; re-validation of the assignment on every approval attempt inside the mutation coordinator; and an AuditEvent for assignment create/revoke.
+- The Proposal Inbox lists assigned reviewers per Proposal and surfaces the assignment controls to authorized actors only; the Inbox remains the action surface.
+- Persistence, handlers and tests for this contract are a separate implementation wave; this section is the contract text they must implement.
