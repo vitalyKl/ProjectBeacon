@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Domain.Entities.Agents;
+using Domain.Entities.Attention;
 using Domain.Entities.Billing;
 using Domain.Entities.Audit;
 using Domain.Entities.Chat;
@@ -80,6 +81,7 @@ public interface IBeaconDb : IAsyncDisposable
     DbSet<ContextRevision> ContextRevisions { get; }
     DbSet<ContentVersion> ContentVersions { get; }
     DbSet<Proposal> Proposals { get; }
+    DbSet<CustomerAttentionItem> CustomerAttentionItems { get; }
 
     Guid? FilterProjectId { get; }
     IDisposable EnterProjectScope(Guid projectId);
