@@ -220,7 +220,7 @@ public sealed class CustomerAttentionWave1Tests : IDisposable
         var second = await handler.HandleAsync(
             new ListCustomerAttentionItemsQuery(Actor(_memberId), _projectId, first.NextCursor, 2),
             TestContext.Current.CancellationToken);
-        Assert.Equal(1, second.Items.Count);
+        Assert.Single(second.Items);
         Assert.Null(second.NextCursor);
 
         var ids = first.Items.Select(item => item.Id).Concat(second.Items.Select(item => item.Id)).ToList();
