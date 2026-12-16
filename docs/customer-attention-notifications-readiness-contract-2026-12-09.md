@@ -157,7 +157,7 @@ The checklist is explanatory, not an all-or-nothing gate. Each item must link to
 
 ## 8. Acceptance gates for the implementation phase
 
-- Recipient resolver tests cover every enabled event kind and prove no default “all project members” broadcast.
+- Recipient resolver tests cover every enabled event kind and prove the audience derives from the source's exact review permission: a membership-only fallback (a "project-wide broadcast" per §10.1) fails the gate even when the derived audience currently equals every project member.
 - PostgreSQL runtime-role/RLS tests prove cross-Org and cross-Project notifications cannot be listed or opened.
 - Removing Project/Org access immediately hides the affected source pointer even when a cached notification row remains.
 - Duplicate event delivery creates one record per source transition and recipient.
@@ -186,7 +186,7 @@ The product owner approved the recommendations below after the audit-fix waves m
 
 - Family 1 (first release): Proposal Inbox review transitions — proposals awaiting review, conflicted proposals, NeedsReview context drafts and Proposed Decision/Constraint items. Recipients derive from the exact review authorization of the source item at creation time: ordinary proposals and context drafts → holders of the Inbox review gate (every project member in current code); Proposed Decision/Constraint → manager-only (Project/Administer). No broader audience, no new rights. A "project-wide broadcast" is an audience derived from tenant/project membership alone; an audience derived from a source's exact review permission is allowed even when it currently equals every project member, and the §8 resolver tests prove the derivation, not the absence of members.
 - Family 2 (after the family-1 recipient-resolver and idempotency tests pass): Pipeline form waiting events. Recipient: the direct ProjectMember who owns the non-revoked workstation still attached to the exact ProjectRuntime of the session (the responder rule reconciled in the audit plan). A user who can see but cannot answer receives nothing.
-- All other candidate sources (workstation command results, device health, release/publication, invitations, billing): no recipients and no events until their own per-source recipient contract and resolver tests exist. These sources have no Inbox review gate to derive recipients from, and when a family is enabled its admissible audience is exactly the derived set above and nothing broader. Missing recipient identity (e.g. legacy command rows without `RequestedByUserId`, invite rows without a user identity) means "no recipient", never a guessed broadcast.
+- All other candidate sources (workstation command results, device health, release/publication, invitations, billing): no recipients and no events until their own per-source recipient contract and resolver tests exist. These sources have no Inbox review gate to derive recipients from, and when a family is enabled its admissible audience is exactly the set derived from that source's own per-source recipient contract and nothing broader. Missing recipient identity (e.g. legacy command rows without `RequestedByUserId`, invite rows without a user identity) means "no recipient", never a guessed broadcast.
 - Security/operator events stay out of the customer feed completely (recommended option in §4); they remain AuditEvent-only.
 
 ### 10.2 Deduplication and collapse
