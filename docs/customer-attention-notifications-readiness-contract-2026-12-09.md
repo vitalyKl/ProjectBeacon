@@ -111,7 +111,7 @@ Do not invent a default expiry such as 30/90 days. The Project Trash 30-day reco
 - A stale notification must not disclose a title/snippet after the caller lost access. Return a generic “item unavailable” state or omit the entry.
 - IgnoreQueryFilters is not a substitute for authorization; no unscoped cross-project source lookups in the customer feed.
 - Keep Proposal Inbox as its existing review surface, Task Detail as the form/pipeline action surface, Roadmap as the Release action surface and Workstations as device diagnostics. The feed links into these screens; it must not duplicate their mutation buttons.
-- The first UI surface may be a dedicated /attention route and a real unread count once the backend exists. Do not add a bell/badge before an authoritative source and recipient semantics are shipped.
+- The first UI surface may be a dedicated /attention route and a real unread count once the backend exists. The backend here includes the refresh path selected after the measurement in the next bullet; §9 step 6 and §10.9 govern the ship gate. Do not add a bell/badge before an authoritative source and recipient semantics are shipped.
 - Refresh behavior (on navigation, bounded polling, circuit notification or push) must be selected after measuring current Blazor circuit behavior. Do not introduce a new SignalR/push channel merely to refresh a badge.
 
 ## 6. Readiness is a separate, non-blocking diagnostic
@@ -157,7 +157,7 @@ The checklist is explanatory, not an all-or-nothing gate. Each item must link to
 
 ## 8. Acceptance gates for the implementation phase
 
-- Recipient resolver tests cover every enabled event kind and prove no default “all project members” broadcast.
+- Recipient resolver tests cover every enabled event kind and prove the audience derives from the source's exact authorization rule — review permission for Inbox sources, responder binding for pipeline forms: a membership-only fallback (a "project-wide broadcast" per §10.1) fails the gate even when the derived audience currently equals every project member.
 - PostgreSQL runtime-role/RLS tests prove cross-Org and cross-Project notifications cannot be listed or opened.
 - Removing Project/Org access immediately hides the affected source pointer even when a cached notification row remains.
 - Duplicate event delivery creates one record per source transition and recipient.
@@ -177,3 +177,65 @@ The checklist is explanatory, not an all-or-nothing gate. Each item must link to
 6. Add the Attention UI only when a durable source, recipient, read/dismiss model and refresh path are actually shipped.
 
 This proposal changes no runtime behavior, database schema, billing, audit retention, Control Plane permissions or workstation command protocol.
+
+## 10. Approved decisions (2026-12-16)
+
+The product owner approved the recommendations below after the audit-fix waves merged (PR #588/#589/#590). These decisions close the §7 questions for the first release; the command-policy and release-audience questions stay open until their families' waves (gated by the §3 per-source rules), and the refresh-mechanism question stays open until the §5 Blazor-circuit measurement is done. Schema and implementation still follow §9 order and the §8 gates. No runtime behavior, schema or permission changes are included by this section.
+
+### 10.1 First-release event kinds and recipients
+
+- Family 1 (first release): Proposal Inbox review transitions — proposals awaiting review, conflicted proposals, NeedsReview context drafts and Proposed Decision/Constraint items. Recipients derive from the exact review authorization of the source item at creation time: ordinary proposals and context drafts → holders of the Inbox review gate (every project member in current code); everything whose approval requires Project/Administer under its own approval handler → manager-only (Project/Administer): Proposed Decision/Constraint entities, gated by their Decision/Constraint handlers, and proposals targeting Decision, Constraint or Milestone or ContextSection delete, gated by ProposalReviewPolicy. The Inbox list shows all of them to every member while their approval is admin-gated. No broader audience, no new rights. A "project-wide broadcast" is an audience derived from tenant/project membership alone; an audience derived from a source's exact review permission is allowed even when it currently equals every project member, and the §8 resolver tests prove the derivation, not the absence of members.
+- Family 2 (after the family-1 recipient-resolver and idempotency tests pass): Pipeline form waiting events. Recipient: the direct ProjectMember who owns the non-revoked workstation still attached to the exact ProjectRuntime of the session (the responder rule reconciled in the audit plan). A user who can see but cannot answer receives nothing.
+- All other candidate sources (workstation command results, device health, release/publication, invitations, billing): no recipients and no events until the §3 per-source recipient rule for that source is turned into a tested resolver contract. These sources have no Inbox review gate to derive recipients from, and when a family is enabled its admissible audience is exactly the set derived from that source's §3 recipient rule and nothing broader. Missing recipient identity (e.g. legacy command rows without `RequestedByUserId`, invite rows without a user identity) means "no recipient", never a guessed broadcast.
+- Security/operator events stay out of the customer feed completely (recommended option in §4); they remain AuditEvent-only.
+
+### 10.2 Deduplication and collapse
+
+- Idempotency key: (source kind, source id, event code, source revision/state revision, recipient UserId), enforced by a unique database constraint.
+- Repeated delivery of the same transition collapses to one row; a new source revision is a new event row, not a duplicate.
+- Collapse in the UI: items for the same source id share one pointer slot; the newest revision wins.
+
+### 10.3 Read versus dismiss
+
+- Per-recipient `ReadAt` (opened/seen) and `DismissedAt` (removed from the active feed); neither touches the source record.
+- Actionable state is always derived from the source record, never from the read/dismiss flags.
+- No history view in the first release: an item whose source is resolved, expired or no longer visible becomes inert and leaves the active feed; it is not archived into a separate view.
+
+### 10.4 Source resolution
+
+- Every list/open re-runs the source's ordinary Application authorization and loads current source state before returning metadata or allowing navigation.
+- A stale pointer returns a generic "item unavailable" state or is omitted; it never replays a previously valid action and never discloses title/snippet after access loss.
+
+### 10.5 Retention and erasure
+
+- Single retention rule for the first release: a pointer hidden because its source resolved or became invisible is purged 30 days after hiding. A pointer dismissed while its source remains actionable is purged 30 days after dismissal. A read pointer stays in the active feed until its source resolves or becomes invisible, then follows the hiding rule. No second retention tier and no separate history view.
+- User disabled, leaves the Org, or loses Project access: the source re-authorization on list/open hides the pointer immediately; the purge clock starts then.
+- Account erasure request: all rows for that UserId are purged.
+- Project soft-delete/restore: pointers become inert on delete (source invisible) and revive only if the source becomes actionable and visible again; Project purge purges rows referencing purged sources.
+- No notification data keeps deleted source content alive; only pointers and per-recipient state are stored per §2.2.
+
+### 10.6 Readiness framework
+
+- Approved as a separate opt-in, non-blocking diagnostic per §6: explicit user action with an opt-in confirmation naming the credential-owning workstation/provider; checks run on the credential-owning device; MCP checks respect project enabled state, workstation consent and profile grants; tests bounded, non-destructive, rate-limited.
+- Persist only sanitized metadata (status enum, reason code, tested-at, check version, safe target reference). Never secrets, provider bodies, prompts, tool results or raw exceptions.
+- Account-owned readiness stays private to its owner; project-shared readiness exposes only the minimum sanitized capability/availability signal.
+- Provider-cost or external-service tests require the user's explicit confirmation for that specific test; consent is recorded with the test run.
+- Implementation follows §9 step 5; the diagnostic must not gate task creation, editing or chat.
+
+### 10.7 Personal model backend configuration
+
+- Stays account-owned (current behavior). Moving it to the Project/Org Owner/Admin boundary changes behavior without a product contract and is not justified yet.
+- Revisit triggers: billing/quota enforcement per project, or an org-level model governance requirement. No behavior change now; plan item closed with this decision.
+
+### 10.8 Human reviewer assignment contract (draft; rights unchanged until persisted)
+
+- Surface: pipeline task verdict approval (Approve/ReopenSubtask), the gap plan item 804 and the audit journal describe. Today non-admin Members cannot approve or reopen task verdicts (Project/Org Owner/Admin only); ordinary Proposal review stays member-reviewable and governance Proposal review stays manager-only. Neither is changed by this contract. Approval rights for non-admin Members on task verdicts remain forbidden until this contract is persisted and enforced.
+- Contract shape: an explicit assignment row per (TaskId, ReviewerUserId) with assigned-by UserId, assigned-at and revoked-at; assignment is created/revoked only by users holding Project/Org Owner/Admin on the task's project; no self-assignment.
+- Granting approval rights to a non-admin Member requires: an active, non-revoked assignment row; re-validation of the assignment on every approval attempt inside the pipeline/release mutation coordinator; and an AuditEvent for assignment create/revoke.
+- The Task Detail surface lists the assigned reviewer and exposes the assignment controls to Owner/Admin only; the Proposal Inbox is not part of this contract and keeps its existing review semantics.
+- Persistence, handlers and tests for this contract are a separate implementation wave; this section is the contract text they must implement.
+
+### 10.9 Bell and Attention UI
+
+- No bell or badge in the first release. The decorative-bell prohibition stays until a durable source, recipient semantics and the read/dismiss model actually ship, and the Attention UI (route plus unread count) ships only together with the §9 step 6 refresh path selected after the §5 measurement.
+- When those preconditions ship, a bell may replace the route entry point as the attention surface; until then no bell, badge or decorative attention indicator is added.
