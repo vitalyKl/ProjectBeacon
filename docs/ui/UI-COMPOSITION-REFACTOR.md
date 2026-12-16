@@ -18,7 +18,7 @@ The work is split into reviewable increments. Each increment should avoid unrela
 - [x] Remove the duplicate in-content title on Proposal Inbox.
 - [x] Give Control Plane a responsive drawer navigation grouped by responsibility.
 - [x] Ensure Control Plane pages render their own page heading.
-- [ ] Verify keyboard, narrow-screen and active-route behavior in a running browser.
+- [x] Verify keyboard, narrow-screen and active-route behavior in a running browser. (2026-12-16: `tests/playwright/acceptance/responsive-matrix.js` against the current `main` build — Tasks nav link reached after 8 Tabs and activated with Enter at 1440 (active-route navigation to /board); 12 interactive focus stops in 12 Tabs at 390; zero console errors.)
 - [x] Add Backlog to desktop navigation and include role-conditional Billing in the Command Palette.
 - [x] Localize Billing shell labels and the Audit advanced-filter disclosure.
 - [x] Stack workstation registration controls on narrow screens.
@@ -51,8 +51,8 @@ The work is split into reviewable increments. Each increment should avoid unrela
 - [x] Add in-page navigation between Roadmap Releases and Milestones.
 
 ### 6. Visual and responsive verification
-- [ ] Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths.
-- [ ] Check long labels, dense tables, empty/loading/error states, keyboard focus and horizontal overflow in a running browser.
+- [x] Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths. (2026-12-16: `responsive-matrix.js` — six main customer pages at all eight widths, `scrollWidth == innerWidth` everywhere, zero horizontal overflow; screenshots captured at 1920 and 430, the two widths the committed baseline lacked.)
+- [x] Check long labels, dense tables, empty/loading/error states, keyboard focus and horizontal overflow in a running browser. (2026-12-16: German (longest of the five cultures) overflow pass at 430/360 clean; empty/loading/error states verified by `tests/playwright/acceptance/state-matrix.js`; keyboard focus stops covered above.)
 - [x] Update the Inbox render test to assert the local action area; the page title is now intentionally owned by MainLayout.
 
 ## Acceptance criteria
