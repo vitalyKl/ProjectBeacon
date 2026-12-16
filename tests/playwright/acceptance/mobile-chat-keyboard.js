@@ -70,9 +70,6 @@ async function shot(page, name) {
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const runId = `mc-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
-  const projectId = psql(`SELECT "Id" FROM "Projects" WHERE "Name" = 'Accept-Project';`, true);
-  const userId = psql(`SELECT "Id" FROM "Users" WHERE "Login" = '${LOGIN}';`, true);
-  if (!projectId || !userId) throw new Error('acceptance fixtures missing (Accept-Project / acc-orgowner)');
 
   const sessionId = crypto.randomUUID();
   const deviceId = crypto.randomUUID();
@@ -101,6 +98,11 @@ async function main() {
   let browser = null;
   try {
     browser = await chromium.launch();
+    // Fixture lookups sit inside the try as well: a throw before this point
+    // would skip the finally and leave the previous run's report on disk.
+    const projectId = psql(`SELECT "Id" FROM "Projects" WHERE "Name" = 'Accept-Project';`, true);
+    const userId = psql(`SELECT "Id" FROM "Users" WHERE "Login" = '${LOGIN}';`, true);
+    if (!projectId || !userId) throw new Error('acceptance fixtures missing (Accept-Project / acc-orgowner)');
     // Seed only after the browser launched so a launch failure cannot leak rows.
     psql([
       `INSERT INTO "DaemonDevices" ("Id","Name","UserId","Fingerprint","TokenHash","TokenPrefix","ProbeJson","WorkstationJson","DesiredWorkstationJson","DesiredRevision","AppliedRevision","CreatedAt")

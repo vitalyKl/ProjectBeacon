@@ -119,8 +119,9 @@ async function auditPage(page, route) {
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
-  const browser = await chromium.launch();
+  let browser = null;
   try {
+    browser = await chromium.launch();
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     page.on('console', (msg) => {
@@ -154,6 +155,9 @@ async function main() {
     try {
       if (browser) await browser.close();
     } catch (err) {
+      // A leaked browser process must not print a passing matrix, mirroring
+      // the mobile matrix's close-failure verdict.
+      record('browser-close', 'FAIL', err.message);
       console.error('BROWSER CLOSE FAILED: ' + err.message);
     }
     // The report is written from finally so a mid-run exception can never leave
