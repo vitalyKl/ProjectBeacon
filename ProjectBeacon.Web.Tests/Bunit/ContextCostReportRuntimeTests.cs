@@ -23,7 +23,7 @@ public sealed class ContextCostReportRuntimeTests : BUnitRenderBase
         DbContext.EvalRuns.AddRange(evalRuns);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Reports.ContextCostReport>(parameters =>
+        var cut = Bunit.Render<Features.Reports.ContextCostReport>(parameters =>
             parameters.Add(component => component.ProjectId, project.Id));
 
         Assert.Contains("MAF ·", cut.Markup);

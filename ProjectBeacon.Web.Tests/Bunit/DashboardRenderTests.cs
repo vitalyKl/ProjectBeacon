@@ -7,7 +7,7 @@ public sealed class DashboardRenderTests : BUnitRenderBase
     [Fact]
     public void Dashboard_RecentActivityUsesBrowserTimezoneMarkup()
     {
-        var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Dashboard.Dashboard>();
+        var cut = Bunit.Render<ProjectBeacon.Web.Features.Dashboard.Dashboard>();
 
         var timestamps = cut.FindAll(".beacon-activity-row time[data-local-time]");
         Assert.NotEmpty(timestamps);
@@ -18,7 +18,7 @@ public sealed class DashboardRenderTests : BUnitRenderBase
     [Fact]
     public void Dashboard_CurrentlyRunningListsInProgressTask_ForAuthenticatedMember()
     {
-        var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Dashboard.Dashboard>();
+        var cut = Bunit.Render<ProjectBeacon.Web.Features.Dashboard.Dashboard>();
 
         // The dashboard load is asynchronous. The seeded InProgress task must
         // appear in the "Currently running" panel for the authenticated member.

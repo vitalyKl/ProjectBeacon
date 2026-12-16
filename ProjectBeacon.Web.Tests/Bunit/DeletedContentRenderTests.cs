@@ -18,7 +18,7 @@ public sealed class DeletedContentRenderTests : BUnitRenderBase
         var project = DbContext.Projects.Single();
         var org = DbContext.Orgs.Single();
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -52,7 +52,7 @@ public sealed class DeletedContentRenderTests : BUnitRenderBase
         Assert.Equal(originalRevision + 1, saved.Value);
 
         DbContext.ChangeTracker.Clear();
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+        var cut = Bunit.Render<Features.Projects.ProjectManage>();
 
         cut.FindAll("button").First(button =>
             button.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)).Click();
@@ -94,7 +94,7 @@ public sealed class DeletedContentRenderTests : BUnitRenderBase
         await DbContext.SaveChangesAsync(CancellationToken.None);
         DbContext.ChangeTracker.Clear();
 
-        var cut = Bunit.RenderComponent<Features.Context.Context>();
+        var cut = Bunit.Render<Features.Context.Context>();
 
         Assert.Contains("Deleted content (1)", cut.Markup);
         Assert.Contains("Deleted architecture section", cut.Markup);
@@ -144,7 +144,7 @@ public sealed class DeletedContentRenderTests : BUnitRenderBase
         Assert.Equal(ConstraintStatus.Rejected, constraint.Status);
 
         DbContext.ChangeTracker.Clear();
-        var cut = Bunit.RenderComponent<Features.Context.Context>();
+        var cut = Bunit.Render<Features.Context.Context>();
 
         cut.FindAll("button").First(button =>
             button.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)).Click();
@@ -187,7 +187,7 @@ public sealed class DeletedContentRenderTests : BUnitRenderBase
         Assert.Equal(originalRevision + 1, updated.Value);
 
         DbContext.ChangeTracker.Clear();
-        var cut = Bunit.RenderComponent<RoadmapDialogTestHost>();
+        var cut = Bunit.Render<RoadmapDialogTestHost>();
 
         cut.Find($"[data-testid='open-milestone-{milestone.Id:D}']").Click();
         Assert.Contains("Content history (2)", cut.Markup);
@@ -230,7 +230,7 @@ public sealed class DeletedContentRenderTests : BUnitRenderBase
         await DbContext.SaveChangesAsync(CancellationToken.None);
         DbContext.ChangeTracker.Clear();
 
-        var cut = Bunit.RenderComponent<Features.Roadmap.Roadmap>();
+        var cut = Bunit.Render<Features.Roadmap.Roadmap>();
 
         Assert.Contains("Deleted content (1)", cut.Markup);
         Assert.Contains("Deleted Alpha milestone", cut.Markup);

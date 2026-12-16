@@ -26,7 +26,7 @@ public sealed class RoadmapRenderTests : BUnitRenderBase
         DbContext.Milestones.Add(milestone);
         DbContext.SaveChanges();
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -39,7 +39,7 @@ public sealed class RoadmapRenderTests : BUnitRenderBase
             },
             "TestAuth");
 
-        var cut = Bunit.RenderComponent<Features.Roadmap.Roadmap>();
+        var cut = Bunit.Render<Features.Roadmap.Roadmap>();
 
         Assert.Contains("Quarterly delivery", cut.Markup);
         Assert.Contains("Task One", cut.Markup);

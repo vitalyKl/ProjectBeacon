@@ -23,7 +23,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var task = DbContext.Tasks.First();
 
         // Act
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(builder => builder.Add(c => c.TaskId, task.Id));
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(builder => builder.Add(c => c.TaskId, task.Id));
 
         // Assert
         var html = cut.Markup;
@@ -56,7 +56,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
                 "A comment from another participant.", task.Id, participant.Id));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
         var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
 
@@ -96,7 +96,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             [],
             RemoteLandingProof: proof);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(
+        var cut = Bunit.Render<Features.Tasks.TaskPipelinePanel>(
             builder => builder.Add(component => component.Pipeline, pipeline));
 
         var link = cut.Find("a[href='https://github.com/owner/repository/pull/42']");
@@ -131,7 +131,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             project.Id, secondDevice.Id, "/workspace/second"));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.NotEmpty(cut.FindAll("[data-testid='task-pipeline-workstation']"));
@@ -151,7 +151,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
         DbContext.SaveChanges();
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -164,7 +164,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             },
             "TestAuth");
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.Contains(task.Title, cut.Markup);
@@ -187,7 +187,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(project.Id, user.Id, MemberRole.Member));
         DbContext.SaveChanges();
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -200,7 +200,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             },
             "TestAuth");
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.Contains("Member-visible checklist", cut.Markup);
@@ -219,7 +219,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             task.Id, project.Id, "Owner-managed checklist", 0));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.Contains("Owner-managed checklist", cut.Markup);
@@ -233,7 +233,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var project = DbContext.Projects.Single();
         var task = DbContext.Tasks.First();
         var user = DbContext.Users.Single();
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -257,7 +257,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             "Confirmed", "The change is backward-compatible and the impact is correctly classified.", Guid.NewGuid());
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
         var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
 
@@ -293,7 +293,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             owner.UserId));
         DbContext.SaveChanges();
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "regular-member",
             Array.Empty<string>(),
@@ -306,7 +306,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             },
             "TestAuth");
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.DoesNotContain("task-repository-sync", cut.Markup);
@@ -320,7 +320,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var project = DbContext.Projects.Single();
         var user = DbContext.Users.Single();
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -344,7 +344,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             user.Id));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.DoesNotContain("task-repository-sync", cut.Markup);
@@ -359,7 +359,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var project = DbContext.Projects.Single();
         var user = DbContext.Users.Single();
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -410,7 +410,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         DbContext.WorkstationCommands.Add(command);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.Contains("task-repository-sync", cut.Markup);
@@ -423,7 +423,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var task = DbContext.Tasks.First();
         var project = DbContext.Projects.Single();
         var user = DbContext.Users.Single();
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -460,7 +460,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         DbContext.WorkstationCommands.Add(command);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.Contains("repository-behind-warning", cut.Markup);
@@ -479,7 +479,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var task = DbContext.Tasks.First();
         var project = DbContext.Projects.Single();
         var user = DbContext.Users.Single();
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -507,7 +507,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         DbContext.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, device.Id, "/workspace/project"));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.Contains("repository-sync-reason", cut.Markup);
@@ -522,7 +522,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var task = DbContext.Tasks.First();
         var project = DbContext.Projects.Single();
         var user = DbContext.Users.Single();
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -540,7 +540,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         DbContext.ProjectRuntimes.Add(ProjectRuntime.Create(project.Id, device.Id, "/workspace/project"));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.Contains("repository-sync-reason", cut.Markup);
@@ -555,7 +555,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var task = DbContext.Tasks.First();
         var project = DbContext.Projects.Single();
         var user = DbContext.Users.Single();
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -583,7 +583,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         DbContext.WorkstationCommands.Add(command);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.Contains("repository-sync-reason", cut.Markup);
@@ -597,7 +597,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var task = DbContext.Tasks.First();
 
         // Act
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(builder => builder.Add(c => c.TaskId, task.Id));
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(builder => builder.Add(c => c.TaskId, task.Id));
 
         // Assert
         var html = cut.Markup;
@@ -609,7 +609,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
     {
         var task = DbContext.Tasks.First();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.Contains("Proposals", cut.Markup);
@@ -622,7 +622,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var task = DbContext.Tasks.First();
 
         // Act
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(builder => builder.Add(c => c.TaskId, task.Id));
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(builder => builder.Add(c => c.TaskId, task.Id));
 
         // Assert
         var html = cut.Markup;
@@ -637,7 +637,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         await DbContext.SaveChangesAsync(CancellationToken.None);
 
         var user = DbContext.Users.Single();
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -661,7 +661,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         Assert.True(saved.Success, saved.Error);
         Assert.Equal(3, saved.Value);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         cut.Find("[data-testid='task-content-history']").Click();
@@ -710,7 +710,7 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             authorProfileKey: "Planner profile"));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskDetail>(
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
         var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
         var resultsTab = cut.FindAll(".mud-tab")

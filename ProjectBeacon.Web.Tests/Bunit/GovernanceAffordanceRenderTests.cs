@@ -27,7 +27,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
             DbContext.SaveChanges();
         }
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -56,7 +56,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         new ContentWriter().AddVersion(DbContext, decision, "Human", userId.ToString("D"));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<DecisionsDialogTestHost>();
+        var cut = Bunit.Render<DecisionsDialogTestHost>();
 
         Assert.Contains("decision-create-proposal", cut.Markup);
         await cut.InvokeAsync(() => cut.Find("[data-testid='decision-open']").Click());
@@ -84,7 +84,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         new ContentWriter().AddVersion(DbContext, decision, "Human", userId.ToString("D"));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<DecisionsDialogTestHost>();
+        var cut = Bunit.Render<DecisionsDialogTestHost>();
 
         await cut.InvokeAsync(() => cut.Find("[data-testid='decision-open']").Click());
         cut.WaitForAssertion(() =>
@@ -110,7 +110,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         new ContentWriter().AddVersion(DbContext, constraint, "Human", userId.ToString("D"));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Context.Context>();
+        var cut = Bunit.Render<Features.Context.Context>();
 
         Assert.Contains("context-constraint-create", cut.Markup);
         Assert.Contains("Member-proposed constraint", cut.Markup);
@@ -136,7 +136,7 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         new ContentWriter().AddVersion(DbContext, constraint, "Human", userId.ToString("D"));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Context.Context>();
+        var cut = Bunit.Render<Features.Context.Context>();
 
         cut.FindAll("button").First(button =>
             button.TextContent.Contains("Content history", StringComparison.OrdinalIgnoreCase)).Click();

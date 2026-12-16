@@ -13,7 +13,7 @@ public sealed class ProjectManageLifecycleRenderTests : BUnitRenderBase
     [Fact]
     public void ProjectOwnerWithoutOrganizationOwnership_CannotDeleteOrViewTrash()
     {
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+        var cut = Bunit.Render<Features.Projects.ProjectManage>();
 
         Assert.Empty(cut.FindAll("[data-testid='project-settings-delete-project']"));
         Assert.Empty(cut.FindAll("[data-testid='project-list-delete']"));
@@ -32,7 +32,7 @@ public sealed class ProjectManageLifecycleRenderTests : BUnitRenderBase
         DbContext.Projects.Add(deleted);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+        var cut = Bunit.Render<Features.Projects.ProjectManage>();
 
         Assert.Single(cut.FindAll("[data-testid='project-settings-delete-project']"));
         Assert.Single(cut.FindAll("[data-testid='project-trash']"));
@@ -46,7 +46,7 @@ public sealed class ProjectManageLifecycleRenderTests : BUnitRenderBase
         Bunit.Services.GetRequiredService<NavigationManager>()
             .NavigateTo("/project/settings?tab=delivery");
 
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+        var cut = Bunit.Render<Features.Projects.ProjectManage>();
 
         cut.WaitForAssertion(() =>
             Assert.Equal(
@@ -62,7 +62,7 @@ public sealed class ProjectManageLifecycleRenderTests : BUnitRenderBase
         DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Admin));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+        var cut = Bunit.Render<Features.Projects.ProjectManage>();
 
         Assert.Empty(cut.FindAll("[data-testid='project-settings-delete-project']"));
         Assert.Empty(cut.FindAll("[data-testid='project-trash']"));

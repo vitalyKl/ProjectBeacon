@@ -25,7 +25,7 @@ public sealed class MarkdownViewTests : BUnitRenderBase
             https://docs.example.com/page
             """;
 
-        var cut = Bunit.RenderComponent<MarkdownView>(ps => ps.Add(p => p.Text, markdown));
+        var cut = Bunit.Render<MarkdownView>(ps => ps.Add(p => p.Text, markdown));
 
         Assert.Contains("beacon-markdown", cut.Markup);
         Assert.Contains("<table>", cut.Markup);
@@ -41,7 +41,7 @@ public sealed class MarkdownViewTests : BUnitRenderBase
     {
         var markdown = "Safe text <script>alert(1)</script><img src=x onerror=alert(1)> [bad](javascript:alert(1)) [good](https://safe.example)";
 
-        var cut = Bunit.RenderComponent<MarkdownView>(ps => ps.Add(p => p.Text, markdown));
+        var cut = Bunit.Render<MarkdownView>(ps => ps.Add(p => p.Text, markdown));
 
         Assert.Contains("Safe text", cut.Markup);
         Assert.DoesNotContain("<script", cut.Markup, StringComparison.OrdinalIgnoreCase);
@@ -56,7 +56,7 @@ public sealed class MarkdownViewTests : BUnitRenderBase
     [Fact]
     public void MarkdownView_InlineModeOmitsParagraphWrappers()
     {
-        var cut = Bunit.RenderComponent<MarkdownView>(ps => ps
+        var cut = Bunit.Render<MarkdownView>(ps => ps
             .Add(p => p.Text, "short **formatted** text")
             .Add(p => p.Inline, true));
 
@@ -68,7 +68,7 @@ public sealed class MarkdownViewTests : BUnitRenderBase
     [Fact]
     public void MarkdownView_UsesBoundedHeightAndCanExpand()
     {
-        var cut = Bunit.RenderComponent<MarkdownView>(ps => ps
+        var cut = Bunit.Render<MarkdownView>(ps => ps
             .Add(p => p.Text, "Long content")
             .Add(p => p.MaxHeight, 80));
 
@@ -83,8 +83,8 @@ public sealed class MarkdownViewTests : BUnitRenderBase
         var markdown = $"same **content** {Guid.NewGuid():N}";
         MarkdownView.ClearCacheForTests(markdown);
 
-        Bunit.RenderComponent<MarkdownView>(ps => ps.Add(p => p.Text, markdown));
-        Bunit.RenderComponent<MarkdownView>(ps => ps.Add(p => p.Text, markdown));
+        Bunit.Render<MarkdownView>(ps => ps.Add(p => p.Text, markdown));
+        Bunit.Render<MarkdownView>(ps => ps.Add(p => p.Text, markdown));
 
         Assert.Equal(1, MarkdownView.CacheMissCountForTests(markdown));
     }
@@ -93,7 +93,7 @@ public sealed class MarkdownViewTests : BUnitRenderBase
     public void MarkdownView_ShiftsHeadingsBelowPageHierarchy()
     {
         var markdown = "# Page title\n\n## Section\n\n### Detail";
-        var cut = Bunit.RenderComponent<MarkdownView>(ps => ps.Add(p => p.Text, markdown));
+        var cut = Bunit.Render<MarkdownView>(ps => ps.Add(p => p.Text, markdown));
 
         Assert.Contains("<h4>Page title</h4>", cut.Markup);
         Assert.Contains("<h5>Section</h5>", cut.Markup);
@@ -103,7 +103,7 @@ public sealed class MarkdownViewTests : BUnitRenderBase
     [Fact]
     public void MarkdownEditor_RendersEditTabAndCharacterCounter()
     {
-        var cut = Bunit.RenderComponent<MarkdownEditor>(ps => ps
+        var cut = Bunit.Render<MarkdownEditor>(ps => ps
             .Add(p => p.Value, "Initial **markdown**")
             .Add(p => p.MaxLength, 120));
 

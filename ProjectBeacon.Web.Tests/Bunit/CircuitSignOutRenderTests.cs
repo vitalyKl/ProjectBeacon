@@ -44,10 +44,10 @@ public sealed class CircuitSignOutRenderTests : BUnitRenderBase
     [Fact]
     public void ForceSignOutFlipsCircuit_AuthorizeViewShowsUnauthenticated()
     {
-        var cut = Bunit.RenderComponent<AuthGate>();
+        var cut = Bunit.Render<AuthGate>();
         Assert.Contains("AUTH-GRANTED", cut.Markup);
 
-        var fake = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var fake = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         fake.TriggerUnauthenticationStateChanged();
 
         cut.WaitForAssertion(() => Assert.Contains("AUTH-DENIED", cut.Markup));

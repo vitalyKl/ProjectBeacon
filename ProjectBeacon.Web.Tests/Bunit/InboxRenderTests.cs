@@ -22,7 +22,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         var project = DbContext.Projects.Single();
         var org = DbContext.Orgs.Single();
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -91,7 +91,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         var (userId, projectId) = AuthenticateAsProjectMember();
         SeedReviewPolicyProposals(userId, projectId);
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
 
         cut.WaitForAssertion(() =>
         {
@@ -112,7 +112,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         var (userId, projectId) = AuthenticateAsProjectOwner();
         SeedReviewPolicyProposals(userId, projectId);
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
 
         cut.WaitForAssertion(() =>
         {
@@ -131,7 +131,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
     {
         AuthenticateAsProjectOwner();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
 
         Assert.Contains("No proposals match these filters.", cut.Markup);
         // MainLayout owns the visible page title; Inbox renders only its local actions.
@@ -169,7 +169,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.AddRange(proposals);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
 
         cut.WaitForAssertion(() =>
         {
@@ -218,7 +218,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.AddRange(older);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
         cut.WaitForAssertion(() =>
             Assert.Equal(50, cut.FindAll("[data-testid='inbox-proposal-card']").Count),
             TimeSpan.FromSeconds(10));
@@ -317,7 +317,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.ContextSections.Add(context);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
 
         // Inbox loads the project and its source-specific review queues asynchronously.
         // Wait for the complete first-load result instead of asserting against the initial render.
@@ -390,7 +390,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.ContextSections.Add(context);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
 
         var buttons = cut.FindAll("button")
             .Select(button => button.TextContent.Trim())
@@ -438,7 +438,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.AddRange(ordinaryProposal, governanceProposal);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
 
         cut.WaitForAssertion(() =>
             Assert.Equal(2, cut.FindAll("[data-testid='inbox-proposal-card']").Count),
@@ -518,7 +518,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.Add(proposal);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
 
         Assert.Contains("Qwen3.6-35B-A3B", cut.Markup);
     }
@@ -558,7 +558,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.AddRange(pending, conflicted);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
 
         Assert.Contains("Pending: 1", cut.Markup);
         Assert.Contains("Conflicted: 1", cut.Markup);
@@ -616,7 +616,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.AddRange(taskProposalRecord, milestoneProposalRecord);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
         Assert.Equal(2, cut.FindAll("[data-testid='compare-base-revision'] button").Count);
 
         cut.FindAll("[data-testid='compare-base-revision'] button").First().Click();
@@ -676,7 +676,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.Add(proposal);
         await DbContext.SaveChangesAsync(CancellationToken.None);
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Proposal details", StringComparison.OrdinalIgnoreCase)).Click();
         cut.Find("[data-testid='compare-base-revision'] button").Click();
@@ -726,7 +726,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.Add(proposal);
         await DbContext.SaveChangesAsync(CancellationToken.None);
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Proposal details", StringComparison.OrdinalIgnoreCase)).Click();
         cut.Find("[data-testid='compare-base-revision'] button").Click();
@@ -789,7 +789,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.Add(proposal);
         await DbContext.SaveChangesAsync(CancellationToken.None);
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Proposal details", StringComparison.OrdinalIgnoreCase)).Click();
         var deletePayload = cut.FindComponents<MudBlazor.MudTextField<string>>()
@@ -850,7 +850,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.AddRange(conflicted, accepted);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
         var checkboxes = cut.FindComponents<MudBlazor.MudCheckBox<bool>>();
         Assert.Equal(2, checkboxes.Count);
 
@@ -909,7 +909,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.Add(accepted);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
         await cut.InvokeAsync(() => cut.FindComponents<MudBlazor.MudSelect<string>>()[0].Instance.ValueChanged.InvokeAsync(string.Empty));
 
         Assert.Contains("Accepted", cut.Markup);

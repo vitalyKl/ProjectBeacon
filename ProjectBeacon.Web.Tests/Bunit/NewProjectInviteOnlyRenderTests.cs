@@ -32,7 +32,7 @@ public sealed class NewProjectInviteOnlyRenderTests : BUnitRenderBase
         DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Owner));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Projects.New>();
+        var cut = Bunit.Render<Features.Projects.New>();
 
         Assert.Contains("Organization to create the project in", cut.Markup);
         Assert.Contains("Acme", cut.Markup);
@@ -50,7 +50,7 @@ public sealed class NewProjectInviteOnlyRenderTests : BUnitRenderBase
         DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Projects.New>();
+        var cut = Bunit.Render<Features.Projects.New>();
 
         Assert.Contains("Organizations are provisioned by the ProjectBeacon platform operator", cut.Markup);
         Assert.DoesNotContain("Organization name", cut.Markup);

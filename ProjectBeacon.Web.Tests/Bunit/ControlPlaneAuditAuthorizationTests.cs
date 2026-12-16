@@ -33,7 +33,7 @@ public sealed class ControlPlaneAuditAuthorizationTests : BUnitRenderBase
         user.AssignOperatorRole(nameof(OperatorRole.SystemAdministrator));
         DbContext.SaveChanges();
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -45,7 +45,7 @@ public sealed class ControlPlaneAuditAuthorizationTests : BUnitRenderBase
             },
             "ControlCookie");
 
-        var cut = Bunit.RenderComponent<Features.Admin.Audit>();
+        var cut = Bunit.Render<Features.Admin.Audit>();
 
         cut.WaitForAssertion(() =>
         {

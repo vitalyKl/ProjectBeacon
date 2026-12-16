@@ -27,7 +27,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Owner));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
+        var cut = Bunit.Render<Features.Organizations.Organization>();
 
         Assert.Contains("Organization profile", cut.Markup);
         Assert.Contains("Members", cut.Markup);
@@ -49,7 +49,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
         DbContext.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Member));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
+        var cut = Bunit.Render<Features.Organizations.Organization>();
 
         Assert.Contains("Organization profile", cut.Markup);
         Assert.Contains("Only organization owners and administrators", cut.Markup);
@@ -72,7 +72,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
             project.Id, user.Id, MemberRole.Member));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
+        var cut = Bunit.Render<Features.Organizations.Organization>();
 
         Assert.Contains("organization-unavailable", cut.Markup);
         Assert.DoesNotContain("organization-members-panel", cut.Markup);
@@ -98,7 +98,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
 
         // Simulate an authenticated Org Member whose circuit has no selected project
         // or organization claim. Organization discovery must rely on exact membership.
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -110,7 +110,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
             },
             "TestAuth");
 
-        var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
+        var cut = Bunit.Render<Features.Organizations.Organization>();
 
         Assert.Contains("Organization profile", cut.Markup);
         Assert.DoesNotContain("Unrelated organization", cut.Markup);
@@ -135,7 +135,7 @@ public sealed class OrganizationManagementRenderTests : BUnitRenderBase
             OrgMember.Create(org.Id, target.Id, MemberRole.Member));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Organizations.Organization>();
+        var cut = Bunit.Render<Features.Organizations.Organization>();
 
         Assert.Contains("Members", cut.Markup);
         Assert.Single(cut.FindAll("[data-testid='organization-member-role-editable']"));

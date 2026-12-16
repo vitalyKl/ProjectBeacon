@@ -4,7 +4,7 @@ using Bunit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using TestContext = Bunit.TestContext;
+using TestContext = Bunit.BunitContext; // bUnit 2 renamed TestContext to BunitContext; the alias keeps existing signatures.
 
 namespace ProjectBeacon.Web.Tests.Bunit;
 
@@ -26,7 +26,7 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
     public void ChatPage_RendersWithoutHttpContextInCircuitScope()
     {
         AssertNoHttpContext(Bunit);
-        var cut = Bunit.RenderComponent<Chat>();
+        var cut = Bunit.Render<Chat>();
         Assert.Contains("beacon-chat-page", cut.Markup);
     }
 
@@ -35,7 +35,7 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
     {
         AssertNoHttpContext(Bunit);
         Bunit.Services.GetRequiredService<NavigationManager>().NavigateTo("/dashboard");
-        var cut = Bunit.RenderComponent<ChatDock>();
+        var cut = Bunit.Render<ChatDock>();
         Assert.Contains("beacon-chat-fab", cut.Markup);
     }
 
@@ -60,7 +60,7 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
         var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo($"/chat?sessionId={requested.Id:D}");
 
-        var cut = Bunit.RenderComponent<Chat>();
+        var cut = Bunit.Render<Chat>();
 
         var requestedRow = cut.FindAll(".beacon-session-item")
             .Single(element => element.TextContent.Contains("Requested session", StringComparison.Ordinal));
@@ -77,7 +77,7 @@ public sealed class ChatCircuitScopeTests : BUnitRenderBase
         var navigation = Bunit.Services.GetRequiredService<NavigationManager>();
         navigation.NavigateTo("/dashboard");
 
-        var cut = Bunit.RenderComponent<ChatDock>();
+        var cut = Bunit.Render<ChatDock>();
         cut.Find(".beacon-chat-fab").Click();
         cut.WaitForElement(".beacon-chat-dock", TimeSpan.FromSeconds(5));
 

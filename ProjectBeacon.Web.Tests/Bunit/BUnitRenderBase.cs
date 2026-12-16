@@ -17,7 +17,7 @@ using ProjectBeacon.Web;
 using ProjectBeacon.Web.Shared;
 using Bunit;
 using Bunit.TestDoubles;
-using TestContext = Bunit.TestContext;
+using TestContext = Bunit.BunitContext; // bUnit 2 renamed TestContext to BunitContext; the alias keeps existing signatures.
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +33,7 @@ namespace ProjectBeacon.Web.Tests.Bunit;
 
 using Application.Persistence;
 
-public abstract class BUnitRenderBase : IDisposable
+public abstract class BUnitRenderBase : IAsyncDisposable
 {
     private readonly SqliteConnection _sqliteConnection;
     private readonly DbContextOptions<BeaconDbContext> _options;
@@ -46,6 +46,13 @@ public abstract class BUnitRenderBase : IDisposable
 
     protected BUnitRenderBase()
     {
+        // The render tests assert English resource strings; the host machine's
+        // UI culture must not leak into them (CI runners are en, local machines
+        // may not be). Pin the thread culture for the synchronous render.
+        var testCulture = new System.Globalization.CultureInfo("en");
+        System.Globalization.CultureInfo.CurrentCulture = testCulture;
+        System.Globalization.CultureInfo.CurrentUICulture = testCulture;
+
         _sqliteConnection = new SqliteConnection("Data Source=:memory:");
         _sqliteConnection.Open();
 
@@ -83,7 +90,7 @@ public abstract class BUnitRenderBase : IDisposable
         _bunit.Services.AddSingleton<ITenantContext>(tenant);
         _bunit.Services.AddScoped(_ => TenantScope.EnterUnscoped());
 
-        var authProvider = new FakeAuthenticationStateProvider();
+        var authProvider = new BunitAuthenticationStateProvider();
         _bunit.Services.AddSingleton<AuthenticationStateProvider>(authProvider);
         _bunit.Services.AddSingleton(authProvider);
 
@@ -140,14 +147,16 @@ public abstract class BUnitRenderBase : IDisposable
         context.SaveChanges();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         // Dispose the renderer first so component timers/poll loops and scoped
         // DbContexts stop while the shared in-memory SQLite connection is still open.
         // Disposing the connection first races outstanding SQLite command cleanup on
         // Windows (SqliteConnection.Close can observe a prepared-statement collection
         // being modified by a poll that is concurrently being torn down).
-        _bunit.Dispose();
+        // bUnit 2's BunitContext also owns IAsyncDisposable services (MudBlazor
+        // registers several), so the synchronous Dispose path throws here.
+        await _bunit.DisposeAsync();
         _dbContext.Dispose();
         _sqliteConnection.Dispose();
     }

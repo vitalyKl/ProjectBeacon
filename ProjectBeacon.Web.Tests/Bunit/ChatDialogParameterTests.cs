@@ -14,7 +14,7 @@ public sealed class ChatDialogParameterTests : BUnitRenderBase
             Guid.NewGuid(), "dialog-model", ModelBackendType.LlamaCpp,
             "llama-server -m model.gguf", 8192, 30, [], Guid.NewGuid(), null, false, "");
 
-        var cut = Bunit.RenderComponent<ChatModelSettingsDialog>(parameters => parameters
+        var cut = Bunit.Render<ChatModelSettingsDialog>(parameters => parameters
             .Add(p => p.Models, new List<LocalModelBackendDto> { backend })
             .Add(p => p.Model, "beacon-local/dialog-model")
             .Add(p => p.ReasoningEffort, "medium")
@@ -33,7 +33,7 @@ public sealed class ChatDialogParameterTests : BUnitRenderBase
             "Existing chat title", ProjectBeacon.Domain.Enums.ChatSessionStatus.Idle,
             DateTime.UtcNow, null);
 
-        var cut = Bunit.RenderComponent<RenameChatSessionDialog>(parameters => parameters
+        var cut = Bunit.Render<RenameChatSessionDialog>(parameters => parameters
             .Add(p => p.Session, session));
 
         Assert.Contains("Existing chat title", cut.Markup);

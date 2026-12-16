@@ -34,7 +34,7 @@ public sealed class ProposalInboxRenderTests : BUnitRenderBase
         DbContext.Proposals.Add(proposal);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<ProjectBeacon.Web.Features.Proposals.Inbox>();
+        var cut = Bunit.Render<ProjectBeacon.Web.Features.Proposals.Inbox>();
 
         cut.WaitForAssertion(() =>
         {

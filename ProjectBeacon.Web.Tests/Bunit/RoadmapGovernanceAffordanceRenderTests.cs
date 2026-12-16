@@ -35,7 +35,7 @@ public sealed class RoadmapGovernanceAffordanceRenderTests : BUnitRenderBase
         new ContentWriter().AddVersion(DbContext, milestone, "Human", user.Id.ToString("D"));
         DbContext.SaveChanges();
 
-        var auth = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var auth = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         auth.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -55,7 +55,7 @@ public sealed class RoadmapGovernanceAffordanceRenderTests : BUnitRenderBase
     public void Roadmap_ProjectMemberCannotManageMilestoneOrRestoreHistory()
     {
         var (_, _, milestoneId) = SeedRoadmapAs(MemberRole.Member);
-        var cut = Bunit.RenderComponent<RoadmapDialogTestHost>();
+        var cut = Bunit.Render<RoadmapDialogTestHost>();
 
         Assert.DoesNotContain("roadmap-create-milestone", cut.Markup);
         Assert.DoesNotContain("roadmap-milestone-governance-actions", cut.Markup);
@@ -80,7 +80,7 @@ public sealed class RoadmapGovernanceAffordanceRenderTests : BUnitRenderBase
             DbContext, milestone, "Human", userId.ToString("D"), deleted: true);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<RoadmapDialogTestHost>();
+        var cut = Bunit.Render<RoadmapDialogTestHost>();
 
         cut.WaitForAssertion(() =>
             Assert.Contains("roadmap-deleted-milestone-readonly-hint", cut.Markup));
@@ -98,7 +98,7 @@ public sealed class RoadmapGovernanceAffordanceRenderTests : BUnitRenderBase
             DbContext, milestone, "Human", userId.ToString("D"), deleted: true);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<RoadmapDialogTestHost>();
+        var cut = Bunit.Render<RoadmapDialogTestHost>();
 
         cut.WaitForAssertion(() =>
             Assert.Contains("roadmap-deleted-milestone-restore", cut.Markup));
@@ -109,7 +109,7 @@ public sealed class RoadmapGovernanceAffordanceRenderTests : BUnitRenderBase
     public void Roadmap_ProjectOwnerCanManageMilestonesAndRestoreHistory()
     {
         var (_, _, milestoneId) = SeedRoadmapAs(MemberRole.Owner);
-        var cut = Bunit.RenderComponent<RoadmapDialogTestHost>();
+        var cut = Bunit.Render<RoadmapDialogTestHost>();
 
         Assert.Contains("roadmap-create-milestone", cut.Markup);
         Assert.Contains("roadmap-milestone-governance-actions", cut.Markup);

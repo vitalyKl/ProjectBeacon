@@ -19,7 +19,7 @@ public sealed class ShellChromeTests : BUnitRenderBase
     }
 
     private IRenderedComponent<CascadingAuthenticationState> RenderAuthenticatedLayout() =>
-        Bunit.RenderComponent<CascadingAuthenticationState>(parameters =>
+        Bunit.Render<CascadingAuthenticationState>(parameters =>
             parameters.Add(component => component.ChildContent, (RenderFragment)(builder =>
             {
                 builder.OpenComponent<Shared.MainLayout>(0);

@@ -11,7 +11,7 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
         var session = CreateSession(SessionStatus.Active, DateTime.UtcNow,
             """{"state":"running","activity":"Reading repository files"}""");
 
-        var cut = Bunit.RenderComponent<Features.Tasks.PipelineActivityPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.PipelineActivityPanel>(parameters => parameters
             .Add(component => component.TaskId, session.TaskId)
             .Add(component => component.Session, session));
 
@@ -25,7 +25,7 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
         var session = CreateSession(SessionStatus.Active, DateTime.UtcNow.AddMinutes(-3),
             """{"state":"running","activity":"Still processing"}""");
 
-        var cut = Bunit.RenderComponent<Features.Tasks.PipelineActivityPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.PipelineActivityPanel>(parameters => parameters
             .Add(component => component.TaskId, session.TaskId)
             .Add(component => component.Session, session));
 
@@ -40,7 +40,7 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
             """{"state":"running","activity":"Queued for workstation"}""");
         session = session with { IsQueued = true };
 
-        var cut = Bunit.RenderComponent<Features.Tasks.PipelineActivityPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.PipelineActivityPanel>(parameters => parameters
             .Add(component => component.TaskId, session.TaskId)
             .Add(component => component.Session, session));
 
@@ -54,7 +54,7 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
         var session = CreateSession(SessionStatus.WaitingForUser, DateTime.UtcNow,
             """{"state":"waiting-for-user","activity":"Input required"}""");
 
-        var cut = Bunit.RenderComponent<Features.Tasks.PipelineActivityPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.PipelineActivityPanel>(parameters => parameters
             .Add(component => component.TaskId, session.TaskId)
             .Add(component => component.Session, session));
 
@@ -69,7 +69,7 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
             FailureReason = "native agent crashed"
         };
 
-        var cut = Bunit.RenderComponent<Features.Tasks.PipelineActivityPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.PipelineActivityPanel>(parameters => parameters
             .Add(component => component.TaskId, session.TaskId)
             .Add(component => component.Session, session));
 
@@ -84,7 +84,7 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
     {
         var session = CreateSession(SessionStatus.Active, DateTime.UtcNow, "{malformed-json");
 
-        var cut = Bunit.RenderComponent<Features.Tasks.PipelineActivityPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.PipelineActivityPanel>(parameters => parameters
             .Add(component => component.TaskId, session.TaskId)
             .Add(component => component.Session, session));
 
@@ -108,7 +108,7 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
             StartBlockedReason: "PipelineNoSupportedWorkstation",
             Preflight: new PipelinePreflightDto(false, false, false, false, false));
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskPipelinePanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.TaskPipelinePanel>(parameters => parameters
             .Add(component => component.Pipeline, pipeline));
 
         Assert.Contains("No supported agent workstation is attached", cut.Markup);
@@ -137,7 +137,7 @@ public sealed class PipelineActivityPanelTests : BUnitRenderBase
             ModelName = "qwen-local-coder"
         };
 
-        var cut = Bunit.RenderComponent<Features.Tasks.PipelineActivityPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.PipelineActivityPanel>(parameters => parameters
             .Add(component => component.TaskId, session.TaskId)
             .Add(component => component.Session, session));
 

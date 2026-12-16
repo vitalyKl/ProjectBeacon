@@ -16,7 +16,7 @@ public sealed class ChatRenderTests : BUnitRenderBase
     [Fact]
     public void StructuredToolPart_RendersToolPanel()
     {
-        var cut = Bunit.RenderComponent<ChatPartView>(ps => ps.Add(p => p.Part,
+        var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part,
             Part("assistant", "tool", "", tool: "search", toolStatus: "completed",
                 toolInput: "{\"query\":1}", toolResult: "found 3", durationMs: 1200)));
         var html = cut.Markup;
@@ -31,7 +31,7 @@ public sealed class ChatRenderTests : BUnitRenderBase
     [Fact]
     public void LegacyToolPart_RendersExpansionPanel()
     {
-        var cut = Bunit.RenderComponent<ChatPartView>(ps => ps.Add(p => p.Part,
+        var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part,
             Part("assistant", "tool", "search\nrunning\ndetail body")));
         var html = cut.Markup;
         Assert.DoesNotContain("beacon-tool-panel", html);
@@ -42,7 +42,7 @@ public sealed class ChatRenderTests : BUnitRenderBase
     [Fact]
     public void AssistantText_RendersMarkdownWithCodeToolbar()
     {
-        var cut = Bunit.RenderComponent<ChatPartView>(ps => ps.Add(p => p.Part,
+        var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part,
             Part("assistant", "text", "hello **world**\n```csharp\nvar x = 1;\n```")));
         var html = cut.Markup;
         Assert.Contains("beacon-markdown", html);
@@ -62,7 +62,7 @@ public sealed class ChatRenderTests : BUnitRenderBase
         var body = """
             {"id":"q1","title":"Pick a tool","fields":[{"key":"choice","title":"Pick","description":"Which option do you want?","type":"string","options":[{"value":"a","label":"A"},{"value":"b","label":"B"}]}]}
             """;
-        var cut = Bunit.RenderComponent<ChatPartView>(ps => ps.Add(p => p.Part, Question(body)));
+        var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part, Question(body)));
         var html = cut.Markup;
         Assert.Contains("beacon-chat-question", html);
         Assert.Contains("Pick a tool", html);
@@ -77,7 +77,7 @@ public sealed class ChatRenderTests : BUnitRenderBase
         var body = """
             {"id":"q1","title":"Pick a tool","fields":[{"key":"choice","title":"Pick","type":"string"}],"answer":{"choice":"a"}}
             """;
-        var cut = Bunit.RenderComponent<ChatPartView>(ps => ps.Add(p => p.Part, Question(body)));
+        var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part, Question(body)));
         var html = cut.Markup;
         Assert.Contains("beacon-chat-question", html);
         Assert.Contains("a", html);
@@ -91,10 +91,10 @@ public sealed class ChatRenderTests : BUnitRenderBase
             {"id":"q1","title":"Pick a tool","fields":[{"key":"choice","title":"Pick","type":"string"}]}
             """;
         var part = Question(body);
-        var cut = Bunit.RenderComponent<ChatPartView>(ps => ps.Add(p => p.Part, part));
+        var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part, part));
         cut.Find("input").Change("draft");
         // The host re-pushes the same part (fresh dto, same id and body) on every refresh.
-        cut.SetParametersAndRender(ps => ps.Add(p => p.Part, new ChatPartDto(
+        cut.Render(ps => ps.Add(p => p.Part, new ChatPartDto(
             part.Id, part.SessionId, part.Role, part.Kind, part.Body, part.ExternalId, part.SortOrder, part.CreatedAt)));
         Assert.Equal("draft", cut.Find("input").GetAttribute("value"));
     }
@@ -102,7 +102,7 @@ public sealed class ChatRenderTests : BUnitRenderBase
     [Fact]
     public void UserText_RendersMarkdownAndStillStripsRawHtml()
     {
-        var cut = Bunit.RenderComponent<ChatPartView>(ps => ps.Add(p => p.Part,
+        var cut = Bunit.Render<ChatPartView>(ps => ps.Add(p => p.Part,
             Part("user", "text", "hi **world** <script>alert(1)</script>")));
         var html = cut.Markup;
         Assert.DoesNotContain("<script>", html);
@@ -114,7 +114,7 @@ public sealed class ChatRenderTests : BUnitRenderBase
     [Fact]
     public void ChatMarkdown_StripsScriptTags()
     {
-        var cut = Bunit.RenderComponent<ChatMarkdown>(ps => ps.Add(p => p.Text, "hi <script>alert(1)</script>"));
+        var cut = Bunit.Render<ChatMarkdown>(ps => ps.Add(p => p.Text, "hi <script>alert(1)</script>"));
         Assert.DoesNotContain("<script", cut.Markup);
         Assert.Contains("hi", cut.Markup);
     }
@@ -122,7 +122,7 @@ public sealed class ChatRenderTests : BUnitRenderBase
     [Fact]
     public void ChatMarkdown_DropsDangerousSchemes()
     {
-        var cut = Bunit.RenderComponent<ChatMarkdown>(ps => ps.Add(p => p.Text,
+        var cut = Bunit.Render<ChatMarkdown>(ps => ps.Add(p => p.Text,
             "[click](javascript:alert(1))\n![](javascript:alert(1))"));
         Assert.DoesNotContain("javascript:", cut.Markup);
     }
@@ -130,7 +130,7 @@ public sealed class ChatRenderTests : BUnitRenderBase
     [Fact]
     public void ChatMarkdown_KeepsHttpLinks()
     {
-        var cut = Bunit.RenderComponent<ChatMarkdown>(ps => ps.Add(p => p.Text,
+        var cut = Bunit.Render<ChatMarkdown>(ps => ps.Add(p => p.Text,
             "[docs](https://docs.example.com/page)"));
         Assert.Contains("https://docs.example.com/page", cut.Markup);
     }

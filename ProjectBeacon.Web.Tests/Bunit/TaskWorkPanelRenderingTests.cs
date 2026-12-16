@@ -31,7 +31,7 @@ public sealed class TaskWorkPanelRenderingTests : BUnitRenderBase
             [],
             []);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskWorkPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.TaskWorkPanel>(parameters => parameters
             .Add(component => component.Phases, new[] { phase })
             .Add(component => component.Pipeline, pipeline));
 
@@ -65,7 +65,7 @@ public sealed class TaskWorkPanelRenderingTests : BUnitRenderBase
             [],
             []);
 
-        var cut = Bunit.RenderComponent<Features.Tasks.TaskWorkPanel>(parameters => parameters
+        var cut = Bunit.Render<Features.Tasks.TaskWorkPanel>(parameters => parameters
             .Add(component => component.Phases, new[] { phase })
             .Add(component => component.Pipeline, pipeline));
 

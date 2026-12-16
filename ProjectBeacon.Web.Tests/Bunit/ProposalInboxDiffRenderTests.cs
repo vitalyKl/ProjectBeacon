@@ -39,7 +39,7 @@ public sealed class ProposalInboxDiffRenderTests : BUnitRenderBase
         DbContext.Proposals.Add(proposal);
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
 
         var details = cut.FindAll(".mud-expand-panel-header")
             .First(header => header.TextContent.Contains("Proposal details", StringComparison.OrdinalIgnoreCase));

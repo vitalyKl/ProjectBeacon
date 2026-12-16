@@ -18,7 +18,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     {
         var user = DbContext.Users.Single();
         var project = DbContext.Projects.Single();
-        var authProvider = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var authProvider = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         authProvider.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -28,7 +28,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
             },
             "TestAuth");
 
-        var cut = Bunit.RenderComponent<Features.Agents.ProjectMcpServers>(parameters =>
+        var cut = Bunit.Render<Features.Agents.ProjectMcpServers>(parameters =>
             parameters.Add(component => component.ProjectId, project.Id));
 
         Assert.Contains("beacon-panel", cut.Markup);
@@ -55,7 +55,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
             project.Id, device.Id, "/workspace/project"));
         DbContext.SaveChanges();
 
-        var authProvider = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var authProvider = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         authProvider.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -68,7 +68,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
             },
             "TestAuth");
 
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+        var cut = Bunit.Render<Features.Projects.ProjectManage>();
 
         Assert.DoesNotContain("Check status", cut.Markup);
         Assert.DoesNotContain("Synchronize", cut.Markup);
@@ -107,7 +107,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
                 project.Id, secondDevice.Id, "/workspace/second-private-root"));
         DbContext.SaveChanges();
 
-        var authProvider = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var authProvider = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         authProvider.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -120,7 +120,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
             },
             "TestAuth");
 
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+        var cut = Bunit.Render<Features.Projects.ProjectManage>();
 
         Assert.Contains("runtime-first-device", cut.Markup);
         Assert.Contains("runtime-second-device", cut.Markup);
@@ -147,7 +147,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
             project.Id, device.Id, "/workspace/project"));
         DbContext.SaveChanges();
 
-        var authProvider = Bunit.Services.GetRequiredService<FakeAuthenticationStateProvider>();
+        var authProvider = Bunit.Services.GetRequiredService<BunitAuthenticationStateProvider>();
         authProvider.TriggerAuthenticationStateChanged(
             "tester",
             Array.Empty<string>(),
@@ -160,7 +160,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
             },
             "TestAuth");
 
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+        var cut = Bunit.Render<Features.Projects.ProjectManage>();
 
         Assert.Contains("Check status", cut.Markup);
         Assert.Contains("Synchronize", cut.Markup);
@@ -183,7 +183,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
             project.Id, target.Id, ProjectBeacon.Domain.Enums.MemberRole.Member));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+        var cut = Bunit.Render<Features.Projects.ProjectManage>();
 
         var panel = cut.Find("[data-testid='project-members-panel']");
         Assert.Equal("true", panel.GetAttribute("data-can-grant-owner"));
@@ -213,7 +213,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
                 project.Id, target.Id, ProjectBeacon.Domain.Enums.MemberRole.Member));
         DbContext.SaveChanges();
 
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+        var cut = Bunit.Render<Features.Projects.ProjectManage>();
 
         var panel = cut.Find("[data-testid='project-members-panel']");
         Assert.Equal("false", panel.GetAttribute("data-can-grant-owner"));
@@ -225,7 +225,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     [Fact]
     public void Settings_RendersPage()
     {
-        var cut = Bunit.RenderComponent<Features.Settings.Settings>();
+        var cut = Bunit.Render<Features.Settings.Settings>();
 
         Assert.Contains("<div", cut.Markup);
     }
@@ -233,7 +233,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     [Fact]
     public void Settings_RendersDeviceSection()
     {
-        var cut = Bunit.RenderComponent<Features.Settings.Workstations>();
+        var cut = Bunit.Render<Features.Settings.Workstations>();
 
         Assert.Contains("Device", cut.Markup);
     }
@@ -241,7 +241,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     [Fact]
     public void Workstations_RendersTaskWorkspaceControlsAndProjectMergePolicyLink()
     {
-        var cut = Bunit.RenderComponent<Features.Settings.Workstations>();
+        var cut = Bunit.Render<Features.Settings.Workstations>();
 
         Assert.Contains("Task workspace", cut.Markup);
         Assert.Contains("Workspace mode", cut.Markup);
@@ -253,7 +253,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     [Fact]
     public void ProjectManage_GroupsSectionsIntoPermissionAwareTabs()
     {
-        var cut = Bunit.RenderComponent<Features.Projects.ProjectManage>();
+        var cut = Bunit.Render<Features.Projects.ProjectManage>();
 
         Assert.Contains("data-testid=\"project-settings-tabs\"", cut.Markup);
         Assert.Contains("project-settings-general-tab", cut.Markup);
@@ -266,7 +266,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     [Fact]
     public void Settings_RendersAccountNotProject()
     {
-        var cut = Bunit.RenderComponent<Features.Settings.Settings>();
+        var cut = Bunit.Render<Features.Settings.Settings>();
 
         Assert.Contains("Account", cut.Markup);
         Assert.Contains("Appearance", cut.Markup);
@@ -283,7 +283,7 @@ public sealed class SettingsRenderTests : BUnitRenderBase
     [Fact]
     public void Settings_GroupsPreferencesAccountSecurityAndAiChat()
     {
-        var cut = Bunit.RenderComponent<Features.Settings.Settings>();
+        var cut = Bunit.Render<Features.Settings.Settings>();
 
         Assert.Contains("settings-preferences-tab", cut.Markup);
         Assert.Contains("settings-account-security-tab", cut.Markup);
