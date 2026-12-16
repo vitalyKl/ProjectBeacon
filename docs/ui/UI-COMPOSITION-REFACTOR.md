@@ -54,6 +54,7 @@ The work is split into reviewable increments. Each increment should avoid unrela
 - [x] Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths. (2026-12-16: `responsive-matrix.js` — six main customer pages at all eight widths, `scrollWidth == innerWidth` everywhere, zero horizontal overflow; screenshots captured at 1920 and 430, the two widths the committed baseline lacked.)
 - [x] Check long labels, dense tables, empty/loading/error states, keyboard focus and horizontal overflow in a running browser. (2026-12-16: German (longest of the five cultures) overflow pass at 430/360 clean; empty/loading/error states verified by `tests/playwright/acceptance/state-matrix.js`; keyboard focus stops covered above.)
 - [x] Update the Inbox render test to assert the local action area; the page title is now intentionally owned by MainLayout.
+- [ ] Enlarge the sub-24px interactive targets on /settings/workstations (eight 22x21 icon buttons and two 15px-high inline links) to WCAG 2.2 target size. (Found 2026-12-16 by the a11y-tree audit; recorded as a follow-up, not yet fixed.)
 
 ## Acceptance criteria
 
