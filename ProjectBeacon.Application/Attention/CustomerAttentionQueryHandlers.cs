@@ -295,21 +295,28 @@ public sealed class GetCustomerAttentionUnreadCountHandler
         if (query.ProjectId is { } projectId)
             latest = latest.Where(item => item.ProjectId == projectId);
 
-        // Access revocation mirrors the feed as well: the list hides a pointer whose project
-        // read access was removed, so such a pointer must not keep counting as unread
-        // either (cold review residual, wave 1).
+        // Access revocation and role demotion mirror the feed as well: the list hides a
+        // pointer whose project read access was removed, and requires Project/Administer
+        // for governance sources, so the count must apply the same split per source kind
+        // (cold review residual + second-pass finding, wave 1).
         var projectIds = await latest.Select(item => item.ProjectId).Distinct().ToListAsync(ct);
+        var readable = new List<Guid>();
+        var administrable = new List<Guid>();
         if (projectIds.Count > 0)
         {
             var authorization = new AuthorizationService();
-            var readable = new List<Guid>(projectIds.Count);
             foreach (var candidateProjectId in projectIds)
             {
-                var permission = await authorization.CanAsync(
+                var readPermission = await authorization.CanAsync(
                     db, query.Actor, ResourceType.Project, AuthAction.Read,
                     projectId: candidateProjectId, ct: ct);
-                if (permission.Success)
+                if (readPermission.Success)
                     readable.Add(candidateProjectId);
+                var administerPermission = await authorization.CanAsync(
+                    db, query.Actor, ResourceType.Project, AuthAction.Administer,
+                    projectId: candidateProjectId, ct: ct);
+                if (administerPermission.Success)
+                    administrable.Add(candidateProjectId);
             }
             if (readable.Count == 0)
                 return 0;
@@ -318,22 +325,51 @@ public sealed class GetCustomerAttentionUnreadCountHandler
 
         // The unread count mirrors the feed: a pointer whose source resolved, expired or
         // was soft-deleted is inert until the next list hides it, and must not keep
-        // counting as unread in the meantime (contract §4 invariant 6, §10.5).
+        // counting as unread in the meantime (contract §4 invariant 6, §10.5). The
+        // audience split (ordinary review vs. governance administration) mirrors
+        // ProposalReviewPolicy.RequiresProjectAdministration and the list's own check.
         var nowUtc = DateTime.UtcNow;
-        return await latest.CountAsync(item => item.ReadAt == null && (
-            (item.SourceKind == AttentionSourceKind.Proposal
-                && db.Proposals.Any(proposal => proposal.Id == item.SourceId
-                    && (proposal.Status == ProposalStatus.Pending
-                        || proposal.Status == ProposalStatus.Conflicted)
-                    && proposal.ExpiresAt > nowUtc))
-            || (item.SourceKind == AttentionSourceKind.ContextSection
-                && db.ContextSections.Any(section => section.Id == item.SourceId
-                    && section.ReviewState == ContextReviewState.NeedsReview))
-            || (item.SourceKind == AttentionSourceKind.Decision
-                && db.Decisions.Any(decision => decision.Id == item.SourceId
-                    && decision.Status == DecisionStatus.Proposed))
-            || (item.SourceKind == AttentionSourceKind.Constraint
-                && db.Constraints.Any(constraint => constraint.Id == item.SourceId
-                    && constraint.Status == ConstraintStatus.Proposed))), ct);
+
+        var contextSectionCount = await latest.CountAsync(item => item.ReadAt == null
+            && item.SourceKind == AttentionSourceKind.ContextSection
+            && db.ContextSections.Any(section => section.Id == item.SourceId
+                && section.ReviewState == ContextReviewState.NeedsReview), ct);
+
+        var ordinaryProposalCount = await latest.CountAsync(item => item.ReadAt == null
+            && item.SourceKind == AttentionSourceKind.Proposal
+            && db.Proposals.Any(proposal => proposal.Id == item.SourceId
+                && (proposal.Status == ProposalStatus.Pending
+                    || proposal.Status == ProposalStatus.Conflicted)
+                && proposal.ExpiresAt > nowUtc
+                && proposal.TargetKind != ContentTargetKind.Decision
+                && proposal.TargetKind != ContentTargetKind.Constraint
+                && proposal.TargetKind != ContentTargetKind.Milestone
+                && !(proposal.TargetKind == ContentTargetKind.ContextSection
+                    && proposal.Operation == ProposalOperation.Delete)), ct);
+
+        var governanceProposalCount = await latest.CountAsync(item => item.ReadAt == null
+            && item.SourceKind == AttentionSourceKind.Proposal
+            && db.Proposals.Any(proposal => proposal.Id == item.SourceId
+                && (proposal.Status == ProposalStatus.Pending
+                    || proposal.Status == ProposalStatus.Conflicted)
+                && proposal.ExpiresAt > nowUtc
+                && administrable.Contains(item.ProjectId)
+                && (proposal.TargetKind == ContentTargetKind.Decision
+                    || proposal.TargetKind == ContentTargetKind.Constraint
+                    || proposal.TargetKind == ContentTargetKind.Milestone
+                    || (proposal.TargetKind == ContentTargetKind.ContextSection
+                        && proposal.Operation == ProposalOperation.Delete))), ct);
+
+        var governanceEntityCount = await latest.CountAsync(item => item.ReadAt == null
+            && administrable.Contains(item.ProjectId)
+            && ((item.SourceKind == AttentionSourceKind.Decision
+                    && db.Decisions.Any(decision => decision.Id == item.SourceId
+                        && decision.Status == DecisionStatus.Proposed))
+                || (item.SourceKind == AttentionSourceKind.Constraint
+                    && db.Constraints.Any(constraint => constraint.Id == item.SourceId
+                        && constraint.Status == ConstraintStatus.Proposed))), ct);
+
+        return contextSectionCount + ordinaryProposalCount + governanceProposalCount
+            + governanceEntityCount;
     }
 }

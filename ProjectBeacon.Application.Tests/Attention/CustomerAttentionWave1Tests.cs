@@ -9,6 +9,7 @@ using Application.Persistence;
 using Application.Proposals;
 using Domain.Entities.Attention;
 using Domain.Entities.Content;
+using Domain.Entities.Context;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
 using Domain.Enums;
@@ -456,15 +457,122 @@ public sealed class CustomerAttentionWave1Tests : IDisposable
 
         // An expired proposal is dead to the Inbox and to Accept; the feed and the unread
         // count must not disclose it while the expiry sweep has not hidden the pointer.
+        // The count is read first: listing first would lazy-hide the pointer and make the
+        // count assertion vacuous (cold review, third pass).
+        var count = await new GetCustomerAttentionUnreadCountHandler(factory).HandleAsync(
+            new GetCustomerAttentionUnreadCountQuery(Actor(_memberId), _projectId),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(0, count);
+
         var list = await new ListCustomerAttentionItemsHandler(factory).HandleAsync(
             new ListCustomerAttentionItemsQuery(Actor(_memberId), _projectId, null, 50),
             TestContext.Current.CancellationToken);
         Assert.Empty(list.Items);
+    }
+
+    [Fact]
+    public async Task Count_MirrorsGovernanceAdministerRequirement_AfterRoleDemotion()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var decision = Decision.Create("Attention decision", "Context", "Body", _projectId);
+        _db.Decisions.Add(decision);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await CustomerAttentionStager.StageGovernedEntityProposedAsync(
+            _db, _projectId, AttentionSourceKind.Decision, decision.Id,
+            decision.Revision, DateTime.UtcNow, TestContext.Current.CancellationToken);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var count = new GetCustomerAttentionUnreadCountHandler(factory);
+        Assert.Equal(1, await count.HandleAsync(
+            new GetCustomerAttentionUnreadCountQuery(Actor(_ownerId), _projectId),
+            TestContext.Current.CancellationToken));
+
+        // Demote the project Owner to a plain Member: read access remains, administration
+        // does not, so the governance pointer must stop counting and drop out of the feed.
+        var membership = await _db.ProjectMembers.SingleAsync(
+            member => member.ProjectId == _projectId && member.UserId == _ownerId,
+            TestContext.Current.CancellationToken);
+        membership.ChangeRole(MemberRole.Member);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, await count.HandleAsync(
+            new GetCustomerAttentionUnreadCountQuery(Actor(_ownerId), _projectId),
+            TestContext.Current.CancellationToken));
+        var list = await new ListCustomerAttentionItemsHandler(factory).HandleAsync(
+            new ListCustomerAttentionItemsQuery(Actor(_ownerId), _projectId, null, 50),
+            TestContext.Current.CancellationToken);
+        Assert.Empty(list.Items);
+    }
+
+    [Fact]
+    public async Task Count_AndList_SkipProjectsWithRevokedMembership()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var proposal = Proposal.Create(
+            _projectId, null, null, null,
+            ContentTargetKind.ProjectDescription, _projectId,
+            ProposalOperation.Update, 1, ClampBaseHash, "{}", "Rationale",
+            ProposalAuthorKind.Human, _ownerId, null, null, null,
+            "attention-revoked-v1", DateTime.UtcNow);
+        _db.Proposals.Add(proposal);
+        _db.CustomerAttentionItems.Add(CustomerAttentionItem.Create(
+            _orgId, _projectId, AttentionSourceKind.Proposal, proposal.Id,
+            AttentionEventKind.ProposalAwaitingReview, 1, _memberId, DateTime.UtcNow));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var membership = await _db.ProjectMembers.SingleAsync(
+            member => member.ProjectId == _projectId && member.UserId == _memberId,
+            TestContext.Current.CancellationToken);
+        _db.ProjectMembers.Remove(membership);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var count = await new GetCustomerAttentionUnreadCountHandler(factory).HandleAsync(
             new GetCustomerAttentionUnreadCountQuery(Actor(_memberId), _projectId),
             TestContext.Current.CancellationToken);
         Assert.Equal(0, count);
+        var list = await new ListCustomerAttentionItemsHandler(factory).HandleAsync(
+            new ListCustomerAttentionItemsQuery(Actor(_memberId), _projectId, null, 50),
+            TestContext.Current.CancellationToken);
+        Assert.Empty(list.Items);
+    }
+
+    [Fact]
+    public async Task ImportFiles_FailedSaveCommitsNeitherContentNorPointer()
+    {
+        await using (var create = _connection.CreateCommand())
+        {
+            create.CommandText =
+                "CREATE TRIGGER force_import_fail BEFORE INSERT ON \"ContextSections\" " +
+                "WHEN NEW.\"SourcePath\" = 'docs/NOTES.md' " +
+                "BEGIN SELECT RAISE(ABORT, 'forced import failure'); END;";
+            await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+        try
+        {
+            var factory = HandlerSqlite.Factory(_connection);
+            // The handler rethrows unexpected save failures by design; the atomicity claim
+            // under test is that the failed unit of work leaves neither content nor pointer.
+            await Assert.ThrowsAnyAsync<DbUpdateException>(() => new ImportFilesHandler(factory).HandleAsync(
+                new ImportFilesCommand(
+                    _projectId,
+                    [new ImportFileRequest("NOTES.md", "# Notes\n\nBody", "docs/NOTES.md")],
+                    Actor(_ownerId)), TestContext.Current.CancellationToken));
+
+            // Content and pointer are staged in one unit of work: a failed save must leave
+            // neither behind, so the feed can never gain a pointer for content that was
+            // never committed.
+            Assert.Empty(await _db.ContextSections
+                .Where(section => section.SourcePath == "docs/NOTES.md")
+                .ToListAsync(TestContext.Current.CancellationToken));
+            Assert.Empty(await _db.CustomerAttentionItems
+                .ToListAsync(TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            await using var drop = _connection.CreateCommand();
+            drop.CommandText = "DROP TRIGGER IF EXISTS force_import_fail;";
+            await drop.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
     }
 
     private async Task<Result<ProposalDto>> CreateProposalAsync(
