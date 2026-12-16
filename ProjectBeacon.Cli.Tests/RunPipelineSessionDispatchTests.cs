@@ -576,11 +576,12 @@ public sealed class RunPipelineSessionDispatchTests
             // provider's cancellation callback runs on a thread-pool thread and can land
             // just after ExecuteAsync returns; give it a bounded window instead of
             // asserting the flag immediately.
+            var cancellationToken = TestContext.Current.CancellationToken;
             var cancellationObserved = false;
             for (var attempt = 0; attempt < 100 && !cancellationObserved; attempt++)
             {
                 cancellationObserved = provider.CancellationObserved;
-                if (!cancellationObserved) await Task.Delay(50);
+                if (!cancellationObserved) await Task.Delay(50, cancellationToken);
             }
             Assert.True(cancellationObserved,
                 "The provider must observe cancellation after the progress revocation aborts the runtime.");
