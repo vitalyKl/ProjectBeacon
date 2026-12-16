@@ -13,6 +13,7 @@ using Domain.Entities.Context;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
+using Domain.Entities.Readiness;
 using Domain.Entities.Reports;
 using Domain.Entities.Roadmap;
 using Domain.Entities.Tasks;
@@ -82,6 +83,7 @@ public class BeaconDbContext : DbContext, IBeaconDb
     public DbSet<ContentVersion> ContentVersions => Set<ContentVersion>();
     public DbSet<Proposal> Proposals => Set<Proposal>();
     public DbSet<CustomerAttentionItem> CustomerAttentionItems => Set<CustomerAttentionItem>();
+    public DbSet<ReadinessCheck> ReadinessChecks => Set<ReadinessCheck>();
 
     private readonly ITenantContext? _tenant;
 

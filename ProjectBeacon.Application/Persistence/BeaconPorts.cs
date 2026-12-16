@@ -15,6 +15,7 @@ using Domain.Entities.Evals;
 using Domain.Entities.Email;
 using Domain.Entities.Identity;
 using Domain.Entities.Projects;
+using Domain.Entities.Readiness;
 using Domain.Entities.Reports;
 using Domain.Entities.Roadmap;
 using Domain.Entities.Tasks;
@@ -82,6 +83,7 @@ public interface IBeaconDb : IAsyncDisposable
     DbSet<ContentVersion> ContentVersions { get; }
     DbSet<Proposal> Proposals { get; }
     DbSet<CustomerAttentionItem> CustomerAttentionItems { get; }
+    DbSet<ReadinessCheck> ReadinessChecks { get; }
 
     Guid? FilterProjectId { get; }
     IDisposable EnterProjectScope(Guid projectId);
