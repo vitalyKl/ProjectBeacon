@@ -180,7 +180,7 @@ This proposal changes no runtime behavior, database schema, billing, audit reten
 
 ## 10. Approved decisions (2026-12-16)
 
-The product owner approved the recommendations below after the audit-fix waves merged (PR #588/#589/#590). These decisions close the §7 questions except the refresh-mechanism question, which stays open until the §5 Blazor-circuit measurement is done; schema and implementation still follow §9 order and the §8 gates. No runtime behavior, schema or permission changes are included by this section.
+The product owner approved the recommendations below after the audit-fix waves merged (PR #588/#589/#590). These decisions close the §7 questions for the first release; the command-policy and release-audience questions stay open until their families' waves (gated by the §3 per-source rules), and the refresh-mechanism question stays open until the §5 Blazor-circuit measurement is done. Schema and implementation still follow §9 order and the §8 gates. No runtime behavior, schema or permission changes are included by this section.
 
 ### 10.1 First-release event kinds and recipients
 
