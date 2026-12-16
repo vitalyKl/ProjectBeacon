@@ -3,6 +3,7 @@ namespace ProjectBeacon.Infrastructure.Data;
 using Application.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Domain.Entities.Agents;
+using Domain.Entities.Attention;
 using Domain.Entities.Billing;
 using Domain.Entities.Audit;
 using Domain.Entities.Email;
@@ -80,6 +81,7 @@ public class BeaconDbContext : DbContext, IBeaconDb
     public DbSet<ContextRevision> ContextRevisions => Set<ContextRevision>();
     public DbSet<ContentVersion> ContentVersions => Set<ContentVersion>();
     public DbSet<Proposal> Proposals => Set<Proposal>();
+    public DbSet<CustomerAttentionItem> CustomerAttentionItems => Set<CustomerAttentionItem>();
 
     private readonly ITenantContext? _tenant;
 
