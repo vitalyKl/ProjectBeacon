@@ -925,6 +925,34 @@ public class ReportCommandProgressHandler : ICommandHandler<ReportCommandProgres
                 return Result.Failure<WorkstationCommandDto>(
                     "Pipeline session state changed while reporting progress.", ErrorKind.Conflict);
 
+            // Family 2 staging (notifications contract §10.1): a NEW transition into
+            // WaitingForUser with an unanswered form stages the attention pointer for the
+            // form-pinned responder inside the same transaction. Re-polls of an already
+            // waiting session do not restage. A concurrent duplicate delivery of the same
+            // command generation can still race past this guard (both loads see the session
+            // as Active); the feed suppresses the extra row because the newest revision per
+            // source wins, so the race leaves one dead invisible pointer, never a visible
+            // duplicate.
+            if (waitingForUser
+                && session.Status != SessionStatus.WaitingForUser
+                && Application.Attention.PipelineFormAttention.HasUnansweredForm(activity))
+            {
+                var attentionOrgId = await db.Projects.IgnoreQueryFilters().AsNoTracking()
+                    .Where(project => project.Id == projectId)
+                    .Select(project => project.OrgId)
+                    .FirstOrDefaultAsync(ct);
+                if (attentionOrgId != Guid.Empty)
+                {
+                    await Application.Attention.CustomerAttentionStager
+                        .StagePipelineFormAwaitingAnswerAsync(db, session, activity, attentionOrgId, now, ct);
+
+                    // The progress lane persists everything else through guarded ExecuteUpdate
+                    // calls; the tracked pointer rows need an explicit flush before the
+                    // transaction commits, otherwise the commit would silently drop them.
+                    await db.SaveChangesAsync(ct);
+                }
+            }
+
             // Renew only while this generation remains Running. This also prevents a heartbeat
             // racing cancellation/completion from resurrecting an execution lease.
             var lease = waitingForUser ? TimeSpan.FromDays(7) : CommandLease.For(command.Kind);

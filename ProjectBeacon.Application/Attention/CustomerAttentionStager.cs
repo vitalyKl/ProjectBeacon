@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Attention;
 
+using Application.Authorization;
 using Application.Persistence;
 using Application.Proposals;
 using Domain.Entities.Attention;
@@ -107,6 +108,54 @@ public static class CustomerAttentionStager
         await StageAsync(
             db, orgId.Value, section.ProjectId, AttentionSourceKind.ContextSection, section.Id,
             AttentionEventKind.ContextDraftNeedsReview, section.Revision, recipients, nowUtc, ct);
+    }
+
+    /// <summary>
+    /// Stages the family-2 attention pointer for a pipeline session that entered WaitingForUser
+    /// with an unanswered form; the audience is the form-pinned device owner who may answer it
+    /// (contract §10.1 family 2). The source revision is a per-session waiting-cycle counter —
+    /// the highest existing revision for this session plus one — not the snapshot's form count:
+    /// <see cref="Domain.Common.PipelineActivityV1.PreserveAnsweredForms"/> carries only answered
+    /// forms, so the total form count can shrink when an unanswered form is dropped from a later
+    /// snapshot, and a subsequent waiting cycle could then recompute an already-used revision and
+    /// collide with the unique key. The counter is monotonic by construction, and the caller's
+    /// session row lock serializes concurrent staging for the same session. Sequential repeated
+    /// delivery of one waiting cycle is prevented by the caller's transition guard; a concurrent
+    /// same-generation race can still stage an extra row, which the feed suppresses (newest
+    /// revision per source wins) as one dead invisible pointer.
+    /// </summary>
+    public static async Task StagePipelineFormAwaitingAnswerAsync(
+        IBeaconDb db,
+        Domain.Entities.Tasks.PipelineSession session,
+        Domain.Common.PipelineActivityV1? activity,
+        Guid orgId,
+        DateTime nowUtc,
+        CancellationToken ct)
+    {
+        if (!PipelineFormAttention.HasUnansweredForm(activity)
+            || !PipelineFormAttention.TryGetFormDeviceId(activity, out var deviceId))
+            return;
+
+        var authorization = new AuthorizationService();
+        var recipients = await PipelineFormAttention.ResolveRecipientsAsync(
+            db, authorization, session.ProjectId, deviceId, ct);
+        if (recipients.Count == 0)
+            return;
+
+        var sourceRevision = await db.CustomerAttentionItems
+            .Where(item => item.SourceKind == AttentionSourceKind.PipelineSession
+                && item.SourceId == session.Id
+                && item.EventKind == AttentionEventKind.PipelineFormAwaitingAnswer)
+            .Select(item => (int?)item.SourceRevision)
+            .MaxAsync(ct) is { } highestRevision
+                ? highestRevision + 1
+                : 1;
+
+        await StageAsync(
+            db, orgId, session.ProjectId,
+            Domain.Enums.AttentionSourceKind.PipelineSession, session.Id,
+            Domain.Enums.AttentionEventKind.PipelineFormAwaitingAnswer,
+            sourceRevision, recipients, nowUtc, ct);
     }
 
     /// <summary>
