@@ -101,6 +101,24 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
             if (expiredProjectInvites.Count > 0)
                 _logger.LogInformation("Expired {Count} project invites", expiredProjectInvites.Count);
 
+            // Customer attention retention (notifications contract 2026-12-16, §10.5): a
+            // pointer leaves the active feed when its source resolves, expires, is
+            // soft-deleted or the recipient loses access; the purge clock starts at that
+            // moment (or at dismissal) and the row is deleted 30 days later.
+            var attentionCutoff = now.AddDays(-30);
+            var staleAttention = await db.CustomerAttentionItems
+                .Where(item => (item.HiddenAt != null && item.HiddenAt < attentionCutoff)
+                    || (item.DismissedAt != null && item.DismissedAt < attentionCutoff))
+                .ToListAsync(ct);
+            if (staleAttention.Count > 0)
+            {
+                db.CustomerAttentionItems.RemoveRange(staleAttention);
+                total += staleAttention.Count;
+                _logger.LogInformation(
+                    "Purged {Count} customer attention pointers past their 30-day retention window",
+                    staleAttention.Count);
+            }
+
             await db.SaveChangesAsync(ct);
             var purgedProjects = await PurgeExpiredProjectsAsync(db, now, ct);
             total += purgedProjects;
