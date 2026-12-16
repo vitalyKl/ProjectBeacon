@@ -161,22 +161,24 @@
                           Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_busy" />
             <MudNumericField T="int" @bind-Value="_taskWorktreeRetentionDays"
                              Label="@L["TaskWorktreeRetentionDays"]" Min="0" Max="3650" Step="1"
-                             Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_busy" />
+                             Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_busy"
+                             Class="beacon-numeric-field" />
             <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["TaskWorktreeRetentionHelp"]</MudText>
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                <MudLink Href="/project/settings">@L["ProjectSettingsDeliveryTab"]</MudLink>
+                <MudLink Class="beacon-inline-link" Href="/project/settings">@L["ProjectSettingsDeliveryTab"]</MudLink>
                 @L["TaskWorkspaceMergePolicyHint"]
             </MudText>
             <MudNumericField T="int" @bind-Value="_pipelineTurnTimeoutMinutes"
                              Label="@L["PipelineTurnTimeout"]" Min="15" Max="60" Step="5"
-                             Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+                             Variant="Variant.Outlined" Margin="Margin.Dense" Class="beacon-numeric-field mt-3" />
             <MudNumericField T="int" @bind-Value="_pipelineIdleTimeoutMinutes"
                              Label="@L["PipelineIdleTimeout"]" Min="1" Max="30" Step="1"
-                             Variant="Variant.Outlined" Margin="Margin.Dense" />
+                             Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Class="beacon-numeric-field" />
             <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["PipelineTimeoutHelp"]</MudText>
             <MudNumericField T="int" @bind-Value="_contextResponseReserveTokens"
                              Label="@L["ContextResponseReserveTokens"]" Min="0" Max="1000000" Step="1024"
-                             Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+                             Variant="Variant.Outlined" Margin="Margin.Dense" Class="beacon-numeric-field mt-3" />
             <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ContextResponseReserveTokensHelp"]</MudText>
                         <MudExpansionPanels Elevation="0" Class="beacon-expand mt-2">
                 <MudExpansionPanel Text="@L["AdvancedDiagnostics"]">
