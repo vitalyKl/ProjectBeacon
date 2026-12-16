@@ -90,9 +90,14 @@ public sealed class CustomerAttentionItem : Entity, IProjectScoped
         HiddenAt ??= utcNow;
     }
 
-    /// <summary>True while the pointer is still an active feed entry for its recipient.</summary>
+    /// <summary>
+    /// True while the pointer is still an entry of the recipient's active feed: neither
+    /// hidden (source resolved, expired, soft-deleted or access removed) nor dismissed.
+    /// Read state is orthogonal — a read pointer stays in the feed until it is hidden or
+    /// dismissed (§4 invariant 3 and §10.2).
+    /// </summary>
     public bool IsActive(DateTime utcNow)
-        => HiddenAt is null && DismissedAt is null && (ReadAt is null || ReadAt <= utcNow);
+        => HiddenAt is null && DismissedAt is null;
 
     private static void EnsureUtc(DateTime utcNow)
     {
