@@ -16,7 +16,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216153613_AddCustomerAttentionItems";
+    public override string LastMigrationId => "20261216202723_AddReadinessChecks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2066,6 +2066,70 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("ProjectMembers");
             });
 
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Readiness.ReadinessCheck", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<int>("CheckVersion")
+                    .HasColumnType("integer");
+
+                b.Property<string>("ConfigFingerprint")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTime>("ConsentRecordedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ConsentVersion")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ProjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<Guid>("TargetId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("TargetKind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<DateTime>("TestedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ProjectId");
+
+                b.HasIndex("UserId", "TestedAt");
+
+                b.HasIndex("UserId", "TargetKind", "TargetId")
+                    .IsUnique();
+
+                b.ToTable("ReadinessChecks");
+            });
+
         modelBuilder.Entity("ProjectBeacon.Domain.Entities.Reports.Report", b =>
             {
                 b.Property<Guid>("Id")
@@ -3615,6 +3679,14 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Project");
 
                 b.Navigation("User");
+            });
+
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Readiness.ReadinessCheck", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade);
             });
 
         modelBuilder.Entity("ProjectBeacon.Domain.Entities.Reports.Report", b =>
