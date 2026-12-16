@@ -134,8 +134,13 @@ public sealed class ListCustomerAttentionItemsHandler
 
         if (visible.Count != page.Count)
         {
-            var hidden = page.Except(visible).ToList();
-            foreach (var item in hidden)
+            // The page was read untracked; reload the stale pointers so the hide is
+            // persisted instead of silently dropped.
+            var hiddenIds = page.Except(visible).Select(item => item.Id).ToList();
+            var stale = await db.CustomerAttentionItems
+                .Where(item => hiddenIds.Contains(item.Id))
+                .ToListAsync(ct);
+            foreach (var item in stale)
                 item.Hide(DateTime.UtcNow);
             await db.SaveChangesAsync(ct);
         }
