@@ -1414,6 +1414,12 @@ PR #582 merged: the a11y matrix now scans thirteen pages (backlog, roadmap, cont
 - Personal model backend configuration stays account-owned; revisit triggers (billing/quota enforcement, org-level model governance) recorded. Approval rights for non-admin Members stay forbidden; the reviewer assignment contract is drafted in §10.8 for the task-verdict surface (assignment row per TaskId and ReviewerUserId, Owner/Admin-only assignment controls, re-validation inside the mutation coordinator, AuditEvent on assignment) and must be persisted before any rights change.
 - Plan items 678 and 794 checked with the decision notes; 680/681/804 annotated as approved-contract-pending-implementation. Implementation waves for the feed, readiness and the reviewer contract follow the contract doc §9 order and §8 gates.
 
+## 2026-12-16 — CLI progress-revocation flake hardened (PR #592)
+
+- The Windows CI lane failed twice on `RunPipelineSession_AbortsSelectedRuntimeWhenProgressAuthorizationIsRevoked` at the bare `Assert.True(provider.CancellationObserved)`. Hand-trace (cold review) confirmed the interleaving: on the MAF path the provider token is cancelled in `MafChatClient.GetStreamingResponseAsync`'s `finally`, a thread-pool continuation the executor's wait chain does not necessarily await before `ExecuteAsync` returns, so the flag can land just after the assert. The native path cancels synchronously and never hit the race.
+- The assertion now polls the flag for up to five seconds (100 × 50 ms) before failing, with a message naming the expected behavior; review follow-up makes the poll honour `TestContext.Current.CancellationToken` so an aborted MTP run does not overshoot. The check's outcome is unchanged: cancellation must still be observed, and the test still fails (later) if the product stops cancelling.
+- Local full `ProjectBeacon.Cli.Tests` run with the fix: the dispatch test passes; the only local failure is the pre-existing environment-dependent `AgentTaskGitOperationsTests.GitPublish_RefusesLocalOriginWithoutPushingTaskBranch`, which fails identically without the change on this ru-RU host. Exact-head CI is the gate for the Windows lane.
+
 ## 2026-12-16 — Workstations tap-target wave (WCAG 2.2 target size)
 
 - Closed the sub-24px follow-up filed by the a11y-tree audit: eight 22x21 numeric-field spin buttons and two 15px-high inline links on /settings/workstations.
