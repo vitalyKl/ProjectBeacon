@@ -31,13 +31,20 @@
 - Collapsed the Decision creation form to keep existing decisions visible on initial page load.
 - Added Releases/Milestones anchor navigation to Roadmap.
 
-### Next
+### Next (closed 2026-12-16)
 - Validate the shell and all changed screens at desktop, tablet and mobile breakpoints in a running browser.
 - Review keyboard navigation, active-route states, long translations and horizontal overflow.
 
+### 2026-12-16 — Browser verification of the composition work (closed)
+- Ran the responsive/keyboard acceptance matrix (`tests/playwright/acceptance/responsive-matrix.js`) against the current `main` build in the local acceptance environment (account `acc-orgowner`): six main customer pages at eight widths (1920, 1440, 1280, 1024, 768, 430, 390, 360) with zero horizontal overflow (`scrollWidth == innerWidth` on every page/width pair); screenshots captured at the two widths the committed screenshot baseline lacked (1920 and 430).
+- Keyboard: at 1440 the Tasks nav link is reached after 8 Tabs and activated with Enter (active-route navigation to /board); at 390 twelve interactive focus stops in twelve Tabs. Zero console errors across the run.
+- Long translations: the same overflow contract re-measured with the German culture (longest of the five supported locales) at 430/360 — clean; the locale matrix on the same build confirms all five cultures render localized tokens with no console errors.
+- State surfaces in the same wave: `tests/playwright/acceptance/state-matrix.js` verified running/success/failed/queued/offline/empty/error states on the real UI; the pipeline-internal waiting state is covered by the Application pipeline waiting-form tests and the Chat Playwright suite and is recorded as not seeded here.
+- Related current documents: [UI composition refactor work packages](UI-COMPOSITION-REFACTOR.md) and the [product functionality audit journal](../product-functionality-audit-journal.md).
+
 ### Validation and remaining work
 - CI passed at the pre-follow-up head `656b615d95c3da5984764d8978cb12835cd5171a` on Linux, Windows and macOS, including all Web tests and formatting checks.
-- Browser-level visual regression has not yet been run in this environment. Verify 1920, 1440, 1280, 1024, 768, 430, 390 and 360 px widths; review keyboard navigation, active-route states, long translations and horizontal overflow.
+- Browser-level visual regression had not been run at that point; the 2026-12-16 closing section above records the completed verification: eight-width overflow pass, keyboard activation and focus-reachability pass, long-translation overflow pass and the state-surface matrix.
 - The viewport-aware mobile More menu, bottom-nav labels and localized desktop/mobile navigation were covered by the successful CI run at `1216ddda49cc388bb44695ee4d1df64523230d45`.
 - The `803248c` head passed Linux and macOS immediately; its first Windows attempt had one unrelated `CookieLoginHttpTests` teardown `NullReferenceException` in `WebTestFactory.Dispose`. The test source is unchanged from `main`; the Windows retry passed all tests and formatting.
 - The `d9bd683` head passed the full CI matrix (Linux, Windows and macOS), including all Web tests and formatting.

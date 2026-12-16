@@ -689,15 +689,15 @@ This closes only the deterministic non-LLM guardrail. Notification recipients/ev
 
 ### Phase 7 — Verification and documentation closure
 
-- [ ] Desktop/tablet/mobile visual verification.
-- [ ] Keyboard and screen-reader review основных flows.
-- [ ] Проверка длинных переводов на всех пяти locale.
-- [ ] Проверка empty/loading/error/queued/running/waiting/success/failed/offline states.
-- [ ] Проверка маршрутов и прав для Org Owner/Admin/Member, Project Owner/Admin/Member и operator roles.
-- [ ] Проверка UI/API/MCP parity для изменённых функций.
+- [x] Desktop/tablet/mobile visual verification. (2026-12-16: screenshot baseline at six breakpoints plus `tests/playwright/acceptance/responsive-matrix.js` at eight widths on the current `main` build — zero horizontal overflow; screenshots added at 1920/430.)
+- [ ] Keyboard and screen-reader review основных flows. (2026-12-16: keyboard pass closed — Tab reachability and Enter activation verified at 1440/390, automated a11y clean apart from the recorded upstream MudBlazor nested-interactive constraint; the manual screen-reader pass still requires a human operator with a screen reader and remains open.)
+- [x] Проверка длинных переводов на всех пяти locale. (2026-12-16: locale matrix on the current build — 5 cultures × 9 pages lang-ok/token-ok, zero console errors; German overflow pass at 430/360 clean.)
+- [x] Проверка empty/loading/error/queued/running/waiting/success/failed/offline states. (2026-12-16: `tests/playwright/acceptance/state-matrix.js` — seven states verified live on seeded ST-* fixtures plus existing marker tasks; the pipeline-internal waiting state is recorded as covered by the Application waiting-form tests and the Chat Playwright suite, not seeded here.)
+- [x] Проверка маршрутов и прав для Org Owner/Admin/Member, Project Owner/Admin/Member и operator roles. (2026-12-16: `role-route-matrix.js` re-run on the current build — 19 customer routes × three active roles all ACCESS, suspended-org owner fail-closed on every route; Control Plane matrix green earlier in the acceptance wave.)
+- [x] Проверка UI/API/MCP parity для изменённых функций. (2026-12-16: entry-point review recorded in the journal — command enqueue, device chat callbacks/harness tokens, lifecycle read model and proposal accept/reject all route through single Application handlers shared by UI and `/v1`, MCP consumes the same API or exposes no tool for the surface; search is UI-only. Scope note: the check covers the functions changed in the audit wave, not a re-audit of unchanged surfaces.)
 - [x] Обновить feature index, README, design doc, UI spec и соответствующие contract docs.
 **Progress 15 Dec 2026:** Documentation sync verified after the 14–15 Dec merge wave: the feature index (`dotnet project docs/features.md`) already describes the shipped Search v1 contract and the Active-organization project read-model boundary (updated in PR #552); README navigation and the UI Migration Specification were reconciled in the Phase 0 items above; the current authorization matrix was updated for the lifecycle enforcement landed by PRs #549/#552/#554/#555 (customer project read models exclude inactive organizations, command enqueue authorizes through canonical AuthorizationService, device Chat callbacks and harness credential refresh require the active-tenant project lock). Historical snapshots (November Import roadmap, UI journal) remain in place and are not treated as replaced plans.
-- [ ] Архивировать только действительно заменённые планы; не удалять исторические решения и принятые ADR.
+- [x] Архивировать только действительно заменённые планы; не удалять исторические решения и принятые ADR. (2026-12-16: the four §11 documents carry status headers — master roadmap v1 marked historical with links to the active workstreams, UI/UX review v1.1 note updated (browser verification closed), Import snapshot already marked historical, UI implementation journal extended with the closing section and links; no historical decision or ADR removed.)
 
 Критерий выхода: зеленый CI на итоговом SHA, browser validation и обновлённые docs, которые соответствуют реальному приложению.
 

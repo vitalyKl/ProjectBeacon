@@ -1,5 +1,7 @@
 # ProjectBeacon — Master Product Roadmap v1
 
+> **Historical status — 16 December 2026.** This roadmap's execution state is frozen at 8 October 2026 and is kept as a historical record; its status lines are not current. Active workstreams: the product functionality audit ([plan](../docs/product-functionality-audit-and-reorganization-plan-2026-12-04.md), [journal](../docs/product-functionality-audit-journal.md)), the UI composition refactor ([work packages](../docs/ui/UI-COMPOSITION-REFACTOR.md)), and the SaaS/billing and data-lifecycle workstreams recorded in the audit plan.
+
 ## 0. Назначение документа
 
 Этот документ является **верхнеуровневым execution roadmap** для дальнейшей работы над ProjectBeacon.
