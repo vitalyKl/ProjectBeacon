@@ -4233,4 +4233,16 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ChatUsage" xml:space="preserve">
     <value>Auslastung</value>
   </data>
+  <data name="Assign" xml:space="preserve">
+    <value>Zuweisen</value>
+  </data>
+  <data name="AssignReviewer" xml:space="preserve">
+    <value>Reviewer zuweisen</value>
+  </data>
+  <data name="Reviewers" xml:space="preserve">
+    <value>Reviewer</value>
+  </data>
+  <data name="Revoke" xml:space="preserve">
+    <value>Widerrufen</value>
+  </data>
 </root>

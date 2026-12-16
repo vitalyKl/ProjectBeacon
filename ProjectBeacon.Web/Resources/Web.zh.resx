@@ -4241,4 +4241,16 @@
   <data name="ChatUsage" xml:space="preserve">
     <value>使用情况</value>
   </data>
+  <data name="Assign" xml:space="preserve">
+    <value>指派</value>
+  </data>
+  <data name="AssignReviewer" xml:space="preserve">
+    <value>指派评审人</value>
+  </data>
+  <data name="Reviewers" xml:space="preserve">
+    <value>评审人</value>
+  </data>
+  <data name="Revoke" xml:space="preserve">
+    <value>撤销</value>
+  </data>
 </root>

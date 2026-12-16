@@ -45,6 +45,10 @@
 @inject RestartPipelineHandler RestartPipeline
 @inject DeleteTaskHandler DeleteTask
 @inject GetTaskDetailPermissionsHandler GetTaskPermissions
+@inject ListTaskReviewerAssignmentsHandler ListReviewers
+@inject AssignTaskReviewerHandler AssignReviewer
+@inject RevokeTaskReviewerHandler RevokeReviewer
+@inject GetProjectMembersHandler ListProjectMembers
 @inject StartReviewHandler StartReview
 @inject ListTaskStepsHandler ListSteps
 @inject ListTaskPhasesHandler ListPhases
@@ -309,6 +313,49 @@ else
     {
         <PipelinePendingFormsPanel TaskId="TaskId" Sessions="resolverPipeline.Sessions" />
     }
+    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-3">
+        <MudText Typo="Typo.subtitle1">@L["Reviewers"]</MudText>
+        @if (_reviewers is null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="@L["Loading"]" />
+        }
+        else
+        {
+            @foreach (var assignment in _reviewers.Where(row => row.RevokedAt is null)
+                         .OrderBy(row => row.AssignedAt))
+            {
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mb-1">
+                    <MudText Typo="Typo.body2">@ReviewerLogin(assignment.ReviewerUserId)</MudText>
+                    @if (_isAdmin)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+                                   data-testid="revoke-reviewer"
+                                   OnClick="@(() => OnRevokeReviewer(assignment.ReviewerUserId))"
+                                   Disabled="_busy">@L["Revoke"]</MudButton>
+                    }
+                </MudStack>
+            }
+            @if (_isAdmin)
+            {
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-2">
+                    <MudSelect T="Guid?" Value="_assigneeUserId" ValueChanged="OnAssigneeChanged"
+                               Label="@L["AssignReviewer"]" Dense="true" Margin="Margin.Dense"
+                               Style="min-width:220px;">
+                        @foreach (var member in _memberCandidates())
+                        {
+                            <MudSelectItem T="Guid?" Value="member.UserId">
+                                @(member.Login ?? member.Email ?? member.UserId.ToString("D"))
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Outlined" data-testid="assign-reviewer"
+                               OnClick="OnAssignReviewer" Disabled="_busy || _assigneeUserId is null">
+                        @L["Assign"]
+                    </MudButton>
+                </MudStack>
+            }
+        }
+    </MudPaper>
     </div>
     <div class="beacon-task-grid">
         @* The layout already supplies the main landmark; this column stays a
@@ -583,6 +630,9 @@ else
     private bool _canDeleteTask;
     private bool _canSubmitReviewVerdict;
     private bool _canManageTaskSteps;
+    private IReadOnlyList<TaskReviewerAssignmentDto>? _reviewers;
+    private IReadOnlyList<ProjectMemberDto> _allMembers = [];
+    private Guid? _assigneeUserId;
     private bool _gitSyncCommandPending;
     private bool _gitSyncCommandCancellable;
     private string? _pipelineRefreshErrorMessage;
@@ -944,6 +994,7 @@ else
             return;
 
         _canManageRepositorySync = await GetGitSyncCommand.CanAdministerAsync(_task.ProjectId, _actorContext);
+        await ReloadReviewersAsync();
         var labels = await ListLabels.HandleAsync(new ListLabelsRequest(_task.ProjectId));
         if (labels.Success)
             _labels = labels.Value!.ToList();
@@ -1021,13 +1072,108 @@ else
             return;
 
         var result = await GetTaskPermissions.HandleAsync(
-            new GetTaskDetailPermissionsQuery(_task.ProjectId, _actorContext));
+            new GetTaskDetailPermissionsQuery(_task.ProjectId, _actorContext, TaskId));
         if (!result.Success || result.Value is null)
             return;
 
         _canDeleteTask = result.Value.CanDeleteTask;
         _canSubmitReviewVerdict = result.Value.CanSubmitReviewVerdict;
         _canManageTaskSteps = result.Value.CanManageTaskSteps;
+    }
+
+    /// <summary>
+    /// Reviewer assignment surface (notifications/readiness contract §10.8): the assigned
+    /// reviewer list is visible to every project reader; the assign/revoke controls only to
+    /// Owner/Admin holders. The handler re-checks both rules server-side.
+    /// </summary>
+    private async Task ReloadReviewersAsync()
+    {
+        _reviewers = null;
+        _allMembers = [];
+        _assigneeUserId = null;
+        if (_task is null)
+            return;
+
+        _reviewers = await ListReviewers.HandleAsync(
+            new ListTaskReviewerAssignmentsQuery(_actorContext, _task.Id));
+
+        if (!_isAdmin)
+            return;
+
+        var members = await ListProjectMembers.HandleAsync(
+            new GetProjectMembersCommand(
+                new GetProjectMembersRequest(_task.ProjectId), _actorContext));
+        if (members.Success && members.Value is not null)
+            _allMembers = members.Value.ToList();
+    }
+
+    private IReadOnlyList<ProjectMemberDto> _memberCandidates()
+    {
+        var assigned = (_reviewers ?? [])
+            .Where(row => row.RevokedAt is null)
+            .Select(row => row.ReviewerUserId)
+            .ToHashSet();
+        return _allMembers.Where(member => !assigned.Contains(member.UserId)).ToList();
+    }
+
+    private string ReviewerLogin(Guid userId) =>
+        _allMembers.FirstOrDefault(member => member.UserId == userId)?.Login
+        ?? _allMembers.FirstOrDefault(member => member.UserId == userId)?.Email
+        ?? userId.ToString("D");
+
+    private void OnAssigneeChanged(Guid? userId) => _assigneeUserId = userId;
+
+    private async Task OnAssignReviewer()
+    {
+        if (_task is null || _assigneeUserId is not { } reviewerUserId)
+            return;
+
+        _busy = true;
+        try
+        {
+            var result = await AssignReviewer.HandleAsync(
+                new AssignTaskReviewerCommand(
+                    new AssignTaskReviewerRequest(_task.Id, reviewerUserId), _actorContext));
+            if (result.Success)
+            {
+                _assigneeUserId = null;
+                await ReloadReviewersAsync();
+            }
+            else
+            {
+                Notifications.Failure(
+                    result, L["Tasks"].Value, L["AssignReviewer"].Value);
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task OnRevokeReviewer(Guid reviewerUserId)
+    {
+        if (_task is null)
+            return;
+
+        _busy = true;
+        try
+        {
+            var result = await RevokeReviewer.HandleAsync(
+                new RevokeTaskReviewerCommand(
+                    new RevokeTaskReviewerRequest(_task.Id, reviewerUserId), _actorContext));
+            if (result.Success)
+                await ReloadReviewersAsync();
+            else
+            {
+                Notifications.Failure(
+                    result, L["Tasks"].Value, L["Revoke"].Value);
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private async Task ReloadVersionImpactAsync()

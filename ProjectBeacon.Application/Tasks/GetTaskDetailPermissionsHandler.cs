@@ -24,9 +24,23 @@ public sealed class GetTaskDetailPermissionsHandler(
         var deleteTask = await authorization.CanAsync(
             db, query.Actor, ResourceType.Task, AuthAction.Delete,
             projectId: query.ProjectId, ct: ct);
-        var submitReviewVerdict = await authorization.CanAsync(
-            db, query.Actor, ResourceType.Project, AuthAction.Administer,
-            projectId: query.ProjectId, ct: ct);
+        Result submitReviewVerdict;
+        if (query.TaskId is { } taskId)
+        {
+            // Per-task gate: Owner/Admin, an active reviewer assignment, or a task-scoped
+            // Review token (contract §10.8). The page-level fallback stays project Administer.
+            var task = await PipelineSupport.FindTaskAsync(db, taskId, ct);
+            submitReviewVerdict = task is null
+                ? Result.Forbidden()
+                : await PipelineExecutionAuthorization.CanSubmitReviewVerdictAsync(
+                    db, authorization, query.Actor, task, ct);
+        }
+        else
+        {
+            submitReviewVerdict = await authorization.CanAsync(
+                db, query.Actor, ResourceType.Project, AuthAction.Administer,
+                projectId: query.ProjectId, ct: ct);
+        }
         var manageTaskSteps = await authorization.CanAsync(
             db, query.Actor, ResourceType.TaskStep, AuthAction.Update,
             projectId: query.ProjectId, ct: ct);

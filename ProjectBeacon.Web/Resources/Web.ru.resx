@@ -4210,4 +4210,16 @@
   <data name="ChatUsage" xml:space="preserve">
     <value>Использование</value>
   </data>
+  <data name="Assign" xml:space="preserve">
+    <value>Назначить</value>
+  </data>
+  <data name="AssignReviewer" xml:space="preserve">
+    <value>Назначить ревьюера</value>
+  </data>
+  <data name="Reviewers" xml:space="preserve">
+    <value>Ревьюеры</value>
+  </data>
+  <data name="Revoke" xml:space="preserve">
+    <value>Отозвать</value>
+  </data>
 </root>

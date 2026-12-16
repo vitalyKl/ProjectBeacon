@@ -84,6 +84,7 @@ public class BeaconDbContext : DbContext, IBeaconDb
     public DbSet<Proposal> Proposals => Set<Proposal>();
     public DbSet<CustomerAttentionItem> CustomerAttentionItems => Set<CustomerAttentionItem>();
     public DbSet<ReadinessCheck> ReadinessChecks => Set<ReadinessCheck>();
+    public DbSet<TaskReviewerAssignment> TaskReviewerAssignments => Set<TaskReviewerAssignment>();
 
     private readonly ITenantContext? _tenant;
 

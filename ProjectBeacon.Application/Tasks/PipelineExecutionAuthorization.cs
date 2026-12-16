@@ -55,9 +55,13 @@ internal static class PipelineExecutionAuthorization
     }
 
     /// <summary>
-    /// Review verdicts are a governance action. Human callers must be Project/Org Owner/Admin;
-    /// machine callers must be a server-pinned Review token for this exact active task/session.
-    /// General SessionDrive tokens and ordinary project Members cannot approve or reopen work.
+    /// Review verdicts are a governance action. Human callers must be Project/Org Owner/Admin,
+    /// or hold an active, non-revoked human reviewer assignment for this exact task while
+    /// remaining a project member (contract §10.8); machine callers must be a server-pinned
+    /// Review token for this exact active task/session. General SessionDrive tokens and
+    /// unassigned project Members cannot approve or reopen work. The assignment branch is
+    /// re-evaluated on every verdict attempt inside the pipeline mutation coordinator, so a
+    /// revocation lapses the right immediately.
     /// </summary>
     public static async Task<Result> CanSubmitReviewVerdictAsync(
         IBeaconDb db,
@@ -68,9 +72,33 @@ internal static class PipelineExecutionAuthorization
     {
         if (actor.IsHuman)
         {
-            return await authorization.CanAsync(
+            var management = await authorization.CanAsync(
                 db, actor, ResourceType.Project, AuthAction.Administer,
                 projectId: task.ProjectId, ct: ct);
+            if (management.Success)
+                return Result.Ok();
+
+            if (actor.UserId is not { } reviewerUserId)
+                return Result.Forbidden(
+                    "A review verdict requires Project/Organization Owner/Admin, an active reviewer " +
+                    "assignment for this task, or a task-scoped Review token.");
+
+            var assigned = await db.TaskReviewerAssignments.AsNoTracking().AnyAsync(
+                assignment => assignment.TaskId == task.Id
+                    && assignment.ReviewerUserId == reviewerUserId
+                    && assignment.RevokedAt == null, ct);
+            if (!assigned)
+                return Result.Forbidden(
+                    "A review verdict requires Project/Organization Owner/Admin, an active reviewer " +
+                    "assignment for this task, or a task-scoped Review token.");
+
+            // The assignment only grants the right while the reviewer remains a member of the
+            // task's project; losing membership lapses it even without an explicit revocation.
+            var stillMember = await db.ProjectMembers.AsNoTracking().AnyAsync(
+                member => member.ProjectId == task.ProjectId
+                    && member.UserId == reviewerUserId, ct);
+            return stillMember ? Result.Ok() : Result.Forbidden(
+                "The reviewer assignment requires an active project membership.");
         }
 
         if (actor.IsApiToken && actor.PipelineRole == PipelineRole.Review)

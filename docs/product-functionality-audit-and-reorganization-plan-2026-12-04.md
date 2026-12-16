@@ -801,7 +801,7 @@ This closes only the deterministic non-LLM guardrail. Notification recipients/ev
 - [x] Repeat authorization before and inside the pipeline/release mutation coordinator.
 - [x] Hide Approve/Reopen UI actions from ordinary Project Members and guard dialog entry.
 - [x] Add regression coverage for Member denial, generic token denial, scoped Review token success and Project Owner success.
-- [ ] Define and persist an explicit human reviewer assignment contract before granting approval rights to non-admin Members. — Contract drafted 2026-12-16 (contract doc §10.8); approval rights for non-admin Members remain forbidden until the contract is persisted and enforced.
+- [x] Define and persist an explicit human reviewer assignment contract before granting approval rights to non-admin Members. — Contract drafted 2026-12-16 (contract doc §10.8); persisted and enforced 2026-12-17: `TaskReviewerAssignments` table + handlers, the verdict gate re-validates an active assignment per attempt, and the task detail page shows the reviewer list with Owner/Admin-only assign/revoke controls; approval rights for non-admin Members exist only while an active assignment and the membership hold.
 
 
 ### Recommended Personal-to-Team onboarding and seat accounting (approved target; not implemented)
