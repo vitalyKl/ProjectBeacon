@@ -12,8 +12,8 @@ using ProjectBeacon.Infrastructure.Data;
 namespace ProjectBeacon.Infrastructure.Data.Migrations;
 
 [DbContext(typeof(BeaconDbContext))]
-[Migration("20261216202723_AddReadinessChecks")]
-partial class _20261216202723_AddReadinessChecks
+[Migration("20261216220458_AddReadinessChecks")]
+partial class _20261216220458_AddReadinessChecks
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -2089,9 +2089,6 @@ partial class _20261216202723_AddReadinessChecks
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<Guid?>("ProjectId")
-                    .HasColumnType("uuid");
-
                 b.Property<string>("Reason")
                     .IsRequired()
                     .HasMaxLength(32)
@@ -2117,8 +2114,6 @@ partial class _20261216202723_AddReadinessChecks
                     .HasColumnType("uuid");
 
                 b.HasKey("Id");
-
-                b.HasIndex("ProjectId");
 
                 b.HasIndex("UserId", "TestedAt");
 
@@ -3677,14 +3672,6 @@ partial class _20261216202723_AddReadinessChecks
                 b.Navigation("Project");
 
                 b.Navigation("User");
-            });
-
-        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Readiness.ReadinessCheck", b =>
-            {
-                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
-                    .WithMany()
-                    .HasForeignKey("ProjectId")
-                    .OnDelete(DeleteBehavior.Cascade);
             });
 
         modelBuilder.Entity("ProjectBeacon.Domain.Entities.Reports.Report", b =>

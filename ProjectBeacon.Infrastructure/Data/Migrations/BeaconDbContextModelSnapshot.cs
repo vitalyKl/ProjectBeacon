@@ -16,7 +16,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216202723_AddReadinessChecks";
+    public override string LastMigrationId => "20261216220458_AddReadinessChecks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2091,9 +2091,6 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<Guid?>("ProjectId")
-                    .HasColumnType("uuid");
-
                 b.Property<string>("Reason")
                     .IsRequired()
                     .HasMaxLength(32)
@@ -2119,8 +2116,6 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid");
 
                 b.HasKey("Id");
-
-                b.HasIndex("ProjectId");
 
                 b.HasIndex("UserId", "TestedAt");
 
@@ -3679,14 +3674,6 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("Project");
 
                 b.Navigation("User");
-            });
-
-        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Readiness.ReadinessCheck", b =>
-            {
-                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
-                    .WithMany()
-                    .HasForeignKey("ProjectId")
-                    .OnDelete(DeleteBehavior.Cascade);
             });
 
         modelBuilder.Entity("ProjectBeacon.Domain.Entities.Reports.Report", b =>

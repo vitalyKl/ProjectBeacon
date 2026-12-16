@@ -299,7 +299,7 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
                     var statusReason = ReadinessEvaluator.EvaluateProvider(connection);
                     var fingerprint = ReadinessEvaluator.ProviderFingerprint(connection);
                     return Result.Ok(await UpsertAsync(
-                        db, userId, command.TargetKind, command.TargetId, null,
+                        db, userId, command.TargetKind, command.TargetId,
                         statusReason.Status, statusReason.Reason, fingerprint, nowUtc, ct));
                 }
             case ReadinessTargetKind.ProjectMcp:
@@ -346,7 +346,7 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
                     var statusReason = ReadinessEvaluator.EvaluateMcp(servers, descriptors, masterSwitchOn, anyApproved);
                     var fingerprint = ReadinessEvaluator.McpFingerprint(servers, descriptors, masterSwitchOn);
                     return Result.Ok(await UpsertAsync(
-                        db, userId, command.TargetKind, command.TargetId, command.TargetId,
+                        db, userId, command.TargetKind, command.TargetId,
                         statusReason.Status, statusReason.Reason, fingerprint, nowUtc, ct));
                 }
             default:
@@ -360,7 +360,6 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
         Guid userId,
         ReadinessTargetKind targetKind,
         Guid targetId,
-        Guid? projectId,
         ReadinessStatus status,
         ReadinessReason reason,
         string fingerprint,
@@ -375,7 +374,7 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
         if (inserted)
         {
             existing = ReadinessCheck.Create(
-                userId, targetKind, targetId, projectId,
+                userId, targetKind, targetId,
                 status, reason, ReadinessEvaluator.CheckVersion,
                 fingerprint, ReadinessConsent.CurrentVersion, nowUtc);
             db.ReadinessChecks.Add(existing);
@@ -414,7 +413,9 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
         new(
             row.TargetKind,
             row.TargetId,
-            row.ProjectId,
+            // The row is account-owned and carries no tenant column; the project reference in
+            // the DTO is derived from the target so the checklist can link to the project.
+            row.TargetKind == ReadinessTargetKind.ProjectMcp ? row.TargetId : null,
             row.Status,
             row.Reason,
             !string.Equals(row.ConfigFingerprint, currentFingerprint, StringComparison.Ordinal),

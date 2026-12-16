@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ProjectBeacon.Infrastructure.Data.Migrations;
 
 /// <inheritdoc />
-public partial class _20261216202723_AddReadinessChecks : Migration
+public partial class _20261216220458_AddReadinessChecks : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -19,7 +19,6 @@ public partial class _20261216202723_AddReadinessChecks : Migration
                 UserId = table.Column<Guid>(type: "uuid", nullable: false),
                 TargetKind = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
                 TargetId = table.Column<Guid>(type: "uuid", nullable: false),
-                ProjectId = table.Column<Guid>(type: "uuid", nullable: true),
                 Status = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
                 Reason = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
                 CheckVersion = table.Column<int>(type: "integer", nullable: false),
@@ -32,18 +31,7 @@ public partial class _20261216202723_AddReadinessChecks : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_ReadinessChecks", x => x.Id);
-                table.ForeignKey(
-                    name: "FK_ReadinessChecks_Projects_ProjectId",
-                    column: x => x.ProjectId,
-                    principalTable: "Projects",
-                    principalColumn: "Id",
-                    onDelete: ReferentialAction.Cascade);
             });
-
-        migrationBuilder.CreateIndex(
-            name: "IX_ReadinessChecks_ProjectId",
-            table: "ReadinessChecks",
-            column: "ProjectId");
 
         migrationBuilder.CreateIndex(
             name: "IX_ReadinessChecks_UserId_TargetKind_TargetId",

@@ -18,10 +18,5 @@ public sealed class ReadinessCheckConfiguration : IEntityTypeConfiguration<Readi
         // One latest-run row per user and target; the run handler upserts on this key.
         entity.HasIndex(check => new { check.UserId, check.TargetKind, check.TargetId }).IsUnique();
         entity.HasIndex(check => new { check.UserId, check.TestedAt });
-
-        entity.HasOne<Domain.Entities.Projects.Project>()
-            .WithMany()
-            .HasForeignKey(check => check.ProjectId)
-            .OnDelete(DeleteBehavior.Cascade);
     }
 }

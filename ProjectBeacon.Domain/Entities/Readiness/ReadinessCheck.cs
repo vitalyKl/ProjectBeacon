@@ -6,11 +6,12 @@ namespace ProjectBeacon.Domain.Entities.Readiness;
 /// <summary>
 /// The latest sanitized result of an opt-in readiness diagnostic run for one target
 /// (contract §6, §10.6). Account-owned: <see cref="UserId"/> is the credential owner and the
-/// only recipient of the row; project-shared MCP targets store the project reference but the
-/// row stays private to the user who ran the check. Only sanitized metadata lives here: the
-/// status enum, a reason code, the check version, a SHA-256 configuration fingerprint used to
-/// detect staleness, and the recorded opt-in consent. No secrets, provider bodies, prompts or
-/// raw exceptions.
+/// only recipient of the row; the row stays private even when the target is the project-shared
+/// MCP configuration, and it carries no tenant column so the account-owned tables stay out of
+/// the tenant RLS scope (the AgentProviderConnections precedent). Only sanitized metadata lives
+/// here: the status enum, a reason code, the check version, a SHA-256 configuration fingerprint
+/// used to detect staleness, and the recorded opt-in consent. No secrets, provider bodies,
+/// prompts or raw exceptions.
 /// </summary>
 public class ReadinessCheck : Entity
 {
@@ -19,7 +20,6 @@ public class ReadinessCheck : Entity
     public Guid UserId { get; private set; }
     public ReadinessTargetKind TargetKind { get; private set; }
     public Guid TargetId { get; private set; }
-    public Guid? ProjectId { get; private set; }
     public ReadinessStatus Status { get; private set; }
     public ReadinessReason Reason { get; private set; }
     public int CheckVersion { get; private set; }
@@ -38,7 +38,6 @@ public class ReadinessCheck : Entity
         Guid userId,
         ReadinessTargetKind targetKind,
         Guid targetId,
-        Guid? projectId,
         ReadinessStatus status,
         ReadinessReason reason,
         int checkVersion,
@@ -68,7 +67,6 @@ public class ReadinessCheck : Entity
         row.UserId = userId;
         row.TargetKind = targetKind;
         row.TargetId = targetId;
-        row.ProjectId = projectId;
         row.Status = status;
         row.Reason = reason;
         row.CheckVersion = checkVersion;
