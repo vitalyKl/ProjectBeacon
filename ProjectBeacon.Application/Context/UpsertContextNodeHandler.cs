@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Context;
 
+using Application.Attention;
 using Application.Common;
 using Application.Authorization;
 using Application.Proposals;
@@ -184,6 +185,8 @@ public class UpsertContextNodeHandler
             }
 
             savedId = existing.Id;
+            await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                db, existing, DateTime.UtcNow, ct);
         }
         else
         {
@@ -219,6 +222,8 @@ public class UpsertContextNodeHandler
             if (!saved.Success)
                 return Result.Failure<ContextSectionDto>(saved.Error ?? "Content version could not be saved.");
             savedId = section.Id;
+            await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                db, section, DateTime.UtcNow, ct);
         }
 
         await db.SaveChangesAsync(ct);

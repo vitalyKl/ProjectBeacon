@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Context;
 
 using System.Text.Json;
+using Application.Attention;
 using Application.Authorization;
 using Application.Audit;
 using Application.Common;
@@ -243,6 +244,8 @@ public sealed class RestoreContentVersionHandler
                                 attribution.Id);
                             db.ContextSections.Add(section);
                             target = section;
+                            await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                                db, section, DateTime.UtcNow, ct);
                             currentRevision = command.ExpectedRevision;
                             changed = true;
                             break;
@@ -269,6 +272,8 @@ public sealed class RestoreContentVersionHandler
                             updatedByType: command.Actor.IsHuman ? "user" : "system",
                             updatedById: attribution.Id);
                         target = section;
+                        await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                            db, section, DateTime.UtcNow, ct);
                         changed = section.Revision != currentRevision;
                         break;
                     }

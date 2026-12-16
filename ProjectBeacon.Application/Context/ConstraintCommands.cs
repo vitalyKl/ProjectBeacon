@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Context;
 
+using Application.Attention;
 using Application.Common;
 using Application.Authorization;
 using Domain.Common;
@@ -58,6 +59,8 @@ public class CreateConstraintHandler
 
         var constraint = Constraint.Create(request.Body.Trim(), request.Kind, request.ProjectId);
         db.Constraints.Add(constraint);
+        await CustomerAttentionStager.StageGovernedEntityProposedAsync(
+            db, request.ProjectId, AttentionSourceKind.Constraint, constraint.Id, constraint.Revision, DateTime.UtcNow, ct);
         var attribution = ContentAttribution.FromActor(actor, request.AgentId);
         var saved = await _contentWriter.SaveAsync(db, constraint, attribution.Type, attribution.Id, ct);
         return saved.Success
@@ -87,6 +90,8 @@ public class CreateConstraintHandler
 
         var constraint = Constraint.Create(body, request.Kind, request.ProjectId);
         db.Constraints.Add(constraint);
+        await CustomerAttentionStager.StageGovernedEntityProposedAsync(
+            db, request.ProjectId, AttentionSourceKind.Constraint, constraint.Id, constraint.Revision, DateTime.UtcNow, ct);
         var attribution = ContentAttribution.FromActor(actor, request.AgentId);
         var saved = await _contentWriter.SaveAsync(db, constraint, attribution.Type, attribution.Id, ct);
         return saved.Success

@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Application.Attention;
 using Application.Audit;
 using Application.Authorization;
 using Domain.Entities.Content;
@@ -87,6 +88,7 @@ internal sealed class RepoPatchCompletion : ICommandCompletion
                     newState = proposal.Status.ToString(),
                     resultCode = applied ? "Verified" : success ? "InvalidResult" : "ApplyFailed"
                 })));
+            await CustomerAttentionStager.StageProposalTransitionAsync(db, proposal, resolvedOrgId, now, ct);
         }
     }
 
