@@ -125,7 +125,10 @@ public sealed class ExpiredRecordsCleanupService : BackgroundService
                                 && decision.Status == Domain.Enums.DecisionStatus.Proposed))
                         || (item.SourceKind == Domain.Enums.AttentionSourceKind.Constraint
                             && db.Constraints.Any(constraint => constraint.Id == item.SourceId
-                                && constraint.Status == Domain.Enums.ConstraintStatus.Proposed)))))
+                                && constraint.Status == Domain.Enums.ConstraintStatus.Proposed))
+                        || (item.SourceKind == Domain.Enums.AttentionSourceKind.PipelineSession
+                            && db.PipelineSessions.Any(session => session.Id == item.SourceId
+                                && session.Status == Domain.Enums.SessionStatus.WaitingForUser)))))
                 .ToListAsync(ct);
             if (staleAttention.Count > 0)
             {

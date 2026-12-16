@@ -205,6 +205,23 @@ public sealed class ListCustomerAttentionItemsHandler
                     : await db.Constraints.AsNoTracking().AnyAsync(
                         entity => entity.Id == item.SourceId && entity.ProjectId == item.ProjectId
                             && entity.Status == ConstraintStatus.Proposed, ct);
+            case AttentionSourceKind.PipelineSession:
+                var pipelineSession = await db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+                    .FirstOrDefaultAsync(entity => entity.Id == item.SourceId
+                        && entity.ProjectId == item.ProjectId, ct);
+                if (pipelineSession is null || pipelineSession.Status != SessionStatus.WaitingForUser)
+                    return false;
+                var pipelineProject = await db.Projects.IgnoreQueryFilters().AsNoTracking()
+                    .FirstOrDefaultAsync(entity => entity.Id == item.ProjectId, ct);
+                if (pipelineProject is null || pipelineProject.DeletedAtUtc is not null)
+                    return false;
+                if (!Domain.Common.PipelineActivityV1.TryParse(
+                        pipelineSession.ActivityJson, out var pipelineActivity)
+                    || !PipelineFormAttention.HasUnansweredForm(pipelineActivity)
+                    || !PipelineFormAttention.TryGetFormDeviceId(pipelineActivity, out var formDeviceId))
+                    return false;
+                return await PipelineFormAttention.IsEligibleResponderAsync(
+                    db, authorization, actor, item.ProjectId, formDeviceId, ct);
             default:
                 return false;
         }
@@ -369,7 +386,22 @@ public sealed class GetCustomerAttentionUnreadCountHandler
                     && db.Constraints.Any(constraint => constraint.Id == item.SourceId
                         && constraint.Status == ConstraintStatus.Proposed))), ct);
 
+        // Family 2 mirrors the feed exactly: the responder rules depend on the activity snapshot
+        // (the pinned device), which no column condition can express, so the pipeline bucket
+        // re-runs the same per-item visibility check the list uses instead of guessing.
+        var pipelineItems = await latest
+            .Where(item => item.ReadAt == null
+                && item.SourceKind == AttentionSourceKind.PipelineSession)
+            .ToListAsync(ct);
+        var pipelineCount = 0;
+        foreach (var pipelineItem in pipelineItems)
+        {
+            if (await ListCustomerAttentionItemsHandler.IsSourceVisibleAndActionableAsync(
+                    db, pipelineItem, query.Actor, ct))
+                pipelineCount++;
+        }
+
         return contextSectionCount + ordinaryProposalCount + governanceProposalCount
-            + governanceEntityCount;
+            + governanceEntityCount + pipelineCount;
     }
 }

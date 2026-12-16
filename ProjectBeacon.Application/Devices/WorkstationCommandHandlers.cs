@@ -925,6 +925,23 @@ public class ReportCommandProgressHandler : ICommandHandler<ReportCommandProgres
                 return Result.Failure<WorkstationCommandDto>(
                     "Pipeline session state changed while reporting progress.", ErrorKind.Conflict);
 
+            // Family 2 staging (notifications contract §10.1): a NEW transition into
+            // WaitingForUser with an unanswered form stages the attention pointer for the
+            // form-pinned responder inside the same transaction. Re-polls of an already waiting
+            // session do not restage: the transition guard and the idempotency key both hold.
+            if (waitingForUser
+                && session.Status != SessionStatus.WaitingForUser
+                && Application.Attention.PipelineFormAttention.HasUnansweredForm(activity))
+            {
+                var attentionOrgId = await db.Projects.IgnoreQueryFilters().AsNoTracking()
+                    .Where(project => project.Id == projectId)
+                    .Select(project => project.OrgId)
+                    .FirstOrDefaultAsync(ct);
+                if (attentionOrgId != Guid.Empty)
+                    await Application.Attention.CustomerAttentionStager
+                        .StagePipelineFormAwaitingAnswerAsync(db, session, activity, attentionOrgId, now, ct);
+            }
+
             // Renew only while this generation remains Running. This also prevents a heartbeat
             // racing cancellation/completion from resurrecting an execution lease.
             var lease = waitingForUser ? TimeSpan.FromDays(7) : CommandLease.For(command.Kind);

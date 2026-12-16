@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Attention;
 
+using Application.Authorization;
 using Application.Persistence;
 using Application.Proposals;
 using Domain.Entities.Attention;
@@ -107,6 +108,35 @@ public static class CustomerAttentionStager
         await StageAsync(
             db, orgId.Value, section.ProjectId, AttentionSourceKind.ContextSection, section.Id,
             AttentionEventKind.ContextDraftNeedsReview, section.Revision, recipients, nowUtc, ct);
+    }
+
+    /// <summary>
+    /// Stages the family-2 attention pointer for a pipeline session that entered WaitingForUser
+    /// with an unanswered form; the audience is the form-pinned device owner who may answer it
+    /// (contract §10.1 family 2). The source revision is the snapshot's form count, which grows
+    /// monotonically inside a session because answered forms are preserved in the durable
+    /// transcript, so a second waiting cycle after an answer is a new event row.
+    /// </summary>
+    public static async Task StagePipelineFormAwaitingAnswerAsync(
+        IBeaconDb db,
+        Domain.Entities.Tasks.PipelineSession session,
+        Domain.Common.PipelineActivityV1? activity,
+        Guid orgId,
+        DateTime nowUtc,
+        CancellationToken ct)
+    {
+        if (!PipelineFormAttention.HasUnansweredForm(activity)
+            || !PipelineFormAttention.TryGetFormDeviceId(activity, out var deviceId))
+            return;
+
+        var authorization = new AuthorizationService();
+        var recipients = await PipelineFormAttention.ResolveRecipientsAsync(
+            db, authorization, session.ProjectId, deviceId, ct);
+        await StageAsync(
+            db, orgId, session.ProjectId,
+            Domain.Enums.AttentionSourceKind.PipelineSession, session.Id,
+            Domain.Enums.AttentionEventKind.PipelineFormAwaitingAnswer,
+            activity!.Forms.Count, recipients, nowUtc, ct);
     }
 
     /// <summary>
