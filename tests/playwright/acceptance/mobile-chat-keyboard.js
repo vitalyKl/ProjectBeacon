@@ -222,19 +222,31 @@ async function main() {
       record('keyboard-open', 'FAIL', JSON.stringify(openGeo));
     }
 
-    // Typing and sending must stay reachable while the keyboard is open: the
-    // composer commits the draft on blur and the send button enables and taps.
+    // Typing and committing must stay reachable while the keyboard is open.
+    // The phase-1 failure leaves the old draft in the composer, so the enabled
+    // state alone would prove nothing: first clear it through a committed empty
+    // blur (button must disable), then type (button must stay disabled while
+    // the draft is uncommitted), then blur (button must enable).
     await composer.tap();
-    await page.keyboard.type(typedText + '-2');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Delete');
     await page.keyboard.press('Tab');
     await page.waitForTimeout(300);
-    const kbSendEnabled = !(await sendBtn.isDisabled());
-    if (kbSendEnabled) {
+    const clearedDisabled = await sendBtn.isDisabled();
+    await composer.tap();
+    await page.keyboard.type('kb-2');
+    await page.waitForTimeout(200);
+    const uncommittedDisabled = await sendBtn.isDisabled();
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(300);
+    const committedEnabled = !(await sendBtn.isDisabled());
+    if (clearedDisabled && uncommittedDisabled && committedEnabled) {
       await sendBtn.tap();
       record('keyboard-send', 'OK',
-        'composer committed and send button enabled+tappable while the keyboard was open');
+        'commit-on-blur works under the open keyboard: empty clears, uncommitted stays disabled, blur enables');
     } else {
-      record('keyboard-send', 'FAIL', 'send button stayed disabled while the keyboard was open');
+      record('keyboard-send', 'FAIL',
+        `clearedDisabled=${clearedDisabled} uncommittedDisabled=${uncommittedDisabled} committedEnabled=${committedEnabled}`);
     }
 
     // Keyboard close restores the visual viewport and the composer layout.
@@ -269,17 +281,26 @@ async function main() {
     }
     await shot(page, 'mobile-chat-restored');
   } finally {
-    if (browser) await browser.close();
+    // Close must never skip cleanup: a crashed browser process would otherwise
+    // leak the seeded fixtures into the shared acceptance database.
+    let closeFailed = false;
+    try {
+      if (browser) await browser.close();
+    } catch (err) {
+      closeFailed = true;
+      console.error('BROWSER CLOSE FAILED: ' + err.message);
+    }
     cleanup();
+    record('cleanup', cleanupFailed || closeFailed ? 'FAIL' : 'OK',
+      cleanupFailed ? 'fixture cleanup failed, seeded rows may persist'
+        : closeFailed ? 'browser close failed; fixtures still cleaned'
+        : 'seeded fixtures removed');
+    // The report is written from finally so a mid-run exception can never leave
+    // the previous run's artifact on disk (same guard as a11y-matrix).
+    const report = results.map((r) => `${r.name}\t${r.verdict}\t${r.detail}`).join('\n');
+    fs.writeFileSync(path.join(OUT, 'report.txt'), report + '\n');
   }
 
-  // A cleanup failure must not hide behind a passing matrix: leaked fixtures
-  // pollute the shared acceptance database for everyone using it.
-  record('cleanup', cleanupFailed ? 'FAIL' : 'OK',
-    cleanupFailed ? 'fixture cleanup failed, seeded rows may persist' : 'seeded fixtures removed');
-
-  const report = results.map((r) => `${r.name}\t${r.verdict}\t${r.detail}`).join('\n');
-  fs.writeFileSync(path.join(OUT, 'report.txt'), report + '\n');
   if (consoleErrors.length) {
     fs.writeFileSync(path.join(OUT, 'console-errors.txt'), consoleErrors.join('\n') + '\n');
     console.log(`CONSOLE ERRORS: ${consoleErrors.length}`);

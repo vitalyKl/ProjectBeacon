@@ -151,11 +151,17 @@ async function main() {
       await auditPage(page, route);
     }
   } finally {
-    await browser.close();
+    try {
+      if (browser) await browser.close();
+    } catch (err) {
+      console.error('BROWSER CLOSE FAILED: ' + err.message);
+    }
+    // The report is written from finally so a mid-run exception can never leave
+    // the previous run's artifact on disk (same guard as a11y-matrix).
+    const report = results.map((r) => `${r.page}\t${r.verdict}\t${r.detail}`).join('\n');
+    fs.writeFileSync(path.join(OUT, 'report.txt'), report + '\n');
   }
 
-  const report = results.map((r) => `${r.page}\t${r.verdict}\t${r.detail}`).join('\n');
-  fs.writeFileSync(path.join(OUT, 'report.txt'), report + '\n');
   if (consoleErrors.length) {
     fs.writeFileSync(path.join(OUT, 'console-errors.txt'), consoleErrors.join('\n') + '\n');
     console.log(`CONSOLE ERRORS: ${consoleErrors.length}`);
