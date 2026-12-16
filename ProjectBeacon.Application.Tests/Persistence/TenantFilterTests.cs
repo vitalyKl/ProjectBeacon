@@ -78,6 +78,7 @@ public sealed class TenantFilterTests : IDisposable
         Assert.Contains(nameof(RemoteLandingProof), scoped);
         Assert.Contains(nameof(Domain.Entities.Billing.BillingPlan), scoped);
         Assert.Contains(nameof(Org), scoped);
-        Assert.Equal(40, scoped.Count);
+        Assert.Contains(nameof(Domain.Entities.Attention.CustomerAttentionItem), scoped);
+        Assert.Equal(41, scoped.Count);
     }
 }

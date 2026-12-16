@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Application.Attention;
 using Application.Audit;
 using Application.Agents;
 using Application.Authorization;
@@ -493,6 +494,7 @@ public sealed class CreateProposalHandler : ICommandHandler<CreateProposalComman
                 StageAudit(db, command.Actor, proposal, projectOrgId, "proposal.created", proposal.Status);
                 if (proposal.Status == ProposalStatus.Conflicted)
                     StageAudit(db, command.Actor, proposal, projectOrgId, "proposal.conflicted", ProposalStatus.Conflicted);
+                await CustomerAttentionStager.StageProposalTransitionAsync(db, proposal, projectOrgId, now, ct);
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
                 return Result.Ok(Map(proposal));
@@ -1059,6 +1061,7 @@ public sealed class AcceptProposalHandler
     {
         proposal.MarkConflicted(actualRevision, reason, now);
         StageAudit(db, actor, proposal, orgId, "proposal.conflicted", ProposalStatus.Conflicted);
+        await CustomerAttentionStager.StageProposalTransitionAsync(db, proposal, orgId, now, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Result.Failure<ProposalDto>(

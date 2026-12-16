@@ -1,6 +1,7 @@
 namespace ProjectBeacon.Application.Context;
 
 using System.Text.Json;
+using Application.Attention;
 using Application.Authorization;
 using Application.Audit;
 using Application.Common;
@@ -243,6 +244,8 @@ public sealed class RestoreContentVersionHandler
                                 attribution.Id);
                             db.ContextSections.Add(section);
                             target = section;
+                            await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                                db, section, DateTime.UtcNow, ct);
                             currentRevision = command.ExpectedRevision;
                             changed = true;
                             break;
@@ -269,6 +272,8 @@ public sealed class RestoreContentVersionHandler
                             updatedByType: command.Actor.IsHuman ? "user" : "system",
                             updatedById: attribution.Id);
                         target = section;
+                        await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                            db, section, DateTime.UtcNow, ct);
                         changed = section.Revision != currentRevision;
                         break;
                     }
@@ -296,6 +301,12 @@ public sealed class RestoreContentVersionHandler
                                 ? snapshot.SupersededById
                                 : decision.SupersededById);
                         target = decision;
+                        // Restoring a snapshot can put the decision back into Proposed; the
+                        // attention pointer for that state is staged in the same unit of work.
+                        if (decision.Status == DecisionStatus.Proposed)
+                            await CustomerAttentionStager.StageGovernedEntityProposedAsync(
+                                db, command.ProjectId, AttentionSourceKind.Decision, decision.Id,
+                                decision.Revision, DateTime.UtcNow, ct);
                         changed = decision.Revision != currentRevision;
                         break;
                     }
@@ -318,6 +329,12 @@ public sealed class RestoreContentVersionHandler
                         constraint.RestoreFromHistory(
                             snapshot.Body, snapshot.ScopePath, snapshot.Status ?? constraint.Status);
                         target = constraint;
+                        // Restoring a snapshot can put the constraint back into Proposed; the
+                        // attention pointer for that state is staged in the same unit of work.
+                        if (constraint.Status == ConstraintStatus.Proposed)
+                            await CustomerAttentionStager.StageGovernedEntityProposedAsync(
+                                db, command.ProjectId, AttentionSourceKind.Constraint, constraint.Id,
+                                constraint.Revision, DateTime.UtcNow, ct);
                         changed = constraint.Revision != currentRevision;
                         break;
                     }

@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Decisions;
 
+using Application.Attention;
 using Application.Common;
 using Application.Authorization;
 using Domain.Common;
@@ -65,6 +66,8 @@ public class CreateDecisionHandler
             request.ProjectId,
             string.IsNullOrWhiteSpace(request.Consequences) ? null : request.Consequences.Trim());
         db.Decisions.Add(decision);
+        await CustomerAttentionStager.StageGovernedEntityProposedAsync(
+            db, request.ProjectId, AttentionSourceKind.Decision, decision.Id, decision.Revision, DateTime.UtcNow, ct);
         var attribution = ContentAttribution.FromActor(request.Actor, request.AgentId);
         var saved = await _contentWriter.SaveAsync(db, decision, attribution.Type, attribution.Id, ct);
         return saved.Success
@@ -98,6 +101,8 @@ public class CreateDecisionHandler
 
         var decision = Decision.Create(title, context, body, request.ProjectId, consequences);
         db.Decisions.Add(decision);
+        await CustomerAttentionStager.StageGovernedEntityProposedAsync(
+            db, request.ProjectId, AttentionSourceKind.Decision, decision.Id, decision.Revision, DateTime.UtcNow, ct);
         var attribution = ContentAttribution.FromActor(request.Actor, request.AgentId);
         var saved = await _contentWriter.SaveAsync(db, decision, attribution.Type, attribution.Id, ct);
         return saved.Success

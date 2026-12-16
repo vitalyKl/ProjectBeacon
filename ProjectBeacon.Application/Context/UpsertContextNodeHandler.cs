@@ -1,5 +1,6 @@
 namespace ProjectBeacon.Application.Context;
 
+using Application.Attention;
 using Application.Common;
 using Application.Authorization;
 using Application.Proposals;
@@ -173,6 +174,8 @@ public class UpsertContextNodeHandler
                         : command.Request.Source == ContextSource.Native
                             ? ("Human", command.Request.SourcePath)
                             : ("System", command.Request.SourcePath);
+                await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                    db, existing, DateTime.UtcNow, ct);
                 var saved = await _contentWriter.SaveAsync(
                     db, existing, attribution.Item1, attribution.Item2, ct);
                 if (!saved.Success)
@@ -180,6 +183,8 @@ public class UpsertContextNodeHandler
             }
             else
             {
+                await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                    db, existing, DateTime.UtcNow, ct);
                 await db.SaveChangesAsync(ct);
             }
 
@@ -207,6 +212,8 @@ public class UpsertContextNodeHandler
                     : ContextReviewState.NeedsReview);
 
             db.ContextSections.Add(section);
+            await CustomerAttentionStager.StageContextDraftNeedsReviewAsync(
+                db, section, DateTime.UtcNow, ct);
             var attribution = isDraft
                 ? ("Agent", authorId)
                 : command.Actor is not null

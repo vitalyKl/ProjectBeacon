@@ -5,6 +5,7 @@ using Application.Common;
 using Application.Persistence;
 using Application.Tasks;
 using Domain.Entities.Agents;
+using Domain.Entities.Attention;
 using Domain.Entities.Audit;
 using Domain.Entities.Billing;
 using Domain.Entities.Email;
@@ -599,6 +600,7 @@ public sealed class FinishWorkHandlerTests : IDisposable
         public DbSet<ContextRevision> ContextRevisions => _inner.ContextRevisions;
         public DbSet<ContentVersion> ContentVersions => _inner.ContentVersions;
         public DbSet<Proposal> Proposals => _inner.Proposals;
+        public DbSet<CustomerAttentionItem> CustomerAttentionItems => _inner.CustomerAttentionItems;
 
         public EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class
             => _inner.Entry(entity);
@@ -687,6 +689,7 @@ public sealed class FinishWorkHandlerTests : IDisposable
         public DbSet<ContextRevision> ContextRevisions => _inner.ContextRevisions;
         public DbSet<ContentVersion> ContentVersions => _inner.ContentVersions;
         public DbSet<Proposal> Proposals => _inner.Proposals;
+        public DbSet<CustomerAttentionItem> CustomerAttentionItems => _inner.CustomerAttentionItems;
 
         public EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class
             => _inner.Entry(entity);

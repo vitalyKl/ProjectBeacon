@@ -8,3880 +8,3949 @@ using ProjectBeacon.Infrastructure.Data;
 
 #nullable disable
 
-namespace ProjectBeacon.Infrastructure.Data.Migrations
+namespace ProjectBeacon.Infrastructure.Data.Migrations;
+
+[DbContext(typeof(BeaconDbContext))]
+partial class BeaconDbContextModelSnapshot : ModelSnapshot
 {
-    [DbContext(typeof(BeaconDbContext))]
-    partial class BeaconDbContextModelSnapshot : ModelSnapshot
+    // If you encounter a merge conflict in the line below, it means you need to
+    // discard one of the migration branches and recreate its migrations on top of
+    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
+    public override string LastMigrationId => "20261216153613_AddCustomerAttentionItems";
+
+    protected override void BuildModel(ModelBuilder modelBuilder)
     {
-        protected override void BuildModel(ModelBuilder modelBuilder)
-        {
 #pragma warning disable 612, 618
-            modelBuilder
-                .HasAnnotation("ProductVersion", "11.0.1")
-                .HasAnnotation("Relational:MaxIdentifierLength", 63);
-
-            NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
-
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Content.ContentVersion", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Content.Proposal", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.LandingAttempt", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+        modelBuilder
+            .HasAnnotation("ProductVersion", "11.0.1")
+            .HasAnnotation("Relational:MaxIdentifierLength", 63);
+
+        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.AgentProfile", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("ApplyPolicy")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasDefaultValue("Review");
+
+                b.Property<bool>("CommandsEnabled")
+                    .HasColumnType("boolean");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("DefaultPathsJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<string>("Effort")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
+                b.Property<string>("Instruction")
+                    .IsRequired()
+                    .HasMaxLength(8000)
+                    .HasColumnType("character varying(8000)");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("Mode")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
+
+                b.Property<string>("PathPolicy")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
+                b.Property<bool>("ReportsDiff")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("SizeHint")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("ToolsJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Content.ContentVersion", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.HasKey("Id");
 
-                    b.Property<DateTime>("At")
-                        .HasColumnType("timestamp with time zone");
+                b.HasIndex("UserId");
 
-                    b.Property<string>("ChangedById")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.HasIndex("UserId", "Key")
+                    .IsUnique();
 
-                    b.Property<string>("ChangedByType")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
+                b.ToTable("AgentProfiles");
+            });
 
-                    b.Property<string>("ContentJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.AgentProviderConnection", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("ApiKeyCipher")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
 
-                    b.Property<Guid?>("ProposalId")
-                        .HasColumnType("uuid");
+                b.Property<string>("BaseUrl")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
 
-                    b.Property<int>("Revision")
-                        .HasColumnType("integer");
+                b.Property<string>("ModelId")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
 
-                    b.Property<Guid>("TargetId")
-                        .HasColumnType("uuid");
+                b.Property<string>("ProviderId")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)");
 
-                    b.Property<string>("TargetKind")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("ProjectId", "At");
+                b.HasKey("Id");
 
-                    b.HasIndex("ProjectId", "TargetKind", "TargetId", "Revision")
-                        .IsUnique();
+                b.HasIndex("UserId", "ProviderId")
+                    .IsUnique();
 
-                    b.ToTable("ContentVersions");
-                });
+                b.ToTable("AgentProviderConnections");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Content.Proposal", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.AgentTemplate", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("AcceptedPayloadJson")
-                        .HasColumnType("jsonb");
+                b.Property<Guid?>("ActorBackendId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid?>("ApplyCommandId")
-                        .HasColumnType("uuid");
+                b.Property<string>("ActorInstructions")
+                    .IsRequired()
+                    .HasMaxLength(8000)
+                    .HasColumnType("character varying(8000)");
 
-                    b.Property<Guid?>("AuthorTokenId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Mode")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("AuthorKind")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<string>("AuthorProfileKey")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<Guid?>("PlannerBackendId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("AuthorRole")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
+                b.Property<string>("PlannerInstructions")
+                    .IsRequired()
+                    .HasMaxLength(8000)
+                    .HasColumnType("character varying(8000)");
 
-                    b.Property<string>("AuthorModel")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<Guid?>("ReviewBackendId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid?>("AuthorUserId")
-                        .HasColumnType("uuid");
+                b.Property<string>("ReviewInstructions")
+                    .IsRequired()
+                    .HasMaxLength(8000)
+                    .HasColumnType("character varying(8000)");
 
-                    b.Property<string>("BaseHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<Guid?>("SoloBackendId")
+                    .HasColumnType("uuid");
 
-                    b.Property<int>("BaseRevision")
-                        .HasColumnType("integer");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.HasKey("Id");
 
-                    b.Property<string>("DecisionNote")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                b.HasIndex("ActorBackendId");
 
-                    b.Property<DateTime?>("DecidedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.HasIndex("PlannerBackendId");
 
-                    b.Property<Guid?>("DecidedByUserId")
-                        .HasColumnType("uuid");
+                b.HasIndex("ReviewBackendId");
 
-                    b.Property<DateTime>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
+                b.HasIndex("SoloBackendId");
 
-                    b.Property<int?>("AppliedRevision")
-                        .HasColumnType("integer");
+                b.HasIndex("UserId");
 
-                    b.Property<int?>("ConflictRevision")
-                        .HasColumnType("integer");
+                b.ToTable("AgentTemplates");
+            });
 
-                    b.Property<string>("ConflictReason")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("IdempotencyKey")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
+                b.Property<string>("BackendType")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("Operation")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<bool>("Concurrent")
+                    .HasColumnType("boolean");
 
-                    b.Property<string>("PayloadJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
+                b.Property<int>("ContextSize")
+                    .HasColumnType("integer");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("ExtraFlagsJson")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("RationaleMarkdown")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                b.Property<string>("LaunchCommand")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
 
-                    b.Property<Guid?>("SessionId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<int>("StateRevision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<string>("Note")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("ProviderModelId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<Guid?>("SubtaskId")
-                        .HasColumnType("uuid");
+                b.Property<int>("Ttl")
+                    .HasColumnType("integer");
 
-                    b.Property<Guid?>("SupersededById")
-                        .HasColumnType("uuid");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("TargetId")
-                        .HasColumnType("uuid");
+                b.HasKey("Id");
 
-                    b.Property<string>("TargetKind")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.HasIndex("UserId");
 
-                    b.HasKey("Id");
+                b.ToTable("LocalModelBackends");
+            });
 
-                    b.HasIndex("ProjectId", "IdempotencyKey")
-                        .IsUnique();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.RoleBinding", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("ApplyCommandId")
-                        .IsUnique();
+                b.Property<Guid>("ModelBackendId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("ProjectId", "Status", "CreatedAt");
+                b.Property<string>("ProfileInstructions")
+                    .IsRequired()
+                    .HasMaxLength(8000)
+                    .HasColumnType("character varying(8000)");
 
-                    b.HasIndex("ProjectId", "SubtaskId", "TargetKind", "TargetId")
-                        .IsUnique()
-                        .HasFilter("\"Status\" = 'Pending' AND \"SubtaskId\" IS NOT NULL");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("ProjectId", "TaskId", "CreatedAt");
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.ToTable("Proposals");
-                });
+                b.HasKey("Id");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.AgentProfile", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.HasIndex("ModelBackendId");
 
-                    b.Property<bool>("CommandsEnabled")
-                        .HasColumnType("boolean");
+                b.HasIndex("ProjectId", "Role")
+                    .IsUnique();
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.ToTable("RoleBindings");
+            });
 
-                    b.Property<string>("DefaultPathsJson")
-                        .IsRequired()
-                        .HasColumnType("text");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Attention.CustomerAttentionItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Effort")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
+                b.Property<DateTime?>("DismissedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Instruction")
-                        .IsRequired()
-                        .HasMaxLength(8000)
-                        .HasColumnType("character varying(8000)");
+                b.Property<string>("EventKind")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<DateTime?>("HiddenAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Mode")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("ApplyPolicy")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasDefaultValue("Review")
-                        .HasColumnType("character varying(16)");
+                b.Property<DateTime?>("ReadAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("PathPolicy")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
+                b.Property<Guid>("RecipientUserId")
+                    .HasColumnType("uuid");
 
-                    b.Property<bool>("ReportsDiff")
-                        .HasColumnType("boolean");
+                b.Property<Guid>("SourceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("SizeHint")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("SourceKind")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("ToolsJson")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<int>("SourceRevision")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.HasKey("Id");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                b.HasIndex("ProjectId");
 
-                    b.HasKey("Id");
+                b.HasIndex("HiddenAt", "DismissedAt");
 
-                    b.HasIndex("UserId");
+                b.HasIndex("RecipientUserId", "ProjectId", "CreatedAt", "Id");
 
-                    b.HasIndex("UserId", "Key")
-                        .IsUnique();
+                b.HasIndex("SourceKind", "SourceId", "EventKind", "SourceRevision", "RecipientUserId")
+                    .IsUnique();
 
-                    b.ToTable("AgentProfiles");
-                });
+                b.ToTable("CustomerAttentionItems");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.AgentProviderConnection", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Audit.AuditEvent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("ApiKeyCipher")
-                        .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                b.Property<string>("Action")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("character varying(160)");
 
-                    b.Property<string>("BaseUrl")
-                        .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
+                b.Property<Guid?>("ActorDeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("ModelId")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
+                b.Property<string>("ActorKind")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
 
-                    b.Property<string>("ProviderId")
-                        .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
+                b.Property<Guid?>("ActorTokenId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid?>("ActorUserId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("At")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("Id");
+                b.Property<string>("DetailsJson")
+                    .HasColumnType("jsonb");
 
-                    b.HasIndex("UserId", "ProviderId")
-                        .IsUnique();
+                b.Property<string>("Ip")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.ToTable("AgentProviderConnections");
-                });
+                b.Property<Guid?>("OrgId")
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.AgentTemplate", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<string>("Outcome")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
 
-                    b.Property<Guid?>("ActorBackendId")
-                        .HasColumnType("uuid");
+                b.Property<Guid?>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("ActorInstructions")
-                        .IsRequired()
-                        .HasMaxLength(8000)
-                        .HasColumnType("character varying(8000)");
+                b.Property<string>("TargetId")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
 
-                    b.Property<string>("Mode")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("TargetType")
+                    .IsRequired()
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("TraceId")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
 
-                    b.Property<Guid?>("PlannerBackendId")
-                        .HasColumnType("uuid");
+                b.Property<string>("UserAgent")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)");
 
-                    b.Property<string>("PlannerInstructions")
-                        .IsRequired()
-                        .HasMaxLength(8000)
-                        .HasColumnType("character varying(8000)");
+                b.HasKey("Id");
 
-                    b.Property<Guid?>("ReviewBackendId")
-                        .HasColumnType("uuid");
+                b.HasIndex("Action", "At");
 
-                    b.Property<string>("ReviewInstructions")
-                        .IsRequired()
-                        .HasMaxLength(8000)
-                        .HasColumnType("character varying(8000)");
+                b.HasIndex("OrgId", "At");
 
-                    b.Property<Guid?>("SoloBackendId")
-                        .HasColumnType("uuid");
+                b.HasIndex("ProjectId", "At");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                b.HasIndex("TargetType", "TargetId");
 
-                    b.HasKey("Id");
+                b.ToTable("AuditEvents");
+            });
 
-                    b.HasIndex("ActorBackendId");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Billing.BillingPlan", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("PlannerBackendId");
+                b.Property<short>("Cadence")
+                    .HasColumnType("smallint");
 
-                    b.HasIndex("ReviewBackendId");
+                b.Property<DateTimeOffset>("CreatedAtUtc")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasIndex("SoloBackendId");
+                b.Property<string>("Currency")
+                    .HasMaxLength(3)
+                    .HasColumnType("character varying(3)");
 
-                    b.HasIndex("UserId");
+                b.Property<string>("FeaturesJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
 
-                    b.ToTable("AgentTemplates");
-                });
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("BackendType")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("LimitsJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
 
-                    b.Property<bool>("Concurrent")
-                        .HasColumnType("boolean");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
 
-                    b.Property<int>("ContextSize")
-                        .HasColumnType("integer");
+                b.Property<long?>("PriceMinor")
+                    .HasColumnType("bigint");
 
-                    b.Property<string>("ExtraFlagsJson")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<DateTimeOffset>("UpdatedAtUtc")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("LaunchCommand")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                b.HasKey("Id");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.HasIndex("IsActive");
 
-                    b.Property<string>("Note")
-                        .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                b.HasIndex("Key")
+                    .IsUnique();
 
-                    b.Property<string>("ProviderModelId")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.ToTable("BillingPlans");
+            });
 
-                    b.Property<int>("Ttl")
-                        .HasColumnType("integer");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Chat.ChatPart", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("Body")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                b.Property<bool>("Complete")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
 
-                    b.HasKey("Id");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasIndex("UserId");
+                b.Property<int?>("DurationMs")
+                    .HasColumnType("integer");
 
-                    b.ToTable("LocalModelBackends");
-                });
+                b.Property<string>("ExternalId")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.RoleBinding", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
 
-                    b.Property<Guid>("ModelBackendId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("ProfileInstructions")
-                        .IsRequired()
-                        .HasMaxLength(8000)
-                        .HasColumnType("character varying(8000)");
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer");
 
-                    b.HasKey("Id");
+                b.Property<string>("Tool")
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
 
-                    b.HasIndex("ModelBackendId");
+                b.Property<string>("ToolInput")
+                    .HasColumnType("text");
 
-                    b.HasIndex("ProjectId", "Role")
-                        .IsUnique();
+                b.Property<string>("ToolResult")
+                    .HasColumnType("text");
 
-                    b.ToTable("RoleBindings");
-                });
+                b.Property<string>("ToolStatus")
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Audit.AuditEvent", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.HasKey("Id");
 
-                    b.Property<string>("Action")
-                        .IsRequired()
-                        .HasMaxLength(160)
-                        .HasColumnType("character varying(160)");
+                b.HasIndex("SessionId", "ExternalId");
 
-                    b.Property<Guid?>("ActorDeviceId")
-                        .HasColumnType("uuid");
+                b.HasIndex("SessionId", "SortOrder")
+                    .IsUnique();
 
-                    b.Property<string>("ActorKind")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
+                b.ToTable("ChatParts");
+            });
 
-                    b.Property<Guid?>("ActorTokenId")
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Chat.ChatSession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid?>("ActorUserId")
-                        .HasColumnType("uuid");
+                b.Property<string>("AgentMode")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
 
-                    b.Property<DateTime>("At")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime?>("ArchivedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("DetailsJson")
-                        .HasColumnType("jsonb");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Ip")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid?>("OrgId")
-                        .HasColumnType("uuid");
+                b.Property<string>("ExternalSessionId")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<string>("Outcome")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                b.Property<string>("LocalRoot")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
 
-                    b.Property<Guid?>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("TargetId")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("TargetType")
-                        .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<string>("TraceId")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("UserAgent")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
+                b.Property<int?>("UsageAssistantMessages")
+                    .HasColumnType("integer");
 
-                    b.HasKey("Id");
+                b.Property<int?>("UsageCompletionTokens")
+                    .HasColumnType("integer");
 
-                    b.HasIndex("Action", "At");
+                b.Property<int?>("UsageContextLimit")
+                    .HasColumnType("integer");
 
-                    b.HasIndex("OrgId", "At");
+                b.Property<double?>("UsageGenerationSeconds")
+                    .HasColumnType("double precision");
 
-                    b.HasIndex("ProjectId", "At");
+                b.Property<int?>("UsagePromptTokens")
+                    .HasColumnType("integer");
 
-                    b.HasIndex("TargetType", "TargetId");
+                b.Property<double?>("UsageTotalCost")
+                    .HasColumnType("double precision");
 
-                    b.ToTable("AuditEvents");
-                });
+                b.HasKey("Id");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Chat.ChatPart", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.HasIndex("ProjectId", "CreatedAt");
 
-                    b.Property<string>("Body")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.ToTable("ChatSessions");
+            });
 
-                    b.Property<bool>("Complete")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false);
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Content.ContentVersion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime>("At")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<int?>("DurationMs")
-                        .HasColumnType("integer");
+                b.Property<string>("ChangedById")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<string>("ExternalId")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("ChangedByType")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
 
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                b.Property<string>("ContentJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                b.Property<Guid?>("ProposalId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("SessionId")
-                        .HasColumnType("uuid");
+                b.Property<int>("Revision")
+                    .HasColumnType("integer");
 
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("integer");
+                b.Property<Guid>("TargetId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Tool")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                b.Property<string>("TargetKind")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("ToolInput")
-                        .HasColumnType("text");
+                b.HasKey("Id");
 
-                    b.Property<string>("ToolResult")
-                        .HasColumnType("text");
+                b.HasIndex("ProjectId", "At");
 
-                    b.Property<string>("ToolStatus")
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                b.HasIndex("ProjectId", "TargetKind", "TargetId", "Revision")
+                    .IsUnique();
 
-                    b.HasKey("Id");
+                b.ToTable("ContentVersions");
+            });
 
-                    b.HasIndex("SessionId", "ExternalId");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Content.Proposal", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("SessionId", "SortOrder")
-                        .IsUnique();
+                b.Property<string>("AcceptedPayloadJson")
+                    .HasColumnType("jsonb");
 
-                    b.ToTable("ChatParts");
-                });
+                b.Property<int?>("AppliedRevision")
+                    .HasColumnType("integer");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Chat.ChatSession", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<Guid?>("ApplyCommandId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("AgentMode")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                b.Property<string>("AuthorKind")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<DateTime?>("ArchivedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("AuthorModel")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("AuthorProfileKey")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<Guid>("DeviceId")
-                        .HasColumnType("uuid");
+                b.Property<string>("AuthorRole")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
 
-                    b.Property<string>("ExternalSessionId")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<Guid?>("AuthorTokenId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("LocalRoot")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                b.Property<Guid?>("AuthorUserId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("BaseHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<int>("BaseRevision")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("ConflictReason")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<int?>("ConflictRevision")
+                    .HasColumnType("integer");
 
-                    b.Property<int?>("UsageAssistantMessages")
-                        .HasColumnType("integer");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<int?>("UsageCompletionTokens")
-                        .HasColumnType("integer");
+                b.Property<DateTime?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<int?>("UsageContextLimit")
-                        .HasColumnType("integer");
+                b.Property<Guid?>("DecidedByUserId")
+                    .HasColumnType("uuid");
 
-                    b.Property<double?>("UsageGenerationSeconds")
-                        .HasColumnType("double precision");
+                b.Property<string>("DecisionNote")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
 
-                    b.Property<int?>("UsagePromptTokens")
-                        .HasColumnType("integer");
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<double?>("UsageTotalCost")
-                        .HasColumnType("double precision");
+                b.Property<string>("IdempotencyKey")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
 
-                    b.HasKey("Id");
+                b.Property<string>("Operation")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasIndex("ProjectId", "CreatedAt");
+                b.Property<string>("PayloadJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
 
-                    b.ToTable("ChatSessions");
-                });
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.Constraint", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<string>("RationaleMarkdown")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
 
-                    b.Property<int>("Revision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<Guid?>("SessionId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Body")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<int>("StateRevision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<Guid?>("SubtaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<Guid?>("SupersededById")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("ScopePath")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasDefaultValue("");
+                b.Property<Guid>("TargetId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("TargetKind")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasKey("Id");
+                b.Property<Guid?>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("ProjectId", "Kind", "Status");
+                b.HasKey("Id");
 
-                    b.ToTable("Constraints");
-                });
+                b.HasIndex("ApplyCommandId")
+                    .IsUnique();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.ContextRevision", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.HasIndex("ProjectId", "IdempotencyKey")
+                    .IsUnique();
 
-                    b.Property<string>("BriefJson")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.HasIndex("ProjectId", "Status", "CreatedAt");
 
-                    b.Property<string>("BriefMarkdown")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.HasIndex("ProjectId", "TaskId", "CreatedAt");
 
-                    b.Property<string>("CompiledHash")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.HasIndex("ProjectId", "SubtaskId", "TargetKind", "TargetId")
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 'Pending' AND \"SubtaskId\" IS NOT NULL");
 
-                    b.Property<string>("CompilerVersion")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.ToTable("Proposals");
+            });
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.Constraint", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Body")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("SessionId")
-                        .HasColumnType("text");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.PrimitiveCollection<Guid[]>("SourceNodeIds")
-                        .IsRequired()
-                        .HasColumnType("uuid[]");
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("TargetPath")
-                        .HasColumnType("text");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("TargetRepoId")
-                        .HasColumnType("text");
+                b.Property<int>("Revision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<string>("TargetTaskId")
-                        .HasColumnType("text");
+                b.Property<string>("ScopePath")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasDefaultValue("");
 
-                    b.Property<int>("TokenEstimate")
-                        .HasColumnType("integer");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("ProjectId");
+                b.HasIndex("ProjectId", "Kind", "Status");
 
-                    b.ToTable("ContextRevisions");
-                });
+                b.ToTable("Constraints");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.ContextSection", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.ContextRevision", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<int>("Revision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<string>("BriefJson")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("BodyMarkdown")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("BriefMarkdown")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("CompiledHash")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<int>("Ordinal")
-                        .HasColumnType("integer");
+                b.Property<string>("CompilerVersion")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("Path")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid?>("RepoId")
-                        .HasColumnType("uuid");
+                b.Property<string>("SessionId")
+                    .HasColumnType("text");
 
-                    b.Property<int>("ReviewState")
-                        .HasColumnType("integer");
+                b.PrimitiveCollection<Guid[]>("SourceNodeIds")
+                    .IsRequired()
+                    .HasColumnType("uuid[]");
 
-                    b.Property<int>("ScopeType")
-                        .HasColumnType("integer");
+                b.Property<string>("TargetPath")
+                    .HasColumnType("text");
 
-                    b.Property<string>("SectionId")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("TargetRepoId")
+                    .HasColumnType("text");
 
-                    b.Property<string>("SectionsText")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("TargetTaskId")
+                    .HasColumnType("text");
 
-                    b.Property<int>("Source")
-                        .HasColumnType("integer");
+                b.Property<int>("TokenEstimate")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("SourcePath")
-                        .HasColumnType("text");
+                b.HasKey("Id");
 
-                    b.Property<Guid?>("TaskId")
-                        .HasColumnType("uuid");
+                b.HasIndex("ProjectId");
 
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.ToTable("ContextRevisions");
+            });
 
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.ContextSection", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("UpdatedById")
-                        .HasColumnType("text");
+                b.Property<string>("BodyMarkdown")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("UpdatedByType")
-                        .HasColumnType("text");
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasKey("Id");
+                b.Property<int>("Ordinal")
+                    .HasColumnType("integer");
 
-                    b.HasIndex("ProjectId", "SourcePath")
-                        .IsUnique()
-                        .HasDatabaseName("IX_ContextSections_ImportedFileIdentity")
-                        .HasFilter("\"Source\" <> 0 AND \"SourcePath\" IS NOT NULL AND \"SourcePath\" <> '' AND \"ScopeType\" = 0 AND \"RepoId\" IS NULL AND \"TaskId\" IS NULL AND \"Path\" = ''");
+                b.Property<string>("Path")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasIndex("RepoId");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.ToTable("ContextSections");
-                });
+                b.Property<Guid?>("RepoId")
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.Decision", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<int>("ReviewState")
+                    .HasColumnType("integer");
 
-                    b.Property<int>("Revision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<int>("Revision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<string>("Consequences")
-                        .HasMaxLength(5000)
-                        .HasColumnType("character varying(5000)");
+                b.Property<int>("ScopeType")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("Context")
-                        .IsRequired()
-                        .HasMaxLength(5000)
-                        .HasColumnType("character varying(5000)");
+                b.Property<string>("SectionId")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("SectionsText")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("DecisionBody")
-                        .IsRequired()
-                        .HasMaxLength(5000)
-                        .HasColumnType("character varying(5000)");
+                b.Property<int>("Source")
+                    .HasColumnType("integer");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("SourcePath")
+                    .HasColumnType("text");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<Guid?>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid?>("SupersededById")
-                        .HasColumnType("uuid");
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("Id");
+                b.Property<string>("UpdatedById")
+                    .HasColumnType("text");
 
-                    b.HasIndex("SupersededById");
+                b.Property<string>("UpdatedByType")
+                    .HasColumnType("text");
 
-                    b.HasIndex("ProjectId", "Status");
+                b.HasKey("Id");
 
-                    b.ToTable("Decisions");
-                });
+                b.HasIndex("RepoId");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.DecisionTask", b =>
-                {
-                    b.Property<Guid>("DecisionId")
-                        .HasColumnType("uuid");
+                b.HasIndex("ProjectId", "SourcePath")
+                    .IsUnique()
+                    .HasDatabaseName("IX_ContextSections_ImportedFileIdentity")
+                    .HasFilter("\"Source\" <> 0 AND \"SourcePath\" IS NOT NULL AND \"SourcePath\" <> '' AND \"ScopeType\" = 0 AND \"RepoId\" IS NULL AND \"TaskId\" IS NULL AND \"Path\" = ''");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.ToTable("ContextSections");
+            });
 
-                    b.HasKey("DecisionId", "TaskId");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.Decision", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("TaskId");
+                b.Property<string>("Consequences")
+                    .HasMaxLength(5000)
+                    .HasColumnType("character varying(5000)");
 
-                    b.ToTable("DecisionTasks");
-                });
+                b.Property<string>("Context")
+                    .IsRequired()
+                    .HasMaxLength(5000)
+                    .HasColumnType("character varying(5000)");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("ActiveInstanceId")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("DecisionBody")
+                    .IsRequired()
+                    .HasMaxLength(5000)
+                    .HasColumnType("character varying(5000)");
 
-                    b.Property<long>("AppliedRevision")
-                        .HasColumnType("bigint");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<int>("Revision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<long>("DesiredRevision")
-                        .HasColumnType("bigint");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("DesiredWorkstationJson")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<Guid?>("SupersededById")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Fingerprint")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.Property<DateTime?>("LastHeartbeatAt")
-                        .HasColumnType("timestamp with time zone");
+                b.HasKey("Id");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.HasIndex("SupersededById");
 
-                    b.Property<string>("ProbeJson")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.HasIndex("ProjectId", "Status");
 
-                    b.Property<DateTime?>("RevokedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.ToTable("Decisions");
+            });
 
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasColumnType("text");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.DecisionTask", b =>
+            {
+                b.Property<Guid>("DecisionId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("TokenPrefix")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                b.HasKey("DecisionId", "TaskId");
 
-                    b.Property<string>("WorkstationJson")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.HasIndex("TaskId");
 
-                    b.HasKey("Id");
+                b.ToTable("DecisionTasks");
+            });
 
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("UserId", "Fingerprint");
+                b.Property<string>("ActiveInstanceId")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.ToTable("DaemonDevices");
-                });
+                b.Property<long>("AppliedRevision")
+                    .HasColumnType("bigint");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.DeviceHostSample", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<double?>("CpuPercent")
-                        .HasColumnType("double precision");
+                b.Property<long>("DesiredRevision")
+                    .HasColumnType("bigint");
 
-                    b.Property<Guid>("DeviceId")
-                        .HasColumnType("uuid");
+                b.Property<string>("DesiredWorkstationJson")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<long?>("GpuMemoryTotalBytes")
-                        .HasColumnType("bigint");
+                b.Property<string>("Fingerprint")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<long?>("GpuMemoryUsedBytes")
-                        .HasColumnType("bigint");
+                b.Property<DateTime?>("LastHeartbeatAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("GpuName")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<double?>("GpuUtilizationPercent")
-                        .HasColumnType("double precision");
+                b.Property<string>("ProbeJson")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<long?>("RamTotalBytes")
-                        .HasColumnType("bigint");
+                b.Property<DateTime?>("RevokedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<long?>("RamUsedBytes")
-                        .HasColumnType("bigint");
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<DateTime>("SampledAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("TokenPrefix")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("DeviceId", "SampledAt");
+                b.Property<string>("WorkstationJson")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.ToTable("DeviceHostSamples");
-                });
+                b.HasKey("Id");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.ProjectRuntime", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.HasIndex("TokenHash")
+                    .IsUnique();
 
-                    b.Property<long>("AppliedConfigRevision")
-                        .HasColumnType("bigint");
+                b.HasIndex("UserId", "Fingerprint");
 
-                    b.Property<long>("ConfigRevision")
-                        .HasColumnType("bigint");
+                b.ToTable("DaemonDevices");
+            });
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.DeviceHostSample", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("DeviceId")
-                        .HasColumnType("uuid");
+                b.Property<double?>("CpuPercent")
+                    .HasColumnType("double precision");
 
-                    b.Property<string>("LocalRoot")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<long?>("GpuMemoryTotalBytes")
+                    .HasColumnType("bigint");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<long?>("GpuMemoryUsedBytes")
+                    .HasColumnType("bigint");
 
-                    b.HasKey("Id");
+                b.Property<string>("GpuName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.HasIndex("DeviceId");
+                b.Property<double?>("GpuUtilizationPercent")
+                    .HasColumnType("double precision");
 
-                    b.HasIndex("ProjectId", "DeviceId")
-                        .IsUnique();
+                b.Property<long?>("RamTotalBytes")
+                    .HasColumnType("bigint");
 
-                    b.ToTable("ProjectRuntimes");
-                });
+                b.Property<long?>("RamUsedBytes")
+                    .HasColumnType("bigint");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.WorkstationCommand", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("SampledAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("Attempts")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(0);
+                b.HasKey("Id");
 
-                    b.Property<string>("ClaimInstanceId")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.HasIndex("DeviceId", "SampledAt");
 
-                    b.Property<DateTime?>("CompletedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.ToTable("DeviceHostSamples");
+            });
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.ProjectRuntime", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("PendingSince")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<long>("AppliedConfigRevision")
+                    .HasColumnType("bigint");
 
-                    b.Property<Guid>("DeviceId")
-                        .HasColumnType("uuid");
+                b.Property<long>("ConfigRevision")
+                    .HasColumnType("bigint");
 
-                    b.Property<string>("Error")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("LeaseExpiresAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("LocalRoot")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
 
-                    b.Property<string>("PayloadJson")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid?>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("RequestedByUserId")
-                        .HasColumnType("uuid");
+                b.HasKey("Id");
 
-                    b.Property<string>("ResultJson")
-                        .HasColumnType("text");
+                b.HasIndex("DeviceId");
 
-                    b.Property<DateTime?>("StartedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.HasIndex("ProjectId", "DeviceId")
+                    .IsUnique();
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.ToTable("ProjectRuntimes");
+            });
 
-                    b.Property<int>("Version")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.WorkstationCommand", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.HasKey("Id");
+                b.Property<int>("Attempts")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0);
 
-                    b.HasIndex("DeviceId", "Status", "CreatedAt");
+                b.Property<string>("ClaimInstanceId")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.HasIndex("Kind", "Status", "PendingSince");
+                b.Property<DateTime?>("CompletedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.ToTable("WorkstationCommands");
-                });
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Email.EmailDeliveryLog", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime>("At")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("Error")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
 
-                    b.Property<string>("ErrorCode")
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("Purpose")
-                        .IsRequired()
-                        .HasMaxLength(48)
-                        .HasColumnType("character varying(48)");
+                b.Property<DateTime?>("LeaseExpiresAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Recipient")
-                        .IsRequired()
-                        .HasMaxLength(320)
-                        .HasColumnType("character varying(320)");
+                b.Property<string>("PayloadJson")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                b.Property<DateTime?>("PendingSince")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("Id");
+                b.Property<Guid?>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("At");
+                b.Property<Guid?>("RequestedByUserId")
+                    .HasColumnType("uuid");
 
-                    b.ToTable("EmailDeliveryLogs");
-                });
+                b.Property<string>("ResultJson")
+                    .HasColumnType("text");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Billing.BillingPlan", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedNever()
-                        .HasColumnType("uuid");
+                b.Property<DateTime?>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<short>("Cadence")
-                        .HasColumnType("smallint");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("Currency")
-                        .HasMaxLength(3)
-                        .HasColumnType("character varying(3)");
+                b.Property<int>("Version")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
+                b.HasKey("Id");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
+                b.HasIndex("DeviceId", "Status", "CreatedAt");
 
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.HasIndex("Kind", "Status", "PendingSince");
 
-                    b.Property<string>("FeaturesJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
+                b.ToTable("WorkstationCommands");
+            });
 
-                    b.Property<string>("LimitsJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Email.EmailDeliveryLog", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
+                b.Property<DateTime>("At")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<long?>("PriceMinor")
-                        .HasColumnType("bigint");
+                b.Property<string>("ErrorCode")
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)");
 
-                    b.Property<DateTimeOffset>("UpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("Purpose")
+                    .IsRequired()
+                    .HasMaxLength(48)
+                    .HasColumnType("character varying(48)");
 
-                    b.HasKey("Id");
+                b.Property<string>("Recipient")
+                    .IsRequired()
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)");
 
-                    b.HasIndex("IsActive");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
 
-                    b.HasIndex("Key")
-                        .IsUnique();
+                b.HasKey("Id");
 
-                    b.ToTable("BillingPlans");
-                });
+                b.HasIndex("At");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Email.PlatformEmailSettings", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
+                b.ToTable("EmailDeliveryLogs");
+            });
 
-                    b.Property<bool>("Enabled")
-                        .HasColumnType("boolean");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Email.PlatformEmailSettings", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("FromAddress")
-                        .IsRequired()
-                        .HasMaxLength(320)
-                        .HasColumnType("character varying(320)");
+                b.Property<bool>("Enabled")
+                    .HasColumnType("boolean");
 
-                    b.Property<string>("Host")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
+                b.Property<string>("FromAddress")
+                    .IsRequired()
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)");
 
-                    b.Property<string>("PasswordCipher")
-                        .IsRequired()
-                        .HasMaxLength(4096)
-                        .HasColumnType("character varying(4096)");
+                b.Property<string>("Host")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
 
-                    b.Property<int>("Port")
-                        .HasColumnType("integer");
+                b.Property<string>("PasswordCipher")
+                    .IsRequired()
+                    .HasMaxLength(4096)
+                    .HasColumnType("character varying(4096)");
 
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<int>("Port")
+                    .HasColumnType("integer");
 
-                    b.Property<bool>("UseStartTls")
-                        .HasColumnType("boolean");
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Username")
-                        .IsRequired()
-                        .HasMaxLength(320)
-                        .HasColumnType("character varying(320)");
+                b.Property<bool>("UseStartTls")
+                    .HasColumnType("boolean");
 
-                    b.HasKey("Id");
+                b.Property<string>("Username")
+                    .IsRequired()
+                    .HasMaxLength(320)
+                    .HasColumnType("character varying(320)");
 
-                    b.ToTable("PlatformEmailSettings");
-                });
+                b.HasKey("Id");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Evals.EvalRun", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("PlatformEmailSettings");
+            });
 
-                    b.Property<string>("CheckCommand")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Evals.EvalRun", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<int?>("CheckExitCode")
-                        .HasColumnType("integer");
+                b.Property<string>("CheckCommand")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.Property<string>("CheckOutput")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
+                b.Property<int?>("CheckExitCode")
+                    .HasColumnType("integer");
 
-                    b.Property<DateTime?>("CompletedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("CheckOutput")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
 
-                    b.Property<int>("CompletionTokens")
-                        .HasColumnType("integer");
+                b.Property<DateTime?>("CompletedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Condition")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<int>("CompletionTokens")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("Model")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("Condition")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("PairId")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<string>("Model")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<bool?>("Passed")
-                        .HasColumnType("boolean");
+                b.Property<string>("PairId")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<bool?>("Passed")
+                    .HasColumnType("boolean");
 
-                    b.Property<int>("PromptTokens")
-                        .HasColumnType("integer");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("ReasoningEffort")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                b.Property<int>("PromptTokens")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("RepoRevision")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<string>("ReasoningEffort")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
 
-                    b.Property<string>("Runtime")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
-                        .HasDefaultValue("native");
+                b.Property<string>("RepoRevision")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<DateTime>("StartedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("Runtime")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasDefaultValue("native");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<double?>("Temperature")
-                        .HasColumnType("double precision");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<int?>("TimeoutSeconds")
-                        .HasColumnType("integer");
+                b.Property<double?>("Temperature")
+                    .HasColumnType("double precision");
 
-                    b.Property<string>("ToolPermissions")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                b.Property<int?>("TimeoutSeconds")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("TranscriptRef")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                b.Property<string>("ToolPermissions")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.Property<int>("TurnCount")
-                        .HasColumnType("integer");
+                b.Property<string>("TranscriptRef")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.HasKey("Id");
+                b.Property<int>("TurnCount")
+                    .HasColumnType("integer");
 
-                    b.HasIndex("PairId");
+                b.HasKey("Id");
 
-                    b.HasIndex("ProjectId", "TaskId");
+                b.HasIndex("PairId");
 
-                    b.ToTable("EvalRuns");
-                });
+                b.HasIndex("ProjectId", "TaskId");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Evals.ReviewRun", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("EvalRuns");
+            });
 
-                    b.Property<string>("ArtifactRef")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Evals.ReviewRun", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("CheckCommandHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("ArtifactRef")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.Property<string>("CheckedSourceSha")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("CheckCommandHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("CheckedTreeSha")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("CheckedBaseBranch")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<Guid?>("CheckedDeviceId")
-                        .HasColumnType("uuid");
+                b.Property<Guid?>("CheckedDeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("CheckedBaseBranch")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("CheckedSourceSha")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<DateTime?>("CompletedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("CheckedTreeSha")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime?>("CompletedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Findings")
-                        .HasColumnType("text");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Findings")
+                    .HasColumnType("text");
 
-                    b.Property<string>("ReviewerActorId")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("ReviewerType")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("ReviewerActorId")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<DateTime>("StartedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("ReviewerType")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<DateTime>("StartedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("TargetRunId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<Guid?>("TargetRunId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("TranscriptRef")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.HasKey("Id");
+                b.Property<string>("TranscriptRef")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.HasIndex("ProjectId", "TaskId");
+                b.HasKey("Id");
 
-                    b.ToTable("ReviewRuns");
-                });
+                b.HasIndex("ProjectId", "TaskId");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.ApiToken", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("ReviewRuns");
+            });
 
-                    b.Property<long>("Capabilities")
-                        .HasColumnType("bigint");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.ApiToken", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("ClientKind")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)")
-                        .HasDefaultValue("Manual");
+                b.Property<long>("Capabilities")
+                    .HasColumnType("bigint");
 
-                    b.Property<Guid?>("CommandId")
-                        .HasColumnType("uuid");
+                b.Property<string>("ClientKind")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)")
+                    .HasDefaultValue("Manual");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid?>("CommandId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid?>("CreatedByUserId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("DeviceId")
-                        .HasColumnType("uuid");
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid?>("DeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("LastUsedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime?>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<DateTime?>("LastUsedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<DateTime?>("RevokedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<DateTime?>("RevokedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("TokenPrefix")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasKey("Id");
+                b.Property<string>("TokenPrefix")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
 
-                    b.HasIndex("CommandId");
+                b.HasKey("Id");
 
-                    b.HasIndex("DeviceId");
+                b.HasIndex("CommandId");
 
-                    b.HasIndex("ProjectId");
+                b.HasIndex("DeviceId");
 
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
+                b.HasIndex("ProjectId");
 
-                    b.ToTable("ApiTokens");
-                });
+                b.HasIndex("TokenHash")
+                    .IsUnique();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.DataProtectionKey", b =>
-                {
-                    b.Property<string>("KeyId")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
+                b.ToTable("ApiTokens");
+            });
 
-                    b.Property<string>("XmlData")
-                        .IsRequired()
-                        .HasColumnType("text");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.DataProtectionKey", b =>
+            {
+                b.Property<string>("KeyId")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
 
-                    b.HasKey("KeyId");
+                b.Property<string>("XmlData")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.ToTable("DataProtectionKeys");
-                });
+                b.HasKey("KeyId");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.Org", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("DataProtectionKeys");
+            });
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.Org", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("LifecycleStatus")
-                        .HasColumnType("integer")
-                        .HasDefaultValue(0);
+                b.Property<string>("Description")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<int>("LifecycleStatus")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0);
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.HasKey("Id");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.ToTable("Orgs");
-                });
+                b.HasKey("Id");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.OrgInvite", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("Orgs");
+            });
 
-                    b.Property<DateTime?>("AcceptedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.OrgInvite", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime?>("AcceptedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("ExpiredAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<Guid?>("InvitedByUserId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("ExpiredAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("OrgId")
-                        .HasColumnType("uuid");
+                b.Property<Guid?>("InvitedByUserId")
+                    .HasColumnType("uuid");
 
-                    b.Property<int>("Role")
-                        .HasColumnType("integer");
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<int>("Role")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasKey("Id");
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasIndex("InvitedByUserId");
+                b.HasKey("Id");
 
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
+                b.HasIndex("InvitedByUserId");
 
-                    b.HasIndex("OrgId", "Email");
+                b.HasIndex("TokenHash")
+                    .IsUnique();
 
-                    b.ToTable("OrgInvites");
-                });
+                b.HasIndex("OrgId", "Email");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.OrgMember", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("OrgInvites");
+            });
 
-                    b.Property<DateTime>("JoinedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.OrgMember", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("OrgId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("JoinedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("Role")
-                        .HasColumnType("integer");
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                b.Property<int>("Role")
+                    .HasColumnType("integer");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("UserId");
+                b.HasKey("Id");
 
-                    b.HasIndex("OrgId", "UserId")
-                        .IsUnique();
+                b.HasIndex("UserId");
 
-                    b.ToTable("OrgMembers");
-                });
+                b.HasIndex("OrgId", "UserId")
+                    .IsUnique();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.PasswordResetToken", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("OrgMembers");
+            });
 
-                    b.Property<DateTime>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.PasswordResetToken", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<DateTime>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime?>("UsedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime?>("UsedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
+                b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                b.HasIndex("TokenHash")
+                    .IsUnique();
 
-                    b.ToTable("PasswordResetTokens");
-                });
+                b.HasIndex("UserId");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.User", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("PasswordResetTokens");
+            });
 
-                    b.Property<Guid?>("ChatModelBackendId")
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.User", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("DisabledAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid?>("ChatModelBackendId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<DateTime?>("DisabledAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("FailedLoginAttempts")
-                        .HasColumnType("integer");
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<bool>("IsAdmin")
-                        .HasColumnType("boolean");
+                b.Property<int>("FailedLoginAttempts")
+                    .HasColumnType("integer");
 
-                    b.Property<DateTime?>("LastLoginAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<bool>("IsAdmin")
+                    .HasColumnType("boolean");
 
-                    b.Property<DateTime?>("LockedUntil")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime?>("LastLoginAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Login")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<DateTime?>("LockedUntil")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("OperatorRole")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
+                b.Property<string>("Login")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<string>("PasswordHash")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("OperatorRole")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
 
-                    b.Property<int>("SessionVersion")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(0);
+                b.Property<string>("PasswordHash")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<bool>("TotpEnabled")
-                        .HasColumnType("boolean");
+                b.Property<int>("SessionVersion")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0);
 
-                    b.Property<string>("TotpRecoveryCodeHashesJson")
-                        .HasMaxLength(1024)
-                        .HasColumnType("character varying(1024)");
+                b.Property<bool>("TotpEnabled")
+                    .HasColumnType("boolean");
 
-                    b.Property<string>("TotpSecretCipher")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                b.Property<string>("TotpRecoveryCodeHashesJson")
+                    .HasMaxLength(1024)
+                    .HasColumnType("character varying(1024)");
 
-                    b.HasKey("Id");
+                b.Property<string>("TotpSecretCipher")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.HasIndex("Email")
-                        .IsUnique();
+                b.HasKey("Id");
 
-                    b.HasIndex("Login")
-                        .IsUnique();
+                b.HasIndex("Email")
+                    .IsUnique();
 
-                    b.ToTable("Users");
-                });
+                b.HasIndex("Login")
+                    .IsUnique();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.UserSession", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("Users");
+            });
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.UserSession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("IpAddress")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<DateTime?>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("boolean");
+                b.Property<string>("IpAddress")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("UserAgent")
-                        .HasColumnType("text");
+                b.Property<bool>("IsActive")
+                    .HasColumnType("boolean");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                b.Property<string>("UserAgent")
+                    .HasColumnType("text");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("UserId", "IsActive");
+                b.HasKey("Id");
 
-                    b.ToTable("Sessions");
-                });
+                b.HasIndex("UserId", "IsActive");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Label", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("Sessions");
+            });
 
-                    b.Property<string>("Color")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Label", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<string>("Color")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
 
-                    b.Property<string>("PathPrefix")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
-                        .HasDefaultValue("");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("PathPrefix")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasDefaultValue("");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("ProjectId");
+                b.HasKey("Id");
 
-                    b.ToTable("Labels");
-                });
+                b.HasIndex("ProjectId");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.LabelPath", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("Labels");
+            });
 
-                    b.Property<Guid>("LabelId")
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.LabelPath", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Path")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                b.Property<Guid>("LabelId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Path")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("LabelId", "Path")
-                        .IsUnique();
+                b.HasKey("Id");
 
-                    b.ToTable("LabelPaths");
-                });
+                b.HasIndex("LabelId", "Path")
+                    .IsUnique();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Project", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("LabelPaths");
+            });
 
-                    b.Property<int>("Revision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Project", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime?>("DeletedAtUtc")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime?>("DeletedAtUtc")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                b.Property<string>("Description")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
 
-                    b.Property<string>("McpServersCipher")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("GitPolicyJson")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasDefaultValue("{\"autonomyLevel\":0,\"dirtyCheckoutBehavior\":\"Escalate\",\"protectedPaths\":[],\"maxChangedFiles\":200,\"maxChangedLines\":20000,\"autoRevertMode\":\"Off\"}");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<int>("GitPolicyRevision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<int>("GitPolicyRevision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<string>("McpServersCipher")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("GitPolicyJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasDefaultValue("{\"autonomyLevel\":0,\"dirtyCheckoutBehavior\":\"Escalate\",\"protectedPaths\":[],\"maxChangedFiles\":200,\"maxChangedLines\":20000,\"autoRevertMode\":\"Off\"}");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<int>("ProposalPolicyRevision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<string>("OfficialVersion")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<string>("ProposalPoliciesJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasDefaultValue("{}");
+                b.Property<Guid>("OrgId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("OrgId")
-                        .HasColumnType("uuid");
+                b.Property<string>("ProposalPoliciesJson")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasDefaultValue("{}");
 
-                    b.Property<DateTime?>("PurgeAtUtc")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<int>("ProposalPolicyRevision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<string>("OfficialVersion")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<DateTime?>("PurgeAtUtc")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("VersionPolicyJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasDefaultValue("""{"scheme":"SemVer","componentCount":3,"calendarFormat":null,"tagPattern":"v{version}","allowPrerelease":false,"releaseManagementEnabled":false,"deploymentVersionEndpoint":null,"sources":[]}""");
+                b.Property<string>("ReviewCheckCommand")
+                    .HasColumnType("text");
 
-                    b.Property<int>("VersionPolicyRevision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<int>("Revision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<string>("ReviewCheckCommand")
-                        .HasColumnType("text");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("VersionPolicyJson")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasDefaultValue("{\"scheme\":\"SemVer\",\"componentCount\":3,\"calendarFormat\":null,\"tagPattern\":\"v{version}\",\"allowPrerelease\":false,\"releaseManagementEnabled\":false,\"deploymentVersionEndpoint\":null,\"sources\":[]}");
 
-                    b.HasKey("Id");
+                b.Property<int>("VersionPolicyRevision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.HasIndex("OrgId");
+                b.HasKey("Id");
 
-                    b.HasIndex("PurgeAtUtc")
-                        .HasFilter("\"PurgeAtUtc\" IS NOT NULL");
+                b.HasIndex("OrgId");
 
-                    b.ToTable("Projects");
-                });
+                b.HasIndex("PurgeAtUtc")
+                    .HasFilter("\"PurgeAtUtc\" IS NOT NULL");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.ProjectInvite", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("Projects");
+            });
 
-                    b.Property<DateTime?>("AcceptedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.ProjectInvite", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime?>("AcceptedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("ExpiredAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<Guid?>("InvitedByUserId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("ExpiredAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<Guid?>("InvitedByUserId")
+                    .HasColumnType("uuid");
 
-                    b.Property<int>("Role")
-                        .HasColumnType("integer");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<int>("Role")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasKey("Id");
+                b.Property<string>("TokenHash")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasIndex("InvitedByUserId");
+                b.HasKey("Id");
 
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
+                b.HasIndex("InvitedByUserId");
 
-                    b.HasIndex("ProjectId", "Email");
+                b.HasIndex("TokenHash")
+                    .IsUnique();
 
-                    b.ToTable("ProjectInvites");
-                });
+                b.HasIndex("ProjectId", "Email");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.ProjectMember", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("ProjectInvites");
+            });
 
-                    b.Property<DateTime>("JoinedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.ProjectMember", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("JoinedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("Role")
-                        .HasColumnType("integer");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                b.Property<int>("Role")
+                    .HasColumnType("integer");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("UserId");
+                b.HasKey("Id");
 
-                    b.HasIndex("ProjectId", "UserId")
-                        .IsUnique();
+                b.HasIndex("UserId");
 
-                    b.ToTable("ProjectMembers");
-                });
+                b.HasIndex("ProjectId", "UserId")
+                    .IsUnique();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Reports.Report", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("ProjectMembers");
+            });
 
-                    b.Property<string>("BodyMarkdown")
-                        .IsRequired()
-                        .HasColumnType("text");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Reports.Report", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("BodyMarkdown")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("CreatedById")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("CreatedByType")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                b.Property<string>("CreatedById")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("CreatedByType")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
 
-                    b.Property<string>("SnapshotJson")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                b.Property<string>("SnapshotJson")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasKey("Id");
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.HasIndex("ProjectId", "CreatedAt");
+                b.HasKey("Id");
 
-                    b.ToTable("Reports");
-                });
+                b.HasIndex("ProjectId", "CreatedAt");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Milestone", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("Reports");
+            });
 
-                    b.Property<int>("Revision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Milestone", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("ClosedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime?>("ClosedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(5000)
-                        .HasColumnType("character varying(5000)");
+                b.Property<string>("Description")
+                    .HasMaxLength(5000)
+                    .HasColumnType("character varying(5000)");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<int>("Order")
-                        .HasColumnType("integer");
+                b.Property<int>("Order")
+                    .HasColumnType("integer");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid?>("ReleaseId")
-                        .HasColumnType("uuid");
+                b.Property<Guid?>("ReleaseId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<int>("Revision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.HasKey("Id");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasIndex("ProjectId", "ReleaseId", "Order");
+                b.HasKey("Id");
 
-                    b.ToTable("Milestones");
-                });
+                b.HasIndex("ProjectId", "ReleaseId", "Order");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Release", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("Milestones");
+            });
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Release", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(5000)
-                        .HasColumnType("character varying(5000)");
+                b.Property<Guid?>("CandidateId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("Order")
-                        .HasColumnType("integer");
+                b.Property<DateTime?>("DeployedAtUtc")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime?>("PreparationUpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("DeployedCommitSha")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("PreparationError")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
+                b.Property<string>("DeployedVersion")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<Guid?>("PreparationCommandId")
-                        .HasColumnType("uuid");
+                b.Property<long?>("DeploymentWorkflowRunId")
+                    .HasColumnType("bigint");
 
-                    b.Property<Guid?>("PreparationDeviceId")
-                        .HasColumnType("uuid");
+                b.Property<string>("DeploymentWorkflowRunUrl")
+                    .HasMaxLength(512)
+                    .HasColumnType("character varying(512)");
 
-                    b.Property<Guid?>("CandidateId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Description")
+                    .HasMaxLength(5000)
+                    .HasColumnType("character varying(5000)");
 
-                    b.Property<string>("PreparationPayloadJson")
-                        .HasColumnType("jsonb");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<int>("PreparationRevision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<int>("Order")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("PreparationResultJson")
-                        .HasColumnType("jsonb");
+                b.Property<Guid?>("PreparationCommandId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("PreparationStatus")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text")
-                        .HasDefaultValue("NotStarted");
+                b.Property<Guid?>("PreparationDeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("PublicationError")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
+                b.Property<string>("PreparationError")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
 
-                    b.Property<Guid?>("PublicationCommandId")
-                        .HasColumnType("uuid");
+                b.Property<string>("PreparationPayloadJson")
+                    .HasColumnType("jsonb");
 
-                    b.Property<Guid?>("PublicationDeviceId")
-                        .HasColumnType("uuid");
+                b.Property<string>("PreparationResultJson")
+                    .HasColumnType("jsonb");
 
-                    b.Property<string>("PublicationPayloadJson")
-                        .HasColumnType("jsonb");
+                b.Property<int>("PreparationRevision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<int>("PublicationRevision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<string>("PreparationStatus")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text")
+                    .HasDefaultValue("NotStarted");
 
-                    b.Property<string>("PublicationResultJson")
-                        .HasColumnType("jsonb");
+                b.Property<DateTime?>("PreparationUpdatedAtUtc")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("PublicationStatus")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text")
-                        .HasDefaultValue("NotStarted");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<bool>("PublicationTagPushed")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false);
+                b.Property<Guid?>("PublicationCommandId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("PublicationUpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid?>("PublicationDeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("PublishedTagName")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("PublicationError")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
 
-                    b.Property<string>("DeployedCommitSha")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("PublicationPayloadJson")
+                    .HasColumnType("jsonb");
 
-                    b.Property<DateTime?>("DeployedAtUtc")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("PublicationResultJson")
+                    .HasColumnType("jsonb");
 
-                    b.Property<string>("DeployedVersion")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<int>("PublicationRevision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<long?>("DeploymentWorkflowRunId")
-                        .HasColumnType("bigint");
+                b.Property<string>("PublicationStatus")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text")
+                    .HasDefaultValue("NotStarted");
 
-                    b.Property<string>("DeploymentWorkflowRunUrl")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
+                b.Property<bool>("PublicationTagPushed")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
 
-                    b.Property<Guid?>("VerificationCommandId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime?>("PublicationUpdatedAtUtc")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime?>("PublishedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime?>("PublishedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("Revision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<string>("PublishedTagName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<int>("Revision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<string>("TargetBranch")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("TargetVersion")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<string>("TargetBranch")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("TargetVersion")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("Id");
+                b.Property<Guid?>("VerificationCommandId")
+                    .HasColumnType("uuid");
 
-                    b.HasAlternateKey("ProjectId", "Id");
+                b.HasKey("Id");
 
-                    b.HasIndex("ProjectId", "Status", "Order");
+                b.HasIndex("ProjectId", "Status", "Order");
 
-                    b.ToTable("Releases");
-                });
+                b.ToTable("Releases");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.ReleaseCandidateSnapshot", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.ReleaseCandidateSnapshot", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("CandidateId")
-                        .HasColumnType("uuid");
+                b.Property<string>("BaseSha")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<Guid>("PreparedByDeviceId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("CandidateId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("BaseSha")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("CandidateSha")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("CandidateSha")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("CandidateTreeSha")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("CandidateTreeSha")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("ManifestSha256")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("ManifestSha256")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<DateTime>("PreparedAtUtc")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("PreparedAtUtc")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid>("PreparedByDeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("PreparedCommitSha")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("PreparedCommitSha")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("ReleaseId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("ReleaseId")
+                    .HasColumnType("uuid");
 
-                    b.Property<int>("ReleaseRevision")
-                        .HasColumnType("integer");
+                b.Property<int>("ReleaseRevision")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("SnapshotJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
+                b.Property<string>("SnapshotJson")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
 
-                    b.Property<string>("TagName")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("TagName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<string>("TargetBranch")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("TargetBranch")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<string>("Version")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.Property<string>("Version")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<int>("VersionPolicyRevision")
-                        .HasColumnType("integer");
+                b.Property<int>("VersionPolicyRevision")
+                    .HasColumnType("integer");
 
-                    b.HasKey("Id");
+                b.HasKey("Id");
 
-                    b.HasAlternateKey("ProjectId", "ReleaseId");
+                b.HasAlternateKey("ProjectId", "ReleaseId");
 
-                    b.HasIndex("ProjectId", "CandidateSha");
+                b.HasIndex("ProjectId", "CandidateSha");
 
-                    b.ToTable("ReleaseCandidateSnapshots");
-                });
+                b.ToTable("ReleaseCandidateSnapshots");
+            });
 
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.LandingAttempt", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.PipelineSession", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<int?>("CandidateCheckExitCode")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("ActivityJson")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text")
-                        .HasDefaultValue("{}");
+                b.Property<string>("CandidateCheckOutputHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<int>("AttemptNumber")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<string>("CandidateTreeSha")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<DateTime?>("ClosedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("ConflictFilesJson")
+                    .HasColumnType("jsonb");
 
-                    b.Property<string>("ExternalSessionId")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("FailureReason")
-                        .HasMaxLength(4000)
-                        .HasColumnType("character varying(4000)");
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("LastActivityAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("EscalationCode")
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)");
 
-                    b.Property<string>("LaunchSpec")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                b.Property<DateTime?>("ExecutedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime?>("LaunchedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("FailureCode")
+                    .HasMaxLength(80)
+                    .HasColumnType("character varying(80)");
 
-                    b.Property<Guid?>("ModelBackendId")
-                        .HasColumnType("uuid");
+                b.Property<int>("GitPolicyRevision")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("GitPolicySnapshotJson")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasDefaultValue("{}");
 
-                    b.Property<Guid?>("RetryOfSessionId")
-                        .HasColumnType("uuid");
+                b.Property<string>("MergeCommitSha")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("PromptContext")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<int?>("PostMergeCheckExitCode")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("PostMergeCheckOutputHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<DateTime?>("PreviewedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("SubtaskId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Rationale")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("RequestedByUserId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("RetryOfSessionId");
+                b.Property<string>("RevertCommitSha")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.HasIndex("TaskId");
+                b.Property<DateTime?>("RevertedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasIndex("TaskId", "SubtaskId", "Role", "AttemptNumber");
+                b.Property<string>("ReviewCommandHash")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.ToTable("PipelineSessions");
-                });
+                b.Property<Guid>("ReviewRunId")
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.LandingAttempt", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<string>("ReviewTreeSha")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("CandidateCheckOutputHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("SourceBranch")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<int?>("CandidateCheckExitCode")
-                        .HasColumnType("integer");
+                b.Property<string>("SourceSha")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("CandidateTreeSha")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
 
-                    b.Property<string>("ConflictFilesJson")
-                        .HasColumnType("jsonb");
+                b.Property<string>("TargetBranch")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("TargetHeadSha")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<DateTime?>( "ExecutedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("FailureCode")
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("EscalationCode")
-                        .HasMaxLength(80)
-                        .HasColumnType("character varying(80)");
+                b.HasKey("Id");
 
-                    b.Property<int>("GitPolicyRevision")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.HasIndex("ProjectId", "TaskId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_LandingAttempts_ProjectId_TaskId_Active")
+                    .HasFilter("\"Status\" IN ('PreviewPending', 'Previewed', 'ExecutePending', 'Landed', 'LandedUnverified', 'RevertPending', 'RevertedUnverified', 'RevertFailed')");
 
-                    b.Property<string>("GitPolicySnapshotJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasDefaultValue("{}");
+                b.HasIndex("ProjectId", "Status", "CreatedAt");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.HasIndex("ProjectId", "TaskId", "CreatedAt");
 
-                    b.Property<string>("MergeCommitSha")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.ToTable("LandingAttempts");
+            });
 
-                    b.Property<string>("Rationale")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.PipelineSession", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("RequestedByUserId")
-                        .HasColumnType("uuid");
+                b.Property<string>("ActivityJson")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text")
+                    .HasDefaultValue("{}");
 
-                    b.Property<Guid>("ReviewRunId")
-                        .HasColumnType("uuid");
+                b.Property<int>("AttemptNumber")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<Guid>("DeviceId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime?>("ClosedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("ReviewCommandHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("ExternalSessionId")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<string>("RevertCommitSha")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("FailureReason")
+                    .HasMaxLength(4000)
+                    .HasColumnType("character varying(4000)");
 
-                    b.Property<int?>("PostMergeCheckExitCode")
-                        .HasColumnType("integer");
+                b.Property<DateTime?>("LastActivityAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("PostMergeCheckOutputHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("LaunchSpec")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
 
-                    b.Property<DateTime?>("RevertedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime?>("LaunchedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("SourceBranch")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<Guid?>("ModelBackendId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("SourceSha")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("ReviewTreeSha")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("PromptContext")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
+                b.Property<Guid?>("RetryOfSessionId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Role")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("TargetBranch")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("TargetHeadSha")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<Guid?>("SubtaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("PreviewedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.HasKey("Id");
 
-                    b.HasKey("Id");
+                b.HasIndex("RetryOfSessionId");
 
-                    b.HasIndex("ProjectId", "Status", "CreatedAt");
+                b.HasIndex("TaskId");
 
-                    b.HasIndex("ProjectId", "TaskId", "CreatedAt");
+                b.HasIndex("TaskId", "SubtaskId", "Role", "AttemptNumber");
 
-                    b.HasIndex("ProjectId", "TaskId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_LandingAttempts_ProjectId_TaskId_Active")
-                        .HasFilter("\"Status\" IN ('PreviewPending', 'Previewed', 'ExecutePending', 'Landed', 'LandedUnverified', 'RevertPending', 'RevertedUnverified', 'RevertFailed')");
+                b.ToTable("PipelineSessions");
+            });
 
-                    b.ToTable("LandingAttempts");
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.RemoteLandingProof", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.ReviewVerdict", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("GitHubRepository")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<string>("Note")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("MergeCommitSha")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime>("MergedAtUtc")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("SubtaskId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<int>("PullRequestNumber")
+                    .HasColumnType("integer");
 
-                    b.HasKey("Id");
+                b.Property<string>("PullRequestUrl")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.HasIndex("TaskId", "CreatedAt");
+                b.Property<string>("RemoteBaseSha")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.ToTable("ReviewVerdicts");
-                });
+                b.Property<Guid>("ReviewRunId")
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.Subtask", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<string>("SourceBranch")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<string>("AllowedMcpToolsJson")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("SourceSha")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("AllowedPathsJson")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("TargetBranch")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("DiffRef")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                b.Property<DateTime>("VerifiedAtUtc")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Instructions")
-                        .IsRequired()
-                        .HasMaxLength(5000)
-                        .HasColumnType("character varying(5000)");
+                b.HasKey("Id");
 
-                    b.Property<string>("ProfileKey")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.HasIndex("ProjectId", "MergeCommitSha");
 
-                    b.Property<string>("ProfileSnapshotJson")
-                        .HasColumnType("text");
+                b.HasIndex("ProjectId", "TaskId")
+                    .IsUnique()
+                    .HasDatabaseName("IX_RemoteLandingProofs_ProjectId_TaskId");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.HasIndex("ProjectId", "GitHubRepository", "PullRequestNumber")
+                    .IsUnique()
+                    .HasDatabaseName("IX_RemoteLandingProofs_ProjectId_Repository_PullRequest");
 
-                    b.Property<int>("ReopenCount")
-                        .HasColumnType("integer");
+                b.ToTable("RemoteLandingProofs");
+            });
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.ReviewVerdict", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Summary")
-                        .HasMaxLength(5000)
-                        .HasColumnType("character varying(5000)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<Guid?>("TaskPhaseId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Note")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<bool>("WakePlannerAfter")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false);
+                b.Property<Guid?>("SubtaskId")
+                    .HasColumnType("uuid");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("TaskId");
+                b.HasKey("Id");
 
-                    b.ToTable("Subtasks");
-                });
+                b.HasIndex("TaskId", "CreatedAt");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskAttachment", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("ReviewVerdicts");
+            });
 
-                    b.Property<string>("ContentType")
-                        .IsRequired()
-                        .HasMaxLength(160)
-                        .HasColumnType("character varying(160)");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.Subtask", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("AllowedMcpToolsJson")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<Guid?>("CreatedById")
-                        .HasColumnType("uuid");
+                b.Property<string>("AllowedPathsJson")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.Property<string>("CreatedByType")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("FileName")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
+                b.Property<string>("DiffRef")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.Property<long>("Length")
-                        .HasColumnType("bigint");
+                b.Property<string>("Instructions")
+                    .IsRequired()
+                    .HasMaxLength(5000)
+                    .HasColumnType("character varying(5000)");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("ProfileKey")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.Property<string>("StorageKey")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Property<string>("ProfileSnapshotJson")
+                    .HasColumnType("text");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.HasKey("Id");
+                b.Property<int>("ReopenCount")
+                    .HasColumnType("integer");
 
-                    b.HasAlternateKey("ProjectId", "Id");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasIndex("ProjectId");
+                b.Property<string>("Summary")
+                    .HasMaxLength(5000)
+                    .HasColumnType("character varying(5000)");
 
-                    b.HasIndex("ProjectId", "TaskId");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("StorageKey")
-                        .IsUnique();
+                b.Property<Guid?>("TaskPhaseId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("TaskId", "CreatedAt");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.ToTable("TaskAttachments");
-                });
+                b.Property<bool>("WakePlannerAfter")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("boolean")
+                    .HasDefaultValue(false);
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskAttachmentContent", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.HasKey("Id");
 
-                    b.Property<byte[]>("Content")
-                        .IsRequired()
-                        .HasColumnType("bytea");
+                b.HasIndex("TaskId");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.ToTable("Subtasks");
+            });
 
-                    b.Property<Guid>("TaskAttachmentId")
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskAttachment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.HasKey("Id");
+                b.Property<string>("ContentType")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("character varying(160)");
 
-                    b.HasIndex("ProjectId");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasIndex("ProjectId", "TaskAttachmentId")
-                        .IsUnique();
+                b.Property<Guid?>("CreatedById")
+                    .HasColumnType("uuid");
 
-                    b.ToTable("TaskAttachmentContents");
-                });
+                b.Property<string>("CreatedByType")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskComment", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<string>("FileName")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)");
 
-                    b.Property<string>("Content")
-                        .IsRequired()
-                        .HasMaxLength(5000)
-                        .HasColumnType("character varying(5000)");
+                b.Property<long>("Length")
+                    .HasColumnType("bigint");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<string>("StorageKey")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                b.HasKey("Id");
 
-                    b.HasKey("Id");
+                b.HasIndex("ProjectId");
 
-                    b.HasIndex("UserId");
+                b.HasIndex("StorageKey")
+                    .IsUnique();
 
-                    b.HasIndex("TaskId", "CreatedAt");
+                b.HasIndex("ProjectId", "TaskId");
 
-                    b.ToTable("TaskComments");
-                });
+                b.HasIndex("TaskId", "CreatedAt");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskDependency", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("TaskAttachments");
+            });
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskAttachmentContent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("DependentTaskId")
-                        .HasColumnType("uuid");
+                b.Property<byte[]>("Content")
+                    .IsRequired()
+                    .HasColumnType("bytea");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("TaskAttachmentId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("DependentTaskId");
+                b.HasKey("Id");
 
-                    b.HasIndex("TaskId", "DependentTaskId")
-                        .IsUnique();
+                b.HasIndex("ProjectId");
 
-                    b.ToTable("TaskDependencies");
-                });
+                b.HasIndex("ProjectId", "TaskAttachmentId")
+                    .IsUnique();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskItem", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.ToTable("TaskAttachmentContents");
+            });
 
-                    b.Property<int>("ContentRevision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskComment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("CompletedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<string>("Content")
+                    .IsRequired()
+                    .HasMaxLength(5000)
+                    .HasColumnType("character varying(5000)");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(5000)
-                        .HasColumnType("character varying(5000)");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid?>("LabelId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime?>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("MilestoneId")
-                        .HasColumnType("uuid");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("PipelineStage")
-                        .HasColumnType("text");
+                b.HasKey("Id");
 
-                    b.Property<Guid?>("PipelineDeviceId")
-                        .HasColumnType("uuid");
+                b.HasIndex("UserId");
 
-                    b.Property<string>("Priority")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.HasIndex("TaskId", "CreatedAt");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.ToTable("TaskComments");
+            });
 
-                    b.Property<string>("ReviewNotes")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskDependency", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<int>("StateRevision")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(0);
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<Guid>("DependentTaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("SubStage")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("HotfixDeployedSha")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.HasKey("Id");
 
-                    b.Property<Guid?>("HotfixRequestId")
-                        .HasColumnType("uuid");
+                b.HasIndex("DependentTaskId");
 
-                    b.Property<Guid?>("HotfixSourceReleaseId")
-                        .HasColumnType("uuid");
+                b.HasIndex("TaskId", "DependentTaskId")
+                    .IsUnique();
 
-                    b.Property<string>("HotfixTargetBranch")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.ToTable("TaskDependencies");
+            });
 
-                    b.Property<Guid?>("ForwardPortOfTaskId")
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                b.Property<DateTime?>("CompletedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<int>("ContentRevision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.Property<string>("VersionImpact")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("VersionImpactRationale")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                b.Property<string>("Description")
+                    .HasMaxLength(5000)
+                    .HasColumnType("character varying(5000)");
 
-                    b.Property<DateTime?>("VersionImpactAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid?>("ForwardPortOfTaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("VersionImpactReviewStatus")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                b.Property<string>("HotfixDeployedSha")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
 
-                    b.Property<string>("VersionImpactReviewNote")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
+                b.Property<Guid?>("HotfixRequestId")
+                    .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("VersionImpactReviewedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid?>("HotfixSourceReleaseId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid?>("VersionImpactReviewedBySessionId")
-                        .HasColumnType("uuid");
+                b.Property<string>("HotfixTargetBranch")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<int>("VersionImpactRevision")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(1);
+                b.Property<Guid?>("LabelId")
+                    .HasColumnType("uuid");
 
-                    b.HasKey("Id");
+                b.Property<Guid?>("MilestoneId")
+                    .HasColumnType("uuid");
 
-                    b.HasAlternateKey("ProjectId", "Id");
+                b.Property<Guid?>("PipelineDeviceId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("LabelId");
+                b.Property<string>("PipelineStage")
+                    .HasColumnType("text");
 
-                    b.HasIndex("ProjectId", "HotfixRequestId")
-                        .IsUnique()
-            .HasFilter("\"HotfixRequestId\" IS NOT NULL");
+                b.Property<string>("Priority")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasIndex("ProjectId", "ForwardPortOfTaskId")
-                        .IsUnique()
-            .HasFilter("\"ForwardPortOfTaskId\" IS NOT NULL");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("ProjectId", "HotfixSourceReleaseId");
+                b.Property<string>("ReviewNotes")
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
 
-                    b.HasIndex("MilestoneId");
+                b.Property<int>("StateRevision")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(0);
 
-                    b.HasIndex("ProjectId", "Status");
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Roadmap.Release", null)
-                        .WithMany()
-                        .HasForeignKey("ProjectId", "HotfixSourceReleaseId")
-                        .HasPrincipalKey("ProjectId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
+                b.Property<string>("SubStage")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
-                        .WithMany()
-                        .HasForeignKey("ProjectId", "ForwardPortOfTaskId")
-                        .HasPrincipalKey("ProjectId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
 
-                    b.ToTable("Tasks");
-                });
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskKind", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<string>("VersionImpact")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
 
-                    b.Property<Guid?>("DecisionBackendId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime?>("VersionImpactAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("IsBuiltIn")
-                        .HasColumnType("boolean");
+                b.Property<string>("VersionImpactRationale")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("VersionImpactReviewNote")
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                b.Property<string>("VersionImpactReviewStatus")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
 
-                    b.Property<Guid?>("WorkerBackendId")
-                        .HasColumnType("uuid");
+                b.Property<DateTime?>("VersionImpactReviewedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("Id");
+                b.Property<Guid?>("VersionImpactReviewedBySessionId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("DecisionBackendId");
+                b.Property<int>("VersionImpactRevision")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(1);
 
-                    b.HasIndex("UserId");
+                b.HasKey("Id");
 
-                    b.HasIndex("WorkerBackendId");
+                b.HasIndex("LabelId");
 
-                    b.ToTable("TaskKinds");
-                });
+                b.HasIndex("MilestoneId");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskKindPhase", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.HasIndex("ProjectId", "ForwardPortOfTaskId")
+                    .IsUnique()
+                    .HasFilter("\"ForwardPortOfTaskId\" IS NOT NULL");
 
-                    b.Property<bool>("FanOut")
-                        .HasColumnType("boolean");
+                b.HasIndex("ProjectId", "HotfixRequestId")
+                    .IsUnique()
+                    .HasFilter("\"HotfixRequestId\" IS NOT NULL");
 
-                    b.Property<string>("Instruction")
-                        .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                b.HasIndex("ProjectId", "HotfixSourceReleaseId");
 
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                b.HasIndex("ProjectId", "Status");
 
-                    b.Property<Guid?>("ModelBackendId")
-                        .HasColumnType("uuid");
+                b.ToTable("Tasks");
+            });
 
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("integer");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskKind", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("TaskKindId")
-                        .HasColumnType("uuid");
+                b.Property<Guid?>("DecisionBackendId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<bool>("IsBuiltIn")
+                    .HasColumnType("boolean");
 
-                    b.HasKey("Id");
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.HasIndex("ModelBackendId");
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("TaskKindId", "SortOrder");
+                b.Property<Guid?>("WorkerBackendId")
+                    .HasColumnType("uuid");
 
-                    b.ToTable("TaskKindPhases");
-                });
+                b.HasKey("Id");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskPhase", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.HasIndex("DecisionBackendId");
 
-                    b.Property<bool>("FanOut")
-                        .HasColumnType("boolean");
+                b.HasIndex("UserId");
 
-                    b.Property<string>("Instruction")
-                        .IsRequired()
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
+                b.HasIndex("WorkerBackendId");
 
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)");
+                b.ToTable("TaskKinds");
+            });
 
-                    b.Property<Guid?>("ModelBackendId")
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskKindPhase", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<bool>("FanOut")
+                    .HasColumnType("boolean");
 
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("integer");
+                b.Property<string>("Instruction")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<Guid?>("ModelBackendId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("TaskKindId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("ModelBackendId");
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.HasIndex("TaskId", "SortOrder");
+                b.HasKey("Id");
 
-                    b.ToTable("TaskPhases");
-                });
+                b.HasIndex("ModelBackendId");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskStep", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.HasIndex("TaskKindId", "SortOrder");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.ToTable("TaskKindPhases");
+            });
 
-                    b.Property<DateTime?>("DoneAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskPhase", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<bool>("FanOut")
+                    .HasColumnType("boolean");
 
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("integer");
+                b.Property<string>("Instruction")
+                    .IsRequired()
+                    .HasMaxLength(2000)
+                    .HasColumnType("character varying(2000)");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(40)
+                    .HasColumnType("character varying(40)");
 
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<Guid?>("ModelBackendId")
+                    .HasColumnType("uuid");
 
-                    b.HasKey("Id");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.HasIndex("TaskId", "SortOrder");
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer");
 
-                    b.ToTable("TaskSteps");
-                });
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskWorkspaceSection", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Abstract")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<string>("AuthorId")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
+                b.HasKey("Id");
 
-                    b.Property<string>("AuthorProfileKey")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                b.HasIndex("ModelBackendId");
 
-                    b.Property<string>("AuthorRole")
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
+                b.HasIndex("TaskId", "SortOrder");
 
-                    b.Property<Guid?>("AuthorSessionId")
-                        .HasColumnType("uuid");
+                b.ToTable("TaskPhases");
+            });
 
-                    b.Property<Guid?>("AuthorSubtaskId")
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskStep", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("AuthorType")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Content")
-                        .IsRequired()
-                        .HasColumnType("text");
+                b.Property<DateTime?>("DoneAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-                    b.Property<string>("Key")
-                        .IsRequired()
-                        .HasMaxLength(160)
-                        .HasColumnType("character varying(160)");
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer");
 
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(24)
-                        .HasColumnType("character varying(24)");
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Property<int>("Revision")
-                        .HasColumnType("integer");
+                b.HasKey("Id");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.HasIndex("TaskId", "SortOrder");
 
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.ToTable("TaskSteps");
+            });
 
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskWorkspaceSection", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
 
-                    b.HasKey("Id");
+                b.Property<string>("Abstract")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.HasIndex("ProjectId");
+                b.Property<string>("AuthorId")
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)");
 
-                    b.HasIndex("TaskId", "Key")
-                        .IsUnique();
+                b.Property<string>("AuthorProfileKey")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
 
-                    b.HasIndex("TaskId", "UpdatedAt");
+                b.Property<string>("AuthorRole")
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
 
-                    b.ToTable("TaskWorkspaceSections");
-                });
+                b.Property<Guid?>("AuthorSessionId")
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.AgentProfile", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+                b.Property<Guid?>("AuthorSubtaskId")
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.AgentTemplate", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
-                        .WithMany()
-                        .HasForeignKey("ActorBackendId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.Property<string>("AuthorType")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
-                        .WithMany()
-                        .HasForeignKey("PlannerBackendId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.Property<string>("Content")
+                    .IsRequired()
+                    .HasColumnType("text");
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
-                        .WithMany()
-                        .HasForeignKey("ReviewBackendId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
-                        .WithMany()
-                        .HasForeignKey("SoloBackendId")
-                        .OnDelete(DeleteBehavior.SetNull);
-                });
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(160)
+                    .HasColumnType("character varying(160)");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.RoleBinding", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", "ModelBackend")
-                        .WithMany()
-                        .HasForeignKey("ModelBackendId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
 
-                    b.Navigation("ModelBackend");
-                });
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Chat.ChatPart", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Chat.ChatSession", "Session")
-                        .WithMany("Parts")
-                        .HasForeignKey("SessionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Property<int>("Revision")
+                    .HasColumnType("integer");
 
-                    b.Navigation("Session");
-                });
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.ContextRevision", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
 
-                    b.Navigation("Project");
-                });
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.ContextSection", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasKey("Id");
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Repo")
-                        .WithMany()
-                        .HasForeignKey("RepoId");
+                b.HasIndex("ProjectId");
 
-                    b.Navigation("Project");
+                b.HasIndex("TaskId", "Key")
+                    .IsUnique();
 
-                    b.Navigation("Repo");
-                });
+                b.HasIndex("TaskId", "UpdatedAt");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.Decision", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Context.Decision", "SupersededBy")
-                        .WithMany()
-                        .HasForeignKey("SupersededById")
-                        .OnDelete(DeleteBehavior.Restrict);
+                b.ToTable("TaskWorkspaceSections");
+            });
 
-                    b.Navigation("SupersededBy");
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.AgentProfile", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.DecisionTask", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Context.Decision", "Decision")
-                        .WithMany("RelatedTasks")
-                        .HasForeignKey("DecisionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.AgentTemplate", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
+                    .WithMany()
+                    .HasForeignKey("ActorBackendId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
-                        .WithMany()
-                        .HasForeignKey("TaskId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
+                    .WithMany()
+                    .HasForeignKey("PlannerBackendId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("Decision");
+                b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
+                    .WithMany()
+                    .HasForeignKey("ReviewBackendId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("Task");
-                });
+                b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
+                    .WithMany()
+                    .HasForeignKey("SoloBackendId")
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Agents.RoleBinding", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", "ModelBackend")
+                    .WithMany()
+                    .HasForeignKey("ModelBackendId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.DeviceHostSample", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", null)
-                        .WithMany()
-                        .HasForeignKey("DeviceId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+                b.Navigation("ModelBackend");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.ProjectRuntime", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", null)
-                        .WithMany()
-                        .HasForeignKey("DeviceId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Attention.CustomerAttentionItem", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Chat.ChatPart", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Chat.ChatSession", "Session")
+                    .WithMany("Parts")
+                    .HasForeignKey("SessionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.WorkstationCommand", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", null)
-                        .WithMany()
-                        .HasForeignKey("DeviceId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+                b.Navigation("Session");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.ApiToken", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Devices.WorkstationCommand", null)
-                        .WithMany()
-                        .HasForeignKey("CommandId")
-                        .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Content.ContentVersion", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", null)
-                        .WithMany()
-                        .HasForeignKey("DeviceId")
-                        .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Content.Proposal", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
-                        .WithMany("ApiTokens")
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.ContextRevision", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Project");
-                });
+                b.Navigation("Project");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.OrgInvite", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", null)
-                        .WithMany()
-                        .HasForeignKey("InvitedByUserId")
-                        .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.ContextSection", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.Org", "Org")
-                        .WithMany("Invites")
-                        .HasForeignKey("OrgId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Repo")
+                    .WithMany()
+                    .HasForeignKey("RepoId");
 
-                    b.Navigation("Org");
-                });
+                b.Navigation("Project");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.OrgMember", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.Org", "Org")
-                        .WithMany("Members")
-                        .HasForeignKey("OrgId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Repo");
+            });
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.Decision", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Context.Decision", "SupersededBy")
+                    .WithMany()
+                    .HasForeignKey("SupersededById")
+                    .OnDelete(DeleteBehavior.Restrict);
 
-                    b.Navigation("Org");
+                b.Navigation("SupersededBy");
+            });
 
-                    b.Navigation("User");
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.DecisionTask", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Context.Decision", "Decision")
+                    .WithMany("RelatedTasks")
+                    .HasForeignKey("DecisionId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.PasswordResetToken", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
+                    .WithMany()
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("User");
-                });
+                b.Navigation("Decision");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.UserSession", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", "User")
-                        .WithMany("Sessions")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Task");
+            });
 
-                    b.Navigation("User");
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Label", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
-                        .WithMany("Labels")
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.DeviceHostSample", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-                    b.Navigation("Project");
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.ProjectRuntime", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.LabelPath", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Label", "Label")
-                        .WithMany("Paths")
-                        .HasForeignKey("LabelId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-                    b.Navigation("Label");
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Devices.WorkstationCommand", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Project", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.Org", "Org")
-                        .WithMany("Projects")
-                        .HasForeignKey("OrgId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.ApiToken", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Devices.WorkstationCommand", null)
+                    .WithMany()
+                    .HasForeignKey("CommandId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
-                    b.Navigation("Org");
-                });
+                b.HasOne("ProjectBeacon.Domain.Entities.Devices.DaemonDevice", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.ProjectInvite", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", null)
-                        .WithMany()
-                        .HasForeignKey("InvitedByUserId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
+                    .WithMany("ApiTokens")
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
-                        .WithMany("Invites")
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Project");
+            });
 
-                    b.Navigation("Project");
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.OrgInvite", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("InvitedByUserId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.ProjectMember", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
-                        .WithMany("Members")
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.Org", "Org")
+                    .WithMany("Invites")
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Org");
+            });
 
-                    b.Navigation("Project");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.OrgMember", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.Org", "Org")
+                    .WithMany("Members")
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("User");
-                });
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Reports.Report", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Org");
 
-                    b.Navigation("Project");
-                });
+                b.Navigation("User");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Milestone", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
-                        .WithMany("Milestones")
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.PasswordResetToken", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Roadmap.Release", "Release")
-                        .WithMany("Milestones")
-                        .HasForeignKey("ProjectId", "ReleaseId")
-                        .HasPrincipalKey("ProjectId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
+                b.Navigation("User");
+            });
 
-                    b.Navigation("Project");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.UserSession", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", "User")
+                    .WithMany("Sessions")
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Release");
-                });
+                b.Navigation("User");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Release", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
-                        .WithMany("Releases")
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Label", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
+                    .WithMany("Labels")
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Project");
-                });
+                b.Navigation("Project");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.ReleaseCandidateSnapshot", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
-                        .WithMany()
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.LabelPath", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Label", "Label")
+                    .WithMany("Paths")
+                    .HasForeignKey("LabelId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Roadmap.Release", "Release")
-                        .WithOne()
-                        .HasForeignKey("ProjectBeacon.Domain.Entities.Roadmap.ReleaseCandidateSnapshot", "ProjectId", "ReleaseId")
-                        .HasPrincipalKey("ProjectBeacon.Domain.Entities.Roadmap.Release", "ProjectId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.Navigation("Label");
+            });
 
-                    b.Navigation("Project");
-                    b.Navigation("Release");
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Project", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.Org", "Org")
+                    .WithMany("Projects")
+                    .HasForeignKey("OrgId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
+                b.Navigation("Org");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.PipelineSession", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.PipelineSession", null)
-                        .WithMany()
-                        .HasForeignKey("RetryOfSessionId")
-                        .OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.ProjectInvite", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", null)
+                    .WithMany()
+                    .HasForeignKey("InvitedByUserId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
-                        .WithMany()
-                        .HasForeignKey("TaskId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
+                    .WithMany("Invites")
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Task");
-                });
+                b.Navigation("Project");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.ReviewVerdict", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
-                        .WithMany()
-                        .HasForeignKey("TaskId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.ProjectMember", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
+                    .WithMany("Members")
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Task");
-                });
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.Subtask", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
-                        .WithMany("Subtasks")
-                        .HasForeignKey("TaskId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Project");
 
-                    b.Navigation("Task");
-                });
+                b.Navigation("User");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskAttachment", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
-                        .WithMany()
-                        .HasForeignKey("ProjectId", "TaskId")
-                        .HasPrincipalKey("ProjectId", "Id")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Reports.Report", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskAttachmentContent", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskAttachment", null)
-                        .WithOne()
-                        .HasForeignKey("ProjectBeacon.Domain.Entities.Tasks.TaskAttachmentContent", "ProjectId", "TaskAttachmentId")
-                        .HasPrincipalKey("ProjectBeacon.Domain.Entities.Tasks.TaskAttachment", "ProjectId", "Id")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+                b.Navigation("Project");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskComment", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
-                        .WithMany("Comments")
-                        .HasForeignKey("TaskId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Milestone", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
+                    .WithMany("Milestones")
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", "User")
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                b.HasOne("ProjectBeacon.Domain.Entities.Roadmap.Release", "Release")
+                    .WithMany("Milestones")
+                    .HasForeignKey("ProjectId", "ReleaseId")
+                    .HasPrincipalKey("ProjectId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict);
 
-                    b.Navigation("Task");
+                b.Navigation("Project");
 
-                    b.Navigation("User");
-                });
+                b.Navigation("Release");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskDependency", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "DependentTask")
-                        .WithMany()
-                        .HasForeignKey("DependentTaskId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Release", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
+                    .WithMany("Releases")
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
-                        .WithMany("Dependencies")
-                        .HasForeignKey("TaskId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                b.Navigation("Project");
+            });
 
-                    b.Navigation("DependentTask");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.ReleaseCandidateSnapshot", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("Task");
-                });
+                b.HasOne("ProjectBeacon.Domain.Entities.Roadmap.Release", "Release")
+                    .WithOne()
+                    .HasForeignKey("ProjectBeacon.Domain.Entities.Roadmap.ReleaseCandidateSnapshot", "ProjectId", "ReleaseId")
+                    .HasPrincipalKey("ProjectBeacon.Domain.Entities.Roadmap.Release", "ProjectId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskItem", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Label", "Label")
-                        .WithMany("Tasks")
-                        .HasForeignKey("LabelId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.Navigation("Project");
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Roadmap.Milestone", "Milestone")
-                        .WithMany("Tasks")
-                        .HasForeignKey("MilestoneId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.Navigation("Release");
+            });
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
-                        .WithMany("Tasks")
-                        .HasForeignKey("ProjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.LandingAttempt", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-                    b.Navigation("Label");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.PipelineSession", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.PipelineSession", null)
+                    .WithMany()
+                    .HasForeignKey("RetryOfSessionId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("Milestone");
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
+                    .WithMany()
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Project");
-                });
+                b.Navigation("Task");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskKind", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
-                        .WithMany()
-                        .HasForeignKey("DecisionBackendId")
-                        .OnDelete(DeleteBehavior.SetNull);
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.RemoteLandingProof", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId", "TaskId")
+                    .HasPrincipalKey("ProjectId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
-                        .WithMany()
-                        .HasForeignKey("WorkerBackendId")
-                        .OnDelete(DeleteBehavior.SetNull);
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.ReviewVerdict", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
+                    .WithMany()
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskKindPhase", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
-                        .WithMany()
-                        .HasForeignKey("ModelBackendId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                b.Navigation("Task");
+            });
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskKind", null)
-                        .WithMany()
-                        .HasForeignKey("TaskKindId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.Subtask", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
+                    .WithMany("Subtasks")
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskPhase", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
-                        .WithMany()
-                        .HasForeignKey("ModelBackendId")
-                        .OnDelete(DeleteBehavior.SetNull);
-                });
+                b.Navigation("Task");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskStep", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
-                        .WithMany()
-                        .HasForeignKey("TaskId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskAttachment", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId", "TaskId")
+                    .HasPrincipalKey("ProjectId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskWorkspaceSection", b =>
-                {
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
-                        .WithMany()
-                        .HasForeignKey("TaskId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskAttachmentContent", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskAttachment", null)
+                    .WithOne()
+                    .HasForeignKey("ProjectBeacon.Domain.Entities.Tasks.TaskAttachmentContent", "ProjectId", "TaskAttachmentId")
+                    .HasPrincipalKey("ProjectBeacon.Domain.Entities.Tasks.TaskAttachment", "ProjectId", "Id")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-                    b.Navigation("Task");
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskComment", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
+                    .WithMany("Comments")
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Chat.ChatSession", b =>
-                {
-                    b.Navigation("Parts");
-                });
+                b.HasOne("ProjectBeacon.Domain.Entities.Identity.User", "User")
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.Decision", b =>
-                {
-                    b.Navigation("RelatedTasks");
-                });
+                b.Navigation("Task");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.Org", b =>
-                {
-                    b.Navigation("Invites");
+                b.Navigation("User");
+            });
 
-                    b.Navigation("Members");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskDependency", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "DependentTask")
+                    .WithMany()
+                    .HasForeignKey("DependentTaskId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
 
-                    b.Navigation("Projects");
-                });
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
+                    .WithMany("Dependencies")
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.User", b =>
-                {
-                    b.Navigation("Sessions");
-                });
+                b.Navigation("DependentTask");
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Label", b =>
-                {
-                    b.Navigation("Paths");
+                b.Navigation("Task");
+            });
 
-                    b.Navigation("Tasks");
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskItem", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Label", "Label")
+                    .WithMany("Tasks")
+                    .HasForeignKey("LabelId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Project", b =>
-                {
-                    b.Navigation("ApiTokens");
+                b.HasOne("ProjectBeacon.Domain.Entities.Roadmap.Milestone", "Milestone")
+                    .WithMany("Tasks")
+                    .HasForeignKey("MilestoneId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("Invites");
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", "Project")
+                    .WithMany("Tasks")
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Navigation("Labels");
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId", "ForwardPortOfTaskId")
+                    .HasPrincipalKey("ProjectId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict);
 
-                    b.Navigation("Members");
+                b.HasOne("ProjectBeacon.Domain.Entities.Roadmap.Release", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId", "HotfixSourceReleaseId")
+                    .HasPrincipalKey("ProjectId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict);
 
-                    b.Navigation("Milestones");
+                b.Navigation("Label");
 
-                    b.Navigation("Releases");
+                b.Navigation("Milestone");
 
-                    b.Navigation("Tasks");
-                });
+                b.Navigation("Project");
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Milestone", b =>
-                {
-                    b.Navigation("Release");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskKind", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
+                    .WithMany()
+                    .HasForeignKey("DecisionBackendId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-                    b.Navigation("Tasks");
-                });
+                b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
+                    .WithMany()
+                    .HasForeignKey("WorkerBackendId")
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Release", b =>
-                {
-                    b.Navigation("Milestones");
-                });
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskKindPhase", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
+                    .WithMany()
+                    .HasForeignKey("ModelBackendId")
+                    .OnDelete(DeleteBehavior.SetNull);
 
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskItem", b =>
-                {
-                    b.Navigation("Comments");
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskKind", null)
+                    .WithMany()
+                    .HasForeignKey("TaskKindId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-                    b.Navigation("Dependencies");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskPhase", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Agents.LocalModelBackend", null)
+                    .WithMany()
+                    .HasForeignKey("ModelBackendId")
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
 
-                    b.Navigation("Subtasks");
-                });
-            modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.RemoteLandingProof", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskStep", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
+                    .WithMany()
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
 
-                    b.Property<Guid>("DeviceId")
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskWorkspaceSection", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", "Task")
+                    .WithMany()
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
 
-                    b.Property<string>("GitHubRepository")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Navigation("Task");
+            });
 
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Chat.ChatSession", b =>
+            {
+                b.Navigation("Parts");
+            });
 
-                    b.Property<DateTime>("MergedAtUtc")
-                        .HasColumnType("timestamp with time zone");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Context.Decision", b =>
+            {
+                b.Navigation("RelatedTasks");
+            });
 
-                    b.Property<string>("MergeCommitSha")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.Org", b =>
+            {
+                b.Navigation("Invites");
 
-                    b.Property<int>("PullRequestNumber")
-                        .HasColumnType("integer");
+                b.Navigation("Members");
 
-                    b.Property<string>("PullRequestUrl")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                b.Navigation("Projects");
+            });
 
-                    b.Property<Guid>("ProjectId")
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Identity.User", b =>
+            {
+                b.Navigation("Sessions");
+            });
 
-                    b.Property<Guid>("ReviewRunId")
-                        .HasColumnType("uuid");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Label", b =>
+            {
+                b.Navigation("Paths");
 
-                    b.Property<string>("RemoteBaseSha")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Navigation("Tasks");
+            });
 
-                    b.Property<string>("SourceBranch")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Projects.Project", b =>
+            {
+                b.Navigation("ApiTokens");
 
-                    b.Property<string>("SourceSha")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                b.Navigation("Invites");
 
-                    b.Property<Guid>("TaskId")
-                        .HasColumnType("uuid");
+                b.Navigation("Labels");
 
-                    b.Property<string>("TargetBranch")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                b.Navigation("Members");
 
-                    b.Property<DateTime>("VerifiedAtUtc")
-                        .HasColumnType("timestamp with time zone");
+                b.Navigation("Milestones");
 
-                    b.HasKey("Id");
+                b.Navigation("Releases");
 
-                    b.HasIndex("ProjectId", "GitHubRepository", "PullRequestNumber")
-                        .IsUnique()
-                        .HasDatabaseName("IX_RemoteLandingProofs_ProjectId_Repository_PullRequest");
+                b.Navigation("Tasks");
+            });
 
-                    b.HasIndex("ProjectId", "MergeCommitSha");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Milestone", b =>
+            {
+                b.Navigation("Tasks");
+            });
 
-                    b.HasIndex("ProjectId", "TaskId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_RemoteLandingProofs_ProjectId_TaskId");
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Roadmap.Release", b =>
+            {
+                b.Navigation("Milestones");
+            });
 
-                    b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
-                        .WithMany()
-                        .HasForeignKey("ProjectId", "TaskId")
-                        .HasPrincipalKey("ProjectId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskItem", b =>
+            {
+                b.Navigation("Comments");
 
-                    b.ToTable("RemoteLandingProofs");
-                });
+                b.Navigation("Dependencies");
 
+                b.Navigation("Subtasks");
+            });
 #pragma warning restore 612, 618
-        }
     }
 }
