@@ -234,6 +234,12 @@ public sealed class RecoverOperatorTotpHandler(
         tenant.Assign(null, null, unscoped: true);
         await using var db = dbFactory.CreateDbContext(tenant);
         var strategy = db.Database.CreateExecutionStrategy();
+        // Set right before the commit: if the commit applies server-side but the client
+        // sees a transient failure, the re-entered delegate observes TotpEnabled=false.
+        // That state is this same request's success, not an invalid code — the handler
+        // must report success and invalidate sessions instead of locking the operator
+        // out with a misleading error.
+        var maybeCommitted = false;
         return await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
@@ -243,7 +249,15 @@ public sealed class RecoverOperatorTotpHandler(
             var user = await db.Users.FirstOrDefaultAsync(item => item.Id == actor.UserId, ct);
             if (!OperatorTotpRecovery.IsActiveOperator(user) || !user!.TotpEnabled
                 || !user.TryConsumeTotpRecoveryCodeHash(hash))
+            {
+                if (maybeCommitted && user is { TotpEnabled: false })
+                {
+                    // The first attempt committed the recovery; finish this request's contract.
+                    sessionVersions?.Invalidate(user.Id);
+                    return Result.Ok();
+                }
                 return Result.Failure("Recovery code is invalid or has already been used.", ErrorKind.Unauthorized);
+            }
 
             user.ClearTotp();
             user.BumpSessionVersion();
@@ -251,6 +265,7 @@ public sealed class RecoverOperatorTotpHandler(
                 OperatorTotpRecovery.OperatorAuditActor(actor), "account.mfa.recovery_code_used", "User", user.Id.ToString(), null, null,
                 detailsJson: """{"resultCode":"recovery_code_used"}"""));
             await db.SaveChangesAsync(ct);
+            maybeCommitted = true;
             await transaction.CommitAsync(ct);
             sessionVersions?.Invalidate(user.Id);
             return Result.Ok();
