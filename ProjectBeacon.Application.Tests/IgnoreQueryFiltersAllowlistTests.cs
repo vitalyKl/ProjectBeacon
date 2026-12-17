@@ -101,6 +101,27 @@ public sealed class IgnoreQueryFiltersAllowlistTests
             "Production list entries no longer in the solution should be removed:\n" + string.Join("\n", extra));
     }
 
+    [Fact]
+    public void EverySolutionProductionDir_ContributesScannedSources()
+    {
+        // The scan predicate matches the solution's csproj directory text ordinally against
+        // on-disk paths. If a solution entry's directory does not match the on-disk layout
+        // (for example a case-mangled manual sln edit), the project silently drops out of the
+        // scan and the name-only drift test cannot see it. Fail loudly instead: every
+        // production project directory must contribute at least one scanned source file.
+        var root = FindRepositoryRoot();
+        var projectDirs = ReadSolutionProductionDirs(root);
+        Assert.NotEmpty(projectDirs);
+        var coveredDirs = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
+            .Where(relative => !relative.Split('/').Any(segment => segment is "bin" or "obj"))
+            .SelectMany(relative => projectDirs.Where(dir => relative.StartsWith(dir, StringComparison.Ordinal)))
+            .ToHashSet(StringComparer.Ordinal);
+        var uncovered = projectDirs.Except(coveredDirs, StringComparer.Ordinal).OrderBy(dir => dir).ToArray();
+        Assert.True(uncovered.Length == 0,
+            "Solution production project directories contributed no scanned source file; their path in the solution may not match the on-disk layout:\n" + string.Join("\n", uncovered));
+    }
+
     private static (string Path, int Count, string Reason) ParseEntry(string line)
     {
         var parts = line.Split('|', 3);

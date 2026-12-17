@@ -48,6 +48,7 @@ public sealed class AuditEventsReadSiteAllowlistTests
             .Select(ParseEntry)
             .ToDictionary(entry => entry.Path, StringComparer.Ordinal);
 
+        var projectDirs = ReadSolutionProductionDirs(root);
         var actual = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
             .Select(file => new
             {
@@ -57,7 +58,7 @@ public sealed class AuditEventsReadSiteAllowlistTests
             .Where(file =>
             {
                 var segments = file.RelativePath.Split('/');
-                return ProductionProjects.Contains(segments[0])
+                return projectDirs.Any(dir => file.RelativePath.StartsWith(dir, StringComparison.Ordinal))
                     && !segments.Any(segment => segment is "bin" or "obj");
             })
             .Select(file => new
@@ -110,6 +111,27 @@ public sealed class AuditEventsReadSiteAllowlistTests
             "Production list entries no longer in the solution should be removed:\n" + string.Join("\n", extra));
     }
 
+    [Fact]
+    public void EverySolutionProductionDir_ContributesScannedSources()
+    {
+        // The scan predicate matches the solution's csproj directory text ordinally against
+        // on-disk paths. If a solution entry's directory does not match the on-disk layout
+        // (for example a case-mangled manual sln edit), the project silently drops out of the
+        // scan and the name-only drift test cannot see it. Fail loudly instead: every
+        // production project directory must contribute at least one scanned source file.
+        var root = FindRepositoryRoot();
+        var projectDirs = ReadSolutionProductionDirs(root);
+        Assert.NotEmpty(projectDirs);
+        var coveredDirs = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(root, file).Replace('\\', '/'))
+            .Where(relative => !relative.Split('/').Any(segment => segment is "bin" or "obj"))
+            .SelectMany(relative => projectDirs.Where(dir => relative.StartsWith(dir, StringComparison.Ordinal)))
+            .ToHashSet(StringComparer.Ordinal);
+        var uncovered = projectDirs.Except(coveredDirs, StringComparer.Ordinal).OrderBy(dir => dir).ToArray();
+        Assert.True(uncovered.Length == 0,
+            "Solution production project directories contributed no scanned source file; their path in the solution may not match the on-disk layout:\n" + string.Join("\n", uncovered));
+    }
+
     private static (string Path, int Count, string Reason) ParseEntry(string line)
     {
         var parts = line.Split('|', 3);
@@ -119,6 +141,28 @@ public sealed class AuditEventsReadSiteAllowlistTests
             $"Invalid read-site count in allowlist entry: {line}");
         Assert.False(string.IsNullOrWhiteSpace(parts[2]));
         return (parts[0], count, parts[2]);
+    }
+
+    private static HashSet<string> ReadSolutionProductionDirs(string root)
+    {
+        // Scan coverage follows the solution's project directories rather than assuming the
+        // first path segment equals the project name, so a nested layout cannot silently move
+        // a project outside the guard; the drift test pins the name list separately.
+        return File.ReadAllLines(Path.Combine(root, "ProjectBeacon.sln"))
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("Project(", StringComparison.Ordinal))
+            .Select(line => Regex.Match(line, "\"([^\"]+\\.csproj)\""))
+            .Where(match => match.Success)
+            .Select(match => match.Groups[1].Value.Replace('\\', '/'))
+            .Select(csproj => new
+            {
+                Name = Path.GetFileNameWithoutExtension(csproj),
+                Dir = Path.GetDirectoryName(csproj)
+            })
+            .Where(project => !project.Name.EndsWith(".Tests", StringComparison.Ordinal)
+                              && !string.IsNullOrEmpty(project.Dir))
+            .Select(project => project.Dir + "/")
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     private static string FindRepositoryRoot()
