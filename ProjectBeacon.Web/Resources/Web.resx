@@ -4398,4 +4398,10 @@ No Beacon-hosted coding agent.</value>
   <data name="ReadinessStatusBlockedByPolicy" xml:space="preserve">
     <value>BlockedByPolicy</value>
   </data>
+  <data name="ReadinessReasonCredentialRejected" xml:space="preserve">
+    <value>The provider rejected the stored credential.</value>
+  </data>
+  <data name="ReadinessReasonProviderUnreachable" xml:space="preserve">
+    <value>The provider endpoint could not be reached.</value>
+  </data>
 </root>

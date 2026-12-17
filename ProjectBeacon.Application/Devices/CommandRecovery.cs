@@ -181,6 +181,44 @@ public static class CommandRecovery
                 }
             }
         }
+        // Pending probe commands have no queue to advance, but their readiness row stays
+        // Checking until the command resolves: expire them once the owning device stops
+        // reporting so the Worker repairs the row without waiting for a manual re-run.
+        var pendingProbeBefore = now - ProjectGitSyncPreflight.PendingCommandLifetime;
+        var offlineBeforePending = now - TimeSpan.FromSeconds(DaemonDevice.OnlineWindowSeconds);
+        var stalePendingProbes = await db.WorkstationCommands
+            .Where(c => c.Kind == WorkstationCommandKind.ProviderReadinessProbe
+                && c.Status == WorkstationCommandStatus.Pending
+                && c.PendingSince != null
+                && c.PendingSince <= pendingProbeBefore
+                && !db.DaemonDevices.Any(d => d.Id == c.DeviceId
+                    && d.RevokedAt == null
+                    && d.LastHeartbeatAt >= offlineBeforePending))
+            .OrderBy(c => c.CreatedAt)
+            .ToListAsync(ct);
+        foreach (var row in stalePendingProbes)
+        {
+            var error = "Readiness probe stayed pending while its device stopped reporting.";
+            var updated = await db.WorkstationCommands
+                .Where(c => c.Id == row.Id
+                    && c.Status == WorkstationCommandStatus.Pending
+                    && c.Kind == WorkstationCommandKind.ProviderReadinessProbe
+                    && !db.DaemonDevices.Any(d => d.Id == c.DeviceId
+                        && d.RevokedAt == null
+                        && d.LastHeartbeatAt >= offlineBeforePending))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(c => c.Status, WorkstationCommandStatus.Failed)
+                    .SetProperty(c => c.PendingSince, (DateTime?)null)
+                    .SetProperty(c => c.Error, error)
+                    .SetProperty(c => c.CompletedAt, now)
+                    .SetProperty(c => c.LeaseExpiresAt, (DateTime?)null), ct);
+            if (updated == 1)
+            {
+                await CommandCompletions.ApplyAsync(db, row, false, null, error, ct);
+                recovered++;
+            }
+        }
+
         await db.SaveChangesAsync(ct);
 
         // Dispatch only after all recovery effects are durable. Several expired commands

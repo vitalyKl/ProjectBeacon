@@ -297,6 +297,8 @@ else
         ReadinessReason.RateLimited => L["ReadinessReasonRateLimited"].Value,
         ReadinessReason.TargetNotFound => L["ReadinessReasonTargetNotFound"].Value,
         ReadinessReason.WorkstationNotReported => L["ReadinessReasonWorkstationNotReported"].Value,
+        ReadinessReason.CredentialRejected => L["ReadinessReasonCredentialRejected"].Value,
+        ReadinessReason.ProviderUnreachable => L["ReadinessReasonProviderUnreachable"].Value,
         _ => reason.ToString(),
     };
 }

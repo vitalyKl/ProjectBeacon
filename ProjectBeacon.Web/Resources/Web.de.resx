@@ -4380,4 +4380,10 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ReadinessStatusBlockedByPolicy" xml:space="preserve">
     <value>Durch Richtlinie blockiert</value>
   </data>
+  <data name="ReadinessReasonCredentialRejected" xml:space="preserve">
+    <value>Der Anbieter hat die gespeicherten Zugangsdaten abgelehnt.</value>
+  </data>
+  <data name="ReadinessReasonProviderUnreachable" xml:space="preserve">
+    <value>Der Anbieter-Endpunkt ist nicht erreichbar.</value>
+  </data>
 </root>

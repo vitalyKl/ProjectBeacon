@@ -134,8 +134,8 @@ public sealed class CommandDeliveryTests
         var idempotent = all.Where(CommandDelivery.IsIdempotent).ToHashSet();
         var reconcile = all.Where(CommandDelivery.IsReconcileBacked).ToHashSet();
 
-        Assert.Equal(28, all.Length);
-        Assert.Equal(8, atMostOnce.Count);
+        Assert.Equal(29, all.Length);
+        Assert.Equal(9, atMostOnce.Count);
         Assert.Equal(20, idempotent.Count);
         Assert.Equal(5, reconcile.Count);
 
