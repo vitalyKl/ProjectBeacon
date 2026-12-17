@@ -4231,4 +4231,7 @@
   <data name="ReviewerRevoked" xml:space="preserve">
     <value>Назначение ревьюера отозвано.</value>
   </data>
+  <data name="MemberLoadFailed" xml:space="preserve">
+    <value>Не удалось загрузить участников проекта; список назначения может быть неполным.</value>
+  </data>
 </root>

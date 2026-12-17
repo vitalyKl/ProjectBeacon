@@ -4262,4 +4262,7 @@
   <data name="ReviewerRevoked" xml:space="preserve">
     <value>评审人指派已撤销。</value>
   </data>
+  <data name="MemberLoadFailed" xml:space="preserve">
+    <value>无法加载项目成员；指派列表可能不完整。</value>
+  </data>
 </root>

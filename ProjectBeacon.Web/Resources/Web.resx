@@ -4272,4 +4272,7 @@ No Beacon-hosted coding agent.</value>
   <data name="ReviewerRevoked" xml:space="preserve">
     <value>Reviewer assignment revoked.</value>
   </data>
+  <data name="MemberLoadFailed" xml:space="preserve">
+    <value>Could not load the project members; the assign list may be incomplete.</value>
+  </data>
 </root>

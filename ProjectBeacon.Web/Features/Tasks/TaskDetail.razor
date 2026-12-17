@@ -347,6 +347,15 @@ else
             }
             @if (_isAdmin)
             {
+                @if (_membersLoadFailed)
+                {
+                    @* A member-list fault must not render as a healthy empty dropdown. *@
+                    <MudAlert Severity="Severity.Warning" Dense="true" data-testid="member-load-failed">
+                        @L["MemberLoadFailed"]
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="OnRetryReviewers"
+                                   Disabled="_busy">@L["Retry"]</MudButton>
+                    </MudAlert>
+                }
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-2">
                     <MudSelect T="Guid?" Value="_assigneeUserId" ValueChanged="OnAssigneeChanged"
                                Label="@L["AssignReviewer"]" Dense="true" Margin="Margin.Dense"
@@ -642,6 +651,7 @@ else
     private bool _canManageTaskSteps;
     private IReadOnlyList<TaskReviewerAssignmentDto>? _reviewers;
     private bool _reviewersLoadFailed;
+    private bool _membersLoadFailed;
     private IReadOnlyList<ProjectMemberDto> _allMembers = [];
     private Guid? _assigneeUserId;
     private bool _gitSyncCommandPending;
@@ -1145,12 +1155,16 @@ else
                 new GetProjectMembersCommand(
                     new GetProjectMembersRequest(_task.ProjectId), _actorContext));
             if (members.Success && members.Value is not null)
+            {
                 _allMembers = members.Value.ToList();
+                _membersLoadFailed = false;
+            }
         }
         catch (Exception exception)
         {
             Logger.LogWarning(
                 exception, "Project member list failed for task {TaskId}; assign candidates stay empty.", TaskId);
+            _membersLoadFailed = true;
         }
     }
 
@@ -1173,6 +1187,9 @@ else
 
     private async Task OnRetryReviewers()
     {
+        if (_busy)
+            return;
+
         _busy = true;
         try
         {
@@ -1186,7 +1203,7 @@ else
 
     private async Task OnAssignReviewer()
     {
-        if (_task is null || _assigneeUserId is not { } reviewerUserId)
+        if (_busy || _task is null || _assigneeUserId is not { } reviewerUserId)
             return;
 
         _busy = true;
@@ -1215,7 +1232,7 @@ else
 
     private async Task OnRevokeReviewer(Guid reviewerUserId)
     {
-        if (_task is null)
+        if (_busy || _task is null)
             return;
 
         _busy = true;

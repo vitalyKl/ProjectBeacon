@@ -4254,4 +4254,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ReviewerRevoked" xml:space="preserve">
     <value>Reviewer-Zuweisung widerrufen.</value>
   </data>
+  <data name="MemberLoadFailed" xml:space="preserve">
+    <value>Die Projektmitglieder konnten nicht geladen werden; die Zuweisungsliste ist u. U. unvollständig.</value>
+  </data>
 </root>
