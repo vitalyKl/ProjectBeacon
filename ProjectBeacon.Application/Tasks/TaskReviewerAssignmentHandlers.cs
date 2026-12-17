@@ -125,6 +125,15 @@ public sealed class AssignTaskReviewerHandler
                 : Result.Failure<TaskReviewerAssignmentDto>(
                     "Could not save the reviewer assignment; try again.");
         }
+        catch (DbUpdateException)
+        {
+            // Non-unique save failures (concurrent task deletion via cascade FK, RLS
+            // denial, provider faults) stay contained as a retryable rejection instead of
+            // tearing down the Blazor circuit; the unique branch above owns the business
+            // rejection. ChatHandlers keeps this two-shape fallback.
+            return Result.Failure<TaskReviewerAssignmentDto>(
+                "Could not save the reviewer assignment; try again.");
+        }
 
         return Result.Ok(new TaskReviewerAssignmentDto(
             assignment.Id, assignment.TaskId, assignment.ReviewerUserId,

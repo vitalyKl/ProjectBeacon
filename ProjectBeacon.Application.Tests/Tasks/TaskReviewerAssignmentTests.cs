@@ -323,6 +323,32 @@ public sealed class TaskReviewerAssignmentTests : IDisposable
     }
 
     [Fact]
+    public async Task Assign_NonUniqueSaveFailure_StaysContainedAsRetryableRejection()
+    {
+        // A concurrent task deletion (cascade FK) or a provider fault arrives as a
+        // non-unique DbUpdateException; the handler must contain it as a retryable
+        // rejection instead of tearing down the caller's circuit.
+        await _db.Database.ExecuteSqlRawAsync(
+            """
+            CREATE TRIGGER trg_reviewer_assign_fk
+            BEFORE INSERT ON "TaskReviewerAssignments"
+            BEGIN
+                SELECT RAISE(ABORT, 'violates foreign key constraint');
+            END;
+            """,
+            TestContext.Current.CancellationToken);
+
+        var handler = new AssignTaskReviewerHandler(
+            HandlerSqlite.Factory(_connection), new AuthorizationService(), new EfAuditWriter());
+        var result = await handler.HandleAsync(
+            new AssignTaskReviewerCommand(
+                new AssignTaskReviewerRequest(_taskId, _memberId), Actor(_ownerId)),
+            TestContext.Current.CancellationToken);
+        Assert.False(result.Success);
+        Assert.Contains("try again", result.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task ActiveAssignmentIndex_AdmitsOnlyOneRowPerTaskReviewerPair()
     {
         // Pins the partial unique index behind the race conversion: a second active row
