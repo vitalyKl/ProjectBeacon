@@ -66,57 +66,62 @@ public sealed class BillingPlanAdminService(
         var normalized = NormalizeAndValidate(request);
         var tenant = GlobalTenant();
         await using var db = dbFactory.CreateDbContext(tenant);
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-
-        var plan = await db.BillingPlans.SingleOrDefaultAsync(item => item.Key == normalized.Key, ct);
-        var created = plan is null;
-        if (plan is null)
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            plan = BillingPlan.Create(
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
+            var plan = await db.BillingPlans.SingleOrDefaultAsync(item => item.Key == normalized.Key, ct);
+            var created = plan is null;
+            if (plan is null)
+            {
+                plan = BillingPlan.Create(
+                    normalized.Key,
+                    normalized.Name,
+                    (short)normalized.Cadence,
+                    normalized.PriceMinor,
+                    normalized.Currency,
+                    JsonSerializer.Serialize(normalized.Limits, JsonOptions),
+                    JsonSerializer.Serialize(normalized.Features, JsonOptions),
+                    normalized.IsActive,
+                    now);
+                db.BillingPlans.Add(plan);
+            }
+            else
+            {
+                plan.Update(
+                    normalized.Name,
+                    (short)normalized.Cadence,
+                    normalized.PriceMinor,
+                    normalized.Currency,
+                    JsonSerializer.Serialize(normalized.Limits, JsonOptions),
+                    JsonSerializer.Serialize(normalized.Features, JsonOptions),
+                    normalized.IsActive,
+                    now);
+            }
+
+            var audit = AuditEvent.Create(
+                now.UtcDateTime,
+                AuditActorKind.Human,
+                actor.UserId,
+                null,
+                null,
+                created ? "platform.billing_plan.created" : "platform.billing_plan.updated",
+                "BillingPlan",
                 normalized.Key,
-                normalized.Name,
-                (short)normalized.Cadence,
-                normalized.PriceMinor,
-                normalized.Currency,
-                JsonSerializer.Serialize(normalized.Limits, JsonOptions),
-                JsonSerializer.Serialize(normalized.Features, JsonOptions),
-                normalized.IsActive,
-                now);
-            db.BillingPlans.Add(plan);
-        }
-        else
-        {
-            plan.Update(
-                normalized.Name,
-                (short)normalized.Cadence,
-                normalized.PriceMinor,
-                normalized.Currency,
-                JsonSerializer.Serialize(normalized.Limits, JsonOptions),
-                JsonSerializer.Serialize(normalized.Features, JsonOptions),
-                normalized.IsActive,
-                now);
-        }
+                null,
+                null,
+                AuditOutcome.Success,
+                detailsJson: created
+                    ? """{"resultCode":"plan_created"}"""
+                    : """{"resultCode":"plan_updated"}""");
+            auditWriter.Stage(db, audit);
 
-        var audit = AuditEvent.Create(
-            now.UtcDateTime,
-            AuditActorKind.Human,
-            actor.UserId,
-            null,
-            null,
-            created ? "platform.billing_plan.created" : "platform.billing_plan.updated",
-            "BillingPlan",
-            normalized.Key,
-            null,
-            null,
-            AuditOutcome.Success,
-            detailsJson: created
-                ? """{"resultCode":"plan_created"}"""
-                : """{"resultCode":"plan_updated"}""");
-        auditWriter.Stage(db, audit);
-
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return ToContract(plan);
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return ToContract(plan);
+        });
     }
 
     private static NormalizedPlan NormalizeAndValidate(SaveBillingPlanRequest request)
