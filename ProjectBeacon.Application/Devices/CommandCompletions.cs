@@ -20,9 +20,10 @@ internal static class CommandCompletions
     ];
 
     public static async Task ApplyAsync(
-        IBeaconDb db, WorkstationCommand row, bool success, string? resultJson, string? error, CancellationToken ct)
+        IBeaconDb db, WorkstationCommand row, bool success, string? resultJson, string? error, CancellationToken ct,
+        ICommandCompletion[]? effects = null)
     {
-        foreach (var effect in Effects)
+        foreach (var effect in effects ?? Effects)
             await effect.ApplyAsync(db, row, success, resultJson, error, ct);
     }
 
