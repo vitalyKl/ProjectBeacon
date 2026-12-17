@@ -41,7 +41,7 @@
     }
     else if (_items.Count == 0)
     {
-        <MudText Typo="Typo.body2">@L["AttentionEmpty"]</MudText Class="mud-text-secondary">
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["AttentionEmpty"]</MudText>
         @* A full page whose items all resolved stale still yields a cursor; without this
            control the older actionable pointers behind it would be unreachable. *@
         @if (_cursor is not null)

@@ -588,7 +588,7 @@ else
                                    Class="justify-start mt-1" OnClick="@(() => OnReadWorkspaceSection(section.Key))">
                             <MudStack Spacing="0" AlignItems="AlignItems.Start" Class="text-left">
                                 <MudText Typo="Typo.body2">@section.Title</MudText>
-                                <MudText Typo="Typo.caption">@section.Key · @section.Kind · r@section.Revision</MudText Class="mud-text-secondary">
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@section.Key · @section.Kind · r@section.Revision</MudText>
                                 <MudText Typo="Typo.caption">@section.Abstract</MudText>
                             </MudStack>
                         </MudButton>

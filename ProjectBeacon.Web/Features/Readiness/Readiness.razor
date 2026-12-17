@@ -38,7 +38,7 @@ else if (!string.IsNullOrWhiteSpace(_error))
 }
 else if (_items.Count == 0)
 {
-    <MudText Typo="Typo.body2">@L["ReadinessNoItems"]</MudText Class="mud-text-secondary">
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["ReadinessNoItems"]</MudText>
 }
 else
 {
@@ -51,7 +51,7 @@ else
                     <StatusChip Color="@StatusColor(item.Status)" Label="@StatusLabel(item.Status)" />
                     @if (item.Reason != ReadinessReason.None)
                     {
-                        <MudText Typo="Typo.caption">@ReasonLabel(item.Reason)</MudText Class="mud-text-secondary">
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@ReasonLabel(item.Reason)</MudText>
                     }
                     @if (item.Stale)
                     {
