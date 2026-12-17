@@ -717,6 +717,7 @@
             "pipeline" => segment == "task" && _pipelineHref.Contains(path, StringComparison.OrdinalIgnoreCase),
             "chat" => segment == "chat",
             "inbox" => segment == "inbox",
+            "attention" => segment == "attention",
             "settings" => segment == "settings" && !path.StartsWith("settings/agents", StringComparison.OrdinalIgnoreCase)
                 && !path.StartsWith("settings/workstations", StringComparison.OrdinalIgnoreCase),
             _ => false

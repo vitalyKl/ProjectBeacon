@@ -101,9 +101,17 @@
     private IReadOnlyList<AttentionItemDto> _items = [];
     private string? _cursor;
     private int _unreadCount;
+    private int _quietFailures;
     private bool _loading = true;
     private bool _busy;
     private string? _error;
+
+    /// <summary>
+    /// Consecutive background refresh failures before the page surfaces the load error
+    /// instead of keeping a stale list silently on screen (the repo's other poll pages
+    /// escalate persistent background failures the same way).
+    /// </summary>
+    private const int QuietFailureEscalation = 3;
 
     protected override async Task OnInitializedAsync()
     {
@@ -125,7 +133,12 @@
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
             while (await timer.WaitForNextTickAsync(ct))
+            {
                 await Reload(quiet: true);
+                // Fire-and-forget continuations do not auto-render; the poll must notify
+                // the circuit or the refreshed feed stays invisible on screen.
+                await InvokeAsync(StateHasChanged);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -138,6 +151,14 @@
         if (_busy)
             return;
 
+        // A quiet poll must not silently collapse the user's Load More expansion: the
+        // expanded view keeps its pages until an explicit action or a manual Refresh.
+        if (quiet && _cursor is not null)
+        {
+            await RefreshUnreadCountOnlyAsync();
+            return;
+        }
+
         _busy = true;
         if (!quiet)
         {
@@ -147,13 +168,14 @@
 
         try
         {
-            _cursor = null;
             var page = await ListAttention.HandleAsync(
                 new ListCustomerAttentionItemsQuery(_actor, null, null, 20));
             _items = page.Items;
             _cursor = page.NextCursor;
             _unreadCount = await UnreadCount.HandleAsync(
                 new GetCustomerAttentionUnreadCountQuery(_actor, null));
+            _error = null;
+            _quietFailures = 0;
         }
         catch (Exception exception)
         {
@@ -162,14 +184,43 @@
                 "Attention feed reload failed (quiet={Quiet}).",
                 quiet);
             if (!quiet)
+            {
                 _error = Notifications.FormatDiagnosticMessage(
                     "AttentionLoadUnavailable",
                     Notifications.LogException(
                         exception, "load the attention feed", new { }));
+            }
+            else if (++_quietFailures >= QuietFailureEscalation && _error is null)
+            {
+                _error = L["AttentionLoadUnavailable"].Value;
+            }
         }
         finally
         {
             _loading = false;
+            _busy = false;
+        }
+    }
+
+    private async Task RefreshUnreadCountOnlyAsync()
+    {
+        _busy = true;
+        try
+        {
+            _unreadCount = await UnreadCount.HandleAsync(
+                new GetCustomerAttentionUnreadCountQuery(_actor, null));
+            _quietFailures = 0;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(
+                exception,
+                "Attention unread-count refresh failed.");
+            if (++_quietFailures >= QuietFailureEscalation && _error is null)
+                _error = L["AttentionLoadUnavailable"].Value;
+        }
+        finally
+        {
             _busy = false;
         }
     }
@@ -208,7 +259,7 @@
             _busy = false;
         }
 
-        await Reload(quiet: true);
+        await Reload();
     }
 
     private async Task OnDismiss(Guid itemId)
@@ -226,7 +277,7 @@
             _busy = false;
         }
 
-        await Reload(quiet: true);
+        await Reload();
     }
 
     private string EventLabel(AttentionItemDto item) => item.SourceKind switch
