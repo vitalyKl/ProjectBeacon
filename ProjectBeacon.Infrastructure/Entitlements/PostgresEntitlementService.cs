@@ -161,73 +161,82 @@ public sealed class PostgresEntitlementService(
         if (!await db.Orgs.AnyAsync(org => org.Id == request.OrgId, ct))
             return Result.Failure<OrganizationEntitlement>("Organization not found.", ErrorKind.NotFound);
 
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var connection = db.Database.GetDbConnection();
-        await EntitlementCapacityLock.AcquireOrganizationAsync(
-            db.Database, transaction, request.OrgId, ct);
-
-        var replacedEntitlementIds = new List<Guid>();
-        await using (var revoke = connection.CreateCommand())
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            revoke.Transaction = transaction.GetDbTransaction();
-            revoke.CommandText = """
-                UPDATE "OrganizationEntitlements"
-                SET "Status" = @revoked, "UpdatedAtUtc" = @now
-                WHERE "OrgId" = @org_id AND "Status" IN (@active, @scheduled)
-                RETURNING "Id"
-                """;
-            Add(revoke, "revoked", DbType.Int16, (short)EntitlementStatus.Revoked);
-            Add(revoke, "now", DbType.DateTimeOffset, now);
-            Add(revoke, "org_id", DbType.Guid, request.OrgId);
-            Add(revoke, "active", DbType.Int16, (short)EntitlementStatus.Active);
-            Add(revoke, "scheduled", DbType.Int16, (short)EntitlementStatus.Scheduled);
-            await using var reader = await revoke.ExecuteReaderAsync(ct);
-            while (await reader.ReadAsync(ct))
-                replacedEntitlementIds.Add(reader.GetGuid(0));
-        }
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var connection = db.Database.GetDbConnection();
+            await EntitlementCapacityLock.AcquireOrganizationAsync(
+                db.Database, transaction, request.OrgId, ct);
 
-        await using (var insert = connection.CreateCommand())
-        {
-            insert.Transaction = transaction.GetDbTransaction();
-            insert.CommandText = """
-                INSERT INTO "OrganizationEntitlements"
-                    ("Id", "OrgId", "Source", "Status", "StartsAtUtc", "EndsAtUtc",
-                     "LimitsJson", "FeaturesJson", "SourceReference", "GrantedByUserId",
-                     "Reason", "CreatedAtUtc", "UpdatedAtUtc")
-                VALUES
-                    (@id, @org_id, @source, @status, @starts, @ends,
-                     CAST(@limits AS jsonb), CAST(@features AS jsonb), NULL, @actor_id,
-                     @reason, @now, @now)
-                """;
-            Add(insert, "id", DbType.Guid, id);
-            Add(insert, "org_id", DbType.Guid, request.OrgId);
-            Add(insert, "source", DbType.Int16, (short)MapSource(request.Source));
-            Add(insert, "status", DbType.Int16, (short)status);
-            Add(insert, "starts", DbType.DateTimeOffset, request.StartsAtUtc);
-            Add(insert, "ends", DbType.DateTimeOffset, request.EndsAtUtc);
-            Add(insert, "limits", DbType.String, JsonSerializer.Serialize(limits, JsonOptions));
-            Add(insert, "features", DbType.String, JsonSerializer.Serialize(features, JsonOptions));
-            Add(insert, "actor_id", DbType.Guid, actor.UserId);
-            Add(insert, "reason", DbType.String, request.Reason.Trim());
-            Add(insert, "now", DbType.DateTimeOffset, now);
-            await insert.ExecuteNonQueryAsync(ct);
-        }
+            var replacedEntitlementIds = new List<Guid>();
+            await using (var revoke = connection.CreateCommand())
+            {
+                revoke.Transaction = transaction.GetDbTransaction();
+                revoke.CommandText = """
+                    UPDATE "OrganizationEntitlements"
+                    SET "Status" = @revoked, "UpdatedAtUtc" = @now
+                    WHERE "OrgId" = @org_id AND "Status" IN (@active, @scheduled)
+                    RETURNING "Id"
+                    """;
+                Add(revoke, "revoked", DbType.Int16, (short)EntitlementStatus.Revoked);
+                Add(revoke, "now", DbType.DateTimeOffset, now);
+                Add(revoke, "org_id", DbType.Guid, request.OrgId);
+                Add(revoke, "active", DbType.Int16, (short)EntitlementStatus.Active);
+                Add(revoke, "scheduled", DbType.Int16, (short)EntitlementStatus.Scheduled);
+                await using var reader = await revoke.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                    replacedEntitlementIds.Add(reader.GetGuid(0));
+            }
 
-        foreach (var replacedId in replacedEntitlementIds)
-        {
-            auditWriter.Stage(db, Audit(actor, "organization.entitlement.replaced",
-                "OrganizationEntitlement", replacedId, request.OrgId, now.UtcDateTime,
-                """{"previousState":"ActiveOrScheduled","newState":"Revoked"}"""));
-        }
-        auditWriter.Stage(db, Audit(actor, "organization.entitlement.granted",
-            "OrganizationEntitlement", id, request.OrgId, now.UtcDateTime,
-            """{"newState":"Granted"}"""));
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+            // The entitlement id is minted once, outside the retried section: if the first
+            // attempt's commit actually applied, the retry re-inserts the same primary key,
+            // collides loudly, and rolls back, leaving the first attempt's grant as the
+            // single consistent state.
+            await using (var insert = connection.CreateCommand())
+            {
+                insert.Transaction = transaction.GetDbTransaction();
+                insert.CommandText = """
+                    INSERT INTO "OrganizationEntitlements"
+                        ("Id", "OrgId", "Source", "Status", "StartsAtUtc", "EndsAtUtc",
+                         "LimitsJson", "FeaturesJson", "SourceReference", "GrantedByUserId",
+                         "Reason", "CreatedAtUtc", "UpdatedAtUtc")
+                    VALUES
+                        (@id, @org_id, @source, @status, @starts, @ends,
+                         CAST(@limits AS jsonb), CAST(@features AS jsonb), NULL, @actor_id,
+                         @reason, @now, @now)
+                    """;
+                Add(insert, "id", DbType.Guid, id);
+                Add(insert, "org_id", DbType.Guid, request.OrgId);
+                Add(insert, "source", DbType.Int16, (short)MapSource(request.Source));
+                Add(insert, "status", DbType.Int16, (short)status);
+                Add(insert, "starts", DbType.DateTimeOffset, request.StartsAtUtc);
+                Add(insert, "ends", DbType.DateTimeOffset, request.EndsAtUtc);
+                Add(insert, "limits", DbType.String, JsonSerializer.Serialize(limits, JsonOptions));
+                Add(insert, "features", DbType.String, JsonSerializer.Serialize(features, JsonOptions));
+                Add(insert, "actor_id", DbType.Guid, actor.UserId);
+                Add(insert, "reason", DbType.String, request.Reason.Trim());
+                Add(insert, "now", DbType.DateTimeOffset, now);
+                await insert.ExecuteNonQueryAsync(ct);
+            }
 
-        return Result.Ok(new OrganizationEntitlement(id, request.OrgId, MapSource(request.Source), status,
-            request.StartsAtUtc, request.EndsAtUtc, limits,
-            new HashSet<string>(features, StringComparer.Ordinal), null, actor.UserId, request.Reason.Trim()));
+            foreach (var replacedId in replacedEntitlementIds)
+            {
+                auditWriter.Stage(db, Audit(actor, "organization.entitlement.replaced",
+                    "OrganizationEntitlement", replacedId, request.OrgId, now.UtcDateTime,
+                    """{"previousState":"ActiveOrScheduled","newState":"Revoked"}"""));
+            }
+            auditWriter.Stage(db, Audit(actor, "organization.entitlement.granted",
+                "OrganizationEntitlement", id, request.OrgId, now.UtcDateTime,
+                """{"newState":"Granted"}"""));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+
+            return Result.Ok(new OrganizationEntitlement(id, request.OrgId, MapSource(request.Source), status,
+                request.StartsAtUtc, request.EndsAtUtc, limits,
+                new HashSet<string>(features, StringComparer.Ordinal), null, actor.UserId, request.Reason.Trim()));
+        });
     }
 
     public async Task<Result> RevokeAsync(
