@@ -108,81 +108,132 @@ public class CreateProjectHandler : ICommandHandler<CreateProjectCommand, Result
             authDb.Database.ProviderName,
             "Npgsql.EntityFrameworkCore.PostgreSQL",
             StringComparison.Ordinal);
-        await using var capacityTransaction = _entitlements is null || !supportsOrganizationAdvisoryLocks
-            ? null
-            : await authDb.Database.BeginTransactionAsync(ct);
-        if (capacityTransaction is not null)
-            await EntitlementCapacityLock.AcquireOrganizationAsync(
-                authDb.Database, capacityTransaction, orgId, ct);
 
-        if (_entitlements is not null)
+        // The capacity transaction and its advisory lock run inside the execution strategy:
+        // the production Npgsql options register EnableRetryOnFailure, whose retrying strategy
+        // rejects user-initiated transactions started outside it (the wrapping ClaimTaskHandler
+        // and the Worker purge use). Without it, project creation fails on PostgreSQL.
+        Result<ProjectDto>? capacityFailure = null;
+        Domain.Entities.Projects.Project? created = null;
+        // The project row commits on writeDb (a separate connection) before the capacity
+        // transaction commits on authDb. A transient failure between the two commits would
+        // otherwise re-enter the delegate and insert a second project; the flag makes the
+        // insert at-most-once across strategy retries.
+        Domain.Entities.Projects.Project? savedProject = null;
+        var strategy = authDb.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            // Projects in Trash do not consume active project capacity. The same
-            // organization lock serializes this reservation with other capacity writers.
-            var currentUsage = await authDb.Projects.IgnoreQueryFilters()
-                .LongCountAsync(item => item.OrgId == orgId && item.DeletedAtUtc == null, ct);
-            var quota = await _entitlements.EvaluateAsync(
-                orgId,
-                new EntitlementRequirement(
-                    EntitlementFeatureKeys.Core,
-                    EntitlementLimitKeys.Projects,
-                    CurrentUsage: currentUsage),
-                ct);
-            if (!quota.Success)
-                return Result.Failure<ProjectDto>(
-                    quota.Error ?? "Organization project capacity could not be verified.",
-                    quota.ErrorCode ?? ErrorCodes.Unavailable,
-                    quota.Kind == ErrorKind.None ? ErrorKind.Unavailable : quota.Kind);
-
-            var decision = quota.Value;
-            if (decision is null)
-                return Result.Failure<ProjectDto>(
-                    "Organization project capacity could not be verified.",
-                    ErrorCodes.Unavailable,
-                    ErrorKind.Unavailable);
-            if (!decision.Allowed)
+            if (savedProject is not null)
             {
-                if (decision.ReasonCode == "limit_exceeded")
-                    return Result.Failure<ProjectDto>(
-                        "The organization project limit has been reached.",
-                        "entitlement_limit_exceeded",
-                        ErrorKind.Conflict);
-                return Result.Failure<ProjectDto>(
-                    "The organization is not entitled to create projects.",
-                    "entitlement_feature_required",
-                    ErrorKind.Forbidden);
+                // A previous attempt already committed the reservation; re-entering the
+                // delegate must not mint a second project row.
+                created = savedProject;
+                return;
             }
-        }
 
-        var project = Domain.Entities.Projects.Project.Create(command.Request.Name, command.Request.Description, orgId);
+            // A retried attempt must not reuse authDb's connection: the RLS connection
+            // interceptor resets the tenant GUCs from the ambient scope when a dropped
+            // connection reopens, and nothing re-applies the organization window outside
+            // CreateDbContext — a re-entered count on the stale connection would read
+            // zero under FORCE RLS and silently bypass the project limit. A fresh
+            // capacity context per attempt keeps the count under the correct RLS scope.
+            var capWindow = new TenantContext();
+            capWindow.Assign(null, orgId, unscoped: false);
+            await using var capDb = _dbFactory.CreateDbContext(capWindow);
+            await using var capacityTransaction = _entitlements is null || !supportsOrganizationAdvisoryLocks
+                ? null
+                : await capDb.Database.BeginTransactionAsync(ct);
+            if (capacityTransaction is not null)
+                await EntitlementCapacityLock.AcquireOrganizationAsync(
+                    capDb.Database, capacityTransaction, orgId, ct);
 
-        window.Assign(project.Id, orgId, _tenant.Unscoped);
-        await using var writeDb = _dbFactory.CreateDbContext(window);
-        writeDb.Projects.Add(project);
-        if (command.Actor.UserId is { } ownerId)
-            writeDb.ProjectMembers.Add(ProjectMember.Create(project.Id, ownerId, MemberRole.Owner));
-        SeedStarterLabels(writeDb, project.Id);
-        _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
-            command.Actor,
-            "project.created",
-            "Project",
-            project.Id.ToString(),
-            orgId,
-            project.Id,
-            detailsJson: """{"newState":"Active"}"""));
-        var saved = await _contentWriter.SaveAsync(
-            writeDb,
-            project,
-            command.Actor.UserId is null ? null : "Human",
-            command.Actor.UserId?.ToString(),
-            ct);
-        if (!saved.Success)
-            return Result.Failure<ProjectDto>(saved.Error ?? "Project description version could not be saved.", ErrorKind.Conflict);
+            if (_entitlements is not null)
+            {
+                // Projects in Trash do not consume active project capacity. The same
+                // organization lock serializes this reservation with other capacity writers.
+                var currentUsage = await capDb.Projects.IgnoreQueryFilters()
+                    .LongCountAsync(item => item.OrgId == orgId && item.DeletedAtUtc == null, ct);
+                var quota = await _entitlements.EvaluateAsync(
+                    orgId,
+                    new EntitlementRequirement(
+                        EntitlementFeatureKeys.Core,
+                        EntitlementLimitKeys.Projects,
+                        CurrentUsage: currentUsage),
+                    ct);
+                if (!quota.Success)
+                {
+                    capacityFailure = Result.Failure<ProjectDto>(
+                        quota.Error ?? "Organization project capacity could not be verified.",
+                        quota.ErrorCode ?? ErrorCodes.Unavailable,
+                        quota.Kind == ErrorKind.None ? ErrorKind.Unavailable : quota.Kind);
+                    return;
+                }
 
-        if (capacityTransaction is not null)
-            await capacityTransaction.CommitAsync(ct);
+                var decision = quota.Value;
+                if (decision is null)
+                {
+                    capacityFailure = Result.Failure<ProjectDto>(
+                        "Organization project capacity could not be verified.",
+                        ErrorCodes.Unavailable,
+                        ErrorKind.Unavailable);
+                    return;
+                }
+                if (!decision.Allowed)
+                {
+                    if (decision.ReasonCode == "limit_exceeded")
+                        capacityFailure = Result.Failure<ProjectDto>(
+                            "The organization project limit has been reached.",
+                            "entitlement_limit_exceeded",
+                            ErrorKind.Conflict);
+                    else
+                        capacityFailure = Result.Failure<ProjectDto>(
+                            "The organization is not entitled to create projects.",
+                            "entitlement_feature_required",
+                            ErrorKind.Forbidden);
+                    return;
+                }
+            }
 
-        return Result.Ok(MapToDto(project));
+            var project = Domain.Entities.Projects.Project.Create(
+                command.Request.Name, command.Request.Description, orgId);
+            window.Assign(project.Id, orgId, _tenant.Unscoped);
+            await using var writeDb = _dbFactory.CreateDbContext(window);
+            writeDb.Projects.Add(project);
+            if (command.Actor.UserId is { } ownerId)
+                writeDb.ProjectMembers.Add(ProjectMember.Create(project.Id, ownerId, MemberRole.Owner));
+            SeedStarterLabels(writeDb, project.Id);
+            _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
+                command.Actor,
+                "project.created",
+                "Project",
+                project.Id.ToString(),
+                orgId,
+                project.Id,
+                detailsJson: """{"newState":"Active"}"""));
+            var saved = await _contentWriter.SaveAsync(
+                writeDb,
+                project,
+                command.Actor.UserId is null ? null : "Human",
+                command.Actor.UserId?.ToString(),
+                ct);
+            if (!saved.Success)
+            {
+                capacityFailure = Result.Failure<ProjectDto>(
+                    saved.Error ?? "Project description version could not be saved.",
+                    ErrorKind.Conflict);
+                return;
+            }
+
+            savedProject = project;
+            // The lock stays held until the reservation is committed.
+            if (capacityTransaction is not null)
+                await capacityTransaction.CommitAsync(ct);
+            created = project;
+        });
+        if (capacityFailure is not null)
+            return capacityFailure;
+
+        return Result.Ok(MapToDto(created!));
     }
 
     private async Task<bool> CanCreateInOrgAsync(IBeaconDb db, ActorContext actor, Guid orgId, CancellationToken ct)
