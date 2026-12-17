@@ -102,6 +102,7 @@
     private string? _cursor;
     private int _unreadCount;
     private int _quietFailures;
+    private bool _expanded;
     private bool _loading = true;
     private bool _busy;
     private string? _error;
@@ -153,7 +154,9 @@
 
         // A quiet poll must not silently collapse the user's Load More expansion: the
         // expanded view keeps its pages until an explicit action or a manual Refresh.
-        if (quiet && _cursor is not null)
+        // The flag tracks a real expansion, not the mere presence of a next-page cursor,
+        // so users with more than one page keep a live list refresh.
+        if (quiet && _expanded)
         {
             await RefreshUnreadCountOnlyAsync();
             return;
@@ -164,6 +167,7 @@
         {
             _loading = true;
             _error = null;
+            _expanded = false;
         }
 
         try
@@ -210,6 +214,7 @@
             _unreadCount = await UnreadCount.HandleAsync(
                 new GetCustomerAttentionUnreadCountQuery(_actor, null));
             _quietFailures = 0;
+            _error = null;
         }
         catch (Exception exception)
         {
@@ -237,6 +242,7 @@
                 new ListCustomerAttentionItemsQuery(_actor, null, cursor, 20));
             _items = [.. _items, .. page.Items];
             _cursor = page.NextCursor;
+            _expanded = true;
         }
         finally
         {
