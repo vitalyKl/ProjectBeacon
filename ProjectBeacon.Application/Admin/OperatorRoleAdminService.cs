@@ -45,31 +45,46 @@ public sealed class OperatorRoleAdminService(
             return authorization;
 
         await using var db = dbFactory.CreateDbContext(GlobalTenant());
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await AcquireMutationLockAsync(db, transaction, ct);
+        var strategy = db.Database.CreateExecutionStrategy();
+        // Set right before the commit: when the commit applies server-side but the client
+        // sees a transient failure, the re-entered delegate observes the already-assigned
+        // role. That is this same request's success — invalidate sessions and report Ok
+        // instead of skipping the post-commit side effect.
+        var maybeCommitted = false;
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await AcquireMutationLockAsync(db, transaction, ct);
 
-        var user = await db.Users.FirstOrDefaultAsync(item => item.Id == targetUserId, ct);
-        if (user is null)
-            return Result.Failure("Account not found.", ErrorKind.NotFound);
-        if (user.IsDisabled)
-            return Result.Failure("A disabled account cannot be assigned an operator role.", ErrorKind.Conflict);
+            var user = await db.Users.FirstOrDefaultAsync(item => item.Id == targetUserId, ct);
+            if (user is null)
+                return Result.Failure("Account not found.", ErrorKind.NotFound);
+            if (user.IsDisabled)
+                return Result.Failure("A disabled account cannot be assigned an operator role.", ErrorKind.Conflict);
 
-        var previousRole = ParseRole(user.OperatorRole);
-        if (previousRole == role)
+            var previousRole = ParseRole(user.OperatorRole);
+            if (previousRole == role)
+            {
+                if (maybeCommitted)
+                    sessionVersions?.Invalidate(user.Id);
+                return Result.Ok();
+            }
+
+            if (previousRole == OperatorRole.SystemAdministrator
+                && role != OperatorRole.SystemAdministrator
+                && await CountActiveSystemAdministratorsAsync(db, ct) <= 1)
+                return Result.Failure("The last active SystemAdministrator cannot be demoted.", ErrorKind.Conflict);
+
+            user.AssignOperatorRole(role.ToString());
+            StageAudit(db, actor, user.Id, "platform.operator_role.assigned",
+                previousRole?.ToString() ?? "None", role.ToString());
+            await db.SaveChangesAsync(ct);
+            maybeCommitted = true;
+            await transaction.CommitAsync(ct);
+            sessionVersions?.Invalidate(user.Id);
             return Result.Ok();
-
-        if (previousRole == OperatorRole.SystemAdministrator
-            && role != OperatorRole.SystemAdministrator
-            && await CountActiveSystemAdministratorsAsync(db, ct) <= 1)
-            return Result.Failure("The last active SystemAdministrator cannot be demoted.", ErrorKind.Conflict);
-
-        user.AssignOperatorRole(role.ToString());
-        StageAudit(db, actor, user.Id, "platform.operator_role.assigned",
-            previousRole?.ToString() ?? "None", role.ToString());
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        sessionVersions?.Invalidate(user.Id);
-        return Result.Ok();
+        });
     }
 
     public async Task<Result> RemoveAsync(
@@ -80,27 +95,44 @@ public sealed class OperatorRoleAdminService(
             return authorization;
 
         await using var db = dbFactory.CreateDbContext(GlobalTenant());
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await AcquireMutationLockAsync(db, transaction, ct);
+        var strategy = db.Database.CreateExecutionStrategy();
+        // Same commit-ambiguity discipline as AssignAsync: a re-entered delegate that sees
+        // no role has this request's already-committed removal behind it — finish the
+        // contract (invalidate sessions, report success) instead of a misleading Conflict.
+        var maybeCommitted = false;
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await AcquireMutationLockAsync(db, transaction, ct);
 
-        var user = await db.Users.FirstOrDefaultAsync(item => item.Id == targetUserId, ct);
-        if (user is null)
-            return Result.Failure("Account not found.", ErrorKind.NotFound);
+            var user = await db.Users.FirstOrDefaultAsync(item => item.Id == targetUserId, ct);
+            if (user is null)
+                return Result.Failure("Account not found.", ErrorKind.NotFound);
 
-        var previousRole = ParseRole(user.OperatorRole);
-        if (previousRole is null)
-            return Result.Failure("Account does not have a valid operator role.", ErrorKind.Conflict);
-        if (previousRole == OperatorRole.SystemAdministrator
-            && await CountActiveSystemAdministratorsAsync(db, ct) <= 1)
-            return Result.Failure("The last active SystemAdministrator cannot be removed.", ErrorKind.Conflict);
+            var previousRole = ParseRole(user.OperatorRole);
+            if (previousRole is null)
+            {
+                if (maybeCommitted)
+                {
+                    sessionVersions?.Invalidate(user.Id);
+                    return Result.Ok();
+                }
+                return Result.Failure("Account does not have a valid operator role.", ErrorKind.Conflict);
+            }
+            if (previousRole == OperatorRole.SystemAdministrator
+                && await CountActiveSystemAdministratorsAsync(db, ct) <= 1)
+                return Result.Failure("The last active SystemAdministrator cannot be removed.", ErrorKind.Conflict);
 
-        user.RemoveOperatorRole();
-        StageAudit(db, actor, user.Id, "platform.operator_role.removed",
-            previousRole.Value.ToString(), "None");
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        sessionVersions?.Invalidate(user.Id);
-        return Result.Ok();
+            user.RemoveOperatorRole();
+            StageAudit(db, actor, user.Id, "platform.operator_role.removed",
+                previousRole.Value.ToString(), "None");
+            await db.SaveChangesAsync(ct);
+            maybeCommitted = true;
+            await transaction.CommitAsync(ct);
+            sessionVersions?.Invalidate(user.Id);
+            return Result.Ok();
+        });
     }
 
     private Result? ValidateMutation(AdminActor actor, Guid targetUserId, OperatorRole? role)

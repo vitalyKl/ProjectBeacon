@@ -918,6 +918,19 @@ public sealed class RlsRuntimeRoleTests : IClassFixture<PostgresFixture>, IAsync
         Assert.Equal(1, await CountVisibleAsync("Projects", project.Id));
         Assert.Equal(1, await CountVisibleAsync("Tasks", task.Id));
         Assert.Equal(1, await CountVisibleAsync("Releases", release.Id));
+
+        // The retained records were only needed to prove the bounded scope can still see
+        // them. Remove them here: the class shares one database across serial test cases
+        // and the exact-count unscoped raw-SQL test runs in an order that must not see
+        // these rows. The delete must run in an unscoped window, like the seed above.
+        using (TenantScope.EnterUnscoped())
+        {
+            await using var cleanup = new BeaconDbContext(NewAppOptions(_adminConn));
+            cleanup.Tasks.RemoveRange(cleanup.Tasks.Where(item => item.Id == task.Id));
+            cleanup.Releases.RemoveRange(cleanup.Releases.Where(item => item.Id == release.Id));
+            cleanup.Projects.RemoveRange(cleanup.Projects.Where(item => item.Id == project.Id));
+            await cleanup.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]

@@ -188,21 +188,26 @@ public sealed class RotateOperatorTotpRecoveryCodesHandler(
         var tenant = new TenantContext();
         tenant.Assign(null, null, unscoped: true);
         await using var db = dbFactory.CreateDbContext(tenant);
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await OperatorTotpRecovery.LockOperatorRowAsync(db, transaction, actor.UserId, ct);
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await OperatorTotpRecovery.LockOperatorRowAsync(db, transaction, actor.UserId, ct);
 
-        var user = await db.Users.FirstOrDefaultAsync(item => item.Id == actor.UserId, ct);
-        if (!OperatorTotpRecovery.IsActiveOperator(user) || !user!.TotpEnabled || string.IsNullOrWhiteSpace(user.TotpSecretCipher))
-            return Result.Failure<TotpRecoveryCodesDto>("Operator authenticator is not available.", ErrorKind.Forbidden);
+            var user = await db.Users.FirstOrDefaultAsync(item => item.Id == actor.UserId, ct);
+            if (!OperatorTotpRecovery.IsActiveOperator(user) || !user!.TotpEnabled || string.IsNullOrWhiteSpace(user.TotpSecretCipher))
+                return Result.Failure<TotpRecoveryCodesDto>("Operator authenticator is not available.", ErrorKind.Forbidden);
 
-        var codes = TotpRecoveryCodeGenerator.GenerateCodes();
-        user.SetTotpRecoveryCodeHashes(codes.Select(TotpRecoveryCodeGenerator.HashCode));
-        auditWriter?.Stage(db, AuditEventFactory.ForActor(
-            OperatorTotpRecovery.OperatorAuditActor(actor), "account.mfa.recovery_codes_rotated", "User", user.Id.ToString(), null, null,
-            detailsJson: """{"newState":"Available"}"""));
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return Result.Ok(new TotpRecoveryCodesDto(codes));
+            var codes = TotpRecoveryCodeGenerator.GenerateCodes();
+            user.SetTotpRecoveryCodeHashes(codes.Select(TotpRecoveryCodeGenerator.HashCode));
+            auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                OperatorTotpRecovery.OperatorAuditActor(actor), "account.mfa.recovery_codes_rotated", "User", user.Id.ToString(), null, null,
+                detailsJson: """{"newState":"Available"}"""));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Result.Ok(new TotpRecoveryCodesDto(codes));
+        });
     }
 }
 
@@ -228,23 +233,43 @@ public sealed class RecoverOperatorTotpHandler(
         var tenant = new TenantContext();
         tenant.Assign(null, null, unscoped: true);
         await using var db = dbFactory.CreateDbContext(tenant);
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await OperatorTotpRecovery.LockOperatorRowAsync(db, transaction, actor.UserId, ct);
+        var strategy = db.Database.CreateExecutionStrategy();
+        // Set right before the commit: if the commit applies server-side but the client
+        // sees a transient failure, the re-entered delegate observes TotpEnabled=false.
+        // That state is this same request's success, not an invalid code — the handler
+        // must report success and invalidate sessions instead of locking the operator
+        // out with a misleading error.
+        var maybeCommitted = false;
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            await OperatorTotpRecovery.LockOperatorRowAsync(db, transaction, actor.UserId, ct);
 
-        var user = await db.Users.FirstOrDefaultAsync(item => item.Id == actor.UserId, ct);
-        if (!OperatorTotpRecovery.IsActiveOperator(user) || !user!.TotpEnabled
-            || !user.TryConsumeTotpRecoveryCodeHash(hash))
-            return Result.Failure("Recovery code is invalid or has already been used.", ErrorKind.Unauthorized);
+            var user = await db.Users.FirstOrDefaultAsync(item => item.Id == actor.UserId, ct);
+            if (!OperatorTotpRecovery.IsActiveOperator(user) || !user!.TotpEnabled
+                || !user.TryConsumeTotpRecoveryCodeHash(hash))
+            {
+                if (maybeCommitted && user is { TotpEnabled: false })
+                {
+                    // The first attempt committed the recovery; finish this request's contract.
+                    sessionVersions?.Invalidate(user.Id);
+                    return Result.Ok();
+                }
+                return Result.Failure("Recovery code is invalid or has already been used.", ErrorKind.Unauthorized);
+            }
 
-        user.ClearTotp();
-        user.BumpSessionVersion();
-        auditWriter?.Stage(db, AuditEventFactory.ForActor(
-            OperatorTotpRecovery.OperatorAuditActor(actor), "account.mfa.recovery_code_used", "User", user.Id.ToString(), null, null,
-            detailsJson: """{"resultCode":"recovery_code_used"}"""));
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        sessionVersions?.Invalidate(user.Id);
-        return Result.Ok();
+            user.ClearTotp();
+            user.BumpSessionVersion();
+            auditWriter?.Stage(db, AuditEventFactory.ForActor(
+                OperatorTotpRecovery.OperatorAuditActor(actor), "account.mfa.recovery_code_used", "User", user.Id.ToString(), null, null,
+                detailsJson: """{"resultCode":"recovery_code_used"}"""));
+            await db.SaveChangesAsync(ct);
+            maybeCommitted = true;
+            await transaction.CommitAsync(ct);
+            sessionVersions?.Invalidate(user.Id);
+            return Result.Ok();
+        });
     }
 }
 

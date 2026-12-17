@@ -80,83 +80,106 @@ public sealed class BillingInvoiceAdminService(
         ValidateIssueRequest(request, now);
 
         await using var db = dbFactory.CreateDbContext(GlobalTenant());
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var connection = db.Database.GetDbConnection();
-        var dbTransaction = transaction.GetDbTransaction();
-
-        await using (var orgLock = connection.CreateCommand())
-        {
-            orgLock.Transaction = dbTransaction;
-            orgLock.CommandText = """
-                SELECT "LifecycleStatus"
-                FROM "Orgs"
-                WHERE "Id" = @org_id
-                FOR UPDATE
-                """;
-            Add(orgLock, "org_id", DbType.Guid, request.OrgId);
-            var lifecycle = await orgLock.ExecuteScalarAsync(ct);
-            if (lifecycle is null or DBNull)
-                throw new KeyNotFoundException("Organization not found.");
-            if (Convert.ToInt16(lifecycle, System.Globalization.CultureInfo.InvariantCulture)
-                != (short)OrganizationLifecycleStatus.Active)
-                throw new InvalidOperationException("An invoice can only be issued for an active organization.");
-        }
-
-        long sequence;
-        await using (var numberCommand = connection.CreateCommand())
-        {
-            numberCommand.Transaction = dbTransaction;
-            numberCommand.CommandText = """SELECT nextval('"BillingInvoiceNumberSequence"')""";
-            sequence = Convert.ToInt64(await numberCommand.ExecuteScalarAsync(ct),
-                System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        var number = $"PB-{now:yyyy}-{sequence:D6}";
+        // The invoice id is minted once, outside the retried section: if the first
+        // attempt's commit actually applied, the re-entry observes that committed row
+        // (maybeCommitted guard below) and returns it instead of colliding on the
+        // primary key, so one issue action can never produce two invoices and the
+        // caller never sees an exception after a committed success. The sequence
+        // number is still minted per attempt, so a rolled-back attempt can burn one
+        // number in the PB series; the gap is accepted (numbers are financial
+        // identifiers, not contiguous counters).
         var invoiceId = Guid.NewGuid();
-        var description = request.Description.Trim();
-        var currency = request.Currency.Trim().ToUpperInvariant();
-
-        await using (var insert = connection.CreateCommand())
+        var maybeCommitted = false;
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            insert.Transaction = dbTransaction;
-            insert.CommandText = """
-                INSERT INTO "BillingInvoices"
-                    ("Id", "OrgId", "Number", "Description", "AmountMinor", "Currency",
-                     "IssuedAtUtc", "DueAtUtc", "Status", "PaidAtUtc", "PaymentReference",
-                     "ProviderKey", "ExternalInvoiceReference", "CreatedByUserId",
-                     "CreatedAtUtc", "UpdatedAtUtc")
-                VALUES
-                    (@id, @org_id, @number, @description, @amount, @currency,
-                     @issued, @due, @status, NULL, NULL, NULL, NULL, @actor_id, @now, @now)
-                """;
-            Add(insert, "id", DbType.Guid, invoiceId);
-            Add(insert, "org_id", DbType.Guid, request.OrgId);
-            Add(insert, "number", DbType.String, number);
-            Add(insert, "description", DbType.String, description);
-            Add(insert, "amount", DbType.Int64, request.AmountMinor);
-            Add(insert, "currency", DbType.String, currency);
-            Add(insert, "issued", DbType.DateTimeOffset, now);
-            Add(insert, "due", DbType.DateTimeOffset, request.DueAtUtc);
-            Add(insert, "status", DbType.Int16, (short)BillingInvoiceStatus.Open);
-            Add(insert, "actor_id", DbType.Guid, actor.UserId);
-            Add(insert, "now", DbType.DateTimeOffset, now);
-            await insert.ExecuteNonQueryAsync(ct);
-        }
+            db.ChangeTracker.Clear();
+            if (maybeCommitted)
+            {
+                // Attempt 1's commit may have applied server-side. Its invoice carries
+                // this exact id; return it rather than re-inserting and colliding.
+                var committedInvoice = await FindByIdAsync(db.Database.GetDbConnection(), invoiceId, ct);
+                if (committedInvoice is not null)
+                    return committedInvoice;
+            }
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var connection = db.Database.GetDbConnection();
+            var dbTransaction = transaction.GetDbTransaction();
 
-        await InsertLedgerAsync(
-            connection, dbTransaction, request.OrgId, invoiceId,
-            BillingLedgerEventType.InvoiceIssued, request.AmountMinor, currency,
-            number, actor.UserId, "manual_invoice_issued", now, ct);
+            await using (var orgLock = connection.CreateCommand())
+            {
+                orgLock.Transaction = dbTransaction;
+                orgLock.CommandText = """
+                    SELECT "LifecycleStatus"
+                    FROM "Orgs"
+                    WHERE "Id" = @org_id
+                    FOR UPDATE
+                    """;
+                Add(orgLock, "org_id", DbType.Guid, request.OrgId);
+                var lifecycle = await orgLock.ExecuteScalarAsync(ct);
+                if (lifecycle is null or DBNull)
+                    throw new KeyNotFoundException("Organization not found.");
+                if (Convert.ToInt16(lifecycle, System.Globalization.CultureInfo.InvariantCulture)
+                    != (short)OrganizationLifecycleStatus.Active)
+                    throw new InvalidOperationException("An invoice can only be issued for an active organization.");
+            }
 
-        auditWriter.Stage(db, Audit(actor, "organization.billing_invoice.issued",
-            "BillingInvoice", invoiceId, request.OrgId, now,
-            """{"newState":"Open","resultCode":"invoice_issued"}"""));
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+            long sequence;
+            await using (var numberCommand = connection.CreateCommand())
+            {
+                numberCommand.Transaction = dbTransaction;
+                numberCommand.CommandText = """SELECT nextval('"BillingInvoiceNumberSequence"')""";
+                sequence = Convert.ToInt64(await numberCommand.ExecuteScalarAsync(ct),
+                    System.Globalization.CultureInfo.InvariantCulture);
+            }
 
-        return new BillingInvoice(
-            invoiceId, request.OrgId, number, description, request.AmountMinor, currency,
-            now, request.DueAtUtc, BillingInvoiceStatus.Open, null, null, null, null);
+            var number = $"PB-{now:yyyy}-{sequence:D6}";
+            var description = request.Description.Trim();
+            var currency = request.Currency.Trim().ToUpperInvariant();
+
+            await using (var insert = connection.CreateCommand())
+            {
+                insert.Transaction = dbTransaction;
+                insert.CommandText = """
+                    INSERT INTO "BillingInvoices"
+                        ("Id", "OrgId", "Number", "Description", "AmountMinor", "Currency",
+                         "IssuedAtUtc", "DueAtUtc", "Status", "PaidAtUtc", "PaymentReference",
+                         "ProviderKey", "ExternalInvoiceReference", "CreatedByUserId",
+                         "CreatedAtUtc", "UpdatedAtUtc")
+                    VALUES
+                        (@id, @org_id, @number, @description, @amount, @currency,
+                         @issued, @due, @status, NULL, NULL, NULL, NULL, @actor_id, @now, @now)
+                    """;
+                Add(insert, "id", DbType.Guid, invoiceId);
+                Add(insert, "org_id", DbType.Guid, request.OrgId);
+                Add(insert, "number", DbType.String, number);
+                Add(insert, "description", DbType.String, description);
+                Add(insert, "amount", DbType.Int64, request.AmountMinor);
+                Add(insert, "currency", DbType.String, currency);
+                Add(insert, "issued", DbType.DateTimeOffset, now);
+                Add(insert, "due", DbType.DateTimeOffset, request.DueAtUtc);
+                Add(insert, "status", DbType.Int16, (short)BillingInvoiceStatus.Open);
+                Add(insert, "actor_id", DbType.Guid, actor.UserId);
+                Add(insert, "now", DbType.DateTimeOffset, now);
+                await insert.ExecuteNonQueryAsync(ct);
+            }
+
+            await InsertLedgerAsync(
+                connection, dbTransaction, request.OrgId, invoiceId,
+                BillingLedgerEventType.InvoiceIssued, request.AmountMinor, currency,
+                number, actor.UserId, "manual_invoice_issued", now, ct);
+
+            auditWriter.Stage(db, Audit(actor, "organization.billing_invoice.issued",
+                "BillingInvoice", invoiceId, request.OrgId, now,
+                """{"newState":"Open","resultCode":"invoice_issued"}"""));
+            await db.SaveChangesAsync(ct);
+            maybeCommitted = true;
+            await transaction.CommitAsync(ct);
+
+            return new BillingInvoice(
+                invoiceId, request.OrgId, number, description, request.AmountMinor, currency,
+                now, request.DueAtUtc, BillingInvoiceStatus.Open, null, null, null, null);
+        });
     }
 
     public async Task<BillingInvoice> MarkPaidAsync(
@@ -176,56 +199,61 @@ public sealed class BillingInvoiceAdminService(
                 nameof(paymentReference));
         var now = timeProvider.GetUtcNow();
         await using var db = dbFactory.CreateDbContext(GlobalTenant());
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var connection = db.Database.GetDbConnection();
-        var dbTransaction = transaction.GetDbTransaction();
-        var current = await GetForUpdateAsync(connection, dbTransaction, invoiceId, ct);
-
-        if (current.Status == BillingInvoiceStatus.Paid)
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            if (string.Equals(current.PaymentReference, reference, StringComparison.Ordinal))
-                return current;
-            throw new InvalidOperationException("The invoice is already paid with a different receipt reference.");
-        }
-        if (current.Status != BillingInvoiceStatus.Open)
-            throw new InvalidOperationException("Only an open invoice can be marked as paid.");
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var connection = db.Database.GetDbConnection();
+            var dbTransaction = transaction.GetDbTransaction();
+            var current = await GetForUpdateAsync(connection, dbTransaction, invoiceId, ct);
 
-        await using (var update = connection.CreateCommand())
-        {
-            update.Transaction = dbTransaction;
-            update.CommandText = """
-                UPDATE "BillingInvoices"
-                SET "Status" = @paid, "PaidAtUtc" = @paid_at,
-                    "PaymentReference" = @reference, "UpdatedAtUtc" = @now
-                WHERE "Id" = @id AND "Status" = @open
-                """;
-            Add(update, "paid", DbType.Int16, (short)BillingInvoiceStatus.Paid);
-            Add(update, "paid_at", DbType.DateTimeOffset, now);
-            Add(update, "reference", DbType.String, reference);
-            Add(update, "now", DbType.DateTimeOffset, now);
-            Add(update, "id", DbType.Guid, invoiceId);
-            Add(update, "open", DbType.Int16, (short)BillingInvoiceStatus.Open);
-            if (await update.ExecuteNonQueryAsync(ct) != 1)
-                throw new InvalidOperationException("Invoice state changed during payment recording.");
-        }
+            if (current.Status == BillingInvoiceStatus.Paid)
+            {
+                if (string.Equals(current.PaymentReference, reference, StringComparison.Ordinal))
+                    return current;
+                throw new InvalidOperationException("The invoice is already paid with a different receipt reference.");
+            }
+            if (current.Status != BillingInvoiceStatus.Open)
+                throw new InvalidOperationException("Only an open invoice can be marked as paid.");
 
-        await InsertLedgerAsync(
-            connection, dbTransaction, current.OrgId, invoiceId,
-            BillingLedgerEventType.ManualMarkedPaid, current.AmountMinor, current.Currency,
-            reference, actor.UserId, "manual_payment_recorded", now, ct);
+            await using (var update = connection.CreateCommand())
+            {
+                update.Transaction = dbTransaction;
+                update.CommandText = """
+                    UPDATE "BillingInvoices"
+                    SET "Status" = @paid, "PaidAtUtc" = @paid_at,
+                        "PaymentReference" = @reference, "UpdatedAtUtc" = @now
+                    WHERE "Id" = @id AND "Status" = @open
+                    """;
+                Add(update, "paid", DbType.Int16, (short)BillingInvoiceStatus.Paid);
+                Add(update, "paid_at", DbType.DateTimeOffset, now);
+                Add(update, "reference", DbType.String, reference);
+                Add(update, "now", DbType.DateTimeOffset, now);
+                Add(update, "id", DbType.Guid, invoiceId);
+                Add(update, "open", DbType.Int16, (short)BillingInvoiceStatus.Open);
+                if (await update.ExecuteNonQueryAsync(ct) != 1)
+                    throw new InvalidOperationException("Invoice state changed during payment recording.");
+            }
 
-        auditWriter.Stage(db, Audit(actor, "organization.billing_invoice.paid",
-            "BillingInvoice", invoiceId, current.OrgId, now,
-            """{"previousState":"Open","newState":"Paid","resultCode":"manual_payment_recorded"}"""));
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+            await InsertLedgerAsync(
+                connection, dbTransaction, current.OrgId, invoiceId,
+                BillingLedgerEventType.ManualMarkedPaid, current.AmountMinor, current.Currency,
+                reference, actor.UserId, "manual_payment_recorded", now, ct);
 
-        return current with
-        {
-            Status = BillingInvoiceStatus.Paid,
-            PaidAtUtc = now,
-            PaymentReference = reference
-        };
+            auditWriter.Stage(db, Audit(actor, "organization.billing_invoice.paid",
+                "BillingInvoice", invoiceId, current.OrgId, now,
+                """{"previousState":"Open","newState":"Paid","resultCode":"manual_payment_recorded"}"""));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+
+            return current with
+            {
+                Status = BillingInvoiceStatus.Paid,
+                PaidAtUtc = now,
+                PaymentReference = reference
+            };
+        });
     }
 
     public Task<BillingInvoice> VoidAsync(
@@ -262,43 +290,64 @@ public sealed class BillingInvoiceAdminService(
         var now = timeProvider.GetUtcNow();
         var reason = reasonCode.Trim();
         await using var db = dbFactory.CreateDbContext(GlobalTenant());
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var connection = db.Database.GetDbConnection();
-        var dbTransaction = transaction.GetDbTransaction();
-        var current = await GetForUpdateAsync(connection, dbTransaction, invoiceId, ct);
-
-        if (current.Status == targetStatus)
-            return current;
-        if (current.Status != BillingInvoiceStatus.Open)
-            throw new InvalidOperationException("Only an open invoice can be moved to this terminal state.");
-
-        await using (var update = connection.CreateCommand())
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            update.Transaction = dbTransaction;
-            update.CommandText = """
-                UPDATE "BillingInvoices"
-                SET "Status" = @status, "UpdatedAtUtc" = @now
-                WHERE "Id" = @id AND "Status" = @open
-                """;
-            Add(update, "status", DbType.Int16, (short)targetStatus);
-            Add(update, "now", DbType.DateTimeOffset, now);
-            Add(update, "id", DbType.Guid, invoiceId);
-            Add(update, "open", DbType.Int16, (short)BillingInvoiceStatus.Open);
-            if (await update.ExecuteNonQueryAsync(ct) != 1)
-                throw new InvalidOperationException("Invoice state changed during the transition.");
-        }
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            var connection = db.Database.GetDbConnection();
+            var dbTransaction = transaction.GetDbTransaction();
+            var current = await GetForUpdateAsync(connection, dbTransaction, invoiceId, ct);
 
-        await InsertLedgerAsync(
-            connection, dbTransaction, current.OrgId, invoiceId,
-            eventType, current.AmountMinor, current.Currency,
-            current.Number, actor.UserId, ledgerNote, now, ct);
+            if (current.Status == targetStatus)
+                return current;
+            if (current.Status != BillingInvoiceStatus.Open)
+                throw new InvalidOperationException("Only an open invoice can be moved to this terminal state.");
 
-        auditWriter.Stage(db, Audit(actor, auditAction,
-            "BillingInvoice", invoiceId, current.OrgId, now,
-            $$"""{"previousState":"Open","newState":"{{targetStatus}}","reasonCode":"{{reason}}" }"""));
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return current with { Status = targetStatus };
+            await using (var update = connection.CreateCommand())
+            {
+                update.Transaction = dbTransaction;
+                update.CommandText = """
+                    UPDATE "BillingInvoices"
+                    SET "Status" = @status, "UpdatedAtUtc" = @now
+                    WHERE "Id" = @id AND "Status" = @open
+                    """;
+                Add(update, "status", DbType.Int16, (short)targetStatus);
+                Add(update, "now", DbType.DateTimeOffset, now);
+                Add(update, "id", DbType.Guid, invoiceId);
+                Add(update, "open", DbType.Int16, (short)BillingInvoiceStatus.Open);
+                if (await update.ExecuteNonQueryAsync(ct) != 1)
+                    throw new InvalidOperationException("Invoice state changed during the transition.");
+            }
+
+            await InsertLedgerAsync(
+                connection, dbTransaction, current.OrgId, invoiceId,
+                eventType, current.AmountMinor, current.Currency,
+                current.Number, actor.UserId, ledgerNote, now, ct);
+
+            auditWriter.Stage(db, Audit(actor, auditAction,
+                "BillingInvoice", invoiceId, current.OrgId, now,
+                $$"""{"previousState":"Open","newState":"{{targetStatus}}","reasonCode":"{{reason}}" }"""));
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return current with { Status = targetStatus };
+        });
+    }
+
+    private static async Task<BillingInvoice?> FindByIdAsync(
+        DbConnection connection, Guid invoiceId, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT "Id", "OrgId", "Number", "Description", "AmountMinor", "Currency",
+                   "IssuedAtUtc", "DueAtUtc", "Status", "PaidAtUtc", "PaymentReference",
+                   "ProviderKey", "ExternalInvoiceReference"
+            FROM "BillingInvoices"
+            WHERE "Id" = @id
+            """;
+        Add(command, "id", DbType.Guid, invoiceId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? Read(reader) : null;
     }
 
     private static async Task<BillingInvoice> GetForUpdateAsync(

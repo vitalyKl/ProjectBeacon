@@ -247,178 +247,187 @@ public class RegisterHandler
             window.Assign(null, null, unscoped: true);
 
         var user = User.Create(login, email, _passwords.Hash(password));
-        await using var writeDb = _dbFactory.CreateDbContext(window);
-        writeDb.Users.Add(user);
-        await using var transaction = await writeDb.Database.BeginTransactionAsync(ct);
-
-        if (orgInvite is not null)
+        await using var strategyDb = _dbFactory.CreateDbContext(window);
+        var strategy = strategyDb.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            await EntitlementCapacityLock.AcquireOrganizationAsync(
-                writeDb.Database, transaction, orgInvite.OrgId, ct);
-            var lifecycleStatus = await writeDb.Orgs.IgnoreQueryFilters()
-                .Where(org => org.Id == orgInvite.OrgId)
-                .Select(org => (OrganizationLifecycleStatus?)org.LifecycleStatus)
-                .FirstOrDefaultAsync(ct);
-            if (lifecycleStatus != OrganizationLifecycleStatus.Active)
-                return Result.Failure<RegisterResponse>("Invite is no longer valid.");
+            // A fresh write context per attempt: the user entity is Added again when the
+            // strategy re-enters, so a rolled-back attempt leaves no tracked state behind.
+            // If the first attempt's commit actually applied, the retry collides on the
+            // user primary key and fails loudly instead of minting a second account.
+            await using var writeDb = _dbFactory.CreateDbContext(window);
+            writeDb.Users.Add(user);
+            await using var transaction = await writeDb.Database.BeginTransactionAsync(ct);
 
-            var invite = await writeDb.OrgInvites.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(item => item.Id == orgInvite.Id, ct);
-            if (invite is null || invite.Status != Domain.Enums.InviteStatus.Pending || invite.ExpiredAt < now)
-                return Result.Failure<RegisterResponse>("Invite is no longer valid.");
-
-            if (invite.Role == MemberRole.Owner)
+            if (orgInvite is not null)
             {
-                var inviter = await writeDb.Users.IgnoreQueryFilters()
-                    .Where(candidate => candidate.Id == invite.InvitedByUserId)
-                    .Select(candidate => new { candidate.Id, candidate.IsAdmin, candidate.DisabledAt })
+                await EntitlementCapacityLock.AcquireOrganizationAsync(
+                    writeDb.Database, transaction, orgInvite.OrgId, ct);
+                var lifecycleStatus = await writeDb.Orgs.IgnoreQueryFilters()
+                    .Where(org => org.Id == orgInvite.OrgId)
+                    .Select(org => (OrganizationLifecycleStatus?)org.LifecycleStatus)
                     .FirstOrDefaultAsync(ct);
-                if (inviter is null || inviter.DisabledAt is not null)
-                    return Result.Failure<RegisterResponse>(
-                        "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+                if (lifecycleStatus != OrganizationLifecycleStatus.Active)
+                    return Result.Failure<RegisterResponse>("Invite is no longer valid.");
 
-                var inviterActor = new ActorContext(
-                    ActorType.Human, inviter.Id, inviter.IsAdmin, null, null, null,
-                    invite.OrgId, ApiTokenCapability.None);
-                var grant = await _authorization.CanAddOrgMemberAsync(
-                    writeDb, inviterActor, invite.OrgId, MemberRole.Owner, ct);
-                if (!grant.Success)
-                    return Result.Failure<RegisterResponse>(
-                        "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+                var invite = await writeDb.OrgInvites.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(item => item.Id == orgInvite.Id, ct);
+                if (invite is null || invite.Status != Domain.Enums.InviteStatus.Pending || invite.ExpiredAt < now)
+                    return Result.Failure<RegisterResponse>("Invite is no longer valid.");
+
+                if (invite.Role == MemberRole.Owner)
+                {
+                    var inviter = await writeDb.Users.IgnoreQueryFilters()
+                        .Where(candidate => candidate.Id == invite.InvitedByUserId)
+                        .Select(candidate => new { candidate.Id, candidate.IsAdmin, candidate.DisabledAt })
+                        .FirstOrDefaultAsync(ct);
+                    if (inviter is null || inviter.DisabledAt is not null)
+                        return Result.Failure<RegisterResponse>(
+                            "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
+                    var inviterActor = new ActorContext(
+                        ActorType.Human, inviter.Id, inviter.IsAdmin, null, null, null,
+                        invite.OrgId, ApiTokenCapability.None);
+                    var grant = await _authorization.CanAddOrgMemberAsync(
+                        writeDb, inviterActor, invite.OrgId, MemberRole.Owner, ct);
+                    if (!grant.Success)
+                        return Result.Failure<RegisterResponse>(
+                            "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+                }
+
+                if (!invite.TryAccept(now))
+                    return Result.Failure<RegisterResponse>("Invite is no longer valid.");
+
+                var alreadyMember = await writeDb.OrgMembers.IgnoreQueryFilters()
+                    .AnyAsync(member => member.OrgId == invite.OrgId && member.UserId == user.Id, ct);
+                if (!alreadyMember)
+                {
+                    var capacity = await OrgMemberCapacity.CheckReservationAsync(
+                        _dbFactory, _entitlements, invite.OrgId, email, now, invite.Id, ct);
+                    if (!capacity.Success)
+                        return Result.Failure<RegisterResponse>(capacity);
+
+                    writeDb.OrgMembers.Add(OrgMember.Create(invite.OrgId, user.Id, invite.Role));
+                }
+
+                var registeredActor = new ActorContext(
+                    ActorType.Human, user.Id, false, null, null, null, invite.OrgId, ApiTokenCapability.None);
+                _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
+                    registeredActor,
+                    "org.invite.accepted",
+                    "OrgInvite",
+                    invite.Id.ToString(),
+                    invite.OrgId,
+                    null,
+                    detailsJson: """{"newState":"Accepted"}"""));
+                _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
+                    registeredActor,
+                    "account.registered",
+                    "User",
+                    user.Id.ToString(),
+                    invite.OrgId,
+                    null,
+                    detailsJson: """{"newState":"Active"}"""));
             }
 
-            if (!invite.TryAccept(now))
-                return Result.Failure<RegisterResponse>("Invite is no longer valid.");
-
-            var alreadyMember = await writeDb.OrgMembers.IgnoreQueryFilters()
-                .AnyAsync(member => member.OrgId == invite.OrgId && member.UserId == user.Id, ct);
-            if (!alreadyMember)
+            if (projectInvite is not null)
             {
+                await EntitlementCapacityLock.AcquireOrganizationAsync(
+                    writeDb.Database, transaction, projectOrgId!.Value, ct);
+                if (!await Application.Devices.ProjectRuntimeMutationGate.TryLockProjectAsync(
+                        writeDb, projectInvite.ProjectId, ct))
+                    return Result.Failure<RegisterResponse>(
+                        "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
+                var lifecycleStatus = await writeDb.Orgs.IgnoreQueryFilters()
+                    .Where(org => org.Id == projectOrgId.Value)
+                    .Select(org => (OrganizationLifecycleStatus?)org.LifecycleStatus)
+                    .FirstOrDefaultAsync(ct);
+                if (lifecycleStatus != OrganizationLifecycleStatus.Active)
+                    return Result.Failure<RegisterResponse>("Invite is no longer valid.");
+
+                var invite = await writeDb.ProjectInvites.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(item => item.Id == projectInvite.Id, ct);
+                if (invite is null || invite.Status != Domain.Enums.InviteStatus.Pending || invite.ExpiredAt < now)
+                    return Result.Failure<RegisterResponse>("Invite is no longer valid.");
+                var project = await writeDb.Projects.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(item => item.Id == projectInvite.ProjectId, ct);
+                if (project is null || project.OrgId != projectOrgId.Value)
+                    return Result.Failure<RegisterResponse>("Project not found.");
+
+                if (invite.Role == MemberRole.Owner)
+                {
+                    var inviter = await writeDb.Users.IgnoreQueryFilters()
+                        .Where(candidate => candidate.Id == invite.InvitedByUserId)
+                        .Select(candidate => new { candidate.Id, candidate.IsAdmin, candidate.DisabledAt })
+                        .FirstOrDefaultAsync(ct);
+                    if (inviter is null || inviter.DisabledAt is not null)
+                        return Result.Failure<RegisterResponse>(
+                            "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+
+                    var inviterActor = new ActorContext(
+                        ActorType.Human, inviter.Id, inviter.IsAdmin, null, null,
+                        project.Id, project.OrgId, ApiTokenCapability.None);
+                    var grant = await _authorization.CanAddMemberAsync(
+                        writeDb, inviterActor, project.Id, MemberRole.Owner, ct);
+                    if (!grant.Success)
+                        return Result.Failure<RegisterResponse>(
+                            "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+                }
+
+                if (!invite.TryAccept(now))
+                    return Result.Failure<RegisterResponse>("Invite is no longer valid.");
+
+                // A Project invitation grants only ProjectMember. A distinct Org invitation
+                // remains pending until this user explicitly accepts that separate invitation.
                 var capacity = await OrgMemberCapacity.CheckReservationAsync(
-                    _dbFactory, _entitlements, invite.OrgId, email, now, invite.Id, ct);
+                    _dbFactory, _entitlements, project.OrgId, email, now, invite.Id, ct);
                 if (!capacity.Success)
                     return Result.Failure<RegisterResponse>(capacity);
 
-                writeDb.OrgMembers.Add(OrgMember.Create(invite.OrgId, user.Id, invite.Role));
+                if (!await writeDb.ProjectMembers.IgnoreQueryFilters()
+                        .AnyAsync(member => member.ProjectId == projectInvite.ProjectId && member.UserId == user.Id, ct))
+                    writeDb.ProjectMembers.Add(Domain.Entities.Projects.ProjectMember.Create(
+                        projectInvite.ProjectId, user.Id, invite.Role));
+
+                var projectRegisteredActor = new ActorContext(
+                    ActorType.Human, user.Id, false, null, null,
+                    projectInvite.ProjectId, project.OrgId, ApiTokenCapability.None);
+                _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
+                    projectRegisteredActor,
+                    "project.invite.accepted",
+                    "ProjectInvite",
+                    invite.Id.ToString(),
+                    project.OrgId,
+                    project.Id,
+                    detailsJson: """{"newState":"Accepted"}"""));
+                _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
+                    projectRegisteredActor,
+                    "account.registered",
+                    "User",
+                    user.Id.ToString(),
+                    project.OrgId,
+                    project.Id,
+                    detailsJson: """{"newState":"Active"}"""));
             }
 
-            var registeredActor = new ActorContext(
-                ActorType.Human, user.Id, false, null, null, null, invite.OrgId, ApiTokenCapability.None);
-            _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
-                registeredActor,
-                "org.invite.accepted",
-                "OrgInvite",
-                invite.Id.ToString(),
-                invite.OrgId,
-                null,
-                detailsJson: """{"newState":"Accepted"}"""));
-            _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
-                registeredActor,
-                "account.registered",
-                "User",
-                user.Id.ToString(),
-                invite.OrgId,
-                null,
-                detailsJson: """{"newState":"Active"}"""));
-        }
-
-        if (projectInvite is not null)
-        {
-            await EntitlementCapacityLock.AcquireOrganizationAsync(
-                writeDb.Database, transaction, projectOrgId!.Value, ct);
-            if (!await Application.Devices.ProjectRuntimeMutationGate.TryLockProjectAsync(
-                    writeDb, projectInvite.ProjectId, ct))
-                return Result.Failure<RegisterResponse>(
-                    "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
-
-            var lifecycleStatus = await writeDb.Orgs.IgnoreQueryFilters()
-                .Where(org => org.Id == projectOrgId.Value)
-                .Select(org => (OrganizationLifecycleStatus?)org.LifecycleStatus)
-                .FirstOrDefaultAsync(ct);
-            if (lifecycleStatus != OrganizationLifecycleStatus.Active)
-                return Result.Failure<RegisterResponse>("Invite is no longer valid.");
-
-            var invite = await writeDb.ProjectInvites.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(item => item.Id == projectInvite.Id, ct);
-            if (invite is null || invite.Status != Domain.Enums.InviteStatus.Pending || invite.ExpiredAt < now)
-                return Result.Failure<RegisterResponse>("Invite is no longer valid.");
-            var project = await writeDb.Projects.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(item => item.Id == projectInvite.ProjectId, ct);
-            if (project is null || project.OrgId != projectOrgId.Value)
-                return Result.Failure<RegisterResponse>("Project not found.");
-
-            if (invite.Role == MemberRole.Owner)
+            if (orgInvite is null && projectInvite is null)
             {
-                var inviter = await writeDb.Users.IgnoreQueryFilters()
-                    .Where(candidate => candidate.Id == invite.InvitedByUserId)
-                    .Select(candidate => new { candidate.Id, candidate.IsAdmin, candidate.DisabledAt })
-                    .FirstOrDefaultAsync(ct);
-                if (inviter is null || inviter.DisabledAt is not null)
-                    return Result.Failure<RegisterResponse>(
-                        "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
-
-                var inviterActor = new ActorContext(
-                    ActorType.Human, inviter.Id, inviter.IsAdmin, null, null,
-                    project.Id, project.OrgId, ApiTokenCapability.None);
-                var grant = await _authorization.CanAddMemberAsync(
-                    writeDb, inviterActor, project.Id, MemberRole.Owner, ct);
-                if (!grant.Success)
-                    return Result.Failure<RegisterResponse>(
-                        "Invite is no longer valid.", ErrorCodes.InviteInvalidOrExpired, ErrorKind.Validation);
+                var registeredActor = new ActorContext(
+                    ActorType.Human, user.Id, false, null, null, null, null, ApiTokenCapability.None);
+                _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
+                    registeredActor,
+                    "account.registered",
+                    "User",
+                    user.Id.ToString(),
+                    null,
+                    null,
+                    detailsJson: """{"newState":"Active","source":"open-registration"}"""));
             }
 
-            if (!invite.TryAccept(now))
-                return Result.Failure<RegisterResponse>("Invite is no longer valid.");
-
-            // A Project invitation grants only ProjectMember. A distinct Org invitation
-            // remains pending until this user explicitly accepts that separate invitation.
-            var capacity = await OrgMemberCapacity.CheckReservationAsync(
-                _dbFactory, _entitlements, project.OrgId, email, now, invite.Id, ct);
-            if (!capacity.Success)
-                return Result.Failure<RegisterResponse>(capacity);
-
-            if (!await writeDb.ProjectMembers.IgnoreQueryFilters()
-                    .AnyAsync(member => member.ProjectId == projectInvite.ProjectId && member.UserId == user.Id, ct))
-                writeDb.ProjectMembers.Add(Domain.Entities.Projects.ProjectMember.Create(
-                    projectInvite.ProjectId, user.Id, invite.Role));
-
-            var projectRegisteredActor = new ActorContext(
-                ActorType.Human, user.Id, false, null, null,
-                projectInvite.ProjectId, project.OrgId, ApiTokenCapability.None);
-            _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
-                projectRegisteredActor,
-                "project.invite.accepted",
-                "ProjectInvite",
-                invite.Id.ToString(),
-                project.OrgId,
-                project.Id,
-                detailsJson: """{"newState":"Accepted"}"""));
-            _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
-                projectRegisteredActor,
-                "account.registered",
-                "User",
-                user.Id.ToString(),
-                project.OrgId,
-                project.Id,
-                detailsJson: """{"newState":"Active"}"""));
-        }
-
-        if (orgInvite is null && projectInvite is null)
-        {
-            var registeredActor = new ActorContext(
-                ActorType.Human, user.Id, false, null, null, null, null, ApiTokenCapability.None);
-            _auditWriter?.Stage(writeDb, AuditEventFactory.ForActor(
-                registeredActor,
-                "account.registered",
-                "User",
-                user.Id.ToString(),
-                null,
-                null,
-                detailsJson: """{"newState":"Active","source":"open-registration"}"""));
-        }
-
-        await writeDb.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return Result.Ok(new RegisterResponse(user.Id, user.Login, user.Email));
+            await writeDb.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Result.Ok(new RegisterResponse(user.Id, user.Login, user.Email));
+        });
     }
 }
