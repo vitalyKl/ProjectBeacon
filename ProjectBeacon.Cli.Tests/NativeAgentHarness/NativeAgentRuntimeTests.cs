@@ -1404,13 +1404,15 @@ public sealed class NativeAgentRuntimeTests
         await using var llama = new ClientLlamaSwap();
         var provider = new RepeatingToolProvider();
         var mcp = new StubMcpToolClient();
-        var logs = new List<string>();
+        // The turn coordinator logs its metrics entry after the turn status flips to ended, so
+        // the sink can receive adds while the assertions below enumerate it.
+        var logs = new ConcurrentQueue<string>();
         var runtime = new NativeAgentRuntime(
             control,
             llama,
             new StubLlamaSync(),
             () => WorkstationSettings.Load(settingsPath),
-            log: logs.Add,
+            log: logs.Enqueue,
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
         try
@@ -2092,13 +2094,15 @@ public sealed class NativeAgentRuntimeTests
         Assert.Contains(McpToolNames.ReadFile, actorGrants);
         Assert.Contains(McpToolNames.SubtaskReportResult, actorGrants);
         var mcp = new ActorPipelineMcpToolClient(new string('R', 12_000), actorGrants);
-        var logs = new List<string>();
+        // The turn coordinator logs its metrics entry after the turn status flips to ended, so
+        // the sink can receive adds while the assertions below enumerate it.
+        var logs = new ConcurrentQueue<string>();
         var runtime = new NativeAgentRuntime(
             control,
             llama,
             new StubLlamaSync(),
             () => WorkstationSettings.Load(settingsPath),
-            logs.Add,
+            logs.Enqueue,
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
 
