@@ -287,6 +287,11 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
             }
             if (kind == WorkstationCommandKind.ReconcileDesired)
                 return await ReconcileDesiredAsync(payload, ct);
+            if (kind == WorkstationCommandKind.ProviderReadinessProbe)
+            {
+                var probeResult = await WorkstationReadinessProbe.ProbeAsync(_http, payload, ct);
+                return (true, probeResult, null);
+            }
             var settings = _loadSettings();
             var sandboxed = kind switch
             {

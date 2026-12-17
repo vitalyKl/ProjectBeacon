@@ -93,6 +93,7 @@ public sealed class ReadinessWave2Tests : IDisposable
     {
         var factory = HandlerSqlite.Factory(_connection);
         var connection = SeedConnection("openai", "gpt-test");
+        var device = SeedOnlineDevice();
         var handler = new RunReadinessCheckHandler(factory, _secrets);
 
         var run = await handler.HandleAsync(new RunReadinessCheckCommand(
@@ -100,9 +101,16 @@ public sealed class ReadinessWave2Tests : IDisposable
             ConsentConfirmed: true, ConsentVersion: ReadinessConsent.CurrentVersion),
             TestContext.Current.CancellationToken);
         Assert.True(run.Success, run.Error);
-        Assert.Equal(ReadinessStatus.Ready, run.Value!.Status);
-        Assert.Equal(ReadinessReason.None, run.Value.Reason);
+
+        // §10.6.1: the live probe runs on the credential-owning device, so a fully configured
+        // connection records the Checking state and queues exactly one command instead of the
+        // server claiming reachability on its own.
+        Assert.Equal(ReadinessStatus.Checking, run.Value!.Status);
         Assert.False(run.Value.Stale);
+        var command = await _db.WorkstationCommands.SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(WorkstationCommandKind.ProviderReadinessProbe, command.Kind);
+        Assert.Equal(device.Id, command.DeviceId);
+        Assert.Equal(_ownerId, command.RequestedByUserId);
 
         var row = await _db.ReadinessChecks.SingleAsync(
             TestContext.Current.CancellationToken);
@@ -374,6 +382,15 @@ public sealed class ReadinessWave2Tests : IDisposable
         _db.AgentProviderConnections.Add(connection);
         _db.SaveChanges();
         return connection;
+    }
+
+    private DaemonDevice SeedOnlineDevice()
+    {
+        var device = DaemonDevice.Create("probe-device", _ownerId, "fp", "th", "tp");
+        device.Heartbeat();
+        _db.DaemonDevices.Add(device);
+        _db.SaveChanges();
+        return device;
     }
 
     private Guid SeedUser(string login)

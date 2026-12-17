@@ -4388,4 +4388,10 @@
   <data name="ReadinessStatusBlockedByPolicy" xml:space="preserve">
     <value>被策略阻止</value>
   </data>
+  <data name="ReadinessReasonCredentialRejected" xml:space="preserve">
+    <value>提供商拒绝了存储的凭据。</value>
+  </data>
+  <data name="ReadinessReasonProviderUnreachable" xml:space="preserve">
+    <value>无法到达提供商端点。</value>
+  </data>
 </root>

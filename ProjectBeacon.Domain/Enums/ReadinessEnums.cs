@@ -15,9 +15,9 @@ public enum ReadinessTargetKind
 }
 
 /// <summary>
-/// The suggested readiness states from contract §6. <see cref="Ready"/> means the diagnostic
-/// found a complete, locally verifiable configuration; the first wave performs no outbound
-/// provider probe, so Ready never claims live reachability.
+/// The suggested readiness states from contract §6. <see cref="Ready"/> claims live reachability
+/// only when it comes from the outbound probe executed on the credential-owning device (§10.6.1);
+/// the server never claims reachability on its own.
 /// </summary>
 public enum ReadinessStatus
 {
@@ -51,4 +51,12 @@ public enum ReadinessReason
     /// <summary>No attached workstation has reported the master-switch fact yet; the policy
     /// state is unknown, which is not the same as the switch being off.</summary>
     WorkstationNotReported = 9,
+
+    /// <summary>The credential owner's device probed the provider and the provider rejected
+    /// the stored credential (HTTP 401/403). Sanitized: no response body is stored.</summary>
+    CredentialRejected = 10,
+
+    /// <summary>The credential owner's device could not reach the provider endpoint (network
+    /// error, timeout or HTTP 5xx). Sanitized: no response body is stored.</summary>
+    ProviderUnreachable = 11,
 }

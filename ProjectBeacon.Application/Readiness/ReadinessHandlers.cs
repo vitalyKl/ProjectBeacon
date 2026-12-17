@@ -10,6 +10,7 @@ using Application.Persistence;
 using Application.Runtime;
 using Application.Security;
 using Domain.Entities.Agents;
+using Domain.Entities.Devices;
 using Domain.Entities.Projects;
 using Domain.Entities.Readiness;
 using Domain.Enums;
@@ -20,19 +21,21 @@ using Microsoft.EntityFrameworkCore;
 /// The diagnostic is a separate, non-blocking surface: it never gates task creation, editing or
 /// chat. Runs happen only after an explicit user action with a recorded consent version, are
 /// rate-limited per user and target, and persist only sanitized metadata (status enum, reason
-/// code, check version, SHA-256 configuration fingerprint, consent text version). The first
-/// wave evaluates sanitized configuration, workstation master switch and workstation-reported
-/// MCP approvals from persisted facts; it performs no outbound provider probe, so
-/// <see cref="ReadinessStatus.Ready"/> never claims live reachability.
+/// code, check version, SHA-256 configuration fingerprint, consent text version). Incomplete
+/// configurations are evaluated from sanitized persisted facts; fully configured provider
+/// connections are probed by one bounded outbound request on the credential-owning device
+/// (§10.6.1), so <see cref="ReadinessStatus.Ready"/> for a provider always comes from that
+/// device's sanitized outcome and never from the server alone.
 /// </summary>
 public static class ReadinessConsent
 {
-    public const string CurrentVersion = "readiness-optin-v1";
+    public const string CurrentVersion = "readiness-optin-v2";
 
     public static string PromptForProvider(string providerId) =>
-        $"Run the readiness check for provider '{providerId}'? The check reads only sanitized " +
-        "configuration metadata and never contacts the provider; a live probe would run on the " +
-        "workstation that owns the credentials.";
+        $"Run the readiness check for provider '{providerId}'? The check runs on the workstation " +
+        "that owns the credentials; for a fully configured connection that workstation makes one " +
+        "bounded request to the provider endpoint to verify reachability and the stored credential. " +
+        "No response body or secret is stored.";
 
     public static string PromptForProjectMcp() =>
         "Run the readiness check for the project's MCP configuration? The check reads sanitized " +
@@ -306,11 +309,48 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
                         return Result.Failure<ReadinessCheckDto>(
                             ReadinessReason.TargetNotFound.ToString(), ErrorKind.NotFound);
 
-                    var statusReason = ReadinessEvaluator.EvaluateProvider(connection);
                     var fingerprint = ReadinessEvaluator.ProviderFingerprint(connection);
+
+                    // An incomplete configuration keeps the synchronous persisted-facts result:
+                    // no outbound call is made for obviously unconfigured targets (§10.6.1).
+                    if (string.IsNullOrEmpty(connection.ModelId) || string.IsNullOrEmpty(connection.ApiKeyCipher))
+                    {
+                        var statusReason = ReadinessEvaluator.EvaluateProvider(connection);
+                        return Result.Ok(await UpsertAsync(
+                            db, userId, command.TargetKind, command.TargetId,
+                            statusReason.Status, statusReason.Reason, fingerprint, nowUtc, ct));
+                    }
+
+                    // A fully configured connection is probed on the credential-owning device:
+                    // the server stores only ciphertext and must not contact the provider on the
+                    // user's behalf (§10.6.1). One command per run; the readiness row moves to
+                    // Checking now and to the device's sanitized outcome at command completion.
+                    var device = await db.DaemonDevices
+                        .Where(candidate => candidate.UserId == userId && candidate.RevokedAt == null)
+                        .OrderByDescending(candidate => candidate.LastHeartbeatAt)
+                        .FirstOrDefaultAsync(ct);
+                    if (device is null || !device.IsOnline(nowUtc))
+                    {
+                        return Result.Ok(await UpsertAsync(
+                            db, userId, command.TargetKind, command.TargetId,
+                            ReadinessStatus.Unavailable, ReadinessReason.WorkstationNotReported,
+                            fingerprint, nowUtc, ct));
+                    }
+
+                    db.WorkstationCommands.Add(WorkstationCommand.Create(
+                        device.Id,
+                        WorkstationCommandKind.ProviderReadinessProbe,
+                        JsonSerializer.Serialize(new
+                        {
+                            connectionId = connection.Id,
+                            providerId = connection.ProviderId,
+                            modelId = connection.ModelId,
+                            baseUrl = connection.BaseUrl,
+                        }),
+                        requestedByUserId: userId));
                     return Result.Ok(await UpsertAsync(
                         db, userId, command.TargetKind, command.TargetId,
-                        statusReason.Status, statusReason.Reason, fingerprint, nowUtc, ct));
+                        ReadinessStatus.Checking, ReadinessReason.None, fingerprint, nowUtc, ct));
                 }
             case ReadinessTargetKind.ProjectMcp:
                 {

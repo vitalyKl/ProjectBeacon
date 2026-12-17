@@ -33,5 +33,6 @@ public enum WorkstationCommandKind
     GitLand,
     ReleasePrepare,
     PublishRelease,
-    CancelRunningCommand
+    CancelRunningCommand,
+    ProviderReadinessProbe
 }

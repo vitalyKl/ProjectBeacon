@@ -15,7 +15,8 @@ internal static class CommandCompletions
         new ReleasePublishCompletion(),
         new DesiredStateCompletion(),
         new ChatSessionCompletion(),
-        new PipelineSessionCompletion()
+        new PipelineSessionCompletion(),
+        new ReadinessProbeCompletion()
     ];
 
     public static async Task ApplyAsync(

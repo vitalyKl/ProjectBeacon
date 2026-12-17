@@ -4388,4 +4388,10 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ReadinessStatusBlockedByPolicy" xml:space="preserve">
     <value>ポリシーでブロック</value>
   </data>
+  <data name="ReadinessReasonCredentialRejected" xml:space="preserve">
+    <value>プロバイダーが保存された資格情報を拒否しました。</value>
+  </data>
+  <data name="ReadinessReasonProviderUnreachable" xml:space="preserve">
+    <value>プロバイダーエンドポイントに到達できません。</value>
+  </data>
 </root>

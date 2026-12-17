@@ -58,7 +58,7 @@ public sealed class ReadinessRenderTests : BUnitRenderBase
         cut.WaitForAssertion(() =>
         {
             Assert.Contains("Run the readiness check for provider", cut.Markup);
-            Assert.Contains("readiness-optin-v1", cut.Markup);
+            Assert.Contains("readiness-optin-v2", cut.Markup);
         }, TimeSpan.FromSeconds(10));
 
         cut.Find("[data-testid='readiness-confirm-run']").Click();
@@ -87,14 +87,14 @@ public sealed class ReadinessRenderTests : BUnitRenderBase
         cut.Find("[data-testid='readiness-run-check']").Click();
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains("readiness-optin-v1", cut.Markup);
+            Assert.Contains("readiness-optin-v2", cut.Markup);
         }, TimeSpan.FromSeconds(10));
 
         cut.Find("[data-testid='readiness-cancel-confirm']").Click();
 
         cut.WaitForAssertion(() =>
         {
-            Assert.DoesNotContain("readiness-optin-v1", cut.Markup);
+            Assert.DoesNotContain("readiness-optin-v2", cut.Markup);
         }, TimeSpan.FromSeconds(10));
     }
 }
