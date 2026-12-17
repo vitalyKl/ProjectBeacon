@@ -5,9 +5,12 @@ using System.Text.RegularExpressions;
 /// <summary>
 /// Guardrail for the audit plan's Phase 6 separation rule: transient toast, actionable
 /// notification and security/operator AuditEvent stay separate, and raw AuditEvents must
-/// never be queried as a customer feed. Every production read site of the AuditEvents
-/// DbSet (or a Set&lt;AuditEvent&gt;() source) must be an explicit reviewed allowlist
-/// entry; append-only writes are not read sites.
+/// never be queried as a customer feed. Every production access of the AuditEvents DbSet
+/// port — a read chain, a captured set (<c>var set = db.AuditEvents;</c>), a DbSet passed
+/// as an argument, or a <c>Set&lt;AuditEvent&gt;()</c> source — must be an explicit
+/// reviewed allowlist entry; the append-only Add/AddRange/AddAsync write chains are not
+/// read sites. Raw SQL and reflection are not machine-detectable and stay manual-review
+/// vectors, recorded in the allowlist header.
 /// </summary>
 public sealed class AuditEventsReadSiteAllowlistTests
 {
@@ -18,12 +21,15 @@ public sealed class AuditEventsReadSiteAllowlistTests
         "ProjectBeacon.Cli",
         "ProjectBeacon.Domain",
         "ProjectBeacon.Infrastructure",
+        "ProjectBeacon.OpsAgent",
         "ProjectBeacon.Web",
         "ProjectBeacon.Worker"
     };
 
-    // A read chain off the DbSet (anything except append-only Add) or a Set<AuditEvent>() source.
-    private static readonly Regex ReadChain = new(@"\.AuditEvents\s*\.\s*(?!Add\b)", RegexOptions.Compiled);
+    // Any member access on the AuditEvents property except an append-only write chain:
+    // a direct read chain, an intermediate-variable capture, a DbSet passed as an argument
+    // or a null-conditional read all match.
+    private static readonly Regex ReadChain = new(@"\.AuditEvents\b(?!\s*\.\s*(?:Add|AddRange|AddAsync)\s*\()", RegexOptions.Compiled);
     private static readonly Regex SetSource = new(@"Set<AuditEvent>\s*\(", RegexOptions.Compiled);
 
     [Fact]
