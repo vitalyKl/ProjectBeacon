@@ -4265,4 +4265,40 @@
   <data name="MemberLoadFailed" xml:space="preserve">
     <value>无法加载项目成员；指派列表可能不完整。</value>
   </data>
+  <data name="Dismiss" xml:space="preserve">
+    <value>忽略</value>
+  </data>
+  <data name="AttentionEventPipelineFormAwaitingAnswer" xml:space="preserve">
+    <value>流水线表单等待回答</value>
+  </data>
+  <data name="MarkRead" xml:space="preserve">
+    <value>标记已读</value>
+  </data>
+  <data name="AttentionLoadUnavailable" xml:space="preserve">
+    <value>无法加载关注列表。</value>
+  </data>
+  <data name="AttentionUnread" xml:space="preserve">
+    <value>未读</value>
+  </data>
+  <data name="AttentionEmpty" xml:space="preserve">
+    <value>没有需要关注的活动项。</value>
+  </data>
+  <data name="AttentionEventProposedConstraint" xml:space="preserve">
+    <value>提出了约束</value>
+  </data>
+  <data name="AttentionEventProposalAwaitingReview" xml:space="preserve">
+    <value>提案待审核</value>
+  </data>
+  <data name="AttentionEventProposedDecision" xml:space="preserve">
+    <value>提出了决策</value>
+  </data>
+  <data name="AttentionEventContextDraftNeedsReview" xml:space="preserve">
+    <value>上下文草稿待审核</value>
+  </data>
+  <data name="Attention" xml:space="preserve">
+    <value>关注</value>
+  </data>
+  <data name="AttentionEventProposalConflicted" xml:space="preserve">
+    <value>提案有冲突</value>
+  </data>
 </root>

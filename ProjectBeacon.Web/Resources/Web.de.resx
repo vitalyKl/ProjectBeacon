@@ -4257,4 +4257,40 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="MemberLoadFailed" xml:space="preserve">
     <value>Die Projektmitglieder konnten nicht geladen werden; die Zuweisungsliste ist u. U. unvollständig.</value>
   </data>
+  <data name="Dismiss" xml:space="preserve">
+    <value>Ausblenden</value>
+  </data>
+  <data name="AttentionEventPipelineFormAwaitingAnswer" xml:space="preserve">
+    <value>Ein Pipeline-Formular wartet auf Antwort</value>
+  </data>
+  <data name="MarkRead" xml:space="preserve">
+    <value>Als gelesen</value>
+  </data>
+  <data name="AttentionLoadUnavailable" xml:space="preserve">
+    <value>Die Aufmerksamungsliste konnte nicht geladen werden.</value>
+  </data>
+  <data name="AttentionUnread" xml:space="preserve">
+    <value>Ungelesen</value>
+  </data>
+  <data name="AttentionEmpty" xml:space="preserve">
+    <value>Keine Einträge brauchen Ihre Aufmerksamkeit.</value>
+  </data>
+  <data name="AttentionEventProposedConstraint" xml:space="preserve">
+    <value>Eine Auflage wurde vorgeschlagen</value>
+  </data>
+  <data name="AttentionEventProposalAwaitingReview" xml:space="preserve">
+    <value>Ein Vorschlag wartet auf Prüfung</value>
+  </data>
+  <data name="AttentionEventProposedDecision" xml:space="preserve">
+    <value>Eine Entscheidung wurde vorgeschlagen</value>
+  </data>
+  <data name="AttentionEventContextDraftNeedsReview" xml:space="preserve">
+    <value>Ein Kontextwurf muss geprüft werden</value>
+  </data>
+  <data name="Attention" xml:space="preserve">
+    <value>Aufmerksamkeit</value>
+  </data>
+  <data name="AttentionEventProposalConflicted" xml:space="preserve">
+    <value>Ein Vorschlag steht im Konflikt</value>
+  </data>
 </root>

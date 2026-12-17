@@ -4275,4 +4275,40 @@ No Beacon-hosted coding agent.</value>
   <data name="MemberLoadFailed" xml:space="preserve">
     <value>Could not load the project members; the assign list may be incomplete.</value>
   </data>
+  <data name="Dismiss" xml:space="preserve">
+    <value>Dismiss</value>
+  </data>
+  <data name="AttentionEventPipelineFormAwaitingAnswer" xml:space="preserve">
+    <value>A pipeline form awaits an answer</value>
+  </data>
+  <data name="MarkRead" xml:space="preserve">
+    <value>Mark read</value>
+  </data>
+  <data name="AttentionLoadUnavailable" xml:space="preserve">
+    <value>The attention feed could not be loaded.</value>
+  </data>
+  <data name="AttentionUnread" xml:space="preserve">
+    <value>Unread</value>
+  </data>
+  <data name="AttentionEmpty" xml:space="preserve">
+    <value>No active items need your attention.</value>
+  </data>
+  <data name="AttentionEventProposedConstraint" xml:space="preserve">
+    <value>A constraint was proposed</value>
+  </data>
+  <data name="AttentionEventProposalAwaitingReview" xml:space="preserve">
+    <value>A proposal awaits review</value>
+  </data>
+  <data name="AttentionEventProposedDecision" xml:space="preserve">
+    <value>A decision was proposed</value>
+  </data>
+  <data name="AttentionEventContextDraftNeedsReview" xml:space="preserve">
+    <value>A context draft needs review</value>
+  </data>
+  <data name="Attention" xml:space="preserve">
+    <value>Attention</value>
+  </data>
+  <data name="AttentionEventProposalConflicted" xml:space="preserve">
+    <value>A proposal is conflicted</value>
+  </data>
 </root>

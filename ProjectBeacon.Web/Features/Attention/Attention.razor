@@ -1,0 +1,251 @@
+@page "/attention"
+@layout MainLayout
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Components.Authorization
+@using ProjectBeacon.Application.Attention
+@using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Common
+@using ProjectBeacon.Application.Context
+@using ProjectBeacon.Domain.Enums
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject AuthenticationStateProvider Auth
+@inject ListCustomerAttentionItemsHandler ListAttention
+@inject MarkCustomerAttentionItemReadHandler MarkRead
+@inject DismissCustomerAttentionItemHandler Dismiss
+@inject GetCustomerAttentionUnreadCountHandler UnreadCount
+@inject ILogger<Attention> Logger
+@implements IDisposable
+
+<PageTitle>@L["Attention"]</PageTitle>
+<PageHeader Title="@L["Attention"]">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh"
+               OnClick="@(() => Reload())" Disabled="_busy">
+        @L["Refresh"]
+    </MudButton>
+</PageHeader>
+
+<MudStack Spacing="3">
+    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
+        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" AlignItems="AlignItems.Center">
+            <StatusChip Color="Color.Warning" Label="@($"{L["AttentionUnread"]}: {_unreadCount}")" />
+        </MudStack>
+    </MudPaper>
+
+    @if (_loading)
+    {
+        <LoadingState />
+    }
+    else if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <ErrorState Message="@_error" />
+    }
+    else if (_items.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Color="Color.Secondary">@L["AttentionEmpty"]</MudText>
+    }
+    else
+    {
+        @foreach (var item in _items)
+        {
+            <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
+                <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" AlignItems="AlignItems.Center">
+                    <MudText Typo="Typo.body2">@EventLabel(item)</MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        @item.CreatedAt.ToString("u")
+                    </MudText>
+                    @if (item.IsUnread)
+                    {
+                        <StatusChip Color="Color.Info" Label="@L["AttentionUnread"]" />
+                    }
+                    <MudSpacer />
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Href="@LinkFor(item)">
+                        @L["Open"]
+                    </MudButton>
+                    @if (item.IsUnread)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text"
+                                   data-testid="attention-mark-read"
+                                   OnClick="@(() => OnMarkRead(item.Id))" Disabled="_busy">
+                            @L["MarkRead"]
+                        </MudButton>
+                    }
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+                               data-testid="attention-dismiss"
+                               OnClick="@(() => OnDismiss(item.Id))" Disabled="_busy">
+                        @L["Dismiss"]
+                    </MudButton>
+                </MudStack>
+            </MudPaper>
+        }
+        @if (_cursor is not null)
+        {
+            <MudButton Variant="Variant.Outlined" data-testid="attention-load-more"
+                       OnClick="LoadMore" Disabled="_busy">
+                @L["LoadMore"]
+            </MudButton>
+        }
+    }
+</MudStack>
+
+@code {
+    /// <summary>
+    /// Customer attention feed surface (notifications contract §5/§9 step 6/§10.9): the
+    /// route lists the authenticated recipient's active pointers with the unread count,
+    /// links into the source screen without duplicating its mutation buttons, and offers
+    /// recipient-scoped read/dismiss. Refresh path: navigation load plus bounded 30s
+    /// polling (the §5 measurement found per-page bounded polling as the shipped circuit
+    /// mechanism on Dashboard/Chat/TaskDetail; no push channel exists and none is added).
+    /// </summary>
+    private readonly CancellationTokenSource _poll = new();
+    private ActorContext _actor = ActorContext.Anonymous;
+    private IReadOnlyList<AttentionItemDto> _items = [];
+    private string? _cursor;
+    private int _unreadCount;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _actor = ActorContextFactory.FromPrincipal(
+            (await Auth.GetAuthenticationStateAsync()).User);
+        await Reload();
+        _ = PollAsync(_poll.Token);
+    }
+
+    public void Dispose()
+    {
+        _poll.Cancel();
+        _poll.Dispose();
+    }
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+            while (await timer.WaitForNextTickAsync(ct))
+                await Reload(quiet: true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Disposed with the page.
+        }
+    }
+
+    private async Task Reload(bool quiet = false)
+    {
+        if (_busy)
+            return;
+
+        _busy = true;
+        if (!quiet)
+        {
+            _loading = true;
+            _error = null;
+        }
+
+        try
+        {
+            _cursor = null;
+            var page = await ListAttention.HandleAsync(
+                new ListCustomerAttentionItemsQuery(_actor, null, null, 20));
+            _items = page.Items;
+            _cursor = page.NextCursor;
+            _unreadCount = await UnreadCount.HandleAsync(
+                new GetCustomerAttentionUnreadCountQuery(_actor, null));
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(
+                exception,
+                "Attention feed reload failed (quiet={Quiet}).",
+                quiet);
+            if (!quiet)
+                _error = Notifications.FormatDiagnosticMessage(
+                    "AttentionLoadUnavailable",
+                    Notifications.LogException(
+                        exception, "load the attention feed", new { }));
+        }
+        finally
+        {
+            _loading = false;
+            _busy = false;
+        }
+    }
+
+    private async Task LoadMore()
+    {
+        if (_busy || _cursor is not { } cursor)
+            return;
+
+        _busy = true;
+        try
+        {
+            var page = await ListAttention.HandleAsync(
+                new ListCustomerAttentionItemsQuery(_actor, null, cursor, 20));
+            _items = [.. _items, .. page.Items];
+            _cursor = page.NextCursor;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task OnMarkRead(Guid itemId)
+    {
+        if (_busy)
+            return;
+
+        _busy = true;
+        try
+        {
+            await MarkRead.HandleAsync(new MarkCustomerAttentionItemReadCommand(itemId, _actor));
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await Reload(quiet: true);
+    }
+
+    private async Task OnDismiss(Guid itemId)
+    {
+        if (_busy)
+            return;
+
+        _busy = true;
+        try
+        {
+            await Dismiss.HandleAsync(new DismissCustomerAttentionItemCommand(itemId, _actor));
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await Reload(quiet: true);
+    }
+
+    private string EventLabel(AttentionItemDto item) => item.SourceKind switch
+    {
+        AttentionSourceKind.Proposal when item.EventKind == AttentionEventKind.ProposalAwaitingReview => L["AttentionEventProposalAwaitingReview"].Value,
+        AttentionSourceKind.Proposal => L["AttentionEventProposalConflicted"].Value,
+        AttentionSourceKind.ContextSection => L["AttentionEventContextDraftNeedsReview"].Value,
+        AttentionSourceKind.Decision => L["AttentionEventProposedDecision"].Value,
+        AttentionSourceKind.Constraint => L["AttentionEventProposedConstraint"].Value,
+        AttentionSourceKind.PipelineSession => L["AttentionEventPipelineFormAwaitingAnswer"].Value,
+        _ => L["Attention"].Value,
+    };
+
+    private string LinkFor(AttentionItemDto item) => item.SourceKind switch
+    {
+        AttentionSourceKind.Proposal => "/inbox",
+        AttentionSourceKind.ContextSection => "/context",
+        AttentionSourceKind.Decision or AttentionSourceKind.Constraint => "/decisions",
+        AttentionSourceKind.PipelineSession when item.TaskId is { } taskId => $"/task/{taskId}",
+        _ => "/board",
+    };
+}
