@@ -17,7 +17,28 @@ internal static class WorkstationReadinessProbe
         if (!TryReadTarget(payloadJson, out var providerId, out var modelId, out var baseUrl))
             throw new InvalidOperationException("Provider readiness probe payload is invalid.");
 
-        var credential = await LoadCredentialAsync(controlPlane, providerId, modelId, baseUrl, ct);
+        string? credential;
+        using (var loadTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            loadTimeout.CancelAfter(RequestTimeout);
+            try
+            {
+                credential = await LoadCredentialAsync(
+                    controlPlane, providerId, modelId, baseUrl, loadTimeout.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // The control plane stalled: report a bounded command failure instead of letting
+                // a timeout cancellation escape into the daemon command loop.
+                throw new InvalidOperationException(
+                    "Could not load provider connections within the bounded window.");
+            }
+            catch (HttpRequestException)
+            {
+                throw new InvalidOperationException("Could not load provider connections.");
+            }
+        }
+
         if (credential is null)
             return Result("credentialMissing", null);
 
@@ -38,10 +59,14 @@ internal static class WorkstationReadinessProbe
             };
             return Result(outcome, code);
         }
-        catch (Exception exception) when (exception is OperationCanceledException or HttpRequestException)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            // Network failure, timeout or transport error: sanitized as unreachable without
-            // carrying the exception message or any response content.
+            // Network failure or timeout: sanitized as unreachable without carrying the
+            // exception message or any response content.
+            return Result("unreachable", null);
+        }
+        catch (HttpRequestException)
+        {
             return Result("unreachable", null);
         }
     }

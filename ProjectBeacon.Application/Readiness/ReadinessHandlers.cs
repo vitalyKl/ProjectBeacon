@@ -85,6 +85,8 @@ internal static class ReadinessEvaluator
     {
         if (string.IsNullOrWhiteSpace(connection.ModelId))
             return (ReadinessStatus.NotConfigured, ReadinessReason.ConfigIncomplete);
+        if (string.IsNullOrWhiteSpace(connection.BaseUrl))
+            return (ReadinessStatus.NotConfigured, ReadinessReason.ConfigIncomplete);
         if (string.IsNullOrEmpty(connection.ApiKeyCipher))
             return (ReadinessStatus.NotConfigured, ReadinessReason.CredentialMissing);
         return (ReadinessStatus.Ready, ReadinessReason.None);
@@ -313,7 +315,9 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
 
                     // An incomplete configuration keeps the synchronous persisted-facts result:
                     // no outbound call is made for obviously unconfigured targets (§10.6.1).
-                    if (string.IsNullOrEmpty(connection.ModelId) || string.IsNullOrEmpty(connection.ApiKeyCipher))
+                    if (string.IsNullOrEmpty(connection.ModelId)
+                        || string.IsNullOrEmpty(connection.ApiKeyCipher)
+                        || string.IsNullOrEmpty(connection.BaseUrl))
                     {
                         var statusReason = ReadinessEvaluator.EvaluateProvider(connection);
                         return Result.Ok(await UpsertAsync(
@@ -325,11 +329,18 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
                     // the server stores only ciphertext and must not contact the provider on the
                     // user's behalf (§10.6.1). One command per run; the readiness row moves to
                     // Checking now and to the device's sanitized outcome at command completion.
+                    // Only devices inside the online window are candidates: an enrolled device
+                    // whose daemon never heartbeated (NULL heartbeat) must not shadow an online
+                    // device, which PostgreSQL's NULLS-FIRST DESC ordering would otherwise pick.
+                    var onlineBefore = nowUtc - TimeSpan.FromSeconds(DaemonDevice.OnlineWindowSeconds);
                     var device = await db.DaemonDevices
-                        .Where(candidate => candidate.UserId == userId && candidate.RevokedAt == null)
+                        .Where(candidate => candidate.UserId == userId
+                            && candidate.RevokedAt == null
+                            && candidate.LastHeartbeatAt != null
+                            && candidate.LastHeartbeatAt >= onlineBefore)
                         .OrderByDescending(candidate => candidate.LastHeartbeatAt)
                         .FirstOrDefaultAsync(ct);
-                    if (device is null || !device.IsOnline(nowUtc))
+                    if (device is null)
                     {
                         return Result.Ok(await UpsertAsync(
                             db, userId, command.TargetKind, command.TargetId,
@@ -537,6 +548,13 @@ public sealed class EvaluateReadinessQueryHandler
             if (testedKeys.Contains((ReadinessTargetKind.AgentProviderConnection, connection.Id)))
                 continue;
             var statusReason = ReadinessEvaluator.EvaluateProvider(connection);
+            if (statusReason.Status == ReadinessStatus.Ready)
+            {
+                // A target without a run has never been probed: configuration facts alone must
+                // not render as live reachability (§10.6.1). NotTested explains the empty state.
+                statusReason = (ReadinessStatus.NotTested, ReadinessReason.None);
+            }
+
             items.Add(new ReadinessCheckDto(
                 ReadinessTargetKind.AgentProviderConnection,
                 connection.Id,

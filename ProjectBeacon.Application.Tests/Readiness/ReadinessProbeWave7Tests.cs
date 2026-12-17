@@ -181,6 +181,99 @@ public sealed class ReadinessProbeWave7Tests : IDisposable
         return device;
     }
 
+    [Fact]
+    public async Task Run_OnlineDeviceSelectedEvenWhenAnotherDeviceNeverHeartbeated()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var connection = SeedConnection("openai", "gpt-test", withKey: true);
+        var online = SeedDevice(online: true);
+
+        // An enrolled device whose daemon never ran keeps a NULL heartbeat; the selection must
+        // filter to the online window before ordering so it cannot shadow the online device.
+        var neverRan = DaemonDevice.Create("never-ran", _ownerId, "fp-nr", "th-nr", "tp-nr");
+        _db.DaemonDevices.Add(neverRan);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var run = await new RunReadinessCheckHandler(factory, _secrets).HandleAsync(new RunReadinessCheckCommand(
+            Actor(_ownerId), ReadinessTargetKind.AgentProviderConnection, connection.Id,
+            ConsentConfirmed: true, ConsentVersion: ReadinessConsent.CurrentVersion),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(run.Success, run.Error);
+        Assert.Equal(ReadinessStatus.Checking, run.Value!.Status);
+        var command = await _db.WorkstationCommands.SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(online.Id, command.DeviceId);
+    }
+
+    [Fact]
+    public async Task Recovery_ExpiresPendingProbeWhenDeviceStopsReporting()
+    {
+        var connection = SeedConnection("openai", "gpt-test", withKey: true);
+        var device = DaemonDevice.Create("gone-device", _ownerId, "fp-g", "th-g", "tp-g");
+        _db.DaemonDevices.Add(device);
+        var command = WorkstationCommand.Create(
+            device.Id,
+            WorkstationCommandKind.ProviderReadinessProbe,
+            "{\"connectionId\":\"" + connection.Id + "\"}",
+            requestedByUserId: _ownerId);
+        _db.WorkstationCommands.Add(command);
+        SeedCheckingRow(connection.Id);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var stale = DateTime.UtcNow.AddMinutes(-11);
+        await _db.WorkstationCommands
+            .Where(c => c.Id == command.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(c => c.PendingSince, stale), TestContext.Current.CancellationToken);
+
+        var recovered = await CommandRecovery.RecoverAsync(
+            _db, DateTime.UtcNow, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, recovered);
+        var stored = await _db.WorkstationCommands.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(WorkstationCommandStatus.Failed, stored.Status);
+        var row = await _db.ReadinessChecks.SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(ReadinessStatus.Unavailable, row.Status);
+        Assert.Equal(ReadinessReason.WorkstationNotReported, row.Reason);
+    }
+
+    [Fact]
+    public async Task Evaluate_NeverRunFullyConfiguredConnection_IsNotTestedNotReady()
+    {
+        var connection = SeedConnection("openai", "gpt-test", withKey: true);
+
+        var evaluate = await new EvaluateReadinessQueryHandler(
+            HandlerSqlite.Factory(_connection), _secrets).HandleAsync(
+            new EvaluateReadinessQuery(Actor(_ownerId), null), TestContext.Current.CancellationToken);
+
+        Assert.True(evaluate.Success, evaluate.Error);
+        var item = Assert.Single(evaluate.Value!.Items,
+            entry => entry.TargetKind == ReadinessTargetKind.AgentProviderConnection);
+        Assert.Equal(ReadinessStatus.NotTested, item.Status);
+        Assert.Equal(ReadinessReason.None, item.Reason);
+    }
+
+    [Fact]
+    public async Task Run_EmptyBaseUrl_KeepsSynchronousIncompleteResult()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var connection = AgentProviderConnection.Create(
+            _ownerId, "openai", "gpt-test", null, "v2:cipher-placeholder");
+        _db.AgentProviderConnections.Add(connection);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var device = SeedDevice(online: true);
+
+        var run = await new RunReadinessCheckHandler(factory, _secrets).HandleAsync(new RunReadinessCheckCommand(
+            Actor(_ownerId), ReadinessTargetKind.AgentProviderConnection, connection.Id,
+            ConsentConfirmed: true, ConsentVersion: ReadinessConsent.CurrentVersion),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(run.Success, run.Error);
+        Assert.Equal(ReadinessStatus.NotConfigured, run.Value!.Status);
+        Assert.Equal(ReadinessReason.ConfigIncomplete, run.Value.Reason);
+        Assert.Empty(await _db.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
+        Assert.NotNull(device);
+    }
+
     private void SeedCheckingRow(Guid connectionId)
     {
         _db.ReadinessChecks.Add(ReadinessCheck.Create(

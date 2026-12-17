@@ -86,6 +86,31 @@ public sealed class WorkstationReadinessProbeTests
         Assert.Empty(handler.Requests);
     }
 
+    [Fact]
+    public async Task Probe_CredentialLoadStall_IsBoundedCommandFailureNotLoopCancellation()
+    {
+        var handler = new StubProbeHandler();
+        handler.Responder = request => request.RequestUri!.Host == "control-plane.invalid"
+            ? throw new TaskCanceledException("stalled control plane")
+            : Json(ConnectionsWithKey);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => WorkstationReadinessProbe.ProbeAsync(Client(handler), Payload, TestContext.Current.CancellationToken));
+        Assert.DoesNotContain(handler.Requests, r => r.RequestUri!.Host == "provider.invalid");
+    }
+
+    [Fact]
+    public async Task Probe_DaemonCancellation_PropagatesInsteadOfBoundedFailure()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var handler = new StubProbeHandler();
+        handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.OK);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => WorkstationReadinessProbe.ProbeAsync(Client(handler), Payload, cts.Token));
+    }
+
     private static HttpClient Client(StubProbeHandler handler) =>
         new(handler) { BaseAddress = new Uri("http://control-plane.invalid") };
 
