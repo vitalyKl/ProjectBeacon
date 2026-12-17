@@ -787,4 +787,61 @@ public sealed class CommandRecoveryTests : IDisposable
         Assert.Equal(WorkstationCommandStatus.Failed, row.Status);
         Assert.Equal(CommandRecovery.AtMostOnceExpiredError, row.Error);
     }
+
+    [Fact]
+    public async Task Recovery_EffectsFailure_RollsBackTransitionAndKeepsRowRecoverable()
+    {
+        var (device, t0) = await SeedOnlineDeviceAsync("inst-1");
+        var command = await SeedRunningAsync(device, WorkstationCommandKind.ChatPrompt, "{}", "inst-1");
+
+        // An effects failure mid-completion must roll back the terminal transition as well:
+        // a crash between the two statements cannot leave a Failed row with dangling state.
+        var throwingEffects = new ICommandCompletion[] { new ThrowingCompletion() };
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CommandRecovery.RecoverAsync(
+                _db, t0.AddSeconds(46), TestContext.Current.CancellationToken, null, throwingEffects));
+
+        var rolledBack = await SnapshotAsync(command.Id);
+        Assert.Equal(WorkstationCommandStatus.Running, rolledBack.Status);
+        Assert.Null(rolledBack.Error);
+
+        // The row stays recoverable: the next pass without the injected failure resolves it.
+        Assert.Equal(1, await CommandRecovery.RecoverAsync(_db, t0.AddSeconds(46), TestContext.Current.CancellationToken));
+        var recovered = await SnapshotAsync(command.Id);
+        Assert.Equal(WorkstationCommandStatus.Failed, recovered.Status);
+        Assert.Equal(CommandRecovery.AtMostOnceExpiredError, recovered.Error);
+    }
+
+    [Fact]
+    public async Task Recovery_WholeTickAtomicity_OneFailingEffectsRollsBackEveryCandidate()
+    {
+        var (device, t0) = await SeedOnlineDeviceAsync("inst-1");
+        var first = await SeedRunningAsync(device, WorkstationCommandKind.ChatPrompt, "{}", "inst-1");
+        var second = await SeedRunningAsync(device, WorkstationCommandKind.ChatPrompt, "{}", "inst-1");
+
+        // Whole-tick atomicity couples the tick's candidates: one deterministically failing
+        // effect rolls back the entire tick, so the other candidate stays stale as well. This
+        // pins the known blast radius of one-transaction-per-tick recovery — a persistent
+        // effect failure (effect bug or corrupted dependent data) stalls every stale command
+        // until the cause is fixed out-of-band. Per-row isolation is the recorded follow-up.
+        var throwingEffects = new ICommandCompletion[] { new ThrowingCompletion() };
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            CommandRecovery.RecoverAsync(
+                _db, t0.AddSeconds(46), TestContext.Current.CancellationToken, null, throwingEffects));
+
+        Assert.Equal(WorkstationCommandStatus.Running, (await SnapshotAsync(first.Id)).Status);
+        Assert.Equal(WorkstationCommandStatus.Running, (await SnapshotAsync(second.Id)).Status);
+
+        // With the failing effect gone, every candidate recovers on the next tick.
+        Assert.Equal(2, await CommandRecovery.RecoverAsync(_db, t0.AddSeconds(46), TestContext.Current.CancellationToken));
+        Assert.Equal(WorkstationCommandStatus.Failed, (await SnapshotAsync(first.Id)).Status);
+        Assert.Equal(WorkstationCommandStatus.Failed, (await SnapshotAsync(second.Id)).Status);
+    }
+
+    private sealed class ThrowingCompletion : ICommandCompletion
+    {
+        public Task ApplyAsync(
+            IBeaconDb db, WorkstationCommand row, bool success, string? resultJson, string? error, CancellationToken ct) =>
+            throw new InvalidOperationException("Injected completion-effects failure.");
+    }
 }

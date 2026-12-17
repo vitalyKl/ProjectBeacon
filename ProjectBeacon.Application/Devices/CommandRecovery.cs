@@ -90,19 +90,62 @@ public static class CommandRecovery
         PipelineActorQueueDispatcher? pipelineQueue = null)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
-        return RecoverAsync(db, timeProvider.GetUtcNow().UtcDateTime, ct, pipelineQueue);
+        return RecoverAsync(db, timeProvider.GetUtcNow().UtcDateTime, ct, pipelineQueue, null);
     }
 
-    public static async Task<int> RecoverAsync(
+    public static Task<int> RecoverAsync(
         IBeaconDb db,
         DateTime now,
         CancellationToken ct,
-        PipelineActorQueueDispatcher? pipelineQueue = null)
+        PipelineActorQueueDispatcher? pipelineQueue = null) =>
+        RecoverAsync(db, now, ct, pipelineQueue, null);
+
+    /// <summary>
+    /// The command-row transition and the completion effects run inside one transaction: a crash
+    /// between the statements cannot leave a terminal command row with dangling dependent state —
+    /// the whole tick rolls back and the next recovery pass re-applies the same guarded
+    /// transitions. Queue dispatch stays after the commit so effects are durable before the
+    /// pipeline advances.
+    /// </summary>
+    internal static async Task<int> RecoverAsync(
+        IBeaconDb db,
+        DateTime now,
+        CancellationToken ct,
+        PipelineActorQueueDispatcher? pipelineQueue,
+        ICommandCompletion[]? completionEffects)
     {
+        var strategy = db.Database.CreateExecutionStrategy();
+        var pipelineSessions = new HashSet<(Guid TaskId, Guid SessionId)>();
+        var recovered = await strategy.ExecuteAsync(async () =>
+            await RecoverCoreAsync(db, now, ct, pipelineQueue, pipelineSessions, completionEffects));
+
+        // Dispatch only after all recovery effects are durable. Several expired commands
+        // for the same task collapse into one idempotent queue advance.
+        if (pipelineQueue is not null)
+        {
+            foreach (var (taskId, sessionId) in pipelineSessions)
+                await pipelineQueue.DispatchNextAsync(taskId, sessionId, ct);
+        }
+
+        return recovered;
+    }
+
+    private static async Task<int> RecoverCoreAsync(
+        IBeaconDb db,
+        DateTime now,
+        CancellationToken ct,
+        PipelineActorQueueDispatcher? pipelineQueue,
+        HashSet<(Guid TaskId, Guid SessionId)> pipelineSessions,
+        ICommandCompletion[]? completionEffects)
+    {
+        // A retried tick must not observe tracked state from the failed attempt.
+        db.ChangeTracker.Clear();
+        pipelineSessions.Clear();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+
         var candidates = await StaleRows(db, now).OrderBy(c => c.CreatedAt).ToListAsync(ct);
 
         var recovered = 0;
-        var pipelineSessions = new HashSet<(Guid TaskId, Guid SessionId)>();
         foreach (var row in candidates)
         {
             var action = Decide(row.Kind, row.Attempts, stale: true);
@@ -136,7 +179,7 @@ public static class CommandRecovery
                     .SetProperty(c => c.LeaseExpiresAt, (DateTime?)null), ct);
             if (updated == 1)
             {
-                await CommandCompletions.ApplyAsync(db, row, false, null, error, ct);
+                await CommandCompletions.ApplyAsync(db, row, false, null, error, ct, completionEffects);
                 recovered++;
 
                 // The Worker can recover a lost daemon completion without going through
@@ -214,20 +257,13 @@ public static class CommandRecovery
                     .SetProperty(c => c.LeaseExpiresAt, (DateTime?)null), ct);
             if (updated == 1)
             {
-                await CommandCompletions.ApplyAsync(db, row, false, null, error, ct);
+                await CommandCompletions.ApplyAsync(db, row, false, null, error, ct, completionEffects);
                 recovered++;
             }
         }
 
         await db.SaveChangesAsync(ct);
-
-        // Dispatch only after all recovery effects are durable. Several expired commands
-        // for the same task collapse into one idempotent queue advance.
-        if (pipelineQueue is not null)
-        {
-            foreach (var (taskId, sessionId) in pipelineSessions)
-                await pipelineQueue.DispatchNextAsync(taskId, sessionId, ct);
-        }
+        await transaction.CommitAsync(ct);
 
         return recovered;
     }
