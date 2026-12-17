@@ -276,13 +276,23 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
 
         if (existing is not null && nowUtc - existing.TestedAt < ReadinessEvaluator.Cooldown)
         {
-            // Rate limit: within the cooldown the recorded result is returned as-is, so a
-            // client hammering the button cannot amplify check work (§6 bounded tests).
+            // Rate limit: within the cooldown a fresh evaluation is suppressed so a client
+            // hammering the button cannot amplify check work (§6 bounded tests).
             var currentFingerprint = await ReadinessFingerprints.ForTargetAsync(
                 db, _secrets, userId, command.TargetKind, command.TargetId, ct);
             if (currentFingerprint is null)
                 return Result.Failure<ReadinessCheckDto>(
                     ReadinessReason.TargetNotFound.ToString(), ErrorKind.NotFound);
+            if (!string.Equals(existing.ConfigFingerprint, currentFingerprint, StringComparison.Ordinal))
+            {
+                // The configuration changed while the cooldown still suppresses a fresh
+                // evaluation; the checklist's stale hint promises a re-run the cooldown
+                // refuses, so report the suppression instead of replaying the stored
+                // result as a success the user cannot distinguish from a real run.
+                return Result.Failure<ReadinessCheckDto>(
+                    ReadinessReason.RateLimited.ToString(), ErrorKind.Conflict);
+            }
+
             return Result.Ok(Map(existing, currentFingerprint));
         }
 

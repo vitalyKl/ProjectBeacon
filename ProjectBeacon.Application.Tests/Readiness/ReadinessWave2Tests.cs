@@ -155,6 +155,34 @@ public sealed class ReadinessWave2Tests : IDisposable
     }
 
     [Fact]
+    public async Task Run_ChangedConfigWithinCooldown_IsRateLimitedInsteadOfReplayingSuccess()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        var connection = SeedConnection("openai", "gpt-test");
+        var handler = new RunReadinessCheckHandler(factory, _secrets);
+        var command = new RunReadinessCheckCommand(
+            Actor(_ownerId), ReadinessTargetKind.AgentProviderConnection, connection.Id,
+            ConsentConfirmed: true, ConsentVersion: ReadinessConsent.CurrentVersion);
+
+        var first = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
+        Assert.True(first.Success, first.Error);
+
+        connection.Update("gpt-test-pro", null, null);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // The cooldown still suppresses a fresh evaluation, but the stored result no longer
+        // matches the configuration, so the run reports the suppression instead of replaying
+        // the stale row as a success the user cannot distinguish from a real run.
+        var second = await handler.HandleAsync(command, TestContext.Current.CancellationToken);
+        Assert.False(second.Success);
+        Assert.Equal(ReadinessReason.RateLimited.ToString(), second.Error);
+        Assert.Equal(first.Value!.TestedAt, await _db.ReadinessChecks
+            .Where(row => row.TargetId == connection.Id)
+            .Select(row => row.TestedAt)
+            .SingleAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Evaluate_MarksStaleWhenConfigurationChangesAfterTheRun()
     {
         var factory = HandlerSqlite.Factory(_connection);

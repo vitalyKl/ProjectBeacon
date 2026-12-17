@@ -197,6 +197,17 @@ else
             run = await RunCheck.HandleAsync(new RunReadinessCheckCommand(
                 _actor, item.TargetKind, item.TargetId, true, ReadinessConsent.CurrentVersion));
         }
+        catch (Exception exception)
+        {
+            // A database failure during the run must degrade to a message, not escape the
+            // event handler and drop the whole Blazor circuit.
+            Logger.LogWarning(exception, "Readiness run failed.");
+            Notifications.Warning(Notifications.FormatDiagnosticMessage(
+                "ReadinessRunFailed",
+                Notifications.LogException(exception, "run the readiness check", new { })));
+            _confirmTargetId = null;
+            return;
+        }
         finally
         {
             _busy = false;
@@ -205,7 +216,9 @@ else
         _confirmTargetId = null;
         if (!run.Success)
         {
-            Notifications.Warning(run.Error ?? L["ReadinessRunFailed"].Value);
+            Notifications.Warning(run.Error == nameof(ReadinessReason.RateLimited)
+                ? L["ReadinessReasonRateLimited"].Value
+                : run.Error ?? L["ReadinessRunFailed"].Value);
             return;
         }
 
