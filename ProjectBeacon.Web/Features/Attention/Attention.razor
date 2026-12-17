@@ -42,6 +42,15 @@
     else if (_items.Count == 0)
     {
         <MudText Typo="Typo.body2" Color="Color.Secondary">@L["AttentionEmpty"]</MudText>
+        @* A full page whose items all resolved stale still yields a cursor; without this
+           control the older actionable pointers behind it would be unreachable. *@
+        @if (_cursor is not null)
+        {
+            <MudButton Variant="Variant.Outlined" data-testid="attention-load-more"
+                       OnClick="LoadMore" Disabled="_busy">
+                @L["LoadMore"]
+            </MudButton>
+        }
     }
     else
     {
@@ -256,13 +265,20 @@
             return;
 
         _busy = true;
+        Result read;
         try
         {
-            await MarkRead.HandleAsync(new MarkCustomerAttentionItemReadCommand(itemId, _actor));
+            read = await MarkRead.HandleAsync(new MarkCustomerAttentionItemReadCommand(itemId, _actor));
         }
         finally
         {
             _busy = false;
+        }
+
+        if (!read.Success)
+        {
+            Notifications.Warning(read.Error ?? L["AttentionLoadUnavailable"].Value);
+            return;
         }
 
         await Reload();
@@ -274,13 +290,20 @@
             return;
 
         _busy = true;
+        Result dismissed;
         try
         {
-            await Dismiss.HandleAsync(new DismissCustomerAttentionItemCommand(itemId, _actor));
+            dismissed = await Dismiss.HandleAsync(new DismissCustomerAttentionItemCommand(itemId, _actor));
         }
         finally
         {
             _busy = false;
+        }
+
+        if (!dismissed.Success)
+        {
+            Notifications.Warning(dismissed.Error ?? L["AttentionLoadUnavailable"].Value);
+            return;
         }
 
         await Reload();
