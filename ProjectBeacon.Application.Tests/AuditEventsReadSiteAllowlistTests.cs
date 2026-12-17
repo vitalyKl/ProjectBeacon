@@ -22,6 +22,7 @@ public sealed class AuditEventsReadSiteAllowlistTests
         "ProjectBeacon.Application",
         "ProjectBeacon.Cli",
         "ProjectBeacon.Domain",
+        "ProjectBeacon.DockerLogProxy",
         "ProjectBeacon.Infrastructure",
         "ProjectBeacon.OpsAgent",
         "ProjectBeacon.Web",
@@ -95,7 +96,9 @@ public sealed class AuditEventsReadSiteAllowlistTests
             .Where(line => line.StartsWith("Project(", StringComparison.Ordinal))
             .Select(line => Regex.Match(line, "\"([^\"]+\\.csproj)\""))
             .Where(match => match.Success)
-            .Select(match => Path.GetFileNameWithoutExtension(match.Groups[1].Value))
+            // Solution files carry Windows separators; Unix does not treat '\' as one, so
+            // normalize before extracting the file name to keep the check platform-stable.
+            .Select(match => Path.GetFileNameWithoutExtension(match.Groups[1].Value.Replace('\\', '/')))
             .Where(name => !name.EndsWith(".Tests", StringComparison.Ordinal))
             .ToHashSet(StringComparer.Ordinal);
 
