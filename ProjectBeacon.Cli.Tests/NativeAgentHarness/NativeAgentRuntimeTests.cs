@@ -1404,13 +1404,15 @@ public sealed class NativeAgentRuntimeTests
         await using var llama = new ClientLlamaSwap();
         var provider = new RepeatingToolProvider();
         var mcp = new StubMcpToolClient();
-        var logs = new List<string>();
+        // The turn coordinator logs its metrics entry after the turn status flips to ended, so
+        // the sink can receive adds while the assertions below enumerate it.
+        var logs = new ConcurrentQueue<string>();
         var runtime = new NativeAgentRuntime(
             control,
             llama,
             new StubLlamaSync(),
             () => WorkstationSettings.Load(settingsPath),
-            log: logs.Add,
+            log: logs.Enqueue,
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
         try
@@ -2092,13 +2094,15 @@ public sealed class NativeAgentRuntimeTests
         Assert.Contains(McpToolNames.ReadFile, actorGrants);
         Assert.Contains(McpToolNames.SubtaskReportResult, actorGrants);
         var mcp = new ActorPipelineMcpToolClient(new string('R', 12_000), actorGrants);
-        var logs = new List<string>();
+        // The turn coordinator logs its metrics entry after the turn status flips to ended, so
+        // the sink can receive adds while the assertions below enumerate it.
+        var logs = new ConcurrentQueue<string>();
         var runtime = new NativeAgentRuntime(
             control,
             llama,
             new StubLlamaSync(),
             () => WorkstationSettings.Load(settingsPath),
-            logs.Add,
+            logs.Enqueue,
             providerFactory: (_, _, _) => provider,
             mcpClientFactory: (_, _) => Task.FromResult<IMcpToolClient>(mcp));
 
@@ -2140,7 +2144,10 @@ public sealed class NativeAgentRuntimeTests
             Assert.True(provider.StatusToolAdvertisedAfterCompaction);
             Assert.False(provider.SawWasNotAdvertised);
             Assert.Contains(McpToolNames.SubtaskReportResult, mcp.CalledTools);
-            Assert.DoesNotContain(logs, entry => entry.Contains("was not advertised", StringComparison.Ordinal));
+            // "was not advertised" only ever reaches the transcript as a tool result, never the log sink.
+            var parts = await CollectRuntimePartsAsync(runtime, session);
+            Assert.DoesNotContain(parts, part => part.Kind == "tool"
+                && part.ToolResult?.Contains("was not advertised", StringComparison.Ordinal) == true);
             Assert.Contains(logs, entry => entry.Contains("context length", StringComparison.OrdinalIgnoreCase)
                 && entry.Contains("retrying once", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(logs, entry => entry.Contains("native usage turn=", StringComparison.Ordinal));
