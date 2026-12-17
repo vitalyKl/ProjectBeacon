@@ -104,7 +104,18 @@ public sealed class AssignTaskReviewerHandler
             orgId,
             task.ProjectId,
             detailsJson: """{"newState":"Assigned"}"""));
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // A rival assign for the same (task, reviewer) pair loses on the partial unique
+            // index, or the task vanished between lookup and save; surface the intended
+            // rejection instead of escaping the Result contract (ChatHandlers precedent).
+            return Result.Failure<TaskReviewerAssignmentDto>(
+                "The reviewer already holds an active assignment for this task, or the task no longer exists.");
+        }
 
         return Result.Ok(new TaskReviewerAssignmentDto(
             assignment.Id, assignment.TaskId, assignment.ReviewerUserId,
