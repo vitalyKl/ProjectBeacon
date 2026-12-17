@@ -47,6 +47,15 @@ internal sealed class ReadinessProbeCompletion : ICommandCompletion
             return;
         }
 
+        // The run that queued this command stamped the row at the command's creation time, so
+        // the row cannot meaningfully predate the command. A materially newer tested time means
+        // a later run or a newer command's result already moved the row on: this resolution —
+        // an expired pending probe or a recovered stale lease — must not overwrite it. Runs for
+        // one connection are at least the readiness cooldown apart, so a one-minute tolerance
+        // separates the command's own stamp from any newer one.
+        if (existing.TestedAt > row.CreatedAt.AddMinutes(1))
+            return;
+
         existing.RecordRun(
             status,
             reason,

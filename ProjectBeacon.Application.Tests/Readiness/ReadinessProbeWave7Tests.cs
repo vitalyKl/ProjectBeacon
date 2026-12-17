@@ -237,6 +237,99 @@ public sealed class ReadinessProbeWave7Tests : IDisposable
     }
 
     [Fact]
+    public async Task Recovery_ExpiredPendingProbe_DoesNotOverwriteANewerRecordedResult()
+    {
+        var connection = SeedConnection("openai", "gpt-test", withKey: true);
+        var device = DaemonDevice.Create("gone-device", _ownerId, "fp-g", "th-g", "tp-g");
+        _db.DaemonDevices.Add(device);
+        var command = WorkstationCommand.Create(
+            device.Id,
+            WorkstationCommandKind.ProviderReadinessProbe,
+            "{\"connectionId\":\"" + connection.Id + "\"}",
+            requestedByUserId: _ownerId);
+        _db.WorkstationCommands.Add(command);
+        // A newer run already recorded Ready for this connection; the expired pending probe
+        // from the older run must resolve its command without rewriting the newer result.
+        _db.ReadinessChecks.Add(ReadinessCheck.Create(
+            _ownerId,
+            ReadinessTargetKind.AgentProviderConnection,
+            connection.Id,
+            ReadinessStatus.Ready,
+            ReadinessReason.None,
+            ReadinessEvaluator.CheckVersion,
+            new string('a', 64),
+            ReadinessConsent.CurrentVersion,
+            DateTime.UtcNow));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var stale = DateTime.UtcNow.AddMinutes(-11);
+        await _db.WorkstationCommands
+            .Where(c => c.Id == command.Id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.CreatedAt, stale)
+                .SetProperty(c => c.PendingSince, stale), TestContext.Current.CancellationToken);
+        // The Worker recovers in a fresh context; drop the tracked instances so the recovery
+        // reads the backdated rows from the database instead of in-memory originals.
+        _db.ChangeTracker.Clear();
+
+        var recovered = await CommandRecovery.RecoverAsync(
+            _db, DateTime.UtcNow, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, recovered);
+        var stored = await _db.WorkstationCommands.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(WorkstationCommandStatus.Failed, stored.Status);
+        var row = await _db.ReadinessChecks.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(ReadinessStatus.Ready, row.Status);
+        Assert.Equal(ReadinessReason.None, row.Reason);
+    }
+
+    [Fact]
+    public async Task Recovery_ExpiredPendingProbe_DoesNotDisturbANewerPendingRun()
+    {
+        var connection = SeedConnection("openai", "gpt-test", withKey: true);
+        var goneDevice = DaemonDevice.Create("gone-device", _ownerId, "fp-g", "th-g", "tp-g");
+        var liveDevice = DaemonDevice.Create("live-device", _ownerId, "fp-l", "th-l", "tp-l");
+        liveDevice.Heartbeat();
+        _db.DaemonDevices.AddRange(goneDevice, liveDevice);
+
+        var older = WorkstationCommand.Create(
+            goneDevice.Id,
+            WorkstationCommandKind.ProviderReadinessProbe,
+            "{\"connectionId\":\"" + connection.Id + "\"}",
+            requestedByUserId: _ownerId);
+        var newer = WorkstationCommand.Create(
+            liveDevice.Id,
+            WorkstationCommandKind.ProviderReadinessProbe,
+            "{\"connectionId\":\"" + connection.Id + "\"}",
+            requestedByUserId: _ownerId);
+        _db.WorkstationCommands.AddRange(older, newer);
+        // The newer run re-stamped the row to Checking; the older run's expiry must not push
+        // the row back to Unavailable while the newer probe is still in flight.
+        SeedCheckingRow(connection.Id);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var stale = DateTime.UtcNow.AddMinutes(-11);
+        await _db.WorkstationCommands
+            .Where(c => c.Id == older.Id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(c => c.CreatedAt, stale)
+                .SetProperty(c => c.PendingSince, stale), TestContext.Current.CancellationToken);
+        // The Worker recovers in a fresh context; drop the tracked instances so the recovery
+        // reads the backdated rows from the database instead of in-memory originals.
+        _db.ChangeTracker.Clear();
+
+        await CommandRecovery.RecoverAsync(
+            _db, DateTime.UtcNow, TestContext.Current.CancellationToken);
+
+        var storedOlder = await _db.WorkstationCommands.AsNoTracking()
+            .Where(c => c.Id == older.Id)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(WorkstationCommandStatus.Failed, storedOlder.Status);
+        var row = await _db.ReadinessChecks.AsNoTracking().SingleAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(ReadinessStatus.Checking, row.Status);
+    }
+
+    [Fact]
     public async Task Evaluate_NeverRunFullyConfiguredConnection_IsNotTestedNotReady()
     {
         var connection = SeedConnection("openai", "gpt-test", withKey: true);
@@ -260,7 +353,7 @@ public sealed class ReadinessProbeWave7Tests : IDisposable
             _ownerId, "openai", "gpt-test", null, "v2:cipher-placeholder");
         _db.AgentProviderConnections.Add(connection);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var device = SeedDevice(online: true);
+        SeedDevice(online: true);
 
         var run = await new RunReadinessCheckHandler(factory, _secrets).HandleAsync(new RunReadinessCheckCommand(
             Actor(_ownerId), ReadinessTargetKind.AgentProviderConnection, connection.Id,
@@ -271,7 +364,6 @@ public sealed class ReadinessProbeWave7Tests : IDisposable
         Assert.Equal(ReadinessStatus.NotConfigured, run.Value!.Status);
         Assert.Equal(ReadinessReason.ConfigIncomplete, run.Value.Reason);
         Assert.Empty(await _db.WorkstationCommands.ToListAsync(TestContext.Current.CancellationToken));
-        Assert.NotNull(device);
     }
 
     private void SeedCheckingRow(Guid connectionId)
