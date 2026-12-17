@@ -1,5 +1,7 @@
 # Reviewed tenant-filter bypasses. Format: repository-relative path|method-call count|why the bypass is required.
-# Counts include only IgnoreQueryFilters() calls, not comments or documentation. Any count change requires review.
+# Counts include only IgnoreQueryFilters() calls, not comments or documentation. Reflection and
+# .razor sources are not machine-scanned and stay manual-review vectors. Any count change or new
+# site requires review; a drift assertion keeps the scanned project list in step with the solution.
 ProjectBeacon.Application/Attention/CustomerAttentionQueryHandlers.cs|3|Re-runs the source's own read/action authorization for one attention pointer: the family-2 case resolves the exact PipelineSession and owning Project by pointer ids to re-check the waiting state and the form-pinned responder binding before disclosing metadata; both lookups are bounded by the pointer's SourceId/ProjectId and the caller's actor. The third bypass resolves the task id of already-authorized PipelineSession pointers for the attention route navigation link, bounded by the visible pointers' SourceIds.
 ProjectBeacon.Application/Attention/PipelineFormAttention.cs|2|Resolves the family-2 responder bindings (form-pinned device and its project runtime attachment) by exact device id and project id before the canonical AuthorizationService Pipeline/Execute check; no unrestricted listing is used.
 ProjectBeacon.API/Auth/ApiTokenAuthMiddleware.cs|9|Authenticates API tokens and resolves device, chat, task, and run ownership before tenant scope is bound; each lookup is constrained by the token or validated actor resource.
