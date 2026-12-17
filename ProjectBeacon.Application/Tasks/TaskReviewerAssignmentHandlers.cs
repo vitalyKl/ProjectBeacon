@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application.Tasks;
 
 using Application.Audit;
 using Application.Authorization;
+using Application.Chat;
 using Application.Common;
 using Application.Persistence;
 using Domain.Entities.Tasks;
@@ -108,13 +109,21 @@ public sealed class AssignTaskReviewerHandler
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex) when (ChatPartSql.IsUniqueViolation(ex))
         {
-            // A rival assign for the same (task, reviewer) pair loses on the partial unique
-            // index, or the task vanished between lookup and save; surface the intended
-            // rejection instead of escaping the Result contract (ChatHandlers precedent).
-            return Result.Failure<TaskReviewerAssignmentDto>(
-                "The reviewer already holds an active assignment for this task, or the task no longer exists.");
+            // A rival assign committing first trips the partial unique index; confirm the
+            // rival row really landed before blaming the active-assignment rule, and treat
+            // any other unique violation as a retryable save failure. Non-unique save
+            // failures (FK, RLS, provider errors) keep propagating like ContentWriter does.
+            var rivalWon = await db.TaskReviewerAssignments.AsNoTracking().AnyAsync(
+                assignment => assignment.TaskId == task.Id
+                    && assignment.ReviewerUserId == command.Request.ReviewerUserId
+                    && assignment.RevokedAt == null, ct);
+            return rivalWon
+                ? Result.Failure<TaskReviewerAssignmentDto>(
+                    "The reviewer already holds an active assignment for this task.")
+                : Result.Failure<TaskReviewerAssignmentDto>(
+                    "Could not save the reviewer assignment; try again.");
         }
 
         return Result.Ok(new TaskReviewerAssignmentDto(

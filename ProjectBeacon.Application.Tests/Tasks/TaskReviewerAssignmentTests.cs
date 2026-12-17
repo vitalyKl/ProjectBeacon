@@ -294,17 +294,18 @@ public sealed class TaskReviewerAssignmentTests : IDisposable
     }
 
     [Fact]
-    public async Task Assign_RivalViolation_ReturnsTheIntendedFailureInsteadOfThrowing()
+    public async Task Assign_UniqueViolationAtSave_ReturnsRetryableFailureAndStagesNoAudit()
     {
-        // A rival assign committing first (or a task vanishing mid-flight) surfaces as a
-        // DbUpdateException at save time; the handler must convert it into the Result
-        // rejection instead of escaping into the Blazor circuit.
+        // A unique violation arriving at save time (a rival commit between the active
+        // check and the save) must convert into a Result rejection, not escape the
+        // handler; with no rival row visible the rejection stays retryable. The trigger
+        // carries the provider's unique-violation text so the filter classifies it.
         await _db.Database.ExecuteSqlRawAsync(
             """
             CREATE TRIGGER trg_reviewer_assign_race
             BEFORE INSERT ON "TaskReviewerAssignments"
             BEGIN
-                SELECT RAISE(ABORT, 'rival committed first');
+                SELECT RAISE(ABORT, 'UNIQUE constraint failed: TaskReviewerAssignments.TaskId, TaskReviewerAssignments.ReviewerUserId');
             END;
             """,
             TestContext.Current.CancellationToken);
@@ -316,8 +317,31 @@ public sealed class TaskReviewerAssignmentTests : IDisposable
                 new AssignTaskReviewerRequest(_taskId, _memberId), Actor(_ownerId)),
             TestContext.Current.CancellationToken);
         Assert.False(result.Success);
-        Assert.Empty(await _db.TaskReviewerAssignments.AsNoTracking().ToListAsync(
+        Assert.Contains("try again", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(await _db.AuditEvents.AsNoTracking().ToListAsync(
             TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ActiveAssignmentIndex_AdmitsOnlyOneRowPerTaskReviewerPair()
+    {
+        // Pins the partial unique index behind the race conversion: a second active row
+        // for the same pair fails at the database even when the handler check is bypassed.
+        var factory = HandlerSqlite.Factory(_connection);
+        await using (var first = factory.CreateDbContext())
+        {
+            first.TaskReviewerAssignments.Add(
+                TaskReviewerAssignment.Create(
+                    _taskId, _projectId, _memberId, _ownerId, DateTime.UtcNow));
+            await first.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var second = factory.CreateDbContext();
+        second.TaskReviewerAssignments.Add(
+            TaskReviewerAssignment.Create(
+                _taskId, _projectId, _memberId, _ownerId, DateTime.UtcNow));
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            second.SaveChangesAsync(TestContext.Current.CancellationToken));
     }
 
     private TaskItem Task() => _db.Tasks.Single(row => row.Id == _taskId);
