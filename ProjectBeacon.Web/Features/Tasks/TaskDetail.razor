@@ -1137,11 +1137,21 @@ else
         if (!_isAdmin)
             return;
 
-        var members = await ListProjectMembers.HandleAsync(
-            new GetProjectMembersCommand(
-                new GetProjectMembersRequest(_task.ProjectId), _actorContext));
-        if (members.Success && members.Value is not null)
-            _allMembers = members.Value.ToList();
+        // The member list only feeds the assign dropdown; a fault there must not escape
+        // into the circuit (the same raw-query exposure exists on every sibling load).
+        try
+        {
+            var members = await ListProjectMembers.HandleAsync(
+                new GetProjectMembersCommand(
+                    new GetProjectMembersRequest(_task.ProjectId), _actorContext));
+            if (members.Success && members.Value is not null)
+                _allMembers = members.Value.ToList();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(
+                exception, "Project member list failed for task {TaskId}; assign candidates stay empty.", TaskId);
+        }
     }
 
     private IReadOnlyList<ProjectMemberDto> _memberCandidates()
@@ -1161,7 +1171,18 @@ else
 
     private void OnAssigneeChanged(Guid? userId) => _assigneeUserId = userId;
 
-    private Task OnRetryReviewers() => ReloadReviewersAsync();
+    private async Task OnRetryReviewers()
+    {
+        _busy = true;
+        try
+        {
+            await ReloadReviewersAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
 
     private async Task OnAssignReviewer()
     {
