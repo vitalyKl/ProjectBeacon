@@ -231,7 +231,7 @@
                     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                         @if (_gitPolicy is null)
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">@L["ProjectGitPolicyUnavailable"]</MudText>
+                            <MudText Typo="Typo.body2">@L["ProjectGitPolicyUnavailable"]</MudText Class="mud-text-secondary">
                         }
                         else
                         {
@@ -242,7 +242,7 @@
                                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ProjectAutoSyncHelp"]</MudText>
                                 @if (!HasAutoSyncWorkstation)
                                 {
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">@L["ProjectAutoSyncUnavailable"]</MudText>
+                                    <MudText Typo="Typo.caption">@L["ProjectAutoSyncUnavailable"]</MudText Class="mud-text-secondary">
                                 }
                                 <MudSelect T="int" Value="_gitPolicyAutonomy" ValueChanged="OnGitPolicyAutonomyChanged"
                                            Disabled="@(!_canManageProject || _gitPolicyBusy)" Label="@L["GitAutonomyLevel"]"
@@ -272,7 +272,7 @@
                                               Variant="Variant.Outlined" Margin="Margin.Dense" Lines="4" />
                                 @if (!_canManageProject)
                                 {
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">@L["GovernanceOwnerAdminOnly"]</MudText>
+                                    <MudText Typo="Typo.caption">@L["GovernanceOwnerAdminOnly"]</MudText Class="mud-text-secondary">
                                 }
                                 <MudStack Row="true" Justify="Justify.FlexEnd">
                                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!_canManageProject || _gitPolicyBusy)"
@@ -290,7 +290,7 @@
                     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                         @if (_versionPolicy is null)
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">@L["ProjectVersionPolicyUnavailable"]</MudText>
+                            <MudText Typo="Typo.body2">@L["ProjectVersionPolicyUnavailable"]</MudText Class="mud-text-secondary">
                         }
                         else
                         {
@@ -354,7 +354,7 @@
                                               Variant="Variant.Outlined" Margin="Margin.Dense" />
                                 @if (!_canManageProject)
                                 {
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">@L["ProjectVersionOwnerAdminOnly"]</MudText>
+                                    <MudText Typo="Typo.caption">@L["ProjectVersionOwnerAdminOnly"]</MudText Class="mud-text-secondary">
                                 }
                                 <MudStack Row="true" Justify="Justify.FlexEnd">
                                     <MudButton Variant="Variant.Filled" Color="Color.Primary"
@@ -449,7 +449,7 @@
                     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                         @if (_proposalPolicies.Count == 0)
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">@L["ProposalPoliciesUnavailable"]</MudText>
+                            <MudText Typo="Typo.body2">@L["ProposalPoliciesUnavailable"]</MudText Class="mud-text-secondary">
                         }
                         else
                         {
@@ -480,11 +480,11 @@
                                     <MudTd DataLabel="@L["PolicyRestriction"]">
                                         @if (!string.IsNullOrWhiteSpace(context.RestrictionReason))
                                         {
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@context.RestrictionReason</MudText>
+                                            <MudText Typo="Typo.caption">@context.RestrictionReason</MudText Class="mud-text-secondary">
                                         }
                                         else if (!_canManageProject)
                                         {
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary">@L["GovernanceOwnerAdminOnly"]</MudText>
+                                            <MudText Typo="Typo.caption">@L["GovernanceOwnerAdminOnly"]</MudText Class="mud-text-secondary">
                                         }
                                     </MudTd>
                                     <MudTd>
@@ -498,7 +498,7 @@
                             </MudTable>
                             @if (!_canManageProject)
                             {
-                                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2">@L["ProposalPoliciesOwnerAdminHint"]</MudText>
+                                <MudText Typo="Typo.caption" Class="mt-2 mud-text-secondary">@L["ProposalPoliciesOwnerAdminHint"]</MudText>
                             }
                         }
                     </MudPaper>
@@ -514,7 +514,7 @@
                         <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">@L["BrowseOnDeviceHint"]</MudText>
                         @if (_runtimes.Count == 0)
                         {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">@L["NoProjectRuntimes"]</MudText>
+                            <MudText Typo="Typo.body2" Class="mb-3 mud-text-secondary">@L["NoProjectRuntimes"]</MudText>
                         }
                         else
                         {
