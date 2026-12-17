@@ -5,6 +5,7 @@ using Application.Authorization;
 using Application.Auth;
 using Application.Devices;
 using Application.Persistence;
+using Application.Projects;
 using Application.Tasks;
 using Domain.Entities.Devices;
 using Domain.Entities.Identity;
@@ -16,6 +17,7 @@ using Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 /// <summary>
 /// The production Npgsql options register EnableRetryOnFailure (AddInfrastructure), whose
@@ -258,6 +260,187 @@ public sealed class ExecutionStrategyPostgresTests : IClassFixture<PostgresFixtu
         }
     }
 
+    // CreateProject opens an entitlement-capacity transaction with the organization
+    // advisory lock under the production Npgsql options. That transaction must run
+    // inside the execution strategy; otherwise project creation on PostgreSQL fails
+    // with "does not support user-initiated transactions" (found by the 2026-12-17
+    // operations drill on the Web project-creation wizard).
+    [Fact]
+    public async Task CreateProject_CapacityTransactionPath_Succeeds_UnderRetryOptions()
+    {
+        _postgres.RequirePostgres();
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        Guid userId, orgId;
+        await using (var admin = await NewAdminAsync(_postgres))
+        {
+            using (TenantScope.EnterUnscoped())
+            {
+                var user = User.Create($"es-proj-user-{suffix}", $"es-proj-{suffix}@example.test", "hash");
+                admin.Users.Add(user);
+                var org = Org.Create($"ES Proj Org {suffix}");
+                admin.Orgs.Add(org);
+                await admin.SaveChangesAsync(TestContext.Current.CancellationToken);
+                admin.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Owner));
+                await admin.SaveChangesAsync(TestContext.Current.CancellationToken);
+                userId = user.Id;
+                orgId = org.Id;
+            }
+        }
+
+        using var provider = BuildProvider();
+        using var scope = provider.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContext>()
+            .Assign(null, orgId, unscoped: false);
+        await PrepareEntitlementTableAndGrantAsync(_postgres, orgId);
+        var handler = scope.ServiceProvider.GetRequiredService<CreateProjectHandler>();
+
+        var result = await handler.HandleAsync(
+            new CreateProjectCommand(
+                new CreateProjectRequest($"ES Drill Proj {suffix}", null, orgId),
+                WorkActor(userId)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+        Assert.NotNull(result.Value);
+
+        await using var verify = await NewAdminAsync(_postgres);
+        using (TenantScope.EnterUnscoped())
+        {
+            Assert.True(await verify.Projects.IgnoreQueryFilters()
+                .AnyAsync(p => p.Id == result.Value!.Id && p.OrgId == orgId,
+                    TestContext.Current.CancellationToken));
+        }
+    }
+
+    // A transient save failure before the commit must not duplicate the project: the
+    // production retry options re-enter the delegate, and the fresh per-attempt capacity
+    // and write contexts plus the rolled-back first attempt leave exactly one project row.
+    // Note: the injected failure lands before anything reaches the server, so this test
+    // verifies the pre-commit retry path; the savedProject at-most-once guard covers the
+    // post-save-commit window and stays inspection-verified (journal, 2026-12-17) until a
+    // DB-level idempotency key can exercise it from a test.
+    [Fact]
+    public async Task CreateProject_TransientSaveFailureBeforeCommit_Retries_WithoutDuplicateProject()
+    {
+        _postgres.RequirePostgres();
+
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        Guid userId, orgId;
+        await using (var admin = await NewAdminAsync(_postgres))
+        {
+            using (TenantScope.EnterUnscoped())
+            {
+                var user = User.Create($"es-retry-user-{suffix}", $"es-retry-{suffix}@example.test", "hash");
+                admin.Users.Add(user);
+                var org = Org.Create($"ES Retry Org {suffix}");
+                admin.Orgs.Add(org);
+                await admin.SaveChangesAsync(TestContext.Current.CancellationToken);
+                admin.OrgMembers.Add(OrgMember.Create(org.Id, user.Id, MemberRole.Owner));
+                await admin.SaveChangesAsync(TestContext.Current.CancellationToken);
+                userId = user.Id;
+                orgId = org.Id;
+            }
+        }
+
+        await PrepareEntitlementTableAndGrantAsync(_postgres, orgId);
+
+        using var provider = BuildProviderWithTransientFirstSave();
+        using var scope = provider.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContext>()
+            .Assign(null, orgId, unscoped: false);
+        var handler = scope.ServiceProvider.GetRequiredService<CreateProjectHandler>();
+
+        var result = await handler.HandleAsync(
+            new CreateProjectCommand(
+                new CreateProjectRequest($"ES Retry Proj {suffix}", null, orgId),
+                WorkActor(userId)),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success, result.Error);
+
+        await using var verify = await NewAdminAsync(_postgres);
+        using (TenantScope.EnterUnscoped())
+        {
+            var rows = await verify.Projects.IgnoreQueryFilters()
+                .Where(p => p.OrgId == orgId)
+                .ToListAsync(TestContext.Current.CancellationToken);
+            Assert.Single(rows);
+            Assert.Equal(result.Value!.Id, rows[0].Id);
+        }
+    }
+
+    // The fixture schema comes from EnsureCreated (model-only). OrganizationEntitlements
+    // is unmapped in the model and exists only via migration, so this creates it with the
+    // migration's DDL (RLS omitted: the fixture schema carries no policies at all), grants
+    // it to the runtime role, and seeds one active core grant — project creation requires
+    // an effective entitlement (EvaluateAsync reports entitlement_missing otherwise).
+    private static async Task PrepareEntitlementTableAndGrantAsync(PostgresFixture postgres, Guid orgId)
+    {
+        var appRole = new NpgsqlConnectionStringBuilder(postgres.AppConnectionString).Username;
+        await using var db = new BeaconDbContext(new DbContextOptionsBuilder<BeaconDbContext>()
+            .UseNpgsql(postgres.ConnectionString)
+            .Options);
+        await db.Database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+        var connection = (NpgsqlConnection)db.Database.GetDbConnection();
+        await using var ddl = new NpgsqlCommand
+        {
+            Connection = connection,
+            CommandText = """
+            CREATE TABLE IF NOT EXISTS "OrganizationEntitlements" (
+                "Id" uuid NOT NULL PRIMARY KEY,
+                "OrgId" uuid NOT NULL,
+                "Source" smallint NOT NULL,
+                "Status" smallint NOT NULL,
+                "StartsAtUtc" timestamp with time zone NOT NULL,
+                "EndsAtUtc" timestamp with time zone NULL,
+                "LimitsJson" jsonb NOT NULL DEFAULT '{}'::jsonb,
+                "FeaturesJson" jsonb NOT NULL DEFAULT '[]'::jsonb,
+                "SourceReference" character varying(200) NULL,
+                "GrantedByUserId" uuid NULL,
+                "Reason" character varying(500) NOT NULL,
+                "CreatedAtUtc" timestamp with time zone NOT NULL,
+                "UpdatedAtUtc" timestamp with time zone NOT NULL,
+                CONSTRAINT "FK_OrganizationEntitlements_Orgs_OrgId"
+                    FOREIGN KEY ("OrgId") REFERENCES "Orgs" ("Id") ON DELETE CASCADE,
+                CONSTRAINT "FK_OrganizationEntitlements_Users_GrantedByUserId"
+                    FOREIGN KEY ("GrantedByUserId") REFERENCES "Users" ("Id") ON DELETE SET NULL,
+                CONSTRAINT "CK_OrganizationEntitlements_Status" CHECK ("Status" BETWEEN 0 AND 4),
+                CONSTRAINT "CK_OrganizationEntitlements_Source" CHECK ("Source" BETWEEN 0 AND 3),
+                CONSTRAINT "CK_OrganizationEntitlements_Window"
+                    CHECK ("EndsAtUtc" IS NULL OR "EndsAtUtc" > "StartsAtUtc")
+            );
+            CREATE INDEX IF NOT EXISTS "IX_OrganizationEntitlements_OrgId_CreatedAtUtc"
+                ON "OrganizationEntitlements" ("OrgId", "CreatedAtUtc" DESC);
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_OrganizationEntitlements_OneCurrentGrantPerOrg"
+                ON "OrganizationEntitlements" ("OrgId") WHERE "Status" IN (0, 1);
+            CREATE INDEX IF NOT EXISTS "IX_OrganizationEntitlements_Source_Status"
+                ON "OrganizationEntitlements" ("Source", "Status");
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "OrganizationEntitlements" TO @app_role;
+            """.Replace("@app_role", appRole)
+        };
+        await ddl.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+
+        await using var insert = new NpgsqlCommand
+        {
+            Connection = connection,
+            CommandText = """
+            INSERT INTO "OrganizationEntitlements"
+                ("Id", "OrgId", "Source", "Status", "StartsAtUtc", "EndsAtUtc",
+                 "LimitsJson", "FeaturesJson", "SourceReference", "GrantedByUserId",
+                 "Reason", "CreatedAtUtc", "UpdatedAtUtc")
+            VALUES
+                (@id, @org_id, 0, 1, @now, NULL, '{}'::jsonb, '["core"]'::jsonb,
+                 NULL, NULL, 'execution_strategy_test', @now, @now);
+            """
+        };
+        var now = DateTimeOffset.UtcNow;
+        insert.Parameters.AddWithValue("id", Guid.NewGuid());
+        insert.Parameters.AddWithValue("org_id", orgId);
+        insert.Parameters.AddWithValue("now", now);
+        await insert.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
     private ServiceProvider BuildProviderWithTransientFirstSave()
     {
         var services = new ServiceCollection();
@@ -278,6 +461,7 @@ public sealed class ExecutionStrategyPostgresTests : IClassFixture<PostgresFixtu
     {
         private readonly DbContextOptions<BeaconDbContext> _options;
         private readonly ITenantContext _tenant;
+        private bool _failNextSave = true;
 
         public TransientFirstSaveFactory(DbContextOptions<BeaconDbContext> options, ITenantContext tenant)
         {
@@ -291,7 +475,7 @@ public sealed class ExecutionStrategyPostgresTests : IClassFixture<PostgresFixtu
 
         private IBeaconDb Create(ITenantContext tenant)
         {
-            var db = new TransientFirstSaveContext(_options, tenant);
+            var db = new TransientFirstSaveContext(_options, tenant, TakeFailNextSave);
             // Mirror BeaconDbFactory.ReconcileTenantRls: apply the tenant GUCs only when
             // the bound tenant differs from the AsyncLocal scope the interceptor saw.
             if (!TenantScope.IsUnscoped
@@ -303,22 +487,36 @@ public sealed class ExecutionStrategyPostgresTests : IClassFixture<PostgresFixtu
             }
             return db;
         }
+
+        // The flag lives on the factory, not on the context: handlers that open a fresh
+        // write context per strategy attempt (CreateProject) would otherwise fail every
+        // attempt instead of exactly the first save.
+        private bool TakeFailNextSave()
+        {
+            if (!_failNextSave)
+                return false;
+            _failNextSave = false;
+            return true;
+        }
     }
 
     private sealed class TransientFirstSaveContext : BeaconDbContext
     {
-        private bool _failNextSave = true;
+        private readonly Func<bool> _takeFailNextSave;
 
-        public TransientFirstSaveContext(DbContextOptions<BeaconDbContext> options, ITenantContext tenant)
+        public TransientFirstSaveContext(
+            DbContextOptions<BeaconDbContext> options,
+            ITenantContext tenant,
+            Func<bool> takeFailNextSave)
             : base(options, tenant)
         {
+            _takeFailNextSave = takeFailNextSave;
         }
 
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
         {
-            if (_failNextSave)
+            if (_takeFailNextSave())
             {
-                _failNextSave = false;
                 // Nothing reached the server, but the added entities stay in the change
                 // tracker — the exact state a real transient failure leaves for the retry.
                 return Task.FromException<int>(new TimeoutException("simulated transient save failure"));
