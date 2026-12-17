@@ -80,10 +80,28 @@ public sealed class BillingInvoiceAdminService(
         ValidateIssueRequest(request, now);
 
         await using var db = dbFactory.CreateDbContext(GlobalTenant());
+        // The invoice id is minted once, outside the retried section: if the first
+        // attempt's commit actually applied, the re-entry observes that committed row
+        // (maybeCommitted guard below) and returns it instead of colliding on the
+        // primary key, so one issue action can never produce two invoices and the
+        // caller never sees an exception after a committed success. The sequence
+        // number is still minted per attempt, so a rolled-back attempt can burn one
+        // number in the PB series; the gap is accepted (numbers are financial
+        // identifiers, not contiguous counters).
+        var invoiceId = Guid.NewGuid();
+        var maybeCommitted = false;
         var strategy = db.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
+            if (maybeCommitted)
+            {
+                // Attempt 1's commit may have applied server-side. Its invoice carries
+                // this exact id; return it rather than re-inserting and colliding.
+                var committedInvoice = await FindByIdAsync(db.Database.GetDbConnection(), invoiceId, ct);
+                if (committedInvoice is not null)
+                    return committedInvoice;
+            }
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var connection = db.Database.GetDbConnection();
             var dbTransaction = transaction.GetDbTransaction();
@@ -116,7 +134,6 @@ public sealed class BillingInvoiceAdminService(
             }
 
             var number = $"PB-{now:yyyy}-{sequence:D6}";
-            var invoiceId = Guid.NewGuid();
             var description = request.Description.Trim();
             var currency = request.Currency.Trim().ToUpperInvariant();
 
@@ -156,6 +173,7 @@ public sealed class BillingInvoiceAdminService(
                 "BillingInvoice", invoiceId, request.OrgId, now,
                 """{"newState":"Open","resultCode":"invoice_issued"}"""));
             await db.SaveChangesAsync(ct);
+            maybeCommitted = true;
             await transaction.CommitAsync(ct);
 
             return new BillingInvoice(
@@ -314,6 +332,22 @@ public sealed class BillingInvoiceAdminService(
             await transaction.CommitAsync(ct);
             return current with { Status = targetStatus };
         });
+    }
+
+    private static async Task<BillingInvoice?> FindByIdAsync(
+        DbConnection connection, Guid invoiceId, CancellationToken ct)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT "Id", "OrgId", "Number", "Description", "AmountMinor", "Currency",
+                   "IssuedAtUtc", "DueAtUtc", "Status", "PaidAtUtc", "PaymentReference",
+                   "ProviderKey", "ExternalInvoiceReference"
+            FROM "BillingInvoices"
+            WHERE "Id" = @id
+            """;
+        Add(command, "id", DbType.Guid, invoiceId);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        return await reader.ReadAsync(ct) ? Read(reader) : null;
     }
 
     private static async Task<BillingInvoice> GetForUpdateAsync(
