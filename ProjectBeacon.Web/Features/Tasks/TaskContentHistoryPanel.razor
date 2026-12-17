@@ -35,7 +35,7 @@
                             </TitleContent>
                             <ChildContent>
                                 <MudStack Spacing="2">
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
                                         @version.ChangedByType · @version.ChangedById
                                     </MudText>
                                     <MudText Typo="Typo.subtitle2">@L["Description"]</MudText>
@@ -45,7 +45,7 @@
                                     }
                                     else
                                     {
-                                        <MudText Typo="Typo.caption" Color="Color.Secondary">—</MudText>
+                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">—</MudText>
                                     }
                                     @if (!string.IsNullOrWhiteSpace(TaskHistoryField(version.ContentJson, "reviewNotes")))
                                     {

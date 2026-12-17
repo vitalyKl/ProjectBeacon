@@ -38,7 +38,7 @@ else if (!string.IsNullOrWhiteSpace(_error))
 }
 else if (_items.Count == 0)
 {
-    <MudText Typo="Typo.body2" Color="Color.Secondary">@L["ReadinessNoItems"]</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["ReadinessNoItems"]</MudText>
 }
 else
 {
@@ -51,7 +51,7 @@ else
                     <StatusChip Color="@StatusColor(item.Status)" Label="@StatusLabel(item.Status)" />
                     @if (item.Reason != ReadinessReason.None)
                     {
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">@ReasonLabel(item.Reason)</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@ReasonLabel(item.Reason)</MudText>
                     }
                     @if (item.Stale)
                     {
@@ -59,7 +59,7 @@ else
                     }
                     @if (item.TestedAt is { } testedAt)
                     {
-                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
                             @L["ReadinessTestedAt"] @testedAt.ToString("u")
                         </MudText>
                     }
@@ -79,7 +79,7 @@ else
                        what will be contacted; the consent version rides with the command. *@
                     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-2">
                         <MudText Typo="Typo.body2" Class="mb-2">@ConfirmPrompt(item)</MudText>
-                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">
+                        <MudText Typo="Typo.caption" Class="mb-2 mud-text-secondary">
                             @ReadinessConsent.CurrentVersion
                         </MudText>
                         <MudStack Row="true" Spacing="2">

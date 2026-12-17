@@ -539,7 +539,7 @@ else
                     }
                     else
                     {
-                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2" data-testid="roadmap-milestone-governance-readonly-hint">
+                        <MudText Typo="Typo.caption" Class="mt-2 mud-text-secondary" data-testid="roadmap-milestone-governance-readonly-hint">
                             @L["GovernanceOwnerAdminOnly"]
                         </MudText>
                     }
@@ -555,7 +555,7 @@ else
             <MudExpansionPanel Text="@($"{L["DeletedContent"]} ({_deletedMilestones.Count})")">
                 @if (!_canManageMilestones)
                 {
-                    <MudText Typo="Typo.caption" Color="Color.Secondary"
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary"
                              data-testid="roadmap-deleted-milestone-readonly-hint">
                         @L["GovernanceOwnerAdminOnly"]
                     </MudText>
@@ -617,7 +617,7 @@ else
                         }
                         @if (_milestoneHistory.Count > 0 && !_canManageMilestones)
                         {
-                            <MudText Typo="Typo.caption" Color="Color.Secondary"
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary"
                                      data-testid="roadmap-milestone-history-readonly-hint">
                                 @L["GovernanceOwnerAdminOnly"]
                             </MudText>

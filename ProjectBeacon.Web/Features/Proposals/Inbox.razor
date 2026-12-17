@@ -61,7 +61,7 @@ else
                 <MudText Typo="Typo.caption">@_project.Name</MudText>
                 @if (!_canGovernance)
                 {
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">@L["ProposalInboxMemberHint"]</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ProposalInboxMemberHint"]</MudText>
                 }
             </MudStack>
         </MudPaper>
@@ -97,7 +97,7 @@ else
                 <MudText Typo="Typo.caption">@string.Format(L["ProposalFilterResults"].Value, _filteredProposals.Count)</MudText>
                 @if (_hasMoreProposals)
                 {
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">@L["ProposalInboxMoreItemsHint"]</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ProposalInboxMoreItemsHint"]</MudText>
                 }
                 <MudSpacer />
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="_busy || _selectedIds.Count == 0" OnClick="AcceptSelected">
@@ -224,7 +224,7 @@ else
                                                 }
                                                 @if (diff.Count == 0)
                                                 {
-                                                    <MudText Typo="Typo.caption" Color="Color.Secondary">@L["NoTextualChanges"]</MudText>
+                                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["NoTextualChanges"]</MudText>
                                                 }
                                                 else
                                                 {
@@ -264,7 +264,7 @@ else
                                         }
                                         else
                                         {
-                                            <MudText Typo="Typo.caption" Color="Color.Secondary" data-testid="inbox-proposal-governance-hint">
+                                            <MudText Typo="Typo.caption" data-testid="inbox-proposal-governance-hint" Class="mud-text-secondary">
                                                 @L["GovernanceOwnerAdminOnly"]
                                             </MudText>
                                         }
@@ -298,7 +298,7 @@ else
             <MudText Typo="Typo.subtitle2">@L["NeedsReviewContext"] (@_contextDrafts.Count)</MudText>
             @if (_contextDrafts.Count == 0)
             {
-                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["NoOtherReviewItems"]</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["NoOtherReviewItems"]</MudText>
             }
             @foreach (var draft in _contextDrafts)
             {
@@ -338,7 +338,7 @@ else
                 }
                 else
                 {
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">@L["GovernanceOwnerAdminOnly"]</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GovernanceOwnerAdminOnly"]</MudText>
                 }
             }
             <MudDivider Class="my-3" />
@@ -361,7 +361,7 @@ else
                 }
                 else
                 {
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">@L["GovernanceOwnerAdminOnly"]</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GovernanceOwnerAdminOnly"]</MudText>
                 }
             }
                 </MudPaper>

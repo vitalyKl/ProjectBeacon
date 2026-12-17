@@ -16,7 +16,7 @@
         @foreach (var comment in Task.Comments.OrderBy(c => c.CreatedAt))
         {
             <div class="beacon-task-comment mt-3">
-                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
                     @CommentAuthor(comment) · <LocalTime Value="comment.CreatedAt" Format="g" />
                 </MudText>
                 <MarkdownView Text="@comment.Content" />

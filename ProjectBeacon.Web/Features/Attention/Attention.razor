@@ -41,7 +41,7 @@
     }
     else if (_items.Count == 0)
     {
-        <MudText Typo="Typo.body2" Color="Color.Secondary">@L["AttentionEmpty"]</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["AttentionEmpty"]</MudText>
         @* A full page whose items all resolved stale still yields a cursor; without this
            control the older actionable pointers behind it would be unreachable. *@
         @if (_cursor is not null)
@@ -59,7 +59,7 @@
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
                 <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" AlignItems="AlignItems.Center">
                     <MudText Typo="Typo.body2">@EventLabel(item)</MudText>
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">
                         @item.CreatedAt.ToString("u")
                     </MudText>
                     @if (item.IsUnread)
