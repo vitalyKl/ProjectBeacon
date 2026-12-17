@@ -4234,4 +4234,40 @@
   <data name="MemberLoadFailed" xml:space="preserve">
     <value>Не удалось загрузить участников проекта; список назначения может быть неполным.</value>
   </data>
+  <data name="Dismiss" xml:space="preserve">
+    <value>Скрыть</value>
+  </data>
+  <data name="AttentionEventPipelineFormAwaitingAnswer" xml:space="preserve">
+    <value>Конвейер ждёт ответа на форму</value>
+  </data>
+  <data name="MarkRead" xml:space="preserve">
+    <value>Прочитано</value>
+  </data>
+  <data name="AttentionLoadUnavailable" xml:space="preserve">
+    <value>Не удалось загрузить ленту внимания.</value>
+  </data>
+  <data name="AttentionUnread" xml:space="preserve">
+    <value>Непрочитанные</value>
+  </data>
+  <data name="AttentionEmpty" xml:space="preserve">
+    <value>Нет активных элементов, требующих внимания.</value>
+  </data>
+  <data name="AttentionEventProposedConstraint" xml:space="preserve">
+    <value>Предложено ограничение</value>
+  </data>
+  <data name="AttentionEventProposalAwaitingReview" xml:space="preserve">
+    <value>Предложение ожидает рецензирования</value>
+  </data>
+  <data name="AttentionEventProposedDecision" xml:space="preserve">
+    <value>Предложено решение</value>
+  </data>
+  <data name="AttentionEventContextDraftNeedsReview" xml:space="preserve">
+    <value>Черновик контекста требует рецензирования</value>
+  </data>
+  <data name="Attention" xml:space="preserve">
+    <value>Внимание</value>
+  </data>
+  <data name="AttentionEventProposalConflicted" xml:space="preserve">
+    <value>Предложение конфликтует</value>
+  </data>
 </root>

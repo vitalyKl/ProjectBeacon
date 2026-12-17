@@ -2,6 +2,7 @@ namespace ProjectBeacon.Application;
 
 using Application.Agents;
 using Application.Admin;
+using Application.Attention;
 using Application.Billing;
 using Application.Common;
 using Application.Auth;
@@ -112,6 +113,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ListTasksByStatusHandler>();
         services.AddTransient<ClaimTaskHandler>();
         services.AddTransient<ChangeTaskStatusHandler>();
+
+        services.AddTransient<ListCustomerAttentionItemsHandler>();
+        services.AddTransient<MarkCustomerAttentionItemReadHandler>();
+        services.AddTransient<DismissCustomerAttentionItemHandler>();
+        services.AddTransient<GetCustomerAttentionUnreadCountHandler>();
 
         services.AddTransient<FinishWorkHandler>();
         services.AddTransient<WorkspaceIndexHandler>();

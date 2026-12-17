@@ -77,7 +77,8 @@ public sealed record AttentionItemDto(
     AttentionEventKind EventKind,
     int SourceRevision,
     DateTime CreatedAt,
-    bool IsUnread);
+    bool IsUnread,
+    Guid? TaskId = null);
 
 public sealed record ListCustomerAttentionItemsQuery(
     ActorContext Actor,
@@ -145,9 +146,26 @@ public sealed class ListCustomerAttentionItemsHandler
             await db.SaveChangesAsync(ct);
         }
 
+        // Pipeline pointers link into the task detail page, so resolve the session's task
+        // id here; the source authorization above already proved the recipient may see it.
+        var sessionIds = visible
+            .Where(item => item.SourceKind == AttentionSourceKind.PipelineSession)
+            .Select(item => item.SourceId)
+            .ToList();
+        var sessionTasks = sessionIds.Count == 0
+            ? new Dictionary<Guid, Guid>()
+            : await db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
+                .Where(session => sessionIds.Contains(session.Id))
+                .Select(session => new { session.Id, session.TaskId })
+                .ToDictionaryAsync(row => row.Id, row => row.TaskId, ct);
+
         var dtos = visible.Select(item => new AttentionItemDto(
             item.Id, item.SourceKind, item.SourceId, item.EventKind,
-            item.SourceRevision, item.CreatedAt, item.ReadAt is null)).ToList();
+            item.SourceRevision, item.CreatedAt, item.ReadAt is null,
+            item.SourceKind == AttentionSourceKind.PipelineSession
+                && sessionTasks.TryGetValue(item.SourceId, out var sessionTaskId)
+                    ? sessionTaskId
+                    : null)).ToList();
 
         // A full page always yields a cursor, even when every item on it turned out stale
         // and hidden: the stale rows drop out of the next query through the HiddenAt filter,

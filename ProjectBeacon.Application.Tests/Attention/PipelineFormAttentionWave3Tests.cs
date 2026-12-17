@@ -251,6 +251,28 @@ public sealed class PipelineFormAttentionWave3Tests : IDisposable
     }
 
     [Fact]
+    public async Task List_PipelinePointer_CarriesTheSessionTaskIdForNavigation()
+    {
+        var factory = HandlerSqlite.Factory(_connection);
+        await CustomerAttentionStager.StagePipelineFormAwaitingAnswerAsync(
+            _db, Session(), WaitingActivity(forms: 1), _orgId, DateTime.UtcNow,
+            TestContext.Current.CancellationToken);
+        Session().UpdateActivity(WaitingActivity(forms: 1).ToJson(), waitingForUser: true);
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var task = await _db.Tasks.AsNoTracking().FirstAsync(
+            TestContext.Current.CancellationToken);
+        var list = await new ListCustomerAttentionItemsHandler(factory).HandleAsync(
+            new ListCustomerAttentionItemsQuery(Actor(_memberId), _projectId, null, 50),
+            TestContext.Current.CancellationToken);
+
+        // The attention route links pipeline pointers into the task detail page, so the
+        // list carries the session's task id (notifications contract §5 link rule).
+        var item = Assert.Single(list.Items);
+        Assert.Equal(task.Id, item.TaskId);
+    }
+
+    [Fact]
     public async Task List_HidesPointerOnceFormIsAnswered()
     {
         var factory = HandlerSqlite.Factory(_connection);

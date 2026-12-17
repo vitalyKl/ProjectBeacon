@@ -4265,4 +4265,40 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="MemberLoadFailed" xml:space="preserve">
     <value>プロジェクトメンバーを読み込めませんでした。割り当て一覧が不完全かもしれません。</value>
   </data>
+  <data name="Dismiss" xml:space="preserve">
+    <value>非表示</value>
+  </data>
+  <data name="AttentionEventPipelineFormAwaitingAnswer" xml:space="preserve">
+    <value>パイプラインのフォーム回答待ちです</value>
+  </data>
+  <data name="MarkRead" xml:space="preserve">
+    <value>既読にする</value>
+  </data>
+  <data name="AttentionLoadUnavailable" xml:space="preserve">
+    <value>関心リストを読み込めませんでした。</value>
+  </data>
+  <data name="AttentionUnread" xml:space="preserve">
+    <value>未読</value>
+  </data>
+  <data name="AttentionEmpty" xml:space="preserve">
+    <value>対応が必要な項目はありません。</value>
+  </data>
+  <data name="AttentionEventProposedConstraint" xml:space="preserve">
+    <value>制約が提案されました</value>
+  </data>
+  <data name="AttentionEventProposalAwaitingReview" xml:space="preserve">
+    <value>提案がレビュー待ちです</value>
+  </data>
+  <data name="AttentionEventProposedDecision" xml:space="preserve">
+    <value>意思決定が提案されました</value>
+  </data>
+  <data name="AttentionEventContextDraftNeedsReview" xml:space="preserve">
+    <value>コンテキスト草案はレビューが必要です</value>
+  </data>
+  <data name="Attention" xml:space="preserve">
+    <value>要注意</value>
+  </data>
+  <data name="AttentionEventProposalConflicted" xml:space="preserve">
+    <value>提案に競合があります</value>
+  </data>
 </root>
