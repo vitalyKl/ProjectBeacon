@@ -222,6 +222,16 @@ The product owner approved the recommendations below after the audit-fix waves m
 - Provider-cost or external-service tests require the user's explicit confirmation for that specific test; consent is recorded with the test run.
 - Implementation follows §9 step 5; the diagnostic must not gate task creation, editing or chat.
 
+#### 10.6.1 Outbound provider probe
+
+- The provider reachability/credential probe is an outbound external-service test. It runs only on an enrolled, non-revoked device of the credential owner and never on the server: the server stores only the ciphertext (`ApiKeyCipher`) and must not decrypt keys or contact providers on the user's behalf.
+- The probe is queued as a workstation command (kind `ProviderReadinessProbe`) only after the §10.6 opt-in confirmation is recorded for that specific run. The payload carries sanitized target references only (connection id, provider id, model id, base URL) and never secrets; the device obtains the plaintext key through the existing owner-scoped device connection endpoint.
+- The device performs at most one bounded, non-destructive request: single attempt, fixed timeout, no retries, and no response body or header retention. It reports only a sanitized outcome class (ok, auth-rejected, rate-limited, unreachable) and, at most, the HTTP status code.
+- The server maps the outcome onto the readiness status/reason enums and persists only sanitized metadata per §10.6. The readiness row moves to `Checking` when the probe is queued and to the mapped result when the command completes; a command that fails or is cancelled records `Unavailable` with the workstation-not-reported reason.
+- Connections whose configuration is incomplete (missing model id or key) keep the synchronous persisted-facts result and never queue a probe, so no outbound call is made for obviously unconfigured targets.
+- When the owner has no enrolled, non-revoked device currently reporting, the run records `Unavailable` with reason workstation-not-reported and queues nothing.
+- The probe inherits the §10.6 rate limit, consent recording and sanitized-persistence rules, and does not gate task work (§6).
+
 ### 10.7 Personal model backend configuration
 
 - Stays account-owned (current behavior). Moving it to the Project/Org Owner/Admin boundary changes behavior without a product contract and is not justified yet.
