@@ -1159,6 +1159,14 @@ else
                 _allMembers = members.Value.ToList();
                 _membersLoadFailed = false;
             }
+            else
+            {
+                // Application-level denial (soft-deleted project, suspended/closed org)
+                // arrives as a failure Result, not an exception; surface it the same way.
+                _membersLoadFailed = true;
+                Logger.LogWarning(
+                    "Project member list denied for task {TaskId}: {Error}", TaskId, members.Error);
+            }
         }
         catch (Exception exception)
         {
