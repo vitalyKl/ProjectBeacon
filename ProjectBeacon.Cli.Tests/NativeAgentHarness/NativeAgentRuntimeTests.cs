@@ -2144,7 +2144,10 @@ public sealed class NativeAgentRuntimeTests
             Assert.True(provider.StatusToolAdvertisedAfterCompaction);
             Assert.False(provider.SawWasNotAdvertised);
             Assert.Contains(McpToolNames.SubtaskReportResult, mcp.CalledTools);
-            Assert.DoesNotContain(logs, entry => entry.Contains("was not advertised", StringComparison.Ordinal));
+            // "was not advertised" only ever reaches the transcript as a tool result, never the log sink.
+            var parts = await CollectRuntimePartsAsync(runtime, session);
+            Assert.DoesNotContain(parts, part => part.Kind == "tool"
+                && part.ToolResult?.Contains("was not advertised", StringComparison.Ordinal) == true);
             Assert.Contains(logs, entry => entry.Contains("context length", StringComparison.OrdinalIgnoreCase)
                 && entry.Contains("retrying once", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(logs, entry => entry.Contains("native usage turn=", StringComparison.Ordinal));
