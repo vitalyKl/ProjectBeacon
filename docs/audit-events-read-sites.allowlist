@@ -4,8 +4,9 @@
 # attention surface uses the CustomerAttentionItems source-reference feed; operator audit reads go
 # through IAuditReader behind the control-host /v1/admin/audit endpoints. Counts include every
 # AuditEvents member access except the append-only Add/AddRange/AddAsync write chains, plus
-# Set<AuditEvent>() sources; raw SQL and reflection are not machine-detectable and stay
-# manual-review vectors. Any count change or new site requires review.
+# Set<AuditEvent>() sources; raw SQL, reflection, .razor sources and non-generic
+# Set(typeof(...)) calls remain manual-review vectors. Any count change or new site requires
+# review; a drift assertion keeps the scanned project list in step with the solution.
 ProjectBeacon.Infrastructure/Data/BeaconDbContext.cs|1|EF port implementation declaring the AuditEvents DbSet; a declaration, not a query site.
 ProjectBeacon.Infrastructure/Audit/EfAuditReader.cs|1|Operator-only IAuditReader implementation behind /v1/admin/audit and /v1/admin/audit/export.csv: control host only, RequireHuman, operator AuditRead/AuditExport permissions; never customer-facing.
 ProjectBeacon.Application/Auth/BootstrapHandlers.cs|1|Bootstrap idempotency check that the one-time denied-bootstrap audit event was already committed after a lost acknowledgement; not a customer surface.

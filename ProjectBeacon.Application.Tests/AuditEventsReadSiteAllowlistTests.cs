@@ -9,8 +9,10 @@ using System.Text.RegularExpressions;
 /// port — a read chain, a captured set (<c>var set = db.AuditEvents;</c>), a DbSet passed
 /// as an argument, or a <c>Set&lt;AuditEvent&gt;()</c> source — must be an explicit
 /// reviewed allowlist entry; the append-only Add/AddRange/AddAsync write chains are not
-/// read sites. Raw SQL and reflection are not machine-detectable and stay manual-review
-/// vectors, recorded in the allowlist header.
+/// read sites. Raw SQL, reflection, .razor sources and non-generic <c>Set(typeof(...))</c>
+/// calls remain manual-review vectors, recorded in the allowlist header. A drift assertion
+/// keeps the scanned project list in step with the solution, so a shipped project cannot
+/// silently fall outside the guard's scope.
 /// </summary>
 public sealed class AuditEventsReadSiteAllowlistTests
 {
@@ -80,6 +82,29 @@ public sealed class AuditEventsReadSiteAllowlistTests
             Assert.True(entry.Count == actualCount,
                 $"Unexpected AuditEvents read-site count in {entry.Path}: expected {entry.Count}, actual {actualCount}.");
         }
+    }
+
+    [Fact]
+    public void ProductionProjectList_MatchesNonTestSolutionProjects()
+    {
+        // The scanned project list is hand-maintained; a shipped project missing from it is a
+        // fail-open class (the OpsAgent gap), so the list must not drift from the solution.
+        var root = FindRepositoryRoot();
+        var solutionProjects = File.ReadAllLines(Path.Combine(root, "ProjectBeacon.sln"))
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("Project(", StringComparison.Ordinal))
+            .Select(line => Regex.Match(line, "\"([^\"]+\\.csproj)\""))
+            .Where(match => match.Success)
+            .Select(match => Path.GetFileNameWithoutExtension(match.Groups[1].Value))
+            .Where(name => !name.EndsWith(".Tests", StringComparison.Ordinal))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var missing = solutionProjects.Except(ProductionProjects, StringComparer.Ordinal).OrderBy(name => name).ToArray();
+        var extra = ProductionProjects.Except(solutionProjects, StringComparer.Ordinal).OrderBy(name => name).ToArray();
+        Assert.True(missing.Length == 0,
+            "Shipped solution projects missing from the guard's production list must be added or their exclusion recorded:\n" + string.Join("\n", missing));
+        Assert.True(extra.Length == 0,
+            "Production list entries no longer in the solution should be removed:\n" + string.Join("\n", extra));
     }
 
     private static (string Path, int Count, string Reason) ParseEntry(string line)
