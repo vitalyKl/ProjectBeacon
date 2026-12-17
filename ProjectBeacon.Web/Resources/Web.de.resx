@@ -4245,4 +4245,13 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="Revoke" xml:space="preserve">
     <value>Widerrufen</value>
   </data>
+  <data name="ReviewerAssigned" xml:space="preserve">
+    <value>Reviewer-Zuweisung gespeichert.</value>
+  </data>
+  <data name="ReviewerLoadFailed" xml:space="preserve">
+    <value>Die Reviewer-Liste konnte nicht geladen werden.</value>
+  </data>
+  <data name="ReviewerRevoked" xml:space="preserve">
+    <value>Reviewer-Zuweisung widerrufen.</value>
+  </data>
 </root>

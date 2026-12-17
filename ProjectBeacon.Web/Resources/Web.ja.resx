@@ -4253,4 +4253,13 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="Revoke" xml:space="preserve">
     <value>取り消す</value>
   </data>
+  <data name="ReviewerAssigned" xml:space="preserve">
+    <value>レビュアーの割り当てを保存しました。</value>
+  </data>
+  <data name="ReviewerLoadFailed" xml:space="preserve">
+    <value>レビュアー一覧を読み込めませんでした。</value>
+  </data>
+  <data name="ReviewerRevoked" xml:space="preserve">
+    <value>レビュアーの割り当てを取り消しました。</value>
+  </data>
 </root>

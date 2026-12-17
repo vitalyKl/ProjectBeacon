@@ -315,7 +315,17 @@ else
     }
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-3">
         <MudText Typo="Typo.subtitle1">@L["Reviewers"]</MudText>
-        @if (_reviewers is null)
+        @if (_reviewersLoadFailed)
+        {
+            @* A failed reviewer-list fetch must not render as a loaded empty list: the
+               state is unknown, so the panel says so and offers a retry. *@
+            <MudAlert Severity="Severity.Warning" Dense="true" data-testid="reviewer-load-failed">
+                @L["ReviewerLoadFailed"]
+                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="OnRetryReviewers"
+                           Disabled="_busy">@L["Retry"]</MudButton>
+            </MudAlert>
+        }
+        else if (_reviewers is null)
         {
             <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="@L["Loading"]" />
         }
@@ -631,6 +641,7 @@ else
     private bool _canSubmitReviewVerdict;
     private bool _canManageTaskSteps;
     private IReadOnlyList<TaskReviewerAssignmentDto>? _reviewers;
+    private bool _reviewersLoadFailed;
     private IReadOnlyList<ProjectMemberDto> _allMembers = [];
     private Guid? _assigneeUserId;
     private bool _gitSyncCommandPending;
@@ -1097,6 +1108,7 @@ else
         // failure must not blank the panel. A failed fetch retries once, then degrades
         // to the previous list (or an empty one on first load) with a warning logged.
         IReadOnlyList<TaskReviewerAssignmentDto>? reviewers;
+        var fetchFailed = false;
         try
         {
             reviewers = await ListReviewers.HandleAsync(
@@ -1115,10 +1127,12 @@ else
             {
                 Logger.LogWarning(
                     retryException, "Reviewer assignment list retry failed for task {TaskId}.", TaskId);
+                fetchFailed = true;
                 reviewers = _reviewers ?? [];
             }
         }
 
+        _reviewersLoadFailed = fetchFailed;
         _reviewers = reviewers;
         if (!_isAdmin)
             return;
@@ -1147,6 +1161,8 @@ else
 
     private void OnAssigneeChanged(Guid? userId) => _assigneeUserId = userId;
 
+    private Task OnRetryReviewers() => ReloadReviewersAsync();
+
     private async Task OnAssignReviewer()
     {
         if (_task is null || _assigneeUserId is not { } reviewerUserId)
@@ -1161,6 +1177,7 @@ else
             if (result.Success)
             {
                 _assigneeUserId = null;
+                Notifications.Info(L["ReviewerAssigned"].Value);
                 await ReloadReviewersAsync();
             }
             else
@@ -1187,7 +1204,10 @@ else
                 new RevokeTaskReviewerCommand(
                     new RevokeTaskReviewerRequest(_task.Id, reviewerUserId), _actorContext));
             if (result.Success)
+            {
+                Notifications.Info(L["ReviewerRevoked"].Value);
                 await ReloadReviewersAsync();
+            }
             else
             {
                 Notifications.Failure(

@@ -4222,4 +4222,13 @@
   <data name="Revoke" xml:space="preserve">
     <value>Отозвать</value>
   </data>
+  <data name="ReviewerAssigned" xml:space="preserve">
+    <value>Назначение ревьюера сохранено.</value>
+  </data>
+  <data name="ReviewerLoadFailed" xml:space="preserve">
+    <value>Не удалось загрузить список ревьюеров.</value>
+  </data>
+  <data name="ReviewerRevoked" xml:space="preserve">
+    <value>Назначение ревьюера отозвано.</value>
+  </data>
 </root>

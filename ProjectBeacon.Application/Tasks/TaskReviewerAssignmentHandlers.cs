@@ -123,7 +123,7 @@ public sealed class AssignTaskReviewerHandler
                 ? Result.Failure<TaskReviewerAssignmentDto>(
                     "The reviewer already holds an active assignment for this task.")
                 : Result.Failure<TaskReviewerAssignmentDto>(
-                    "Could not save the reviewer assignment; try again.");
+                    "The reviewer assignment save conflicted; try again.");
         }
         catch (DbUpdateException)
         {

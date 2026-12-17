@@ -317,7 +317,7 @@ public sealed class TaskReviewerAssignmentTests : IDisposable
                 new AssignTaskReviewerRequest(_taskId, _memberId), Actor(_ownerId)),
             TestContext.Current.CancellationToken);
         Assert.False(result.Success);
-        Assert.Contains("try again", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("conflicted", result.Error, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(await _db.AuditEvents.AsNoTracking().ToListAsync(
             TestContext.Current.CancellationToken));
     }
