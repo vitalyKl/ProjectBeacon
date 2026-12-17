@@ -21,7 +21,8 @@ public sealed record TaskReviewerAssignmentDto(
     Guid ReviewerUserId,
     Guid AssignedByUserId,
     DateTime AssignedAt,
-    DateTime? RevokedAt);
+    DateTime? RevokedAt,
+    string? ReviewerLogin = null);
 
 public sealed record AssignTaskReviewerRequest(Guid TaskId, Guid ReviewerUserId);
 public sealed record AssignTaskReviewerCommand(
@@ -202,6 +203,8 @@ public sealed class ListTaskReviewerAssignmentsHandler
         if (!read.Success)
             return [];
 
+        // The reviewer login rides along so any project reader can identify the assigned
+        // reviewer without the manager-only member list; a deleted user row degrades to null.
         return await db.TaskReviewerAssignments.AsNoTracking()
             .Where(assignment => assignment.TaskId == task.Id)
             .OrderBy(assignment => assignment.AssignedAt)
@@ -211,7 +214,10 @@ public sealed class ListTaskReviewerAssignmentsHandler
                 assignment.ReviewerUserId,
                 assignment.AssignedByUserId,
                 assignment.AssignedAt,
-                assignment.RevokedAt))
+                assignment.RevokedAt,
+                db.Users.Where(user => user.Id == assignment.ReviewerUserId)
+                    .Select(user => user.Login)
+                    .FirstOrDefault()))
             .ToListAsync(ct);
     }
 }

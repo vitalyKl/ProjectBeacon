@@ -325,7 +325,7 @@ else
                          .OrderBy(row => row.AssignedAt))
             {
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mb-1">
-                    <MudText Typo="Typo.body2">@ReviewerLogin(assignment.ReviewerUserId)</MudText>
+                    <MudText Typo="Typo.body2">@ReviewerLogin(assignment)</MudText>
                     @if (_isAdmin)
                     {
                         <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
@@ -1038,6 +1038,7 @@ else
         _taskLoadErrorMessage = null;
         _task = result.Value;
         await ReloadTaskPermissionsAsync();
+        await ReloadReviewersAsync();
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus) ? parsedStatus : TaskItemStatus.Todo;
         if (_task is not null)
         {
@@ -1116,10 +1117,11 @@ else
         return _allMembers.Where(member => !assigned.Contains(member.UserId)).ToList();
     }
 
-    private string ReviewerLogin(Guid userId) =>
-        _allMembers.FirstOrDefault(member => member.UserId == userId)?.Login
-        ?? _allMembers.FirstOrDefault(member => member.UserId == userId)?.Email
-        ?? userId.ToString("D");
+    private string ReviewerLogin(TaskReviewerAssignmentDto row) =>
+        row.ReviewerLogin
+        ?? _allMembers.FirstOrDefault(member => member.UserId == row.ReviewerUserId)?.Login
+        ?? _allMembers.FirstOrDefault(member => member.UserId == row.ReviewerUserId)?.Email
+        ?? row.ReviewerUserId.ToString("D");
 
     private void OnAssigneeChanged(Guid? userId) => _assigneeUserId = userId;
 

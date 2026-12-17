@@ -247,6 +247,7 @@ public sealed class TaskReviewerAssignmentTests : IDisposable
             TestContext.Current.CancellationToken);
         Assert.Single(memberView);
         Assert.Equal(_memberId, memberView[0].ReviewerUserId);
+        Assert.Equal("assignment-member", memberView[0].ReviewerLogin);
 
         var outsiderView = await new ListTaskReviewerAssignmentsHandler(
             factory, new AuthorizationService()).HandleAsync(
