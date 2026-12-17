@@ -2,6 +2,13 @@ namespace ProjectBeacon.Application.Tests;
 
 using System.Text.RegularExpressions;
 
+/// <summary>
+/// Guardrail for tenant-isolation discipline: every production IgnoreQueryFilters() call must
+/// be an explicit reviewed allowlist entry with a rationale and a pinned count. Reflection and
+/// .razor sources are not machine-scanned and stay manual-review vectors recorded in the
+/// allowlist header. A drift assertion keeps the scanned project list in step with the
+/// solution, so a shipped project cannot silently fall outside the guard's scope.
+/// </summary>
 public sealed class IgnoreQueryFiltersAllowlistTests
 {
     private static readonly HashSet<string> ProductionProjects = new(StringComparer.Ordinal)
@@ -10,7 +17,9 @@ public sealed class IgnoreQueryFiltersAllowlistTests
         "ProjectBeacon.Application",
         "ProjectBeacon.Cli",
         "ProjectBeacon.Domain",
+        "ProjectBeacon.DockerLogProxy",
         "ProjectBeacon.Infrastructure",
+        "ProjectBeacon.OpsAgent",
         "ProjectBeacon.Web",
         "ProjectBeacon.Worker"
     };
@@ -30,6 +39,7 @@ public sealed class IgnoreQueryFiltersAllowlistTests
             .Select(ParseEntry)
             .ToDictionary(entry => entry.Path, StringComparer.Ordinal);
 
+        var projectDirs = ReadSolutionProductionDirs(root);
         var actual = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
             .Select(file => new
             {
@@ -39,7 +49,7 @@ public sealed class IgnoreQueryFiltersAllowlistTests
             .Where(file =>
             {
                 var segments = file.RelativePath.Split('/');
-                return ProductionProjects.Contains(segments[0])
+                return projectDirs.Any(dir => file.RelativePath.StartsWith(dir, StringComparison.Ordinal))
                     && !segments.Any(segment => segment is "bin" or "obj");
             })
             .Select(file => new
@@ -66,6 +76,31 @@ public sealed class IgnoreQueryFiltersAllowlistTests
         }
     }
 
+    [Fact]
+    public void ProductionProjectList_MatchesNonTestSolutionProjects()
+    {
+        // The scanned project list is hand-maintained; a shipped project missing from it is a
+        // fail-open class, so the list must not drift from the solution.
+        var root = FindRepositoryRoot();
+        var solutionProjects = File.ReadAllLines(Path.Combine(root, "ProjectBeacon.sln"))
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("Project(", StringComparison.Ordinal))
+            .Select(line => Regex.Match(line, "\"([^\"]+\\.csproj)\""))
+            .Where(match => match.Success)
+            // Solution files carry Windows separators; Unix does not treat '\' as one, so
+            // normalize before extracting the file name to keep the check platform-stable.
+            .Select(match => Path.GetFileNameWithoutExtension(match.Groups[1].Value.Replace('\\', '/')))
+            .Where(name => !name.EndsWith(".Tests", StringComparison.Ordinal))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var missing = solutionProjects.Except(ProductionProjects, StringComparer.Ordinal).OrderBy(name => name).ToArray();
+        var extra = ProductionProjects.Except(solutionProjects, StringComparer.Ordinal).OrderBy(name => name).ToArray();
+        Assert.True(missing.Length == 0,
+            "Shipped solution projects missing from the guard's production list must be added or their exclusion recorded:\n" + string.Join("\n", missing));
+        Assert.True(extra.Length == 0,
+            "Production list entries no longer in the solution should be removed:\n" + string.Join("\n", extra));
+    }
+
     private static (string Path, int Count, string Reason) ParseEntry(string line)
     {
         var parts = line.Split('|', 3);
@@ -75,6 +110,28 @@ public sealed class IgnoreQueryFiltersAllowlistTests
             $"Invalid IgnoreQueryFilters() count in allowlist entry: {line}");
         Assert.False(string.IsNullOrWhiteSpace(parts[2]));
         return (parts[0], count, parts[2]);
+    }
+
+    private static HashSet<string> ReadSolutionProductionDirs(string root)
+    {
+        // Scan coverage follows the solution's project directories rather than assuming the
+        // first path segment equals the project name, so a nested layout cannot silently move
+        // a project outside the guard; the drift test pins the name list separately.
+        return File.ReadAllLines(Path.Combine(root, "ProjectBeacon.sln"))
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("Project(", StringComparison.Ordinal))
+            .Select(line => Regex.Match(line, "\"([^\"]+\\.csproj)\""))
+            .Where(match => match.Success)
+            .Select(match => match.Groups[1].Value.Replace('\\', '/'))
+            .Select(csproj => new
+            {
+                Name = Path.GetFileNameWithoutExtension(csproj),
+                Dir = Path.GetDirectoryName(csproj)
+            })
+            .Where(project => !project.Name.EndsWith(".Tests", StringComparison.Ordinal)
+                              && !string.IsNullOrEmpty(project.Dir))
+            .Select(project => project.Dir + "/")
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     private static string FindRepositoryRoot()
