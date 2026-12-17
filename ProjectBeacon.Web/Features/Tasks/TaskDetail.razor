@@ -1089,15 +1089,37 @@ else
     /// </summary>
     private async Task ReloadReviewersAsync()
     {
-        _reviewers = null;
-        _allMembers = [];
-        _assigneeUserId = null;
         if (_task is null)
             return;
 
-        _reviewers = await ListReviewers.HandleAsync(
-            new ListTaskReviewerAssignmentsQuery(_actorContext, _task.Id));
+        // Keep the last known list and the admin's in-progress selection across reloads:
+        // unrelated mutations must not wipe the assign dropdown, and a transient query
+        // failure must not blank the panel. A failed fetch retries once, then degrades
+        // to the previous list (or an empty one on first load) with a warning logged.
+        IReadOnlyList<TaskReviewerAssignmentDto>? reviewers;
+        try
+        {
+            reviewers = await ListReviewers.HandleAsync(
+                new ListTaskReviewerAssignmentsQuery(_actorContext, _task.Id));
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(
+                exception, "Reviewer assignment list failed for task {TaskId}; retrying once.", TaskId);
+            try
+            {
+                reviewers = await ListReviewers.HandleAsync(
+                    new ListTaskReviewerAssignmentsQuery(_actorContext, _task.Id));
+            }
+            catch (Exception retryException)
+            {
+                Logger.LogWarning(
+                    retryException, "Reviewer assignment list retry failed for task {TaskId}.", TaskId);
+                reviewers = _reviewers ?? [];
+            }
+        }
 
+        _reviewers = reviewers;
         if (!_isAdmin)
             return;
 
