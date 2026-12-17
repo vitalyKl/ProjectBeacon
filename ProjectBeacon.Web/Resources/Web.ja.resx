@@ -4301,4 +4301,91 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="AttentionEventProposalConflicted" xml:space="preserve">
     <value>提案に競合があります</value>
   </data>
+  <data name="ReadinessLoadUnavailable" xml:space="preserve">
+    <value>準備度チェックリストを読み込めませんでした。</value>
+  </data>
+  <data name="ReadinessStatusNotTested" xml:space="preserve">
+    <value>未テスト</value>
+  </data>
+  <data name="ReadinessReasonConsentRequired" xml:space="preserve">
+    <value>同意が必要です。</value>
+  </data>
+  <data name="ReadinessStatusNotConfigured" xml:space="preserve">
+    <value>未設定</value>
+  </data>
+  <data name="ReadinessCancel" xml:space="preserve">
+    <value>キャンセル</value>
+  </data>
+  <data name="ReadinessReasonRateLimited" xml:space="preserve">
+    <value>レート制限中です。後でもう一度お試しください。</value>
+  </data>
+  <data name="ReadinessNoItems" xml:space="preserve">
+    <value>準備度のターゲットがありません。プロバイダー接続またはプロジェクト MCP を設定してください。</value>
+  </data>
+  <data name="ReadinessTargetProjectMcp" xml:space="preserve">
+    <value>プロジェクト MCP</value>
+  </data>
+  <data name="ReadinessReasonCredentialMissing" xml:space="preserve">
+    <value>資格情報がありません。</value>
+  </data>
+  <data name="ReadinessLead" xml:space="preserve">
+    <value>準備度は説明用の opt-in 診断であり、作業を妨げません。</value>
+  </data>
+  <data name="ReadinessReasonTargetNotFound" xml:space="preserve">
+    <value>ターゲットが見つかりません。</value>
+  </data>
+  <data name="ReadinessStatusReady" xml:space="preserve">
+    <value>準備完了</value>
+  </data>
+  <data name="ReadinessReasonMasterSwitchOff" xml:space="preserve">
+    <value>ワークステーションのマスタースイッチがオフです。</value>
+  </data>
+  <data name="ReadinessRunFailed" xml:space="preserve">
+    <value>準備度チェックを実行できませんでした。</value>
+  </data>
+  <data name="ReadinessStaleHint" xml:space="preserve">
+    <value>この結果以降設定が変更されました。再実行してください。</value>
+  </data>
+  <data name="ReadinessReasonWorkstationNotReported" xml:space="preserve">
+    <value>ワークステーションからの報告がありません。</value>
+  </data>
+  <data name="ReadinessStatusChecking" xml:space="preserve">
+    <value>確認中</value>
+  </data>
+  <data name="Readiness" xml:space="preserve">
+    <value>準備度</value>
+  </data>
+  <data name="ReadinessTargetProvider" xml:space="preserve">
+    <value>プロバイダー接続</value>
+  </data>
+  <data name="ReadinessStatusDegraded" xml:space="preserve">
+    <value>劣化</value>
+  </data>
+  <data name="ReadinessStatusStale" xml:space="preserve">
+    <value>古くなっています</value>
+  </data>
+  <data name="ReadinessStatusUnavailable" xml:space="preserve">
+    <value>利用不可</value>
+  </data>
+  <data name="ReadinessStatusFailed" xml:space="preserve">
+    <value>失敗</value>
+  </data>
+  <data name="ReadinessReasonNoEnabledServer" xml:space="preserve">
+    <value>有効な MCP サーバーがありません。</value>
+  </data>
+  <data name="ReadinessReasonConfigIncomplete" xml:space="preserve">
+    <value>設定が不完全です。</value>
+  </data>
+  <data name="ReadinessReasonNoApprovedServer" xml:space="preserve">
+    <value>承認済みの MCP サーバーがありません。</value>
+  </data>
+  <data name="ReadinessTestedAt" xml:space="preserve">
+    <value>確認日時</value>
+  </data>
+  <data name="ReadinessRunCheck" xml:space="preserve">
+    <value>確認を実行</value>
+  </data>
+  <data name="ReadinessStatusBlockedByPolicy" xml:space="preserve">
+    <value>ポリシーでブロック</value>
+  </data>
 </root>

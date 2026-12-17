@@ -4311,4 +4311,91 @@ No Beacon-hosted coding agent.</value>
   <data name="AttentionEventProposalConflicted" xml:space="preserve">
     <value>A proposal is conflicted</value>
   </data>
+  <data name="ReadinessLoadUnavailable" xml:space="preserve">
+    <value>The readiness checklist could not be loaded.</value>
+  </data>
+  <data name="ReadinessStatusNotTested" xml:space="preserve">
+    <value>NotTested</value>
+  </data>
+  <data name="ReadinessReasonConsentRequired" xml:space="preserve">
+    <value>Consent is required.</value>
+  </data>
+  <data name="ReadinessStatusNotConfigured" xml:space="preserve">
+    <value>NotConfigured</value>
+  </data>
+  <data name="ReadinessCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="ReadinessReasonRateLimited" xml:space="preserve">
+    <value>Rate-limited; try again later.</value>
+  </data>
+  <data name="ReadinessNoItems" xml:space="preserve">
+    <value>No readiness targets yet; configure a provider connection or the project MCP.</value>
+  </data>
+  <data name="ReadinessTargetProjectMcp" xml:space="preserve">
+    <value>Project MCP</value>
+  </data>
+  <data name="ReadinessReasonCredentialMissing" xml:space="preserve">
+    <value>Credential is missing.</value>
+  </data>
+  <data name="ReadinessLead" xml:space="preserve">
+    <value>Readiness is an explanatory, opt-in diagnostic; it never blocks task work.</value>
+  </data>
+  <data name="ReadinessReasonTargetNotFound" xml:space="preserve">
+    <value>Target not found.</value>
+  </data>
+  <data name="ReadinessStatusReady" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="ReadinessReasonMasterSwitchOff" xml:space="preserve">
+    <value>The workstation master switch is off.</value>
+  </data>
+  <data name="ReadinessRunFailed" xml:space="preserve">
+    <value>The readiness check could not be run.</value>
+  </data>
+  <data name="ReadinessStaleHint" xml:space="preserve">
+    <value>Configuration changed since this result; run the check again.</value>
+  </data>
+  <data name="ReadinessReasonWorkstationNotReported" xml:space="preserve">
+    <value>No attached workstation reported yet.</value>
+  </data>
+  <data name="ReadinessStatusChecking" xml:space="preserve">
+    <value>Checking</value>
+  </data>
+  <data name="Readiness" xml:space="preserve">
+    <value>Readiness</value>
+  </data>
+  <data name="ReadinessTargetProvider" xml:space="preserve">
+    <value>Provider connection</value>
+  </data>
+  <data name="ReadinessStatusDegraded" xml:space="preserve">
+    <value>Degraded</value>
+  </data>
+  <data name="ReadinessStatusStale" xml:space="preserve">
+    <value>Stale</value>
+  </data>
+  <data name="ReadinessStatusUnavailable" xml:space="preserve">
+    <value>Unavailable</value>
+  </data>
+  <data name="ReadinessStatusFailed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="ReadinessReasonNoEnabledServer" xml:space="preserve">
+    <value>No enabled MCP server.</value>
+  </data>
+  <data name="ReadinessReasonConfigIncomplete" xml:space="preserve">
+    <value>Configuration is incomplete.</value>
+  </data>
+  <data name="ReadinessReasonNoApprovedServer" xml:space="preserve">
+    <value>No approved MCP server.</value>
+  </data>
+  <data name="ReadinessTestedAt" xml:space="preserve">
+    <value>Tested at</value>
+  </data>
+  <data name="ReadinessRunCheck" xml:space="preserve">
+    <value>Run check</value>
+  </data>
+  <data name="ReadinessStatusBlockedByPolicy" xml:space="preserve">
+    <value>BlockedByPolicy</value>
+  </data>
 </root>

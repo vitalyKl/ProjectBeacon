@@ -1,0 +1,289 @@
+@page "/readiness"
+@layout MainLayout
+@attribute [Authorize]
+@using Microsoft.AspNetCore.Components.Authorization
+@using ProjectBeacon.Application.Agents
+@using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Common
+@using ProjectBeacon.Application.Context
+@using ProjectBeacon.Application.Projects
+@using ProjectBeacon.Application.Readiness
+@using ProjectBeacon.Domain.Enums
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject AuthenticationStateProvider Auth
+@inject GetCurrentProjectHandler CurrentProject
+@inject EvaluateReadinessQueryHandler Evaluate
+@inject RunReadinessCheckHandler RunCheck
+@inject ListAgentProviderConnectionsHandler ListConnections
+@inject IUiNotificationService Notifications
+@inject ILogger<Readiness> Logger
+
+<PageTitle>@L["Readiness"]</PageTitle>
+<PageHeader Title="@L["Readiness"]">
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh"
+               OnClick="@(() => Reload())" Disabled="_busy">
+        @L["Refresh"]
+    </MudButton>
+</PageHeader>
+
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">@L["ReadinessLead"]</MudText>
+
+@if (_loading)
+{
+    <LoadingState />
+}
+else if (!string.IsNullOrWhiteSpace(_error))
+{
+    <ErrorState Message="@_error" />
+}
+else if (_items.Count == 0)
+{
+    <MudText Typo="Typo.body2" Color="Color.Secondary">@L["ReadinessNoItems"]</MudText>
+}
+else
+{
+    <MudStack Spacing="2">
+        @foreach (var item in _items)
+        {
+            <MudPaper Elevation="0" Outlined="true" Class="beacon-panel">
+                <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" AlignItems="AlignItems.Center">
+                    <MudText Typo="Typo.body2">@TargetLabel(item)</MudText>
+                    <StatusChip Color="@StatusColor(item.Status)" Label="@StatusLabel(item.Status)" />
+                    @if (item.Reason != ReadinessReason.None)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">@ReasonLabel(item.Reason)</MudText>
+                    }
+                    @if (item.Stale)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Warning">@L["ReadinessStaleHint"]</MudText>
+                    }
+                    @if (item.TestedAt is { } testedAt)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @L["ReadinessTestedAt"] @testedAt.ToString("u")
+                        </MudText>
+                    }
+                    <MudSpacer />
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Href="@LinkFor(item)">
+                        @LinkLabel(item)
+                    </MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined"
+                               data-testid="readiness-run-check"
+                               OnClick="@(() => BeginConfirm(item))" Disabled="_busy">
+                        @L["ReadinessRunCheck"]
+                    </MudButton>
+                </MudStack>
+                @if (_confirmTargetId == item.TargetId)
+                {
+                    @* Opt-in confirmation (§10.6): the run happens only after the user sees
+                       what will be contacted; the consent version rides with the command. *@
+                    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-2">
+                        <MudText Typo="Typo.body2" Class="mb-2">@ConfirmPrompt(item)</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">
+                            @ReadinessConsent.CurrentVersion
+                        </MudText>
+                        <MudStack Row="true" Spacing="2">
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                       data-testid="readiness-confirm-run"
+                                       OnClick="@(() => ConfirmRun(item))" Disabled="_busy">
+                                @L["ReadinessRunCheck"]
+                            </MudButton>
+                            <MudButton Variant="Variant.Text" data-testid="readiness-cancel-confirm"
+                                       OnClick="CancelConfirm" Disabled="_busy">
+                                @L["ReadinessCancel"]
+                            </MudButton>
+                        </MudStack>
+                    </MudPaper>
+                }
+            </MudPaper>
+        }
+    </MudStack>
+}
+
+@code {
+    /// <summary>
+    /// Readiness diagnostic surface (notifications contract §6/§9 step 5/§10.6): an
+    /// explanatory, opt-in checklist. Runs happen only through the explicit confirmation
+    /// panel above; the checklist links into the authoritative configuration screens and
+    /// never gates task work. No background polling: the surface refreshes on navigation
+    /// and on explicit action, matching the §5 measurement's "no push channel" finding.
+    /// </summary>
+    private ActorContext _actor = ActorContext.Anonymous;
+    private Guid? _projectId;
+    private IReadOnlyList<ReadinessCheckDto> _items = [];
+    private IReadOnlyList<AgentProviderConnectionDto> _connections = [];
+    private Guid? _confirmTargetId;
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _actor = ActorContextFactory.FromPrincipal(
+            (await Auth.GetAuthenticationStateAsync()).User);
+        await Reload();
+    }
+
+    private async Task Reload()
+    {
+        if (_busy)
+            return;
+
+        _busy = true;
+        _loading = true;
+        _error = null;
+        try
+        {
+            var project = await CurrentProject.HandleAsync(_actor);
+            _projectId = project.Success ? project.Value?.Id : null;
+            var checklist = await Evaluate.HandleAsync(
+                new EvaluateReadinessQuery(_actor, _projectId));
+            if (!checklist.Success)
+            {
+                _error = checklist.Error ?? L["ReadinessLoadUnavailable"].Value;
+                _items = [];
+            }
+            else
+            {
+                _items = checklist.Value!.Items;
+            }
+
+            if (_actor.UserId is { } userId)
+            {
+                var connections = await ListConnections.HandleAsync(
+                    new ListAgentProviderConnectionsCommand(userId));
+                _connections = connections.Success
+                    ? connections.Value!.ToList()
+                    : [];
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Readiness checklist reload failed.");
+            _error = Notifications.FormatDiagnosticMessage(
+                "ReadinessLoadUnavailable",
+                Notifications.LogException(
+                    exception, "load the readiness checklist", new { }));
+        }
+        finally
+        {
+            _loading = false;
+            _busy = false;
+        }
+    }
+
+    private void BeginConfirm(ReadinessCheckDto item)
+    {
+        if (_busy)
+            return;
+
+        _confirmTargetId = _confirmTargetId == item.TargetId ? null : item.TargetId;
+    }
+
+    private void CancelConfirm()
+    {
+        _confirmTargetId = null;
+    }
+
+    private async Task ConfirmRun(ReadinessCheckDto item)
+    {
+        if (_busy)
+            return;
+
+        _busy = true;
+        Result<ReadinessCheckDto> run;
+        try
+        {
+            run = await RunCheck.HandleAsync(new RunReadinessCheckCommand(
+                _actor, item.TargetKind, item.TargetId, true, ReadinessConsent.CurrentVersion));
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        _confirmTargetId = null;
+        if (!run.Success)
+        {
+            Notifications.Warning(run.Error ?? L["ReadinessRunFailed"].Value);
+            return;
+        }
+
+        await Reload();
+    }
+
+    private string TargetLabel(ReadinessCheckDto item)
+    {
+        if (item.TargetKind == ReadinessTargetKind.AgentProviderConnection)
+        {
+            var connection = _connections.FirstOrDefault(
+                row => row.Id == item.TargetId);
+            return connection is null
+                ? L["ReadinessTargetProvider"].Value
+                : $"{L["ReadinessTargetProvider"].Value} {connection.ProviderId} ({connection.ModelId})";
+        }
+
+        return L["ReadinessTargetProjectMcp"].Value;
+    }
+
+    private string LinkFor(ReadinessCheckDto item) => item.TargetKind switch
+    {
+        ReadinessTargetKind.AgentProviderConnection => "/settings/connections",
+        ReadinessTargetKind.ProjectMcp => "/project/settings",
+        _ => "/settings",
+    };
+
+    private string LinkLabel(ReadinessCheckDto item) => item.TargetKind switch
+    {
+        ReadinessTargetKind.AgentProviderConnection => L["Connections"].Value,
+        ReadinessTargetKind.ProjectMcp => L["Projects"].Value,
+        _ => L["Settings"].Value,
+    };
+
+    private string ConfirmPrompt(ReadinessCheckDto item) => item.TargetKind switch
+    {
+        ReadinessTargetKind.AgentProviderConnection =>
+            ReadinessConsent.PromptForProvider(TargetLabel(item)),
+        ReadinessTargetKind.ProjectMcp => ReadinessConsent.PromptForProjectMcp(),
+        _ => ReadinessConsent.PromptForProjectMcp(),
+    };
+
+    private Color StatusColor(ReadinessStatus status) => status switch
+    {
+        ReadinessStatus.Ready => Color.Success,
+        ReadinessStatus.Failed => Color.Error,
+        ReadinessStatus.Degraded => Color.Warning,
+        ReadinessStatus.BlockedByPolicy => Color.Warning,
+        ReadinessStatus.Stale => Color.Warning,
+        ReadinessStatus.Checking => Color.Info,
+        _ => Color.Default,
+    };
+
+    private string StatusLabel(ReadinessStatus status) => status switch
+    {
+        ReadinessStatus.NotConfigured => L["ReadinessStatusNotConfigured"].Value,
+        ReadinessStatus.NotTested => L["ReadinessStatusNotTested"].Value,
+        ReadinessStatus.Checking => L["ReadinessStatusChecking"].Value,
+        ReadinessStatus.Ready => L["ReadinessStatusReady"].Value,
+        ReadinessStatus.Degraded => L["ReadinessStatusDegraded"].Value,
+        ReadinessStatus.Failed => L["ReadinessStatusFailed"].Value,
+        ReadinessStatus.BlockedByPolicy => L["ReadinessStatusBlockedByPolicy"].Value,
+        ReadinessStatus.Unavailable => L["ReadinessStatusUnavailable"].Value,
+        ReadinessStatus.Stale => L["ReadinessStatusStale"].Value,
+        _ => status.ToString(),
+    };
+
+    private string ReasonLabel(ReadinessReason reason) => reason switch
+    {
+        ReadinessReason.ConfigIncomplete => L["ReadinessReasonConfigIncomplete"].Value,
+        ReadinessReason.CredentialMissing => L["ReadinessReasonCredentialMissing"].Value,
+        ReadinessReason.MasterSwitchOff => L["ReadinessReasonMasterSwitchOff"].Value,
+        ReadinessReason.NoEnabledServer => L["ReadinessReasonNoEnabledServer"].Value,
+        ReadinessReason.NoApprovedServer => L["ReadinessReasonNoApprovedServer"].Value,
+        ReadinessReason.ConsentRequired => L["ReadinessReasonConsentRequired"].Value,
+        ReadinessReason.RateLimited => L["ReadinessReasonRateLimited"].Value,
+        ReadinessReason.TargetNotFound => L["ReadinessReasonTargetNotFound"].Value,
+        ReadinessReason.WorkstationNotReported => L["ReadinessReasonWorkstationNotReported"].Value,
+        _ => reason.ToString(),
+    };
+}

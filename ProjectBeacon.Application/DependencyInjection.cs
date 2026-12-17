@@ -13,6 +13,7 @@ using Application.Evals;
 using Application.Identity;
 using Application.Projects;
 using Application.Proposals;
+using Application.Readiness;
 using Application.Persistence;
 using Application.Tasks;
 using Application.Milestones;
@@ -118,6 +119,9 @@ public static class ServiceCollectionExtensions
         services.AddTransient<MarkCustomerAttentionItemReadHandler>();
         services.AddTransient<DismissCustomerAttentionItemHandler>();
         services.AddTransient<GetCustomerAttentionUnreadCountHandler>();
+
+        services.AddTransient<EvaluateReadinessQueryHandler>();
+        services.AddTransient<RunReadinessCheckHandler>();
 
         services.AddTransient<FinishWorkHandler>();
         services.AddTransient<WorkspaceIndexHandler>();
