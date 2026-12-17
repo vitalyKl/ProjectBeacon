@@ -105,6 +105,9 @@ public static class ServiceCollectionExtensions
         services.AddTransient<AddReviewNotesHandler>();
         services.AddTransient<GetTaskHandler>();
         services.AddTransient<GetTaskDetailPermissionsHandler>();
+        services.AddTransient<AssignTaskReviewerHandler>();
+        services.AddTransient<RevokeTaskReviewerHandler>();
+        services.AddTransient<ListTaskReviewerAssignmentsHandler>();
         services.AddTransient<ListProjectTasksHandler>();
         services.AddTransient<ListTasksByStatusHandler>();
         services.AddTransient<ClaimTaskHandler>();

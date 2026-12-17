@@ -603,6 +603,7 @@ public sealed class FinishWorkHandlerTests : IDisposable
         public DbSet<Proposal> Proposals => _inner.Proposals;
         public DbSet<CustomerAttentionItem> CustomerAttentionItems => _inner.CustomerAttentionItems;
         public DbSet<ReadinessCheck> ReadinessChecks => _inner.ReadinessChecks;
+        public DbSet<TaskReviewerAssignment> TaskReviewerAssignments => _inner.TaskReviewerAssignments;
 
         public EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class
             => _inner.Entry(entity);
@@ -693,6 +694,7 @@ public sealed class FinishWorkHandlerTests : IDisposable
         public DbSet<Proposal> Proposals => _inner.Proposals;
         public DbSet<CustomerAttentionItem> CustomerAttentionItems => _inner.CustomerAttentionItems;
         public DbSet<ReadinessCheck> ReadinessChecks => _inner.ReadinessChecks;
+        public DbSet<TaskReviewerAssignment> TaskReviewerAssignments => _inner.TaskReviewerAssignments;
 
         public EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class
             => _inner.Entry(entity);

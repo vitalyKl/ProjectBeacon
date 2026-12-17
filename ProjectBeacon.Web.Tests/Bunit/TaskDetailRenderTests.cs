@@ -38,6 +38,31 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
 
 
     [Fact]
+    public void TaskDetail_ReviewerPanelLoadsOnTheNormalLoadPathAndShowsTheAssignedReviewerLogin()
+    {
+        var task = DbContext.Tasks.First();
+        var project = DbContext.Projects.Single();
+        var assigner = DbContext.Users.Single();
+        var reviewer = ProjectBeacon.Domain.Entities.Identity.User.Create(
+            "panel-reviewer", "panel-reviewer@example.test", "hash");
+        DbContext.Users.Add(reviewer);
+        DbContext.ProjectMembers.Add(
+            ProjectBeacon.Domain.Entities.Projects.ProjectMember.Create(
+                project.Id, reviewer.Id, MemberRole.Member));
+        DbContext.TaskReviewerAssignments.Add(
+            ProjectBeacon.Domain.Entities.Tasks.TaskReviewerAssignment.Create(
+                task.Id, project.Id, reviewer.Id, assigner.Id, DateTime.UtcNow));
+        DbContext.SaveChanges();
+
+        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
+            builder => builder.Add(component => component.TaskId, task.Id));
+
+        // The panel must resolve on the primary load path, not only on task-load recovery:
+        // the assigned reviewer's login appears without any retry or poll cycle.
+        cut.WaitForAssertion(() => Assert.Contains("panel-reviewer", cut.Markup));
+    }
+
+    [Fact]
     public void TaskDetail_DiscussionShowsSafeAuthorLabelsAndLocalTimeWithoutMemberIdentity()
     {
         var task = DbContext.Tasks.First();

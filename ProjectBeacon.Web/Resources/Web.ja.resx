@@ -4241,4 +4241,28 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ChatUsage" xml:space="preserve">
     <value>使用状況</value>
   </data>
+  <data name="Assign" xml:space="preserve">
+    <value>割り当てる</value>
+  </data>
+  <data name="AssignReviewer" xml:space="preserve">
+    <value>レビュアーを割り当てる</value>
+  </data>
+  <data name="Reviewers" xml:space="preserve">
+    <value>レビュアー</value>
+  </data>
+  <data name="Revoke" xml:space="preserve">
+    <value>取り消す</value>
+  </data>
+  <data name="ReviewerAssigned" xml:space="preserve">
+    <value>レビュアーの割り当てを保存しました。</value>
+  </data>
+  <data name="ReviewerLoadFailed" xml:space="preserve">
+    <value>レビュアー一覧を読み込めませんでした。</value>
+  </data>
+  <data name="ReviewerRevoked" xml:space="preserve">
+    <value>レビュアーの割り当てを取り消しました。</value>
+  </data>
+  <data name="MemberLoadFailed" xml:space="preserve">
+    <value>プロジェクトメンバーを読み込めませんでした。割り当て一覧が不完全かもしれません。</value>
+  </data>
 </root>

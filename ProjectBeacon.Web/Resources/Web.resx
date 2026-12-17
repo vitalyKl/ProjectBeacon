@@ -4251,4 +4251,28 @@ No Beacon-hosted coding agent.</value>
   <data name="ProposalInboxMoreItemsHint" xml:space="preserve">
     <value>Only loaded proposals are filtered. Load more to include older items.</value>
   </data>
+  <data name="Assign" xml:space="preserve">
+    <value>Assign</value>
+  </data>
+  <data name="AssignReviewer" xml:space="preserve">
+    <value>Assign reviewer</value>
+  </data>
+  <data name="Reviewers" xml:space="preserve">
+    <value>Reviewers</value>
+  </data>
+  <data name="Revoke" xml:space="preserve">
+    <value>Revoke</value>
+  </data>
+  <data name="ReviewerAssigned" xml:space="preserve">
+    <value>Reviewer assignment saved.</value>
+  </data>
+  <data name="ReviewerLoadFailed" xml:space="preserve">
+    <value>Could not load the reviewer list.</value>
+  </data>
+  <data name="ReviewerRevoked" xml:space="preserve">
+    <value>Reviewer assignment revoked.</value>
+  </data>
+  <data name="MemberLoadFailed" xml:space="preserve">
+    <value>Could not load the project members; the assign list may be incomplete.</value>
+  </data>
 </root>

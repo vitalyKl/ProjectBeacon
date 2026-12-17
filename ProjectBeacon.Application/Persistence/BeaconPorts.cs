@@ -84,6 +84,7 @@ public interface IBeaconDb : IAsyncDisposable
     DbSet<Proposal> Proposals { get; }
     DbSet<CustomerAttentionItem> CustomerAttentionItems { get; }
     DbSet<ReadinessCheck> ReadinessChecks { get; }
+    DbSet<TaskReviewerAssignment> TaskReviewerAssignments { get; }
 
     Guid? FilterProjectId { get; }
     IDisposable EnterProjectScope(Guid projectId);

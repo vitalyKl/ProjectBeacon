@@ -16,7 +16,7 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216220458_AddReadinessChecks";
+    public override string LastMigrationId => "20261216233537_AddTaskReviewerAssignments";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3237,6 +3237,41 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("TaskPhases");
             });
 
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskReviewerAssignment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("AssignedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("AssignedByUserId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ProjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("ReviewerUserId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime?>("RevokedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ProjectId");
+
+                b.HasIndex("TaskId", "ReviewerUserId")
+                    .IsUnique()
+                    .HasFilter("\"RevokedAt\" IS NULL");
+
+                b.ToTable("TaskReviewerAssignments");
+            });
+
         modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskStep", b =>
             {
                 b.Property<Guid>("Id")
@@ -3922,6 +3957,21 @@ partial class BeaconDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("ModelBackendId")
                     .OnDelete(DeleteBehavior.SetNull);
+            });
+
+        modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskReviewerAssignment", b =>
+            {
+                b.HasOne("ProjectBeacon.Domain.Entities.Projects.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("ProjectBeacon.Domain.Entities.Tasks.TaskItem", null)
+                    .WithMany()
+                    .HasForeignKey("TaskId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("ProjectBeacon.Domain.Entities.Tasks.TaskStep", b =>

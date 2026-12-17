@@ -35,5 +35,10 @@ public sealed record TaskDetailPermissionsDto(
     bool CanUploadAttachments);
 
 /// <summary>Checks the permissions used by the task detail page for one project.</summary>
-public sealed record GetTaskDetailPermissionsQuery(Guid ProjectId, ActorContext Actor)
+/// <remarks>
+/// <paramref name="TaskId"/> is optional: when supplied, the review-verdict affordance is
+/// resolved per task through the canonical verdict gate, so an assigned non-admin reviewer
+/// sees the Approve/Reopen controls exactly when the handler would accept their verdict.
+/// </remarks>
+public sealed record GetTaskDetailPermissionsQuery(Guid ProjectId, ActorContext Actor, Guid? TaskId = null)
     : ICommand<Result<TaskDetailPermissionsDto>>;
