@@ -4270,4 +4270,91 @@
   <data name="AttentionEventProposalConflicted" xml:space="preserve">
     <value>Предложение конфликтует</value>
   </data>
+  <data name="ReadinessLoadUnavailable" xml:space="preserve">
+    <value>Не удалось загрузить чек-лист готовности.</value>
+  </data>
+  <data name="ReadinessStatusNotTested" xml:space="preserve">
+    <value>Не проверялось</value>
+  </data>
+  <data name="ReadinessReasonConsentRequired" xml:space="preserve">
+    <value>Требуется согласие.</value>
+  </data>
+  <data name="ReadinessStatusNotConfigured" xml:space="preserve">
+    <value>Не настроено</value>
+  </data>
+  <data name="ReadinessCancel" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="ReadinessReasonRateLimited" xml:space="preserve">
+    <value>Ограничение частоты; повторите позже.</value>
+  </data>
+  <data name="ReadinessNoItems" xml:space="preserve">
+    <value>Целей готовности пока нет; настройте подключение провайдера или MCP проекта.</value>
+  </data>
+  <data name="ReadinessTargetProjectMcp" xml:space="preserve">
+    <value>MCP проекта</value>
+  </data>
+  <data name="ReadinessReasonCredentialMissing" xml:space="preserve">
+    <value>Учётные данные отсутствуют.</value>
+  </data>
+  <data name="ReadinessLead" xml:space="preserve">
+    <value>Готовность — пояснительная, opt-in диагностика; она не блокирует работу над задачами.</value>
+  </data>
+  <data name="ReadinessReasonTargetNotFound" xml:space="preserve">
+    <value>Цель не найдена.</value>
+  </data>
+  <data name="ReadinessStatusReady" xml:space="preserve">
+    <value>Готово</value>
+  </data>
+  <data name="ReadinessReasonMasterSwitchOff" xml:space="preserve">
+    <value>Главный переключатель рабочей станции выключен.</value>
+  </data>
+  <data name="ReadinessRunFailed" xml:space="preserve">
+    <value>Не удалось запустить проверку готовности.</value>
+  </data>
+  <data name="ReadinessStaleHint" xml:space="preserve">
+    <value>Конфигурация изменилась после получения результата; запустите проверку снова.</value>
+  </data>
+  <data name="ReadinessReasonWorkstationNotReported" xml:space="preserve">
+    <value>Ни одна рабочая станция пока не отчиталась.</value>
+  </data>
+  <data name="ReadinessStatusChecking" xml:space="preserve">
+    <value>Проверка</value>
+  </data>
+  <data name="Readiness" xml:space="preserve">
+    <value>Готовность</value>
+  </data>
+  <data name="ReadinessTargetProvider" xml:space="preserve">
+    <value>Подключение провайдера</value>
+  </data>
+  <data name="ReadinessStatusDegraded" xml:space="preserve">
+    <value>Деградировано</value>
+  </data>
+  <data name="ReadinessStatusStale" xml:space="preserve">
+    <value>Устарело</value>
+  </data>
+  <data name="ReadinessStatusUnavailable" xml:space="preserve">
+    <value>Недоступно</value>
+  </data>
+  <data name="ReadinessStatusFailed" xml:space="preserve">
+    <value>Сбой</value>
+  </data>
+  <data name="ReadinessReasonNoEnabledServer" xml:space="preserve">
+    <value>Нет включённых MCP-серверов.</value>
+  </data>
+  <data name="ReadinessReasonConfigIncomplete" xml:space="preserve">
+    <value>Конфигурация неполная.</value>
+  </data>
+  <data name="ReadinessReasonNoApprovedServer" xml:space="preserve">
+    <value>Нет одобренных MCP-серверов.</value>
+  </data>
+  <data name="ReadinessTestedAt" xml:space="preserve">
+    <value>Проверено</value>
+  </data>
+  <data name="ReadinessRunCheck" xml:space="preserve">
+    <value>Проверить</value>
+  </data>
+  <data name="ReadinessStatusBlockedByPolicy" xml:space="preserve">
+    <value>Заблокировано политикой</value>
+  </data>
 </root>

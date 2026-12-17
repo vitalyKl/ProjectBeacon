@@ -156,6 +156,9 @@
                 <MudNavLink Href="/settings/workstations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Computer">
                     @L["Workstations"]
                 </MudNavLink>
+                <MudNavLink Href="/readiness" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.FactCheck">
+                    @L["Readiness"]
+                </MudNavLink>
                 <MudNavLink Href="/chat" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Chat">
                     @L["AgentChat"]
                 </MudNavLink>
@@ -228,6 +231,7 @@
         </ActivatorContent>
         <ChildContent>
             <MudMenuItem Href="/search" Icon="@Icons.Material.Filled.Search">@L["SearchProjectData"]</MudMenuItem>
+            <MudMenuItem Href="/readiness" Icon="@Icons.Material.Filled.FactCheck">@L["Readiness"]</MudMenuItem>
 
             <div class="beacon-mobile-menu-label">@L["NavWorkspace"]</div>
             @if (HasLivePipeline)
@@ -670,6 +674,7 @@
             "context" => (L["Context"].Value, L["ShellHintContext"].Value),
             "inbox" => (L["ProposalInbox"].Value, L["ShellHintProposalInbox"].Value),
             "attention" => (L["Attention"].Value, string.Empty),
+            "readiness" => (L["Readiness"].Value, string.Empty),
             "decisions" => (L["Decisions"].Value, L["ShellHintDecisions"].Value),
             "chat" => (L["AgentChat"].Value, L["ShellHintChat"].Value),
             "reports" => (L["Reports"].Value, L["ShellHintReports"].Value),
@@ -733,7 +738,7 @@
         var isMore = segment is "delivery" or "backlog" or "roadmap" or "context" or "decisions" or "reports"
             or "project" or "projects" or "organization" or "billing"
             || path.StartsWith("settings/", StringComparison.OrdinalIgnoreCase)
-            || segment == "settings" || segment == "search";
+            || segment == "settings" || segment == "search" || segment == "readiness";
         return isMore ? "is-active" : string.Empty;
     }
 

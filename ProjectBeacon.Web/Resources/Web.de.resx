@@ -4293,4 +4293,91 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="AttentionEventProposalConflicted" xml:space="preserve">
     <value>Ein Vorschlag steht im Konflikt</value>
   </data>
+  <data name="ReadinessLoadUnavailable" xml:space="preserve">
+    <value>Die Bereitschaftsliste konnte nicht geladen werden.</value>
+  </data>
+  <data name="ReadinessStatusNotTested" xml:space="preserve">
+    <value>Nicht getestet</value>
+  </data>
+  <data name="ReadinessReasonConsentRequired" xml:space="preserve">
+    <value>Zustimmung erforderlich.</value>
+  </data>
+  <data name="ReadinessStatusNotConfigured" xml:space="preserve">
+    <value>Nicht konfiguriert</value>
+  </data>
+  <data name="ReadinessCancel" xml:space="preserve">
+    <value>Abbrechen</value>
+  </data>
+  <data name="ReadinessReasonRateLimited" xml:space="preserve">
+    <value>Ratenbegrenzung; später erneut versuchen.</value>
+  </data>
+  <data name="ReadinessNoItems" xml:space="preserve">
+    <value>Noch keine Bereitstellungsziele; konfigurieren Sie eine Anbieterverbindung oder das Projekt-MCP.</value>
+  </data>
+  <data name="ReadinessTargetProjectMcp" xml:space="preserve">
+    <value>Projekt-MCP</value>
+  </data>
+  <data name="ReadinessReasonCredentialMissing" xml:space="preserve">
+    <value>Zugangsdaten fehlen.</value>
+  </data>
+  <data name="ReadinessLead" xml:space="preserve">
+    <value>Bereitschaft ist eine erklärende, opt-in-Diagnose und blockiert keine Aufgabenarbeit.</value>
+  </data>
+  <data name="ReadinessReasonTargetNotFound" xml:space="preserve">
+    <value>Ziel nicht gefunden.</value>
+  </data>
+  <data name="ReadinessStatusReady" xml:space="preserve">
+    <value>Bereit</value>
+  </data>
+  <data name="ReadinessReasonMasterSwitchOff" xml:space="preserve">
+    <value>Der Hauptschalter der Arbeitsstation ist aus.</value>
+  </data>
+  <data name="ReadinessRunFailed" xml:space="preserve">
+    <value>Die Bereitschaftsprüfung konnte nicht ausgeführt werden.</value>
+  </data>
+  <data name="ReadinessStaleHint" xml:space="preserve">
+    <value>Die Konfiguration hat sich seit diesem Ergebnis geändert; Prüfung erneut ausführen.</value>
+  </data>
+  <data name="ReadinessReasonWorkstationNotReported" xml:space="preserve">
+    <value>Keine Arbeitsstation hat gemeldet.</value>
+  </data>
+  <data name="ReadinessStatusChecking" xml:space="preserve">
+    <value>Prüfung läuft</value>
+  </data>
+  <data name="Readiness" xml:space="preserve">
+    <value>Bereitschaft</value>
+  </data>
+  <data name="ReadinessTargetProvider" xml:space="preserve">
+    <value>Anbieterverbindung</value>
+  </data>
+  <data name="ReadinessStatusDegraded" xml:space="preserve">
+    <value>Degradierend</value>
+  </data>
+  <data name="ReadinessStatusStale" xml:space="preserve">
+    <value>Veraltet</value>
+  </data>
+  <data name="ReadinessStatusUnavailable" xml:space="preserve">
+    <value>Nicht verfügbar</value>
+  </data>
+  <data name="ReadinessStatusFailed" xml:space="preserve">
+    <value>Fehlgeschlagen</value>
+  </data>
+  <data name="ReadinessReasonNoEnabledServer" xml:space="preserve">
+    <value>Kein aktivierter MCP-Server.</value>
+  </data>
+  <data name="ReadinessReasonConfigIncomplete" xml:space="preserve">
+    <value>Konfiguration ist unvollständig.</value>
+  </data>
+  <data name="ReadinessReasonNoApprovedServer" xml:space="preserve">
+    <value>Kein genehmigter MCP-Server.</value>
+  </data>
+  <data name="ReadinessTestedAt" xml:space="preserve">
+    <value>Geprüft am</value>
+  </data>
+  <data name="ReadinessRunCheck" xml:space="preserve">
+    <value>Prüfung ausführen</value>
+  </data>
+  <data name="ReadinessStatusBlockedByPolicy" xml:space="preserve">
+    <value>Durch Richtlinie blockiert</value>
+  </data>
 </root>

@@ -4301,4 +4301,91 @@
   <data name="AttentionEventProposalConflicted" xml:space="preserve">
     <value>提案有冲突</value>
   </data>
+  <data name="ReadinessLoadUnavailable" xml:space="preserve">
+    <value>无法加载就绪度检查表。</value>
+  </data>
+  <data name="ReadinessStatusNotTested" xml:space="preserve">
+    <value>未测试</value>
+  </data>
+  <data name="ReadinessReasonConsentRequired" xml:space="preserve">
+    <value>需要确认。</value>
+  </data>
+  <data name="ReadinessStatusNotConfigured" xml:space="preserve">
+    <value>未配置</value>
+  </data>
+  <data name="ReadinessCancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="ReadinessReasonRateLimited" xml:space="preserve">
+    <value>频率受限；请稍后重试。</value>
+  </data>
+  <data name="ReadinessNoItems" xml:space="preserve">
+    <value>尚无就绪度目标；请配置提供商连接或项目 MCP。</value>
+  </data>
+  <data name="ReadinessTargetProjectMcp" xml:space="preserve">
+    <value>项目 MCP</value>
+  </data>
+  <data name="ReadinessReasonCredentialMissing" xml:space="preserve">
+    <value>缺少凭据。</value>
+  </data>
+  <data name="ReadinessLead" xml:space="preserve">
+    <value>就绪度是解释性、opt-in 诊断；不会阻塞任务工作。</value>
+  </data>
+  <data name="ReadinessReasonTargetNotFound" xml:space="preserve">
+    <value>未找到目标。</value>
+  </data>
+  <data name="ReadinessStatusReady" xml:space="preserve">
+    <value>就绪</value>
+  </data>
+  <data name="ReadinessReasonMasterSwitchOff" xml:space="preserve">
+    <value>工作站主开关已关闭。</value>
+  </data>
+  <data name="ReadinessRunFailed" xml:space="preserve">
+    <value>无法运行就绪度检查。</value>
+  </data>
+  <data name="ReadinessStaleHint" xml:space="preserve">
+    <value>配置在此结果后已变更；请重新运行检查。</value>
+  </data>
+  <data name="ReadinessReasonWorkstationNotReported" xml:space="preserve">
+    <value>尚无任何工作站上报。</value>
+  </data>
+  <data name="ReadinessStatusChecking" xml:space="preserve">
+    <value>检查中</value>
+  </data>
+  <data name="Readiness" xml:space="preserve">
+    <value>就绪度</value>
+  </data>
+  <data name="ReadinessTargetProvider" xml:space="preserve">
+    <value>提供商连接</value>
+  </data>
+  <data name="ReadinessStatusDegraded" xml:space="preserve">
+    <value>降级</value>
+  </data>
+  <data name="ReadinessStatusStale" xml:space="preserve">
+    <value>已过期</value>
+  </data>
+  <data name="ReadinessStatusUnavailable" xml:space="preserve">
+    <value>不可用</value>
+  </data>
+  <data name="ReadinessStatusFailed" xml:space="preserve">
+    <value>失败</value>
+  </data>
+  <data name="ReadinessReasonNoEnabledServer" xml:space="preserve">
+    <value>没有启用的 MCP 服务器。</value>
+  </data>
+  <data name="ReadinessReasonConfigIncomplete" xml:space="preserve">
+    <value>配置不完整。</value>
+  </data>
+  <data name="ReadinessReasonNoApprovedServer" xml:space="preserve">
+    <value>没有已批准的 MCP 服务器。</value>
+  </data>
+  <data name="ReadinessTestedAt" xml:space="preserve">
+    <value>测试时间</value>
+  </data>
+  <data name="ReadinessRunCheck" xml:space="preserve">
+    <value>运行检查</value>
+  </data>
+  <data name="ReadinessStatusBlockedByPolicy" xml:space="preserve">
+    <value>被策略阻止</value>
+  </data>
 </root>
