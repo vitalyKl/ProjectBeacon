@@ -950,6 +950,14 @@ else
             _selectedIds.Contains(item.Id)
             && item.Status == ProposalStatus.Pending
             && CanReviewProposal(item)).ToList();
+        // Review round: when no selected proposal is still approvable, skip the
+        // "(0)?" confirmation and the empty batch result, and clear the stale
+        // selection so the checkboxes reflect reality.
+        if (selected.Count == 0)
+        {
+            _selectedIds.Clear();
+            return;
+        }
         var confirmMessage = string.Format(
             selected.Any(item => item.Operation == ProposalOperation.Delete)
                 ? L["AcceptSelectedWithDeleteConfirm"].Value
