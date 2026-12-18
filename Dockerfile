@@ -31,6 +31,12 @@ RUN dotnet publish ProjectBeacon.Web/ProjectBeacon.Web.csproj -c Release -o /app
     -p:Version=${BEACON_VERSION}
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
+# The Ubuntu 26.04 base ships /usr/bin/pebble, a Go binary that is not owned by any
+# apt package and is never invoked by this image (the entrypoint is `dotnet`). Its
+# embedded Go 1.27.x / golang.org/x/net v0.62.0 runtime carries HIGH CVEs that the
+# release security-scan gate blocks on, and apt-get cannot patch it. Removing it
+# keeps this unused, vulnerable binary out of the final image filesystem.
+RUN rm -f /usr/bin/pebble
 # Keep the entire runtime layer current with the configured repositories.
 # The default .NET 11 images are Ubuntu Resolute based (the 11.0 tag resolves to
 # the same digest as 11.0-resolute), so apt-get applies; an allowlist is
