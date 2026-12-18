@@ -132,6 +132,10 @@
     {
         if (DeviceId is not { } deviceId || UserId == Guid.Empty || _scanning) return;
         _scanning = true;
+        // A previous scan in this dialog session may have left its CTS behind (the component
+        // Dispose only ever sees the latest one); dispose it before creating a new one so that
+        // sequential scans don't leak the old instance to the finalizer.
+        _scanCts?.Dispose();
         _scanCts = new CancellationTokenSource();
         var token = _scanCts.Token;
         try
