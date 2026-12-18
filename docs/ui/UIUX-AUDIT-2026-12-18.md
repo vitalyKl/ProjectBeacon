@@ -104,9 +104,9 @@ surface (primary/secondary/supporting) с лимитом primary-зон; еди�
 | PB-10 | Низко | Формы | MarkdownEditor без тулбара и шорткатов | Shared/MarkdownEditor.razor | 11 | план |
 | PB-11 | Низко | Формы | Поле сгенерированного пароля Bootstrap без Label | Bootstrap.razor:33 | 4 | план |
 | PB-12 | Критично | Деструктивные | Пять операций без подтверждения: удаление шага, отзыв ревьюера, снятие роли оператора (инвалидация сессий), сброс профиля агента, одобрение proposal (включая Delete) | TaskDetail.razor:1756,1241; Admin/Operators.razor:215; AgentProfiles.razor:195; Proposals/Inbox.razor:315,982 | 2 | закрыт (#617) |
-| PB-13 | Высоко | Состояния | Flash-of-empty: пять поверхностей показывают «пусто» до прихода данных | ContextCostReport.razor:19-22; AgentProviderConnections.razor:57; Settings.razor:142; Admin/Security.razor:133; Agents.razor:265 | 5 | план |
+| PB-13 | Высоко | Состояния | Flash-of-empty: пять поверхностей показывают «пусто» до прихода данных | ContextCostReport.razor:19-22; AgentProviderConnections.razor:57; Settings.razor:142; Admin/Security.razor:133; Agents.razor:265 | 5 | закрыт (#622) |
 | PB-14 | Высоко | Состояния | Создание проекта: ~20 с опроса без прогресс-индикатора | Projects/New.razor:344-377 | 5 | план |
-| PB-15 | Средне | Состояния | Board/Backlog/Dashboard вручную повторяют загрузку вместо LoadingState | Backlog.razor:30-32; Board.razor:27-29; Dashboard.razor:47-49; ContextCostReport.razor:14-17 | 5 | план |
+| PB-15 | Средне | Состояния | Board/Backlog/Dashboard вручную повторяют загрузку вместо LoadingState | Backlog.razor:30-32; Board.razor:27-29; Dashboard.razor:47-49; ContextCostReport.razor:14-17 | 5 | закрыт (#622) |
 | PB-16 | Средне | Состояния | Клик при отказе по правам молча ничего не делает | TaskDetail.razor:1758,1891; Admin/Operators.razor:217-219; Agents.razor:523 | 5 | план |
 | PB-17 | Низко | Состояния | Тихо проглоченные JsonException в косметических путях | Workstations.razor:971-974; ProjectManage.razor:1191-1194 | 5 | план |
 | PB-18 | Критично | Доступность | Битый CSS-токен --color-text-on-accent в .beacon-mobile-badge (контраст ~2:1, 10px) | app-shell.css:661 против DesignTokens.cs:180 | 1 | закрыт (#616) |

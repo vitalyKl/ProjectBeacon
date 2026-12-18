@@ -32,7 +32,11 @@
 
 <PageTitle>@L["Agents"]</PageTitle>
 <PageHeader Title="@L["Agents"]" />
-@if (_userId == Guid.Empty)
+@if (_loading)
+{
+    <LoadingState />
+}
+else if (_userId == Guid.Empty)
 {
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-6">@L["NoProjectAvailable"]</MudText>
 }
@@ -261,6 +265,7 @@ else
     private string? _runtimeErrorRaw;
     private string? _runtimeErrorMessage;
     private string _runtimeErrorCulture = string.Empty;
+    private bool _loading = true;
 
     protected override async Task OnInitializedAsync()
     {
@@ -273,6 +278,7 @@ else
             Notifications.Failure(current, L["Agents"].Value, L["Load"].Value);
         _project = current.Value;
         await ReloadAsync();
+        _loading = false;
     }
 
     private async Task ReloadAsync()

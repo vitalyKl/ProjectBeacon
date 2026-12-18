@@ -65,7 +65,11 @@
 
             <h2 class="mud-typography mud-typography-h6 mb-3">@L["Authenticator"]</h2>
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-                @if (_totpEnabled)
+                @if (_loading)
+                {
+                    <LoadingState />
+                }
+                else if (_totpEnabled)
                 {
                     <MudText Typo="Typo.body2" Class="mb-2">@L["AuthenticatorOn"]</MudText>
                     <MudTextField @bind-Value="_totpCode" Label="@L["AuthenticatorCode"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -93,23 +97,30 @@
             <h2 class="mud-typography mud-typography-h6 mb-3">@L["AgentChat"]</h2>
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                 <div class="beacon-form">
-                    @if (_chatModelsLoadErrorMessage is not null)
+                    @if (_loading)
                     {
-                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_chatModelsLoadErrorMessage</MudAlert>
+                        <LoadingState />
                     }
-                    @if (_chatModelLoadErrorMessage is not null)
+                    else
                     {
-                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_chatModelLoadErrorMessage</MudAlert>
-                    }
-                    <MudSelect T="Guid?" @bind-Value="_chatModelId" Label="@L["ChatModel"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
-                        <MudSelectItem Value="@((Guid?)null)">@L["Unbound"]</MudSelectItem>
-                        @foreach (var backend in _chatModels)
+                        @if (_chatModelsLoadErrorMessage is not null)
                         {
-                            <MudSelectItem Value="@((Guid?)backend.Id)">@backend.Name</MudSelectItem>
+                            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_chatModelsLoadErrorMessage</MudAlert>
                         }
-                    </MudSelect>
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ChatModelHint"]</MudText>
-                    <MudButton Variant="Variant.Outlined" Class="mt-2" OnClick="SaveChatModel" Disabled="_busy">@L["Save"]</MudButton>
+                        @if (_chatModelLoadErrorMessage is not null)
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@_chatModelLoadErrorMessage</MudAlert>
+                        }
+                        <MudSelect T="Guid?" @bind-Value="_chatModelId" Label="@L["ChatModel"]" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                            <MudSelectItem Value="@((Guid?)null)">@L["Unbound"]</MudSelectItem>
+                            @foreach (var backend in _chatModels)
+                            {
+                                <MudSelectItem Value="@((Guid?)backend.Id)">@backend.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ChatModelHint"]</MudText>
+                        <MudButton Variant="Variant.Outlined" Class="mt-2" OnClick="SaveChatModel" Disabled="_busy">@L["Save"]</MudButton>
+                    }
                 </div>
             </MudPaper>
         </div>
@@ -138,6 +149,7 @@
     private string _totpQr = string.Empty;
     private string _totpSecret = string.Empty;
     private string _totpCode = string.Empty;
+    private bool _loading = true;
 
     protected override async Task OnInitializedAsync()
     {
@@ -146,6 +158,7 @@
             _userId = id;
         await ReloadChatModel();
         await ReloadTotp();
+        _loading = false;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

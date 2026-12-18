@@ -27,7 +27,11 @@
         Configure an authenticator for this operator account. Sensitive Control Plane changes require a fresh TOTP verification and are unlocked for ten minutes.
     </MudText>
 
-    @if (!_authorized)
+    @if (_loading)
+    {
+        <LoadingState />
+    }
+    else if (!_authorized)
     {
         <MudAlert Severity="Severity.Error">You do not have permission to manage operator security.</MudAlert>
     }
@@ -121,6 +125,7 @@
     private bool _enabled;
     private bool _pending;
     private bool _busy;
+    private bool _loading = true;
     private Guid? _userId;
     private string _otpUri = string.Empty;
     private string _secret = string.Empty;
@@ -153,6 +158,7 @@
         if (!access.Success || actor.UserId is not { } userId)
         {
             _authorized = false;
+            _loading = false;
             return;
         }
 
@@ -160,6 +166,7 @@
         _operatorActor = access.Value;
         _userId = userId;
         await Reload();
+        _loading = false;
     }
 
     private async Task Reload()
