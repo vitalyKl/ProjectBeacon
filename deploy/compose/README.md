@@ -159,9 +159,22 @@ application-level failures, not shared infrastructure failures.
    lines: migrations applied, `Data key migration: migrated=0 remainingV1=0
    failed=0` on a fresh database.
 
-6. Start the services:
+6. Provision the framework-scripts mount, then start the services:
+
+   The compose stack bind-mounts `./fix/_framework` into web and control-plane
+   (the 2026-12-18 incident hotfix: the v0.8.0.1 image publish omitted
+   `wwwroot/_framework`, so the scripts are mounted until the image itself is
+   fixed). Docker auto-creates a missing mount source as an EMPTY directory,
+   which passes `/health` while serving blank pages and deadlocks
+   `upgrade.sh` rollback — so the scripts must exist before the first start.
+   Copy the twelve `_framework` files (`blazor.web.js`/`blazor.server.js` and
+   their `.br`/`.gz`/`.map` variants) from a known-good server or from a
+   `dotnet publish -c Release` output (`wwwroot/_framework`) of the matching
+   runtime line. `upgrade.sh` refuses to run without them.
 
    ```bash
+   mkdir -p fix/_framework
+   # copy the twelve files into fix/_framework/ ...
    docker compose up -d web worker docker-log-proxy ops-agent caddy
    ```
 
@@ -170,6 +183,7 @@ application-level failures, not shared infrastructure failures.
    ```bash
    curl -fsS "https://${BEACON_DOMAIN}/health"          # {"status":"healthy"}
    curl -fsS "https://${BEACON_DOMAIN}/v1/version"      # {"version":"X.Y.Z","gitSha":"..."}
+   curl -sS -o /dev/null -w '%{http_code}\n' "https://${BEACON_DOMAIN}/_framework/blazor.web.js"   # 200 — blank-page gate
    curl -sSI "https://${CONTROL_HOST}/control/login"     # TLS + Control Plane route
    curl -sSI "https://${BEACON_DOMAIN}/control/login"    # 404 on customer host
    ```
@@ -211,16 +225,25 @@ exists as a local image is deployed as-is, no registry pull) → updates
 `.env` → `docker compose pull` (registry refs only) → runs the **migrate
 one-shot** (gate, `--no-deps`: a missing database fails it; bounded to
 300s, so a corrupt image whose migrate never exits also fails and rolls
-back) → swaps web, worker, OpsAgent and DockerLogProxy → waits for `/health` 200 (120s) → prints
-`/v1/version` → records the deployed reference in `.state/last-known-good.txt`. When the script runs
-from a separate admin container instead of the VPS itself, set
+back) → swaps web, worker, OpsAgent and DockerLogProxy → waits for `/health`
+AND `/_framework/blazor.web.js` to return 200 on both hosts (120s each) →
+verifies each background service's live PID 1 assembly matches its own and
+its restart counter stays stable → checks the deployed image's static web
+assets manifest carries `_framework` entries (the image-side counterpart of
+the asset gate while `./fix/_framework` is mounted) → prints `/v1/version` →
+records the deployed reference in `.state/last-known-good.txt`. When the
+script runs from a separate admin container instead of the VPS itself, set
 `BEACON_HEALTH_HOST` (e.g. `host.docker.internal`).
 
 On **any** failure it restores the previous digest from the state file,
 restarts web+worker, and waits for health again. Pass `--no-rollback` to keep
-the failed state in place for forensics. There is no automatic deployment on
-push: `release.yml` does not reach this VPS (no SSH/credentials); this script
-is the only deploy path and requires a person on the server.
+the failed state in place for forensics. Note: while the `./fix/_framework`
+mount exists, a rollback to an image with a different .NET major/minor serves
+the mounted scripts (versioned to the image they were extracted from) to the
+fallback image — keep a matching script set per runtime line, or remove the
+mount once images ship their own framework assets. `release.yml` invokes this
+same script over SSH from the release workflow's deploy job; this script
+remains the only deploy path.
 
 ### Ring check after deploy (mandatory)
 
@@ -338,6 +361,7 @@ configured key material (fail-closed).
 | Symptom | Check |
 |---|---|
 | `/health` 503 | DB unreachable from web: `docker compose logs postgres`, `docker compose exec postgres pg_isready -U beacon -d beacon` |
+| Pages render blank white and `/_framework/blazor.web.js` 404s | The `./fix/_framework` mount is missing/empty, or the image publish omitted the framework scripts: `ls -la fix/_framework`, then `docker exec beacon-alpha-web sh -c 'grep -c _framework /app/ProjectBeacon.Web.staticwebassets.endpoints.json'` (0 = the image publish is broken; non-zero but still 404 = the mount is the problem) |
 | web container crash-loops with role-guard message | `ConnectionStrings__Default` points at a privileged role or the DB is down — fix the connection, never disable the guard |
 | Caddy 502/503 | Upstream health (`health_uri /health`) failed: Caddy answers 503 "no upstreams available" once it marks web down. Check web container state and `docker compose logs web` |
 | Log: "Failed to determine the https port for redirect" | Expected: web binds `http://8080` only, so the app-level redirect cannot build a URL; Caddy does the HTTP→HTTPS 308 instead. No action needed |
