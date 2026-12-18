@@ -108,12 +108,18 @@ wait_host_healthy() {
   local host="$1"
   local deadline=$((SECONDS + 120))
   while [ "$SECONDS" -lt "$deadline" ]; do
-    if curl -fsSk --resolve "$host:443:$HEALTH_IP" "https://$host/health" >/dev/null 2>&1; then
+    # The 2026-12-18 incident: an image whose publish omitted wwwroot/_framework
+    # passed /health while every browser rendered a blank page (blazor.web.js
+    # 404'd). The gate must prove the Blazor client script is served, not just
+    # that the process answers. If a future runtime ever renames or removes this
+    # script, update this check in the same change.
+    if curl -fsSk --resolve "$host:443:$HEALTH_IP" "https://$host/health" >/dev/null 2>&1 \
+      && curl -fsSk --resolve "$host:443:$HEALTH_IP" "https://$host/_framework/blazor.web.js" >/dev/null 2>&1; then
       return 0
     fi
     sleep 5
   done
-  echo "ERROR: $host /health did not return 200 within 120s." >&2
+  echo "ERROR: $host /health or /_framework/blazor.web.js did not return 200 within 120s." >&2
   return 1
 }
 
@@ -189,6 +195,42 @@ wait_healthy
 echo "Customer Web rollout is healthy; Control Plane has not been restarted."
 
 wait_all_healthy
+
+# --- 5b. Prove each background service runs its own assembly -------------------
+# The image sets ENTRYPOINT ["dotnet","ProjectBeacon.Web.dll"]. A compose
+# `command:` is APPENDED to the entrypoint, so a service that only overrides
+# `command:` silently runs the Web app with stray arguments instead of its own
+# assembly (2026-12-18: worker, ops-agent and docker-log-proxy all ran Web —
+# the worker's background processing was dead and the ops services crash-looped
+# on the new image's startup database validation). Check the live PID 1
+# command line, not the compose configuration.
+verify_service_assembly() {
+  local svc="$1" dll="$2"
+  local cid cmdline
+  cid="$(docker compose ps -q "$svc")"
+  if [ -z "$cid" ]; then
+    echo "ERROR: service $svc has no container." >&2
+    false
+  fi
+  cmdline="$(docker exec "$cid" sh -c 'tr "\0" " " < /proc/1/cmdline' 2>/dev/null || true)"
+  case "$cmdline" in
+    *"$dll"*) ;;
+    *)
+      echo "ERROR: $svc PID 1 is not running $dll (got: '$cmdline')." >&2
+      false
+      ;;
+  esac
+  case "$cmdline" in
+    *ProjectBeacon.Web.dll*)
+      echo "ERROR: $svc PID 1 is running the Web app instead of $dll (got: '$cmdline')." >&2
+      false
+      ;;
+  esac
+}
+verify_service_assembly worker /app/worker/ProjectBeacon.Worker.dll
+verify_service_assembly ops-agent /app/ops-agent/ProjectBeacon.OpsAgent.dll
+verify_service_assembly docker-log-proxy /app/docker-log-proxy/ProjectBeacon.DockerLogProxy.dll
+echo "Service assembly gate OK: worker, ops-agent and docker-log-proxy run their own assemblies."
 
 VERSION_JSON="$(curl -fsSk --resolve "$DOMAIN:443:$HEALTH_IP" "https://$DOMAIN/v1/version")"
 echo "Customer Web running: $VERSION_JSON"

@@ -33,6 +33,12 @@ services:
   web:
     image: ${BEACON_WEB_IMAGE:?set BEACON_WEB_IMAGE in .env to repo@sha256:digest}
     container_name: beacon-alpha-web
+    # Incident hotfix 2026-12-18: the v0.8.0.1 image publish omitted
+    # wwwroot/_framework (the Blazor client scripts), so every page rendered
+    # blank. Mount the publish-verified scripts until the image is rebuilt
+    # with the static web assets included.
+    volumes:
+      - ./fix/_framework:/app/wwwroot/_framework:ro
     env_file: .env
     environment:
       ASPNETCORE_ENVIRONMENT: Production
@@ -78,6 +84,9 @@ services:
   control-plane:
     image: ${BEACON_WEB_IMAGE:?set BEACON_WEB_IMAGE in .env to repo@sha256:digest}
     container_name: beacon-alpha-control-plane
+    # Incident hotfix 2026-12-18: same missing wwwroot/_framework as web.
+    volumes:
+      - ./fix/_framework:/app/wwwroot/_framework:ro
     env_file: .env
     environment:
       ASPNETCORE_ENVIRONMENT: Production
@@ -115,7 +124,10 @@ services:
   worker:
     image: ${BEACON_WEB_IMAGE:?set BEACON_WEB_IMAGE in .env to repo@sha256:digest}
     container_name: beacon-alpha-worker
-    command: ["dotnet", "/app/worker/ProjectBeacon.Worker.dll"]
+    # The image carries ENTRYPOINT ["dotnet","ProjectBeacon.Web.dll"]; a compose
+    # `command:` would be APPENDED to it (the container ran the Web app instead
+    # of the Worker). Override the entrypoint itself.
+    entrypoint: ["dotnet", "/app/worker/ProjectBeacon.Worker.dll"]
     env_file: .env
     environment:
       ASPNETCORE_ENVIRONMENT: Production
@@ -146,7 +158,9 @@ services:
   ops-agent:
     image: ${BEACON_WEB_IMAGE:?set BEACON_WEB_IMAGE in .env to repo@sha256:digest}
     container_name: beacon-alpha-ops-agent
-    command: ["dotnet", "/app/ops-agent/ProjectBeacon.OpsAgent.dll"]
+    # Entrypoint override — see the worker note; a `command:` alone would run
+    # the Web app with stray args instead of the OpsAgent.
+    entrypoint: ["dotnet", "/app/ops-agent/ProjectBeacon.OpsAgent.dll"]
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: "http://+:8080"
@@ -175,7 +189,9 @@ services:
   docker-log-proxy:
     image: ${BEACON_WEB_IMAGE:?set BEACON_WEB_IMAGE in .env to repo@sha256:digest}
     container_name: beacon-alpha-docker-log-proxy
-    command: ["dotnet", "/app/docker-log-proxy/ProjectBeacon.DockerLogProxy.dll"]
+    # Entrypoint override — see the worker note; a `command:` alone would run
+    # the Web app with stray args instead of the DockerLogProxy.
+    entrypoint: ["dotnet", "/app/docker-log-proxy/ProjectBeacon.DockerLogProxy.dll"]
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: "http://+:8081"
