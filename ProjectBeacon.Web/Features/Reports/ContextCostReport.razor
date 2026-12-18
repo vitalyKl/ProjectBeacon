@@ -16,7 +16,11 @@
     <MudAlert Severity="Severity.Error" Class="mt-3">@_errorMessage</MudAlert>
 }
 
-@if (!HasTasks && !HasError)
+@if (_loading)
+{
+    <LoadingState />
+}
+else if (!HasTasks && !HasError)
 {
     <MudText Typo="Typo.body2">@L["ContextCostNoTasks"]</MudText>
 }
@@ -70,6 +74,7 @@
     private Guid? _selectedTaskId;
     private ContextCostReportDto? _report;
     private string? _errorMessage;
+    private bool _loading = true;
 
     private bool HasError => !string.IsNullOrWhiteSpace(_errorMessage);
     private bool HasTasks => _tasks.Count > 0;
@@ -92,6 +97,8 @@
 
         if (_selectedTaskId is not null)
             await LoadReportAsync();
+
+        _loading = false;
     }
 
     private async Task OnSelectedTask(Guid? taskId)
