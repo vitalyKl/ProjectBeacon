@@ -45,7 +45,10 @@ else
         {
             <MudMenuItem OnClick="@(() => OnSelect(culture.Culture))">
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
-                    <span>@culture.Flag</span>
+                    @* The flag emoji is decorative: screen readers announce it as
+                       noise or garbage characters, and the language name next to
+                       it already carries the meaning. *@
+                    <span aria-hidden="true">@culture.Flag</span>
                     <span>@GetLanguageName(culture.Culture)</span>
                     @if (SelectedCulture == culture.Culture)
                     {

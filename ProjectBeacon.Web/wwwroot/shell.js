@@ -32,6 +32,12 @@ window.beaconTheme = {
     var root = document.documentElement;
     root.classList.toggle("beacon-theme-dark", !!isDark);
     root.classList.toggle("beacon-theme-light", !isDark);
+    // Keep the browser chrome color in sync with the active theme; the static
+    // meta in App.razor is only the pre-circuit default (dark).
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", isDark ? "#0f1218" : "#f3f5f7");
+    }
   },
   systemDark: function () {
     return window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -85,4 +91,15 @@ window.beaconAttachments = {
 // the page tree is interactive without prerender (dotnet/aspnetcore#53917).
 window.beaconShell.setTitle = function (title) {
   document.title = title;
+};
+
+// Skip-link focus helper (audit PB-21): blazor.web.js's in-page fragment path
+// only scrolls; moving focus to <main> (tabindex="-1") is what keyboard and
+// screen-reader users actually need after activating the skip link.
+window.beaconShell.focusMainContent = function () {
+  var main = document.getElementById("beacon-main-content");
+  if (main) {
+    main.focus({ preventScroll: true });
+    main.scrollIntoView({ block: "start" });
+  }
 };

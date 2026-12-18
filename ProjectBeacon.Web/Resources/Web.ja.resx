@@ -4392,4 +4392,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ReadinessReasonProviderUnreachable" xml:space="preserve">
     <value>プロバイダーエンドポイントに到達できません。</value>
   </data>
+  <data name="SkipToContent" xml:space="preserve">
+    <value>コンテンツへスキップ</value>
+  </data>
 </root>

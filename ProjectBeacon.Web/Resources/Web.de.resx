@@ -4384,4 +4384,7 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="ReadinessReasonProviderUnreachable" xml:space="preserve">
     <value>Der Anbieter-Endpunkt ist nicht erreichbar.</value>
   </data>
+  <data name="SkipToContent" xml:space="preserve">
+    <value>Zum Inhalt springen</value>
+  </data>
 </root>

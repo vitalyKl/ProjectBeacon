@@ -39,6 +39,14 @@
 <MudSnackbarProvider />
 <MudPopoverProvider />
 
+@* Skip link (WCAG 2.4.1): first tab stop of the page; hidden until focused,
+   then jumps straight to <main> instead of ~25 navigation links. The href carries
+   the current path because <base href="/"> resolves a bare "#fragment" against the
+   site root, which would navigate away from the page being skipped (cold review).
+   The fragment is stripped so a back/forward-restored URI that already carries one
+   cannot double it in the rendered href. *@
+<a class="beacon-skip-link" href="@($"/{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#beacon-main-content")" @onclick="SkipToMain">@L["SkipToContent"].Value</a>
+
 <MudLayout Class="@(Theme.IsDark ? "beacon-theme-dark" : null)">
     <MudAppBar Elevation="0" Class="beacon-appbar">
         <MudIconButton
@@ -206,7 +214,8 @@
                 @* <main> is always present so the page content lands inside a
                    landmark even before the body is ready; the class keeps the
                    previous styling. *@
-                <main class="beacon-page-content">
+                @* tabindex="-1" so the skip link can move focus here (not just scroll). *@
+<main id="beacon-main-content" class="beacon-page-content" tabindex="-1">
                     @if (_bodyReady)
                     {
                         @Body
@@ -394,6 +403,28 @@
 
         await SyncSystemWatchAsync();
         await ApplyDocumentThemeAsync();
+    }
+
+    // Skip link (PB-21): the href carries the current path so the fragment resolves
+    // to this page (a bare "#id" would resolve against <base href="/"> to the site
+    // root); this additionally moves focus to <main> when blazor.web.js takes its
+    // scroll-only in-page fragment path (cold review finding 1). If shell.js were
+    // unavailable the click still degrades to the plain fragment navigation.
+    private async Task SkipToMain()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("beaconShell.focusMainContent");
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
     }
 
     private void OnThemeChanged()

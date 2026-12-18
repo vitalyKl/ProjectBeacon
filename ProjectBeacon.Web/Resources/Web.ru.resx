@@ -967,7 +967,7 @@
     <value>Открыть снова</value>
   </data>
 <data name="OrphanWarning" xml:space="preserve">
-    <value>У закрытой вехи ещё {0} открытых задач.</value>
+    <value>Открытых задач у закрытой вехи: {0}.</value>
   </data>
 <data name="ConstraintBody" xml:space="preserve">
     <value>Ограничение</value>
@@ -1896,10 +1896,10 @@
     <value>Серверная сборка не включает рабочее дерево. Brief агента заполняется на рабочей станции.</value>
   </data>
 <data name="MilestoneCounts" xml:space="preserve">
-    <value>{0} открытых вех / {1} закрытых</value>
+    <value>Открытых вех: {0} / Закрытых: {1}</value>
   </data>
 <data name="ReportTaskCount" xml:space="preserve">
-    <value>{0} задач</value>
+    <value>Задач: {0}</value>
   </data>
 <data name="SubtaskReported" xml:space="preserve">
     <value>Сдан отчёт</value>
@@ -4360,5 +4360,8 @@
   </data>
   <data name="ReadinessReasonProviderUnreachable" xml:space="preserve">
     <value>Не удалось достичь endpoint провайдера.</value>
+  </data>
+  <data name="SkipToContent" xml:space="preserve">
+    <value>Перейти к содержимому</value>
   </data>
 </root>
