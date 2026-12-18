@@ -87,7 +87,7 @@ public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
     }
 
     [Fact]
-    public void TaskDialog_SaveInFlight_DisablesAndGuardsCancelButton()
+    public async Task TaskDialog_SaveInFlight_DisablesAndGuardsCancelButton()
     {
         var project = DbContext.Projects.Single();
         var gate = UseGatedAuth();
@@ -112,12 +112,12 @@ public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
         gate.Release();
         cut.WaitForAssertion(() => Assert.Equal(tasksBefore + 1, DbContext.Tasks.Count()));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<TaskDialog>()));
-        cut.WaitForAssertion(() => Assert.True(reference.Result.IsCompleted));
-        Assert.False(reference.Result.Result.Canceled);
+        var dialogResult = await reference.Result;
+        Assert.False(dialogResult.Canceled);
     }
 
     [Fact]
-    public void PipelineDialog_SaveInFlight_DisablesAndGuardsCancelButton()
+    public async Task PipelineDialog_SaveInFlight_DisablesAndGuardsCancelButton()
     {
         var task = DbContext.Tasks.First();
         task.StartPipeline();
@@ -149,8 +149,8 @@ public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
         gate.Release();
         cut.WaitForAssertion(() => Assert.Equal(subtasksBefore + 1, DbContext.Subtasks.Count()));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<PipelineDialog>()));
-        cut.WaitForAssertion(() => Assert.True(reference.Result.IsCompleted));
-        Assert.False(reference.Result.Result.Canceled);
+        var dialogResult = await reference.Result;
+        Assert.False(dialogResult.Canceled);
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using ProjectBeacon.Web.Shared;
+using MudBlazor.Extensions;
 
 namespace ProjectBeacon.Web.Tests.Bunit;
 
@@ -23,7 +24,7 @@ public sealed class FolderPickerRenderTests : BUnitRenderBase
 
         // The typed path field is rendered in the normal flow, not gated behind a panel.
         var field = cut.FindComponents<MudTextField<string>>().Single();
-        Assert.Equal("/repos/beacon", field.Instance.Value);
+        Assert.Equal("/repos/beacon", field.Instance.GetState(x => x.Value));
         Assert.Single(cut.FindAll("input"));
         Assert.Empty(cut.FindAll(".mud-expansion-panel"));
 

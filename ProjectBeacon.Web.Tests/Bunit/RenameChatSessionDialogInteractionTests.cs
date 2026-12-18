@@ -97,7 +97,7 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
     }
 
     [Fact]
-    public void RenameDialog_EnterKey_SubmitsRenameAndClosesDialog()
+    public async Task RenameDialog_EnterKey_SubmitsRenameAndClosesDialog()
     {
         var (dto, sessionId) = SeedSession();
         var cut = OpenDialog(dto);
@@ -116,12 +116,12 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
         cut.WaitForAssertion(() =>
             Assert.Equal("New title", DbContext.ChatSessions.AsNoTracking().Single(s => s.Id == sessionId).Title));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()));
-        cut.WaitForAssertion(() => Assert.True(reference.Result.IsCompleted));
-        Assert.False(reference.Result.Result.Canceled);
+        var dialogResult = await reference.Result;
+        Assert.False(dialogResult.Canceled);
     }
 
     [Fact]
-    public void RenameDialog_EscapeKey_ClosesDialog()
+    public async Task RenameDialog_EscapeKey_ClosesDialog()
     {
         var (dto, sessionId) = SeedSession();
         var cut = OpenDialog(dto);
@@ -131,13 +131,13 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
             .TriggerEvent("onkeydown", new KeyboardEventArgs { Key = "Escape" });
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()));
-        cut.WaitForAssertion(() => Assert.True(reference.Result.IsCompleted));
-        Assert.True(reference.Result.Result.Canceled);
+        var dialogResult = await reference.Result;
+        Assert.True(dialogResult.Canceled);
         Assert.Equal("Old title", DbContext.ChatSessions.AsNoTracking().Single(s => s.Id == sessionId).Title);
     }
 
     [Fact]
-    public void RenameDialog_EscapeDuringSave_DoesNotCloseDialog()
+    public async Task RenameDialog_EscapeDuringSave_DoesNotCloseDialog()
     {
         var (dto, _) = SeedSession();
         var gate = UseGatedAuth();
@@ -156,12 +156,12 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
 
         gate.Release();
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()));
-        cut.WaitForAssertion(() => Assert.True(reference.Result.IsCompleted));
-        Assert.False(reference.Result.Result.Canceled);
+        var dialogResult = await reference.Result;
+        Assert.False(dialogResult.Canceled);
     }
 
     [Fact]
-    public void RenameDialog_SaveInFlight_DisablesAndGuardsCancelButton()
+    public async Task RenameDialog_SaveInFlight_DisablesAndGuardsCancelButton()
     {
         var (dto, _) = SeedSession();
         var gate = UseGatedAuth();
@@ -180,7 +180,7 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
 
         gate.Release();
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()));
-        cut.WaitForAssertion(() => Assert.True(reference.Result.IsCompleted));
-        Assert.False(reference.Result.Result.Canceled);
+        var dialogResult = await reference.Result;
+        Assert.False(dialogResult.Canceled);
     }
 }
