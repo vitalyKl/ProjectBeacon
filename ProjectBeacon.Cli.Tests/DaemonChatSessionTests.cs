@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
@@ -442,7 +443,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
 
         public virtual Task SendPromptAsync(string sessionId, string text, string? model, CancellationToken ct, AgentPromptControls? controls = null) => Task.CompletedTask;
 
-        public virtual async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, CancellationToken ct)
+        public virtual async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, [EnumeratorCancellation] CancellationToken ct)
         {
             yield return new AgentMessagePart("assistant", "text", "hello", "p1");
         }
@@ -520,7 +521,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
             return Task.CompletedTask;
         }
 
-        public async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, CancellationToken ct)
+        public async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, [EnumeratorCancellation] CancellationToken ct)
         {
             await Task.CompletedTask;
             yield break;
@@ -550,7 +551,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
     {
         private int _streamCalls;
         private int _statusCalls;
-        public override async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, CancellationToken ct)
+        public override async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, [EnumeratorCancellation] CancellationToken ct)
         {
             await Task.CompletedTask;
             var complete = Interlocked.Increment(ref _streamCalls) > 1;
@@ -591,7 +592,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         public Task SwitchAgentAsync(string sessionId, string agent, CancellationToken ct) => Task.CompletedTask;
         public Task<int?> ReadContextLimitAsync(string? modelId, CancellationToken ct) => Task.FromResult<int?>(null);
 
-        public override async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, CancellationToken ct)
+        public override async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, [EnumeratorCancellation] CancellationToken ct)
         {
             await Task.CompletedTask;
             yield return new AgentMessagePart("assistant", "text", "hello", "m1:text:0");
@@ -607,7 +608,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
 
         public Task SendPromptAsync(string sessionId, string text, string? model, CancellationToken ct, AgentPromptControls? controls = null) => Task.CompletedTask;
 
-        public async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, CancellationToken ct)
+        public async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, [EnumeratorCancellation] CancellationToken ct)
         {
             await Task.CompletedTask;
             yield break;
@@ -640,7 +641,7 @@ public sealed class DaemonChatSessionTests : IAsyncLifetime
         public Task<string> CreateSessionAsync(string title, CancellationToken ct) => Task.FromResult("native-session-1");
         public Task SendPromptAsync(string sessionId, string text, string? model, CancellationToken ct, AgentPromptControls? controls = null) => Task.CompletedTask;
 
-        public async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, CancellationToken ct)
+        public async IAsyncEnumerable<AgentMessagePart> StreamPartsAsync(string sessionId, [EnumeratorCancellation] CancellationToken ct)
         {
             await Task.CompletedTask;
             yield break;

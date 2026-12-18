@@ -146,7 +146,6 @@
     private List<ChatPartDto> _parts = [];
     private List<LocalModelBackendDto> _models = [];
     private string? _model;
-    private string? _effort;
     private string _draft = string.Empty;
     private bool _busy;
     private bool _failed;
@@ -443,7 +442,7 @@
                 ? _draft
                 : $"Automatic ProjectBeacon workspace context (location only):\nPage: {_contextPageLabel}\nRoute: /{_contextRoute}\n\nUser message:\n{_draft}";
             var sent = await SendPrompt.HandleAsync(new SendChatPromptCommand(
-                new SendChatPromptRequest(_session.Id, _userId, contextualText, _model, _effort, _contextTaskId)));
+                new SendChatPromptRequest(_session.Id, _userId, contextualText, _model, null, _contextTaskId)));
             if (!sent.Success)
             {
                 _failed = true;
