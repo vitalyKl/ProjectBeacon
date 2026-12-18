@@ -4395,4 +4395,33 @@
   <data name="SkipToContent" xml:space="preserve">
     <value>跳到主要内容</value>
   </data>
-</root>
+  <data name="DeleteTaskStepConfirm" xml:space="preserve">
+    <value>确定删除此步骤吗？任务本身会保留，仅删除该步骤。</value>
+  </data>
+  <data name="RevokeReviewerConfirm" xml:space="preserve">
+    <value>要将此审阅者从任务中移除吗？TA 将失去对该任务的访问权限。</value>
+  </data>
+  <data name="RemoveRole" xml:space="preserve">
+    <value>移除角色</value>
+  </data>
+  <data name="RemoveOperatorRoleConfirm" xml:space="preserve">
+    <value>要移除此操作员角色吗？该账户的所有现有会话将被注销。</value>
+  </data>
+  <data name="ResetProfileConfirm" xml:space="preserve">
+    <value>要将此配置文件重置为默认值吗？自定义设置将被丢弃。</value>
+  </data>
+  <data name="AcceptProposalConfirm" xml:space="preserve">
+    <value>确定批准此提案吗？更改将应用到项目。</value>
+  </data>
+  <data name="AcceptDeleteProposalConfirm" xml:space="preserve">
+    <value>确定批准此提案吗？它将永久删除对象 {0}。</value>
+  </data>
+  <data name="AcceptSelectedConfirm" xml:space="preserve">
+    <value>确定批准所选提案（{0} 项）吗？更改将应用到项目。</value>
+  </data>
+  <data name="AcceptSelectedWithDeleteConfirm" xml:space="preserve">
+    <value>确定批准所选提案（{0} 项）吗？其中一些将永久删除对象。</value>
+  </data>
+  <data name="ReviewDraftConfirm" xml:space="preserve">
+    <value>确定批准此草稿吗？更改将应用到项目上下文。</value>
+  </data></root>

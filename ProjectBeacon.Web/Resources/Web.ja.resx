@@ -4395,4 +4395,33 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="SkipToContent" xml:space="preserve">
     <value>コンテンツへスキップ</value>
   </data>
-</root>
+  <data name="DeleteTaskStepConfirm" xml:space="preserve">
+    <value>このステップを削除しますか？タスク自体は残り、ステップのみが削除されます。</value>
+  </data>
+  <data name="RevokeReviewerConfirm" xml:space="preserve">
+    <value>このレビュアーをタスクから外しますか？タスクへのアクセスが失われます。</value>
+  </data>
+  <data name="RemoveRole" xml:space="preserve">
+    <value>役割を削除</value>
+  </data>
+  <data name="RemoveOperatorRoleConfirm" xml:space="preserve">
+    <value>このオペレーター役割を削除しますか？アカウントの既存セッションは無効化されます。</value>
+  </data>
+  <data name="ResetProfileConfirm" xml:space="preserve">
+    <value>このプロファイルをデフォルトにリセットしますか？カスタム設定は破棄されます。</value>
+  </data>
+  <data name="AcceptProposalConfirm" xml:space="preserve">
+    <value>この提案を承認しますか？変更はプロジェクトに適用されます。</value>
+  </data>
+  <data name="AcceptDeleteProposalConfirm" xml:space="preserve">
+    <value>この提案を承認しますか？{0} が恒久的に削除されます。</value>
+  </data>
+  <data name="AcceptSelectedConfirm" xml:space="preserve">
+    <value>選択した提案（{0}件）を承認しますか？変更はプロジェクトに適用されます。</value>
+  </data>
+  <data name="AcceptSelectedWithDeleteConfirm" xml:space="preserve">
+    <value>選択した提案（{0}件）を承認しますか？うち一部はオブジェクトを恒久的に削除します。</value>
+  </data>
+  <data name="ReviewDraftConfirm" xml:space="preserve">
+    <value>このドラフトを承認しますか？変更はプロジェクトのコンテキストに適用されます。</value>
+  </data></root>

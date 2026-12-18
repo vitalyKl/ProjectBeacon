@@ -4364,4 +4364,33 @@
   <data name="SkipToContent" xml:space="preserve">
     <value>Перейти к содержимому</value>
   </data>
-</root>
+  <data name="DeleteTaskStepConfirm" xml:space="preserve">
+    <value>Удалить этот шаг? Задача останется, шаг будет удалён.</value>
+  </data>
+  <data name="RevokeReviewerConfirm" xml:space="preserve">
+    <value>Убрать ревьюера с задачи? Он потеряет доступ к задаче.</value>
+  </data>
+  <data name="RemoveRole" xml:space="preserve">
+    <value>Снять роль</value>
+  </data>
+  <data name="RemoveOperatorRoleConfirm" xml:space="preserve">
+    <value>Снять роль оператора с учётной записи? Все её активные сессии будут инвалидированы.</value>
+  </data>
+  <data name="ResetProfileConfirm" xml:space="preserve">
+    <value>Сбросить профиль к значениям по умолчанию? Пользовательские настройки будут потеряны.</value>
+  </data>
+  <data name="AcceptProposalConfirm" xml:space="preserve">
+    <value>Одобрить предложение? Изменение будет применено к проекту.</value>
+  </data>
+  <data name="AcceptDeleteProposalConfirm" xml:space="preserve">
+    <value>Одобрить предложение? Оно БЕЗВОЗВРАТНО удалит объект {0}.</value>
+  </data>
+  <data name="AcceptSelectedConfirm" xml:space="preserve">
+    <value>Одобрить выбранные предложения ({0})? Изменения будут применены к проекту.</value>
+  </data>
+  <data name="AcceptSelectedWithDeleteConfirm" xml:space="preserve">
+    <value>Одобрить выбранные предложения ({0})? Некоторые из них БЕЗВОЗВРАТНО удалят объекты.</value>
+  </data>
+  <data name="ReviewDraftConfirm" xml:space="preserve">
+    <value>Одобрить черновик? Изменение будет применено к контексту проекта.</value>
+  </data></root>

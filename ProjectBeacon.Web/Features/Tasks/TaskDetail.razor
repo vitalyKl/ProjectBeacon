@@ -1243,6 +1243,10 @@ else
         if (_busy || _task is null)
             return;
 
+        // Audit PB-12: revoking removes the reviewer's access; confirm first.
+        if (!await ConfirmActionAsync(L["Revoke"].Value, L["RevokeReviewerConfirm"].Value, destructive: true))
+            return;
+
         _busy = true;
         try
         {
@@ -1756,6 +1760,10 @@ else
     private async Task OnDeleteStep(TaskStepDto step)
     {
         if (!_canManageTaskSteps)
+            return;
+
+        // Audit PB-12: destructive operations must confirm before acting.
+        if (!await ConfirmActionAsync(L["Delete"].Value, L["DeleteTaskStepConfirm"].Value, destructive: true))
             return;
 
         var result = await DeleteStep.HandleAsync(new DeleteTaskStepCommand(new DeleteTaskStepRequest(step.Id), _actorContext));

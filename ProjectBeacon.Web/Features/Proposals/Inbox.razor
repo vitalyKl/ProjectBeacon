@@ -28,6 +28,7 @@
 @inject ReviewContextDraftHandler ReviewContextDraft
 @inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
 @inject IBeaconDbFactory DbFactory
+@inject IDialogService Dialogs
 
 <PageTitle>@L["ProposalInbox"]</PageTitle>
 <PageHeader Title="@L["ProposalInbox"]">
@@ -876,6 +877,18 @@ else
     private async Task AcceptOne(ProposalDto proposal)
     {
         if (_project is null || proposal.Status != ProposalStatus.Pending) return;
+
+        // Audit PB-12: approving applies the proposal immediately; Delete proposals
+        // name the affected object explicitly.
+        var confirmMessage = proposal.Operation == ProposalOperation.Delete
+            ? string.Format(L["AcceptDeleteProposalConfirm"].Value, $"{proposal.TargetKind} {proposal.TargetId}")
+            : L["AcceptProposalConfirm"].Value;
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Approve"].Value, confirmMessage,
+            yesText: L["Approve"].Value, cancelText: L["Cancel"].Value);
+        if (confirmed != true)
+            return;
+
         _busy = true;
         try
         {
@@ -930,6 +943,24 @@ else
     private async Task AcceptSelected()
     {
         if (_project is null || _selectedIds.Count == 0) return;
+
+        // Audit PB-12: bulk-approve confirmation; warns when any selected
+        // proposal is a Delete, which applies irreversibly.
+        var selected = _proposals.Where(item =>
+            _selectedIds.Contains(item.Id)
+            && item.Status == ProposalStatus.Pending
+            && CanReviewProposal(item)).ToList();
+        var confirmMessage = string.Format(
+            selected.Any(item => item.Operation == ProposalOperation.Delete)
+                ? L["AcceptSelectedWithDeleteConfirm"].Value
+                : L["AcceptSelectedConfirm"].Value,
+            selected.Count);
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Approve"].Value, confirmMessage,
+            yesText: L["Approve"].Value, cancelText: L["Cancel"].Value);
+        if (confirmed != true)
+            return;
+
         _busy = true;
         var succeeded = 0;
         var queued = 0;
@@ -982,6 +1013,18 @@ else
     private async Task ReviewDraft(ContextSectionDto draft, bool accept)
     {
         if (_project is null) return;
+
+        // Audit PB-12: approving a draft applies it to the project context;
+        // rejecting is non-destructive and stays one-click.
+        if (accept)
+        {
+            var confirmed = await Dialogs.ShowMessageBoxAsync(
+                L["Approve"].Value, L["ReviewDraftConfirm"].Value,
+                yesText: L["Approve"].Value, cancelText: L["Cancel"].Value);
+            if (confirmed != true)
+                return;
+        }
+
         _busy = true;
         try
         {

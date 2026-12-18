@@ -3,6 +3,7 @@
 @inject SaveAgentProfileOverrideHandler SaveOverride
 @inject ResetAgentProfileOverrideHandler ResetOverride
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject IDialogService Dialogs
 
 @if (_loading)
 {
@@ -196,6 +197,14 @@ else
     {
         if (_saving || !profile.IsCustomized || UserId == Guid.Empty)
             return;
+
+        // Audit PB-12: resetting discards the profile's custom settings; confirm first.
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["Reset"].Value, L["ResetProfileConfirm"].Value,
+            yesText: L["Confirm"].Value, cancelText: L["Cancel"].Value);
+        if (confirmed != true)
+            return;
+
         _saving = true;
         try
         {

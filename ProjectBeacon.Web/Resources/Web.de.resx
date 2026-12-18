@@ -4387,4 +4387,33 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="SkipToContent" xml:space="preserve">
     <value>Zum Inhalt springen</value>
   </data>
-</root>
+  <data name="DeleteTaskStepConfirm" xml:space="preserve">
+    <value>Diesen Schritt löschen? Die Aufgabe bleibt erhalten; nur der Schritt wird entfernt.</value>
+  </data>
+  <data name="RevokeReviewerConfirm" xml:space="preserve">
+    <value>Diesen Revisor von der Aufgabe entfernen? Er verliert den Zugriff auf die Aufgabe.</value>
+  </data>
+  <data name="RemoveRole" xml:space="preserve">
+    <value>Rolle entfernen</value>
+  </data>
+  <data name="RemoveOperatorRoleConfirm" xml:space="preserve">
+    <value>Diese Operator-Rolle entfernen? Die bestehenden Sitzungen des Kontos werden invalidiert.</value>
+  </data>
+  <data name="ResetProfileConfirm" xml:space="preserve">
+    <value>Dieses Profil auf die Standardwerte zurücksetzen? Eigene Einstellungen werden verworfen.</value>
+  </data>
+  <data name="AcceptProposalConfirm" xml:space="preserve">
+    <value>Diesen Vorschlag annehmen? Die Änderung wird auf das Projekt angewendet.</value>
+  </data>
+  <data name="AcceptDeleteProposalConfirm" xml:space="preserve">
+    <value>Diesen Vorschlag annehmen? Er LÖSCHT das Objekt {0} ENDGÜLTIG.</value>
+  </data>
+  <data name="AcceptSelectedConfirm" xml:space="preserve">
+    <value>Die ausgewählten Vorschläge annehmen ({0})? Die Änderungen werden auf das Projekt angewendet.</value>
+  </data>
+  <data name="AcceptSelectedWithDeleteConfirm" xml:space="preserve">
+    <value>Die ausgewählten Vorschläge annehmen ({0})? Einige davon LÖSCHEN Objekte ENDGÜLTIG.</value>
+  </data>
+  <data name="ReviewDraftConfirm" xml:space="preserve">
+    <value>Diesen Entwurf annehmen? Die Änderung wird auf den Projektkontext angewendet.</value>
+  </data></root>
