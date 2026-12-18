@@ -12,8 +12,9 @@
 {
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
         <div class="beacon-form">
+        <MudForm @ref="_form">
         <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End" Wrap="Wrap.Wrap">
-            <MudTextField @bind-Value="_labelName" Label="@L["Title"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @bind-Value="_labelName" Label="@L["Title"]" Required="true" RequiredError="@L["LabelNameRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" />
             <MudTextField @bind-Value="_labelPrefix" Label="@L["PathPrefix"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveLabel" Disabled="Busy" data-testid="label-save">
                 @(_editingLabelId is null ? L["Create"] : L["Save"])
@@ -23,6 +24,7 @@
                 <MudButton Variant="Variant.Text" OnClick="CancelLabelEdit">@L["Cancel"]</MudButton>
             }
         </MudStack>
+        </MudForm>
         </div>
     </MudPaper>
 }
@@ -72,6 +74,7 @@ else if (_labels.Count > 0)
     [Parameter] public bool Busy { get; set; }
     [Parameter] public EventCallback<bool> BusyChanged { get; set; }
 
+    private MudForm _form = default!;
     private List<LabelDto> _labels = [];
     private string _labelName = string.Empty;
     private string _labelPrefix = string.Empty;
@@ -109,16 +112,21 @@ else if (_labels.Count > 0)
         _labelPrefix = label.PathPrefix;
     }
 
-    private void CancelLabelEdit()
+    private async Task CancelLabelEdit()
     {
         _editingLabelId = null;
         _labelName = string.Empty;
         _labelPrefix = string.Empty;
+        if (_form is not null)
+            await _form.ResetValidationAsync();
     }
 
     private async Task SaveLabel()
     {
-        if (ProjectId is not { } projectId || string.IsNullOrWhiteSpace(_labelName) || Busy)
+        if (ProjectId is not { } projectId || Busy)
+            return;
+        await _form.ValidateAsync();
+        if (!_form.IsValid)
             return;
         await BusyChanged.InvokeAsync(true);
         try
@@ -143,7 +151,7 @@ else if (_labels.Count > 0)
                     return;
                 }
             }
-            CancelLabelEdit();
+            await CancelLabelEdit();
             Notifications.Add(L["Saved"].Value, Severity.Success);
             await Reload();
         }
@@ -168,7 +176,7 @@ else if (_labels.Count > 0)
             return;
         }
         if (_editingLabelId == label.Id)
-            CancelLabelEdit();
+            await CancelLabelEdit();
         Notifications.Add(L["Saved"].Value, Severity.Success);
         await Reload();
     }

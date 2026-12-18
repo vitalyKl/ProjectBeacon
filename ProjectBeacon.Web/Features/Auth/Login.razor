@@ -80,6 +80,7 @@
             _errorMessage = error.ToString() switch
             {
                 "1" or "invalid_credentials" => L["InvalidCredentials"].Value,
+                "rate_limited" => L["RateLimited"].Value,
                 "unavailable" => LoginUnavailableMessage(query.TryGetValue("diagnosticId", out var diagnosticId) ? diagnosticId.ToString() : null),
                 _ => L["InvalidCredentials"].Value
             };

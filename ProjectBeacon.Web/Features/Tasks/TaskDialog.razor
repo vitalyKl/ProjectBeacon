@@ -12,51 +12,53 @@
 @inject ListTaskKindsHandler ListKinds
 @inject AuthenticationStateProvider Auth
 
-<MudTextField @bind-Value="_title" Label="@L["Title"]" Required="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
-@if (Task is null)
-{
-    @if (_kindLoadErrorMessage is not null)
+<MudForm @ref="_form">
+    <MudTextField @bind-Value="_title" Label="@L["Title"]" Required="true" RequiredError="@L["TitleRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    @if (Task is null)
     {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_kindLoadErrorMessage</MudAlert>
-    }
-    <MudSelect T="Guid?" @bind-Value="_kindId" Label="@L["TaskKinds"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
-        @foreach (var kind in _kinds)
+        @if (_kindLoadErrorMessage is not null)
         {
-            <MudSelectItem Value="@((Guid?)kind.Id)">@(kind.IsBuiltIn ? L["BuiltInKind"].Value : kind.Name)</MudSelectItem>
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@_kindLoadErrorMessage</MudAlert>
+        }
+        <MudSelect T="Guid?" @bind-Value="_kindId" Label="@L["TaskKinds"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
+            @foreach (var kind in _kinds)
+            {
+                <MudSelectItem Value="@((Guid?)kind.Id)">@(kind.IsBuiltIn ? L["BuiltInKind"].Value : kind.Name)</MudSelectItem>
+            }
+        </MudSelect>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["TaskKindHint"]</MudText>
+    }
+    @if (Task is not null)
+    {
+    <MarkdownEditor @bind-Value="_description" Label="@L["Description"]" Lines="4" Class="mt-2" />
+    <MudSelect T="TaskPriority" @bind-Value="_priority" Label="@L["Priority"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
+        <MudSelectItem Value="TaskPriority.Low">@ChromeLabels.Priority(L, TaskPriority.Low)</MudSelectItem>
+        <MudSelectItem Value="TaskPriority.Medium">@ChromeLabels.Priority(L, TaskPriority.Medium)</MudSelectItem>
+        <MudSelectItem Value="TaskPriority.High">@ChromeLabels.Priority(L, TaskPriority.High)</MudSelectItem>
+        <MudSelectItem Value="TaskPriority.Critical">@ChromeLabels.Priority(L, TaskPriority.Critical)</MudSelectItem>
+    </MudSelect>
+    <MudSelect T="TaskType" @bind-Value="_type" Label="@L["Type"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
+        <MudSelectItem Value="TaskType.Task">@ChromeLabels.Type(L, TaskType.Task)</MudSelectItem>
+        <MudSelectItem Value="TaskType.Bug">@ChromeLabels.Type(L, TaskType.Bug)</MudSelectItem>
+        <MudSelectItem Value="TaskType.Feature">@ChromeLabels.Type(L, TaskType.Feature)</MudSelectItem>
+        <MudSelectItem Value="TaskType.Improvement">@ChromeLabels.Type(L, TaskType.Improvement)</MudSelectItem>
+    </MudSelect>
+    <MudSelect T="Guid?" @bind-Value="_labelId" Label="@L["Labels"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" Clearable="true">
+        <MudSelectItem Value="@((Guid?)null)">@L["None"]</MudSelectItem>
+        @foreach (var label in Labels)
+        {
+            <MudSelectItem Value="@((Guid?)label.Id)">@label.Name</MudSelectItem>
         }
     </MudSelect>
-    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["TaskKindHint"]</MudText>
-}
-@if (Task is not null)
-{
-<MarkdownEditor @bind-Value="_description" Label="@L["Description"]" Lines="4" Class="mt-2" />
-<MudSelect T="TaskPriority" @bind-Value="_priority" Label="@L["Priority"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
-    <MudSelectItem Value="TaskPriority.Low">@ChromeLabels.Priority(L, TaskPriority.Low)</MudSelectItem>
-    <MudSelectItem Value="TaskPriority.Medium">@ChromeLabels.Priority(L, TaskPriority.Medium)</MudSelectItem>
-    <MudSelectItem Value="TaskPriority.High">@ChromeLabels.Priority(L, TaskPriority.High)</MudSelectItem>
-    <MudSelectItem Value="TaskPriority.Critical">@ChromeLabels.Priority(L, TaskPriority.Critical)</MudSelectItem>
-</MudSelect>
-<MudSelect T="TaskType" @bind-Value="_type" Label="@L["Type"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
-    <MudSelectItem Value="TaskType.Task">@ChromeLabels.Type(L, TaskType.Task)</MudSelectItem>
-    <MudSelectItem Value="TaskType.Bug">@ChromeLabels.Type(L, TaskType.Bug)</MudSelectItem>
-    <MudSelectItem Value="TaskType.Feature">@ChromeLabels.Type(L, TaskType.Feature)</MudSelectItem>
-    <MudSelectItem Value="TaskType.Improvement">@ChromeLabels.Type(L, TaskType.Improvement)</MudSelectItem>
-</MudSelect>
-<MudSelect T="Guid?" @bind-Value="_labelId" Label="@L["Labels"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" Clearable="true">
-    <MudSelectItem Value="@((Guid?)null)">@L["None"]</MudSelectItem>
-    @foreach (var label in Labels)
-    {
-        <MudSelectItem Value="@((Guid?)label.Id)">@label.Name</MudSelectItem>
+    <MudSelect T="Guid?" @bind-Value="_milestoneId" Label="@L["Milestone"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" Clearable="true">
+        <MudSelectItem Value="@((Guid?)null)">@L["None"]</MudSelectItem>
+        @foreach (var milestone in Milestones)
+        {
+            <MudSelectItem Value="@((Guid?)milestone.Id)">@milestone.Name</MudSelectItem>
+        }
+    </MudSelect>
     }
-</MudSelect>
-<MudSelect T="Guid?" @bind-Value="_milestoneId" Label="@L["Milestone"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" Clearable="true">
-    <MudSelectItem Value="@((Guid?)null)">@L["None"]</MudSelectItem>
-    @foreach (var milestone in Milestones)
-    {
-        <MudSelectItem Value="@((Guid?)milestone.Id)">@milestone.Name</MudSelectItem>
-    }
-</MudSelect>
-}
+</MudForm>
 <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-4">
     <MudButton Variant="Variant.Text" OnClick="Cancel">@L["Cancel"]</MudButton>
     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="_saving">@L["Save"]</MudButton>
@@ -69,6 +71,7 @@
     [Parameter] public IReadOnlyList<LabelDto> Labels { get; set; } = [];
     [Parameter] public IReadOnlyList<MilestoneDto> Milestones { get; set; } = [];
 
+    private MudForm _form = default!;
     private string _title = string.Empty;
     private string? _description;
     private TaskPriority _priority = TaskPriority.Medium;
@@ -116,8 +119,9 @@
 
     private async Task Save()
     {
-        if (string.IsNullOrWhiteSpace(_title) || _saving)
-            return;
+        if (_saving) return;
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
         _saving = true;
         try
         {

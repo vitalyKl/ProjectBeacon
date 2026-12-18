@@ -23,11 +23,14 @@
     }
     else
     {
-        <MudTextField @bind-Value="_password" Label="@L["NewPassword"]" InputType="InputType.Password"
-                      Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-4" />
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="_loading || string.IsNullOrEmpty(_token)" Class="w-100">
-            @(_loading ? L["Loading"] : L["ResetPasswordTitle"])
-        </MudButton>
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_password" Label="@L["NewPassword"]" InputType="InputType.Password" Required="true" RequiredError="@L["PasswordRequired"].Value"
+                          Validation="@(new Func<string, IEnumerable<string>>(PasswordValidation))"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-4" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="_loading || string.IsNullOrEmpty(_token)" Class="w-100">
+                @(_loading ? L["Loading"] : L["ResetPasswordTitle"])
+            </MudButton>
+        </MudForm>
     }
 
     @if (!string.IsNullOrEmpty(_error))
@@ -37,11 +40,18 @@
 </MudPaper>
 
 @code {
+    private MudForm _form = default!;
     private string _token = string.Empty;
     private string _password = string.Empty;
     private bool _success;
     private bool _loading;
     private string? _error;
+
+    // Mirrors ResetPasswordHandler: the new password must be at least 8 characters.
+    private IEnumerable<string> PasswordValidation(string value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length < 8
+            ? [L["PasswordTooShort"].Value]
+            : [];
 
     protected override void OnInitialized()
     {
@@ -54,6 +64,9 @@
 
     private async Task Submit()
     {
+        await _form.ValidateAsync();
+        if (!_form.IsValid)
+            return;
         _error = null;
         _loading = true;
         try

@@ -4393,4 +4393,47 @@
   </data>
   <data name="ReviewDraftConfirm" xml:space="preserve">
     <value>Одобрить черновик? Изменение будет применено к контексту проекта.</value>
-  </data></root>
+  </data>
+  <data name="TitleRequired" xml:space="preserve">
+    <value>Введите название.</value>
+  </data>
+  <data name="InstructionsRequired" xml:space="preserve">
+    <value>Введите инструкции для подзадачи.</value>
+  </data>
+  <data name="AllowedPathsRequired" xml:space="preserve">
+    <value>Укажите хотя бы один разрешённый путь.</value>
+  </data>
+  <data name="DiffRefRequired" xml:space="preserve">
+    <value>Укажите ссылку на diff.</value>
+  </data>
+  <data name="SummaryRequired" xml:space="preserve">
+    <value>Введите сводку результата.</value>
+  </data>
+  <data name="ReasonRequired" xml:space="preserve">
+    <value>Укажите причину.</value>
+  </data>
+  <data name="NoteRequired" xml:space="preserve">
+    <value>Введите заметку.</value>
+  </data>
+  <data name="SubtaskRequired" xml:space="preserve">
+    <value>Выберите подзадачу.</value>
+  </data>
+  <data name="LabelNameRequired" xml:space="preserve">
+    <value>Введите название метки.</value>
+  </data>
+  <data name="EmailRequired" xml:space="preserve">
+    <value>Укажите адрес почты.</value>
+  </data>
+  <data name="LoginRequired" xml:space="preserve">
+    <value>Введите имя пользователя.</value>
+  </data>
+  <data name="PasswordRequired" xml:space="preserve">
+    <value>Введите пароль.</value>
+  </data>
+  <data name="PasswordTooShort" xml:space="preserve">
+    <value>Пароль должен содержать не менее 8 символов.</value>
+  </data>
+  <data name="RateLimited" xml:space="preserve">
+    <value>Слишком много попыток. Подождите немного и повторите.</value>
+  </data>
+</root>

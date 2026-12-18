@@ -4436,4 +4436,47 @@ No Beacon-hosted coding agent.</value>
   </data>
   <data name="ReviewDraftConfirm" xml:space="preserve">
     <value>Approve this draft? The change is applied to the project context.</value>
-  </data></root>
+  </data>
+  <data name="TitleRequired" xml:space="preserve">
+    <value>Enter a title.</value>
+  </data>
+  <data name="InstructionsRequired" xml:space="preserve">
+    <value>Enter the subtask instructions.</value>
+  </data>
+  <data name="AllowedPathsRequired" xml:space="preserve">
+    <value>Enter at least one allowed path.</value>
+  </data>
+  <data name="DiffRefRequired" xml:space="preserve">
+    <value>Enter the diff reference.</value>
+  </data>
+  <data name="SummaryRequired" xml:space="preserve">
+    <value>Enter the result summary.</value>
+  </data>
+  <data name="ReasonRequired" xml:space="preserve">
+    <value>Enter a reason.</value>
+  </data>
+  <data name="NoteRequired" xml:space="preserve">
+    <value>Enter a note.</value>
+  </data>
+  <data name="SubtaskRequired" xml:space="preserve">
+    <value>Select the subtask.</value>
+  </data>
+  <data name="LabelNameRequired" xml:space="preserve">
+    <value>Enter a label name.</value>
+  </data>
+  <data name="EmailRequired" xml:space="preserve">
+    <value>Enter an email address.</value>
+  </data>
+  <data name="LoginRequired" xml:space="preserve">
+    <value>Enter a username.</value>
+  </data>
+  <data name="PasswordRequired" xml:space="preserve">
+    <value>Enter a password.</value>
+  </data>
+  <data name="PasswordTooShort" xml:space="preserve">
+    <value>Password must be at least 8 characters.</value>
+  </data>
+  <data name="RateLimited" xml:space="preserve">
+    <value>Too many attempts. Please wait a moment and try again.</value>
+  </data>
+</root>

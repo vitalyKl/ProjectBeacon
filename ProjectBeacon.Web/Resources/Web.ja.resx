@@ -4424,4 +4424,47 @@ Beacon がホストするコーディングエージェントは置かない。<
   </data>
   <data name="ReviewDraftConfirm" xml:space="preserve">
     <value>このドラフトを承認しますか？変更はプロジェクトのコンテキストに適用されます。</value>
-  </data></root>
+  </data>
+  <data name="TitleRequired" xml:space="preserve">
+    <value>タイトルを入力してください。</value>
+  </data>
+  <data name="InstructionsRequired" xml:space="preserve">
+    <value>サブタスクの指示を入力してください。</value>
+  </data>
+  <data name="AllowedPathsRequired" xml:space="preserve">
+    <value>許可するパスを1つ以上入力してください。</value>
+  </data>
+  <data name="DiffRefRequired" xml:space="preserve">
+    <value>差分参照を入力してください。</value>
+  </data>
+  <data name="SummaryRequired" xml:space="preserve">
+    <value>結果の要約を入力してください。</value>
+  </data>
+  <data name="ReasonRequired" xml:space="preserve">
+    <value>理由を入力してください。</value>
+  </data>
+  <data name="NoteRequired" xml:space="preserve">
+    <value>メモを入力してください。</value>
+  </data>
+  <data name="SubtaskRequired" xml:space="preserve">
+    <value>サブタスクを選択してください。</value>
+  </data>
+  <data name="LabelNameRequired" xml:space="preserve">
+    <value>ラベル名を入力してください。</value>
+  </data>
+  <data name="EmailRequired" xml:space="preserve">
+    <value>メールアドレスを入力してください。</value>
+  </data>
+  <data name="LoginRequired" xml:space="preserve">
+    <value>ユーザー名を入力してください。</value>
+  </data>
+  <data name="PasswordRequired" xml:space="preserve">
+    <value>パスワードを入力してください。</value>
+  </data>
+  <data name="PasswordTooShort" xml:space="preserve">
+    <value>パスワードは8文字以上で入力してください。</value>
+  </data>
+  <data name="RateLimited" xml:space="preserve">
+    <value>試行回数が多すぎます。少し待ってから再試行してください。</value>
+  </data>
+</root>
