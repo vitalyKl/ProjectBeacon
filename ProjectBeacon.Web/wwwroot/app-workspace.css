@@ -580,6 +580,15 @@
     }
 }
 
+/* Dialog bodies marked with this class scroll inside the dialog, so tall content
+   keeps the action row reachable on short viewports. The max-height leaves room for
+   the dialog title and action row within MudBlazor's viewport-capped .mud-dialog. */
+.beacon-dialog-body {
+    max-height: calc(100dvh - var(--mud-appbar-height, 72px) - 10rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
 @media (max-width: 599.98px) {
     .mud-dialog-container {
         align-items: stretch;

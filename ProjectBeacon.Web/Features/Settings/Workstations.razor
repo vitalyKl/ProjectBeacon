@@ -120,11 +120,11 @@
                 <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ScopeWorkstationHint"]</MudText>
                 <div class="beacon-form">
 <MudText Typo="Typo.subtitle2" Class="mt-4">@L["ModelsLocation"]</MudText>
-            <FolderPicker DeviceId="_wsDeviceId" UserId="_userId" RootKind="models" AdvancedPath="true"
+            <FolderPicker DeviceId="_wsDeviceId" UserId="_userId" RootKind="models"
                           Path="@_modelsRoot" PathChanged="OnModelsRootChanged" Label="@L["ModelsLocation"]"
                           Disabled="_busy || !WorkstationOnline" />
             <MudText Typo="Typo.subtitle2" Class="mt-4">@L["ProjectsLocation"]</MudText>
-            <FolderPicker DeviceId="_wsDeviceId" UserId="_userId" RootKind="projects" AdvancedPath="true"
+            <FolderPicker DeviceId="_wsDeviceId" UserId="_userId" RootKind="projects"
                           Path="@_projectsRoot" PathChanged="OnProjectsRootChanged" Label="@L["ProjectsLocation"]"
                           Disabled="_busy || !WorkstationOnline" />
             <MudSelect T="string" @bind-Value="_commandPolicy" Label="@L["CommandPolicy"]" Variant="Variant.Outlined"

@@ -373,7 +373,7 @@ else
     private async Task Rename(ChatSessionDto session)
     {
         var parameters = new DialogParameters { ["Session"] = session };
-        await DialogService.ShowAsync(typeof(RenameChatSessionDialog), L["ChatRename"].Value, parameters, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
+        await DialogService.ShowAsync(typeof(RenameChatSessionDialog), L["ChatRename"].Value, parameters, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, BackdropClick = false });
         var selectedId = _selected?.Id;
         await ReloadSessions();
         _selected = selectedId is not null ? _sessions.FirstOrDefault(s => s.Id == selectedId.Value) : _selected;

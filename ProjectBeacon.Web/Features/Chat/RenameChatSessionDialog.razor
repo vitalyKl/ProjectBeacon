@@ -5,10 +5,12 @@
 @inject AuthenticationStateProvider Auth
 @inject RenameChatSessionHandler Rename
 
-<div class="beacon-rename-chat-dialog">
-    <MudTextField @bind-Value="_title" Label="@L["ChatRename"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+<div class="beacon-rename-chat-dialog" @onkeydown="OnDialogKeyDownAsync">
+    <MudForm OnEnterPressed="Save">
+        <MudTextField @bind-Value="_title" Label="@L["ChatRename"]" Variant="Variant.Outlined" Margin="Margin.Dense" AutoFocus="true" />
+    </MudForm>
     <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-3">
-        <MudButton Variant="Variant.Text" OnClick="Cancel">@L["Cancel"]</MudButton>
+        <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_saving">@L["Cancel"]</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="_saving">@L["Save"]</MudButton>
     </MudStack>
 </div>
@@ -25,7 +27,20 @@
         _title = Session?.Title ?? string.Empty;
     }
 
-    private void Cancel() => Instance?.Cancel();
+    private async Task OnDialogKeyDownAsync(KeyboardEventArgs args)
+    {
+        // MudBlazor's built-in CloseOnEscapeKey cannot be suppressed per save state, so Escape is
+        // handled here; it must not close the dialog while a save is in flight (PB-09).
+        if (args.Key == "Escape" && !_saving)
+            Cancel();
+    }
+
+    private void Cancel()
+    {
+        if (_saving)
+            return;
+        Instance?.Cancel();
+    }
 
     private async Task Save()
     {

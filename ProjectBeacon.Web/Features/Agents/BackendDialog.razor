@@ -1,3 +1,4 @@
+@implements IDisposable
 @using System.Text.Json
 @using ProjectBeacon.Application.Agents
 @using ProjectBeacon.Application.Common
@@ -9,50 +10,52 @@
 @inject EnqueueCommandHandler EnqueueCommand
 @inject GetCommandHandler GetCommand
 
-<MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">@L["HowToAddModel"]</MudText>
-<MudSelect T="ModelBackendType" Value="_type" ValueChanged="OnTypeChanged" Label="@L["Type"]" Variant="Variant.Outlined" Margin="Margin.Dense">
-    <MudSelectItem Value="ModelBackendType.LlamaCpp">@L["BackendLlamaCpp"]</MudSelectItem>
-    <MudSelectItem Value="ModelBackendType.FreeToken">@L["BackendFreeToken"]</MudSelectItem>
-    <MudSelectItem Value="ModelBackendType.OpenAiCompatible">@L["BackendOpenAiCompatible"]</MudSelectItem>
-</MudSelect>
-<MudTextField @bind-Value="_name" Label="@L["ModelName"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
-@if (_type == ModelBackendType.LlamaCpp)
-{
-    @if (DeviceId is null)
+<div class="beacon-dialog-body">
+    <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">@L["HowToAddModel"]</MudText>
+    <MudSelect T="ModelBackendType" Value="_type" ValueChanged="OnTypeChanged" Label="@L["Type"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+        <MudSelectItem Value="ModelBackendType.LlamaCpp">@L["BackendLlamaCpp"]</MudSelectItem>
+        <MudSelectItem Value="ModelBackendType.FreeToken">@L["BackendFreeToken"]</MudSelectItem>
+        <MudSelectItem Value="ModelBackendType.OpenAiCompatible">@L["BackendOpenAiCompatible"]</MudSelectItem>
+    </MudSelect>
+    <MudTextField @bind-Value="_name" Label="@L["ModelName"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+    @if (_type == ModelBackendType.LlamaCpp)
     {
-        <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@L["NeedProjectFolderForGguf"]</MudAlert>
+        @if (DeviceId is null)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@L["NeedProjectFolderForGguf"]</MudAlert>
+        }
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="mt-2" OnClick="ScanGguf" Disabled="_saving || _scanning || DeviceId is null">@L["PickGguf"]</MudButton>
+        @if (_ggufs.Count > 0)
+        {
+            <MudSelect T="string" Value="_gguf" ValueChanged="OnGgufChanged" Label="@L["PickGguf"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
+                @foreach (var file in _ggufs)
+                {
+                    <MudSelectItem Value="@file.Path">@file.Name</MudSelectItem>
+                }
+            </MudSelect>
+        }
     }
-    <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="mt-2" OnClick="ScanGguf" Disabled="_saving || DeviceId is null">@L["PickGguf"]</MudButton>
-    @if (_ggufs.Count > 0)
-    {
-        <MudSelect T="string" Value="_gguf" ValueChanged="OnGgufChanged" Label="@L["PickGguf"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
-            @foreach (var file in _ggufs)
+    <MudNumericField T="int" @bind-Value="_contextSize" Label="@L["ContextSize"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
+    <MudExpansionPanels Class="mt-3" Elevation="0">
+        <MudExpansionPanel Text="@L["Advanced"]">
+            @if (_type == ModelBackendType.LlamaCpp)
             {
-                <MudSelectItem Value="@file.Path">@file.Name</MudSelectItem>
+                <MudTextField @bind-Value="_launchCommand" Label="@L["LaunchCommand"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@LaunchHint" />
             }
-        </MudSelect>
-    }
-}
-<MudNumericField T="int" @bind-Value="_contextSize" Label="@L["ContextSize"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
-<MudExpansionPanels Class="mt-3" Elevation="0">
-    <MudExpansionPanel Text="@L["Advanced"]">
-        @if (_type == ModelBackendType.LlamaCpp)
-        {
-            <MudTextField @bind-Value="_launchCommand" Label="@L["LaunchCommand"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@LaunchHint" />
-        }
-        else
-        {
-            <MudTextField @bind-Value="_providerModelId" Label="@L["ProviderModelId"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@L["ProviderModelIdHint"]" />
-        }
-        <MudNumericField T="int" @bind-Value="_ttl" Label="@L["Ttl"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
-        <MudSwitch @bind-Value="_concurrent" Label="@L["LoadWithOthers"]" Color="Color.Primary" Class="mt-3" />
-        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["LoadWithOthersHint"]</MudText>
-        <MudTextField @bind-Value="_extraFlags" Label="@L["ExtraFlags"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
-        <MudTextField @bind-Value="_note" Label="@L["ModelNote"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@L["ModelNoteHint"]" />
-    </MudExpansionPanel>
-</MudExpansionPanels>
+            else
+            {
+                <MudTextField @bind-Value="_providerModelId" Label="@L["ProviderModelId"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@L["ProviderModelIdHint"]" />
+            }
+            <MudNumericField T="int" @bind-Value="_ttl" Label="@L["Ttl"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
+            <MudSwitch @bind-Value="_concurrent" Label="@L["LoadWithOthers"]" Color="Color.Primary" Class="mt-3" />
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["LoadWithOthersHint"]</MudText>
+            <MudTextField @bind-Value="_extraFlags" Label="@L["ExtraFlags"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+            <MudTextField @bind-Value="_note" Label="@L["ModelNote"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@L["ModelNoteHint"]" />
+        </MudExpansionPanel>
+    </MudExpansionPanels>
+</div>
 <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-4">
-    <MudButton Variant="Variant.Text" OnClick="Cancel">@L["Cancel"]</MudButton>
+    <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_saving">@L["Cancel"]</MudButton>
     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="_saving">@L["Save"]</MudButton>
 </MudStack>
 
@@ -72,6 +75,13 @@
     private string _note = string.Empty;
     private string _providerModelId = string.Empty;
     private bool _saving;
+    // The GGUF scan is a long, read-only poll (up to ~20s), so it must not reuse the
+    // mid-save lock (_saving): that would disable Cancel while BackdropClick is false
+    // as well, leaving the dialog undismissable for the whole scan. _scanning gates only
+    // the scan UI; Cancel stays enabled so the dialog can always be dismissed, and
+    // _scanCts lets Dispose stop the poll loop as soon as the dialog goes away.
+    private bool _scanning;
+    private CancellationTokenSource? _scanCts;
     private string? _gguf;
     private List<GgufFile> _ggufs = [];
 
@@ -93,7 +103,20 @@
 
     private string LaunchHint => _type == ModelBackendType.LlamaCpp ? L["PickGgufFirst"].Value : L["LaunchCommandHint"].Value;
 
-    private void Cancel() => Dialog?.Cancel();
+    private void Cancel()
+    {
+        if (_saving)
+            return;
+        Dialog?.Cancel();
+    }
+
+    public void Dispose()
+    {
+        // Dismissing the dialog during a GGUF scan disposes this component; cancel the
+        // poll so the loop stops promptly instead of touching disposed state.
+        _scanCts?.Cancel();
+        _scanCts?.Dispose();
+    }
 
     private void OnTypeChanged(ModelBackendType type) => _type = type;
 
@@ -107,8 +130,14 @@
 
     private async Task ScanGguf()
     {
-        if (DeviceId is not { } deviceId || UserId == Guid.Empty) return;
-        _saving = true;
+        if (DeviceId is not { } deviceId || UserId == Guid.Empty || _scanning) return;
+        _scanning = true;
+        // A previous scan in this dialog session may have left its CTS behind (the component
+        // Dispose only ever sees the latest one); dispose it before creating a new one so that
+        // sequential scans don't leak the old instance to the finalizer.
+        _scanCts?.Dispose();
+        _scanCts = new CancellationTokenSource();
+        var token = _scanCts.Token;
         try
         {
             var queued = await EnqueueCommand.HandleAsync(new EnqueueCommandCommand(
@@ -121,6 +150,9 @@
             WorkstationCommandDto? finished = null;
             for (var i = 0; i < 40; i++)
             {
+                // Dismissing the dialog mid-scan cancels the token via Dispose; stop before
+                // polling again so the loop never acts on a disposed component.
+                token.ThrowIfCancellationRequested();
                 var got = await GetCommand.HandleAsync(new GetCommandCommand(new GetCommandRequest(queued.Value!.Id, UserId)));
                 if (!got.Success)
                 {
@@ -144,7 +176,7 @@
                     break;
                 }
 
-                await Task.Delay(500);
+                await Task.Delay(500, token);
             }
 
             var commandContext = new { DeviceId = deviceId, CommandId = queued.Value!.Id, Operation = "GGUF scan" };
@@ -189,6 +221,11 @@
             if (_ggufs.Count == 0)
                 Notifications.Add(L["NoGgufFiles"].Value, Severity.Info);
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The dialog was dismissed mid-scan; there is no UI left to update, so exit
+            // quietly instead of reporting or touching component state.
+        }
         catch (Exception exception)
         {
             Notifications.ReportException(
@@ -199,7 +236,7 @@
         }
         finally
         {
-            _saving = false;
+            _scanning = false;
         }
     }
 

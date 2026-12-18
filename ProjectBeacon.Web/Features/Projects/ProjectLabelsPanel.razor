@@ -14,7 +14,7 @@
         <div class="beacon-form">
         <MudForm @ref="_form">
         <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End" Wrap="Wrap.Wrap">
-            <MudTextField @bind-Value="_labelName" Label="@L["Title"]" Required="true" RequiredError="@L["LabelNameRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MudTextField @ref="_labelNameField" @bind-Value="_labelName" Label="@L["Title"]" Required="true" RequiredError="@L["LabelNameRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" />
             <MudTextField @bind-Value="_labelPrefix" Label="@L["PathPrefix"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveLabel" Disabled="Busy" data-testid="label-save">
                 @(_editingLabelId is null ? L["Create"] : L["Save"])
@@ -75,6 +75,7 @@ else if (_labels.Count > 0)
     [Parameter] public EventCallback<bool> BusyChanged { get; set; }
 
     private MudForm _form = default!;
+    private MudTextField<string>? _labelNameField;
     private List<LabelDto> _labels = [];
     private string _labelName = string.Empty;
     private string _labelPrefix = string.Empty;
@@ -115,6 +116,12 @@ else if (_labels.Count > 0)
     private async Task CancelLabelEdit()
     {
         _editingLabelId = null;
+        // The name field is Touched after SaveLabel's ValidateAsync, so clearing the bound value
+        // from the parent would re-run its required validation and re-show the error. ResetAsync
+        // clears value, Touched and errors first; _form.ResetValidationAsync alone does not clear
+        // Touched and runs before the field receives the new value.
+        if (_labelNameField is not null)
+            await _labelNameField.ResetAsync();
         _labelName = string.Empty;
         _labelPrefix = string.Empty;
         if (_form is not null)

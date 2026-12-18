@@ -337,7 +337,7 @@ else
         };
         var reference = await Dialogs.ShowAsync(
             typeof(BackendDialog), L["ModelsAdd"].Value, parameters,
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
         var result = (await reference.Result)!;
         if (result.Data is LocalModelBackendDto)
         {
@@ -356,7 +356,7 @@ else
         };
         var reference = await Dialogs.ShowAsync(
             typeof(BackendDialog), L["ModelsEdit"].Value, parameters,
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
         var result = (await reference.Result)!;
         if (result.Data is LocalModelBackendDto)
         {
