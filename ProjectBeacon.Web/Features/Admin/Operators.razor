@@ -10,6 +10,8 @@
 @inject IAdminGate AdminGate
 @inject OperatorRoleAdminService OperatorRoles
 @inject NavigationManager Navigation
+@inject IDialogService Dialogs
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
 <PageTitle>Control — Operators</PageTitle>
 
@@ -216,6 +218,13 @@
     {
         var access = await GetOperatorAsync(requireElevation: true);
         if (access is null)
+            return;
+
+        // Audit PB-12: removing the role invalidates the account's sessions; confirm first.
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            L["RemoveRole"].Value, L["RemoveOperatorRoleConfirm"].Value,
+            yesText: L["Delete"].Value, cancelText: L["Cancel"].Value);
+        if (confirmed != true)
             return;
 
         _busyUser = userId;

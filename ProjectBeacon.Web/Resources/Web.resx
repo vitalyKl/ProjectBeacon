@@ -4407,4 +4407,33 @@ No Beacon-hosted coding agent.</value>
   <data name="SkipToContent" xml:space="preserve">
     <value>Skip to content</value>
   </data>
-</root>
+  <data name="DeleteTaskStepConfirm" xml:space="preserve">
+    <value>Delete this step? The task itself stays; only the step is removed.</value>
+  </data>
+  <data name="RevokeReviewerConfirm" xml:space="preserve">
+    <value>Remove this reviewer from the task? They will lose access to it.</value>
+  </data>
+  <data name="RemoveRole" xml:space="preserve">
+    <value>Remove role</value>
+  </data>
+  <data name="RemoveOperatorRoleConfirm" xml:space="preserve">
+    <value>Remove this operator role? The account's existing sessions will be invalidated.</value>
+  </data>
+  <data name="ResetProfileConfirm" xml:space="preserve">
+    <value>Reset this profile to its defaults? Custom settings will be discarded.</value>
+  </data>
+  <data name="AcceptProposalConfirm" xml:space="preserve">
+    <value>Approve this proposal? The change is applied to the project.</value>
+  </data>
+  <data name="AcceptDeleteProposalConfirm" xml:space="preserve">
+    <value>Approve this proposal? It PERMANENTLY deletes the object {0}.</value>
+  </data>
+  <data name="AcceptSelectedConfirm" xml:space="preserve">
+    <value>Approve the selected proposals ({0})? The changes are applied to the project.</value>
+  </data>
+  <data name="AcceptSelectedWithDeleteConfirm" xml:space="preserve">
+    <value>Approve the selected proposals ({0})? Some of them PERMANENTLY delete objects.</value>
+  </data>
+  <data name="ReviewDraftConfirm" xml:space="preserve">
+    <value>Approve this draft? The change is applied to the project context.</value>
+  </data></root>

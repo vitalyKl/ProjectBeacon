@@ -99,42 +99,42 @@ surface (primary/secondary/supporting) с лимитом primary-зон; еди�
 | PB-05 | Средне | Формы | Пароли: нет show/hide и подсказок надёжности; autocomplete; bootstrap-токен в password | Register.razor:28-30; Reset.razor:26; Bootstrap.razor:55-60 | 4 | план |
 | PB-06 | Средне | Формы | FolderPicker прячет вводимое поле пути в AdvancedDiagnostics | Shared/FolderPicker.razor:11-16,47-52 | 4 | план |
 | PB-07 | Средне | Формы | Нет внутренней прокрутки тела диалога — высокие диалоги выходят за вьюпорт | BackendDialog.razor:37-53 | 4 | план |
-| PB-08 | Средне | Формы | RenameChatSessionDialog: Save без Disabled; FullWidth=false (единственный) | RenameChatSessionDialog.razor:12,29; Chat.razor:376 | 1 | план |
+| PB-08 | Средне | Формы | RenameChatSessionDialog: Save без Disabled; FullWidth=false (единственный) | RenameChatSessionDialog.razor:12,29; Chat.razor:376 | 1 | закрыт (#616) |
 | PB-09 | Низко | Формы | Cancel активна во время _saving | TaskDialog.razor:61; PipelineDialog.razor:68 и др. | 4 | план |
 | PB-10 | Низко | Формы | MarkdownEditor без тулбара и шорткатов | Shared/MarkdownEditor.razor | 11 | план |
 | PB-11 | Низко | Формы | Поле сгенерированного пароля Bootstrap без Label | Bootstrap.razor:33 | 4 | план |
-| PB-12 | Критично | Деструктивные | Пять операций без подтверждения: удаление шага, отзыв ревьюера, снятие роли оператора (инвалидация сессий), сброс профиля агента, одобрение proposal (включая Delete) | TaskDetail.razor:1756,1241; Admin/Operators.razor:215; AgentProfiles.razor:195; Proposals/Inbox.razor:315,982 | 2 | план |
+| PB-12 | Критично | Деструктивные | Пять операций без подтверждения: удаление шага, отзыв ревьюера, снятие роли оператора (инвалидация сессий), сброс профиля агента, одобрение proposal (включая Delete) | TaskDetail.razor:1756,1241; Admin/Operators.razor:215; AgentProfiles.razor:195; Proposals/Inbox.razor:315,982 | 2 | закрыт (#617) |
 | PB-13 | Высоко | Состояния | Flash-of-empty: пять поверхностей показывают «пусто» до прихода данных | ContextCostReport.razor:19-22; AgentProviderConnections.razor:57; Settings.razor:142; Admin/Security.razor:133; Agents.razor:265 | 5 | план |
 | PB-14 | Высоко | Состояния | Создание проекта: ~20 с опроса без прогресс-индикатора | Projects/New.razor:344-377 | 5 | план |
 | PB-15 | Средне | Состояния | Board/Backlog/Dashboard вручную повторяют загрузку вместо LoadingState | Backlog.razor:30-32; Board.razor:27-29; Dashboard.razor:47-49; ContextCostReport.razor:14-17 | 5 | план |
 | PB-16 | Средне | Состояния | Клик при отказе по правам молча ничего не делает | TaskDetail.razor:1758,1891; Admin/Operators.razor:217-219; Agents.razor:523 | 5 | план |
 | PB-17 | Низко | Состояния | Тихо проглоченные JsonException в косметических путях | Workstations.razor:971-974; ProjectManage.razor:1191-1194 | 5 | план |
-| PB-18 | Критично | Доступность | Битый CSS-токен --color-text-on-accent в .beacon-mobile-badge (контраст ~2:1, 10px) | app-shell.css:661 против DesignTokens.cs:180 | 1 | план |
+| PB-18 | Критично | Доступность | Битый CSS-токен --color-text-on-accent в .beacon-mobile-badge (контраст ~2:1, 10px) | app-shell.css:661 против DesignTokens.cs:180 | 1 | закрыт (#616) |
 | PB-19 | Критично | Доступность | Светлая тема: --color-text-muted #818b99 = 3,45:1/3,16:1; ещё 4 пары чипов/алертов 3,8–4,16:1 | DesignTokens.cs; app-shell.css:29-33,384-386,418; ChipPalette.cs | 3 | план |
-| PB-20 | Высоко | Доступность | Два H1 на страницах с PageHeader ShowTitle | MainLayout.razor:56 + PageHeader.razor:8 (9+ страниц) | 1 | план |
-| PB-21 | Высоко | Доступность | Нет skip-link (WCAG 2.4.1, уровень A) | MainLayout.razor:203-216 | 1 | план |
-| PB-22 | Высоко | Доступность | Поток чата без role="log"/aria-live | ChatPane.razor:76; ChatDock.razor:104-117 | 1 | план |
+| PB-20 | Высоко | Доступность | Два H1 на страницах с PageHeader ShowTitle | MainLayout.razor:56 + PageHeader.razor:8 (9+ страниц) | 1 | закрыт (#616) |
+| PB-21 | Высоко | Доступность | Нет skip-link (WCAG 2.4.1, уровень A) | MainLayout.razor:203-216 | 1 | закрыт (#616) |
+| PB-22 | Высоко | Доступность | Поток чата без role="log"/aria-live | ChatPane.razor:76; ChatDock.razor:104-117 | 1 | закрыт (#616) |
 | PB-23 | Высоко | Доступность | Command palette: aria-modal без focus trap и возврата фокуса; нет listbox-семантики | CommandPalette.razor:7-14,36-44 | 7 | план |
 | PB-24 | Средне | Доступность | Состояния этапов пайплайна только цветом | PbPipelineRail.razor:4-8; app-workspace.css:357-379,418-419 | 7 | план |
 | PB-25 | Средне | Доступность | Счётчик ChatDock не входит в accessible name FAB | ChatDock.razor:124-126 | 7 | план |
 | PB-26 | Средне | Доступность | prefers-reduced-motion не покрывает снекбары/поповеры/ripple MudBlazor | app-shell.css:927-940; app-chat.css:403 | 7 | план |
-| PB-27 | Средне | Доступность | Поисковое поле: accessible name только из placeholder; флаги языков не aria-hidden | Search.razor:36-42; LanguageSwitcher.razor:48 | 1 | план |
+| PB-27 | Средне | Доступность | Поисковое поле: accessible name только из placeholder; флаги языков не aria-hidden | Search.razor:36-42; LanguageSwitcher.razor:48 | 1 | закрыт (#616) |
 | PB-28 | Средне | Доступность | Заголовок задачи — div вне структуры заголовков | TaskDetail.razor:96 | 7 | план |
 | PB-29 | Низко | Доступность | BeaconLoader: aria-label не локализован; дублирующиеся SVG id | BeaconLoader.razor:1,4-5 | 7 | план |
 | PB-30 | Низко | Доступность | Радио-группа темы без roving tabindex | Settings.razor:33-36 | 7 | план |
 | PB-31 | Низко | Доступность | Описание карточки задачи только в tooltip | TaskCard.razor:17 | 7 | план |
 | PB-32 | Низко | Доступность | aria-label на декоративном div лендинга; alt QR не локализован | Landing.razor:33; Admin/Security.razor:87 | 7 | план |
 | PB-33 | Критично | Локализация | ~170 хардкод-английских строк в Admin и Billing | Admin/Organizations (~60 строк), BillingPlans, BillingInvoices, Email, Operations, Operators, Security, Billing.razor:44-72, BillingInvoicePrint | 6 | план |
-| PB-34 | Высоко | Локализация | Русская плюрализация сломана в трёх строках («1 задач», «1 открытых вех») | Web.ru.resx: MilestoneCounts, ReportTaskCount, OrphanWarning; Reports.razor:155,162; Roadmap.razor:521 | 1 | план |
+| PB-34 | Высоко | Локализация | Русская плюрализация сломана в трёх строках («1 задач», «1 открытых вех») | Web.ru.resx: MilestoneCounts, ReportTaskCount, OrphanWarning; Reports.razor:155,162; Roadmap.razor:521 | 1 | закрыт (#616) |
 | PB-35 | Средне | Локализация | Остаточный хардкод: PageTitleSync, Recover/ControlLogin, маршруты в ChatDock | PageTitleSync.razor:45-66; Recover.razor:26,38; ControlLogin.razor:19; ChatDock.razor:376-387 | 6 | план |
 | PB-36 | Низко | Локализация | Длинные de/ja заголовки без clamp/truncation | app-shell.css:20-27,29-33 | 6 | план |
 | PB-37 | Высоко | Адаптивность | На планшетах 768–960px FAB чата перекрывается мобильной навигацией (~32px тап-зоны) | app-chat-responsive.css:606-615 против app-shell.css:673-676 | 8 | план |
-| PB-38 | Средне | Адаптивность | Нет viewport-fit=cover — 11 использований env(safe-area-inset-*) мертвы на notch | App.razor:6 | 1 | план |
+| PB-38 | Средне | Адаптивность | Нет viewport-fit=cover — 11 использований env(safe-area-inset-*) мертвы на notch | App.razor:6 | 1 | закрыт (#616) |
 | PB-39 | Средне | Адаптивность | Z-порядок: мобильная навигация (1300) и чат-док (1200) выше drawer (1102) и scrim | app-shell.css:541-543; BeaconTheme.cs:19-24 | 8 | план |
-| PB-40 | Средне | Адаптивность | Разнобой брейкпойнтов: 600px против 599,98px — мёртвая зона на ровно 600px | app-shell.css:465,1052,971; app-workspace.css:583,599; landing.css:665 | 1 | план |
+| PB-40 | Средне | Адаптивность | Разнобой брейкпойнтов: 600px против 599,98px — мёртвая зона на ровно 600px | app-shell.css:465,1052,971; app-workspace.css:583,599; landing.css:665 | 1 | закрыт (#616) |
 | PB-41 | Низко | Адаптивность | Короткие экраны: hero+табы сжимают рабочую область < 30% вьюпорта | app-content.css:300-366,396-417 | 8 | план |
 | PB-42 | Низко | Адаптивность | Дублированные правила нижнего паддинга .beacon-main на одном брейкпойнте | app-shell.css:537-539 против app-chat.css:364 | 8 | план |
-| PB-43 | Низко | Адаптивность | meta theme-color зафиксирован тёмным — рамка браузера тёмная в светлой теме | App.razor:7 | 1 | план |
+| PB-43 | Низко | Адаптивность | meta theme-color зафиксирован тёмным — рамка браузера тёмная в светлой теме | App.razor:7 | 1 | закрыт (#616) |
 | PB-44 | Средне | Дизайн-система | Конфликт тем: ControlLayout тёмный шелл при светлом провайдере; лендинг всегда тёмный | ControlLayout.razor:11,18; DesignTokens.cs:264 | 10 | план |
 | PB-45 | Средне | Дизайн-система | 154 переопределения .mud-* и 107 !important — хрупко при апгрейдах | app-content.css:320-348; app-controls.css:26-120; app-workspace.css:439-463 | 10 | план |
 | PB-46 | Низко | Дизайн-система | Веса 550/620 не загружены; три mono-стека; ~37 хардкод font-size | landing.css:67,176,195,232; app-content.css:37,56; app-workspace.css:513-518 | 10 | план |

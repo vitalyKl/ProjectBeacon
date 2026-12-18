@@ -789,7 +789,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.Add(proposal);
         await DbContext.SaveChangesAsync(CancellationToken.None);
 
-        var cut = Bunit.Render<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<InboxDialogTestHost>();
         cut.FindAll(".mud-expand-panel-header").First(header =>
             header.TextContent.Contains("Proposal details", StringComparison.OrdinalIgnoreCase)).Click();
         var deletePayload = cut.FindComponents<MudBlazor.MudTextField<string>>()
@@ -799,10 +799,18 @@ public sealed class InboxRenderTests : BUnitRenderBase
         cut.FindAll("button").First(button =>
             string.Equals(button.TextContent.Trim(), "Accept", StringComparison.OrdinalIgnoreCase)).Click();
 
-        var savedProposal = await DbContext.Proposals.SingleAsync(
-            item => item.Id == proposal.Id, CancellationToken.None);
-        await DbContext.Entry(savedProposal).ReloadAsync(CancellationToken.None);
-        Assert.Equal(ProposalStatus.Accepted, savedProposal.Status);
+        // Audit PB-12: approving a Delete proposal confirms first, naming the object.
+        cut.WaitForAssertion(() =>
+            Assert.Contains("PERMANENTLY deletes", cut.Markup));
+        cut.FindAll(".mud-dialog-actions button").Single(button =>
+            string.Equals(button.TextContent.Trim(), "Approve", StringComparison.OrdinalIgnoreCase)).Click();
+
+        cut.WaitForAssertion(async () =>
+        {
+            var saved = await DbContext.Proposals.AsNoTracking().SingleAsync(
+                item => item.Id == proposal.Id, CancellationToken.None);
+            Assert.Equal(ProposalStatus.Accepted, saved.Status);
+        });
         Assert.False(await DbContext.ContextSections.AsNoTracking().AnyAsync(
             item => item.Id == section.Id, CancellationToken.None));
         var history = await DbContext.ContentVersions
@@ -850,7 +858,7 @@ public sealed class InboxRenderTests : BUnitRenderBase
         DbContext.Proposals.AddRange(conflicted, accepted);
         DbContext.SaveChanges();
 
-        var cut = Bunit.Render<Features.Proposals.Inbox>();
+        var cut = Bunit.Render<InboxDialogTestHost>();
         var checkboxes = cut.FindComponents<MudBlazor.MudCheckBox<bool>>();
         Assert.Equal(2, checkboxes.Count);
 
@@ -863,10 +871,19 @@ public sealed class InboxRenderTests : BUnitRenderBase
         cut.FindAll("button").First(button =>
             button.TextContent.Contains("Accept selected", StringComparison.OrdinalIgnoreCase)).Click();
 
-        Assert.Contains("Conflicted: 1", cut.Markup);
-        Assert.Contains("ProjectDescription " + conflicted.Id.ToString("N")[..8], cut.Markup);
-        Assert.Contains("ProjectDescription " + accepted.Id.ToString("N")[..8], cut.Markup);
-        Assert.Contains("Conflicted", cut.Markup);
+        // Audit PB-12: bulk approval confirms first (no Delete proposals here).
+        cut.WaitForAssertion(() =>
+            Assert.Contains("Approve the selected proposals (2)", cut.Markup));
+        cut.FindAll(".mud-dialog-actions button").Single(button =>
+            string.Equals(button.TextContent.Trim(), "Approve", StringComparison.OrdinalIgnoreCase)).Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("Conflicted: 1", cut.Markup);
+            Assert.Contains("ProjectDescription " + conflicted.Id.ToString("N")[..8], cut.Markup);
+            Assert.Contains("ProjectDescription " + accepted.Id.ToString("N")[..8], cut.Markup);
+            Assert.Contains("Conflicted", cut.Markup);
+        });
 
         var savedProject = await DbContext.Projects.SingleAsync(
             project => project.Id == projectId, CancellationToken.None);
