@@ -24,8 +24,17 @@
     else
     {
         <MudForm @ref="_form">
-            <MudTextField @bind-Value="_password" Label="@L["NewPassword"]" InputType="InputType.Password" Required="true" RequiredError="@L["PasswordRequired"].Value"
+            <MudTextField @bind-Value="_password" Label="@L["NewPassword"]"
+                          InputType="@(_showPassword ? InputType.Text : InputType.Password)"
+                          Adornment="Adornment.End"
+                          AdornmentIcon="@(_showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                          AdornmentAriaLabel="@(_showPassword ? L["HidePassword"].Value : L["ShowPassword"].Value)"
+                          AdornmentTooltip="@(_showPassword ? L["HidePassword"].Value : L["ShowPassword"].Value)"
+                          OnAdornmentClick="@TogglePasswordVisibility"
+                          Required="true" RequiredError="@L["PasswordRequired"].Value"
                           Validation="@(new Func<string, IEnumerable<string>>(PasswordValidation))"
+                          HelperText="@L["PasswordHint"]"
+                          autocomplete="new-password"
                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-4" />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="_loading || string.IsNullOrEmpty(_token)" Class="w-100">
                 @(_loading ? L["Loading"] : L["ResetPasswordTitle"])
@@ -43,9 +52,13 @@
     private MudForm _form = default!;
     private string _token = string.Empty;
     private string _password = string.Empty;
+    private bool _showPassword;
     private bool _success;
     private bool _loading;
     private string? _error;
+
+    // MudTextField has no built-in visibility toggle; the end-adornment icon button flips InputType.
+    private void TogglePasswordVisibility() => _showPassword = !_showPassword;
 
     // Mirrors ResetPasswordHandler: the new password must be at least 8 characters.
     private IEnumerable<string> PasswordValidation(string value) =>

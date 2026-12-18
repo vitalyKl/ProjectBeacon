@@ -4436,4 +4436,19 @@
   <data name="RateLimited" xml:space="preserve">
     <value>Слишком много попыток. Подождите немного и повторите.</value>
   </data>
+  <data name="PasswordHint" xml:space="preserve">
+    <value>Придумайте пароль длиной не менее 8 символов.</value>
+  </data>
+  <data name="ShowPassword" xml:space="preserve">
+    <value>Показать пароль</value>
+  </data>
+  <data name="HidePassword" xml:space="preserve">
+    <value>Скрыть пароль</value>
+  </data>
+  <data name="ShowToken" xml:space="preserve">
+    <value>Показать токен</value>
+  </data>
+  <data name="HideToken" xml:space="preserve">
+    <value>Скрыть токен</value>
+  </data>
 </root>

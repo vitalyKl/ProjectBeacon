@@ -26,10 +26,19 @@
     else
     {
         <MudForm @ref="_form">
-            <MudTextField @bind-Value="_login" Label="@L["Username"]" Required="true" RequiredError="@L["LoginRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
-            <MudTextField @bind-Value="_email" Label="@L["Email"]" Required="true" RequiredError="@L["EmailRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
-            <MudTextField @bind-Value="_password" Label="@L["Password"]" InputType="InputType.Password" Required="true" RequiredError="@L["PasswordRequired"].Value"
+            <MudTextField @bind-Value="_login" Label="@L["Username"]" Required="true" RequiredError="@L["LoginRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" autocomplete="username" />
+            <MudTextField @bind-Value="_email" Label="@L["Email"]" Required="true" RequiredError="@L["EmailRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" autocomplete="email" />
+            <MudTextField @bind-Value="_password" Label="@L["Password"]"
+                          InputType="@(_showPassword ? InputType.Text : InputType.Password)"
+                          Adornment="Adornment.End"
+                          AdornmentIcon="@(_showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                          AdornmentAriaLabel="@(_showPassword ? L["HidePassword"].Value : L["ShowPassword"].Value)"
+                          AdornmentTooltip="@(_showPassword ? L["HidePassword"].Value : L["ShowPassword"].Value)"
+                          OnAdornmentClick="@TogglePasswordVisibility"
+                          Required="true" RequiredError="@L["PasswordRequired"].Value"
                           Validation="@(new Func<string, IEnumerable<string>>(PasswordValidation))"
+                          HelperText="@L["PasswordHint"]"
+                          autocomplete="new-password"
                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-4" />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="_loading" Class="w-100">
                 @(_loading ? L["Loading"] : L["Register"])
@@ -53,10 +62,14 @@
     private string _login = string.Empty;
     private string _email = string.Empty;
     private string _password = string.Empty;
+    private bool _showPassword;
     private string? _invite;
     private string? _error;
     private bool _loading;
     private bool _success;
+
+    // MudTextField has no built-in visibility toggle; the end-adornment icon button flips InputType.
+    private void TogglePasswordVisibility() => _showPassword = !_showPassword;
 
     // Mirrors RegisterHandler: the password must be at least 8 characters.
     private IEnumerable<string> PasswordValidation(string value) =>
