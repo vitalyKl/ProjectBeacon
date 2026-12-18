@@ -4467,4 +4467,19 @@
   <data name="RateLimited" xml:space="preserve">
     <value>尝试次数过多。请稍等片刻，然后重试。</value>
   </data>
+  <data name="PasswordHint" xml:space="preserve">
+    <value>请设置至少8个字符的密码。</value>
+  </data>
+  <data name="ShowPassword" xml:space="preserve">
+    <value>显示密码</value>
+  </data>
+  <data name="HidePassword" xml:space="preserve">
+    <value>隐藏密码</value>
+  </data>
+  <data name="ShowToken" xml:space="preserve">
+    <value>显示令牌</value>
+  </data>
+  <data name="HideToken" xml:space="preserve">
+    <value>隐藏令牌</value>
+  </data>
 </root>

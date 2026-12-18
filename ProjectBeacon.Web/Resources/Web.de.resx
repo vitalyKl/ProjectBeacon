@@ -4459,4 +4459,19 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="RateLimited" xml:space="preserve">
     <value>Zu viele Versuche. Bitte kurz warten und erneut versuchen.</value>
   </data>
+  <data name="PasswordHint" xml:space="preserve">
+    <value>Wählen Sie ein Passwort mit mindestens 8 Zeichen.</value>
+  </data>
+  <data name="ShowPassword" xml:space="preserve">
+    <value>Passwort anzeigen</value>
+  </data>
+  <data name="HidePassword" xml:space="preserve">
+    <value>Passwort verbergen</value>
+  </data>
+  <data name="ShowToken" xml:space="preserve">
+    <value>Token anzeigen</value>
+  </data>
+  <data name="HideToken" xml:space="preserve">
+    <value>Token verbergen</value>
+  </data>
 </root>

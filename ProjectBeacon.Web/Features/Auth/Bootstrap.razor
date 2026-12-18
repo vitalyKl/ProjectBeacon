@@ -56,7 +56,12 @@
                       Label="@L["BootstrapToken"]"
                       Variant="Variant.Outlined"
                       Margin="Margin.Dense"
-                      InputType="InputType.Password"
+                      InputType="@(_showToken ? InputType.Text : InputType.Password)"
+                      Adornment="Adornment.End"
+                      AdornmentIcon="@(_showToken ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                      AdornmentAriaLabel="@(_showToken ? L["HideToken"].Value : L["ShowToken"].Value)"
+                      AdornmentTooltip="@(_showToken ? L["HideToken"].Value : L["ShowToken"].Value)"
+                      OnAdornmentClick="@ToggleTokenVisibility"
                       Class="mb-4" />
         <MudButton Variant="Variant.Filled" Color="Color.Primary"
                    OnClick="@HandleBootstrap" Disabled="@_loading"
@@ -88,8 +93,12 @@
 
     private string _password = string.Empty;
     private string _token = string.Empty;
+    private bool _showToken;
     private string? _error;
     private bool _loading;
+
+    // MudTextField has no built-in visibility toggle; the end-adornment icon button flips InputType.
+    private void ToggleTokenVisibility() => _showToken = !_showToken;
 
     private async Task HandleBootstrap()
     {

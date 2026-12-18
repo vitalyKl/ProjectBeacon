@@ -4467,4 +4467,19 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="RateLimited" xml:space="preserve">
     <value>試行回数が多すぎます。少し待ってから再試行してください。</value>
   </data>
+  <data name="PasswordHint" xml:space="preserve">
+    <value>8文字以上のパスワードを入力してください。</value>
+  </data>
+  <data name="ShowPassword" xml:space="preserve">
+    <value>パスワードを表示</value>
+  </data>
+  <data name="HidePassword" xml:space="preserve">
+    <value>パスワードを非表示</value>
+  </data>
+  <data name="ShowToken" xml:space="preserve">
+    <value>トークンを表示</value>
+  </data>
+  <data name="HideToken" xml:space="preserve">
+    <value>トークンを非表示</value>
+  </data>
 </root>
