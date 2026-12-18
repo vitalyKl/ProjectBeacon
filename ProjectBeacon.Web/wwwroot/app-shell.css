@@ -19,6 +19,9 @@
 
 .beacon-appbar .beacon-page-title {
     margin-top: 1px;
+    /* Both shells render the appbar title as an h1; reset the UA margin so the
+       heading block keeps its designed spacing (cold review round 2). */
+    margin-bottom: 0;
     font-size: var(--type-page);
     font-weight: 650;
     letter-spacing: -0.025em;
