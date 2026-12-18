@@ -147,7 +147,7 @@
          data-active-tab="@(_activeSettingsTab == 1 ? "delivery" : "general")">
         <MudTabs Rounded="true" ApplyEffectsToContainer="true" KeepPanelsAlive="true"
                  @bind-ActivePanelIndex="_activeSettingsTab"
-                 Class="mt-2 project-settings-tabs" PanelClass="pa-4">
+                 Class="mt-2 project-settings-tabs" TabPanelsClass="pa-4">
             <MudTabPanel Text="@L["ThisProject"]">
                 <div data-testid="project-settings-general-tab">
                     <MudText Typo="Typo.h6" Class="mb-3" id="project-settings-general">@L["ThisProject"]</MudText>

@@ -146,7 +146,7 @@ public sealed class DaemonCommandLoopTests
     {
         var promptStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var abortHandled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var api = new ControlLaneApi(Guid.NewGuid(), Guid.NewGuid(), promptStarted, abortHandled);
+        var api = new ControlLaneApi(Guid.NewGuid(), Guid.NewGuid(), promptStarted);
         var http = new HttpClient(api) { BaseAddress = new Uri("http://localhost/") };
         var executor = new ControlLaneExecutor(promptStarted, abortHandled);
         var state = new DaemonRuntimeState("http://localhost", null);
@@ -482,8 +482,7 @@ public sealed class DaemonCommandLoopTests
     private sealed class ControlLaneApi(
         Guid promptId,
         Guid abortId,
-        TaskCompletionSource<bool> promptStarted,
-        TaskCompletionSource<bool> abortHandled) : HttpMessageHandler
+        TaskCompletionSource<bool> promptStarted) : HttpMessageHandler
     {
         private int _normalClaimed;
         private int _controlClaimed;

@@ -574,7 +574,7 @@ internal sealed class NativeServiceManager : IAsyncDisposable
                     startTimeUtcTicks = process.StartTime.ToUniversalTime().Ticks,
                     ownerProcessId = owner.Id,
                     ownerStartTimeUtcTicks = owner.StartTime.ToUniversalTime().Ticks,
-                    serviceId = id,
+                    serviceId = Id,
                     sessionId
                 });
                 var temp = registryPath + ".tmp-" + Guid.NewGuid().ToString("N");
