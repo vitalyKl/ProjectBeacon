@@ -244,8 +244,10 @@ verify_service_assembly() {
   esac
   # A crash-looping service shows a correct command line during its brief
   # running windows, so one observation is not enough: require the restart
-  # counter to stay unchanged across a short window. A looping container
-  # restarts within seconds and fails closed here.
+  # counter to stay unchanged across a short window. This catches loops whose
+  # Docker restart back-off is still short; Docker's back-off grows (100ms
+  # doubling, capped around a minute), so the batched liveness window below
+  # is what deterministically catches mature loops.
   if ! restarts="$(docker inspect -f '{{.RestartCount}}' "$cid" 2>/dev/null)"; then
     echo "ERROR: cannot read the restart count of $svc." >&2
     false
@@ -264,6 +266,30 @@ verify_service_assembly worker /app/worker/ProjectBeacon.Worker.dll
 verify_service_assembly ops-agent /app/ops-agent/ProjectBeacon.OpsAgent.dll
 verify_service_assembly docker-log-proxy /app/docker-log-proxy/ProjectBeacon.DockerLogProxy.dll
 echo "Service assembly gate OK: worker, ops-agent and docker-log-proxy run their own assemblies."
+
+# --- 5b-bis. Liveness window for the background services ---------------------
+# Docker restarts failed containers with an exponential back-off (100ms
+# doubling, capped around a minute), so a restart-counter window can be
+# escaped by a loop whose back-off has grown past it, when the command-line
+# sample lands inside the loop's brief running window. Require every
+# background service to report State.Status == running continuously for a
+# fixed 15s window instead: a container that crashes at startup (the
+# 2026-12-18 shape, Up window well under 15s) never does, whatever its
+# back-off has grown to. The restart-counter check above stays as a
+# secondary net for restarts hidden between the samples.
+liveness_deadline=$((SECONDS + 15))
+while [ "$SECONDS" -lt "$liveness_deadline" ]; do
+  for svc in worker ops-agent docker-log-proxy; do
+    cid="$(docker compose ps -q "$svc")"
+    status="$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null || echo missing)"
+    if [ "$status" != "running" ]; then
+      echo "ERROR: $svc is not running (State.Status=$status); a crash-looping service fails this gate." >&2
+      false
+    fi
+  done
+  sleep 3
+done
+echo "Background-service liveness window OK: worker, ops-agent and docker-log-proxy stayed running for 15s."
 
 # --- 5c. Prove the deployed image itself ships the framework assets ----------
 # While the compose stack mounts ./fix/_framework, the asset gate above is
