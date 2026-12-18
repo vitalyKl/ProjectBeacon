@@ -34,7 +34,10 @@
         }
         else if (QuickPreview is { Length: > 0 } preview)
         {
-            <div class="beacon-chat-quick-preview" title="@preview">@preview</div>
+            @* role="status" (implicit polite live region) so the docked chat announces
+               each new latest-message preview to screen readers; the dock shows the
+               preview instead of the full log (cold review). *@
+            <div class="beacon-chat-quick-preview" role="status" title="@preview">@preview</div>
         }
         else
         {
@@ -74,7 +77,8 @@ else
         </div>
     }
     @* role="log" + aria-live so streamed agent answers are announced to
-       screen readers (the only continuously updating stream in the app). *@
+       screen readers; the docked QuickAccess branch shows a latest-message
+       preview instead of the full log and announces via role="status" above. *@
     <div class="beacon-chat-log" @ref="_log" role="log" aria-live="polite">
         @foreach (var part in Parts.OrderBy(part => part.SortOrder).ThenBy(part => part.CreatedAt))
         {

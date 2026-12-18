@@ -92,3 +92,14 @@ window.beaconAttachments = {
 window.beaconShell.setTitle = function (title) {
   document.title = title;
 };
+
+// Skip-link focus helper (audit PB-21): blazor.web.js's in-page fragment path
+// only scrolls; moving focus to <main> (tabindex="-1") is what keyboard and
+// screen-reader users actually need after activating the skip link.
+window.beaconShell.focusMainContent = function () {
+  var main = document.getElementById("beacon-main-content");
+  if (main) {
+    main.focus({ preventScroll: true });
+    main.scrollIntoView({ block: "start" });
+  }
+};
