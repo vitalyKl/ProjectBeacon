@@ -39,19 +39,19 @@ Shipped name is the `DesignTokens` constant. Figma name is the CSS variable in `
 | switcher | `--sidebar-2` | `#171c26` | `#11151c` |
 | `TextPrimary` | `--text` | `#161b22` | `#edf0f5` |
 | `TextSecondary` | `--text-2` | `#535d6c` | `#a3adbb` |
-| `TextMuted` | `--text-3` | `#818b99` | `#707b8b` |
+| `TextMuted` | `--text-3` | `#666d78` | `#87919f` |
 | `Border` | `--line` | `#dfe3e8` | `#2b323e` |
 | `BorderStrong` | `--line-strong` | `#cbd1d9` | `#3a4351` |
 | `Accent` | `--accent` | `#625cf6` | `#8883ff` |
 | accent soft | `--accent-soft` | `#ecebff` | `#29284c` |
 | `AccentHover` | `--accent-strong` | `#4f48dc` | `#aaa7ff` |
-| `Success` | `--success` | `#168567` | `#52c69f` |
+| `Success` | `--success` | `#157c60` | `#52c69f` |
 | `SuccessBackground` | `--success-soft` | `#e6f5f0` | `#16372f` |
-| `Warning` | `--warning` | `#a56810` | `#e0a64c` |
+| `Warning` | `--warning` | `#9c620f` | `#e0a64c` |
 | `WarningBackground` | `--warning-soft` | `#fff3da` | `#3b2d18` |
-| `Danger` | `--danger` | `#cf4d55` | `#ef747b` |
+| `Danger` | `--danger` | `#ba454d` | `#ef747b` |
 | `DangerBackground` | `--danger-soft` | `#fdecee` | `#442329` |
-| `Info` | `--info` | `#2877c7` | `#70abe6` |
+| `Info` | `--info` | `#256eb9` | `#70abe6` |
 | `InfoBackground` | `--info-soft` | `#e7f1fb` | `#1d3248` |
 
 Figma also uses a soft shadow (`0 1px 2px` plus a wide low-alpha shadow) and radii `--radius-sm: 5px`, `--radius-md: 8px`, `--radius-lg: 12px`. Shipped radii are panel 12px, small 8px, pill. Map sm → controls, md → panels/cards, lg → command dialog. Do not add page-local radii.

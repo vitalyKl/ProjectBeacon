@@ -110,7 +110,7 @@ surface (primary/secondary/supporting) с лимитом primary-зон; еди�
 | PB-16 | Средне | Состояния | Клик при отказе по правам молча ничего не делает | TaskDetail.razor:1758,1891; Admin/Operators.razor:217-219; Agents.razor:523 | 5 | план |
 | PB-17 | Низко | Состояния | Тихо проглоченные JsonException в косметических путях | Workstations.razor:971-974; ProjectManage.razor:1191-1194 | 5 | план |
 | PB-18 | Критично | Доступность | Битый CSS-токен --color-text-on-accent в .beacon-mobile-badge (контраст ~2:1, 10px) | app-shell.css:661 против DesignTokens.cs:180 | 1 | закрыт (#616) |
-| PB-19 | Критично | Доступность | Светлая тема: --color-text-muted #818b99 = 3,45:1/3,16:1; ещё 4 пары чипов/алертов 3,8–4,16:1 | DesignTokens.cs; app-shell.css:29-33,384-386,418; ChipPalette.cs | 3 | план |
+| PB-19 | Критично | Доступность | Светлая тема: --color-text-muted #818b99 = 3,45:1/3,16:1; ещё 4 пары чипов/алертов 3,8–4,16:1 | DesignTokens.cs; app-shell.css:29-33,384-386,418; ChipPalette.cs | 3 | закрыт (#618) |
 | PB-20 | Высоко | Доступность | Два H1 на страницах с PageHeader ShowTitle | MainLayout.razor:56 + PageHeader.razor:8 (9+ страниц) | 1 | закрыт (#616) |
 | PB-21 | Высоко | Доступность | Нет skip-link (WCAG 2.4.1, уровень A) | MainLayout.razor:203-216 | 1 | закрыт (#616) |
 | PB-22 | Высоко | Доступность | Поток чата без role="log"/aria-live | ChatPane.razor:76; ChatDock.razor:104-117 | 1 | закрыт (#616) |
