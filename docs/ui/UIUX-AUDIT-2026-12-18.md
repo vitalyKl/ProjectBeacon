@@ -95,7 +95,7 @@ surface (primary/secondary/supporting) с лимитом primary-зон; еди�
 | PB-01 | Критично | Формы | Тихие no-op сабмиты: Save() молча возвращается при невалидных полях | PipelineDialog.razor:153; TaskDialog.razor:117-120; ProjectLabelsPanel.razor:121; ProjectMembersPanel.razor:236-239 | 4 | закрыт (#619) |
 | PB-02 | Критично | Формы | Auth-формы без клиентской валидации; 429 отдаёт сырой JSON | Register.razor:28-30; Reset.razor:26-30; Forgot.razor:26; AuthRateLimiter.cs:22-25; Login.razor:80-86 | 4 | закрыт (#619) |
 | PB-03 | Средне | Формы | Нет EditForm/MudForm/ValidationMessage; Required="true" только рисует звёздочку | репозиторий целиком | 4 | закрыт (#619, каркас + формы батча 4) |
-| PB-04 | Средне | Формы | Диалоги без autofocus первого поля, Enter-to-submit, CloseOnEscapeKey | RenameChatSessionDialog.razor:9-13 и все ShowAsync-диалоги | 4 | закрыт (#620, RenameChatSessionDialog + паттерн; остальные ShowAsync-диалоги — follow-up) |
+| PB-04 | Средне | Формы | Диалоги без autofocus первого поля, Enter-to-submit, CloseOnEscapeKey | RenameChatSessionDialog.razor:9-13 и все ShowAsync-диалоги | 4 | закрыт частично (#620): тронут RenameChatSessionDialog + паттерн; остальные ShowAsync-диалоги (8 использований, 5 компонентов) — follow-up |
 | PB-05 | Средне | Формы | Пароли: нет show/hide и подсказок надёжности; autocomplete; bootstrap-токен в password | Register.razor:28-30; Reset.razor:26; Bootstrap.razor:55-60 | 4 | план |
 | PB-06 | Средне | Формы | FolderPicker прячет вводимое поле пути в AdvancedDiagnostics | Shared/FolderPicker.razor:11-16,47-52 | 4 | закрыт (#620) |
 | PB-07 | Средне | Формы | Нет внутренней прокрутки тела диалога — высокие диалоги выходят за вьюпорт | BackendDialog.razor:37-53 | 4 | закрыт (#620) |

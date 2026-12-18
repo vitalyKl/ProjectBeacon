@@ -19,8 +19,13 @@ namespace ProjectBeacon.Web.Tests.Bunit;
 /// provider for TaskDialog, IAuthorizationService for PipelineDialog, which never touches
 /// auth), then the tests assert that Cancel is disabled in the markup, that a Cancel click
 /// cannot close the dialog, and that the save still completes with an Ok result.
-/// BackendDialog's save path is pure EF with no injectable blocking point, so it is covered
-/// structurally (PB-07 body wrapper) instead of mid-save.
+/// BackendDialog has no mid-save Cancel test: its save calls sealed application handlers
+/// (pure EF through IBeaconDbFactory, with no auth or other injectable gate on the path),
+/// so holding it mid-flight would require a production refactor. The structural
+/// BackendDialog test below therefore verifies only the PB-07 scroll-wrapper markup; it is
+/// NOT PB-09 Cancel-guard coverage. The remaining BackendDialog test covers the coupled
+/// dismiss behavior of the GGUF scan: a ~20s read-only scan must not reuse the mid-save
+/// lock, so Cancel stays enabled and the dialog stays dismissable while the scan runs.
 /// </summary>
 public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
 {
@@ -43,6 +48,13 @@ public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
 
     private static IDialogReference WaitForReference(
         IRenderedComponent<PipelineDialogTestHost> cut)
+    {
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Instance.Reference));
+        return cut.Instance.Reference!;
+    }
+
+    private static IDialogReference WaitForReference(
+        IRenderedComponent<BackendDialogTestHost> cut)
     {
         cut.WaitForAssertion(() => Assert.NotNull(cut.Instance.Reference));
         return cut.Instance.Reference!;
@@ -159,7 +171,8 @@ public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
         // PB-07: the tall body scrolls inside the dialog (see .beacon-dialog-body in
         // app-workspace.css); the action row must stay outside the scrollable region.
         // Actual scrolling needs a layout engine and is not observable in bUnit; the test
-        // verifies the markup structure the CSS rule relies on.
+        // verifies the markup structure the CSS rule relies on. This is scroll-structure
+        // coverage only — it says nothing about the PB-09 Cancel guard (see class summary).
         var device = DbContext.Set<DaemonDevice>().Single();
         var user = DbContext.Users.Single();
         var cut = Bunit.Render<BackendDialog>(p => p
@@ -177,5 +190,45 @@ public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
         var buttonsInBody = body.QuerySelectorAll("button").Select(b => b.TextContent.Trim()).ToList();
         Assert.DoesNotContain("Cancel", buttonsInBody);
         Assert.DoesNotContain("Save", buttonsInBody);
+    }
+
+    [Fact]
+    public async Task BackendDialog_GgufScanInFlight_KeepsCancelEnabledAndDismissable()
+    {
+        // The GGUF scan polls a workstation command for up to ~20s. It must not reuse the
+        // mid-save lock (_saving): with Cancel disabled and BackdropClick=false that would
+        // leave the dialog undismissable for the whole scan. The scan uses its own _scanning
+        // flag, so Cancel stays enabled and dismissing mid-scan stops the poll cleanly.
+        var device = DbContext.Set<DaemonDevice>().Single();
+        var user = DbContext.Users.Single();
+        device.Heartbeat("{}"); // the scan command is only queued for online devices
+        DbContext.SaveChanges();
+
+        var cut = Bunit.Render<BackendDialogTestHost>(p => p
+            .Add(x => x.UserId, user.Id)
+            .Add(x => x.DeviceId, device.Id));
+        cut.WaitForAssertion(() => Assert.Single(cut.FindComponents<BackendDialog>()));
+        var reference = WaitForReference(cut);
+
+        // No daemon runs in the test, so the queued command never completes: the poll loop
+        // keeps the scan in flight for the duration of the test.
+        ClickButton(cut, "Pick GGUF");
+        cut.WaitForAssertion(() => Assert.True(
+            cut.FindAll("button").Single(b => b.TextContent.Trim() == "Pick GGUF")
+                .HasAttribute("disabled")));
+
+        // The scan is in flight: Cancel must stay enabled (only the Scan button is locked).
+        var cancel = cut.FindAll("button").Single(b => b.TextContent.Trim() == "Cancel");
+        Assert.False(cancel.HasAttribute("disabled"));
+
+        // Dismissing mid-scan must work and the poll loop must not blow up afterwards.
+        cancel.Click();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<BackendDialog>()));
+        var dialogResult = await reference.Result;
+        Assert.True(dialogResult.Canceled);
+
+        // Give the cancelled poll loop a beat to observe the cancellation while the harness
+        // (and the shared SQLite connection) is still alive before teardown disposes it.
+        await Task.Delay(250, Xunit.TestContext.Current.CancellationToken);
     }
 }

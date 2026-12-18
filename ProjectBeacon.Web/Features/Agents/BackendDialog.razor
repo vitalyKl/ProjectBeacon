@@ -1,3 +1,4 @@
+@implements IDisposable
 @using System.Text.Json
 @using ProjectBeacon.Application.Agents
 @using ProjectBeacon.Application.Common
@@ -23,7 +24,7 @@
         {
             <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@L["NeedProjectFolderForGguf"]</MudAlert>
         }
-        <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="mt-2" OnClick="ScanGguf" Disabled="_saving || DeviceId is null">@L["PickGguf"]</MudButton>
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="mt-2" OnClick="ScanGguf" Disabled="_saving || _scanning || DeviceId is null">@L["PickGguf"]</MudButton>
         @if (_ggufs.Count > 0)
         {
             <MudSelect T="string" Value="_gguf" ValueChanged="OnGgufChanged" Label="@L["PickGguf"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
@@ -74,6 +75,13 @@
     private string _note = string.Empty;
     private string _providerModelId = string.Empty;
     private bool _saving;
+    // The GGUF scan is a long, read-only poll (up to ~20s), so it must not reuse the
+    // mid-save lock (_saving): that would disable Cancel while BackdropClick is false
+    // as well, leaving the dialog undismissable for the whole scan. _scanning gates only
+    // the scan UI; Cancel stays enabled so the dialog can always be dismissed, and
+    // _scanCts lets Dispose stop the poll loop as soon as the dialog goes away.
+    private bool _scanning;
+    private CancellationTokenSource? _scanCts;
     private string? _gguf;
     private List<GgufFile> _ggufs = [];
 
@@ -102,6 +110,14 @@
         Dialog?.Cancel();
     }
 
+    public void Dispose()
+    {
+        // Dismissing the dialog during a GGUF scan disposes this component; cancel the
+        // poll so the loop stops promptly instead of touching disposed state.
+        _scanCts?.Cancel();
+        _scanCts?.Dispose();
+    }
+
     private void OnTypeChanged(ModelBackendType type) => _type = type;
 
     private void OnGgufChanged(string path)
@@ -114,8 +130,10 @@
 
     private async Task ScanGguf()
     {
-        if (DeviceId is not { } deviceId || UserId == Guid.Empty) return;
-        _saving = true;
+        if (DeviceId is not { } deviceId || UserId == Guid.Empty || _scanning) return;
+        _scanning = true;
+        _scanCts = new CancellationTokenSource();
+        var token = _scanCts.Token;
         try
         {
             var queued = await EnqueueCommand.HandleAsync(new EnqueueCommandCommand(
@@ -128,6 +146,9 @@
             WorkstationCommandDto? finished = null;
             for (var i = 0; i < 40; i++)
             {
+                // Dismissing the dialog mid-scan cancels the token via Dispose; stop before
+                // polling again so the loop never acts on a disposed component.
+                token.ThrowIfCancellationRequested();
                 var got = await GetCommand.HandleAsync(new GetCommandCommand(new GetCommandRequest(queued.Value!.Id, UserId)));
                 if (!got.Success)
                 {
@@ -151,7 +172,7 @@
                     break;
                 }
 
-                await Task.Delay(500);
+                await Task.Delay(500, token);
             }
 
             var commandContext = new { DeviceId = deviceId, CommandId = queued.Value!.Id, Operation = "GGUF scan" };
@@ -196,6 +217,11 @@
             if (_ggufs.Count == 0)
                 Notifications.Add(L["NoGgufFiles"].Value, Severity.Info);
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            // The dialog was dismissed mid-scan; there is no UI left to update, so exit
+            // quietly instead of reporting or touching component state.
+        }
         catch (Exception exception)
         {
             Notifications.ReportException(
@@ -206,7 +232,7 @@
         }
         finally
         {
-            _saving = false;
+            _scanning = false;
         }
     }
 
