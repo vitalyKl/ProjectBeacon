@@ -4392,4 +4392,7 @@
   <data name="ReadinessReasonProviderUnreachable" xml:space="preserve">
     <value>无法到达提供商端点。</value>
   </data>
+  <data name="SkipToContent" xml:space="preserve">
+    <value>跳到主要内容</value>
+  </data>
 </root>

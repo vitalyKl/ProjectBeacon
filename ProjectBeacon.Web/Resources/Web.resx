@@ -4404,4 +4404,7 @@ No Beacon-hosted coding agent.</value>
   <data name="ReadinessReasonProviderUnreachable" xml:space="preserve">
     <value>The provider endpoint could not be reached.</value>
   </data>
+  <data name="SkipToContent" xml:space="preserve">
+    <value>Skip to content</value>
+  </data>
 </root>

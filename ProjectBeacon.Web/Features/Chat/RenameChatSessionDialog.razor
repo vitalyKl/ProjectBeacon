@@ -9,7 +9,7 @@
     <MudTextField @bind-Value="_title" Label="@L["ChatRename"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
     <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-3">
         <MudButton Variant="Variant.Text" OnClick="Cancel">@L["Cancel"]</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">@L["Save"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="_saving">@L["Save"]</MudButton>
     </MudStack>
 </div>
 
@@ -18,6 +18,7 @@
     [Parameter] public ChatSessionDto? Session { get; set; }
 
     private string? _title;
+    private bool _saving;
 
     protected override void OnInitialized()
     {
@@ -28,17 +29,27 @@
 
     private async Task Save()
     {
-        var session = Session;
-        var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
-        if (session is null || actor.UserId is null)
-        {
-            Instance?.Cancel();
+        if (_saving)
             return;
+        _saving = true;
+        try
+        {
+            var session = Session;
+            var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
+            if (session is null || actor.UserId is null)
+            {
+                Instance?.Cancel();
+                return;
+            }
+            var result = await Rename.HandleAsync(new RenameChatSessionCommand(new RenameChatSessionRequest(session.Id, actor.UserId.Value, _title ?? string.Empty)));
+            if (!result.Success)
+                Notifications.Failure(result, L["Chat"].Value, L["Rename"].Value);
+            else
+                Instance?.Close();
         }
-        var result = await Rename.HandleAsync(new RenameChatSessionCommand(new RenameChatSessionRequest(session.Id, actor.UserId.Value, _title ?? string.Empty)));
-        if (!result.Success)
-            Notifications.Failure(result, L["Chat"].Value, L["Rename"].Value);
-        else
-            Instance?.Close();
+        finally
+        {
+            _saving = false;
+        }
     }
 }

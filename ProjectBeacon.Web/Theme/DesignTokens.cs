@@ -33,6 +33,7 @@ public static class DesignTokens
     public const string InfoBackground = "#e7f1fb";
     public const string OnAccent = "#ffffff";
     public const string OnDanger = "#ffffff";
+    public const string OnWarning = "#ffffff";
     public const string OverlayLight = "rgba(243,245,247,.72)";
     public const string PrimaryLighten = "#8883ff";
     public const string InfoDarken = "#1d5fa3";
@@ -179,6 +180,7 @@ public static class DesignTokens
         ("--color-accent-soft", AccentSoft),
         ("--color-on-accent", OnAccent),
         ("--color-on-danger", OnDanger),
+        ("--color-on-warning", OnWarning),
         ("--color-qr-background", QrBackground),
         ("--color-overlay-backdrop", OverlayBackdrop),
         ("--color-shadow-strong", ShadowStrong),
@@ -243,6 +245,7 @@ public static class DesignTokens
         ("--color-accent-soft", Dark.AccentSoft),
         ("--color-on-accent", Dark.OnAccent),
         ("--color-on-danger", Dark.OnDanger),
+        ("--color-on-warning", Dark.OnWarning),
         ("--color-success", Dark.Success),
         ("--color-success-background", Dark.SuccessBackground),
         ("--color-warning", Dark.Warning),

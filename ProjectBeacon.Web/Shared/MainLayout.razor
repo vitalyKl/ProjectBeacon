@@ -39,6 +39,10 @@
 <MudSnackbarProvider />
 <MudPopoverProvider />
 
+@* Skip link (WCAG 2.4.1): first tab stop of the page; hidden until focused,
+   then jumps straight to <main> instead of ~25 navigation links. *@
+<a class="beacon-skip-link" href="#beacon-main-content">@L["SkipToContent"].Value</a>
+
 <MudLayout Class="@(Theme.IsDark ? "beacon-theme-dark" : null)">
     <MudAppBar Elevation="0" Class="beacon-appbar">
         <MudIconButton
@@ -206,7 +210,7 @@
                 @* <main> is always present so the page content lands inside a
                    landmark even before the body is ready; the class keeps the
                    previous styling. *@
-                <main class="beacon-page-content">
+                <main id="beacon-main-content" class="beacon-page-content">
                     @if (_bodyReady)
                     {
                         @Body

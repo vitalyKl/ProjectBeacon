@@ -3,9 +3,11 @@
     <div class="beacon-page-header @(ShowTitle ? "mb-4" : "is-actions")">
         @if (ShowTitle)
         {
-            @* Semantic h1 carrying the MudBlazor h4 typography classes so the
-               page heading is announced as a heading without restyling. *@
-            <h1 class="mud-typography mud-typography-h4 beacon-task-title">@Title</h1>
+            @* Semantic h2: the shell already renders the page h1 in the appbar
+               (MainLayout), so a second h1 here would break the heading
+               hierarchy for screen readers and SEO. The class keeps the
+               MudBlazor h4 typography without restyling. *@
+            <h2 class="mud-typography mud-typography-h4 beacon-task-title">@Title</h2>
         }
         <div class="beacon-page-actions">
             @ChildContent

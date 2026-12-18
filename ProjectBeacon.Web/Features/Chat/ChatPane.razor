@@ -73,7 +73,9 @@ else
     
         </div>
     }
-    <div class="beacon-chat-log" @ref="_log">
+    @* role="log" + aria-live so streamed agent answers are announced to
+       screen readers (the only continuously updating stream in the app). *@
+    <div class="beacon-chat-log" @ref="_log" role="log" aria-live="polite">
         @foreach (var part in Parts.OrderBy(part => part.SortOrder).ThenBy(part => part.CreatedAt))
         {
             <ChatPartView Part="part" ModelName="@ModelName" />
