@@ -14,6 +14,9 @@ internal sealed class TaskDialogTestHost : ComponentBase
     [Parameter] public Guid ProjectId { get; set; }
     [Inject] private IDialogService Dialogs { get; set; } = default!;
 
+    /// <summary>The dialog reference, so tests can assert how the dialog was dismissed.</summary>
+    public IDialogReference? Reference { get; private set; }
+
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
         builder.OpenComponent<MudDialogProvider>(0);
@@ -24,7 +27,7 @@ internal sealed class TaskDialogTestHost : ComponentBase
     {
         if (firstRender)
         {
-            await Dialogs.ShowAsync(
+            Reference = await Dialogs.ShowAsync(
                 typeof(TaskDialog),
                 "Task",
                 new DialogParameters { { nameof(TaskDialog.ProjectId), ProjectId } },

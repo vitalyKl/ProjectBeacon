@@ -9,50 +9,52 @@
 @inject EnqueueCommandHandler EnqueueCommand
 @inject GetCommandHandler GetCommand
 
-<MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">@L["HowToAddModel"]</MudText>
-<MudSelect T="ModelBackendType" Value="_type" ValueChanged="OnTypeChanged" Label="@L["Type"]" Variant="Variant.Outlined" Margin="Margin.Dense">
-    <MudSelectItem Value="ModelBackendType.LlamaCpp">@L["BackendLlamaCpp"]</MudSelectItem>
-    <MudSelectItem Value="ModelBackendType.FreeToken">@L["BackendFreeToken"]</MudSelectItem>
-    <MudSelectItem Value="ModelBackendType.OpenAiCompatible">@L["BackendOpenAiCompatible"]</MudSelectItem>
-</MudSelect>
-<MudTextField @bind-Value="_name" Label="@L["ModelName"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
-@if (_type == ModelBackendType.LlamaCpp)
-{
-    @if (DeviceId is null)
+<div class="beacon-dialog-body">
+    <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">@L["HowToAddModel"]</MudText>
+    <MudSelect T="ModelBackendType" Value="_type" ValueChanged="OnTypeChanged" Label="@L["Type"]" Variant="Variant.Outlined" Margin="Margin.Dense">
+        <MudSelectItem Value="ModelBackendType.LlamaCpp">@L["BackendLlamaCpp"]</MudSelectItem>
+        <MudSelectItem Value="ModelBackendType.FreeToken">@L["BackendFreeToken"]</MudSelectItem>
+        <MudSelectItem Value="ModelBackendType.OpenAiCompatible">@L["BackendOpenAiCompatible"]</MudSelectItem>
+    </MudSelect>
+    <MudTextField @bind-Value="_name" Label="@L["ModelName"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+    @if (_type == ModelBackendType.LlamaCpp)
     {
-        <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@L["NeedProjectFolderForGguf"]</MudAlert>
+        @if (DeviceId is null)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@L["NeedProjectFolderForGguf"]</MudAlert>
+        }
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="mt-2" OnClick="ScanGguf" Disabled="_saving || DeviceId is null">@L["PickGguf"]</MudButton>
+        @if (_ggufs.Count > 0)
+        {
+            <MudSelect T="string" Value="_gguf" ValueChanged="OnGgufChanged" Label="@L["PickGguf"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
+                @foreach (var file in _ggufs)
+                {
+                    <MudSelectItem Value="@file.Path">@file.Name</MudSelectItem>
+                }
+            </MudSelect>
+        }
     }
-    <MudButton Variant="Variant.Outlined" Size="Size.Small" Class="mt-2" OnClick="ScanGguf" Disabled="_saving || DeviceId is null">@L["PickGguf"]</MudButton>
-    @if (_ggufs.Count > 0)
-    {
-        <MudSelect T="string" Value="_gguf" ValueChanged="OnGgufChanged" Label="@L["PickGguf"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2">
-            @foreach (var file in _ggufs)
+    <MudNumericField T="int" @bind-Value="_contextSize" Label="@L["ContextSize"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
+    <MudExpansionPanels Class="mt-3" Elevation="0">
+        <MudExpansionPanel Text="@L["Advanced"]">
+            @if (_type == ModelBackendType.LlamaCpp)
             {
-                <MudSelectItem Value="@file.Path">@file.Name</MudSelectItem>
+                <MudTextField @bind-Value="_launchCommand" Label="@L["LaunchCommand"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@LaunchHint" />
             }
-        </MudSelect>
-    }
-}
-<MudNumericField T="int" @bind-Value="_contextSize" Label="@L["ContextSize"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
-<MudExpansionPanels Class="mt-3" Elevation="0">
-    <MudExpansionPanel Text="@L["Advanced"]">
-        @if (_type == ModelBackendType.LlamaCpp)
-        {
-            <MudTextField @bind-Value="_launchCommand" Label="@L["LaunchCommand"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@LaunchHint" />
-        }
-        else
-        {
-            <MudTextField @bind-Value="_providerModelId" Label="@L["ProviderModelId"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@L["ProviderModelIdHint"]" />
-        }
-        <MudNumericField T="int" @bind-Value="_ttl" Label="@L["Ttl"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
-        <MudSwitch @bind-Value="_concurrent" Label="@L["LoadWithOthers"]" Color="Color.Primary" Class="mt-3" />
-        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["LoadWithOthersHint"]</MudText>
-        <MudTextField @bind-Value="_extraFlags" Label="@L["ExtraFlags"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
-        <MudTextField @bind-Value="_note" Label="@L["ModelNote"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@L["ModelNoteHint"]" />
-    </MudExpansionPanel>
-</MudExpansionPanels>
+            else
+            {
+                <MudTextField @bind-Value="_providerModelId" Label="@L["ProviderModelId"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@L["ProviderModelIdHint"]" />
+            }
+            <MudNumericField T="int" @bind-Value="_ttl" Label="@L["Ttl"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" Min="0" />
+            <MudSwitch @bind-Value="_concurrent" Label="@L["LoadWithOthers"]" Color="Color.Primary" Class="mt-3" />
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["LoadWithOthersHint"]</MudText>
+            <MudTextField @bind-Value="_extraFlags" Label="@L["ExtraFlags"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+            <MudTextField @bind-Value="_note" Label="@L["ModelNote"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" HelperText="@L["ModelNoteHint"]" />
+        </MudExpansionPanel>
+    </MudExpansionPanels>
+</div>
 <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-4">
-    <MudButton Variant="Variant.Text" OnClick="Cancel">@L["Cancel"]</MudButton>
+    <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_saving">@L["Cancel"]</MudButton>
     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="_saving">@L["Save"]</MudButton>
 </MudStack>
 
@@ -93,7 +95,12 @@
 
     private string LaunchHint => _type == ModelBackendType.LlamaCpp ? L["PickGgufFirst"].Value : L["LaunchCommandHint"].Value;
 
-    private void Cancel() => Dialog?.Cancel();
+    private void Cancel()
+    {
+        if (_saving)
+            return;
+        Dialog?.Cancel();
+    }
 
     private void OnTypeChanged(ModelBackendType type) => _type = type;
 

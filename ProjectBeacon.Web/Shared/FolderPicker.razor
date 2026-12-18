@@ -6,22 +6,10 @@
 @inject EnqueueCommandHandler EnqueueCommand
 @inject GetCommandHandler GetCommand
 
-@if (AdvancedPath)
-{
-    <MudStack Spacing="1">
-        <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(Path) ? L["NoFolderSelected"].Value : Path)</MudText>
-        <div>
-            <MudButton Variant="Variant.Outlined" OnClick="Browse" Disabled="Disabled || _busy || DeviceId is not { }">@L["Browse"]</MudButton>
-        </div>
-    </MudStack>
-}
-else
-{
-    <MudStack Row="true" AlignItems="AlignItems.End" Spacing="2">
-        <MudTextField T="string" InputId="@FolderInputId" Value="@Path" ValueChanged="OnPathChanged" Label="@Label" Placeholder="@L["FolderExample"]" Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" Class="flex-grow-1" Disabled="Disabled" />
-        <MudButton Variant="Variant.Outlined" OnClick="Browse" Disabled="Disabled || _busy || DeviceId is not { }">@L["Browse"]</MudButton>
-    </MudStack>
-}
+<MudStack Row="true" AlignItems="AlignItems.End" Spacing="2">
+    <MudTextField T="string" InputId="@FolderInputId" Value="@Path" ValueChanged="OnPathChanged" Label="@Label" Placeholder="@L["FolderExample"]" Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" Class="flex-grow-1" Disabled="Disabled" />
+    <MudButton Variant="Variant.Outlined" OnClick="Browse" Disabled="Disabled || _busy || DeviceId is not { }">@L["Browse"]</MudButton>
+</MudStack>
 @if (_listing is not null)
 {
     <MudPaper Outlined="true" Class="mt-3 pa-3">
@@ -42,14 +30,6 @@ else
         </MudList>
     </MudPaper>
 }
-@if (AdvancedPath)
-{
-    <MudExpansionPanels Elevation="0" Class="beacon-expand mt-2">
-        <MudExpansionPanel Text="@L["AdvancedDiagnostics"]">
-            <MudTextField T="string" InputId="@FolderInputId" Value="@Path" ValueChanged="OnPathChanged" Label="@Label" Placeholder="@L["FolderExample"]" Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" Disabled="Disabled" />
-        </MudExpansionPanel>
-    </MudExpansionPanels>
-}
 @if (!string.IsNullOrEmpty(_phase))
 {
     <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">@_phase</MudText>
@@ -66,7 +46,6 @@ else
     [Parameter] public EventCallback<string> PathChanged { get; set; }
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public string? Label { get; set; }
-    [Parameter] public bool AdvancedPath { get; set; }
     [Parameter] public string RootKind { get; set; } = "projects";
 
     private bool _busy;

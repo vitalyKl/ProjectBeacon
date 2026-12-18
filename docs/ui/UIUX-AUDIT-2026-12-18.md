@@ -95,12 +95,12 @@ surface (primary/secondary/supporting) с лимитом primary-зон; еди�
 | PB-01 | Критично | Формы | Тихие no-op сабмиты: Save() молча возвращается при невалидных полях | PipelineDialog.razor:153; TaskDialog.razor:117-120; ProjectLabelsPanel.razor:121; ProjectMembersPanel.razor:236-239 | 4 | закрыт (#619) |
 | PB-02 | Критично | Формы | Auth-формы без клиентской валидации; 429 отдаёт сырой JSON | Register.razor:28-30; Reset.razor:26-30; Forgot.razor:26; AuthRateLimiter.cs:22-25; Login.razor:80-86 | 4 | закрыт (#619) |
 | PB-03 | Средне | Формы | Нет EditForm/MudForm/ValidationMessage; Required="true" только рисует звёздочку | репозиторий целиком | 4 | закрыт (#619, каркас + формы батча 4) |
-| PB-04 | Средне | Формы | Диалоги без autofocus первого поля, Enter-to-submit, CloseOnEscapeKey | RenameChatSessionDialog.razor:9-13 и все ShowAsync-диалоги | 4 | план |
+| PB-04 | Средне | Формы | Диалоги без autofocus первого поля, Enter-to-submit, CloseOnEscapeKey | RenameChatSessionDialog.razor:9-13 и все ShowAsync-диалоги | 4 | закрыт (#620, RenameChatSessionDialog + паттерн; остальные ShowAsync-диалоги — follow-up) |
 | PB-05 | Средне | Формы | Пароли: нет show/hide и подсказок надёжности; autocomplete; bootstrap-токен в password | Register.razor:28-30; Reset.razor:26; Bootstrap.razor:55-60 | 4 | план |
-| PB-06 | Средне | Формы | FolderPicker прячет вводимое поле пути в AdvancedDiagnostics | Shared/FolderPicker.razor:11-16,47-52 | 4 | план |
-| PB-07 | Средне | Формы | Нет внутренней прокрутки тела диалога — высокие диалоги выходят за вьюпорт | BackendDialog.razor:37-53 | 4 | план |
+| PB-06 | Средне | Формы | FolderPicker прячет вводимое поле пути в AdvancedDiagnostics | Shared/FolderPicker.razor:11-16,47-52 | 4 | закрыт (#620) |
+| PB-07 | Средне | Формы | Нет внутренней прокрутки тела диалога — высокие диалоги выходят за вьюпорт | BackendDialog.razor:37-53 | 4 | закрыт (#620) |
 | PB-08 | Средне | Формы | RenameChatSessionDialog: Save без Disabled; FullWidth=false (единственный) | RenameChatSessionDialog.razor:12,29; Chat.razor:376 | 1 | закрыт (#616) |
-| PB-09 | Низко | Формы | Cancel активна во время _saving | TaskDialog.razor:61; PipelineDialog.razor:68 и др. | 4 | план |
+| PB-09 | Низко | Формы | Cancel активна во время _saving | TaskDialog.razor:61; PipelineDialog.razor:68 и др. | 4 | закрыт (#620) |
 | PB-10 | Низко | Формы | MarkdownEditor без тулбара и шорткатов | Shared/MarkdownEditor.razor | 11 | план |
 | PB-11 | Низко | Формы | Поле сгенерированного пароля Bootstrap без Label | Bootstrap.razor:33 | 4 | план |
 | PB-12 | Критично | Деструктивные | Пять операций без подтверждения: удаление шага, отзыв ревьюера, снятие роли оператора (инвалидация сессий), сброс профиля агента, одобрение proposal (включая Delete) | TaskDetail.razor:1756,1241; Admin/Operators.razor:215; AgentProfiles.razor:195; Proposals/Inbox.razor:315,982 | 2 | закрыт (#617) |
@@ -150,6 +150,7 @@ surface (primary/secondary/supporting) с лимитом primary-зон; еди�
 | PB-56 | Низко | Навигация | Мобильное «Ещё»: 15+ пунктов плоским списком | MainLayout.razor:225-274 | 11 | план |
 | PB-57 | Низко | Навигация | Группы навигации не совпадают с URL-структурой | MainLayout.razor:100-188 | 11 | план |
 | PB-58 | Низко | Навигация | Внутристраничные якоря `href="#id"` резолвятся относительно `<base href="/">` в корень сайта и уводят с текущей страницы (обнаружено холодным review батча 1; та же ловушка, что была в skip-link PB-21) | Organizations.razor:164-172; Roadmap.razor:82,84 | 11 | план |
+| PB-59 | Средне | Локализация | 13 ключей, референсящихся в коде через `L["..."]`, отсутствуют во всех пяти resx — UI рендерит сырые CamelCase-имена ключей (особен заметно для ru/de/ja/zh); обнаружено холодным review батча 4a, проверено по коду и resx | Organization.razor:122,156,210 (RemoveMember/Joined/Expires); Roadmap.razor:84,158,434 (Milestones); ProjectManage.razor:517,525,552,1724,1746 (NoProjectRuntimes/Capabilities/DetachRuntimeAction/DetachRuntimeConfirm/RuntimeDetached); ProjectMembersPanel.razor:100,328,344 (RemoveMember/ConfirmRemoveProjectMember/ProjectMemberRemoved); Workstations.razor:213,217,221 (InstallPackage); ChatDock.razor:55 (WaitingPipelineTasks) | 6 | план |
 
 ## 6. Верификация находок перед исправлением (2026-12-18)
 

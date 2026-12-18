@@ -60,7 +60,7 @@
     }
 </MudForm>
 <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-4">
-    <MudButton Variant="Variant.Text" OnClick="Cancel">@L["Cancel"]</MudButton>
+    <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="_saving">@L["Cancel"]</MudButton>
     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="_saving">@L["Save"]</MudButton>
 </MudStack>
 
@@ -115,7 +115,12 @@
         _milestoneId = Task.MilestoneId;
     }
 
-    private void Cancel() => Dialog?.Cancel();
+    private void Cancel()
+    {
+        if (_saving)
+            return;
+        Dialog?.Cancel();
+    }
 
     private async Task Save()
     {
