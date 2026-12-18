@@ -178,6 +178,40 @@ public sealed class RateLimitPartitioningHttpTests
         Assert.Equal(HttpStatusCode.TooManyRequests, (await PostAsync(client, null)).StatusCode);
     }
 
+    [Fact]
+    public async Task CookieLoginFormPost_HtmlAccept_RedirectsToLoginOnRateLimit()
+    {
+        await using var app = await BuildAppAsync();
+        using var client = app.GetTestClient();
+
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.OK, (await PostCookieLoginFormAsync(client, "/v1/auth/cookie-login", browserAccept: true)).StatusCode);
+
+        // A browser form POST must be redirected back to the login page, not shown raw problem+json.
+        var blocked = await PostCookieLoginFormAsync(client, "/v1/auth/cookie-login", browserAccept: true);
+        Assert.Equal(HttpStatusCode.Redirect, blocked.StatusCode);
+        Assert.Equal("/login?error=rate_limited", blocked.Headers.Location!.ToString());
+
+        // API clients without an HTML Accept header still receive the 429 problem+json.
+        var apiBlocked = await PostCookieLoginFormAsync(client, "/v1/auth/cookie-login", browserAccept: false);
+        Assert.Equal(HttpStatusCode.TooManyRequests, apiBlocked.StatusCode);
+        Assert.Contains("application/problem+json", apiBlocked.Content.Headers.ContentType!.ToString());
+    }
+
+    [Fact]
+    public async Task ControlCookieLoginFormPost_HtmlAccept_RedirectsToControlLoginOnRateLimit()
+    {
+        await using var app = await BuildAppAsync();
+        using var client = app.GetTestClient();
+
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.OK, (await PostCookieLoginFormAsync(client, "/v1/auth/control-cookie-login", browserAccept: true)).StatusCode);
+
+        var blocked = await PostCookieLoginFormAsync(client, "/v1/auth/control-cookie-login", browserAccept: true);
+        Assert.Equal(HttpStatusCode.Redirect, blocked.StatusCode);
+        Assert.Equal("/control/login?error=rate_limited", blocked.Headers.Location!.ToString());
+    }
+
     private static async Task<WebApplication> BuildApiTokenAppAsync()
     {
         var builder = WebApplication.CreateBuilder();
@@ -272,6 +306,9 @@ public sealed class RateLimitPartitioningHttpTests
         app.MapPost("/auth-test", () => Results.Ok()).RequireRateLimiting("auth");
         app.MapGet("/auth-read-test", () => Results.Ok()).RequireRateLimiting("auth-read");
         app.MapPut("/attachment-upload-test", () => Results.Ok()).RequireRateLimiting("attachment-upload");
+        // The cookie-login form endpoints the limiter redirects browser form POSTs to on rejection.
+        app.MapPost("/v1/auth/cookie-login", () => Results.Ok()).RequireRateLimiting("auth");
+        app.MapPost("/v1/auth/control-cookie-login", () => Results.Ok()).RequireRateLimiting("auth");
 
         await app.StartAsync();
         return app;
@@ -313,6 +350,17 @@ public sealed class RateLimitPartitioningHttpTests
             request.Headers.Add("X-Forwarded-For", forwardedFor);
         if (userId is not null)
             request.Headers.Add("X-Test-User", userId);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> PostCookieLoginFormAsync(
+        HttpClient client,
+        string path,
+        bool browserAccept)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        if (browserAccept)
+            request.Headers.Add("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
         return await client.SendAsync(request);
     }
 }

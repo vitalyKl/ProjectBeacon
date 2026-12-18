@@ -12,6 +12,16 @@ using Microsoft.AspNetCore.RateLimiting;
 /// </summary>
 public static class AuthRateLimiter
 {
+    /// <summary>
+    /// Cookie-login form endpoints whose browser form submissions are redirected back to
+    /// the login page on rejection instead of receiving a raw problem+json body.
+    /// </summary>
+    private static readonly Dictionary<string, string> CookieLoginFormRedirects = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["/v1/auth/cookie-login"] = "/login?error=rate_limited",
+        ["/v1/auth/control-cookie-login"] = "/control/login?error=rate_limited"
+    };
+
     public static void Configure(
         RateLimiterOptions options,
         int permitLimit,
@@ -20,13 +30,27 @@ public static class AuthRateLimiter
         int attachmentUploadPermitLimit = 10)
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-        options.OnRejected = (ctx, ct) => new ValueTask(ProblemJson.WriteAsync(
-            ctx.HttpContext,
-            StatusCodes.Status429TooManyRequests,
-            "Too Many Requests",
-            "https://tools.ietf.org/html/rfc6585#section-4",
-            "Too many requests.",
-            ct));
+        options.OnRejected = (ctx, ct) =>
+        {
+            // The cookie-login pages submit plain browser forms: a problem+json body would
+            // render as raw JSON. Send those navigations back to the matching login page
+            // with an error code the page maps to a localized message. API clients still
+            // receive the 429 problem+json.
+            var request = ctx.HttpContext.Request;
+            if (IsCookieLoginFormPost(request)
+                && CookieLoginFormRedirects.TryGetValue(request.Path.Value ?? string.Empty, out var redirectTo))
+            {
+                ctx.HttpContext.Response.Redirect(redirectTo);
+                return new ValueTask(Task.CompletedTask);
+            }
+            return new ValueTask(ProblemJson.WriteAsync(
+                ctx.HttpContext,
+                StatusCodes.Status429TooManyRequests,
+                "Too Many Requests",
+                "https://tools.ietf.org/html/rfc6585#section-4",
+                "Too many requests.",
+                ct));
+        };
 
         // The global limiter supplies an independent client-IP bucket. It only activates
         // on endpoints that opted into one of the named policies below.
@@ -59,6 +83,15 @@ public static class AuthRateLimiter
         options.AddPolicy("attachment-upload", context =>
             UserPartition(context, "attachment-upload", attachmentUploadPermitLimit, windowSeconds));
     }
+
+    /// <summary>
+    /// True for the browser form POSTs to the cookie-login endpoints. Those navigations
+    /// expect HTML back, so rejection must redirect instead of writing problem+json.
+    /// </summary>
+    private static bool IsCookieLoginFormPost(HttpRequest request) =>
+        request.Method == HttpMethods.Post
+        && request.Headers.Accept.Any(value =>
+            value is not null && value.Contains("text/html", StringComparison.OrdinalIgnoreCase));
 
     private static RateLimitPartition<string> UserPartition(
         HttpContext context,

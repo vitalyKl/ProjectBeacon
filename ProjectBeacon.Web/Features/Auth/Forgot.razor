@@ -23,10 +23,12 @@
     }
     else
     {
-        <MudTextField @bind-Value="_email" Label="@L["Email"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-4" />
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="_loading" Class="w-100">
-            @(_loading ? L["Loading"] : L["ForgotPassword"])
-        </MudButton>
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_email" Label="@L["Email"]" Required="true" RequiredError="@L["EmailRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-4" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="_loading" Class="w-100">
+                @(_loading ? L["Loading"] : L["ForgotPassword"])
+            </MudButton>
+        </MudForm>
     }
 
     @if (!string.IsNullOrEmpty(_error))
@@ -36,6 +38,7 @@
 </MudPaper>
 
 @code {
+    private MudForm _form = default!;
     private string _email = string.Empty;
     private bool _sent;
     private bool _loading;
@@ -43,6 +46,9 @@
 
     private async Task Submit()
     {
+        await _form.ValidateAsync();
+        if (!_form.IsValid)
+            return;
         _error = null;
         _loading = true;
         try

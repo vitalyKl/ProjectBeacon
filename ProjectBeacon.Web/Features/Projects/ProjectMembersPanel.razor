@@ -21,8 +21,9 @@
         @if (CanManage)
         {
             <div class="beacon-form" data-testid="project-members-invite-controls">
+                <MudForm @ref="_form">
                 <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Class="mb-3">
-                    <MudTextField @bind-Value="_inviteEmail" Label="@L["Email"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudTextField @bind-Value="_inviteEmail" Label="@L["Email"]" Required="true" RequiredError="@L["EmailRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" />
                     <MudSelect T="MemberRole" @bind-Value="_inviteRole" Label="@L["Role"]" Variant="Variant.Outlined" Margin="Margin.Dense">
                         <MudSelectItem Value="@MemberRole.Member">@L["RoleMember"]</MudSelectItem>
                         <MudSelectItem Value="@MemberRole.Admin">@L["RoleAdmin"]</MudSelectItem>
@@ -33,6 +34,7 @@
                     </MudSelect>
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SendInvite" Disabled="Busy">@L["InviteMember"]</MudButton>
                 </MudStack>
+                </MudForm>
             </div>
         }
         @if (!string.IsNullOrEmpty(_inviteUrl))
@@ -150,6 +152,7 @@ else if (_permissionChecked)
     [Parameter] public bool Busy { get; set; }
     [Parameter] public EventCallback<bool> BusyChanged { get; set; }
 
+    private MudForm _form = default!;
     private List<ProjectMemberDto> _members = [];
     private List<InviteListDto> _invites = [];
     private string _inviteEmail = string.Empty;
@@ -234,8 +237,10 @@ else if (_permissionChecked)
     {
         if (!CanManage
             || ProjectId is not { } projectId
-            || string.IsNullOrWhiteSpace(_inviteEmail)
             || Busy)
+            return;
+        await _form.ValidateAsync();
+        if (!_form.IsValid)
             return;
         if (!CanGrantOwner && _inviteRole == MemberRole.Owner)
             _inviteRole = MemberRole.Member;

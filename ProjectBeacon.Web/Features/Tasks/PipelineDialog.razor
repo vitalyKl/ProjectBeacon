@@ -10,59 +10,71 @@
 @inject ApprovePipelineHandler ApprovePipeline
 @inject ForceClosePipelineHandler ForceClosePipeline
 
-@switch (Params.Mode)
-{
-    case PipelineDialogMode.CreateSubtask:
-        <MudSelect T="string" @bind-Value="_profileKey" Label="@L["SubtaskProfile"]"
-                   Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
-            <MudSelectItem Value="@string.Empty">@L["NoProfile"]</MudSelectItem>
-            @foreach (var profile in BuiltInAgentProfiles.All)
+<MudForm @ref="_form">
+    @switch (Params.Mode)
+    {
+        case PipelineDialogMode.CreateSubtask:
+            <MudSelect T="string" @bind-Value="_profileKey" Label="@L["SubtaskProfile"]"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                <MudSelectItem Value="@string.Empty">@L["NoProfile"]</MudSelectItem>
+                @foreach (var profile in BuiltInAgentProfiles.All)
+                {
+                    <MudSelectItem Value="@profile.Key">@ProfileName(profile) (@profile.Key)</MudSelectItem>
+                }
+            </MudSelect>
+            @if (SelectedProfile is { } selectedProfile)
             {
-                <MudSelectItem Value="@profile.Key">@ProfileName(profile) (@profile.Key)</MudSelectItem>
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@ProfileDescription(selectedProfile)</MudAlert>
+                @if (selectedProfile.PathPolicy == AgentProfilePathPolicy.FromPlanner)
+                {
+                    <MudTextField @bind-Value="_allowedPaths" Label="@L["AllowedPaths"]" HelperText="@L["AllowedPathsHint"]"
+                                  Required="true" RequiredError="@L["AllowedPathsRequired"].Value"
+                                  Validation="@(new Func<string, IEnumerable<string>>(AllowedPathsValidation))"
+                                  Lines="3" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
+                }
+                else if (selectedProfile.PathPolicy == AgentProfilePathPolicy.Defaults)
+                {
+                    <MudText Typo="Typo.caption" Class="mt-2">@L["ExecutionProfileDefaultPaths"]: @string.Join(", ", selectedProfile.DefaultPaths)</MudText>
+                }
             }
-        </MudSelect>
-        @if (SelectedProfile is { } selectedProfile)
-        {
-            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@ProfileDescription(selectedProfile)</MudAlert>
-            @if (selectedProfile.PathPolicy == AgentProfilePathPolicy.FromPlanner)
-            {
-                <MudTextField @bind-Value="_allowedPaths" Label="@L["AllowedPaths"]" HelperText="@L["AllowedPathsHint"]"
-                              Lines="3" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
-            }
-            else if (selectedProfile.PathPolicy == AgentProfilePathPolicy.Defaults)
-            {
-                <MudText Typo="Typo.caption" Class="mt-2">@L["ExecutionProfileDefaultPaths"]: @string.Join(", ", selectedProfile.DefaultPaths)</MudText>
-            }
-        }
-        <MarkdownEditor @bind-Value="_instructions" Label="@L["Instructions"]" Lines="4" Class="mt-3" />
-        break;
-    case PipelineDialogMode.ReportResult:
-        <MudTextField @bind-Value="_diffRef" Label="@L["DiffRef"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
-        <MarkdownEditor @bind-Value="_summary" Label="@L["Summary"]" Lines="4" Class="mt-3" />
-        break;
-    case PipelineDialogMode.FailSubtask:
-        <MudTextField @bind-Value="_reason" Label="@L["Reason"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" />
-        break;
-    case PipelineDialogMode.ReviewApprove:
-        <MudTextField @bind-Value="_note" Label="@L["Note"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" />
-        break;
-    case PipelineDialogMode.ReviewReopen:
-        <MudSelect T="SubtaskDto" @bind-Value="_reopenTarget" Label="@L["Subtask"]" Variant="Variant.Outlined" Margin="Margin.Dense">
-            @foreach (var subtask in Reopenable)
-            {
-                <MudSelectItem Value="@subtask">@SubtaskLabel(subtask)</MudSelectItem>
-            }
-        </MudSelect>
-        <MudTextField @bind-Value="_note" Label="@L["Note"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
-        break;
-    case PipelineDialogMode.ConfirmClose:
-        <MudTextField @bind-Value="_note" Label="@L["Note"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@L["ConfirmCloseHint"]" />
-        break;
-    case PipelineDialogMode.ForceClose:
-        <MudAlert Severity="Severity.Warning">@L["ForceCloseWarning"]</MudAlert>
-        <MudTextField @bind-Value="_reason" Label="@L["Reason"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
-        break;
-}
+            <MarkdownEditor @bind-Value="_instructions" Label="@L["Instructions"]" Lines="4" Class="mt-3"
+                            Required="true" RequiredError="@L["InstructionsRequired"].Value" />
+            break;
+        case PipelineDialogMode.ReportResult:
+            <MudTextField @bind-Value="_diffRef" Label="@L["DiffRef"]" Required="true" RequiredError="@L["DiffRefRequired"].Value"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+            <MarkdownEditor @bind-Value="_summary" Label="@L["Summary"]" Lines="4" Class="mt-3"
+                            Required="true" RequiredError="@L["SummaryRequired"].Value" />
+            break;
+        case PipelineDialogMode.FailSubtask:
+            <MudTextField @bind-Value="_reason" Label="@L["Reason"]" Required="true" RequiredError="@L["ReasonRequired"].Value"
+                          Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            break;
+        case PipelineDialogMode.ReviewApprove:
+            <MudTextField @bind-Value="_note" Label="@L["Note"]" Required="true" RequiredError="@L["NoteRequired"].Value"
+                          Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            break;
+        case PipelineDialogMode.ReviewReopen:
+            <MudSelect T="SubtaskDto" @bind-Value="_reopenTarget" Label="@L["Subtask"]" Required="true" RequiredError="@L["SubtaskRequired"].Value"
+                       Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var subtask in Reopenable)
+                {
+                    <MudSelectItem Value="@subtask">@SubtaskLabel(subtask)</MudSelectItem>
+                }
+            </MudSelect>
+            <MudTextField @bind-Value="_note" Label="@L["Note"]" Required="true" RequiredError="@L["NoteRequired"].Value"
+                          Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+            break;
+        case PipelineDialogMode.ConfirmClose:
+            <MudTextField @bind-Value="_note" Label="@L["Note"]" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" HelperText="@L["ConfirmCloseHint"]" />
+            break;
+        case PipelineDialogMode.ForceClose:
+            <MudAlert Severity="Severity.Warning">@L["ForceCloseWarning"]</MudAlert>
+            <MudTextField @bind-Value="_reason" Label="@L["Reason"]" Required="true" RequiredError="@L["ReasonRequired"].Value"
+                          Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+            break;
+    }
+</MudForm>
 
 <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mt-4">
     <MudButton Variant="Variant.Text" OnClick="Cancel">@L["Cancel"]</MudButton>
@@ -75,6 +87,7 @@
     [CascadingParameter] private IMudDialogInstance? Dialog { get; set; }
     [Parameter] public PipelineDialogParams Params { get; set; } = default!;
 
+    private MudForm _form = default!;
     private string _instructions = string.Empty;
     private string _profileKey = string.Empty;
     private string _allowedPaths = string.Empty;
@@ -126,6 +139,12 @@
         : _allowedPaths.Split(new[] { '\r', '\n', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
+    // Mirrors the pre-validation rule: a FromPlanner profile needs at least one parsed path.
+    private IEnumerable<string> AllowedPathsValidation(string value) =>
+        string.IsNullOrWhiteSpace(value) || ParsedAllowedPaths is { Count: > 0 }
+            ? []
+            : [L["AllowedPathsRequired"].Value];
+
     private IReadOnlyList<SubtaskDto> Reopenable =>
         Params.Subtasks?.Where(s => s.Status is SubtaskStatus.Done or SubtaskStatus.Failed).ToList()
         ?? new List<SubtaskDto>();
@@ -135,22 +154,14 @@
 
     private void Cancel() => Dialog?.Cancel();
 
-    private bool IsValid => Params.Mode switch
-    {
-        PipelineDialogMode.CreateSubtask => !string.IsNullOrWhiteSpace(_instructions)
-            && (SelectedProfile?.PathPolicy != AgentProfilePathPolicy.FromPlanner || ParsedAllowedPaths is { Count: > 0 }),
-        PipelineDialogMode.ReportResult => !string.IsNullOrWhiteSpace(_diffRef) && !string.IsNullOrWhiteSpace(_summary),
-        PipelineDialogMode.FailSubtask => !string.IsNullOrWhiteSpace(_reason),
-        PipelineDialogMode.ReviewApprove => !string.IsNullOrWhiteSpace(_note),
-        PipelineDialogMode.ReviewReopen => !string.IsNullOrWhiteSpace(_note) && _reopenTarget is not null,
-        PipelineDialogMode.ConfirmClose => true,
-        PipelineDialogMode.ForceClose => !string.IsNullOrWhiteSpace(_reason),
-        _ => false
-    };
-
     private async Task Save()
     {
-        if (_saving || !IsValid) return;
+        if (_saving) return;
+        // Per-mode required rules live on the fields above (the allowed-paths field only
+        // exists when the selected profile grants paths FromPlanner, so it is the only
+        // mode rule that depends on the profile). ValidateAsync surfaces them inline.
+        await _form.ValidateAsync();
+        if (!_form.IsValid) return;
         _saving = true;
         try
         {

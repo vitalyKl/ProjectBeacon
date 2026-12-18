@@ -18,9 +18,9 @@
     <h1 class="mud-typography mud-typography-h4 text-center mb-2">ProjectBeacon Control</h1>
     <MudText Typo="Typo.body2" Class="text-center mud-text-secondary mb-6">Platform operator access</MudText>
 
-    @if (_error)
+    @if (_errorMessage is not null)
     {
-        <MudAlert Severity="Severity.Error" Class="mb-4">@L["InvalidCredentials"]</MudAlert>
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
     }
 
     <form method="post" action="/v1/auth/control-cookie-login">
@@ -66,7 +66,7 @@
         ["autocomplete"] = "current-password"
     };
 
-    private bool _error;
+    private string? _errorMessage;
     private bool _blocked;
 
     protected override void OnInitialized()
@@ -80,6 +80,9 @@
 
         var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(
             Navigation.ToAbsoluteUri(Navigation.Uri).Query);
-        _error = query.ContainsKey("error");
+        if (query.TryGetValue("error", out var error))
+            _errorMessage = error.ToString() == "rate_limited"
+                ? L["RateLimited"].Value
+                : L["InvalidCredentials"].Value;
     }
 }

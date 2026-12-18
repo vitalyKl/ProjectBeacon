@@ -4424,4 +4424,47 @@
   </data>
   <data name="ReviewDraftConfirm" xml:space="preserve">
     <value>确定批准此草稿吗？更改将应用到项目上下文。</value>
-  </data></root>
+  </data>
+  <data name="TitleRequired" xml:space="preserve">
+    <value>请输入标题。</value>
+  </data>
+  <data name="InstructionsRequired" xml:space="preserve">
+    <value>请输入子任务说明。</value>
+  </data>
+  <data name="AllowedPathsRequired" xml:space="preserve">
+    <value>请至少输入一个允许的路径。</value>
+  </data>
+  <data name="DiffRefRequired" xml:space="preserve">
+    <value>请输入差异引用。</value>
+  </data>
+  <data name="SummaryRequired" xml:space="preserve">
+    <value>请输入结果摘要。</value>
+  </data>
+  <data name="ReasonRequired" xml:space="preserve">
+    <value>请输入原因。</value>
+  </data>
+  <data name="NoteRequired" xml:space="preserve">
+    <value>请输入备注。</value>
+  </data>
+  <data name="SubtaskRequired" xml:space="preserve">
+    <value>请选择子任务。</value>
+  </data>
+  <data name="LabelNameRequired" xml:space="preserve">
+    <value>请输入标签名称。</value>
+  </data>
+  <data name="EmailRequired" xml:space="preserve">
+    <value>请输入电子邮件地址。</value>
+  </data>
+  <data name="LoginRequired" xml:space="preserve">
+    <value>请输入用户名。</value>
+  </data>
+  <data name="PasswordRequired" xml:space="preserve">
+    <value>请输入密码。</value>
+  </data>
+  <data name="PasswordTooShort" xml:space="preserve">
+    <value>密码至少需要8个字符。</value>
+  </data>
+  <data name="RateLimited" xml:space="preserve">
+    <value>尝试次数过多。请稍等片刻，然后重试。</value>
+  </data>
+</root>

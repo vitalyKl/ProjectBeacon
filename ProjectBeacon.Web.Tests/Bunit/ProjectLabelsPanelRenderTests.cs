@@ -40,4 +40,21 @@ public sealed class ProjectLabelsPanelRenderTests : BUnitRenderBase
         Assert.NotEmpty(cut.FindAll("[data-testid='label-edit']"));
         Assert.NotEmpty(cut.FindAll("[data-testid='label-delete']"));
     }
+
+    [Fact]
+    public void ProjectOwner_EmptyLabelName_ShowsErrorAndCreatesNoLabel()
+    {
+        var project = DbContext.Projects.Single();
+        var labelsBefore = DbContext.Labels.Count();
+
+        var cut = Bunit.Render<Features.Projects.ProjectLabelsPanel>(parameters => parameters
+            .Add(component => component.ProjectId, project.Id)
+            .Add(component => component.Actor, ProjectBeacon.Application.Authorization.ActorContext.Anonymous)
+            .Add(component => component.CanManage, true));
+
+        cut.FindAll("[data-testid='label-save']").Single().Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Enter a label name.", cut.Markup));
+        Assert.Equal(labelsBefore, DbContext.Labels.Count());
+    }
 }

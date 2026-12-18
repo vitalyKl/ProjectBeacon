@@ -1,9 +1,10 @@
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
-<MudTabs Class="@EditorClass">
+<MudTabs Class="@EditorClass" KeepPanelsAlive="true">
     <MudTabPanel Text="@L["MarkdownEdit"]">
         <MudTextField T="string" Value="@Value" ValueChanged="OnValueChanged"
                       Label="@Label" Lines="@Lines" MaxLength="@(MaxLength ?? int.MaxValue)"
+                      Required="Required" RequiredError="@RequiredError"
                       Variant="Variant.Outlined" Margin="Margin.Dense" FullWidth="true"
                       Counter="@CounterValue" />
     </MudTabPanel>
@@ -19,6 +20,8 @@
     [Parameter] public int Lines { get; set; } = 6;
     [Parameter] public int? MaxLength { get; set; }
     [Parameter] public string? Class { get; set; }
+    [Parameter] public bool Required { get; set; }
+    [Parameter] public string RequiredError { get; set; } = string.Empty;
 
     private int CounterValue => MaxLength ?? 0;
     private string EditorClass => string.Join(" ", new[] { "beacon-markdown-editor", Class }

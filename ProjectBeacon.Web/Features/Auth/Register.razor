@@ -25,12 +25,16 @@
     }
     else
     {
-        <MudTextField @bind-Value="_login" Label="@L["Username"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
-        <MudTextField @bind-Value="_email" Label="@L["Email"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
-        <MudTextField @bind-Value="_password" Label="@L["Password"]" InputType="InputType.Password" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-4" />
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="_loading" Class="w-100">
-            @(_loading ? L["Loading"] : L["Register"])
-        </MudButton>
+        <MudForm @ref="_form">
+            <MudTextField @bind-Value="_login" Label="@L["Username"]" Required="true" RequiredError="@L["LoginRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+            <MudTextField @bind-Value="_email" Label="@L["Email"]" Required="true" RequiredError="@L["EmailRequired"].Value" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+            <MudTextField @bind-Value="_password" Label="@L["Password"]" InputType="InputType.Password" Required="true" RequiredError="@L["PasswordRequired"].Value"
+                          Validation="@(new Func<string, IEnumerable<string>>(PasswordValidation))"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-4" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Submit" Disabled="_loading" Class="w-100">
+                @(_loading ? L["Loading"] : L["Register"])
+            </MudButton>
+        </MudForm>
     }
 
     @if (!string.IsNullOrEmpty(_error))
@@ -45,6 +49,7 @@
 </MudPaper>
 
 @code {
+    private MudForm _form = default!;
     private string _login = string.Empty;
     private string _email = string.Empty;
     private string _password = string.Empty;
@@ -52,6 +57,12 @@
     private string? _error;
     private bool _loading;
     private bool _success;
+
+    // Mirrors RegisterHandler: the password must be at least 8 characters.
+    private IEnumerable<string> PasswordValidation(string value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length < 8
+            ? [L["PasswordTooShort"].Value]
+            : [];
 
     protected override void OnInitialized()
     {
@@ -66,6 +77,9 @@
 
     private async Task Submit()
     {
+        await _form.ValidateAsync();
+        if (!_form.IsValid)
+            return;
         _error = null;
         _loading = true;
         try
