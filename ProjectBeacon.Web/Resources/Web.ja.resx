@@ -4491,4 +4491,43 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="InitializingProjectOnWorkstation" xml:space="preserve">
     <value>プロジェクトをワークステーション上で初期化しています...</value>
   </data>
+  <data name="RemoveMember" xml:space="preserve">
+    <value>メンバーを削除</value>
+  </data>
+  <data name="Joined" xml:space="preserve">
+    <value>参加日</value>
+  </data>
+  <data name="Expires" xml:space="preserve">
+    <value>有効期限</value>
+  </data>
+  <data name="Milestones" xml:space="preserve">
+    <value>マイルストーン</value>
+  </data>
+  <data name="NoProjectRuntimes" xml:space="preserve">
+    <value>このプロジェクトには実行デバイスが接続されていません。</value>
+  </data>
+  <data name="Capabilities" xml:space="preserve">
+    <value>機能</value>
+  </data>
+  <data name="DetachRuntimeAction" xml:space="preserve">
+    <value>ランタイムを切り離す</value>
+  </data>
+  <data name="DetachRuntimeConfirm" xml:space="preserve">
+    <value>{0} をこのプロジェクトから切り離しますか？</value>
+  </data>
+  <data name="RuntimeDetached" xml:space="preserve">
+    <value>ランタイムを切り離しました。</value>
+  </data>
+  <data name="ConfirmRemoveProjectMember" xml:space="preserve">
+    <value>このプロジェクトからこのメンバーを削除しますか？</value>
+  </data>
+  <data name="ProjectMemberRemoved" xml:space="preserve">
+    <value>プロジェクトメンバーを削除しました。</value>
+  </data>
+  <data name="InstallPackage" xml:space="preserve">
+    <value>{0} をインストール</value>
+  </data>
+  <data name="WaitingPipelineTasks" xml:space="preserve">
+    <value>回答待ちのタスク</value>
+  </data>
 </root>

@@ -4460,4 +4460,43 @@
   <data name="InitializingProjectOnWorkstation" xml:space="preserve">
     <value>Инициализация проекта на рабочей станции...</value>
   </data>
+  <data name="RemoveMember" xml:space="preserve">
+    <value>Удалить участника</value>
+  </data>
+  <data name="Joined" xml:space="preserve">
+    <value>Дата вступления</value>
+  </data>
+  <data name="Expires" xml:space="preserve">
+    <value>Истекает</value>
+  </data>
+  <data name="Milestones" xml:space="preserve">
+    <value>Вехи</value>
+  </data>
+  <data name="NoProjectRuntimes" xml:space="preserve">
+    <value>К проекту не привязаны рабочие станции.</value>
+  </data>
+  <data name="Capabilities" xml:space="preserve">
+    <value>Возможности</value>
+  </data>
+  <data name="DetachRuntimeAction" xml:space="preserve">
+    <value>Отключить среду</value>
+  </data>
+  <data name="DetachRuntimeConfirm" xml:space="preserve">
+    <value>Отключить {0} от этого проекта?</value>
+  </data>
+  <data name="RuntimeDetached" xml:space="preserve">
+    <value>Среда отключена.</value>
+  </data>
+  <data name="ConfirmRemoveProjectMember" xml:space="preserve">
+    <value>Удалить этого участника из проекта?</value>
+  </data>
+  <data name="ProjectMemberRemoved" xml:space="preserve">
+    <value>Участник проекта удалён.</value>
+  </data>
+  <data name="InstallPackage" xml:space="preserve">
+    <value>Установить {0}</value>
+  </data>
+  <data name="WaitingPipelineTasks" xml:space="preserve">
+    <value>Задачи, ожидающие вашего ответа</value>
+  </data>
 </root>
