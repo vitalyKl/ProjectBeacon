@@ -415,3 +415,16 @@ body:has(.mud-layout:not(.control-layout)) {
         max-height: 34%;
     }
 }
+
+/* Short viewports (landscape phones, small split windows): the hero and bottom-tab regions are
+   capped at 34-36% each, which still reserves ~70% of the page and leaves the work area under ~30%.
+   Both regions scroll, so on short screens they hand that space back to the grid. (PB-41) */
+@media (max-height: 700px) {
+    .beacon-task-prelude {
+        max-height: 28%;
+    }
+
+    .beacon-task-page > .mud-tabs {
+        max-height: 28%;
+    }
+}
