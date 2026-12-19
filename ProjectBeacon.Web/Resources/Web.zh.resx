@@ -4899,4 +4899,338 @@
   <data name="BillingPrintGenerated" xml:space="preserve">
     <value>由 ProjectBeacon 于 {0} 生成</value>
   </data>
+  <data name="AdminOrgsTitle" xml:space="preserve">
+    <value>组织</value>
+  </data>
+  <data name="AdminOrgsLead" xml:space="preserve">
+    <value>客户组织、所有者邀请与 Alpha 访问。</value>
+  </data>
+  <data name="AdminOrgsNotAuthorized" xml:space="preserve">
+    <value>您没有查看组织的权限。</value>
+  </data>
+  <data name="AdminOrgsCreateHeading" xml:space="preserve">
+    <value>创建组织并邀请其所有者</value>
+  </data>
+  <data name="AdminOrgsOwnerEmailLabel" xml:space="preserve">
+    <value>所有者邮箱</value>
+  </data>
+  <data name="AdminOrgsDescriptionOptional" xml:space="preserve">
+    <value>描述（可选）</value>
+  </data>
+  <data name="AdminOrgsCreating" xml:space="preserve">
+    <value>正在创建…</value>
+  </data>
+  <data name="AdminOrgsCreateAndInvite" xml:space="preserve">
+    <value>创建并邀请所有者</value>
+  </data>
+  <data name="AdminOrgsCreatedAlert" xml:space="preserve">
+    <value>组织已创建。邀请链接仅在此处显示一次；如果邮件无法送达，请复制并与所有者分享。</value>
+  </data>
+  <data name="AdminOrgsOpenOrganization" xml:space="preserve">
+    <value>打开组织</value>
+  </data>
+  <data name="AdminOrgsListHeading" xml:space="preserve">
+    <value>客户组织</value>
+  </data>
+  <data name="AdminOrgsSearchPlaceholder" xml:space="preserve">
+    <value>名称或所有者邮箱</value>
+  </data>
+  <data name="AdminOrgsEmpty" xml:space="preserve">
+    <value>未找到组织。</value>
+  </data>
+  <data name="AdminOrgsLifecycle" xml:space="preserve">
+    <value>生命周期</value>
+  </data>
+  <data name="AdminOrgsRestricted" xml:space="preserve">
+    <value>受限</value>
+  </data>
+  <data name="AdminOrgsOwnerNotAssigned" xml:space="preserve">
+    <value>未分配</value>
+  </data>
+  <data name="AdminOrgsCount" xml:space="preserve">
+    <value>组织数：{0}</value>
+  </data>
+  <data name="AdminOrgsPageNumber" xml:space="preserve">
+    <value>第 {0} 页</value>
+  </data>
+  <data name="AdminOrgDetailNotAuthorized" xml:space="preserve">
+    <value>您没有查看此组织的权限。</value>
+  </data>
+  <data name="AdminOrgDetailLead" xml:space="preserve">
+    <value>客户信息、所有者邀请与 Alpha 访问。</value>
+  </data>
+  <data name="AdminOrgSectionsAriaLabel" xml:space="preserve">
+    <value>组织分区</value>
+  </data>
+  <data name="AdminOrgEntitlementsBillingNav" xml:space="preserve">
+    <value>权益与计费</value>
+  </data>
+  <data name="AdminOrgSuspendedAlert" xml:space="preserve">
+    <value>租户访问和邀请兑换已被阻止。客户数据将保留。此组织可重新激活或关闭。</value>
+  </data>
+  <data name="AdminOrgClosedAlert" xml:space="preserve">
+    <value>此组织已永久关闭。其项目、成员关系、设备和数据将保留；不允许重新激活。</value>
+  </data>
+  <data name="AdminOrgLifecycleReasonLabel" xml:space="preserve">
+    <value>生命周期变更原因</value>
+  </data>
+  <data name="AdminOrgSuspendAccess" xml:space="preserve">
+    <value>暂停访问</value>
+  </data>
+  <data name="AdminOrgReactivate" xml:space="preserve">
+    <value>重新激活</value>
+  </data>
+  <data name="AdminOrgClosePermanently" xml:space="preserve">
+    <value>永久关闭</value>
+  </data>
+  <data name="AdminOrgLifecycleCaption" xml:space="preserve">
+    <value>每次状态变更都需要当前的 TOTP 解锁。关闭是终止性的，且需要事先暂停。</value>
+  </data>
+  <data name="AdminOrgIdCaption" xml:space="preserve">
+    <value>组织 ID</value>
+  </data>
+  <data name="AdminOrgMembersRestricted" xml:space="preserve">
+    <value>您没有查看组织成员或邀请详情的权限。</value>
+  </data>
+  <data name="AdminOrgDisableWarning" xml:space="preserve">
+    <value>禁用账户会影响整个 ProjectBeacon 账户（跨所有组织），并使其活动会话失效。不仅限于此组织。</value>
+  </data>
+  <data name="AdminOrgNoMembers" xml:space="preserve">
+    <value>尚无成员加入此组织。</value>
+  </data>
+  <data name="AdminOrgLoginColumn" xml:space="preserve">
+    <value>登录名</value>
+  </data>
+  <data name="StatusDisabled" xml:space="preserve">
+    <value>已禁用</value>
+  </data>
+  <data name="StatusEnabled" xml:space="preserve">
+    <value>已启用</value>
+  </data>
+  <data name="AdminOrgPlatformOperator" xml:space="preserve">
+    <value>平台操作员</value>
+  </data>
+  <data name="AdminOrgOwnerInvitations" xml:space="preserve">
+    <value>所有者邀请</value>
+  </data>
+  <data name="AdminOrgInviteOwner" xml:space="preserve">
+    <value>邀请所有者</value>
+  </data>
+  <data name="AdminOrgInviteLinkShownOnce" xml:space="preserve">
+    <value>邀请链接（仅显示一次）：</value>
+  </data>
+  <data name="AdminOrgCreatedToast" xml:space="preserve">
+    <value>组织与所有者邀请已创建。</value>
+  </data>
+  <data name="AdminOrgOwnerInvitedToast" xml:space="preserve">
+    <value>所有者邀请已创建。</value>
+  </data>
+  <data name="AdminOrgRevokeInviteFailed" xml:space="preserve">
+    <value>无法撤销邀请。</value>
+  </data>
+  <data name="AdminOrgMemberRoleUpdated" xml:space="preserve">
+    <value>组织成员角色已更新。</value>
+  </data>
+  <data name="AdminOrgChangeAccountAccessTitle" xml:space="preserve">
+    <value>更改全局账户访问</value>
+  </data>
+  <data name="AdminOrgConfirmDisableAccount" xml:space="preserve">
+    <value>确定要禁用此账户吗？
+
+这将禁用全局用户账户、撤销其活动会话，并影响对所有组织的访问。该账户拥有的每个组织必须另有活动所有者。</value>
+  </data>
+  <data name="AdminOrgConfirmEnableAccount" xml:space="preserve">
+    <value>确定要启用此账户吗？
+
+这将重新启用全局用户账户，并恢复其登录所属所有组织的能力。</value>
+  </data>
+  <data name="AdminOrgDisableAccountYes" xml:space="preserve">
+    <value>禁用账户</value>
+  </data>
+  <data name="AdminOrgEnableAccountYes" xml:space="preserve">
+    <value>启用账户</value>
+  </data>
+  <data name="AdminOrgGlobalAccountDisabled" xml:space="preserve">
+    <value>全局账户已禁用。</value>
+  </data>
+  <data name="AdminOrgGlobalAccountEnabled" xml:space="preserve">
+    <value>全局账户已启用。</value>
+  </data>
+  <data name="AdminOrgReasonLengthWarning" xml:space="preserve">
+    <value>请输入 3 到 500 个字符的原因。</value>
+  </data>
+  <data name="AdminOrgsConfirmSuspend" xml:space="preserve">
+    <value>确定要暂停此组织吗？
+
+所有租户 API 和应用数据访问将被阻止。同一用户的其他组织不受影响。
+
+原因：{0}</value>
+  </data>
+  <data name="AdminOrgsConfirmReactivate" xml:space="preserve">
+    <value>确定要重新激活此组织吗？
+
+租户访问和邀请兑换将恢复。
+
+原因：{0}</value>
+  </data>
+  <data name="AdminOrgsConfirmClose" xml:space="preserve">
+    <value>确定要永久关闭此组织吗？
+
+关闭是永久性的。组织及其客户数据将保留，但访问无法恢复。
+
+原因：{0}</value>
+  </data>
+  <data name="AdminOrgLifecycleChangeTitle" xml:space="preserve">
+    <value>更改组织生命周期</value>
+  </data>
+  <data name="AdminOrgsLifecycleChanged" xml:space="preserve">
+    <value>组织生命周期已更改为 {0}。</value>
+  </data>
+  <data name="AdminOrgsLoadFailed" xml:space="preserve">
+    <value>无法加载组织。</value>
+  </data>
+  <data name="AdminOrgLimitsNotJsonObject" xml:space="preserve">
+    <value>限额必须是非负整数的 JSON 对象。</value>
+  </data>
+  <data name="AdminOrgLimitsNegative" xml:space="preserve">
+    <value>限额必须为非负数。</value>
+  </data>
+  <data name="AdminOrgEndsAtInvalid" xml:space="preserve">
+    <value>结束时间必须是有效的 ISO-8601 UTC 时间戳。</value>
+  </data>
+  <data name="AdminOrgAlphaGranted" xml:space="preserve">
+    <value>Alpha 访问已签发。</value>
+  </data>
+  <data name="AdminOrgSelectProductionPlan" xml:space="preserve">
+    <value>请选择一个有效的 Production 方案。</value>
+  </data>
+  <data name="AdminOrgPeriodEndInvalid" xml:space="preserve">
+    <value>周期结束必须是有效的、以 Z 或 +00:00 结尾的 ISO-8601 UTC 时间戳。</value>
+  </data>
+  <data name="AdminOrgPeriodEndRequired" xml:space="preserve">
+    <value>月度和年度方案必须明确指定当前周期结束时间。</value>
+  </data>
+  <data name="AdminOrgBillingReferenceInvalid" xml:space="preserve">
+    <value>请输入手工发票或收据参考号（1–128 个字符）。</value>
+  </data>
+  <data name="AdminOrgConversionReasonInvalid" xml:space="preserve">
+    <value>请输入转换原因（1–500 个字符）。</value>
+  </data>
+  <data name="AdminOrgConvertConfirmBody" xml:space="preserve">
+    <value>活动中的 Alpha 权益将被所选订阅方案替换。此操作会保留组织及其数据，且不能用于创建第二个活动订阅。是否继续？</value>
+  </data>
+  <data name="AdminOrgConvertYes" xml:space="preserve">
+    <value>转换</value>
+  </data>
+  <data name="AdminOrgConvertToProduction" xml:space="preserve">
+    <value>转换为 Production</value>
+  </data>
+  <data name="AdminOrgConvertedToast" xml:space="preserve">
+    <value>组织已转换为 Production。其身份和客户数据已保留。</value>
+  </data>
+  <data name="AdminOrgRevokeEntitlementFailed" xml:space="preserve">
+    <value>无法撤销 Alpha 访问。</value>
+  </data>
+  <data name="AdminOrgAlphaRevoked" xml:space="preserve">
+    <value>Alpha 访问已撤销。</value>
+  </data>
+  <data name="AdminOrgTotpRequired" xml:space="preserve">
+    <value>敏感操作需要有效的 TOTP 解锁。请在顶栏输入当前验证码。</value>
+  </data>
+  <data name="AdminPermissionLostReload" xml:space="preserve">
+    <value>操作员权限已不再可用。请重新加载 Control Plane 会话。</value>
+  </data>
+  <data name="AdminOrgEntitlementsRestricted" xml:space="preserve">
+    <value>您没有查看权益历史的权限。</value>
+  </data>
+  <data name="AdminOrgAlphaAccess" xml:space="preserve">
+    <value>Alpha 访问</value>
+  </data>
+  <data name="AdminOrgNoEntitlements" xml:space="preserve">
+    <value>尚未签发任何 Alpha 或操作员权益。</value>
+  </data>
+  <data name="AdminOrgEntitlementSource" xml:space="preserve">
+    <value>来源</value>
+  </data>
+  <data name="AdminOrgEntitlementStarts" xml:space="preserve">
+    <value>开始</value>
+  </data>
+  <data name="AdminOrgEntitlementEnds" xml:space="preserve">
+    <value>结束</value>
+  </data>
+  <data name="AdminOrgEntitlementFeatures" xml:space="preserve">
+    <value>功能</value>
+  </data>
+  <data name="AdminOrgEntitlementLimits" xml:space="preserve">
+    <value>限额</value>
+  </data>
+  <data name="AdminOrgNoExpiry" xml:space="preserve">
+    <value>无期限</value>
+  </data>
+  <data name="AdminOrgIssueRenewAlpha" xml:space="preserve">
+    <value>签发或续期 Alpha 访问</value>
+  </data>
+  <data name="AdminOrgGrantCaption" xml:space="preserve">
+    <value>新授权将替换任何活动或已排期的授权；早期记录保留在历史中。必需的 `core` 功能可启用租户 API 访问。其他功能键为产品专属门槛预留。</value>
+  </data>
+  <data name="AdminOrgFeatureKeysLabel" xml:space="preserve">
+    <value>功能键（逗号分隔）</value>
+  </data>
+  <data name="AdminOrgLimitsJsonLabel" xml:space="preserve">
+    <value>限额（JSON 对象）</value>
+  </data>
+  <data name="AdminOrgOperatorReasonLabel" xml:space="preserve">
+    <value>操作员原因</value>
+  </data>
+  <data name="AdminOrgEndsAtLabel" xml:space="preserve">
+    <value>结束时间 UTC（可选，ISO-8601）</value>
+  </data>
+  <data name="AdminOrgIssueAlpha" xml:space="preserve">
+    <value>签发 Alpha 访问</value>
+  </data>
+  <data name="AdminOrgConvertAlphaTitle" xml:space="preserve">
+    <value>将 Alpha 转换为 Production</value>
+  </data>
+  <data name="AdminOrgConvertInfoAlert" xml:space="preserve">
+    <value>此操作将保留组织及其数据，用订阅权益替换当前 Alpha 授权。计费参考号必须指向已有的手工发票或外部付款确认。ProjectBeacon 不会独立核实资金是否已收到。</value>
+  </data>
+  <data name="AdminOrgNoProductionPlans" xml:space="preserve">
+    <value>没有可用的 Production 方案。转换此组织前，请先在"计费方案"中创建或启用方案。</value>
+  </data>
+  <data name="AdminOrgOpenBillingPlans" xml:space="preserve">
+    <value>打开计费方案</value>
+  </data>
+  <data name="AdminOrgProductionPlanLabel" xml:space="preserve">
+    <value>Production 方案</value>
+  </data>
+  <data name="AdminOrgBillingReferenceLabel" xml:space="preserve">
+    <value>手工发票 / 收据参考号</value>
+  </data>
+  <data name="AdminOrgPeriodEndLabel" xml:space="preserve">
+    <value>当前周期结束 UTC（月度/年度方案必需）</value>
+  </data>
+  <data name="AdminOrgConversionReasonLabel" xml:space="preserve">
+    <value>转换原因</value>
+  </data>
+  <data name="AdminOrgShownCount" xml:space="preserve">
+    <value>显示 {1} 中的 {0}</value>
+  </data>
+  <data name="AdminOrgNoProjects" xml:space="preserve">
+    <value>此组织尚未创建任何项目。</value>
+  </data>
+  <data name="AdminOrgNoWorkstations" xml:space="preserve">
+    <value>此组织的成员尚未注册任何工作站守护进程。</value>
+  </data>
+  <data name="AdminOrgDeviceColumn" xml:space="preserve">
+    <value>设备</value>
+  </data>
+  <data name="AdminOrgRegistered" xml:space="preserve">
+    <value>已注册</value>
+  </data>
+  <data name="AdminOrgNever" xml:space="preserve">
+    <value>从未</value>
+  </data>
+  <data name="LastHeartbeat" xml:space="preserve">
+    <value>最后心跳</value>
+  </data>
 </root>
