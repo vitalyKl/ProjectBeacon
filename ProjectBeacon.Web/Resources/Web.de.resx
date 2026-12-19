@@ -4891,4 +4891,338 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="BillingPrintGenerated" xml:space="preserve">
     <value>Erstellt aus ProjectBeacon am {0}</value>
   </data>
+  <data name="AdminOrgsTitle" xml:space="preserve">
+    <value>Organisationen</value>
+  </data>
+  <data name="AdminOrgsLead" xml:space="preserve">
+    <value>Kundenorganisationen, Eigentümer-Einladungen und Alpha-Zugriff.</value>
+  </data>
+  <data name="AdminOrgsNotAuthorized" xml:space="preserve">
+    <value>Sie fehlen die Berechtigungen zum Anzeigen von Organisationen.</value>
+  </data>
+  <data name="AdminOrgsCreateHeading" xml:space="preserve">
+    <value>Organisation erstellen und ihren Eigentümer einladen</value>
+  </data>
+  <data name="AdminOrgsOwnerEmailLabel" xml:space="preserve">
+    <value>Eigentümer-E-Mail</value>
+  </data>
+  <data name="AdminOrgsDescriptionOptional" xml:space="preserve">
+    <value>Beschreibung (optional)</value>
+  </data>
+  <data name="AdminOrgsCreating" xml:space="preserve">
+    <value>Wird erstellt…</value>
+  </data>
+  <data name="AdminOrgsCreateAndInvite" xml:space="preserve">
+    <value>Erstellen und Eigentümer einladen</value>
+  </data>
+  <data name="AdminOrgsCreatedAlert" xml:space="preserve">
+    <value>Organisation erstellt. Der Einladungslink wird hier nur einmal angezeigt; kopieren Sie ihn und teilen Sie ihn mit dem Eigentümer, wenn keine E-Mail-Zustellung möglich ist.</value>
+  </data>
+  <data name="AdminOrgsOpenOrganization" xml:space="preserve">
+    <value>Organisation öffnen</value>
+  </data>
+  <data name="AdminOrgsListHeading" xml:space="preserve">
+    <value>Kundenorganisationen</value>
+  </data>
+  <data name="AdminOrgsSearchPlaceholder" xml:space="preserve">
+    <value>Name oder Eigentümer-E-Mail</value>
+  </data>
+  <data name="AdminOrgsEmpty" xml:space="preserve">
+    <value>Keine Organisationen gefunden.</value>
+  </data>
+  <data name="AdminOrgsLifecycle" xml:space="preserve">
+    <value>Lebenszyklus</value>
+  </data>
+  <data name="AdminOrgsRestricted" xml:space="preserve">
+    <value>Eingeschränkt</value>
+  </data>
+  <data name="AdminOrgsOwnerNotAssigned" xml:space="preserve">
+    <value>Nicht zugewiesen</value>
+  </data>
+  <data name="AdminOrgsCount" xml:space="preserve">
+    <value>Organisationen: {0}</value>
+  </data>
+  <data name="AdminOrgsPageNumber" xml:space="preserve">
+    <value>Seite {0}</value>
+  </data>
+  <data name="AdminOrgDetailNotAuthorized" xml:space="preserve">
+    <value>Sie fehlen die Berechtigungen zum Anzeigen dieser Organisation.</value>
+  </data>
+  <data name="AdminOrgDetailLead" xml:space="preserve">
+    <value>Kundeninformationen, Eigentümer-Einladungen und Alpha-Zugriff.</value>
+  </data>
+  <data name="AdminOrgSectionsAriaLabel" xml:space="preserve">
+    <value>Organisations-Abschnitte</value>
+  </data>
+  <data name="AdminOrgEntitlementsBillingNav" xml:space="preserve">
+    <value>Berechtigungen &amp; Abrechnung</value>
+  </data>
+  <data name="AdminOrgSuspendedAlert" xml:space="preserve">
+    <value>Tenant-Zugriff und Einladungseinlösung sind blockiert. Kundendaten bleiben erhalten. Diese Organisation kann reaktiviert oder geschlossen werden.</value>
+  </data>
+  <data name="AdminOrgClosedAlert" xml:space="preserve">
+    <value>Diese Organisation ist dauerhaft geschlossen. Projekte, Mitgliedschaften, Geräte und Daten bleiben erhalten; eine Reaktivierung ist nicht zulässig.</value>
+  </data>
+  <data name="AdminOrgLifecycleReasonLabel" xml:space="preserve">
+    <value>Grund für die Lebenszyklusänderung</value>
+  </data>
+  <data name="AdminOrgSuspendAccess" xml:space="preserve">
+    <value>Zugriff aussetzen</value>
+  </data>
+  <data name="AdminOrgReactivate" xml:space="preserve">
+    <value>Reaktivieren</value>
+  </data>
+  <data name="AdminOrgClosePermanently" xml:space="preserve">
+    <value>Dauerhaft schließen</value>
+  </data>
+  <data name="AdminOrgLifecycleCaption" xml:space="preserve">
+    <value>Jeder Übergang erfordert eine aktuelle TOTP-Freischaltung. Das Schließen ist endgültig und erfordert eine vorherige Aussetzung.</value>
+  </data>
+  <data name="AdminOrgIdCaption" xml:space="preserve">
+    <value>Organisations-ID</value>
+  </data>
+  <data name="AdminOrgMembersRestricted" xml:space="preserve">
+    <value>Sie fehlen die Berechtigungen zum Anzeigen von Organisationsmitgliedern oder Einladungsdetails.</value>
+  </data>
+  <data name="AdminOrgDisableWarning" xml:space="preserve">
+    <value>Das Deaktivieren eines Kontos betrifft das gesamte ProjectBeacon-Konto über alle Organisationen hinweg und invalidiert dessen aktive Sitzungen. Es ist nicht auf diese Organisation beschränkt.</value>
+  </data>
+  <data name="AdminOrgNoMembers" xml:space="preserve">
+    <value>Diese Organisation hat noch keine Mitglieder.</value>
+  </data>
+  <data name="AdminOrgLoginColumn" xml:space="preserve">
+    <value>Login</value>
+  </data>
+  <data name="StatusDisabled" xml:space="preserve">
+    <value>Deaktiviert</value>
+  </data>
+  <data name="StatusEnabled" xml:space="preserve">
+    <value>Aktiviert</value>
+  </data>
+  <data name="AdminOrgPlatformOperator" xml:space="preserve">
+    <value>Plattform-Operator</value>
+  </data>
+  <data name="AdminOrgOwnerInvitations" xml:space="preserve">
+    <value>Eigentümer-Einladungen</value>
+  </data>
+  <data name="AdminOrgInviteOwner" xml:space="preserve">
+    <value>Eigentümer einladen</value>
+  </data>
+  <data name="AdminOrgInviteLinkShownOnce" xml:space="preserve">
+    <value>Einladungslink (nur einmal angezeigt):</value>
+  </data>
+  <data name="AdminOrgCreatedToast" xml:space="preserve">
+    <value>Organisation und Eigentümer-Einladung erstellt.</value>
+  </data>
+  <data name="AdminOrgOwnerInvitedToast" xml:space="preserve">
+    <value>Eigentümer-Einladung erstellt.</value>
+  </data>
+  <data name="AdminOrgRevokeInviteFailed" xml:space="preserve">
+    <value>Einladung konnte nicht widerrufen werden.</value>
+  </data>
+  <data name="AdminOrgMemberRoleUpdated" xml:space="preserve">
+    <value>Rolle des Organisationsmitglieds aktualisiert.</value>
+  </data>
+  <data name="AdminOrgChangeAccountAccessTitle" xml:space="preserve">
+    <value>Globalen Kontozugriff ändern</value>
+  </data>
+  <data name="AdminOrgConfirmDisableAccount" xml:space="preserve">
+    <value>Möchten Sie dieses Konto wirklich deaktivieren?
+
+Dies deaktiviert das globale Benutzerkonto, widerruft dessen aktive Sitzungen und betrifft den Zugriff auf alle Organisationen. Jede Organisation in diesem Eigentum muss einen anderen aktiven Eigentümer haben.</value>
+  </data>
+  <data name="AdminOrgConfirmEnableAccount" xml:space="preserve">
+    <value>Möchten Sie dieses Konto wirklich aktivieren?
+
+Dies aktiviert das globale Benutzerkonto erneut und stellt dessen Anmeldefähigkeit für alle zugehörigen Organisationen wieder her.</value>
+  </data>
+  <data name="AdminOrgDisableAccountYes" xml:space="preserve">
+    <value>Konto deaktivieren</value>
+  </data>
+  <data name="AdminOrgEnableAccountYes" xml:space="preserve">
+    <value>Konto aktivieren</value>
+  </data>
+  <data name="AdminOrgGlobalAccountDisabled" xml:space="preserve">
+    <value>Globales Konto deaktiviert.</value>
+  </data>
+  <data name="AdminOrgGlobalAccountEnabled" xml:space="preserve">
+    <value>Globales Konto aktiviert.</value>
+  </data>
+  <data name="AdminOrgReasonLengthWarning" xml:space="preserve">
+    <value>Geben Sie einen Grund mit 3 bis 500 Zeichen ein.</value>
+  </data>
+  <data name="AdminOrgsConfirmSuspend" xml:space="preserve">
+    <value>Möchten Sie diese Organisation wirklich aussetzen?
+
+Der gesamte Tenant-API- und Anwendungsdatenzugriff wird blockiert. Andere Organisationen derselben Nutzer sind nicht betroffen.
+
+Grund: {0}</value>
+  </data>
+  <data name="AdminOrgsConfirmReactivate" xml:space="preserve">
+    <value>Möchten Sie diese Organisation wirklich reaktivieren?
+
+Tenant-Zugriff und Einladungseinlösung werden wiederhergestellt.
+
+Grund: {0}</value>
+  </data>
+  <data name="AdminOrgsConfirmClose" xml:space="preserve">
+    <value>Möchten Sie diese Organisation wirklich dauerhaft schließen?
+
+Das Schließen ist dauerhaft. Die Organisation und ihre Kundendaten bleiben erhalten, aber der Zugriff kann nicht wiederhergestellt werden.
+
+Grund: {0}</value>
+  </data>
+  <data name="AdminOrgLifecycleChangeTitle" xml:space="preserve">
+    <value>Lebenszyklus der Organisation ändern</value>
+  </data>
+  <data name="AdminOrgsLifecycleChanged" xml:space="preserve">
+    <value>Lebenszyklus der Organisation geändert zu {0}.</value>
+  </data>
+  <data name="AdminOrgsLoadFailed" xml:space="preserve">
+    <value>Organisation konnte nicht geladen werden.</value>
+  </data>
+  <data name="AdminOrgLimitsNotJsonObject" xml:space="preserve">
+    <value>Limits müssen ein JSON-Objekt aus nicht-negativen Ganzzahlen sein.</value>
+  </data>
+  <data name="AdminOrgLimitsNegative" xml:space="preserve">
+    <value>Limits müssen nicht-negativ sein.</value>
+  </data>
+  <data name="AdminOrgEndsAtInvalid" xml:space="preserve">
+    <value>Endzeit muss ein gültiger ISO-8601-UTC-Zeitstempel sein.</value>
+  </data>
+  <data name="AdminOrgAlphaGranted" xml:space="preserve">
+    <value>Alpha-Zugriff erteilt.</value>
+  </data>
+  <data name="AdminOrgSelectProductionPlan" xml:space="preserve">
+    <value>Wählen Sie einen aktiven Production-Plan.</value>
+  </data>
+  <data name="AdminOrgPeriodEndInvalid" xml:space="preserve">
+    <value>Der Periodenende muss ein gültiger ISO-8601-UTC-Zeitstempel sein, der auf Z oder +00:00 endet.</value>
+  </data>
+  <data name="AdminOrgPeriodEndRequired" xml:space="preserve">
+    <value>Monatliche und jährliche Pläne erfordern ein explizites aktuelles Periodenende.</value>
+  </data>
+  <data name="AdminOrgBillingReferenceInvalid" xml:space="preserve">
+    <value>Geben Sie einen manuellen Rechnungs- oder Beleg-Referenz ein (1–128 Zeichen).</value>
+  </data>
+  <data name="AdminOrgConversionReasonInvalid" xml:space="preserve">
+    <value>Geben Sie einen Konvertierungsgrund ein (1–500 Zeichen).</value>
+  </data>
+  <data name="AdminOrgConvertConfirmBody" xml:space="preserve">
+    <value>Die aktive Alpha-Berechtigung wird durch den ausgewählten Abonnement-Plan ersetzt. Dieser Vorgang bewahrt die Organisation und ihre Daten und kann nicht für eine zweite aktive Abrechnung verwendet werden. Fortfahren?</value>
+  </data>
+  <data name="AdminOrgConvertYes" xml:space="preserve">
+    <value>Konvertieren</value>
+  </data>
+  <data name="AdminOrgConvertToProduction" xml:space="preserve">
+    <value>Zu Production konvertieren</value>
+  </data>
+  <data name="AdminOrgConvertedToast" xml:space="preserve">
+    <value>Organisation zu Production konvertiert. Identität und Kundendaten wurden bewahrt.</value>
+  </data>
+  <data name="AdminOrgRevokeEntitlementFailed" xml:space="preserve">
+    <value>Alpha-Zugriff konnte nicht widerrufen werden.</value>
+  </data>
+  <data name="AdminOrgAlphaRevoked" xml:space="preserve">
+    <value>Alpha-Zugriff widerrufen.</value>
+  </data>
+  <data name="AdminOrgTotpRequired" xml:space="preserve">
+    <value>Sensible Änderungen erfordern eine aktive TOTP-Freischaltung. Geben Sie oben in der Leiste einen aktuellen Authenticator-Code ein.</value>
+  </data>
+  <data name="AdminPermissionLostReload" xml:space="preserve">
+    <value>Operator-Berechtigung ist nicht mehr verfügbar. Laden Sie die Control-Plane-Sitzung neu.</value>
+  </data>
+  <data name="AdminOrgEntitlementsRestricted" xml:space="preserve">
+    <value>Sie fehlen die Berechtigungen zum Anzeigen des Berechtigungsverlaufs.</value>
+  </data>
+  <data name="AdminOrgAlphaAccess" xml:space="preserve">
+    <value>Alpha-Zugriff</value>
+  </data>
+  <data name="AdminOrgNoEntitlements" xml:space="preserve">
+    <value>Es wurde keine Alpha- oder Operator-Berechtigung erteilt.</value>
+  </data>
+  <data name="AdminOrgEntitlementSource" xml:space="preserve">
+    <value>Quelle</value>
+  </data>
+  <data name="AdminOrgEntitlementStarts" xml:space="preserve">
+    <value>Beginnt</value>
+  </data>
+  <data name="AdminOrgEntitlementEnds" xml:space="preserve">
+    <value>Endet</value>
+  </data>
+  <data name="AdminOrgEntitlementFeatures" xml:space="preserve">
+    <value>Funktionen</value>
+  </data>
+  <data name="AdminOrgEntitlementLimits" xml:space="preserve">
+    <value>Limits</value>
+  </data>
+  <data name="AdminOrgNoExpiry" xml:space="preserve">
+    <value>Kein Ablauf</value>
+  </data>
+  <data name="AdminOrgIssueRenewAlpha" xml:space="preserve">
+    <value>Alpha-Zugriff erteilen oder verlängern</value>
+  </data>
+  <data name="AdminOrgGrantCaption" xml:space="preserve">
+    <value>Ein neuer Grant ersetzt jeden aktiven oder geplanten Grant; frühere Einträge bleiben im Verlauf. Die erforderliche `core`-Funktion aktiviert den Tenant-API-Zugriff. Zusätzliche Funktionsschlüssel sind für produktspezifische Gates reserviert.</value>
+  </data>
+  <data name="AdminOrgFeatureKeysLabel" xml:space="preserve">
+    <value>Funktions-Schlüssel (kommagetrennt)</value>
+  </data>
+  <data name="AdminOrgLimitsJsonLabel" xml:space="preserve">
+    <value>Limits (JSON-Objekt)</value>
+  </data>
+  <data name="AdminOrgOperatorReasonLabel" xml:space="preserve">
+    <value>Operator-Grund</value>
+  </data>
+  <data name="AdminOrgEndsAtLabel" xml:space="preserve">
+    <value>Endzeit UTC (optional, ISO-8601)</value>
+  </data>
+  <data name="AdminOrgIssueAlpha" xml:space="preserve">
+    <value>Alpha-Zugriff erteilen</value>
+  </data>
+  <data name="AdminOrgConvertAlphaTitle" xml:space="preserve">
+    <value>Alpha zu Production konvertieren</value>
+  </data>
+  <data name="AdminOrgConvertInfoAlert" xml:space="preserve">
+    <value>Dies bewahrt die Organisation und ihre Daten und ersetzt den aktuellen Alpha-Grant durch ein Abonnement-Berechtigung. Der Abrechnungs-Referenz muss auf eine bestehende manuelle Rechnung oder externe Zahlungsbestätigung verweisen. ProjectBeacon überprüft unabhängig nicht, ob Gelder eingegangen sind.</value>
+  </data>
+  <data name="AdminOrgNoProductionPlans" xml:space="preserve">
+    <value>Es gibt keine aktiven Production-Pläne. Erstellen oder aktivieren Sie einen Plan unter „Abrechnungspläne", bevor Sie diese Organisation konvertieren.</value>
+  </data>
+  <data name="AdminOrgOpenBillingPlans" xml:space="preserve">
+    <value>Abrechnungspläne öffnen</value>
+  </data>
+  <data name="AdminOrgProductionPlanLabel" xml:space="preserve">
+    <value>Production-Plan</value>
+  </data>
+  <data name="AdminOrgBillingReferenceLabel" xml:space="preserve">
+    <value>Manuelle Rechnungs- / Beleg-Referenz</value>
+  </data>
+  <data name="AdminOrgPeriodEndLabel" xml:space="preserve">
+    <value>Aktuelles Periodenende UTC (erforderlich für monatliche/jährliche Pläne)</value>
+  </data>
+  <data name="AdminOrgConversionReasonLabel" xml:space="preserve">
+    <value>Konvertierungsgrund</value>
+  </data>
+  <data name="AdminOrgShownCount" xml:space="preserve">
+    <value>{0} von {1} angezeigt</value>
+  </data>
+  <data name="AdminOrgNoProjects" xml:space="preserve">
+    <value>Für diese Organisation wurden noch keine Projekte erstellt.</value>
+  </data>
+  <data name="AdminOrgNoWorkstations" xml:space="preserve">
+    <value>Für die Mitglieder dieser Organisation sind keine Arbeitsplatz-Demons registriert.</value>
+  </data>
+  <data name="AdminOrgDeviceColumn" xml:space="preserve">
+    <value>Gerät</value>
+  </data>
+  <data name="AdminOrgRegistered" xml:space="preserve">
+    <value>Registriert</value>
+  </data>
+  <data name="AdminOrgNever" xml:space="preserve">
+    <value>Nie</value>
+  </data>
+  <data name="LastHeartbeat" xml:space="preserve">
+    <value>Letztes Heartbeat</value>
+  </data>
 </root>
