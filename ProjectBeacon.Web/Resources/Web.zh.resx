@@ -4491,4 +4491,43 @@
   <data name="InitializingProjectOnWorkstation" xml:space="preserve">
     <value>正在工作站上初始化项目...</value>
   </data>
+  <data name="RemoveMember" xml:space="preserve">
+    <value>移除成员</value>
+  </data>
+  <data name="Joined" xml:space="preserve">
+    <value>加入时间</value>
+  </data>
+  <data name="Expires" xml:space="preserve">
+    <value>到期时间</value>
+  </data>
+  <data name="Milestones" xml:space="preserve">
+    <value>里程碑</value>
+  </data>
+  <data name="NoProjectRuntimes" xml:space="preserve">
+    <value>此项目未连接任何运行设备。</value>
+  </data>
+  <data name="Capabilities" xml:space="preserve">
+    <value>功能</value>
+  </data>
+  <data name="DetachRuntimeAction" xml:space="preserve">
+    <value>分离运行时</value>
+  </data>
+  <data name="DetachRuntimeConfirm" xml:space="preserve">
+    <value>确定从此项目中分离 {0} 吗？</value>
+  </data>
+  <data name="RuntimeDetached" xml:space="preserve">
+    <value>运行时已分离。</value>
+  </data>
+  <data name="ConfirmRemoveProjectMember" xml:space="preserve">
+    <value>确定从此项目中移除该成员吗？</value>
+  </data>
+  <data name="ProjectMemberRemoved" xml:space="preserve">
+    <value>已移除项目成员。</value>
+  </data>
+  <data name="InstallPackage" xml:space="preserve">
+    <value>安装 {0}</value>
+  </data>
+  <data name="WaitingPipelineTasks" xml:space="preserve">
+    <value>等待您回答的任务</value>
+  </data>
 </root>

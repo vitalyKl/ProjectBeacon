@@ -4503,4 +4503,43 @@ No Beacon-hosted coding agent.</value>
   <data name="InitializingProjectOnWorkstation" xml:space="preserve">
     <value>Initializing the project on the workstation...</value>
   </data>
+  <data name="RemoveMember" xml:space="preserve">
+    <value>Remove member</value>
+  </data>
+  <data name="Joined" xml:space="preserve">
+    <value>Joined</value>
+  </data>
+  <data name="Expires" xml:space="preserve">
+    <value>Expires</value>
+  </data>
+  <data name="Milestones" xml:space="preserve">
+    <value>Milestones</value>
+  </data>
+  <data name="NoProjectRuntimes" xml:space="preserve">
+    <value>No runtimes attached to this project.</value>
+  </data>
+  <data name="Capabilities" xml:space="preserve">
+    <value>Capabilities</value>
+  </data>
+  <data name="DetachRuntimeAction" xml:space="preserve">
+    <value>Detach runtime</value>
+  </data>
+  <data name="DetachRuntimeConfirm" xml:space="preserve">
+    <value>Detach {0} from this project?</value>
+  </data>
+  <data name="RuntimeDetached" xml:space="preserve">
+    <value>Runtime detached.</value>
+  </data>
+  <data name="ConfirmRemoveProjectMember" xml:space="preserve">
+    <value>Remove this member from the project?</value>
+  </data>
+  <data name="ProjectMemberRemoved" xml:space="preserve">
+    <value>Project member removed.</value>
+  </data>
+  <data name="InstallPackage" xml:space="preserve">
+    <value>Install {0}</value>
+  </data>
+  <data name="WaitingPipelineTasks" xml:space="preserve">
+    <value>Tasks waiting for your answer</value>
+  </data>
 </root>
