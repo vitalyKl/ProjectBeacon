@@ -5202,4 +5202,358 @@
   <data name="LastHeartbeat" xml:space="preserve">
     <value>Последний сигнал</value>
   </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Удалить</value>
+  </data>
+  <data name="AdminEmailTitle" xml:space="preserve">
+    <value>Исходящая почта</value>
+  </data>
+  <data name="AdminEmailLead" xml:space="preserve">
+    <value>Общеплатформенная конфигурация SMTP для приглашений в организации/проекты и сообщений сброса пароля.</value>
+  </data>
+  <data name="AdminEmailNotAuthorized" xml:space="preserve">
+    <value>У вас нет прав для просмотра почтовых настроек платформы.</value>
+  </data>
+  <data name="AdminEmailSmtpHeading" xml:space="preserve">
+    <value>Конфигурация SMTP</value>
+  </data>
+  <data name="AdminEmailEnableCheckbox" xml:space="preserve">
+    <value>Включить исходящую почту</value>
+  </data>
+  <data name="AdminEmailHostLabel" xml:space="preserve">
+    <value>SMTP-хост</value>
+  </data>
+  <data name="AdminEmailPortLabel" xml:space="preserve">
+    <value>Порт</value>
+  </data>
+  <data name="AdminEmailUsernameLabel" xml:space="preserve">
+    <value>Имя пользователя SMTP</value>
+  </data>
+  <data name="AdminEmailFromLabel" xml:space="preserve">
+    <value>Адрес отправителя</value>
+  </data>
+  <data name="AdminEmailPasswordLabel" xml:space="preserve">
+    <value>Пароль SMTP</value>
+  </data>
+  <data name="AdminEmailPasswordKeepLabel" xml:space="preserve">
+    <value>Пароль SMTP (пусто — оставить текущий)</value>
+  </data>
+  <data name="AdminEmailPasswordCaption" xml:space="preserve">
+    <value>Сохранённый пароль зашифрован и никогда не отображается.</value>
+  </data>
+  <data name="AdminEmailStartTls" xml:space="preserve">
+    <value>Использовать STARTTLS</value>
+  </data>
+  <data name="AdminEmailClearPassword" xml:space="preserve">
+    <value>Очистить сохранённый пароль</value>
+  </data>
+  <data name="AdminEmailSourceCaption" xml:space="preserve">
+    <value>Источник конфигурации: {0}. Порт 587 с STARTTLS рекомендован. Порт 25 без STARTTLS поддерживается только для доверенного реле без SMTP-аутентификации. Аутентифицированный SMTP требует STARTTLS. Неявный TLS на порту 465 не поддерживается текущим SMTP-транспортом.</value>
+  </data>
+  <data name="AdminEmailLastUpdated" xml:space="preserve">
+    <value>Последнее обновление:</value>
+  </data>
+  <data name="AdminEmailSaving" xml:space="preserve">
+    <value>Сохранение…</value>
+  </data>
+  <data name="AdminEmailSaveSettings" xml:space="preserve">
+    <value>Сохранить настройки</value>
+  </data>
+  <data name="AdminEmailConnectionCheckHeading" xml:space="preserve">
+    <value>Проверка SMTP-соединения</value>
+  </data>
+  <data name="AdminEmailConnectionCheckLead" xml:space="preserve">
+    <value>Открывает SMTP-соединение, согласует STARTTLS при включении и проходит аутентификацию при настроенных учётных данных. Письмо не отправляется.</value>
+  </data>
+  <data name="AdminEmailChecking" xml:space="preserve">
+    <value>Проверка…</value>
+  </data>
+  <data name="AdminEmailTestConnection" xml:space="preserve">
+    <value>Проверить соединение</value>
+  </data>
+  <data name="AdminEmailTestHeading" xml:space="preserve">
+    <value>Тестовое письмо</value>
+  </data>
+  <data name="AdminEmailTestLead" xml:space="preserve">
+    <value>Отправляет настоящее сообщение, чтобы проверить, что SMTP-реле принимает исходящую почту.</value>
+  </data>
+  <data name="AdminEmailTestRecipientLabel" xml:space="preserve">
+    <value>Отправить тестовое письмо на</value>
+  </data>
+  <data name="AdminEmailSending" xml:space="preserve">
+    <value>Отправка…</value>
+  </data>
+  <data name="AdminEmailSendTest" xml:space="preserve">
+    <value>Отправить тестовое письмо</value>
+  </data>
+  <data name="AdminEmailRecentHeading" xml:space="preserve">
+    <value>Последние попытки доставки</value>
+  </data>
+  <data name="AdminEmailNoLogs" xml:space="preserve">
+    <value>Попыток доставки почты пока не записано.</value>
+  </data>
+  <data name="AdminEmailLogTime" xml:space="preserve">
+    <value>Время</value>
+  </data>
+  <data name="AdminEmailLogRecipient" xml:space="preserve">
+    <value>Получатель</value>
+  </data>
+  <data name="AdminEmailLogPurpose" xml:space="preserve">
+    <value>Назначение</value>
+  </data>
+  <data name="AdminEmailLogResult" xml:space="preserve">
+    <value>Результат</value>
+  </data>
+  <data name="AdminEmailLogErrorCode" xml:space="preserve">
+    <value>Код ошибки</value>
+  </data>
+  <data name="AdminEmailSavedToast" xml:space="preserve">
+    <value>Настройки SMTP сохранены.</value>
+  </data>
+  <data name="AdminEmailConnectionOk" xml:space="preserve">
+    <value>SMTP-соединение и аутентификация выполнены успешно.</value>
+  </data>
+  <data name="AdminEmailTestSent" xml:space="preserve">
+    <value>Тестовое письмо принято SMTP-сервером.</value>
+  </data>
+  <data name="AdminEmailTotpRequired" xml:space="preserve">
+    <value>Изменения SMTP и тестовые сообщения требуют активной разблокировки TOTP. Введите текущий код аутентификатора на верхней панели.</value>
+  </data>
+  <data name="AdminOpsTitle" xml:space="preserve">
+    <value>Операции</value>
+  </data>
+  <data name="AdminOpsLead" xml:space="preserve">
+    <value>Сигналы активности процессов Customer Web, Control Plane, API и Worker. Каждый процесс приложения сообщает независимо каждые 30 секунд и помечается устаревшим через 90 секунд без обновления.</value>
+  </data>
+  <data name="AdminOpsReadRequired" xml:space="preserve">
+    <value>Требуется разрешение OperationsRead.</value>
+  </data>
+  <data name="AdminOpsServiceInstances" xml:space="preserve">
+    <value>Экземпляры сервисов</value>
+  </data>
+  <data name="AdminOpsHealthyCount" xml:space="preserve">
+    <value>Исправных: {0}</value>
+  </data>
+  <data name="AdminOpsStaleCount" xml:space="preserve">
+    <value>Устарело: {0}</value>
+  </data>
+  <data name="AdminOpsObserved" xml:space="preserve">
+    <value>Зафиксировано</value>
+  </data>
+  <data name="AdminOpsRefreshing" xml:space="preserve">
+    <value>Обновление…</value>
+  </data>
+  <data name="AdminOpsEmpty" xml:space="preserve">
+    <value>Сигналы активности сервисов пока не записаны. Убедитесь, что процессы Web, API и Worker запущены с включённой платформенной службой сигналов активности.</value>
+  </data>
+  <data name="AdminOpsServiceColumn" xml:space="preserve">
+    <value>Сервис</value>
+  </data>
+  <data name="AdminOpsEnvironmentColumn" xml:space="preserve">
+    <value>Окружение</value>
+  </data>
+  <data name="AdminOpsVersionColumn" xml:space="preserve">
+    <value>Версия</value>
+  </data>
+  <data name="AdminOpsInstanceColumn" xml:space="preserve">
+    <value>Экземпляр</value>
+  </data>
+  <data name="AdminOpsStartedColumn" xml:space="preserve">
+    <value>Запущен</value>
+  </data>
+  <data name="AdminOpsStatusStale" xml:space="preserve">
+    <value>Устарел</value>
+  </data>
+  <data name="AdminOpsLogsHeading" xml:space="preserve">
+    <value>Ограниченные журналы контейнеров</value>
+  </data>
+  <data name="AdminOpsLogsLead" xml:space="preserve">
+    <value>Доступ имеет отдельное разрешение и аудируется. Вывод может содержать данные клиентов или секреты; используйте его только для реагирования на инциденты.</value>
+  </data>
+  <data name="AdminOpsTailLines" xml:space="preserve">
+    <value>Последние строки</value>
+  </data>
+  <data name="AdminOpsLoadLogs" xml:space="preserve">
+    <value>Загрузить журналы</value>
+  </data>
+  <data name="AdminOpsLinesReturned" xml:space="preserve">
+    <value>Строк: {0}</value>
+  </data>
+  <data name="AdminOpsLogsEmpty" xml:space="preserve">
+    <value>Для этого сервиса не найдено недавних записей журнала.</value>
+  </data>
+  <data name="AdminOpsLogsRevoked" xml:space="preserve">
+    <value>Разрешение ContainerLogsRead больше недоступно. Перезагрузите страницу после восстановления разрешения оператором.</value>
+  </data>
+  <data name="AdminOpsInfoAlert" xml:space="preserve">
+    <value>Метаданные процессов собираются отдельно от агента ограниченных журналов. У агента нет доступа к Docker socket, базе данных или публичному порту; доступны только JSON-журналы Web, Control Plane, Worker и Migrate из белого списка.</value>
+  </data>
+  <data name="AdminOpsReadRequiredOverview" xml:space="preserve">
+    <value>Для обзора операций требуется разрешение OperationsRead.</value>
+  </data>
+  <data name="AdminOpsPermissionLost" xml:space="preserve">
+    <value>Разрешение OperationsRead больше недоступно. Перезагрузите сессию Control Plane.</value>
+  </data>
+  <data name="AdminOpsLoadFailed" xml:space="preserve">
+    <value>Не удалось загрузить состояние сервисов платформы.</value>
+  </data>
+  <data name="AdminOpsLogsReadRequired" xml:space="preserve">
+    <value>Требуется разрешение ContainerLogsRead.</value>
+  </data>
+  <data name="AdminOpsLogsLoadFailed" xml:space="preserve">
+    <value>Не удалось загрузить ограниченные журналы контейнеров.</value>
+  </data>
+  <data name="AdminOperatorNavName" xml:space="preserve">
+    <value>Операторы</value>
+  </data>
+  <data name="AdminOperatorTitle" xml:space="preserve">
+    <value>Аккаунты операторов</value>
+  </data>
+  <data name="AdminOperatorLead" xml:space="preserve">
+    <value>Назначайте существующим аккаунтам ProjectBeacon роли Control Plane по принципу минимальных привилегий. Изменения ролей завершают существующие сессии целевого аккаунта.</value>
+  </data>
+  <data name="AdminOperatorNotAuthorized" xml:space="preserve">
+    <value>Управлять ролями операторов может только авторизованный SystemAdministrator.</value>
+  </data>
+  <data name="AdminOperatorWarning" xml:space="preserve">
+    <value>Сохранение или удаление роли требует текущей разблокировки TOTP. Нельзя изменить собственную роль, понизить последнего активного SystemAdministrator или назначить роль отключённому аккаунту.</value>
+  </data>
+  <data name="AdminOperatorAccountsHeading" xml:space="preserve">
+    <value>Аккаунты</value>
+  </data>
+  <data name="AdminOperatorSearchPlaceholder" xml:space="preserve">
+    <value>Поиск по логину или email</value>
+  </data>
+  <data name="AdminOperatorEmpty" xml:space="preserve">
+    <value>Подходящие аккаунты не найдены.</value>
+  </data>
+  <data name="AdminOperatorCurrentRole" xml:space="preserve">
+    <value>Текущая роль</value>
+  </data>
+  <data name="AdminOperatorAccountStatus" xml:space="preserve">
+    <value>Состояние аккаунта</value>
+  </data>
+  <data name="AdminOperatorAssignRole" xml:space="preserve">
+    <value>Назначить роль</value>
+  </data>
+  <data name="AdminOperatorCustomerAccount" xml:space="preserve">
+    <value>Аккаунт клиента</value>
+  </data>
+  <data name="AdminOperatorNotEnabled" xml:space="preserve">
+    <value>Не включён</value>
+  </data>
+  <data name="AdminOperatorSaving" xml:space="preserve">
+    <value>Сохранение…</value>
+  </data>
+  <data name="AdminOperatorLimitCaption" xml:space="preserve">
+    <value>Показаны до 500 аккаунтов. Новоназначенные операторы должны настроить TOTP в разделе «Безопасность», прежде чем использовать расширенные функции.</value>
+  </data>
+  <data name="AdminOperatorAssignFailed" xml:space="preserve">
+    <value>Не удалось назначить роль оператора.</value>
+  </data>
+  <data name="AdminOperatorRoleSaved" xml:space="preserve">
+    <value>Роль оператора сохранена. Предыдущие сессии аккаунта завершены.</value>
+  </data>
+  <data name="AdminOperatorRemoveFailed" xml:space="preserve">
+    <value>Не удалось удалить роль оператора.</value>
+  </data>
+  <data name="AdminOperatorAccessRemoved" xml:space="preserve">
+    <value>Доступ оператора удалён. Предыдущие сессии аккаунта завершены.</value>
+  </data>
+  <data name="AdminOperatorTotpRequired" xml:space="preserve">
+    <value>Изменения ролей операторов требуют текущей разблокировки TOTP.</value>
+  </data>
+  <data name="AdminOperatorNotAuthorizedToast" xml:space="preserve">
+    <value>Только SystemAdministrator может управлять ролями операторов.</value>
+  </data>
+  <data name="AdminSecurityNavName" xml:space="preserve">
+    <value>Безопасность</value>
+  </data>
+  <data name="AdminSecurityTitle" xml:space="preserve">
+    <value>Безопасность оператора</value>
+  </data>
+  <data name="AdminSecurityLead" xml:space="preserve">
+    <value>Настройте аутентификатор для этого аккаунта оператора. Конфиденциальные изменения Control Plane требуют свежей проверки TOTP и разблокируются на десять минут.</value>
+  </data>
+  <data name="AdminSecurityNotAuthorized" xml:space="preserve">
+    <value>У вас нет прав для управления безопасностью оператора.</value>
+  </data>
+  <data name="AdminSecurityAuthenticatorEnabled" xml:space="preserve">
+    <value>Аутентификатор включён</value>
+  </data>
+  <data name="AdminSecurityActiveInfo" xml:space="preserve">
+    <value>Аутентификатор активен. Введите его текущий шестизначный код на верхней панели Control Plane, чтобы разблокировать конфиденциальные операции на десять минут.</value>
+  </data>
+  <data name="AdminSecurityRecoveryCodes" xml:space="preserve">
+    <value>Коды восстановления</value>
+  </data>
+  <data name="AdminSecurityRecoveryWarning" xml:space="preserve">
+    <value>Эти коды показываются только один раз. Сохраните их в надёжном месте. Каждый код можно использовать один раз, а после восстановления все остальные коды отзываются.</value>
+  </data>
+  <data name="AdminSecurityRecoveryRemain" xml:space="preserve">
+    <value>Осталось {0} кодов восстановления. Сгенерируйте новый набор, чтобы заменить все существующие коды.</value>
+  </data>
+  <data name="AdminSecurityUnlockBeforeReplace" xml:space="preserve">
+    <value>Разблокируйте Control Plane на десять минут кодом аутентификатора на верхней панели, прежде чем заменять коды восстановления.</value>
+  </data>
+  <data name="AdminSecurityReplaceCodes" xml:space="preserve">
+    <value>Заменить коды восстановления</value>
+  </data>
+  <data name="AdminSecurityLostAccess" xml:space="preserve">
+    <value>Потеряли доступ к аутентификатору?</value>
+  </data>
+  <data name="AdminSecurityLostAccessBody" xml:space="preserve">
+    <value>Используйте один сохранённый код восстановления, чтобы отключить этот аутентификатор. Все остальные коды восстановления и все активные сессии будут отозваны. Войдите снова и настройте новый аутентификатор.</value>
+  </data>
+  <data name="AdminSecurityRecoveryCodeLabel" xml:space="preserve">
+    <value>Одноразовый код восстановления</value>
+  </data>
+  <data name="AdminSecurityUseRecoveryCode" xml:space="preserve">
+    <value>Использовать код восстановления и выйти</value>
+  </data>
+  <data name="AdminSecurityFinishSetup" xml:space="preserve">
+    <value>Завершите настройку аутентификатора</value>
+  </data>
+  <data name="AdminSecurityFinishSetupBody" xml:space="preserve">
+    <value>Добавьте этот аккаунт в приложение-аутентификатор, затем введите шестизначный код, чтобы подтвердить настройку.</value>
+  </data>
+  <data name="AdminSecurityManualKey" xml:space="preserve">
+    <value>Ручной ключ настройки</value>
+  </data>
+  <data name="AdminSecurityConfirmAuthenticator" xml:space="preserve">
+    <value>Подтвердить аутентификатор</value>
+  </data>
+  <data name="AdminSecurityGenerateNewKey" xml:space="preserve">
+    <value>Создать новый ключ настройки</value>
+  </data>
+  <data name="AdminSecurityProtectHeading" xml:space="preserve">
+    <value>Защита действий оператора</value>
+  </data>
+  <data name="AdminSecurityProtectBody" xml:space="preserve">
+    <value>TOTP не включён для этого аккаунта. Настройте его, прежде чем создавать организации, отправлять приглашения, изменять Alpha-доступ или менять настройки SMTP.</value>
+  </data>
+  <data name="AdminSecuritySetupAuthenticator" xml:space="preserve">
+    <value>Настроить аутентификатор</value>
+  </data>
+  <data name="AdminSecurityEnterCode" xml:space="preserve">
+    <value>Введите шестизначный код аутентификатора.</value>
+  </data>
+  <data name="AdminSecurityEnabledToast" xml:space="preserve">
+    <value>Аутентификатор включён. Сохраните коды восстановления сейчас; они больше не будут показаны.</value>
+  </data>
+  <data name="AdminSecurityReplacedToast" xml:space="preserve">
+    <value>Коды восстановления заменены. Сохраните этот новый набор сейчас.</value>
+  </data>
+  <data name="AdminSecurityEnterRecoveryCode" xml:space="preserve">
+    <value>Введите один из сохранённых кодов восстановления.</value>
+  </data>
+  <data name="AdminSecurityDisabledToast" xml:space="preserve">
+    <value>Аутентификатор отключён, сессии отозваны. Войдите снова, чтобы зарегистрировать новый аутентификатор.</value>
+  </data>
+  <data name="AdminSecurityAccessLost" xml:space="preserve">
+    <value>Доступ оператора больше недоступен. Войдите снова.</value>
+  </data>
+  <data name="AdminSecurityUnlockRequired" xml:space="preserve">
+    <value>Разблокируйте Control Plane на десять минут, используя код аутентификатора на верхней панели.</value>
+  </data>
 </root>

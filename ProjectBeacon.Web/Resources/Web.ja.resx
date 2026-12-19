@@ -5233,4 +5233,358 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="LastHeartbeat" xml:space="preserve">
     <value>最終ハートビート</value>
   </data>
+  <data name="Remove" xml:space="preserve">
+    <value>削除</value>
+  </data>
+  <data name="AdminEmailTitle" xml:space="preserve">
+    <value>送信メール</value>
+  </data>
+  <data name="AdminEmailLead" xml:space="preserve">
+    <value>組織／プロジェクト招待とパスワードリセットメッセージ用のプラットフォーム全体の SMTP 設定。</value>
+  </data>
+  <data name="AdminEmailNotAuthorized" xml:space="preserve">
+    <value>プラットフォームのメール設定を表示する権限がありません。</value>
+  </data>
+  <data name="AdminEmailSmtpHeading" xml:space="preserve">
+    <value>SMTP 設定</value>
+  </data>
+  <data name="AdminEmailEnableCheckbox" xml:space="preserve">
+    <value>送信メールを有効にする</value>
+  </data>
+  <data name="AdminEmailHostLabel" xml:space="preserve">
+    <value>SMTP ホスト</value>
+  </data>
+  <data name="AdminEmailPortLabel" xml:space="preserve">
+    <value>ポート</value>
+  </data>
+  <data name="AdminEmailUsernameLabel" xml:space="preserve">
+    <value>SMTP ユーザー名</value>
+  </data>
+  <data name="AdminEmailFromLabel" xml:space="preserve">
+    <value>送信元アドレス</value>
+  </data>
+  <data name="AdminEmailPasswordLabel" xml:space="preserve">
+    <value>SMTP パスワード</value>
+  </data>
+  <data name="AdminEmailPasswordKeepLabel" xml:space="preserve">
+    <value>SMTP パスワード（空欄で現在維持）</value>
+  </data>
+  <data name="AdminEmailPasswordCaption" xml:space="preserve">
+    <value>保存されたパスワードは暗号化されており、一切表示されません。</value>
+  </data>
+  <data name="AdminEmailStartTls" xml:space="preserve">
+    <value>STARTTLS を使用する</value>
+  </data>
+  <data name="AdminEmailClearPassword" xml:space="preserve">
+    <value>保存済みパスワードを消去</value>
+  </data>
+  <data name="AdminEmailSourceCaption" xml:space="preserve">
+    <value>設定ソース: {0}。STARTTLS 付きポート 587 を推奨します。STARTTLS なしのポート 25 は SMTP 認証のない信頼されたリレー専用です。認証付き SMTP には STARTTLS が必要です。ポート 465 の暗黙 TLS は現在の SMTP トランスポートではサポートされていません。</value>
+  </data>
+  <data name="AdminEmailLastUpdated" xml:space="preserve">
+    <value>最終更新:</value>
+  </data>
+  <data name="AdminEmailSaving" xml:space="preserve">
+    <value>保存中…</value>
+  </data>
+  <data name="AdminEmailSaveSettings" xml:space="preserve">
+    <value>設定を保存</value>
+  </data>
+  <data name="AdminEmailConnectionCheckHeading" xml:space="preserve">
+    <value>SMTP 接続チェック</value>
+  </data>
+  <data name="AdminEmailConnectionCheckLead" xml:space="preserve">
+    <value>SMTP 接続を開き、有効時に STARTTLS をネゴシエーションし、認証情報が設定されている場合は認証を行います。メールは送信されません。</value>
+  </data>
+  <data name="AdminEmailChecking" xml:space="preserve">
+    <value>確認中…</value>
+  </data>
+  <data name="AdminEmailTestConnection" xml:space="preserve">
+    <value>接続をテスト</value>
+  </data>
+  <data name="AdminEmailTestHeading" xml:space="preserve">
+    <value>テストメール</value>
+  </data>
+  <data name="AdminEmailTestLead" xml:space="preserve">
+    <value>SMTP リレーが送信メールを受け付けるか検証するために実際のメッセージを送信します。</value>
+  </data>
+  <data name="AdminEmailTestRecipientLabel" xml:space="preserve">
+    <value>テストメールの送信先</value>
+  </data>
+  <data name="AdminEmailSending" xml:space="preserve">
+    <value>送信中…</value>
+  </data>
+  <data name="AdminEmailSendTest" xml:space="preserve">
+    <value>テストメールを送信</value>
+  </data>
+  <data name="AdminEmailRecentHeading" xml:space="preserve">
+    <value>最近の配信試行</value>
+  </data>
+  <data name="AdminEmailNoLogs" xml:space="preserve">
+    <value>メール配信の試行は記録されていません。</value>
+  </data>
+  <data name="AdminEmailLogTime" xml:space="preserve">
+    <value>時刻</value>
+  </data>
+  <data name="AdminEmailLogRecipient" xml:space="preserve">
+    <value>宛先</value>
+  </data>
+  <data name="AdminEmailLogPurpose" xml:space="preserve">
+    <value>目的</value>
+  </data>
+  <data name="AdminEmailLogResult" xml:space="preserve">
+    <value>結果</value>
+  </data>
+  <data name="AdminEmailLogErrorCode" xml:space="preserve">
+    <value>エラーコード</value>
+  </data>
+  <data name="AdminEmailSavedToast" xml:space="preserve">
+    <value>SMTP 設定を保存しました。</value>
+  </data>
+  <data name="AdminEmailConnectionOk" xml:space="preserve">
+    <value>SMTP 接続と認証が成功しました。</value>
+  </data>
+  <data name="AdminEmailTestSent" xml:space="preserve">
+    <value>テストメールが SMTP サーバーに受け入れられました。</value>
+  </data>
+  <data name="AdminEmailTotpRequired" xml:space="preserve">
+    <value>SMTP の変更とテストメッセージにはアクティブな TOTP ロック解除が必要です。上部バーに現在の認証アプリコードを入力してください。</value>
+  </data>
+  <data name="AdminOpsTitle" xml:space="preserve">
+    <value>オペレーション</value>
+  </data>
+  <data name="AdminOpsLead" xml:space="preserve">
+    <value>Customer Web、Control Plane、API、Worker プロセスのハートビート。各プロセスは 30 秒ごとに独立して報告し、90 秒更新がないと古くマークされます。</value>
+  </data>
+  <data name="AdminOpsReadRequired" xml:space="preserve">
+    <value>OperationsRead 権限が必要です。</value>
+  </data>
+  <data name="AdminOpsServiceInstances" xml:space="preserve">
+    <value>サービスインスタンス</value>
+  </data>
+  <data name="AdminOpsHealthyCount" xml:space="preserve">
+    <value>正常 {0} 件</value>
+  </data>
+  <data name="AdminOpsStaleCount" xml:space="preserve">
+    <value>更新切れ: {0}</value>
+  </data>
+  <data name="AdminOpsObserved" xml:space="preserve">
+    <value>観測</value>
+  </data>
+  <data name="AdminOpsRefreshing" xml:space="preserve">
+    <value>更新中…</value>
+  </data>
+  <data name="AdminOpsEmpty" xml:space="preserve">
+    <value>サービスハートビートはまだ記録されていません。Web、API、Worker プロセスがプラットフォームハートビートサービスを有効にして起動していることを確認してください。</value>
+  </data>
+  <data name="AdminOpsServiceColumn" xml:space="preserve">
+    <value>サービス</value>
+  </data>
+  <data name="AdminOpsEnvironmentColumn" xml:space="preserve">
+    <value>環境</value>
+  </data>
+  <data name="AdminOpsVersionColumn" xml:space="preserve">
+    <value>バージョン</value>
+  </data>
+  <data name="AdminOpsInstanceColumn" xml:space="preserve">
+    <value>インスタンス</value>
+  </data>
+  <data name="AdminOpsStartedColumn" xml:space="preserve">
+    <value>起動</value>
+  </data>
+  <data name="AdminOpsStatusStale" xml:space="preserve">
+    <value>更新切れ</value>
+  </data>
+  <data name="AdminOpsLogsHeading" xml:space="preserve">
+    <value>制限付きコンテナログ</value>
+  </data>
+  <data name="AdminOpsLogsLead" xml:space="preserve">
+    <value>アクセスは個別に権限付与され監査されます。出力には顧客データや秘密情報が含まれる可能性があるため、インシデント対応専用で使用してください。</value>
+  </data>
+  <data name="AdminOpsTailLines" xml:space="preserve">
+    <value>テール行数</value>
+  </data>
+  <data name="AdminOpsLoadLogs" xml:space="preserve">
+    <value>ログを読み込む</value>
+  </data>
+  <data name="AdminOpsLinesReturned" xml:space="preserve">
+    <value>{0} 行</value>
+  </data>
+  <data name="AdminOpsLogsEmpty" xml:space="preserve">
+    <value>このサービスの最近のログ出力は見つかりませんでした。</value>
+  </data>
+  <data name="AdminOpsLogsRevoked" xml:space="preserve">
+    <value>ContainerLogsRead 権限は利用できなくなりました。オペレーターが権限を復元してからページを再読み込みしてください。</value>
+  </data>
+  <data name="AdminOpsInfoAlert" xml:space="preserve">
+    <value>プロセスメタデータは制限付きログエージェントとは別に収集されます。エージェントは Docker ソケット、データベースアクセス、公開ポートを持ちません；許可リストされた Web、Control Plane、Worker、Migrate の JSON ログのみ利用可能です。</value>
+  </data>
+  <data name="AdminOpsReadRequiredOverview" xml:space="preserve">
+    <value>オペレーション概要には OperationsRead 権限が必要です。</value>
+  </data>
+  <data name="AdminOpsPermissionLost" xml:space="preserve">
+    <value>OperationsRead 権限は利用できなくなりました。Control Plane セッションを再読み込みしてください。</value>
+  </data>
+  <data name="AdminOpsLoadFailed" xml:space="preserve">
+    <value>プラットフォームサービスの状態を読み込めませんでした。</value>
+  </data>
+  <data name="AdminOpsLogsReadRequired" xml:space="preserve">
+    <value>ContainerLogsRead 権限が必要です。</value>
+  </data>
+  <data name="AdminOpsLogsLoadFailed" xml:space="preserve">
+    <value>制限付きコンテナログを読み込めませんでした。</value>
+  </data>
+  <data name="AdminOperatorNavName" xml:space="preserve">
+    <value>オペレーター</value>
+  </data>
+  <data name="AdminOperatorTitle" xml:space="preserve">
+    <value>オペレーターアカウント</value>
+  </data>
+  <data name="AdminOperatorLead" xml:space="preserve">
+    <value>既存の ProjectBeacon アカウントに最小権限の Control Plane ロールを割り当てます。ロール変更は対象アカウントの既存セッションを無効にします。</value>
+  </data>
+  <data name="AdminOperatorNotAuthorized" xml:space="preserve">
+    <value>オペレーターロールを管理できるのは認可された SystemAdministrator のみです。</value>
+  </data>
+  <data name="AdminOperatorWarning" xml:space="preserve">
+    <value>ロールの保存または削除には現在の TOTP ロック解除が必要です。自分自身のロールの変更、最後のアクティブな SystemAdministrator の降格、無効化済みアカウントへのロール割り当てはできません。</value>
+  </data>
+  <data name="AdminOperatorAccountsHeading" xml:space="preserve">
+    <value>アカウント</value>
+  </data>
+  <data name="AdminOperatorSearchPlaceholder" xml:space="preserve">
+    <value>ログイン名またはメールで検索</value>
+  </data>
+  <data name="AdminOperatorEmpty" xml:space="preserve">
+    <value>一致するアカウントが見つかりませんでした。</value>
+  </data>
+  <data name="AdminOperatorCurrentRole" xml:space="preserve">
+    <value>現在のロール</value>
+  </data>
+  <data name="AdminOperatorAccountStatus" xml:space="preserve">
+    <value>アカウント状態</value>
+  </data>
+  <data name="AdminOperatorAssignRole" xml:space="preserve">
+    <value>ロールを割り当て</value>
+  </data>
+  <data name="AdminOperatorCustomerAccount" xml:space="preserve">
+    <value>顧客アカウント</value>
+  </data>
+  <data name="AdminOperatorNotEnabled" xml:space="preserve">
+    <value>未有効化</value>
+  </data>
+  <data name="AdminOperatorSaving" xml:space="preserve">
+    <value>保存中…</value>
+  </data>
+  <data name="AdminOperatorLimitCaption" xml:space="preserve">
+    <value>最大 500 件のアカウントを表示しています。新しく昇格したオペレーターは、権限の高い機能使用前にセキュリティで TOTP を設定する必要があります。</value>
+  </data>
+  <data name="AdminOperatorAssignFailed" xml:space="preserve">
+    <value>オペレーターロールを割り当てられませんでした。</value>
+  </data>
+  <data name="AdminOperatorRoleSaved" xml:space="preserve">
+    <value>オペレーターロールを保存しました。アカウントの以前のセッションは無効になります。</value>
+  </data>
+  <data name="AdminOperatorRemoveFailed" xml:space="preserve">
+    <value>オペレーターロールを削除できませんでした。</value>
+  </data>
+  <data name="AdminOperatorAccessRemoved" xml:space="preserve">
+    <value>オペレーターアクセスを削除しました。アカウントの以前のセッションは無効になります。</value>
+  </data>
+  <data name="AdminOperatorTotpRequired" xml:space="preserve">
+    <value>オペレーターロールの変更には現在の TOTP ロック解除が必要です。</value>
+  </data>
+  <data name="AdminOperatorNotAuthorizedToast" xml:space="preserve">
+    <value>SystemAdministrator のみオペレーターロールを管理できます。</value>
+  </data>
+  <data name="AdminSecurityNavName" xml:space="preserve">
+    <value>セキュリティ</value>
+  </data>
+  <data name="AdminSecurityTitle" xml:space="preserve">
+    <value>オペレーターセキュリティ</value>
+  </data>
+  <data name="AdminSecurityLead" xml:space="preserve">
+    <value>このオペレーターアカウントの認証アプリを設定します。機密の Control Plane 変更には新しい TOTP 検証が必要で、10 分間ロック解除されます。</value>
+  </data>
+  <data name="AdminSecurityNotAuthorized" xml:space="preserve">
+    <value>オペレーターセキュリティを管理する権限がありません。</value>
+  </data>
+  <data name="AdminSecurityAuthenticatorEnabled" xml:space="preserve">
+    <value>認証アプリは有効</value>
+  </data>
+  <data name="AdminSecurityActiveInfo" xml:space="preserve">
+    <value>認証アプリはアクティブです。現在の 6桁コードを Control Plane の上部バーに入力すると、10 分間機密操作がロック解除されます。</value>
+  </data>
+  <data name="AdminSecurityRecoveryCodes" xml:space="preserve">
+    <value>リカバリーコード</value>
+  </data>
+  <data name="AdminSecurityRecoveryWarning" xml:space="preserve">
+    <value>これらのコードは一度だけ表示されます。安全な場所に保存してください。各コードは 1 回のみ使用可能で、復旧後に残りのすべてのコードは無効になります。</value>
+  </data>
+  <data name="AdminSecurityRecoveryRemain" xml:space="preserve">
+    <value>残りリカバリーコードは {0} 件です。すべての既存コードを置き換えるために新しいセットを生成してください。</value>
+  </data>
+  <data name="AdminSecurityUnlockBeforeReplace" xml:space="preserve">
+    <value>リカバリーコードを交換する前に、上部バーの認証アプリコードで Control Plane を 10 分間ロック解除してください。</value>
+  </data>
+  <data name="AdminSecurityReplaceCodes" xml:space="preserve">
+    <value>リカバリーコードを再発行</value>
+  </data>
+  <data name="AdminSecurityLostAccess" xml:space="preserve">
+    <value>認証アプリを紛失しましたか？</value>
+  </data>
+  <data name="AdminSecurityLostAccessBody" xml:space="preserve">
+    <value>保存済みのリカバリーコードを 1 つ使用してこの認証アプリを無効化します。他のすべてのリカバリーコードとすべてのアクティブセッションは無効になります。再度サインインして新しい認証アプリをセットアップしてください。</value>
+  </data>
+  <data name="AdminSecurityRecoveryCodeLabel" xml:space="preserve">
+    <value>使い切りリカバリーコード</value>
+  </data>
+  <data name="AdminSecurityUseRecoveryCode" xml:space="preserve">
+    <value>リカバリーコードを使用してサインアウト</value>
+  </data>
+  <data name="AdminSecurityFinishSetup" xml:space="preserve">
+    <value>認証アプリのセットアップを完了</value>
+  </data>
+  <data name="AdminSecurityFinishSetupBody" xml:space="preserve">
+    <value>このアカウントを認証アプリに追加し、6桁のコードを入力してセットアップを確認してください。</value>
+  </data>
+  <data name="AdminSecurityManualKey" xml:space="preserve">
+    <value>手動セットアップキー</value>
+  </data>
+  <data name="AdminSecurityConfirmAuthenticator" xml:space="preserve">
+    <value>認証アプリを確認</value>
+  </data>
+  <data name="AdminSecurityGenerateNewKey" xml:space="preserve">
+    <value>新しいセットアップキーを生成</value>
+  </data>
+  <data name="AdminSecurityProtectHeading" xml:space="preserve">
+    <value>オペレーター操作を保護</value>
+  </data>
+  <data name="AdminSecurityProtectBody" xml:space="preserve">
+    <value>このアカウントでは TOTP が有効になっていません。組織の作成、招待の送信、Alpha アクセスの変更、SMTP 設定変更の前にセットアップしてください。</value>
+  </data>
+  <data name="AdminSecuritySetupAuthenticator" xml:space="preserve">
+    <value>認証アプリをセットアップ</value>
+  </data>
+  <data name="AdminSecurityEnterCode" xml:space="preserve">
+    <value>6 桁の認証アプリコードを入力してください。</value>
+  </data>
+  <data name="AdminSecurityEnabledToast" xml:space="preserve">
+    <value>認証アプリが有効になりました。今すぐリカバリーコードを保存してください。再度表示されることはありません。</value>
+  </data>
+  <data name="AdminSecurityReplacedToast" xml:space="preserve">
+    <value>リカバリーコードを再発行しました。この新しいセットを今すぐ保存してください。</value>
+  </data>
+  <data name="AdminSecurityEnterRecoveryCode" xml:space="preserve">
+    <value>保存済みのリカバリーコードの 1 つを入力してください。</value>
+  </data>
+  <data name="AdminSecurityDisabledToast" xml:space="preserve">
+    <value>認証アプリは無効化され、セッションは無効になりました。新しい認証アプリを登録するには再度サインインしてください。</value>
+  </data>
+  <data name="AdminSecurityAccessLost" xml:space="preserve">
+    <value>オペレーターアクセスは利用できなくなりました。再度サインインしてください。</value>
+  </data>
+  <data name="AdminSecurityUnlockRequired" xml:space="preserve">
+    <value>上部バーの認証アプリコードを使用し、Control Plane を 10 分間ロック解除してください。</value>
+  </data>
 </root>

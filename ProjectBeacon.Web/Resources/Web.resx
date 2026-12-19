@@ -5245,4 +5245,358 @@ Reason: {0}</value>
   <data name="LastHeartbeat" xml:space="preserve">
     <value>Last heartbeat</value>
   </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="AdminEmailTitle" xml:space="preserve">
+    <value>Outgoing email</value>
+  </data>
+  <data name="AdminEmailLead" xml:space="preserve">
+    <value>Platform-wide SMTP configuration for organization/project invitations and password-reset messages.</value>
+  </data>
+  <data name="AdminEmailNotAuthorized" xml:space="preserve">
+    <value>You do not have permission to view platform email settings.</value>
+  </data>
+  <data name="AdminEmailSmtpHeading" xml:space="preserve">
+    <value>SMTP configuration</value>
+  </data>
+  <data name="AdminEmailEnableCheckbox" xml:space="preserve">
+    <value>Enable outgoing email</value>
+  </data>
+  <data name="AdminEmailHostLabel" xml:space="preserve">
+    <value>SMTP host</value>
+  </data>
+  <data name="AdminEmailPortLabel" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="AdminEmailUsernameLabel" xml:space="preserve">
+    <value>SMTP username</value>
+  </data>
+  <data name="AdminEmailFromLabel" xml:space="preserve">
+    <value>Sender address</value>
+  </data>
+  <data name="AdminEmailPasswordLabel" xml:space="preserve">
+    <value>SMTP password</value>
+  </data>
+  <data name="AdminEmailPasswordKeepLabel" xml:space="preserve">
+    <value>SMTP password (blank keeps current)</value>
+  </data>
+  <data name="AdminEmailPasswordCaption" xml:space="preserve">
+    <value>The stored password is encrypted and is never displayed.</value>
+  </data>
+  <data name="AdminEmailStartTls" xml:space="preserve">
+    <value>Use STARTTLS</value>
+  </data>
+  <data name="AdminEmailClearPassword" xml:space="preserve">
+    <value>Clear saved password</value>
+  </data>
+  <data name="AdminEmailSourceCaption" xml:space="preserve">
+    <value>Configuration source: {0}. Port 587 with STARTTLS is recommended. Port 25 without STARTTLS is supported only for a trusted relay without SMTP authentication. Authenticated SMTP requires STARTTLS. Implicit TLS on port 465 is not supported by the current SMTP transport.</value>
+  </data>
+  <data name="AdminEmailLastUpdated" xml:space="preserve">
+    <value>Last updated:</value>
+  </data>
+  <data name="AdminEmailSaving" xml:space="preserve">
+    <value>Saving…</value>
+  </data>
+  <data name="AdminEmailSaveSettings" xml:space="preserve">
+    <value>Save settings</value>
+  </data>
+  <data name="AdminEmailConnectionCheckHeading" xml:space="preserve">
+    <value>SMTP connection check</value>
+  </data>
+  <data name="AdminEmailConnectionCheckLead" xml:space="preserve">
+    <value>Opens an SMTP connection, negotiates STARTTLS when enabled, and authenticates when credentials are configured. No email is sent.</value>
+  </data>
+  <data name="AdminEmailChecking" xml:space="preserve">
+    <value>Checking…</value>
+  </data>
+  <data name="AdminEmailTestConnection" xml:space="preserve">
+    <value>Test connection</value>
+  </data>
+  <data name="AdminEmailTestHeading" xml:space="preserve">
+    <value>Test email</value>
+  </data>
+  <data name="AdminEmailTestLead" xml:space="preserve">
+    <value>Sends a real message to verify that the SMTP relay accepts outgoing mail.</value>
+  </data>
+  <data name="AdminEmailTestRecipientLabel" xml:space="preserve">
+    <value>Send test email to</value>
+  </data>
+  <data name="AdminEmailSending" xml:space="preserve">
+    <value>Sending…</value>
+  </data>
+  <data name="AdminEmailSendTest" xml:space="preserve">
+    <value>Send test email</value>
+  </data>
+  <data name="AdminEmailRecentHeading" xml:space="preserve">
+    <value>Recent delivery attempts</value>
+  </data>
+  <data name="AdminEmailNoLogs" xml:space="preserve">
+    <value>No email delivery attempts have been recorded.</value>
+  </data>
+  <data name="AdminEmailLogTime" xml:space="preserve">
+    <value>Time</value>
+  </data>
+  <data name="AdminEmailLogRecipient" xml:space="preserve">
+    <value>Recipient</value>
+  </data>
+  <data name="AdminEmailLogPurpose" xml:space="preserve">
+    <value>Purpose</value>
+  </data>
+  <data name="AdminEmailLogResult" xml:space="preserve">
+    <value>Result</value>
+  </data>
+  <data name="AdminEmailLogErrorCode" xml:space="preserve">
+    <value>Error code</value>
+  </data>
+  <data name="AdminEmailSavedToast" xml:space="preserve">
+    <value>SMTP settings saved.</value>
+  </data>
+  <data name="AdminEmailConnectionOk" xml:space="preserve">
+    <value>SMTP connection and authentication succeeded.</value>
+  </data>
+  <data name="AdminEmailTestSent" xml:space="preserve">
+    <value>Test email accepted by the SMTP server.</value>
+  </data>
+  <data name="AdminEmailTotpRequired" xml:space="preserve">
+    <value>SMTP changes and test messages require an active TOTP unlock. Enter a current authenticator code in the top bar.</value>
+  </data>
+  <data name="AdminOpsTitle" xml:space="preserve">
+    <value>Operations</value>
+  </data>
+  <data name="AdminOpsLead" xml:space="preserve">
+    <value>Customer Web, Control Plane, API and Worker process heartbeats. Each application process reports independently every 30 seconds and is marked stale after 90 seconds without an update.</value>
+  </data>
+  <data name="AdminOpsReadRequired" xml:space="preserve">
+    <value>OperationsRead permission is required.</value>
+  </data>
+  <data name="AdminOpsServiceInstances" xml:space="preserve">
+    <value>Service instances</value>
+  </data>
+  <data name="AdminOpsHealthyCount" xml:space="preserve">
+    <value>{0} healthy</value>
+  </data>
+  <data name="AdminOpsStaleCount" xml:space="preserve">
+    <value>{0} stale</value>
+  </data>
+  <data name="AdminOpsObserved" xml:space="preserve">
+    <value>Observed</value>
+  </data>
+  <data name="AdminOpsRefreshing" xml:space="preserve">
+    <value>Refreshing…</value>
+  </data>
+  <data name="AdminOpsEmpty" xml:space="preserve">
+    <value>No service heartbeats have been recorded yet. Confirm that the Web, API and Worker processes have started with the platform heartbeat service enabled.</value>
+  </data>
+  <data name="AdminOpsServiceColumn" xml:space="preserve">
+    <value>Service</value>
+  </data>
+  <data name="AdminOpsEnvironmentColumn" xml:space="preserve">
+    <value>Environment</value>
+  </data>
+  <data name="AdminOpsVersionColumn" xml:space="preserve">
+    <value>Version</value>
+  </data>
+  <data name="AdminOpsInstanceColumn" xml:space="preserve">
+    <value>Instance</value>
+  </data>
+  <data name="AdminOpsStartedColumn" xml:space="preserve">
+    <value>Started</value>
+  </data>
+  <data name="AdminOpsStatusStale" xml:space="preserve">
+    <value>Stale</value>
+  </data>
+  <data name="AdminOpsLogsHeading" xml:space="preserve">
+    <value>Restricted container logs</value>
+  </data>
+  <data name="AdminOpsLogsLead" xml:space="preserve">
+    <value>Access is separately permissioned and audited. Output may contain customer data or secrets; use it only for incident response.</value>
+  </data>
+  <data name="AdminOpsTailLines" xml:space="preserve">
+    <value>Tail lines</value>
+  </data>
+  <data name="AdminOpsLoadLogs" xml:space="preserve">
+    <value>Load logs</value>
+  </data>
+  <data name="AdminOpsLinesReturned" xml:space="preserve">
+    <value>{0} lines</value>
+  </data>
+  <data name="AdminOpsLogsEmpty" xml:space="preserve">
+    <value>No recent log output was found for this service.</value>
+  </data>
+  <data name="AdminOpsLogsRevoked" xml:space="preserve">
+    <value>ContainerLogsRead permission is no longer available. Reload the page after an operator restores the permission.</value>
+  </data>
+  <data name="AdminOpsInfoAlert" xml:space="preserve">
+    <value>Process metadata is collected separately from the restricted log agent. The agent has no Docker socket, database access or public port; only allowlisted Web, Control Plane, Worker and Migrate JSON logs are available.</value>
+  </data>
+  <data name="AdminOpsReadRequiredOverview" xml:space="preserve">
+    <value>OperationsRead permission is required for the operations overview.</value>
+  </data>
+  <data name="AdminOpsPermissionLost" xml:space="preserve">
+    <value>OperationsRead permission is no longer available. Reload the Control Plane session.</value>
+  </data>
+  <data name="AdminOpsLoadFailed" xml:space="preserve">
+    <value>Could not load platform service status.</value>
+  </data>
+  <data name="AdminOpsLogsReadRequired" xml:space="preserve">
+    <value>ContainerLogsRead permission is required.</value>
+  </data>
+  <data name="AdminOpsLogsLoadFailed" xml:space="preserve">
+    <value>Could not load restricted container logs.</value>
+  </data>
+  <data name="AdminOperatorNavName" xml:space="preserve">
+    <value>Operators</value>
+  </data>
+  <data name="AdminOperatorTitle" xml:space="preserve">
+    <value>Operator accounts</value>
+  </data>
+  <data name="AdminOperatorLead" xml:space="preserve">
+    <value>Assign least-privilege Control Plane roles to existing ProjectBeacon accounts. Role changes invalidate the target account's existing sessions.</value>
+  </data>
+  <data name="AdminOperatorNotAuthorized" xml:space="preserve">
+    <value>Only an authorized SystemAdministrator can manage operator roles.</value>
+  </data>
+  <data name="AdminOperatorWarning" xml:space="preserve">
+    <value>Saving or removing a role requires a current TOTP unlock. You cannot change your own role, demote the last active SystemAdministrator, or assign a role to a disabled account.</value>
+  </data>
+  <data name="AdminOperatorAccountsHeading" xml:space="preserve">
+    <value>Accounts</value>
+  </data>
+  <data name="AdminOperatorSearchPlaceholder" xml:space="preserve">
+    <value>Search login or email</value>
+  </data>
+  <data name="AdminOperatorEmpty" xml:space="preserve">
+    <value>No matching accounts found.</value>
+  </data>
+  <data name="AdminOperatorCurrentRole" xml:space="preserve">
+    <value>Current role</value>
+  </data>
+  <data name="AdminOperatorAccountStatus" xml:space="preserve">
+    <value>Account status</value>
+  </data>
+  <data name="AdminOperatorAssignRole" xml:space="preserve">
+    <value>Assign role</value>
+  </data>
+  <data name="AdminOperatorCustomerAccount" xml:space="preserve">
+    <value>Customer account</value>
+  </data>
+  <data name="AdminOperatorNotEnabled" xml:space="preserve">
+    <value>Not enabled</value>
+  </data>
+  <data name="AdminOperatorSaving" xml:space="preserve">
+    <value>Saving…</value>
+  </data>
+  <data name="AdminOperatorLimitCaption" xml:space="preserve">
+    <value>Showing up to 500 accounts. Newly promoted operators must configure TOTP at Security before using elevated functions.</value>
+  </data>
+  <data name="AdminOperatorAssignFailed" xml:space="preserve">
+    <value>Could not assign operator role.</value>
+  </data>
+  <data name="AdminOperatorRoleSaved" xml:space="preserve">
+    <value>Operator role saved. The account's previous sessions are invalidated.</value>
+  </data>
+  <data name="AdminOperatorRemoveFailed" xml:space="preserve">
+    <value>Could not remove operator role.</value>
+  </data>
+  <data name="AdminOperatorAccessRemoved" xml:space="preserve">
+    <value>Operator access removed. The account's previous sessions are invalidated.</value>
+  </data>
+  <data name="AdminOperatorTotpRequired" xml:space="preserve">
+    <value>Operator role changes require a current TOTP unlock.</value>
+  </data>
+  <data name="AdminOperatorNotAuthorizedToast" xml:space="preserve">
+    <value>Only SystemAdministrator can manage operator roles.</value>
+  </data>
+  <data name="AdminSecurityNavName" xml:space="preserve">
+    <value>Security</value>
+  </data>
+  <data name="AdminSecurityTitle" xml:space="preserve">
+    <value>Operator security</value>
+  </data>
+  <data name="AdminSecurityLead" xml:space="preserve">
+    <value>Configure an authenticator for this operator account. Sensitive Control Plane changes require a fresh TOTP verification and are unlocked for ten minutes.</value>
+  </data>
+  <data name="AdminSecurityNotAuthorized" xml:space="preserve">
+    <value>You do not have permission to manage operator security.</value>
+  </data>
+  <data name="AdminSecurityAuthenticatorEnabled" xml:space="preserve">
+    <value>Authenticator enabled</value>
+  </data>
+  <data name="AdminSecurityActiveInfo" xml:space="preserve">
+    <value>The authenticator is active. Enter its current six-digit code in the Control Plane top bar to unlock sensitive operations for ten minutes.</value>
+  </data>
+  <data name="AdminSecurityRecoveryCodes" xml:space="preserve">
+    <value>Recovery codes</value>
+  </data>
+  <data name="AdminSecurityRecoveryWarning" xml:space="preserve">
+    <value>These codes are shown only once. Save them in a secure place. Each code can be used once and all remaining codes are revoked after recovery.</value>
+  </data>
+  <data name="AdminSecurityRecoveryRemain" xml:space="preserve">
+    <value>{0} recovery codes remain. Generate a new set to replace all existing codes.</value>
+  </data>
+  <data name="AdminSecurityUnlockBeforeReplace" xml:space="preserve">
+    <value>Unlock the Control Plane for ten minutes with the authenticator code in the top bar before replacing recovery codes.</value>
+  </data>
+  <data name="AdminSecurityReplaceCodes" xml:space="preserve">
+    <value>Replace recovery codes</value>
+  </data>
+  <data name="AdminSecurityLostAccess" xml:space="preserve">
+    <value>Lost access to the authenticator?</value>
+  </data>
+  <data name="AdminSecurityLostAccessBody" xml:space="preserve">
+    <value>Use one saved recovery code to disable this authenticator. All other recovery codes and every active session will be revoked. Sign in again and set up a new authenticator.</value>
+  </data>
+  <data name="AdminSecurityRecoveryCodeLabel" xml:space="preserve">
+    <value>One-time recovery code</value>
+  </data>
+  <data name="AdminSecurityUseRecoveryCode" xml:space="preserve">
+    <value>Use recovery code and sign out</value>
+  </data>
+  <data name="AdminSecurityFinishSetup" xml:space="preserve">
+    <value>Finish authenticator setup</value>
+  </data>
+  <data name="AdminSecurityFinishSetupBody" xml:space="preserve">
+    <value>Add this account to an authenticator app, then enter the six-digit code to confirm setup.</value>
+  </data>
+  <data name="AdminSecurityManualKey" xml:space="preserve">
+    <value>Manual setup key</value>
+  </data>
+  <data name="AdminSecurityConfirmAuthenticator" xml:space="preserve">
+    <value>Confirm authenticator</value>
+  </data>
+  <data name="AdminSecurityGenerateNewKey" xml:space="preserve">
+    <value>Generate a new setup key</value>
+  </data>
+  <data name="AdminSecurityProtectHeading" xml:space="preserve">
+    <value>Protect operator actions</value>
+  </data>
+  <data name="AdminSecurityProtectBody" xml:space="preserve">
+    <value>TOTP is not enabled for this account. Set it up before creating organizations, sending invitations, changing Alpha access, or modifying SMTP settings.</value>
+  </data>
+  <data name="AdminSecuritySetupAuthenticator" xml:space="preserve">
+    <value>Set up authenticator</value>
+  </data>
+  <data name="AdminSecurityEnterCode" xml:space="preserve">
+    <value>Enter the six-digit authenticator code.</value>
+  </data>
+  <data name="AdminSecurityEnabledToast" xml:space="preserve">
+    <value>Authenticator enabled. Save the recovery codes now; they will not be shown again.</value>
+  </data>
+  <data name="AdminSecurityReplacedToast" xml:space="preserve">
+    <value>Recovery codes replaced. Save this new set now.</value>
+  </data>
+  <data name="AdminSecurityEnterRecoveryCode" xml:space="preserve">
+    <value>Enter one of your saved recovery codes.</value>
+  </data>
+  <data name="AdminSecurityDisabledToast" xml:space="preserve">
+    <value>Authenticator disabled and sessions revoked. Sign in again to enroll a new authenticator.</value>
+  </data>
+  <data name="AdminSecurityAccessLost" xml:space="preserve">
+    <value>Operator access is no longer available. Sign in again.</value>
+  </data>
+  <data name="AdminSecurityUnlockRequired" xml:space="preserve">
+    <value>Unlock the Control Plane for ten minutes using the authenticator code in the top bar.</value>
+  </data>
 </root>
