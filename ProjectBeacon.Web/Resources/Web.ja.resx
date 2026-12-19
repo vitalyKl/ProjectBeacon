@@ -5587,4 +5587,13 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="AdminSecurityUnlockRequired" xml:space="preserve">
     <value>上部バーの認証アプリコードを使用し、Control Plane を 10 分間ロック解除してください。</value>
   </data>
+  <data name="RecoverBreakGlassWarning" xml:space="preserve">
+    <value>緊急リカバリは、アクティブな SystemAdministrator のパスワードをリセットし、有効または保留中の認証アプリの登録をクリアし、既存のすべてのセッションを無効化します。通常のオペレーターリカバリが利用できない場合にのみ使用してください。</value>
+  </data>
+  <data name="RecoverAuthenticatorCleared" xml:space="preserve">
+    <value>以前の認証アプリの登録はクリアされました。サインイン後、機密の Control Plane 操作を実行する前に、新しい認証アプリをセットアップしてください。</value>
+  </data>
+  <data name="ControlLoginTagline" xml:space="preserve">
+    <value>プラットフォームオペレーターのアクセス</value>
+  </data>
 </root>

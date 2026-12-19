@@ -5587,4 +5587,13 @@
   <data name="AdminSecurityUnlockRequired" xml:space="preserve">
     <value>请使用顶栏的验证码解锁 Control Plane 十分钟。</value>
   </data>
+  <data name="RecoverBreakGlassWarning" xml:space="preserve">
+    <value>紧急恢复将重置活动 SystemAdministrator 的密码，清除已启用或待处理的验证器注册，并使所有现有会话失效。仅当常规操作员恢复不可用时才使用。</value>
+  </data>
+  <data name="RecoverAuthenticatorCleared" xml:space="preserve">
+    <value>之前的验证器注册已被清除。登录后，请在执行敏感的 Control Plane 操作之前设置新的验证器。</value>
+  </data>
+  <data name="ControlLoginTagline" xml:space="preserve">
+    <value>平台操作员访问</value>
+  </data>
 </root>

@@ -10,59 +10,56 @@
     // <PageTitle> declarations client-side: keep the tables below in sync when
     // adding or renaming a page title. Exact paths are matched first, then the
     // parameterized prefixes, then the shared fallback.
-    private static readonly (string Path, string Key)[] LocalizedTitles =
+    // Exact-route titles resolved from resources. ArgKey == null → the title is L[Key];
+    // ArgKey != null → string.Format(L[Key], L[ArgKey]), mirroring how the admin control
+    // pages compose <PageTitle> from AdminControlPageTitle ("Control — {0}") plus their
+    // page-name key, so the client-side mirror stays identical to the server title.
+    private static readonly (string Path, string Key, string? ArgKey)[] LocalizedTitles =
     {
-        ("/", "ProjectBeacon"),
-        ("/dashboard", "Dashboard"),
-        ("/board", "Board"),
-        ("/backlog", "Backlog"),
-        ("/chat", "Chat"),
-        ("/context", "Context"),
-        ("/decisions", "Decisions"),
-        ("/delivery", "DeliveryOverview"),
-        ("/organization", "Organization"),
-        ("/reports", "Reports"),
-        ("/roadmap", "Roadmap"),
-        ("/search", "SearchProjectData"),
-        ("/inbox", "ProposalInbox"),
-        ("/settings", "Settings"),
-        ("/settings/agents", "Agents"),
-        ("/settings/connections", "AgentProviderConnections"),
-        ("/settings/workstations", "Workstations"),
-        ("/agents", "Agents"),
-        ("/project/settings", "ProjectSettings"),
-        ("/projects/new", "CreateProject"),
-        ("/login", "Login"),
-        ("/register", "Register"),
-        ("/forgot", "ForgotPassword"),
-        ("/reset", "ResetPasswordTitle"),
-        ("/invite", "InviteTitle"),
-        ("/control/bootstrap", "Bootstrap"),
-        ("/control/recover", "RecoverPassword"),
-        ("/admin/audit", "AuditLog"),
+        ("/", "ProjectBeacon", null),
+        ("/dashboard", "Dashboard", null),
+        ("/board", "Board", null),
+        ("/backlog", "Backlog", null),
+        ("/chat", "Chat", null),
+        ("/context", "Context", null),
+        ("/decisions", "Decisions", null),
+        ("/delivery", "DeliveryOverview", null),
+        ("/organization", "Organization", null),
+        ("/reports", "Reports", null),
+        ("/roadmap", "Roadmap", null),
+        ("/search", "SearchProjectData", null),
+        ("/inbox", "ProposalInbox", null),
+        ("/settings", "Settings", null),
+        ("/settings/agents", "Agents", null),
+        ("/settings/connections", "AgentProviderConnections", null),
+        ("/settings/workstations", "Workstations", null),
+        ("/agents", "Agents", null),
+        ("/project/settings", "ProjectSettings", null),
+        ("/projects/new", "CreateProject", null),
+        ("/login", "Login", null),
+        ("/register", "Register", null),
+        ("/forgot", "ForgotPassword", null),
+        ("/reset", "ResetPasswordTitle", null),
+        ("/invite", "InviteTitle", null),
+        ("/control/bootstrap", "Bootstrap", null),
+        ("/control/recover", "RecoverPassword", null),
+        ("/admin/audit", "AuditLog", null),
+        ("/billing", "Billing", null),
+        ("/control/security", "AdminControlPageTitle", "AdminSecurityNavName"),
+        ("/admin/billing/invoices", "AdminControlPageTitle", "AdminInvoiceAdminTitle"),
+        ("/admin/billing/plans", "AdminControlPageTitle", "AdminBillingPlansTitle"),
+        ("/admin/email", "AdminControlPageTitle", "Email"),
+        ("/admin/operations", "AdminControlPageTitle", "AdminOpsTitle"),
+        ("/admin/operators", "AdminControlPageTitle", "AdminOperatorNavName"),
+        ("/admin/organizations", "AdminControlPageTitle", "AdminOrgsTitle"),
     };
 
-    private static readonly (string Path, string Title)[] LiteralTitles =
+    // Prefix-match titles for parameterized routes, same Key/ArgKey composition.
+    private static readonly (string Prefix, string Key, string? ArgKey)[] LocalizedPrefixes =
     {
-        ("/billing", "Billing"),
-        ("/control/security", "Control — Security"),
-        ("/admin/billing/invoices", "Control — Billing invoices"),
-        ("/admin/billing/plans", "Control — Billing plans"),
-        ("/admin/email", "Control — Email"),
-        ("/admin/operations", "Control — Operations"),
-        ("/admin/operators", "Control — Operators"),
-        ("/admin/organizations", "Control — Organizations"),
-    };
-
-    private static readonly (string Prefix, string Key)[] LocalizedPrefixes =
-    {
-        ("/task/", "TaskDetail"),
-    };
-
-    private static readonly (string Prefix, string Title)[] PrefixedTitles =
-    {
-        ("/billing/invoices/", "Invoice record"),
-        ("/admin/organizations/", "Control — Organizations"),
+        ("/task/", "TaskDetail", null),
+        ("/billing/invoices/", "BillingInvoiceRecordTitle", null),
+        ("/admin/organizations/", "AdminControlPageTitle", "AdminOrgsTitle"),
     };
 
     protected override void OnInitialized()
@@ -119,19 +116,11 @@
 
     private string ResolveTitle(string path)
     {
-        foreach (var (route, key) in LocalizedTitles)
+        foreach (var (route, key, argKey) in LocalizedTitles)
         {
             if (string.Equals(route.TrimEnd('/'), path.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
             {
-                return L[key].Value;
-            }
-        }
-
-        foreach (var (route, title) in LiteralTitles)
-        {
-            if (string.Equals(route.TrimEnd('/'), path.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
-            {
-                return title;
+                return FormatTitle(key, argKey);
             }
         }
 
@@ -140,23 +129,20 @@
             return "ProjectBeacon Control — " + L["Login"].Value;
         }
 
-        foreach (var (prefix, key) in LocalizedPrefixes)
+        foreach (var (prefix, key, argKey) in LocalizedPrefixes)
         {
             if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
-                return L[key].Value;
-            }
-        }
-
-        foreach (var (prefix, title) in PrefixedTitles)
-        {
-            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                return title;
+                return FormatTitle(key, argKey);
             }
         }
 
         return L["PageNotFound"].Value;
+    }
+
+    private string FormatTitle(string key, string? argKey)
+    {
+        return argKey is null ? L[key].Value : string.Format(L[key].Value, L[argKey].Value);
     }
 
     public void Dispose()

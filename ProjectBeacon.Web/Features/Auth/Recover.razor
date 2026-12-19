@@ -23,7 +23,7 @@
         @L["RecoverDescription"]
     </MudText>
     <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-4">
-        Break-glass recovery resets the active SystemAdministrator password, clears any enabled or pending authenticator enrollment, and invalidates all existing sessions. Use only when normal operator recovery is unavailable.
+        @L["RecoverBreakGlassWarning"]
     </MudAlert>
 
     @if (_success)
@@ -35,7 +35,7 @@
             @if (_authenticatorReset)
             {
                 <MudText Typo="Typo.body2" Class="mt-2">
-                    The previous authenticator enrollment was cleared. After signing in, configure a new authenticator before performing sensitive Control Plane actions.
+                    @L["RecoverAuthenticatorCleared"]
                 </MudText>
             }
             <MudTextField @bind-Value="_password" T="string" ReadOnly="true" Label="@L["NewPassword"]" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" />
