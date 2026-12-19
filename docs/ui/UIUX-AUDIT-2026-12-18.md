@@ -205,16 +205,16 @@ whitelist'ы инструментов, окна подзадач рисуютс�
 | PB-20 | Высоко | Доступность | Два H1 на страницах с PageHeader ShowTitle | MainLayout.razor:56 + PageHeader.razor:8 (9+ страниц) | 1 | закрыт (#616) |
 | PB-21 | Высоко | Доступность | Нет skip-link (WCAG 2.4.1, уровень A) | MainLayout.razor:203-216 | 1 | закрыт (#616) |
 | PB-22 | Высоко | Доступность | Поток чата без role="log"/aria-live | ChatPane.razor:76; ChatDock.razor:104-117 | 1 | закрыт (#616) |
-| PB-23 | Высоко | Доступность | Command palette: aria-modal без focus trap и возврата фокуса; нет listbox-семантики | CommandPalette.razor:7-14,36-44 | 7 | план |
-| PB-24 | Средне | Доступность | Состояния этапов пайплайна только цветом | PbPipelineRail.razor:4-8; app-workspace.css:357-379,418-419 | 7 | план |
-| PB-25 | Средне | Доступность | Счётчик ChatDock не входит в accessible name FAB | ChatDock.razor:124-126 | 7 | план |
-| PB-26 | Средне | Доступность | prefers-reduced-motion не покрывает снекбары/поповеры/ripple MudBlazor | app-shell.css:927-940; app-chat.css:403 | 7 | план |
+| PB-23 | Высоко | Доступность | Command palette: aria-modal без focus trap и возврата фокуса; нет listbox-семантики | CommandPalette.razor:7-14,36-44 | 7 | закрыт (#631) |
+| PB-24 | Средне | Доступность | Состояния этапов пайплайна только цветом | PbPipelineRail.razor:4-8; app-workspace.css:357-379,418-419 | 7 | закрыт (#631) |
+| PB-25 | Средне | Доступность | Счётчик ChatDock не входит в accessible name FAB | ChatDock.razor:124-126 | 7 | закрыт (#631) |
+| PB-26 | Средне | Доступность | prefers-reduced-motion не покрывает снекбары/поповеры/ripple MudBlazor | app-shell.css:927-940; app-chat.css:403 | 7 | закрыт (#631) |
 | PB-27 | Средне | Доступность | Поисковое поле: accessible name только из placeholder; флаги языков не aria-hidden | Search.razor:36-42; LanguageSwitcher.razor:48 | 1 | закрыт (#616) |
-| PB-28 | Средне | Доступность | Заголовок задачи — div вне структуры заголовков | TaskDetail.razor:96 | 7 | план |
-| PB-29 | Низко | Доступность | BeaconLoader: aria-label не локализован; дублирующиеся SVG id | BeaconLoader.razor:1,4-5 | 7 | план |
-| PB-30 | Низко | Доступность | Радио-группа темы без roving tabindex | Settings.razor:33-36 | 7 | план |
-| PB-31 | Низко | Доступность | Описание карточки задачи только в tooltip | TaskCard.razor:17 | 7 | план |
-| PB-32 | Низко | Доступность | aria-label на декоративном div лендинга; alt QR не локализован | Landing.razor:33; Admin/Security.razor:87 | 7 | план |
+| PB-28 | Средне | Доступность | Заголовок задачи — div вне структуры заголовков | TaskDetail.razor:96 | 7 | закрыт (#631) |
+| PB-29 | Низко | Доступность | BeaconLoader: aria-label не локализован; дублирующиеся SVG id | BeaconLoader.razor:1,4-5 | 7 | закрыт (#631) |
+| PB-30 | Низко | Доступность | Радио-группа темы без roving tabindex | Settings.razor:33-36 | 7 | закрыт (#631) |
+| PB-31 | Низко | Доступность | Описание карточки задачи только в tooltip | TaskCard.razor:17 | 7 | закрыт (#631) |
+| PB-32 | Низко | Доступность | aria-label на декоративном div лендинга; alt QR не локализован | Landing.razor:33; Admin/Security.razor:87 | 7 | закрыт (#631) |
 | PB-33 | Критично | Локализация | ~170 хардкод-английских строк в Admin и Billing | Admin/Organizations (~60 строк), BillingPlans, BillingInvoices, Email, Operations, Operators, Security, Billing.razor:44-72, BillingInvoicePrint | 6 | закрыт (#626, #627, #629) |
 | PB-34 | Высоко | Локализация | Русская плюрализация сломана в трёх строках («1 задач», «1 открытых вех») | Web.ru.resx: MilestoneCounts, ReportTaskCount, OrphanWarning; Reports.razor:155,162; Roadmap.razor:521 | 1 | закрыт (#616) |
 | PB-35 | Средне | Локализация | Остаточный хардкод: PageTitleSync, Recover/ControlLogin, маршруты в ChatDock | PageTitleSync.razor:45-66; Recover.razor:26,38; ControlLogin.razor:19; ChatDock.razor:376-387 | 6 | закрыт (#630) |

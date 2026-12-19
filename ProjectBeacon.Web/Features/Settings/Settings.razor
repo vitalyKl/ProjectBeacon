@@ -31,9 +31,9 @@
             <h2 class="mud-typography mud-typography-h6 mb-3">@L["Appearance"]</h2>
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
                 <div class="beacon-appearance" role="radiogroup" aria-label="@L["Appearance"]">
-                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Dark ? "true" : "false")" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Dark ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Dark)">@L["ThemeDark"]</button>
-                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Light ? "true" : "false")" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Light ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Light)">@L["ThemeLight"]</button>
-                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.System ? "true" : "false")" class="beacon-appearance-option @(Theme.Preference == ThemePreference.System ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.System)">@L["ThemeSystem"]</button>
+                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Dark ? "true" : "false")" tabindex="@(Theme.Preference == ThemePreference.Dark ? "0" : "-1")" @ref="_darkButton" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Dark ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Dark)" @onkeydown="OnThemeKeydown">@L["ThemeDark"]</button>
+                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.Light ? "true" : "false")" tabindex="@(Theme.Preference == ThemePreference.Light ? "0" : "-1")" @ref="_lightButton" class="beacon-appearance-option @(Theme.Preference == ThemePreference.Light ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.Light)" @onkeydown="OnThemeKeydown">@L["ThemeLight"]</button>
+                    <button type="button" role="radio" aria-checked="@(Theme.Preference == ThemePreference.System ? "true" : "false")" tabindex="@(Theme.Preference == ThemePreference.System ? "0" : "-1")" @ref="_systemButton" class="beacon-appearance-option @(Theme.Preference == ThemePreference.System ? "is-selected" : null)" @onclick="() => SetTheme(ThemePreference.System)" @onkeydown="OnThemeKeydown">@L["ThemeSystem"]</button>
                 </div>
             </MudPaper>
 
@@ -150,6 +150,9 @@
     private string _totpSecret = string.Empty;
     private string _totpCode = string.Empty;
     private bool _loading = true;
+    private ElementReference _darkButton;
+    private ElementReference _lightButton;
+    private ElementReference _systemButton;
 
     protected override async Task OnInitializedAsync()
     {
@@ -311,6 +314,29 @@
     }
 
     private Task SetTheme(ThemePreference preference) => Theme.SetPreferenceAsync(preference);
+
+    private static readonly ThemePreference[] ThemeOrder = [ThemePreference.Dark, ThemePreference.Light, ThemePreference.System];
+
+    private ElementReference[] ThemeButtonRefs => [_darkButton, _lightButton, _systemButton];
+
+    private async Task OnThemeKeydown(KeyboardEventArgs e)
+    {
+        var current = Array.IndexOf(ThemeOrder, Theme.Preference);
+        if (current < 0)
+            return;
+        var next = e.Key switch
+        {
+            "ArrowRight" or "ArrowDown" => (current + 1) % ThemeOrder.Length,
+            "ArrowLeft" or "ArrowUp" => (current - 1 + ThemeOrder.Length) % ThemeOrder.Length,
+            "Home" => 0,
+            "End" => ThemeOrder.Length - 1,
+            _ => current
+        };
+        if (next == current)
+            return;
+        await SetTheme(ThemeOrder[next]);
+        await ThemeButtonRefs[next].FocusAsync();
+    }
 
     private async Task SavePassword()
     {

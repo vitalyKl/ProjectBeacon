@@ -122,7 +122,7 @@
     else
     {
         <MudBadge Class="beacon-chat-fab-anchor" Content="_waitingTasks.Count" Visible="_waitingTasks.Count > 0" Color="Color.Warning" Overlap="true">
-            <MudFab Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Chat" Class="beacon-chat-fab" OnClick="Open" title="@L["Chat"]" aria-label="@L["Chat"]" />
+            <MudFab Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Chat" Class="beacon-chat-fab" OnClick="Open" title="@FabAriaLabel" aria-label="@FabAriaLabel" />
         </MudBadge>
     }
 }
@@ -154,6 +154,10 @@
     private string? _pollErrorMessage;
     private readonly UiBackgroundFailureTracker _pollFailures = new();
     private CancellationTokenSource? _poll;
+
+    private string FabAriaLabel => _waitingTasks.Count > 0
+        ? L["Chat"].Value + $" ({_waitingTasks.Count})"
+        : L["Chat"].Value;
 
     protected override async Task OnInitializedAsync()
     {

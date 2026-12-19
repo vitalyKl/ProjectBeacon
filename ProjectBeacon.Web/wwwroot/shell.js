@@ -8,6 +8,16 @@ window.beaconShell = {
         ref.invokeMethodAsync("ToggleCommand");
       } else if (key === "escape") {
         ref.invokeMethodAsync("CloseCommand");
+      } else if (key === "tab") {
+        // Focus trap (audit PB-23): the palette is modal, so Tab must not leave
+        // it. Keep focus on the query input while the dialog is in the DOM.
+        var palette = document.querySelector(".beacon-command");
+        if (palette) {
+          e.preventDefault();
+          var input = palette.querySelector("input");
+          if (input && document.activeElement !== input)
+            input.focus();
+        }
       }
     };
     document.addEventListener("keydown", this._handler);

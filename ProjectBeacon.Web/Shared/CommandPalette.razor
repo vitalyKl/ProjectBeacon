@@ -18,11 +18,15 @@
                        @bind="_query"
                        @bind:event="oninput"
                        @bind:after="ResetIndex"
+                       role="combobox"
+                       aria-expanded="@(Filtered.Count > 0 ? "true" : "false")"
+                       aria-controls="beacon-command-listbox"
+                       aria-activedescendant="@ActiveOptionId"
                        placeholder="@L["CommandPalettePlaceholder"]"
                        aria-label="@L["CommandPalette"]" />
                 <kbd>Esc</kbd>
             </div>
-            <div class="beacon-command-results">
+            <div class="beacon-command-results" role="listbox" id="beacon-command-listbox">
                 @if (Filtered.Count == 0)
                 {
                     <p class="beacon-command-empty">@L["CommandPaletteEmpty"]</p>
@@ -33,7 +37,12 @@
                     foreach (var item in Filtered)
                     {
                         var index = i;
+                        var optionId = $"beacon-command-option-{index}";
                         <button type="button"
+                                role="option"
+                                id="@optionId"
+                                aria-selected="@(index == _index ? "true" : "false")"
+                                tabindex="-1"
                                 class="beacon-command-row @(index == _index ? "is-active" : null)"
                                 @onclick="() => Go(item)">
                             <MudIcon Icon="@item.Icon" Size="Size.Small" />
@@ -106,6 +115,11 @@
     }
 
     private void ResetIndex() => _index = 0;
+
+    private string? ActiveOptionId =>
+        Filtered.Count > 0
+            ? $"beacon-command-option-{Math.Clamp(_index, 0, Filtered.Count - 1)}"
+            : null;
 
     private async Task OnKey(KeyboardEventArgs e)
     {
