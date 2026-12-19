@@ -22,6 +22,7 @@
 @inject GetTotpStatusHandler GetTotp
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
+@inject ILogger<Workstations> Logger
 
 <PageTitle>@L["Workstations"]</PageTitle>
 <PageHeader Title="@L["Workstations"]" />
@@ -329,6 +330,7 @@
     private bool _clientUpdateActive;
     private double? _clientUpdatePercent;
     private string? _clientUpdateMessage;
+    private Guid _clientUpdateProgressLoggedCommandId;
     private string? _lifecycle;
     private string? _lifecycleDetail;
     private string? _lifecycleState;
@@ -968,9 +970,22 @@
                     _clientUpdatePercent = Math.Clamp(percent.GetDouble(), 0d, 100d);
             }
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
-            // Completion replaces the progress snapshot with the final UpdateInfo object.
+            // Completion replaces the progress snapshot with the final UpdateInfo object;
+            // a malformed payload only freezes the cosmetic progress text, so the degradation
+            // stays benign. The polling loop re-parses on every iteration, so log once per
+            // command (same per-command scoping as _commandErrorMessages) to keep the failure
+            // visible without flooding the log.
+            if (_clientUpdateProgressLoggedCommandId != command.Id)
+            {
+                _clientUpdateProgressLoggedCommandId = command.Id;
+                Logger.LogWarning(
+                    exception,
+                    "Could not parse client update progress payload; progress text keeps its last value. DeviceId={DeviceId}, CommandId={CommandId}",
+                    command.DeviceId,
+                    command.Id);
+            }
         }
     }
 

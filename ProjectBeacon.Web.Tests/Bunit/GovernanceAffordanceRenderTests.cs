@@ -147,4 +147,32 @@ public sealed class GovernanceAffordanceRenderTests : BUnitRenderBase
         Assert.Contains("context-constraint-governance-restore", cut.Markup);
         Assert.DoesNotContain("context-constraint-governance-readonly-hint", cut.Markup);
     }
+
+    [Fact]
+    public void Agents_ProjectMemberSeesReadOnlyHintAndNoRuntimeControls()
+    {
+        // Audit PB-16 (Agents.razor): the model proxy reload/unload actions are hidden from
+        // users without the project Administer right, and a read-only hint explains why —
+        // the denial is visible instead of a silently inert click.
+        AuthenticateAs(MemberRole.Member);
+
+        var cut = Bunit.Render<Features.Agents.Agents>();
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll(".mud-tab")),
+            TimeSpan.FromSeconds(10));
+        cut.FindAll(".mud-tab").Single(tab =>
+            tab.TextContent.Contains("Model runtime", StringComparison.OrdinalIgnoreCase)).Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains(
+                "Only a project or organization Owner/Admin may decide governance items.",
+                cut.Markup,
+                StringComparison.Ordinal);
+            var buttonTexts = cut.FindAll("button").Select(button => button.TextContent.Trim()).ToList();
+            Assert.DoesNotContain("Reload", buttonTexts);
+            Assert.DoesNotContain("Unload", buttonTexts);
+        });
+    }
 }
