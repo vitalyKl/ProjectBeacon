@@ -4451,4 +4451,13 @@
   <data name="HideToken" xml:space="preserve">
     <value>Скрыть токен</value>
   </data>
+  <data name="CreatingProject" xml:space="preserve">
+    <value>Создание проекта...</value>
+  </data>
+  <data name="WaitingForWorkstation" xml:space="preserve">
+    <value>Ожидание рабочей станции...</value>
+  </data>
+  <data name="InitializingProjectOnWorkstation" xml:space="preserve">
+    <value>Инициализация проекта на рабочей станции...</value>
+  </data>
 </root>

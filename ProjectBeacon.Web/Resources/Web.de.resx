@@ -4474,4 +4474,13 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="HideToken" xml:space="preserve">
     <value>Token verbergen</value>
   </data>
+  <data name="CreatingProject" xml:space="preserve">
+    <value>Projekt wird erstellt...</value>
+  </data>
+  <data name="WaitingForWorkstation" xml:space="preserve">
+    <value>Warten auf die Workstation...</value>
+  </data>
+  <data name="InitializingProjectOnWorkstation" xml:space="preserve">
+    <value>Projekt wird auf der Workstation initialisiert...</value>
+  </data>
 </root>
