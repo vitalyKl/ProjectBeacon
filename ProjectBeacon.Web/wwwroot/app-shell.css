@@ -551,9 +551,8 @@
         display: none;
     }
 
-    .beacon-main {
-        padding: var(--space-4) var(--space-4) calc(var(--space-16) + var(--space-5));
-    }
+    /* Mobile .beacon-main bottom padding (clearance under the fixed nav) is nav-aware and lives
+       in app-chat.css, imported after this file; re-adding it here would be dead code. (PB-42) */
 
     .beacon-mobile-nav {
         position: fixed;
@@ -690,6 +689,21 @@
     .beacon-chat-fab,
     .beacon-chat-dock {
         bottom: calc(var(--beacon-mobile-nav-height) + 20px + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+/* MudBlazor pins the responsive/temporary drawer to z-index appbar+2 (1102) and its scrim to
+   appbar+1 (1101). Both fall under the fixed mobile nav (1300) and the chat dock/FAB (1200), so
+   an open drawer leaves the bottom bar and the FAB stacked on top of it. Lift the drawer and its
+   scrim above the mobile nav on this breakpoint, still below popovers (1400). (PB-39) */
+@media (max-width: 959.98px) {
+    .mud-drawer.mud-drawer-responsive,
+    .mud-drawer.mud-drawer-temporary {
+        z-index: 1350 !important;
+    }
+
+    .mud-drawer-overlay {
+        z-index: 1340 !important;
     }
 }
 

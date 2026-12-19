@@ -621,6 +621,15 @@
     }
 }
 
+/* The mobile bottom nav is visible up to 959.98px, so the chat FAB has to clear it across that
+   whole range. On 768-960px tablets the anchor otherwise stays at bottom:24px and hides behind
+   the nav bar. (PB-37) */
+@media (max-width: 959.98px) {
+    .beacon-chat-fab-anchor {
+        bottom: calc(var(--beacon-mobile-nav-height) + 20px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+}
+
 
 /* Chat dock must sit above the fixed mobile navigation, including iOS safe-area inset.
    Keep this final so older mobile rules cannot pull the open sheet underneath the nav. */
@@ -641,10 +650,6 @@
         min-height: 0;
         max-height: none;
         overflow-y: auto;
-    }
-
-    .beacon-chat-fab-anchor {
-        bottom: calc(var(--beacon-mobile-nav-height) + 20px + env(safe-area-inset-bottom, 0px)) !important;
     }
 
     .beacon-chat-usage {
