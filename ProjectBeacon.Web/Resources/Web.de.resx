@@ -4522,4 +4522,373 @@ Kein von Beacon gehosteter Coding-Agent.</value>
   <data name="WaitingPipelineTasks" xml:space="preserve">
     <value>Aufgaben, die auf Ihre Antwort warten</value>
   </data>
+  <data name="AdminControlPageTitle" xml:space="preserve">
+    <value>Control — {0}</value>
+  </data>
+  <data name="StatusUnknown" xml:space="preserve">
+    <value>Unbekannt</value>
+  </data>
+  <data name="LimitsInvalidJson" xml:space="preserve">
+    <value>Limits müssen ein gültiges JSON-Objekt sein.</value>
+  </data>
+  <data name="AdminBillingReadLost" xml:space="preserve">
+    <value>Die BillingRead-Berechtigung ist nicht mehr verfügbar.</value>
+  </data>
+  <data name="AdminCurrencyIsoLabel" xml:space="preserve">
+    <value>Währung (ISO 4217)</value>
+  </data>
+  <data name="InvoiceRecentLimit" xml:space="preserve">
+    <value>Die 100 neuesten Rechnungen werden angezeigt.</value>
+  </data>
+  <data name="InvoiceIssuedColumn" xml:space="preserve">
+    <value>Ausgestellt</value>
+  </data>
+  <data name="InvoiceDueColumn" xml:space="preserve">
+    <value>Fällig</value>
+  </data>
+  <data name="InvoiceAmountColumn" xml:space="preserve">
+    <value>Betrag</value>
+  </data>
+  <data name="InvoiceStatusDraft" xml:space="preserve">
+    <value>Entwurf</value>
+  </data>
+  <data name="InvoiceStatusOpen" xml:space="preserve">
+    <value>Offen</value>
+  </data>
+  <data name="InvoiceStatusPaid" xml:space="preserve">
+    <value>Bezahlt</value>
+  </data>
+  <data name="InvoiceStatusVoid" xml:space="preserve">
+    <value>Storniert</value>
+  </data>
+  <data name="InvoiceStatusUncollectible" xml:space="preserve">
+    <value>Uneinbringlich</value>
+  </data>
+  <data name="InvoiceStatusOverdue" xml:space="preserve">
+    <value>Überfällig</value>
+  </data>
+  <data name="AdminBillingPlansTitle" xml:space="preserve">
+    <value>Abrechnungspläne</value>
+  </data>
+  <data name="AdminPlanCatalogLead" xml:space="preserve">
+    <value>Providerneutraler Produktkatalog. Pläne definieren Produktfunktionen und optionale Limits; sie erzeugen keine Abonnements und berechnen Kunden nicht ab.</value>
+  </data>
+  <data name="AdminPlanReadRequired" xml:space="preserve">
+    <value>Zum Anzeigen des Plan-Katalogs ist die BillingRead-Berechtigung erforderlich.</value>
+  </data>
+  <data name="AdminPlanAlphaInfo" xml:space="preserve">
+    <value>Preise und Währungen können während Alpha unbelegt bleiben. Kein Zahlungsanbieter, keine Anbieter-Preis-ID, keine Rechnungseinheit und kein Abonnement-Lebenszyklus wird hier ausgewählt. Wenn ein Preis konfiguriert ist, wird er als ganze Minor-Einheiten mit einem ISO-4217-Währungscode gespeichert.</value>
+  </data>
+  <data name="AdminPlanListHeading" xml:space="preserve">
+    <value>Produktpläne</value>
+  </data>
+  <data name="AdminPlanNew" xml:space="preserve">
+    <value>Neuer Plan</value>
+  </data>
+  <data name="AdminPlanEmpty" xml:space="preserve">
+    <value>Es wurden keine Abrechnungspläne erstellt.</value>
+  </data>
+  <data name="AdminPlanKeyColumn" xml:space="preserve">
+    <value>Schlüssel</value>
+  </data>
+  <data name="AdminPlanNameColumn" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="AdminPlanCadenceColumn" xml:space="preserve">
+    <value>Intervall</value>
+  </data>
+  <data name="AdminPlanPriceColumn" xml:space="preserve">
+    <value>Preis</value>
+  </data>
+  <data name="AdminPlanFeaturesColumn" xml:space="preserve">
+    <value>Funktionen</value>
+  </data>
+  <data name="AdminPlanLimitsColumn" xml:space="preserve">
+    <value>Limits</value>
+  </data>
+  <data name="AdminPlanInactive" xml:space="preserve">
+    <value>Inaktiv</value>
+  </data>
+  <data name="AdminPlanCreateHeading" xml:space="preserve">
+    <value>Plan erstellen</value>
+  </data>
+  <data name="AdminPlanEditHeading" xml:space="preserve">
+    <value>Plan bearbeiten</value>
+  </data>
+  <data name="AdminPlanManageRequired" xml:space="preserve">
+    <value>Zum Ändern von Plänen ist die BillingManage-Berechtigung erforderlich.</value>
+  </data>
+  <data name="AdminPlanKeyLabel" xml:space="preserve">
+    <value>Stabiler Plan-Schlüssel</value>
+  </data>
+  <data name="AdminPlanKeyHelper" xml:space="preserve">
+    <value>Kleingeschriebener Slug; nach dem Erstellen nicht umbenennbar.</value>
+  </data>
+  <data name="AdminPlanDisplayNameLabel" xml:space="preserve">
+    <value>Anzeigename</value>
+  </data>
+  <data name="AdminPlanCadenceOneTime" xml:space="preserve">
+    <value>Einmalig</value>
+  </data>
+  <data name="AdminPlanCadenceMonthly" xml:space="preserve">
+    <value>Monatlich</value>
+  </data>
+  <data name="AdminPlanCadenceAnnual" xml:space="preserve">
+    <value>Jährlich</value>
+  </data>
+  <data name="AdminPlanPriceLabel" xml:space="preserve">
+    <value>Preis (Minor-Einheiten)</value>
+  </data>
+  <data name="AdminPlanPricePlaceholder" xml:space="preserve">
+    <value>Während Alpha leer lassen</value>
+  </data>
+  <data name="AdminPlanFeatureKeysLabel" xml:space="preserve">
+    <value>Funktions-Schlüssel</value>
+  </data>
+  <data name="AdminPlanFeatureKeysHelper" xml:space="preserve">
+    <value>Kommagetrennte Produktschlüssel. Die core-Funktion ist erforderlich.</value>
+  </data>
+  <data name="AdminPlanLimitsJsonLabel" xml:space="preserve">
+    <value>Limits (JSON-Objekt)</value>
+  </data>
+  <data name="AdminPlanLimitsHelper" xml:space="preserve">
+    <value>Beispiel: {"seats": 5}. Als {} lassen, wenn kein Limit definiert ist.</value>
+  </data>
+  <data name="AdminPlanIsActiveLabel" xml:space="preserve">
+    <value>Plan ist aktiv</value>
+  </data>
+  <data name="AdminPlanSaving" xml:space="preserve">
+    <value>Speichern…</value>
+  </data>
+  <data name="AdminPlanSave" xml:space="preserve">
+    <value>Plan speichern</value>
+  </data>
+  <data name="AdminPlanSaveWarning" xml:space="preserve">
+    <value>Das Speichern erfordert BillingManage und eine aktive zehnminütige TOTP-Freischaltung. Das Bearbeiten eines Katalogplans ändert keine bestehenden Abonnements oder Kundenberechtigungen.</value>
+  </data>
+  <data name="AdminPlanTotpRequired" xml:space="preserve">
+    <value>Planänderungen erfordern BillingManage und eine aktuelle TOTP-Freischaltung.</value>
+  </data>
+  <data name="AdminPlanPriceInvalid" xml:space="preserve">
+    <value>Der Preis muss eine ganze Zahl in kleinen Währungseinheiten sein.</value>
+  </data>
+  <data name="AdminPlanLimitsInvalid" xml:space="preserve">
+    <value>Limits müssen ein JSON-Objekt sein.</value>
+  </data>
+  <data name="AdminPlanSavedToast" xml:space="preserve">
+    <value>Abrechnungsplan gespeichert.</value>
+  </data>
+  <data name="AdminPlanManageNotAuthorized" xml:space="preserve">
+    <value>Verwaltung von Abrechnungsplänen ist nicht autorisiert.</value>
+  </data>
+  <data name="AdminPlanPriceFormatted" xml:space="preserve">
+    <value>{0} {1} Minor-Einheiten</value>
+  </data>
+  <data name="AdminInvoiceAdminTitle" xml:space="preserve">
+    <value>Rechnungen</value>
+  </data>
+  <data name="AdminInvoiceAdminLead" xml:space="preserve">
+    <value>Manuelle Rechnungsaufzeichnungen und vom Operator erfasste Beleg-Referenzen. ProjectBeacon erfasst keine Zahlungsdetails und überprüft nicht erhaltene Gelder.</value>
+  </data>
+  <data name="AdminInvoiceReadRequired" xml:space="preserve">
+    <value>Zum Anzeigen von Rechnungen ist die BillingRead-Berechtigung erforderlich.</value>
+  </data>
+  <data name="AdminInvoiceAmountsInfo" xml:space="preserve">
+    <value>Beträge werden als ganze kleine Währungseinheiten eingegeben. Das Markieren einer Rechnung als bezahlt erfasst nur eine externe Beleg-Referenz; es bewegt kein Geld, kontaktiert keinen Zahlungsanbieter und überprüft den Beleg nicht.</value>
+  </data>
+  <data name="AdminInvoiceListHeading" xml:space="preserve">
+    <value>Rechnungen</value>
+  </data>
+  <data name="AdminInvoiceIssueButton" xml:space="preserve">
+    <value>Rechnung ausstellen</value>
+  </data>
+  <data name="AdminInvoiceEmpty" xml:space="preserve">
+    <value>Es wurden keine manuellen Rechnungen ausgestellt.</value>
+  </data>
+  <data name="AdminInvoiceNumberColumn" xml:space="preserve">
+    <value>Nummer</value>
+  </data>
+  <data name="AdminInvoiceDetails" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="AdminInvoiceIssueHeading" xml:space="preserve">
+    <value>Manuelle Rechnung ausstellen</value>
+  </data>
+  <data name="AdminInvoiceFindOrganization" xml:space="preserve">
+    <value>Organisation finden</value>
+  </data>
+  <data name="AdminInvoiceSearchOrganizations" xml:space="preserve">
+    <value>Organisationen suchen</value>
+  </data>
+  <data name="AdminInvoiceSelectOrganization" xml:space="preserve">
+    <value>Organisation auswählen</value>
+  </data>
+  <data name="AdminInvoiceDescriptionLabel" xml:space="preserve">
+    <value>Rechnungsbeschreibung</value>
+  </data>
+  <data name="AdminInvoiceAmountLabel" xml:space="preserve">
+    <value>Betrag (ganze Minor-Einheiten)</value>
+  </data>
+  <data name="AdminInvoiceAmountHelper" xml:space="preserve">
+    <value>Geben Sie den vereinbarten Betrag in Minor-Einheiten ein; der Währungsexponent wird nicht abgeleitet.</value>
+  </data>
+  <data name="AdminInvoiceDueAtLabel" xml:space="preserve">
+    <value>Fällig am (UTC, ISO-8601)</value>
+  </data>
+  <data name="AdminInvoiceIssuing" xml:space="preserve">
+    <value>Wird ausgestellt…</value>
+  </data>
+  <data name="AdminInvoiceIssueWarning" xml:space="preserve">
+    <value>Das Ausstellen erzeugt eine offene Rechnung und ein unveränderliches Ledger-Ereignis. Es aktiviert kein Abonnement und gewährt keinen Production-Zugriff.</value>
+  </data>
+  <data name="AdminInvoiceDetailTitle" xml:space="preserve">
+    <value>Rechnung {0}</value>
+  </data>
+  <data name="AdminInvoiceIssuedDue" xml:space="preserve">
+    <value>Ausgestellt {0} · Fällig {1}</value>
+  </data>
+  <data name="AdminInvoiceReceiptReference" xml:space="preserve">
+    <value>Beleg-Referenz: {0}</value>
+  </data>
+  <data name="AdminInvoiceReceiptReferenceLabel" xml:space="preserve">
+    <value>Externe Beleg-Referenz</value>
+  </data>
+  <data name="AdminInvoiceReceiptReferenceHelper" xml:space="preserve">
+    <value>Nur Referenz; geben Sie niemals Kartennummer, CVV, Bankzugangsdaten oder Zahlungsgeheimnisse ein.</value>
+  </data>
+  <data name="AdminInvoiceRecordPayment" xml:space="preserve">
+    <value>Zahlung erfassen</value>
+  </data>
+  <data name="AdminInvoiceVoid" xml:space="preserve">
+    <value>Stornieren</value>
+  </data>
+  <data name="AdminInvoiceMarkUncollectible" xml:space="preserve">
+    <value>Als uneinbringlich markieren</value>
+  </data>
+  <data name="AdminInvoiceTerminalState" xml:space="preserve">
+    <value>Die Rechnung befindet sich in einem Endzustand: {0}.</value>
+  </data>
+  <data name="AdminInvoiceOrgReadRequired" xml:space="preserve">
+    <value>Zum Ausstellen einer Rechnung ist die OrganizationsRead-Berechtigung erforderlich.</value>
+  </data>
+  <data name="AdminInvoiceSearchFailed" xml:space="preserve">
+    <value>Organisationssuche fehlgeschlagen.</value>
+  </data>
+  <data name="AdminInvoiceSelectOrganizationFirst" xml:space="preserve">
+    <value>Wählen Sie zuerst eine Organisation aus.</value>
+  </data>
+  <data name="AdminInvoiceAmountInvalid" xml:space="preserve">
+    <value>Der Betrag muss eine ganze Zahl in Minor-Einheiten sein.</value>
+  </data>
+  <data name="AdminInvoiceDueInvalid" xml:space="preserve">
+    <value>Der Fälligkeitstermin muss ein gültiger ISO-8601-UTC-Zeitstempel sein.</value>
+  </data>
+  <data name="AdminInvoiceIssuedToast" xml:space="preserve">
+    <value>Rechnung {0} ausgestellt.</value>
+  </data>
+  <data name="AdminInvoiceRecordPaymentTitle" xml:space="preserve">
+    <value>Manuelle Zahlung erfassen</value>
+  </data>
+  <data name="AdminInvoiceRecordPaymentBody" xml:space="preserve">
+    <value>Dies erfasst nur die angegebene externe Beleg-Referenz. Gelder werden nicht überprüft und keine Zahlungsdetails erfasst.</value>
+  </data>
+  <data name="AdminInvoiceRecordPaid" xml:space="preserve">
+    <value>Als bezahlt erfassen</value>
+  </data>
+  <data name="AdminInvoiceMarkedPaidToast" xml:space="preserve">
+    <value>Rechnung mit angegebener Beleg-Referenz als bezahlt markiert.</value>
+  </data>
+  <data name="AdminInvoiceVoidTitle" xml:space="preserve">
+    <value>Manuelle Rechnung stornieren</value>
+  </data>
+  <data name="AdminInvoiceTerminalBody" xml:space="preserve">
+    <value>Die Rechnung wird endgültig. Das ausgestellte Ledger-Ereignis bleibt im Audit-Trail erhalten.</value>
+  </data>
+  <data name="AdminInvoiceVoidInvoice" xml:space="preserve">
+    <value>Rechnung stornieren</value>
+  </data>
+  <data name="AdminInvoiceUncollectibleTitle" xml:space="preserve">
+    <value>Rechnung als uneinbringlich markieren</value>
+  </data>
+  <data name="AdminInvoiceMovedToast" xml:space="preserve">
+    <value>Rechnung verschoben zu {0}.</value>
+  </data>
+  <data name="AdminInvoiceTotpRequired" xml:space="preserve">
+    <value>Sensible Abrechnungsvorgänge erfordern BillingManage und eine aktuelle TOTP-Freischaltung.</value>
+  </data>
+  <data name="AdminInvoiceAmountFormatted" xml:space="preserve">
+    <value>{0} {1} Minor-Einheiten</value>
+  </data>
+  <data name="BillingCustomerLead" xml:space="preserve">
+    <value>Rechnungen und Zahlungsreferenzen der aktuellen Organisation. Abrechnungsinformationen sind nur für Organisations-Eigentümer und Administratoren verfügbar.</value>
+  </data>
+  <data name="BillingCustomerForbidden" xml:space="preserve">
+    <value>Abrechnungsinformationen sind auf Eigentümer und Administratoren der aktiven Organisation beschränkt.</value>
+  </data>
+  <data name="BillingCustomerLoadFailed" xml:space="preserve">
+    <value>Abrechnungsinformationen konnten nicht geladen werden. Aktualisieren Sie die Seite oder kontaktieren Sie den Support.</value>
+  </data>
+  <data name="BillingCustomerInfo" xml:space="preserve">
+    <value>Dies sind manuelle Rechnungsaufzeichnungen. Die Zahlung wird außerhalb von ProjectBeacon abgewickelt. Ein Bezahlt-Status bedeutet, dass ein Operator eine externe Beleg-Referenz erfasst hat; ProjectBeacon erfasst keine Zahlungsdetails und überprüft keine Gelder.</value>
+  </data>
+  <data name="BillingCustomerInvoicesHeading" xml:space="preserve">
+    <value>Rechnungen der Organisation</value>
+  </data>
+  <data name="BillingCustomerEmpty" xml:space="preserve">
+    <value>Für diese Organisation wurden keine Rechnungen ausgestellt.</value>
+  </data>
+  <data name="BillingInvoiceColumn" xml:space="preserve">
+    <value>Rechnung</value>
+  </data>
+  <data name="BillingReceiptCaption" xml:space="preserve">
+    <value>Beleg: {0}</value>
+  </data>
+  <data name="BillingAmountFormat" xml:space="preserve">
+    <value>{0} {1} Minor-Einheiten</value>
+  </data>
+  <data name="BillingInvoiceRecordTitle" xml:space="preserve">
+    <value>Rechnungsdatensatz</value>
+  </data>
+  <data name="BillingInvoiceUnavailable" xml:space="preserve">
+    <value>Diese Rechnung ist in der aktuellen Organisation nicht verfügbar.</value>
+  </data>
+  <data name="BillingBackToBilling" xml:space="preserve">
+    <value>Zurück zur Abrechnung</value>
+  </data>
+  <data name="BillingInvoiceLoadFailed" xml:space="preserve">
+    <value>Der Rechnungsdatensatz konnte nicht geladen werden. Aktualisieren Sie die Seite oder kontaktieren Sie den Support.</value>
+  </data>
+  <data name="BillingPrintPdf" xml:space="preserve">
+    <value>Drucken / PDF speichern</value>
+  </data>
+  <data name="BillingPrintDocumentCaption" xml:space="preserve">
+    <value>Manuelle Rechnungsaufzeichnung</value>
+  </data>
+  <data name="BillingPrintInvoiceNumber" xml:space="preserve">
+    <value>Rechnungsnummer</value>
+  </data>
+  <data name="BillingPrintBilledOrganization" xml:space="preserve">
+    <value>Rechnungsempfänger</value>
+  </data>
+  <data name="BillingPrintIssueDate" xml:space="preserve">
+    <value>Ausstellungsdatum (UTC)</value>
+  </data>
+  <data name="BillingPrintDueDate" xml:space="preserve">
+    <value>Fälligkeitsdatum (UTC)</value>
+  </data>
+  <data name="BillingPrintRecordedAmount" xml:space="preserve">
+    <value>Erfasster Betrag</value>
+  </data>
+  <data name="BillingPrintPaymentRecorded" xml:space="preserve">
+    <value>Zahlung erfasst (UTC)</value>
+  </data>
+  <data name="BillingPrintReceiptReference" xml:space="preserve">
+    <value>Externe Beleg-Referenz: {0}</value>
+  </data>
+  <data name="BillingPrintNotice" xml:space="preserve">
+    <value>Dies ist eine Kopie einer manuellen Rechnungsaufzeichnung in ProjectBeacon. Es ist keine steuerliche Rechnung. ProjectBeacon erfasst keine Zahlungsdetails, überprüft erhaltene Gelder nicht und gleicht externe Belege nicht ab. Ein Bezahlt-Status zeigt, dass ein Operator die oben angezeigte externe Beleg-Referenz erfasst hat.</value>
+  </data>
+  <data name="BillingPrintGenerated" xml:space="preserve">
+    <value>Erstellt aus ProjectBeacon am {0}</value>
+  </data>
 </root>

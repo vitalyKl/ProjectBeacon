@@ -4499,4 +4499,373 @@
   <data name="WaitingPipelineTasks" xml:space="preserve">
     <value>Задачи, ожидающие вашего ответа</value>
   </data>
+  <data name="AdminControlPageTitle" xml:space="preserve">
+    <value>Control — {0}</value>
+  </data>
+  <data name="StatusUnknown" xml:space="preserve">
+    <value>Неизвестно</value>
+  </data>
+  <data name="LimitsInvalidJson" xml:space="preserve">
+    <value>Лимиты должны быть корректным JSON-объектом.</value>
+  </data>
+  <data name="AdminBillingReadLost" xml:space="preserve">
+    <value>Разрешение BillingRead больше недоступно.</value>
+  </data>
+  <data name="AdminCurrencyIsoLabel" xml:space="preserve">
+    <value>Валюта (ISO 4217)</value>
+  </data>
+  <data name="InvoiceRecentLimit" xml:space="preserve">
+    <value>Показаны 100 самых свежих счетов.</value>
+  </data>
+  <data name="InvoiceIssuedColumn" xml:space="preserve">
+    <value>Выдан</value>
+  </data>
+  <data name="InvoiceDueColumn" xml:space="preserve">
+    <value>Срок</value>
+  </data>
+  <data name="InvoiceAmountColumn" xml:space="preserve">
+    <value>Сумма</value>
+  </data>
+  <data name="InvoiceStatusDraft" xml:space="preserve">
+    <value>Черновик</value>
+  </data>
+  <data name="InvoiceStatusOpen" xml:space="preserve">
+    <value>Открыт</value>
+  </data>
+  <data name="InvoiceStatusPaid" xml:space="preserve">
+    <value>Оплачен</value>
+  </data>
+  <data name="InvoiceStatusVoid" xml:space="preserve">
+    <value>Аннулирован</value>
+  </data>
+  <data name="InvoiceStatusUncollectible" xml:space="preserve">
+    <value>Безнадёжный</value>
+  </data>
+  <data name="InvoiceStatusOverdue" xml:space="preserve">
+    <value>Просрочен</value>
+  </data>
+  <data name="AdminBillingPlansTitle" xml:space="preserve">
+    <value>Планы биллинга</value>
+  </data>
+  <data name="AdminPlanCatalogLead" xml:space="preserve">
+    <value>Провайдер-независимый каталог продуктов. Планы определяют функции продукта и необязательные лимиты; они не создают подписки и не списывают средства с клиентов.</value>
+  </data>
+  <data name="AdminPlanReadRequired" xml:space="preserve">
+    <value>Для просмотра каталога планов требуется разрешение BillingRead.</value>
+  </data>
+  <data name="AdminPlanAlphaInfo" xml:space="preserve">
+    <value>Цены и валюты могут оставаться незаполненными во время альфы. Здесь не выбираются платёжный провайдер, ID цены провайдера, единица биллинга или жизненный цикл подписки. Когда цена настроена, она хранится как целое число минорных единиц с кодом валюты ISO 4217.</value>
+  </data>
+  <data name="AdminPlanListHeading" xml:space="preserve">
+    <value>Планы продукта</value>
+  </data>
+  <data name="AdminPlanNew" xml:space="preserve">
+    <value>Новый план</value>
+  </data>
+  <data name="AdminPlanEmpty" xml:space="preserve">
+    <value>Планы биллинга пока не созданы.</value>
+  </data>
+  <data name="AdminPlanKeyColumn" xml:space="preserve">
+    <value>Ключ</value>
+  </data>
+  <data name="AdminPlanNameColumn" xml:space="preserve">
+    <value>Название</value>
+  </data>
+  <data name="AdminPlanCadenceColumn" xml:space="preserve">
+    <value>Периодичность</value>
+  </data>
+  <data name="AdminPlanPriceColumn" xml:space="preserve">
+    <value>Цена</value>
+  </data>
+  <data name="AdminPlanFeaturesColumn" xml:space="preserve">
+    <value>Возможности</value>
+  </data>
+  <data name="AdminPlanLimitsColumn" xml:space="preserve">
+    <value>Лимиты</value>
+  </data>
+  <data name="AdminPlanInactive" xml:space="preserve">
+    <value>Неактивен</value>
+  </data>
+  <data name="AdminPlanCreateHeading" xml:space="preserve">
+    <value>Создать план</value>
+  </data>
+  <data name="AdminPlanEditHeading" xml:space="preserve">
+    <value>Изменить план</value>
+  </data>
+  <data name="AdminPlanManageRequired" xml:space="preserve">
+    <value>Для изменения планов требуется разрешение BillingManage.</value>
+  </data>
+  <data name="AdminPlanKeyLabel" xml:space="preserve">
+    <value>Стабильный ключ плана</value>
+  </data>
+  <data name="AdminPlanKeyHelper" xml:space="preserve">
+    <value>Строчный слаг; после создания не переименовывается.</value>
+  </data>
+  <data name="AdminPlanDisplayNameLabel" xml:space="preserve">
+    <value>Отображаемое имя</value>
+  </data>
+  <data name="AdminPlanCadenceOneTime" xml:space="preserve">
+    <value>Разово</value>
+  </data>
+  <data name="AdminPlanCadenceMonthly" xml:space="preserve">
+    <value>Ежемесячно</value>
+  </data>
+  <data name="AdminPlanCadenceAnnual" xml:space="preserve">
+    <value>Ежегодно</value>
+  </data>
+  <data name="AdminPlanPriceLabel" xml:space="preserve">
+    <value>Цена (минорные единицы)</value>
+  </data>
+  <data name="AdminPlanPricePlaceholder" xml:space="preserve">
+    <value>Оставьте пустым во время альфы</value>
+  </data>
+  <data name="AdminPlanFeatureKeysLabel" xml:space="preserve">
+    <value>Ключи функций</value>
+  </data>
+  <data name="AdminPlanFeatureKeysHelper" xml:space="preserve">
+    <value>Ключи продуктов через запятую. Функция core обязательна.</value>
+  </data>
+  <data name="AdminPlanLimitsJsonLabel" xml:space="preserve">
+    <value>Лимиты (объект JSON)</value>
+  </data>
+  <data name="AdminPlanLimitsHelper" xml:space="preserve">
+    <value>Пример: {"seats": 5}. Оставьте {}, если лимиты не заданы.</value>
+  </data>
+  <data name="AdminPlanIsActiveLabel" xml:space="preserve">
+    <value>План активен</value>
+  </data>
+  <data name="AdminPlanSaving" xml:space="preserve">
+    <value>Сохранение…</value>
+  </data>
+  <data name="AdminPlanSave" xml:space="preserve">
+    <value>Сохранить план</value>
+  </data>
+  <data name="AdminPlanSaveWarning" xml:space="preserve">
+    <value>Для сохранения требуются BillingManage и активная разблокировка TOTP на десять минут. Изменение плана каталога не изменяет существующие подписки или права клиентов.</value>
+  </data>
+  <data name="AdminPlanTotpRequired" xml:space="preserve">
+    <value>Изменения планов требуют BillingManage и текущей разблокировки TOTP.</value>
+  </data>
+  <data name="AdminPlanPriceInvalid" xml:space="preserve">
+    <value>Цена должна быть целым числом в минорных единицах валюты.</value>
+  </data>
+  <data name="AdminPlanLimitsInvalid" xml:space="preserve">
+    <value>Лимиты должны быть JSON-объектом.</value>
+  </data>
+  <data name="AdminPlanSavedToast" xml:space="preserve">
+    <value>План биллинга сохранён.</value>
+  </data>
+  <data name="AdminPlanManageNotAuthorized" xml:space="preserve">
+    <value>Управление планами биллинга не авторизовано.</value>
+  </data>
+  <data name="AdminPlanPriceFormatted" xml:space="preserve">
+    <value>{0} {1} минорных единиц</value>
+  </data>
+  <data name="AdminInvoiceAdminTitle" xml:space="preserve">
+    <value>Счета биллинга</value>
+  </data>
+  <data name="AdminInvoiceAdminLead" xml:space="preserve">
+    <value>Ручные записи счетов и реквизиты чеков, введённые оператором. ProjectBeacon не собирает платёжные данные и не проверяет получение средств.</value>
+  </data>
+  <data name="AdminInvoiceReadRequired" xml:space="preserve">
+    <value>Для просмотра счетов требуется разрешение BillingRead.</value>
+  </data>
+  <data name="AdminInvoiceAmountsInfo" xml:space="preserve">
+    <value>Суммы вводятся как целые минорные единицы валюты. Отметка счёта оплаченным фиксирует только внешний реквизит чека; это не перемещает деньги, не обращается к платёжному провайдеру и не проверяет чек.</value>
+  </data>
+  <data name="AdminInvoiceListHeading" xml:space="preserve">
+    <value>Счета</value>
+  </data>
+  <data name="AdminInvoiceIssueButton" xml:space="preserve">
+    <value>Выставить счёт</value>
+  </data>
+  <data name="AdminInvoiceEmpty" xml:space="preserve">
+    <value>Ручные счета пока не выставлены.</value>
+  </data>
+  <data name="AdminInvoiceNumberColumn" xml:space="preserve">
+    <value>Номер</value>
+  </data>
+  <data name="AdminInvoiceDetails" xml:space="preserve">
+    <value>Подробнее</value>
+  </data>
+  <data name="AdminInvoiceIssueHeading" xml:space="preserve">
+    <value>Выставить ручной счёт</value>
+  </data>
+  <data name="AdminInvoiceFindOrganization" xml:space="preserve">
+    <value>Найти организацию</value>
+  </data>
+  <data name="AdminInvoiceSearchOrganizations" xml:space="preserve">
+    <value>Найти организации</value>
+  </data>
+  <data name="AdminInvoiceSelectOrganization" xml:space="preserve">
+    <value>Выберите организацию</value>
+  </data>
+  <data name="AdminInvoiceDescriptionLabel" xml:space="preserve">
+    <value>Описание счёта</value>
+  </data>
+  <data name="AdminInvoiceAmountLabel" xml:space="preserve">
+    <value>Сумма (целое число минорных единиц)</value>
+  </data>
+  <data name="AdminInvoiceAmountHelper" xml:space="preserve">
+    <value>Введите согласованную сумму в минорных единицах; степень валюты не выводится автоматически.</value>
+  </data>
+  <data name="AdminInvoiceDueAtLabel" xml:space="preserve">
+    <value>Срок оплаты (UTC, ISO-8601)</value>
+  </data>
+  <data name="AdminInvoiceIssuing" xml:space="preserve">
+    <value>Выставление…</value>
+  </data>
+  <data name="AdminInvoiceIssueWarning" xml:space="preserve">
+    <value>Выставление создаёт счёт со статусом «Открыт» и неизменяемое событие в реестре. Это не активирует подписку и не предоставляет доступ к Production.</value>
+  </data>
+  <data name="AdminInvoiceDetailTitle" xml:space="preserve">
+    <value>Счёт {0}</value>
+  </data>
+  <data name="AdminInvoiceIssuedDue" xml:space="preserve">
+    <value>Выдан {0} · Срок {1}</value>
+  </data>
+  <data name="AdminInvoiceReceiptReference" xml:space="preserve">
+    <value>Реквизит чека: {0}</value>
+  </data>
+  <data name="AdminInvoiceReceiptReferenceLabel" xml:space="preserve">
+    <value>Внешний реквизит чека</value>
+  </data>
+  <data name="AdminInvoiceReceiptReferenceHelper" xml:space="preserve">
+    <value>Только реквизит; никогда не вводите номер карты, CVV, банковские данные или платёжные секреты.</value>
+  </data>
+  <data name="AdminInvoiceRecordPayment" xml:space="preserve">
+    <value>Записать платёж</value>
+  </data>
+  <data name="AdminInvoiceVoid" xml:space="preserve">
+    <value>Аннулировать</value>
+  </data>
+  <data name="AdminInvoiceMarkUncollectible" xml:space="preserve">
+    <value>Отметить безнадёжным</value>
+  </data>
+  <data name="AdminInvoiceTerminalState" xml:space="preserve">
+    <value>Счёт находится в конечном состоянии: {0}.</value>
+  </data>
+  <data name="AdminInvoiceOrgReadRequired" xml:space="preserve">
+    <value>Для выставления счёта требуется разрешение OrganizationsRead.</value>
+  </data>
+  <data name="AdminInvoiceSearchFailed" xml:space="preserve">
+    <value>Не удалось выполнить поиск организаций.</value>
+  </data>
+  <data name="AdminInvoiceSelectOrganizationFirst" xml:space="preserve">
+    <value>Сначала выберите организацию.</value>
+  </data>
+  <data name="AdminInvoiceAmountInvalid" xml:space="preserve">
+    <value>Сумма должна быть целым числом в минорных единицах валюты.</value>
+  </data>
+  <data name="AdminInvoiceDueInvalid" xml:space="preserve">
+    <value>Срок должен быть корректной меткой времени ISO-8601 UTC.</value>
+  </data>
+  <data name="AdminInvoiceIssuedToast" xml:space="preserve">
+    <value>Счёт {0} выставлен.</value>
+  </data>
+  <data name="AdminInvoiceRecordPaymentTitle" xml:space="preserve">
+    <value>Записать ручной платёж</value>
+  </data>
+  <data name="AdminInvoiceRecordPaymentBody" xml:space="preserve">
+    <value>Это фиксирует только предоставленный внешний реквизит чека. Это не проверяет средства и не собирает платёжные данные.</value>
+  </data>
+  <data name="AdminInvoiceRecordPaid" xml:space="preserve">
+    <value>Отметить оплаченным</value>
+  </data>
+  <data name="AdminInvoiceMarkedPaidToast" xml:space="preserve">
+    <value>Счёт отмечен оплаченным с предоставленным реквизитом чека.</value>
+  </data>
+  <data name="AdminInvoiceVoidTitle" xml:space="preserve">
+    <value>Аннулировать ручной счёт</value>
+  </data>
+  <data name="AdminInvoiceTerminalBody" xml:space="preserve">
+    <value>Счёт станет конечным. Выставленное событие реестра останется в журнале аудита.</value>
+  </data>
+  <data name="AdminInvoiceVoidInvoice" xml:space="preserve">
+    <value>Аннулировать счёт</value>
+  </data>
+  <data name="AdminInvoiceUncollectibleTitle" xml:space="preserve">
+    <value>Отметить счёт безнадёжным</value>
+  </data>
+  <data name="AdminInvoiceMovedToast" xml:space="preserve">
+    <value>Счёт перемещён в состояние {0}.</value>
+  </data>
+  <data name="AdminInvoiceTotpRequired" xml:space="preserve">
+    <value>Конфиденциальные биллинговые действия требуют BillingManage и текущей разблокировки TOTP.</value>
+  </data>
+  <data name="AdminInvoiceAmountFormatted" xml:space="preserve">
+    <value>{0} {1} минорных единиц</value>
+  </data>
+  <data name="BillingCustomerLead" xml:space="preserve">
+    <value>Счета и платёжные реквизиты текущей организации. Биллинговая информация доступна только владельцам и администраторам организации.</value>
+  </data>
+  <data name="BillingCustomerForbidden" xml:space="preserve">
+    <value>Биллинговая информация ограничена владельцами и администраторами активной организации.</value>
+  </data>
+  <data name="BillingCustomerLoadFailed" xml:space="preserve">
+    <value>Не удалось загрузить биллинговую информацию. Обновите страницу или обратитесь в поддержку.</value>
+  </data>
+  <data name="BillingCustomerInfo" xml:space="preserve">
+    <value>Это ручные записи счетов. Оплата производится вне ProjectBeacon. Статус «Оплачен» означает, что оператор зафиксировал внешний реквизит чека; ProjectBeacon не собирает платёжные данные и не проверяет средства.</value>
+  </data>
+  <data name="BillingCustomerInvoicesHeading" xml:space="preserve">
+    <value>Счета организации</value>
+  </data>
+  <data name="BillingCustomerEmpty" xml:space="preserve">
+    <value>Для этой организации пока нет выставленных счетов.</value>
+  </data>
+  <data name="BillingInvoiceColumn" xml:space="preserve">
+    <value>Счёт</value>
+  </data>
+  <data name="BillingReceiptCaption" xml:space="preserve">
+    <value>Чек: {0}</value>
+  </data>
+  <data name="BillingAmountFormat" xml:space="preserve">
+    <value>{0} {1} минорных единиц</value>
+  </data>
+  <data name="BillingInvoiceRecordTitle" xml:space="preserve">
+    <value>Запись счёта</value>
+  </data>
+  <data name="BillingInvoiceUnavailable" xml:space="preserve">
+    <value>Этот счёт недоступен в текущей организации.</value>
+  </data>
+  <data name="BillingBackToBilling" xml:space="preserve">
+    <value>Назад к биллингу</value>
+  </data>
+  <data name="BillingInvoiceLoadFailed" xml:space="preserve">
+    <value>Не удалось загрузить запись счёта. Обновите страницу или обратитесь в поддержку.</value>
+  </data>
+  <data name="BillingPrintPdf" xml:space="preserve">
+    <value>Печать / Сохранить PDF</value>
+  </data>
+  <data name="BillingPrintDocumentCaption" xml:space="preserve">
+    <value>Ручная запись счёта</value>
+  </data>
+  <data name="BillingPrintInvoiceNumber" xml:space="preserve">
+    <value>Номер счёта</value>
+  </data>
+  <data name="BillingPrintBilledOrganization" xml:space="preserve">
+    <value>Организация-плательщик</value>
+  </data>
+  <data name="BillingPrintIssueDate" xml:space="preserve">
+    <value>Дата выдачи (UTC)</value>
+  </data>
+  <data name="BillingPrintDueDate" xml:space="preserve">
+    <value>Срок оплаты (UTC)</value>
+  </data>
+  <data name="BillingPrintRecordedAmount" xml:space="preserve">
+    <value>Зафиксированная сумма</value>
+  </data>
+  <data name="BillingPrintPaymentRecorded" xml:space="preserve">
+    <value>Платёж зафиксирован (UTC)</value>
+  </data>
+  <data name="BillingPrintReceiptReference" xml:space="preserve">
+    <value>Внешний реквизит чека: {0}</value>
+  </data>
+  <data name="BillingPrintNotice" xml:space="preserve">
+    <value>Это копия ручной записи счёта, сохранённой в ProjectBeacon. Это не налоговый или фискальный счёт. ProjectBeacon не собирает платёжные данные, не проверяет получение средств и не сверяет внешние чеки. Статус «Оплачен» означает, что оператор зафиксировал показанный выше внешний реквизит чека.</value>
+  </data>
+  <data name="BillingPrintGenerated" xml:space="preserve">
+    <value>Сформировано в ProjectBeacon {0}</value>
+  </data>
 </root>

@@ -4530,4 +4530,373 @@
   <data name="WaitingPipelineTasks" xml:space="preserve">
     <value>等待您回答的任务</value>
   </data>
+  <data name="AdminControlPageTitle" xml:space="preserve">
+    <value>Control — {0}</value>
+  </data>
+  <data name="StatusUnknown" xml:space="preserve">
+    <value>未知</value>
+  </data>
+  <data name="LimitsInvalidJson" xml:space="preserve">
+    <value>限额必须是有效的 JSON 对象。</value>
+  </data>
+  <data name="AdminBillingReadLost" xml:space="preserve">
+    <value>BillingRead 权限已不再可用。</value>
+  </data>
+  <data name="AdminCurrencyIsoLabel" xml:space="preserve">
+    <value>货币（ISO 4217）</value>
+  </data>
+  <data name="InvoiceRecentLimit" xml:space="preserve">
+    <value>显示最近 100 张发票。</value>
+  </data>
+  <data name="InvoiceIssuedColumn" xml:space="preserve">
+    <value>开具</value>
+  </data>
+  <data name="InvoiceDueColumn" xml:space="preserve">
+    <value>到期</value>
+  </data>
+  <data name="InvoiceAmountColumn" xml:space="preserve">
+    <value>金额</value>
+  </data>
+  <data name="InvoiceStatusDraft" xml:space="preserve">
+    <value>草稿</value>
+  </data>
+  <data name="InvoiceStatusOpen" xml:space="preserve">
+    <value>未支付</value>
+  </data>
+  <data name="InvoiceStatusPaid" xml:space="preserve">
+    <value>已支付</value>
+  </data>
+  <data name="InvoiceStatusVoid" xml:space="preserve">
+    <value>已作废</value>
+  </data>
+  <data name="InvoiceStatusUncollectible" xml:space="preserve">
+    <value>无法收回</value>
+  </data>
+  <data name="InvoiceStatusOverdue" xml:space="preserve">
+    <value>逾期</value>
+  </data>
+  <data name="AdminBillingPlansTitle" xml:space="preserve">
+    <value>计费方案</value>
+  </data>
+  <data name="AdminPlanCatalogLead" xml:space="preserve">
+    <value>与提供商无关的产品目录。方案定义产品功能和可选限额；不会创建订阅或向客户收费。</value>
+  </data>
+  <data name="AdminPlanReadRequired" xml:space="preserve">
+    <value>查看方案目录需要 BillingRead 权限。</value>
+  </data>
+  <data name="AdminPlanAlphaInfo" xml:space="preserve">
+    <value>Alpha 期间价格和货币可能保持未设置。此处不选择支付提供商、提供商价格 ID、计费单位或订阅生命周期。配置价格后，将以整数最小单位存储，并附 ISO 4217 货币代码。</value>
+  </data>
+  <data name="AdminPlanListHeading" xml:space="preserve">
+    <value>产品方案</value>
+  </data>
+  <data name="AdminPlanNew" xml:space="preserve">
+    <value>新建方案</value>
+  </data>
+  <data name="AdminPlanEmpty" xml:space="preserve">
+    <value>尚未创建任何计费方案。</value>
+  </data>
+  <data name="AdminPlanKeyColumn" xml:space="preserve">
+    <value>键</value>
+  </data>
+  <data name="AdminPlanNameColumn" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="AdminPlanCadenceColumn" xml:space="preserve">
+    <value>周期</value>
+  </data>
+  <data name="AdminPlanPriceColumn" xml:space="preserve">
+    <value>价格</value>
+  </data>
+  <data name="AdminPlanFeaturesColumn" xml:space="preserve">
+    <value>功能</value>
+  </data>
+  <data name="AdminPlanLimitsColumn" xml:space="preserve">
+    <value>限额</value>
+  </data>
+  <data name="AdminPlanInactive" xml:space="preserve">
+    <value>未启用</value>
+  </data>
+  <data name="AdminPlanCreateHeading" xml:space="preserve">
+    <value>创建方案</value>
+  </data>
+  <data name="AdminPlanEditHeading" xml:space="preserve">
+    <value>编辑方案</value>
+  </data>
+  <data name="AdminPlanManageRequired" xml:space="preserve">
+    <value>更改方案需要 BillingManage 权限。</value>
+  </data>
+  <data name="AdminPlanKeyLabel" xml:space="preserve">
+    <value>稳定方案键</value>
+  </data>
+  <data name="AdminPlanKeyHelper" xml:space="preserve">
+    <value>小写 slug；创建后不可改名。</value>
+  </data>
+  <data name="AdminPlanDisplayNameLabel" xml:space="preserve">
+    <value>显示名称</value>
+  </data>
+  <data name="AdminPlanCadenceOneTime" xml:space="preserve">
+    <value>一次性</value>
+  </data>
+  <data name="AdminPlanCadenceMonthly" xml:space="preserve">
+    <value>每月</value>
+  </data>
+  <data name="AdminPlanCadenceAnnual" xml:space="preserve">
+    <value>每年</value>
+  </data>
+  <data name="AdminPlanPriceLabel" xml:space="preserve">
+    <value>价格（最小单位）</value>
+  </data>
+  <data name="AdminPlanPricePlaceholder" xml:space="preserve">
+    <value>Alpha 期间留空</value>
+  </data>
+  <data name="AdminPlanFeatureKeysLabel" xml:space="preserve">
+    <value>功能键</value>
+  </data>
+  <data name="AdminPlanFeatureKeysHelper" xml:space="preserve">
+    <value>以逗号分隔的产品键。core 功能为必需。</value>
+  </data>
+  <data name="AdminPlanLimitsJsonLabel" xml:space="preserve">
+    <value>限额（JSON 对象）</value>
+  </data>
+  <data name="AdminPlanLimitsHelper" xml:space="preserve">
+    <value>示例：{"seats": 5}。未定义限额时保留 {}。</value>
+  </data>
+  <data name="AdminPlanIsActiveLabel" xml:space="preserve">
+    <value>方案已启用</value>
+  </data>
+  <data name="AdminPlanSaving" xml:space="preserve">
+    <value>正在保存…</value>
+  </data>
+  <data name="AdminPlanSave" xml:space="preserve">
+    <value>保存方案</value>
+  </data>
+  <data name="AdminPlanSaveWarning" xml:space="preserve">
+    <value>保存需要 BillingManage 和有效的十分钟 TOTP 解锁。编辑目录方案不会更改现有订阅或客户权益。</value>
+  </data>
+  <data name="AdminPlanTotpRequired" xml:space="preserve">
+    <value>更改方案需要 BillingManage 和当前 TOTP 解锁。</value>
+  </data>
+  <data name="AdminPlanPriceInvalid" xml:space="preserve">
+    <value>价格必须是货币最小单位的整数。</value>
+  </data>
+  <data name="AdminPlanLimitsInvalid" xml:space="preserve">
+    <value>限额必须是 JSON 对象。</value>
+  </data>
+  <data name="AdminPlanSavedToast" xml:space="preserve">
+    <value>计费方案已保存。</value>
+  </data>
+  <data name="AdminPlanManageNotAuthorized" xml:space="preserve">
+    <value>计费方案管理未经授权。</value>
+  </data>
+  <data name="AdminPlanPriceFormatted" xml:space="preserve">
+    <value>{0} {1} 最小单位</value>
+  </data>
+  <data name="AdminInvoiceAdminTitle" xml:space="preserve">
+    <value>发票</value>
+  </data>
+  <data name="AdminInvoiceAdminLead" xml:space="preserve">
+    <value>手工发票记录与操作员录入的收据参考号。ProjectBeacon 不收集支付详情，也不核实已收资金。</value>
+  </data>
+  <data name="AdminInvoiceReadRequired" xml:space="preserve">
+    <value>查看发票需要 BillingRead 权限。</value>
+  </data>
+  <data name="AdminInvoiceAmountsInfo" xml:space="preserve">
+    <value>金额以整数货币最小单位输入。将发票标记为已支付仅记录外部收据参考号；不会转移资金、联系支付提供商或验证收据。</value>
+  </data>
+  <data name="AdminInvoiceListHeading" xml:space="preserve">
+    <value>发票</value>
+  </data>
+  <data name="AdminInvoiceIssueButton" xml:space="preserve">
+    <value>开具发票</value>
+  </data>
+  <data name="AdminInvoiceEmpty" xml:space="preserve">
+    <value>尚未开具任何手工发票。</value>
+  </data>
+  <data name="AdminInvoiceNumberColumn" xml:space="preserve">
+    <value>编号</value>
+  </data>
+  <data name="AdminInvoiceDetails" xml:space="preserve">
+    <value>详情</value>
+  </data>
+  <data name="AdminInvoiceIssueHeading" xml:space="preserve">
+    <value>开具手工发票</value>
+  </data>
+  <data name="AdminInvoiceFindOrganization" xml:space="preserve">
+    <value>查找组织</value>
+  </data>
+  <data name="AdminInvoiceSearchOrganizations" xml:space="preserve">
+    <value>搜索组织</value>
+  </data>
+  <data name="AdminInvoiceSelectOrganization" xml:space="preserve">
+    <value>请选择组织</value>
+  </data>
+  <data name="AdminInvoiceDescriptionLabel" xml:space="preserve">
+    <value>发票描述</value>
+  </data>
+  <data name="AdminInvoiceAmountLabel" xml:space="preserve">
+    <value>金额（最小单位）</value>
+  </data>
+  <data name="AdminInvoiceAmountHelper" xml:space="preserve">
+    <value>请输入约定的金额（最小单位）；不会推断货币指数。</value>
+  </data>
+  <data name="AdminInvoiceDueAtLabel" xml:space="preserve">
+    <value>到期时间（UTC，ISO-8601）</value>
+  </data>
+  <data name="AdminInvoiceIssuing" xml:space="preserve">
+    <value>正在开具…</value>
+  </data>
+  <data name="AdminInvoiceIssueWarning" xml:space="preserve">
+    <value>开具将创建"未支付"发票和不可变台账事件。不会激活订阅或授予 Production 访问权限。</value>
+  </data>
+  <data name="AdminInvoiceDetailTitle" xml:space="preserve">
+    <value>发票 {0}</value>
+  </data>
+  <data name="AdminInvoiceIssuedDue" xml:space="preserve">
+    <value>开具于 {0} · 到期 {1}</value>
+  </data>
+  <data name="AdminInvoiceReceiptReference" xml:space="preserve">
+    <value>收据参考号：{0}</value>
+  </data>
+  <data name="AdminInvoiceReceiptReferenceLabel" xml:space="preserve">
+    <value>外部收据参考号</value>
+  </data>
+  <data name="AdminInvoiceReceiptReferenceHelper" xml:space="preserve">
+    <value>仅作参考；切勿输入卡号、CVV、银行凭证或支付机密。</value>
+  </data>
+  <data name="AdminInvoiceRecordPayment" xml:space="preserve">
+    <value>记录付款</value>
+  </data>
+  <data name="AdminInvoiceVoid" xml:space="preserve">
+    <value>作废</value>
+  </data>
+  <data name="AdminInvoiceMarkUncollectible" xml:space="preserve">
+    <value>标记为无法收回</value>
+  </data>
+  <data name="AdminInvoiceTerminalState" xml:space="preserve">
+    <value>发票已处于终止状态：{0}。</value>
+  </data>
+  <data name="AdminInvoiceOrgReadRequired" xml:space="preserve">
+    <value>开具发票需要 OrganizationsRead 权限。</value>
+  </data>
+  <data name="AdminInvoiceSearchFailed" xml:space="preserve">
+    <value>无法搜索组织。</value>
+  </data>
+  <data name="AdminInvoiceSelectOrganizationFirst" xml:space="preserve">
+    <value>请先选择组织。</value>
+  </data>
+  <data name="AdminInvoiceAmountInvalid" xml:space="preserve">
+    <value>金额必须是货币最小单位的整数。</value>
+  </data>
+  <data name="AdminInvoiceDueInvalid" xml:space="preserve">
+    <value>到期时间必须是有效的 ISO-8601 UTC 时间戳。</value>
+  </data>
+  <data name="AdminInvoiceIssuedToast" xml:space="preserve">
+    <value>发票 {0} 已开具。</value>
+  </data>
+  <data name="AdminInvoiceRecordPaymentTitle" xml:space="preserve">
+    <value>记录手工付款</value>
+  </data>
+  <data name="AdminInvoiceRecordPaymentBody" xml:space="preserve">
+    <value>此操作仅记录所提供的外部收据参考号。不会验证资金或收集支付详情。</value>
+  </data>
+  <data name="AdminInvoiceRecordPaid" xml:space="preserve">
+    <value>记录为已支付</value>
+  </data>
+  <data name="AdminInvoiceMarkedPaidToast" xml:space="preserve">
+    <value>发票已标记为已支付，并附有提供的收据参考号。</value>
+  </data>
+  <data name="AdminInvoiceVoidTitle" xml:space="preserve">
+    <value>作废手工发票</value>
+  </data>
+  <data name="AdminInvoiceTerminalBody" xml:space="preserve">
+    <value>发票将进入终止状态。已开具的台账事件将保留在审计日志中。</value>
+  </data>
+  <data name="AdminInvoiceVoidInvoice" xml:space="preserve">
+    <value>作废发票</value>
+  </data>
+  <data name="AdminInvoiceUncollectibleTitle" xml:space="preserve">
+    <value>将发票标记为无法收回</value>
+  </data>
+  <data name="AdminInvoiceMovedToast" xml:space="preserve">
+    <value>发票已移至 {0}。</value>
+  </data>
+  <data name="AdminInvoiceTotpRequired" xml:space="preserve">
+    <value>敏感计费操作需要 BillingManage 和当前 TOTP 解锁。</value>
+  </data>
+  <data name="AdminInvoiceAmountFormatted" xml:space="preserve">
+    <value>{0} {1} 最小单位</value>
+  </data>
+  <data name="BillingCustomerLead" xml:space="preserve">
+    <value>当前组织的发票与付款参考号。计费信息仅对组织所有者和管理员开放。</value>
+  </data>
+  <data name="BillingCustomerForbidden" xml:space="preserve">
+    <value>计费信息仅限于活动组织的所有者和管理员。</value>
+  </data>
+  <data name="BillingCustomerLoadFailed" xml:space="preserve">
+    <value>无法加载计费信息。请刷新页面或联系支持。</value>
+  </data>
+  <data name="BillingCustomerInfo" xml:space="preserve">
+    <value>这些是手工发票记录。付款在 ProjectBeacon 之外处理。"已支付"状态表示操作员记录了外部收据参考号；ProjectBeacon 不收集支付详情或核实资金。</value>
+  </data>
+  <data name="BillingCustomerInvoicesHeading" xml:space="preserve">
+    <value>组织发票</value>
+  </data>
+  <data name="BillingCustomerEmpty" xml:space="preserve">
+    <value>此组织尚未开具任何发票。</value>
+  </data>
+  <data name="BillingInvoiceColumn" xml:space="preserve">
+    <value>发票</value>
+  </data>
+  <data name="BillingReceiptCaption" xml:space="preserve">
+    <value>收据：{0}</value>
+  </data>
+  <data name="BillingAmountFormat" xml:space="preserve">
+    <value>{0} {1} 最小单位</value>
+  </data>
+  <data name="BillingInvoiceRecordTitle" xml:space="preserve">
+    <value>发票记录</value>
+  </data>
+  <data name="BillingInvoiceUnavailable" xml:space="preserve">
+    <value>此发票在当前组织中不可用。</value>
+  </data>
+  <data name="BillingBackToBilling" xml:space="preserve">
+    <value>返回计费</value>
+  </data>
+  <data name="BillingInvoiceLoadFailed" xml:space="preserve">
+    <value>无法加载发票记录。请刷新页面或联系支持。</value>
+  </data>
+  <data name="BillingPrintPdf" xml:space="preserve">
+    <value>打印 / 保存 PDF</value>
+  </data>
+  <data name="BillingPrintDocumentCaption" xml:space="preserve">
+    <value>手工发票记录</value>
+  </data>
+  <data name="BillingPrintInvoiceNumber" xml:space="preserve">
+    <value>发票编号</value>
+  </data>
+  <data name="BillingPrintBilledOrganization" xml:space="preserve">
+    <value>计费组织</value>
+  </data>
+  <data name="BillingPrintIssueDate" xml:space="preserve">
+    <value>开具日期（UTC）</value>
+  </data>
+  <data name="BillingPrintDueDate" xml:space="preserve">
+    <value>到期日期（UTC）</value>
+  </data>
+  <data name="BillingPrintRecordedAmount" xml:space="preserve">
+    <value>已记录金额</value>
+  </data>
+  <data name="BillingPrintPaymentRecorded" xml:space="preserve">
+    <value>付款已记录（UTC）</value>
+  </data>
+  <data name="BillingPrintReceiptReference" xml:space="preserve">
+    <value>外部收据参考号：{0}</value>
+  </data>
+  <data name="BillingPrintNotice" xml:space="preserve">
+    <value>这是存储在 ProjectBeacon 中的手工发票记录的副本。它不是税务或法定发票。ProjectBeacon 不收集支付详情、不核实已收资金、也不核对外部收据。"已支付"状态表示操作员已记录上述外部收据参考号。</value>
+  </data>
+  <data name="BillingPrintGenerated" xml:space="preserve">
+    <value>由 ProjectBeacon 于 {0} 生成</value>
+  </data>
 </root>

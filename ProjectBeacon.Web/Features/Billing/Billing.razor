@@ -9,12 +9,13 @@
 @inject AuthenticationStateProvider Auth
 @inject BillingInvoiceCustomerService InvoiceService
 @inject TimeProvider Clock
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
-<PageTitle>Billing</PageTitle>
+<PageTitle>@L["Billing"]</PageTitle>
 
-<PageHeader Title="Billing" />
+<PageHeader Title="@L["Billing"]" />
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-    Invoices and payment references for the current organization. Billing information is available only to organization owners and administrators.
+    @L["BillingCustomerLead"]
 </MudText>
 
 @if (_loading)
@@ -24,52 +25,52 @@
 else if (_forbidden)
 {
     <MudAlert Severity="Severity.Warning">
-        Billing information is restricted to owners and administrators of the active organization.
+        @L["BillingCustomerForbidden"]
     </MudAlert>
 }
 else if (_error)
 {
     <MudAlert Severity="Severity.Error">
-        Billing information could not be loaded. Refresh the page or contact support.
+        @L["BillingCustomerLoadFailed"]
     </MudAlert>
 }
 else
 {
     <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
-        These are manual invoice records. Payment is handled outside ProjectBeacon. A Paid status means an operator recorded an external receipt reference; ProjectBeacon does not collect payment details or verify funds.
+        @L["BillingCustomerInfo"]
     </MudAlert>
 
     <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4">
         <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-3">
-            <MudText Typo="Typo.h6">Organization invoices</MudText>
-            <MudButton Variant="Variant.Text" OnClick="Reload" Disabled="_loading">Refresh</MudButton>
+            <MudText Typo="Typo.h6">@L["BillingCustomerInvoicesHeading"]</MudText>
+            <MudButton Variant="Variant.Text" OnClick="Reload" Disabled="_loading">@L["Refresh"]</MudButton>
         </div>
 
         @if (_invoices.Count == 0)
         {
-            <EmptyState>No invoices have been issued for this organization.</EmptyState>
+            <EmptyState>@L["BillingCustomerEmpty"]</EmptyState>
         }
         else
         {
             <MudTable Items="_invoices" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
                 <HeaderContent>
-                    <MudTh>Invoice</MudTh>
-                    <MudTh>Description</MudTh>
-                    <MudTh>Amount</MudTh>
-                    <MudTh>Issued</MudTh>
-                    <MudTh>Due</MudTh>
-                    <MudTh>Status</MudTh>
+                    <MudTh>@L["BillingInvoiceColumn"]</MudTh>
+                    <MudTh>@L["Description"]</MudTh>
+                    <MudTh>@L["InvoiceAmountColumn"]</MudTh>
+                    <MudTh>@L["InvoiceIssuedColumn"]</MudTh>
+                    <MudTh>@L["InvoiceDueColumn"]</MudTh>
+                    <MudTh>@L["Status"]</MudTh>
                 </HeaderContent>
                 <RowTemplate>
-                    <MudTd DataLabel="Invoice">
+                    <MudTd DataLabel="@L["BillingInvoiceColumn"]">
                         <MudLink Href="@($"/billing/invoices/{context.Id}")" Underline="Underline.Hover"
                                  Class="font-monospace">@context.Number</MudLink>
                     </MudTd>
-                    <MudTd DataLabel="Description">@context.Description</MudTd>
-                    <MudTd DataLabel="Amount">@FormatAmount(context)</MudTd>
-                    <MudTd DataLabel="Issued">@context.IssuedAtUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</MudTd>
-                    <MudTd DataLabel="Due">@context.DueAtUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</MudTd>
-                    <MudTd DataLabel="Status">
+                    <MudTd DataLabel="@L["Description"]">@context.Description</MudTd>
+                    <MudTd DataLabel="@L["InvoiceAmountColumn"]">@FormatAmount(context)</MudTd>
+                    <MudTd DataLabel="@L["InvoiceIssuedColumn"]">@context.IssuedAtUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</MudTd>
+                    <MudTd DataLabel="@L["InvoiceDueColumn"]">@context.DueAtUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)</MudTd>
+                    <MudTd DataLabel="@L["Status"]">
                         <MudChip T="string" Size="Size.Small"
                                  Color="@(context.Status == BillingInvoiceStatus.Paid ? Color.Success
                                      : context.Status == BillingInvoiceStatus.Open && context.DueAtUtc < Clock.GetUtcNow() ? Color.Warning
@@ -80,7 +81,7 @@ else
                         @if (context.PaymentReference is not null)
                         {
                             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                                Receipt: @context.PaymentReference
+                                @string.Format(L["BillingReceiptCaption"].Value, context.PaymentReference)
                             </MudText>
                         }
                     </MudTd>
@@ -89,7 +90,7 @@ else
             @if (_invoices.Count == 100)
             {
                 <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">
-                    Showing the 100 most recent invoices.
+                    @L["InvoiceRecentLimit"]
                 </MudText>
             }
         }
@@ -135,18 +136,18 @@ else
     }
 
     private string FormatAmount(BillingInvoice invoice) =>
-        $"{invoice.Currency} {invoice.AmountMinor.ToString("N0", CultureInfo.InvariantCulture)} minor units";
+        string.Format(L["BillingAmountFormat"].Value, invoice.Currency, invoice.AmountMinor.ToString("N0", CultureInfo.InvariantCulture));
 
     private string StatusLabel(BillingInvoice invoice) =>
         invoice.Status == BillingInvoiceStatus.Open && invoice.DueAtUtc < Clock.GetUtcNow()
-            ? "Overdue"
+            ? L["InvoiceStatusOverdue"].Value
             : invoice.Status switch
             {
-                BillingInvoiceStatus.Draft => "Draft",
-                BillingInvoiceStatus.Open => "Open",
-                BillingInvoiceStatus.Paid => "Paid",
-                BillingInvoiceStatus.Void => "Void",
-                BillingInvoiceStatus.Uncollectible => "Uncollectible",
-                _ => "Unknown"
+                BillingInvoiceStatus.Draft => L["InvoiceStatusDraft"].Value,
+                BillingInvoiceStatus.Open => L["InvoiceStatusOpen"].Value,
+                BillingInvoiceStatus.Paid => L["InvoiceStatusPaid"].Value,
+                BillingInvoiceStatus.Void => L["InvoiceStatusVoid"].Value,
+                BillingInvoiceStatus.Uncollectible => L["InvoiceStatusUncollectible"].Value,
+                _ => L["StatusUnknown"].Value
             };
 }
