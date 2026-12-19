@@ -5233,4 +5233,358 @@
   <data name="LastHeartbeat" xml:space="preserve">
     <value>最后心跳</value>
   </data>
+  <data name="Remove" xml:space="preserve">
+    <value>移除</value>
+  </data>
+  <data name="AdminEmailTitle" xml:space="preserve">
+    <value>外发电子邮件</value>
+  </data>
+  <data name="AdminEmailLead" xml:space="preserve">
+    <value>用于组织/项目邀请和密码重置消息的平台级 SMTP 配置。</value>
+  </data>
+  <data name="AdminEmailNotAuthorized" xml:space="preserve">
+    <value>您没有查看平台邮件设置的权限。</value>
+  </data>
+  <data name="AdminEmailSmtpHeading" xml:space="preserve">
+    <value>SMTP 配置</value>
+  </data>
+  <data name="AdminEmailEnableCheckbox" xml:space="preserve">
+    <value>启用外发邮件</value>
+  </data>
+  <data name="AdminEmailHostLabel" xml:space="preserve">
+    <value>SMTP 主机</value>
+  </data>
+  <data name="AdminEmailPortLabel" xml:space="preserve">
+    <value>端口</value>
+  </data>
+  <data name="AdminEmailUsernameLabel" xml:space="preserve">
+    <value>SMTP 用户名</value>
+  </data>
+  <data name="AdminEmailFromLabel" xml:space="preserve">
+    <value>发件人地址</value>
+  </data>
+  <data name="AdminEmailPasswordLabel" xml:space="preserve">
+    <value>SMTP 密码</value>
+  </data>
+  <data name="AdminEmailPasswordKeepLabel" xml:space="preserve">
+    <value>SMTP 密码（留空保留当前）</value>
+  </data>
+  <data name="AdminEmailPasswordCaption" xml:space="preserve">
+    <value>存储的密码已加密，绝不会显示。</value>
+  </data>
+  <data name="AdminEmailStartTls" xml:space="preserve">
+    <value>使用 STARTTLS</value>
+  </data>
+  <data name="AdminEmailClearPassword" xml:space="preserve">
+    <value>清除已保存的密码</value>
+  </data>
+  <data name="AdminEmailSourceCaption" xml:space="preserve">
+    <value>配置来源：{0}。建议使用 587 端口 + STARTTLS。25 端口（无 STARTTLS）仅支持无需 SMTP 认证的可信中继。需要认证的 SMTP 必须使用 STARTTLS。当前 SMTP 传输不支持 465 端口的隐式 TLS。</value>
+  </data>
+  <data name="AdminEmailLastUpdated" xml:space="preserve">
+    <value>最后更新：</value>
+  </data>
+  <data name="AdminEmailSaving" xml:space="preserve">
+    <value>正在保存…</value>
+  </data>
+  <data name="AdminEmailSaveSettings" xml:space="preserve">
+    <value>保存设置</value>
+  </data>
+  <data name="AdminEmailConnectionCheckHeading" xml:space="preserve">
+    <value>SMTP 连接检查</value>
+  </data>
+  <data name="AdminEmailConnectionCheckLead" xml:space="preserve">
+    <value>打开 SMTP 连接，启用时协商 STARTTLS，并在配置了凭据时进行认证。不会发送邮件。</value>
+  </data>
+  <data name="AdminEmailChecking" xml:space="preserve">
+    <value>正在检查…</value>
+  </data>
+  <data name="AdminEmailTestConnection" xml:space="preserve">
+    <value>测试连接</value>
+  </data>
+  <data name="AdminEmailTestHeading" xml:space="preserve">
+    <value>测试邮件</value>
+  </data>
+  <data name="AdminEmailTestLead" xml:space="preserve">
+    <value>发送一条真实消息，以验证 SMTP 中继接受外发邮件。</value>
+  </data>
+  <data name="AdminEmailTestRecipientLabel" xml:space="preserve">
+    <value>测试邮件发送至</value>
+  </data>
+  <data name="AdminEmailSending" xml:space="preserve">
+    <value>正在发送…</value>
+  </data>
+  <data name="AdminEmailSendTest" xml:space="preserve">
+    <value>发送测试邮件</value>
+  </data>
+  <data name="AdminEmailRecentHeading" xml:space="preserve">
+    <value>最近投递尝试</value>
+  </data>
+  <data name="AdminEmailNoLogs" xml:space="preserve">
+    <value>尚未记录任何邮件投递尝试。</value>
+  </data>
+  <data name="AdminEmailLogTime" xml:space="preserve">
+    <value>时间</value>
+  </data>
+  <data name="AdminEmailLogRecipient" xml:space="preserve">
+    <value>收件人</value>
+  </data>
+  <data name="AdminEmailLogPurpose" xml:space="preserve">
+    <value>用途</value>
+  </data>
+  <data name="AdminEmailLogResult" xml:space="preserve">
+    <value>结果</value>
+  </data>
+  <data name="AdminEmailLogErrorCode" xml:space="preserve">
+    <value>错误代码</value>
+  </data>
+  <data name="AdminEmailSavedToast" xml:space="preserve">
+    <value>SMTP 设置已保存。</value>
+  </data>
+  <data name="AdminEmailConnectionOk" xml:space="preserve">
+    <value>SMTP 连接和认证成功。</value>
+  </data>
+  <data name="AdminEmailTestSent" xml:space="preserve">
+    <value>SMTP 服务器已接受测试邮件。</value>
+  </data>
+  <data name="AdminEmailTotpRequired" xml:space="preserve">
+    <value>SMTP 更改和测试消息需要有效的 TOTP 解锁。请在顶栏输入当前验证码。</value>
+  </data>
+  <data name="AdminOpsTitle" xml:space="preserve">
+    <value>运维</value>
+  </data>
+  <data name="AdminOpsLead" xml:space="preserve">
+    <value>客户 Web、Control Plane、API 和 Worker 进程的 heartbeat。每个应用进程每 30 秒独立上报，90 秒无更新即标记为过期。</value>
+  </data>
+  <data name="AdminOpsReadRequired" xml:space="preserve">
+    <value>需要 OperationsRead 权限。</value>
+  </data>
+  <data name="AdminOpsServiceInstances" xml:space="preserve">
+    <value>服务实例</value>
+  </data>
+  <data name="AdminOpsHealthyCount" xml:space="preserve">
+    <value>正常：{0}</value>
+  </data>
+  <data name="AdminOpsStaleCount" xml:space="preserve">
+    <value>已过期：{0}</value>
+  </data>
+  <data name="AdminOpsObserved" xml:space="preserve">
+    <value>观测于</value>
+  </data>
+  <data name="AdminOpsRefreshing" xml:space="preserve">
+    <value>正在刷新…</value>
+  </data>
+  <data name="AdminOpsEmpty" xml:space="preserve">
+    <value>尚未记录任何服务 heartbeat。请确认 Web、API 和 Worker 进程已启用平台 heartbeat 服务并启动。</value>
+  </data>
+  <data name="AdminOpsServiceColumn" xml:space="preserve">
+    <value>服务</value>
+  </data>
+  <data name="AdminOpsEnvironmentColumn" xml:space="preserve">
+    <value>环境</value>
+  </data>
+  <data name="AdminOpsVersionColumn" xml:space="preserve">
+    <value>版本</value>
+  </data>
+  <data name="AdminOpsInstanceColumn" xml:space="preserve">
+    <value>实例</value>
+  </data>
+  <data name="AdminOpsStartedColumn" xml:space="preserve">
+    <value>已启动</value>
+  </data>
+  <data name="AdminOpsStatusStale" xml:space="preserve">
+    <value>已过期</value>
+  </data>
+  <data name="AdminOpsLogsHeading" xml:space="preserve">
+    <value>受限容器日志</value>
+  </data>
+  <data name="AdminOpsLogsLead" xml:space="preserve">
+    <value>访问权限单独管理并受审计。输出可能包含客户数据或机密；仅用于事件响应。</value>
+  </data>
+  <data name="AdminOpsTailLines" xml:space="preserve">
+    <value>尾部行数</value>
+  </data>
+  <data name="AdminOpsLoadLogs" xml:space="preserve">
+    <value>加载日志</value>
+  </data>
+  <data name="AdminOpsLinesReturned" xml:space="preserve">
+    <value>{0} 行</value>
+  </data>
+  <data name="AdminOpsLogsEmpty" xml:space="preserve">
+    <value>未找到此服务的最近日志输出。</value>
+  </data>
+  <data name="AdminOpsLogsRevoked" xml:space="preserve">
+    <value>ContainerLogsRead 权限已不再可用。请在操作员恢复权限后重新加载页面。</value>
+  </data>
+  <data name="AdminOpsInfoAlert" xml:space="preserve">
+    <value>进程元数据与受限日志代理分开收集。该代理没有 Docker socket、数据库访问或公共端口；仅可用白名单中的 Web、Control Plane、Worker 和 Migrate JSON 日志。</value>
+  </data>
+  <data name="AdminOpsReadRequiredOverview" xml:space="preserve">
+    <value>运维概览需要 OperationsRead 权限。</value>
+  </data>
+  <data name="AdminOpsPermissionLost" xml:space="preserve">
+    <value>OperationsRead 权限已不再可用。请重新加载 Control Plane 会话。</value>
+  </data>
+  <data name="AdminOpsLoadFailed" xml:space="preserve">
+    <value>无法加载平台服务状态。</value>
+  </data>
+  <data name="AdminOpsLogsReadRequired" xml:space="preserve">
+    <value>需要 ContainerLogsRead 权限。</value>
+  </data>
+  <data name="AdminOpsLogsLoadFailed" xml:space="preserve">
+    <value>无法加载受限容器日志。</value>
+  </data>
+  <data name="AdminOperatorNavName" xml:space="preserve">
+    <value>操作员</value>
+  </data>
+  <data name="AdminOperatorTitle" xml:space="preserve">
+    <value>操作员账户</value>
+  </data>
+  <data name="AdminOperatorLead" xml:space="preserve">
+    <value>向现有 ProjectBeacon 账户分配最小权限的 Control Plane 角色。角色更改会使目标账户的现有会话失效。</value>
+  </data>
+  <data name="AdminOperatorNotAuthorized" xml:space="preserve">
+    <value>只有经过授权的 SystemAdministrator 才能管理操作员角色。</value>
+  </data>
+  <data name="AdminOperatorWarning" xml:space="preserve">
+    <value>保存或删除角色需要当前 TOTP 解锁。您不能更改自己的角色、降级最后的活动 SystemAdministrator，或向已禁用账户分配角色。</value>
+  </data>
+  <data name="AdminOperatorAccountsHeading" xml:space="preserve">
+    <value>账户</value>
+  </data>
+  <data name="AdminOperatorSearchPlaceholder" xml:space="preserve">
+    <value>搜索登录名或邮箱</value>
+  </data>
+  <data name="AdminOperatorEmpty" xml:space="preserve">
+    <value>未找到匹配的账户。</value>
+  </data>
+  <data name="AdminOperatorCurrentRole" xml:space="preserve">
+    <value>当前角色</value>
+  </data>
+  <data name="AdminOperatorAccountStatus" xml:space="preserve">
+    <value>账户状态</value>
+  </data>
+  <data name="AdminOperatorAssignRole" xml:space="preserve">
+    <value>分配角色</value>
+  </data>
+  <data name="AdminOperatorCustomerAccount" xml:space="preserve">
+    <value>客户账户</value>
+  </data>
+  <data name="AdminOperatorNotEnabled" xml:space="preserve">
+    <value>未启用</value>
+  </data>
+  <data name="AdminOperatorSaving" xml:space="preserve">
+    <value>正在保存…</value>
+  </data>
+  <data name="AdminOperatorLimitCaption" xml:space="preserve">
+    <value>最多显示 500 个账户。新晋升的操作员必须先在"安全"中配置 TOTP，才能使用高权限功能。</value>
+  </data>
+  <data name="AdminOperatorAssignFailed" xml:space="preserve">
+    <value>无法分配操作员角色。</value>
+  </data>
+  <data name="AdminOperatorRoleSaved" xml:space="preserve">
+    <value>操作员角色已保存。该账户之前的会话将失效。</value>
+  </data>
+  <data name="AdminOperatorRemoveFailed" xml:space="preserve">
+    <value>无法删除操作员角色。</value>
+  </data>
+  <data name="AdminOperatorAccessRemoved" xml:space="preserve">
+    <value>操作员访问权限已移除。该账户之前的会话将失效。</value>
+  </data>
+  <data name="AdminOperatorTotpRequired" xml:space="preserve">
+    <value>更改操作员角色需要当前 TOTP 解锁。</value>
+  </data>
+  <data name="AdminOperatorNotAuthorizedToast" xml:space="preserve">
+    <value>只有 SystemAdministrator 可以管理操作员角色。</value>
+  </data>
+  <data name="AdminSecurityNavName" xml:space="preserve">
+    <value>安全</value>
+  </data>
+  <data name="AdminSecurityTitle" xml:space="preserve">
+    <value>操作员安全</value>
+  </data>
+  <data name="AdminSecurityLead" xml:space="preserve">
+    <value>为此操作员账户配置验证器。敏感的 Control Plane 更改需要全新的 TOTP 验证，并解锁十分钟。</value>
+  </data>
+  <data name="AdminSecurityNotAuthorized" xml:space="preserve">
+    <value>您没有管理操作员安全的权限。</value>
+  </data>
+  <data name="AdminSecurityAuthenticatorEnabled" xml:space="preserve">
+    <value>验证器已启用</value>
+  </data>
+  <data name="AdminSecurityActiveInfo" xml:space="preserve">
+    <value>验证器已激活。在 Control Plane 顶栏输入其当前六位验证码，即可解锁敏感操作十分钟。</value>
+  </data>
+  <data name="AdminSecurityRecoveryCodes" xml:space="preserve">
+    <value>恢复代码</value>
+  </data>
+  <data name="AdminSecurityRecoveryWarning" xml:space="preserve">
+    <value>这些代码仅显示一次。请保存在安全的地方。每个代码只能使用一次，恢复后所有剩余代码将被撤销。</value>
+  </data>
+  <data name="AdminSecurityRecoveryRemain" xml:space="preserve">
+    <value>剩余 {0} 个恢复代码。请生成新集合以替换所有现有代码。</value>
+  </data>
+  <data name="AdminSecurityUnlockBeforeReplace" xml:space="preserve">
+    <value>更换恢复代码前，请先用顶栏的验证码解锁 Control Plane 十分钟。</value>
+  </data>
+  <data name="AdminSecurityReplaceCodes" xml:space="preserve">
+    <value>更换恢复代码</value>
+  </data>
+  <data name="AdminSecurityLostAccess" xml:space="preserve">
+    <value>无法访问验证器？</value>
+  </data>
+  <data name="AdminSecurityLostAccessBody" xml:space="preserve">
+    <value>使用一个已保存的恢复代码来禁用此验证器。所有其他恢复代码和每个活动会话都将被撤销。请重新登录并设置新的验证器。</value>
+  </data>
+  <data name="AdminSecurityRecoveryCodeLabel" xml:space="preserve">
+    <value>一次性恢复代码</value>
+  </data>
+  <data name="AdminSecurityUseRecoveryCode" xml:space="preserve">
+    <value>使用恢复代码并登出</value>
+  </data>
+  <data name="AdminSecurityFinishSetup" xml:space="preserve">
+    <value>完成验证器设置</value>
+  </data>
+  <data name="AdminSecurityFinishSetupBody" xml:space="preserve">
+    <value>请将此账户添加到验证器应用，然后输入六位验证码以确认设置。</value>
+  </data>
+  <data name="AdminSecurityManualKey" xml:space="preserve">
+    <value>手动设置密钥</value>
+  </data>
+  <data name="AdminSecurityConfirmAuthenticator" xml:space="preserve">
+    <value>确认验证器</value>
+  </data>
+  <data name="AdminSecurityGenerateNewKey" xml:space="preserve">
+    <value>生成新的设置密钥</value>
+  </data>
+  <data name="AdminSecurityProtectHeading" xml:space="preserve">
+    <value>保护操作员操作</value>
+  </data>
+  <data name="AdminSecurityProtectBody" xml:space="preserve">
+    <value>此账户未启用 TOTP。请在创建组织、发送邀请、更改 Alpha 访问或修改 SMTP 设置之前完成设置。</value>
+  </data>
+  <data name="AdminSecuritySetupAuthenticator" xml:space="preserve">
+    <value>设置验证器</value>
+  </data>
+  <data name="AdminSecurityEnterCode" xml:space="preserve">
+    <value>请输入六位验证码。</value>
+  </data>
+  <data name="AdminSecurityEnabledToast" xml:space="preserve">
+    <value>验证器已启用。请立即保存恢复代码；它们不会再次显示。</value>
+  </data>
+  <data name="AdminSecurityReplacedToast" xml:space="preserve">
+    <value>恢复代码已更换。请立即保存此新集合。</value>
+  </data>
+  <data name="AdminSecurityEnterRecoveryCode" xml:space="preserve">
+    <value>请输入您保存的恢复代码之一。</value>
+  </data>
+  <data name="AdminSecurityDisabledToast" xml:space="preserve">
+    <value>验证器已禁用，会话已撤销。请重新登录以注册新验证器。</value>
+  </data>
+  <data name="AdminSecurityAccessLost" xml:space="preserve">
+    <value>操作员访问已不再可用。请重新登录。</value>
+  </data>
+  <data name="AdminSecurityUnlockRequired" xml:space="preserve">
+    <value>请使用顶栏的验证码解锁 Control Plane 十分钟。</value>
+  </data>
 </root>

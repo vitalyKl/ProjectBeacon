@@ -14,36 +14,37 @@
 @inject IPlatformOperationsService PlatformOperations
 @inject IPlatformContainerLogClient ContainerLogs
 @inject NavigationManager Navigation
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
-<PageTitle>Control — Operations</PageTitle>
+<PageTitle>@string.Format(L["AdminControlPageTitle"].Value, L["AdminOpsTitle"].Value)</PageTitle>
 
 @if (!_blocked)
 {
-    <PageHeader Title="Operations" ShowTitle="true" />
+    <PageHeader Title="@L["AdminOpsTitle"]" ShowTitle="true" />
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-        Customer Web, Control Plane, API and Worker process heartbeats. Each application process reports independently every 30 seconds and is marked stale after 90 seconds without an update.
+        @L["AdminOpsLead"]
     </MudText>
 
     @if (!_authorized)
     {
-        <MudAlert Severity="Severity.Error">@(_error ?? "OperationsRead permission is required.")</MudAlert>
+        <MudAlert Severity="Severity.Error">@(_error ?? L["AdminOpsReadRequired"].Value)</MudAlert>
     }
     else
     {
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
             <div class="d-flex align-center flex-wrap gap-2">
-                <MudText Typo="Typo.subtitle1">Service instances</MudText>
+                <MudText Typo="Typo.subtitle1">@L["AdminOpsServiceInstances"]</MudText>
                 <MudSpacer />
                 @if (_snapshot is not null)
                 {
-                    <MudChip T="string" Size="Size.Small" Color="Color.Success">@HealthyCount healthy</MudChip>
-                    <MudChip T="string" Size="Size.Small" Color="Color.Error">@StaleCount stale</MudChip>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Success">@string.Format(L["AdminOpsHealthyCount"].Value, HealthyCount)</MudChip>
+                    <MudChip T="string" Size="Size.Small" Color="Color.Error">@string.Format(L["AdminOpsStaleCount"].Value, StaleCount)</MudChip>
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                        Observed <LocalTime OffsetValue="@_snapshot.ObservedAtUtc" Format="g" />
+                        @L["AdminOpsObserved"] <LocalTime OffsetValue="@_snapshot.ObservedAtUtc" Format="g" />
                     </MudText>
                 }
                 <MudButton Variant="Variant.Outlined" OnClick="Refresh" Disabled="_busy">
-                    @(_busy ? "Refreshing…" : "Refresh")
+                    @(_busy ? L["AdminOpsRefreshing"].Value : L["Refresh"].Value)
                 </MudButton>
             </div>
         </MudPaper>
@@ -58,34 +59,34 @@
         }
         else if (_snapshot is null || _snapshot.Instances.Count == 0)
         {
-            <EmptyState>No service heartbeats have been recorded yet. Confirm that the Web, API and Worker processes have started with the platform heartbeat service enabled.</EmptyState>
+            <EmptyState>@L["AdminOpsEmpty"]</EmptyState>
         }
         else
         {
             <MudTable Items="_snapshot.Instances" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
                 <HeaderContent>
-                    <MudTh>Service</MudTh>
-                    <MudTh>Environment</MudTh>
-                    <MudTh>Version</MudTh>
-                    <MudTh>Instance</MudTh>
-                    <MudTh>Started</MudTh>
-                    <MudTh>Last heartbeat</MudTh>
-                    <MudTh>Status</MudTh>
+                    <MudTh>@L["AdminOpsServiceColumn"]</MudTh>
+                    <MudTh>@L["AdminOpsEnvironmentColumn"]</MudTh>
+                    <MudTh>@L["AdminOpsVersionColumn"]</MudTh>
+                    <MudTh>@L["AdminOpsInstanceColumn"]</MudTh>
+                    <MudTh>@L["AdminOpsStartedColumn"]</MudTh>
+                    <MudTh>@L["LastHeartbeat"]</MudTh>
+                    <MudTh>@L["Status"]</MudTh>
                 </HeaderContent>
                 <RowTemplate>
-                    <MudTd DataLabel="Service">
+                    <MudTd DataLabel="@L["AdminOpsServiceColumn"]">
                         <MudText Typo="Typo.body2" Class="font-weight-medium">@context.Service</MudText>
                     </MudTd>
-                    <MudTd DataLabel="Environment">@context.EnvironmentName</MudTd>
-                    <MudTd DataLabel="Version">
+                    <MudTd DataLabel="@L["AdminOpsEnvironmentColumn"]">@context.EnvironmentName</MudTd>
+                    <MudTd DataLabel="@L["AdminOpsVersionColumn"]">
                         <MudText Typo="Typo.body2" Class="font-monospace">@context.Version</MudText>
                     </MudTd>
-                    <MudTd DataLabel="Instance">
+                    <MudTd DataLabel="@L["AdminOpsInstanceColumn"]">
                         <MudText Typo="Typo.caption" Class="font-monospace">@context.InstanceId</MudText>
                     </MudTd>
-                    <MudTd DataLabel="Started"><LocalTime OffsetValue="context.StartedAtUtc" Format="g" /></MudTd>
-                    <MudTd DataLabel="Last heartbeat"><LocalTime OffsetValue="context.LastHeartbeatAtUtc" Format="T" /></MudTd>
-                    <MudTd DataLabel="Status">
+                    <MudTd DataLabel="@L["AdminOpsStartedColumn"]"><LocalTime OffsetValue="context.StartedAtUtc" Format="g" /></MudTd>
+                    <MudTd DataLabel="@L["LastHeartbeat"]"><LocalTime OffsetValue="context.LastHeartbeatAtUtc" Format="T" /></MudTd>
+                    <MudTd DataLabel="@L["Status"]">
                         <MudChip T="string" Size="Size.Small" Color="@StatusColor(context)">@StatusText(context)</MudChip>
                     </MudTd>
                 </RowTemplate>
@@ -94,20 +95,20 @@
 
         @if (_canReadContainerLogs)
         {
-            <MudText Typo="Typo.h6" Class="mt-6 mb-2">Restricted container logs</MudText>
+            <MudText Typo="Typo.h6" Class="mt-6 mb-2">@L["AdminOpsLogsHeading"]</MudText>
             <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-                Access is separately permissioned and audited. Output may contain customer data or secrets; use it only for incident response.
+                @L["AdminOpsLogsLead"]
             </MudText>
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-3">
                 <div class="d-flex align-center flex-wrap gap-3">
-                    <MudSelect T="PlatformLogTarget" Label="Service" @bind-Value="_logTarget"
+                    <MudSelect T="PlatformLogTarget" Label="@L["AdminOpsServiceColumn"]" @bind-Value="_logTarget"
                                Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 180px;">
                         <MudSelectItem T="PlatformLogTarget" Value="@PlatformLogTarget.Web">Web</MudSelectItem>
                         <MudSelectItem T="PlatformLogTarget" Value="@PlatformLogTarget.Worker">Worker</MudSelectItem>
                         <MudSelectItem T="PlatformLogTarget" Value="@PlatformLogTarget.Migrate">Migrate</MudSelectItem>
                         <MudSelectItem T="PlatformLogTarget" Value="@PlatformLogTarget.ControlPlane">Control Plane</MudSelectItem>
                     </MudSelect>
-                    <MudSelect T="int" Label="Tail lines" @bind-Value="_logTail"
+                    <MudSelect T="int" Label="@L["AdminOpsTailLines"]" @bind-Value="_logTail"
                                Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 140px;">
                         <MudSelectItem T="int" Value="50">50</MudSelectItem>
                         <MudSelectItem T="int" Value="100">100</MudSelectItem>
@@ -117,12 +118,12 @@
                     <MudButton Variant="Variant.Outlined" Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Refresh"
                                OnClick="LoadContainerLogs" Disabled="_logsBusy">
-                        @(_logsBusy ? "Loading…" : "Load logs")
+                        @(_logsBusy ? L["Loading"].Value : L["AdminOpsLoadLogs"].Value)
                     </MudButton>
                     @if (_logResponse is not null)
                     {
                         <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                            @_logResponse.ContainerName · @_logResponse.ReturnedLines lines ·
+                            @_logResponse.ContainerName · @string.Format(L["AdminOpsLinesReturned"].Value, _logResponse.ReturnedLines) ·
                             <LocalTime OffsetValue="@_logResponse.CollectedAtUtc" Format="T" />
                         </MudText>
                     }
@@ -135,7 +136,7 @@
             }
             else if (_logResponse is not null && _logResponse.Entries.Count == 0)
             {
-                <EmptyState>No recent log output was found for this service.</EmptyState>
+                <EmptyState>@L["AdminOpsLogsEmpty"]</EmptyState>
             }
             else if (_logResponse is not null)
             {
@@ -156,12 +157,12 @@
         @if (_logAccessRevoked)
         {
             <MudAlert Severity="Severity.Warning" Class="mt-4">
-                ContainerLogsRead permission is no longer available. Reload the page after an operator restores the permission.
+                @L["AdminOpsLogsRevoked"]
             </MudAlert>
         }
 
         <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-4">
-            Process metadata is collected separately from the restricted log agent. The agent has no Docker socket, database access or public port; only allowlisted Web, Control Plane, Worker and Migrate JSON logs are available.
+            @L["AdminOpsInfoAlert"]
         </MudAlert> 
     }
 }
@@ -219,7 +220,7 @@
             _logResponse = null;
             _logError = null;
             _logAccessRevoked = false;
-            _error = "OperationsRead permission is required for the operations overview.";
+            _error = L["AdminOpsReadRequiredOverview"].Value;
             return;
         }
 
@@ -243,11 +244,11 @@
         {
             _authorized = false;
             _snapshot = null;
-            _error = "OperationsRead permission is no longer available. Reload the Control Plane session.";
+            _error = L["AdminOpsPermissionLost"].Value;
         }
         catch
         {
-            _error = "Could not load platform service status.";
+            _error = L["AdminOpsLoadFailed"].Value;
         }
         finally
         {
@@ -259,7 +260,7 @@
     {
         if (!_canReadContainerLogs || _logAdmin is null)
         {
-            _logError = "ContainerLogsRead permission is required.";
+            _logError = L["AdminOpsLogsReadRequired"].Value;
             _logResponse = null;
             return;
         }
@@ -278,7 +279,7 @@
                 _logAdmin, _logTarget, _logTail, CancellationToken.None);
             if (!result.Success || result.Value is null)
             {
-                _logError = result.Error ?? "Could not load restricted container logs.";
+                _logError = result.Error ?? L["AdminOpsLogsLoadFailed"].Value;
                 return;
             }
 
@@ -286,7 +287,7 @@
         }
         catch
         {
-            _logError = "Could not load restricted container logs.";
+            _logError = L["AdminOpsLogsLoadFailed"].Value;
         }
         finally
         {
@@ -335,7 +336,7 @@
             _canReadContainerLogs = false;
             _logAdmin = null;
             _logResponse = null;
-            _logError = "OperationsRead permission is required for the operations overview.";
+            _logError = L["AdminOpsReadRequiredOverview"].Value;
             _logAccessRevoked = false;
             return false;
         }
@@ -346,7 +347,7 @@
             _canReadContainerLogs = false;
             _logAdmin = null;
             _logResponse = null;
-            _logError = "ContainerLogsRead permission is required.";
+            _logError = L["AdminOpsLogsReadRequired"].Value;
             _logAccessRevoked = true;
             return false;
         }
@@ -357,8 +358,8 @@
         return true;
     }
 
-    private static string StatusText(PlatformServiceInstance instance) =>
-        instance.IsStale ? "Stale" : instance.Health.ToString();
+    private string StatusText(PlatformServiceInstance instance) =>
+        instance.IsStale ? L["AdminOpsStatusStale"].Value : instance.Health.ToString();
 
     private static Color StatusColor(PlatformServiceInstance instance) =>
         instance.IsStale

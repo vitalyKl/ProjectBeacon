@@ -11,106 +11,107 @@
 @inject IAdminGate AdminGate
 @inject PlatformEmailAdminService EmailAdmin
 @inject NavigationManager Navigation
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
-<PageTitle>Control — Email</PageTitle>
+<PageTitle>@string.Format(L["AdminControlPageTitle"].Value, L["Email"].Value)</PageTitle>
 
 @if (!_blocked)
 {
-    <PageHeader Title="Outgoing email" ShowTitle="true" />
+    <PageHeader Title="@L["AdminEmailTitle"]" ShowTitle="true" />
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-        Platform-wide SMTP configuration for organization/project invitations and password-reset messages.
+        @L["AdminEmailLead"]
     </MudText>
 
     @if (!_authorized)
     {
-        <MudAlert Severity="Severity.Error">You do not have permission to view platform email settings.</MudAlert>
+        <MudAlert Severity="Severity.Error">@L["AdminEmailNotAuthorized"]</MudAlert>
     }
     else
     {
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
             <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-3">
-                <MudText Typo="Typo.h6">SMTP configuration</MudText>
+                <MudText Typo="Typo.h6">@L["AdminEmailSmtpHeading"]</MudText>
                 <MudChip T="string" Size="Size.Small" Color="@(_enabled ? Color.Success : Color.Default)">
-                    @(_enabled ? "Enabled" : "Disabled")
+                    @(_enabled ? L["StatusEnabled"].Value : L["StatusDisabled"].Value)
                 </MudChip>
             </div>
 
             <MudGrid Spacing="2">
                 <MudItem xs="12">
-                    <MudCheckBox T="bool" @bind-Value="_enabled" Label="Enable outgoing email" Disabled="@(!_canManage || _saving)" />
+                    <MudCheckBox T="bool" @bind-Value="_enabled" Label="@L["AdminEmailEnableCheckbox"]" Disabled="@(!_canManage || _saving)" />
                 </MudItem>
                 <MudItem xs="12" md="8">
-                    <MudTextField T="string" @bind-Value="_host" Label="SMTP host" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!_canManage || _saving)" />
+                    <MudTextField T="string" @bind-Value="_host" Label="@L["AdminEmailHostLabel"]" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!_canManage || _saving)" />
                 </MudItem>
                 <MudItem xs="12" md="4">
-                    <MudNumericField T="int" @bind-Value="_port" Label="Port" Min="1" Max="65535" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!_canManage || _saving)" />
+                    <MudNumericField T="int" @bind-Value="_port" Label="@L["AdminEmailPortLabel"]" Min="1" Max="65535" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!_canManage || _saving)" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string" @bind-Value="_username" Label="SMTP username" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!_canManage || _saving)" />
+                    <MudTextField T="string" @bind-Value="_username" Label="@L["AdminEmailUsernameLabel"]" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!_canManage || _saving)" />
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string" @bind-Value="_fromAddress" Label="Sender address" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!_canManage || _saving)" />
+                    <MudTextField T="string" @bind-Value="_fromAddress" Label="@L["AdminEmailFromLabel"]" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!_canManage || _saving)" />
                 </MudItem>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
                                   @bind-Value="_password"
-                                  Label="@(_hasPassword ? "SMTP password (blank keeps current)" : "SMTP password")"
+                                  Label="@(_hasPassword ? L["AdminEmailPasswordKeepLabel"].Value : L["AdminEmailPasswordLabel"].Value)"
                                   InputType="InputType.Password"
                                   Variant="Variant.Outlined"
                                   Margin="Margin.Dense"
                                   Disabled="@(!_canManage || _saving)" />
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary">The stored password is encrypted and is never displayed.</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["AdminEmailPasswordCaption"]</MudText>
                 </MudItem>
                 <MudItem xs="12" md="6">
-                    <MudCheckBox T="bool" @bind-Value="_useStartTls" Label="Use STARTTLS" Disabled="@(!_canManage || _saving)" />
-                    <MudCheckBox T="bool" @bind-Value="_clearPassword" Label="Clear saved password" Disabled="@(!_canManage || _saving)" />
+                    <MudCheckBox T="bool" @bind-Value="_useStartTls" Label="@L["AdminEmailStartTls"]" Disabled="@(!_canManage || _saving)" />
+                    <MudCheckBox T="bool" @bind-Value="_clearPassword" Label="@L["AdminEmailClearPassword"]" Disabled="@(!_canManage || _saving)" />
                 </MudItem>
                 <MudItem xs="12">
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                        Configuration source: @_source. Port 587 with STARTTLS is recommended. Port 25 without STARTTLS is supported only for a trusted relay without SMTP authentication. Authenticated SMTP requires STARTTLS. Implicit TLS on port 465 is not supported by the current SMTP transport.
+                        @string.Format(L["AdminEmailSourceCaption"].Value, _source)
                     </MudText>
                     @if (_updatedAt is not null)
                     {
                         <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                            Last updated: <LocalTime Value="_updatedAt.Value" Format="g" />
+                            @L["AdminEmailLastUpdated"] <LocalTime Value="_updatedAt.Value" Format="g" />
                         </MudText>
                     }
                 </MudItem>
                 <MudItem xs="12" Class="d-flex flex-wrap gap-2">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@(!_canManage || _saving)">
-                        @(_saving ? "Saving…" : "Save settings")
+                        @(_saving ? L["AdminEmailSaving"].Value : L["AdminEmailSaveSettings"].Value)
                     </MudButton>
-                    <MudButton Variant="Variant.Text" OnClick="Reload" Disabled="@_saving">Reload</MudButton>
+                    <MudButton Variant="Variant.Text" OnClick="Reload" Disabled="@_saving">@L["Reload"]</MudButton>
                 </MudItem>
             </MudGrid>
         </MudPaper>
 
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
-            <MudText Typo="Typo.h6" Class="mb-2">SMTP connection check</MudText>
+            <MudText Typo="Typo.h6" Class="mb-2">@L["AdminEmailConnectionCheckHeading"]</MudText>
             <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-                Opens an SMTP connection, negotiates STARTTLS when enabled, and authenticates when credentials are configured. No email is sent.
+                @L["AdminEmailConnectionCheckLead"]
             </MudText>
             <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="TestConnection"
                        Disabled="@(!_canManage || _testingConnection || !_enabled || !_hasConfig)">
-                @(_testingConnection ? "Checking…" : "Test connection")
+                @(_testingConnection ? L["AdminEmailChecking"].Value : L["AdminEmailTestConnection"].Value)
             </MudButton>
         </MudPaper>
 
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
-            <MudText Typo="Typo.h6" Class="mb-2">Test email</MudText>
+            <MudText Typo="Typo.h6" Class="mb-2">@L["AdminEmailTestHeading"]</MudText>
             <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-                Sends a real message to verify that the SMTP relay accepts outgoing mail.
+                @L["AdminEmailTestLead"]
             </MudText>
             <MudGrid Spacing="2">
                 <MudItem xs="12" md="8">
-                    <MudTextField T="string" @bind-Value="_testRecipient" Label="Send test email to"
+                    <MudTextField T="string" @bind-Value="_testRecipient" Label="@L["AdminEmailTestRecipientLabel"]"
                                   Variant="Variant.Outlined" Margin="Margin.Dense"
                                   Disabled="@(!_canManage || _testingEmail)" />
                 </MudItem>
                 <MudItem xs="12" md="4">
                     <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="SendTest"
                                Disabled="@(!_canManage || _testingEmail || !_enabled || !_hasConfig)">
-                        @(_testingEmail ? "Sending…" : "Send test email")
+                        @(_testingEmail ? L["AdminEmailSending"].Value : L["AdminEmailSendTest"].Value)
                     </MudButton>
                 </MudItem>
             </MudGrid>
@@ -118,34 +119,34 @@
 
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4">
             <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-3">
-                <MudText Typo="Typo.h6">Recent delivery attempts</MudText>
-                <MudButton Variant="Variant.Text" OnClick="ReloadLogs" Disabled="@_loadingLogs">Refresh</MudButton>
+                <MudText Typo="Typo.h6">@L["AdminEmailRecentHeading"]</MudText>
+                <MudButton Variant="Variant.Text" OnClick="ReloadLogs" Disabled="@_loadingLogs">@L["Refresh"]</MudButton>
             </div>
             @if (_logs.Count == 0)
             {
-                <EmptyState>No email delivery attempts have been recorded.</EmptyState>
+                <EmptyState>@L["AdminEmailNoLogs"]</EmptyState>
             }
             else
             {
                 <MudTable Items="_logs" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
                     <HeaderContent>
-                        <MudTh>Time</MudTh>
-                        <MudTh>Recipient</MudTh>
-                        <MudTh>Purpose</MudTh>
-                        <MudTh>Result</MudTh>
-                        <MudTh>Error code</MudTh>
+                        <MudTh>@L["AdminEmailLogTime"]</MudTh>
+                        <MudTh>@L["AdminEmailLogRecipient"]</MudTh>
+                        <MudTh>@L["AdminEmailLogPurpose"]</MudTh>
+                        <MudTh>@L["AdminEmailLogResult"]</MudTh>
+                        <MudTh>@L["AdminEmailLogErrorCode"]</MudTh>
                     </HeaderContent>
                     <RowTemplate>
-                        <MudTd DataLabel="Time"><LocalTime Value="context.AtUtc" Format="g" /></MudTd>
-                        <MudTd DataLabel="Recipient">@context.Recipient</MudTd>
-                        <MudTd DataLabel="Purpose">@context.Purpose</MudTd>
-                        <MudTd DataLabel="Result">
+                        <MudTd DataLabel="@L["AdminEmailLogTime"]"><LocalTime Value="context.AtUtc" Format="g" /></MudTd>
+                        <MudTd DataLabel="@L["AdminEmailLogRecipient"]">@context.Recipient</MudTd>
+                        <MudTd DataLabel="@L["AdminEmailLogPurpose"]">@context.Purpose</MudTd>
+                        <MudTd DataLabel="@L["AdminEmailLogResult"]">
                             <MudChip T="string" Size="Size.Small"
                                      Color="@(context.Status switch { "Sent" => Color.Success, "Failed" => Color.Error, _ => Color.Default })">
                                 @context.Status
                             </MudChip>
                         </MudTd>
-                        <MudTd DataLabel="Error code">@context.ErrorCode</MudTd>
+                        <MudTd DataLabel="@L["AdminEmailLogErrorCode"]">@context.ErrorCode</MudTd>
                     </RowTemplate>
                 </MudTable>
             }
@@ -244,7 +245,7 @@
             var request = new SavePlatformEmailSettingsRequest(
                 _enabled, _host, _port, _username, _fromAddress, _useStartTls, _password, _clearPassword);
             await EmailAdmin.SaveAsync(request, actor);
-            Notifications.Add("SMTP settings saved.", Severity.Success);
+            Notifications.Add(L["AdminEmailSavedToast"].Value, Severity.Success);
             await Reload();
         }
         catch (ArgumentException ex)
@@ -271,7 +272,7 @@
         {
             var principal = (await Auth.GetAuthenticationStateAsync()).User;
             await EmailAdmin.TestConnectionAsync(ActorContextFactory.FromPrincipal(principal));
-            Notifications.Add("SMTP connection and authentication succeeded.", Severity.Success);
+            Notifications.Add(L["AdminEmailConnectionOk"].Value, Severity.Success);
         }
         catch (ArgumentException ex)
         {
@@ -297,7 +298,7 @@
         {
             var principal = (await Auth.GetAuthenticationStateAsync()).User;
             await EmailAdmin.SendTestAsync(_testRecipient, ActorContextFactory.FromPrincipal(principal));
-            Notifications.Add("Test email accepted by the SMTP server.", Severity.Success);
+            Notifications.Add(L["AdminEmailTestSent"].Value, Severity.Success);
         }
         catch (ArgumentException ex)
         {
@@ -352,8 +353,8 @@
         }
 
         Notifications.Add(requireElevation
-            ? "SMTP changes and test messages require an active TOTP unlock. Enter a current authenticator code in the top bar."
-            : "Operator permission is no longer available. Reload the Control Plane session.", Severity.Warning);
+            ? L["AdminEmailTotpRequired"].Value
+            : L["AdminPermissionLostReload"].Value, Severity.Warning);
         return false;
     }
 

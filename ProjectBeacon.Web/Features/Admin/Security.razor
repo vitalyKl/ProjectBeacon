@@ -17,14 +17,15 @@
 @inject RotateOperatorTotpRecoveryCodesHandler RecoveryCodeService
 @inject RecoverOperatorTotpHandler RecoverTotp
 @inject NavigationManager Navigation
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
-<PageTitle>Control — Security</PageTitle>
+<PageTitle>@string.Format(L["AdminControlPageTitle"].Value, L["AdminSecurityNavName"].Value)</PageTitle>
 
 @if (!_blocked)
 {
-    <PageHeader Title="Operator security" ShowTitle="true" />
+    <PageHeader Title="@L["AdminSecurityTitle"]" ShowTitle="true" />
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-        Configure an authenticator for this operator account. Sensitive Control Plane changes require a fresh TOTP verification and are unlocked for ten minutes.
+        @L["AdminSecurityLead"]
     </MudText>
 
     @if (_loading)
@@ -33,21 +34,21 @@
     }
     else if (!_authorized)
     {
-        <MudAlert Severity="Severity.Error">You do not have permission to manage operator security.</MudAlert>
+        <MudAlert Severity="Severity.Error">@L["AdminSecurityNotAuthorized"]</MudAlert>
     }
     else if (_enabled)
     {
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
-            <MudChip T="string" Color="Color.Success" Size="Size.Small">Authenticator enabled</MudChip>
+            <MudChip T="string" Color="Color.Success" Size="Size.Small">@L["AdminSecurityAuthenticatorEnabled"]</MudChip>
             <MudText Typo="Typo.body2" Class="mt-3">
-                The authenticator is active. Enter its current six-digit code in the Control Plane top bar to unlock sensitive operations for ten minutes.
+                @L["AdminSecurityActiveInfo"]
             </MudText>
             <MudDivider Class="my-4" />
-            <MudText Typo="Typo.subtitle1">Recovery codes</MudText>
+            <MudText Typo="Typo.subtitle1">@L["AdminSecurityRecoveryCodes"]</MudText>
             @if (_recoveryCodes.Count > 0)
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Class="my-2">
-                    These codes are shown only once. Save them in a secure place. Each code can be used once and all remaining codes are revoked after recovery.
+                    @L["AdminSecurityRecoveryWarning"]
                 </MudAlert>
                 <MudTextField T="string" Value="@string.Join(Environment.NewLine, _recoveryCodes)"
                               ReadOnly="true" Lines="10" Variant="Variant.Outlined"
@@ -56,51 +57,51 @@
             else
             {
                 <MudText Typo="Typo.body2" Class="mud-text-secondary">
-                    @_recoveryCodeCount recovery codes remain. Generate a new set to replace all existing codes.
+                    @string.Format(L["AdminSecurityRecoveryRemain"].Value, _recoveryCodeCount)
                 </MudText>
             }
             <MudText Typo="Typo.body2" Class="mud-text-secondary mt-2">
-                Unlock the Control Plane for ten minutes with the authenticator code in the top bar before replacing recovery codes.
+                @L["AdminSecurityUnlockBeforeReplace"]
             </MudText>
             <MudButton Variant="Variant.Outlined" OnClick="RotateRecoveryCodes" Disabled="_busy">
-                Replace recovery codes
+                @L["AdminSecurityReplaceCodes"]
             </MudButton>
         </MudPaper>
 
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4">
-            <MudText Typo="Typo.subtitle1">Lost access to the authenticator?</MudText>
+            <MudText Typo="Typo.subtitle1">@L["AdminSecurityLostAccess"]</MudText>
             <MudText Typo="Typo.body2" Class="mud-text-secondary my-2">
-                Use one saved recovery code to disable this authenticator. All other recovery codes and every active session will be revoked. Sign in again and set up a new authenticator.
+                @L["AdminSecurityLostAccessBody"]
             </MudText>
-            <MudTextField T="string" @bind-Value="_recoveryCode" Label="One-time recovery code"
+            <MudTextField T="string" @bind-Value="_recoveryCode" Label="@L["AdminSecurityRecoveryCodeLabel"]"
                           Variant="Variant.Outlined" Margin="Margin.Dense" />
             <MudButton Color="Color.Warning" Variant="Variant.Outlined" OnClick="RecoverAuthenticator" Disabled="_busy">
-                Use recovery code and sign out
+                @L["AdminSecurityUseRecoveryCode"]
             </MudButton>
         </MudPaper>
     }
     else if (_pending)
     {
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4">
-            <MudText Typo="Typo.h6" Class="mb-2">Finish authenticator setup</MudText>
+            <MudText Typo="Typo.h6" Class="mb-2">@L["AdminSecurityFinishSetup"]</MudText>
             <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-                Add this account to an authenticator app, then enter the six-digit code to confirm setup.
+                @L["AdminSecurityFinishSetupBody"]
             </MudText>
             @if (!string.IsNullOrWhiteSpace(_otpUri))
             {
-                <img src="@TotpQr.DataUrl(_otpUri)" alt="Authenticator QR code" width="192" height="192" />
+                <img src="@TotpQr.DataUrl(_otpUri)" alt="@L["AuthenticatorQr"]" width="192" height="192" />
             }
-            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-3">Manual setup key</MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-3">@L["AdminSecurityManualKey"]</MudText>
             <MudText Class="font-monospace user-select-all">@_secret</MudText>
-            <MudTextField T="string" @bind-Value="_code" Label="Authenticator code"
+            <MudTextField T="string" @bind-Value="_code" Label="@L["AuthenticatorCode"]"
                           InputMode="InputMode.numeric" MaxLength="6" Variant="Variant.Outlined"
                           Margin="Margin.Dense" />
             <div class="d-flex flex-wrap gap-2 mt-2">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Confirm" Disabled="_busy">
-                    Confirm authenticator
+                    @L["AdminSecurityConfirmAuthenticator"]
                 </MudButton>
                 <MudButton Variant="Variant.Text" OnClick="StartSetup" Disabled="_busy">
-                    Generate a new setup key
+                    @L["AdminSecurityGenerateNewKey"]
                 </MudButton>
             </div>
         </MudPaper>
@@ -108,12 +109,12 @@
     else
     {
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4">
-            <MudText Typo="Typo.h6" Class="mb-2">Protect operator actions</MudText>
+            <MudText Typo="Typo.h6" Class="mb-2">@L["AdminSecurityProtectHeading"]</MudText>
             <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-                TOTP is not enabled for this account. Set it up before creating organizations, sending invitations, changing Alpha access, or modifying SMTP settings.
+                @L["AdminSecurityProtectBody"]
             </MudText>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="StartSetup" Disabled="_busy">
-                Set up authenticator
+                @L["AdminSecuritySetupAuthenticator"]
             </MudButton>
         </MudPaper>
     }
@@ -236,7 +237,7 @@
 
         if (_code.Length != 6 || _code.Any(c => !char.IsAsciiDigit(c)))
         {
-            Notifications.Add("Enter the six-digit authenticator code.", Severity.Warning);
+            Notifications.Add(L["AdminSecurityEnterCode"].Value, Severity.Warning);
             return;
         }
 
@@ -249,7 +250,7 @@
 
             _code = string.Empty;
             _recoveryCodes = result.Value.RecoveryCodes.ToList();
-            Notifications.Add("Authenticator enabled. Save the recovery codes now; they will not be shown again.", Severity.Success);
+            Notifications.Add(L["AdminSecurityEnabledToast"].Value, Severity.Success);
             await Reload();
         }
         catch (Exception ex)
@@ -277,7 +278,7 @@
 
             _recoveryCodes = result.Value.RecoveryCodes.ToList();
             _recoveryCodeCount = _recoveryCodes.Count;
-            Notifications.Add("Recovery codes replaced. Save this new set now.", Severity.Success);
+            Notifications.Add(L["AdminSecurityReplacedToast"].Value, Severity.Success);
         }
         catch (Exception ex)
         {
@@ -295,7 +296,7 @@
             return;
         if (string.IsNullOrWhiteSpace(_recoveryCode))
         {
-            Notifications.Add("Enter one of your saved recovery codes.", Severity.Warning);
+            Notifications.Add(L["AdminSecurityEnterRecoveryCode"].Value, Severity.Warning);
             return;
         }
 
@@ -308,7 +309,7 @@
                 throw new InvalidOperationException(result.Error ?? "Recovery code was not accepted.");
 
             _recoveryCode = string.Empty;
-            Notifications.Add("Authenticator disabled and sessions revoked. Sign in again to enroll a new authenticator.", Severity.Success);
+            Notifications.Add(L["AdminSecurityDisabledToast"].Value, Severity.Success);
             Navigation.NavigateTo("/control/login", forceLoad: true);
         }
         catch (Exception ex)
@@ -338,7 +339,7 @@
             || actor.UserId != _userId)
         {
             ClearOperatorState();
-            Notifications.Add("Operator access is no longer available. Sign in again.", Severity.Error);
+            Notifications.Add(L["AdminSecurityAccessLost"].Value, Severity.Error);
             return false;
         }
 
@@ -348,7 +349,7 @@
         if (!access.Success || access.Value is null)
         {
             ClearOperatorState();
-            Notifications.Add("Operator access is no longer available. Sign in again.", Severity.Error);
+            Notifications.Add(L["AdminSecurityAccessLost"].Value, Severity.Error);
             return false;
         }
 
@@ -358,7 +359,7 @@
                 actor, OperatorPermission.OrganizationsRead, requireElevation: true);
             if (!elevated.Success || elevated.Value is null)
             {
-                Notifications.Add("Unlock the Control Plane for ten minutes using the authenticator code in the top bar.", Severity.Warning);
+                Notifications.Add(L["AdminSecurityUnlockRequired"].Value, Severity.Warning);
                 return false;
             }
 

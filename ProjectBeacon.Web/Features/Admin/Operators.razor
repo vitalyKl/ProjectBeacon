@@ -13,32 +13,32 @@
 @inject IDialogService Dialogs
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
-<PageTitle>Control — Operators</PageTitle>
+<PageTitle>@string.Format(L["AdminControlPageTitle"].Value, L["AdminOperatorNavName"].Value)</PageTitle>
 
 @if (!_blocked)
 {
-    <PageHeader Title="Operator accounts" ShowTitle="true" />
+    <PageHeader Title="@L["AdminOperatorTitle"]" ShowTitle="true" />
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-        Assign least-privilege Control Plane roles to existing ProjectBeacon accounts. Role changes invalidate the target account's existing sessions.
+        @L["AdminOperatorLead"]
     </MudText>
 
     @if (!_authorized)
     {
-        <MudAlert Severity="Severity.Error">Only an authorized SystemAdministrator can manage operator roles.</MudAlert>
+        <MudAlert Severity="Severity.Error">@L["AdminOperatorNotAuthorized"]</MudAlert>
     }
     else
     {
         <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-4">
-            Saving or removing a role requires a current TOTP unlock. You cannot change your own role, demote the last active SystemAdministrator, or assign a role to a disabled account.
+            @L["AdminOperatorWarning"]
         </MudAlert>
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4">
             <div class="d-flex align-center gap-2 mb-3">
-                <MudText Typo="Typo.h6">Accounts</MudText>
+                <MudText Typo="Typo.h6">@L["AdminOperatorAccountsHeading"]</MudText>
                 <MudSpacer />
-                <MudTextField T="string" @bind-Value="_search" Immediate="true" Placeholder="Search login or email"
+                <MudTextField T="string" @bind-Value="_search" Immediate="true" Placeholder="@L["AdminOperatorSearchPlaceholder"]"
                               Variant="Variant.Outlined" Margin="Margin.Dense"
                               Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
-                <MudButton Variant="Variant.Text" OnClick="Reload" Disabled="_loading">Refresh</MudButton>
+                <MudButton Variant="Variant.Text" OnClick="Reload" Disabled="_loading">@L["Refresh"]</MudButton>
             </div>
             @if (_loading)
             {
@@ -46,37 +46,37 @@
             }
             else if (FilteredAccounts.Count == 0)
             {
-                <EmptyState>No matching accounts found.</EmptyState>
+                <EmptyState>@L["AdminOperatorEmpty"]</EmptyState>
             }
             else
             {
                 <MudTable Items="FilteredAccounts" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
                     <HeaderContent>
-                        <MudTh>Account</MudTh><MudTh>Current role</MudTh><MudTh>Authenticator</MudTh>
-                        <MudTh>Account status</MudTh><MudTh>Assign role</MudTh><MudTh></MudTh>
+                        <MudTh>@L["Account"]</MudTh><MudTh>@L["AdminOperatorCurrentRole"]</MudTh><MudTh>@L["Authenticator"]</MudTh>
+                        <MudTh>@L["AdminOperatorAccountStatus"]</MudTh><MudTh>@L["AdminOperatorAssignRole"]</MudTh><MudTh></MudTh>
                     </HeaderContent>
                     <RowTemplate>
-                        <MudTd DataLabel="Account">
+                        <MudTd DataLabel="@L["Account"]">
                             <MudText Typo="Typo.body2" Class="font-weight-medium">@context.Login</MudText>
                             <MudText Typo="Typo.caption" Class="mud-text-secondary">@context.Email</MudText>
                         </MudTd>
-                        <MudTd DataLabel="Current role">
+                        <MudTd DataLabel="@L["AdminOperatorCurrentRole"]">
                             @if (string.IsNullOrWhiteSpace(context.OperatorRole))
                             {
-                                <MudChip T="string" Size="Size.Small">Customer account</MudChip>
+                                <MudChip T="string" Size="Size.Small">@L["AdminOperatorCustomerAccount"]</MudChip>
                             }
                             else
                             {
                                 <MudChip T="string" Size="Size.Small" Color="Color.Info">@context.OperatorRole</MudChip>
                             }
                         </MudTd>
-                        <MudTd DataLabel="Authenticator">
+                        <MudTd DataLabel="@L["Authenticator"]">
                             <MudChip T="string" Size="Size.Small" Color="@(context.TotpEnabled ? Color.Success : Color.Warning)">
-                                @(context.TotpEnabled ? "Enabled" : "Not enabled")
+                                @(context.TotpEnabled ? L["StatusEnabled"].Value : L["AdminOperatorNotEnabled"].Value)
                             </MudChip>
                         </MudTd>
-                        <MudTd DataLabel="Account status">@(context.IsDisabled ? "Disabled" : "Active")</MudTd>
-                        <MudTd DataLabel="Assign role">
+                        <MudTd DataLabel="@L["AdminOperatorAccountStatus"]">@(context.IsDisabled ? L["StatusDisabled"].Value : L["Active"].Value)</MudTd>
+                        <MudTd DataLabel="@L["AdminOperatorAssignRole"]">
                             <MudSelect T="OperatorRole" Dense="true" Margin="Margin.Dense"
                                        Value="@SelectedRole(context)"
                                        ValueChanged="@(role => SetSelectedRole(context.UserId, role))"
@@ -87,25 +87,25 @@
                                 }
                             </MudSelect>
                         </MudTd>
-                        <MudTd DataLabel="Actions">
+                        <MudTd DataLabel="@L["Actions"]">
                             <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
                                 <MudButton Size="Size.Small" Variant="Variant.Outlined"
                                            Disabled="@(context.IsDisabled || _busyUser is not null || IsUnchanged(context))"
                                            OnClick="@(() => SaveRole(context.UserId))">
-                                    @(_busyUser == context.UserId ? "Saving…" : "Save")
+                                    @(_busyUser == context.UserId ? L["AdminOperatorSaving"].Value : L["Save"].Value)
                                 </MudButton>
                                 @if (!string.IsNullOrWhiteSpace(context.OperatorRole))
                                 {
                                     <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text"
                                                Disabled="@(_busyUser is not null)"
-                                               OnClick="@(() => RemoveRole(context.UserId))">Remove</MudButton>
+                                               OnClick="@(() => RemoveRole(context.UserId))">@L["Remove"]</MudButton>
                                 }
                             </MudStack>
                         </MudTd>
                     </RowTemplate>
                 </MudTable>
                 <MudText Typo="Typo.caption" Class="mud-text-secondary mt-3">
-                    Showing up to 500 accounts. Newly promoted operators must configure TOTP at Security before using elevated functions.
+                    @L["AdminOperatorLimitCaption"]
                 </MudText>
             }
         </MudPaper>
@@ -197,11 +197,11 @@
             var result = await OperatorRoles.AssignAsync(access, userId, role);
             if (!result.Success)
             {
-                Notifications.Add(result.Error ?? "Could not assign operator role.", Severity.Warning);
+                Notifications.Add(result.Error ?? L["AdminOperatorAssignFailed"].Value, Severity.Warning);
                 return;
             }
 
-            Notifications.Add("Operator role saved. The account's previous sessions are invalidated.", Severity.Success);
+            Notifications.Add(L["AdminOperatorRoleSaved"].Value, Severity.Success);
             await Reload();
         }
         catch (Exception ex)
@@ -233,11 +233,11 @@
             var result = await OperatorRoles.RemoveAsync(access, userId);
             if (!result.Success)
             {
-                Notifications.Add(result.Error ?? "Could not remove operator role.", Severity.Warning);
+                Notifications.Add(result.Error ?? L["AdminOperatorRemoveFailed"].Value, Severity.Warning);
                 return;
             }
 
-            Notifications.Add("Operator access removed. The account's previous sessions are invalidated.", Severity.Success);
+            Notifications.Add(L["AdminOperatorAccessRemoved"].Value, Severity.Success);
             await Reload();
         }
         catch (Exception ex)
@@ -276,8 +276,8 @@
             return result.Value;
 
         Notifications.Add(requireElevation
-            ? "Operator role changes require a current TOTP unlock."
-            : "Only SystemAdministrator can manage operator roles.", Severity.Warning);
+            ? L["AdminOperatorTotpRequired"].Value
+            : L["AdminOperatorNotAuthorizedToast"].Value, Severity.Warning);
         return null;
     }
 
