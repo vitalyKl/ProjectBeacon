@@ -14,7 +14,7 @@
     </div>
     @if (!string.IsNullOrEmpty(Task.Description))
     {
-        <MudText Typo="Typo.body2" Class="text-truncate mt-1" title="@Task.Description">@Task.Description</MudText>
+        <MudText Typo="Typo.body2" Class="beacon-card-desc mt-1" title="@Task.Description">@Task.Description</MudText>
     }
     @if (Task.Status == "InProgress" && Task.SubStage.HasValue)
     {

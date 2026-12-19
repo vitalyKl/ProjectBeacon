@@ -1,10 +1,18 @@
+@using ProjectBeacon.Web.Resources
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+
 <div class="beacon-stage-track">
     @for (var i = 0; i < Labels.Count; i++)
     {
         var mark = i < CurrentIndex ? "done" : i == CurrentIndex ? (Warning ? "warning" : "active") : string.Empty;
+        var stateHint = i < CurrentIndex ? L["Done"].Value : i == CurrentIndex ? string.Empty : L["Pending"].Value;
         <div class="beacon-stage @(i == CurrentIndex ? "is-current" : null)" aria-current="@(i == CurrentIndex ? "step" : null)">
             <span class="beacon-phase-mark @mark" aria-hidden="true"></span>
             <span class="mud-typography mud-typography-caption" title="@Labels[i]">@Labels[i]</span>
+            @if (!string.IsNullOrEmpty(stateHint))
+            {
+                <span class="beacon-sr-only"> @stateHint</span>
+            }
         </div>
     }
 </div>

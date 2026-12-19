@@ -72,7 +72,7 @@
             </div>
         </div>
         <MudSpacer />
-        <button type="button" class="beacon-command-trigger" @onclick="OpenCommand">
+        <button type="button" class="beacon-command-trigger" @ref="_commandTrigger" @onclick="OpenCommand">
             <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
             <span>@L["SearchOrCommand"]</span>
             <kbd>Ctrl K</kbd>
@@ -298,6 +298,7 @@
     private bool _drawerOpen = true;
     private bool _bodyReady;
     private bool _commandOpen;
+    private ElementReference _commandTrigger;
     private bool _hooked;
     private bool _watchingSystem;
     private int _fleetTotal;
@@ -792,6 +793,8 @@
     public Task ToggleCommand()
     {
         _commandOpen = !_commandOpen;
+        if (!_commandOpen)
+            return RestoreCommandFocus();
         return InvokeAsync(StateHasChanged);
     }
 
@@ -801,7 +804,13 @@
         if (!_commandOpen)
             return Task.CompletedTask;
         _commandOpen = false;
-        return InvokeAsync(StateHasChanged);
+        return RestoreCommandFocus();
+    }
+
+    private async Task RestoreCommandFocus()
+    {
+        await InvokeAsync(StateHasChanged);
+        await _commandTrigger.FocusAsync();
     }
 
     private void Logout() => Navigation.NavigateTo("/logout", forceLoad: true);

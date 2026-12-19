@@ -18,6 +18,15 @@
     font-size: var(--type-secondary);
 }
 
+/* Board card description: multiline clamp keeps cards compact while showing more than a single truncated line. */
+.beacon-card-desc {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
 .beacon-panel {
     background-color: var(--color-surface-2);
     border-radius: var(--radius-small);
@@ -511,6 +520,7 @@
 }
 
 .beacon-task-title {
+    margin: 0;
     font-size: 24px;
     font-weight: 650;
     letter-spacing: -0.035em;

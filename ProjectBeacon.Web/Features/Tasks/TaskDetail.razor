@@ -93,7 +93,7 @@ else
                 <StatusChip Color="@ChipPalette.ForPriority(_task.Priority)" Label="@ChromeLabels.Priority(L, _task.Priority)" />
                 <span class="beacon-ops-sub">@ChromeLabels.Type(L, _task.Type)</span>
             </div>
-            <div class="beacon-task-title" title="@_task.Title">@_task.Title</div>
+            <h1 class="beacon-task-title" title="@_task.Title">@_task.Title</h1>
             @if (_task.HotfixSourceReleaseId is { } hotfixReleaseId)
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
