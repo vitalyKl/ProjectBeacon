@@ -189,7 +189,7 @@
                                                     <MudSpacer />
                                                     <LocalTime Value="version.At" Format="g" />
                                                 </MudStack>
-                                                <MarkdownView Text="@ProjectDescriptionSnapshotMarkdown(version.ContentJson)" MaxHeight="140" />
+                                                <MarkdownView Text="@ProjectDescriptionSnapshotMarkdown(version)" MaxHeight="140" />
                                                 <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
                                                            data-testid="@($"restore-project-description-revision-{version.Revision}")"
                                                            Disabled="_busy || version.Revision == _projectRevision"
@@ -1178,18 +1178,25 @@
         }
     }
 
-    private static string ProjectDescriptionSnapshotMarkdown(string json)
+    private string ProjectDescriptionSnapshotMarkdown(ContentVersionDto version)
     {
         try
         {
-            using var document = JsonDocument.Parse(json);
+            using var document = JsonDocument.Parse(version.ContentJson);
             if (document.RootElement.TryGetProperty("description", out var description)
                 && description.ValueKind == JsonValueKind.String)
                 return description.GetString() ?? string.Empty;
             return string.Empty;
         }
-        catch (JsonException)
+        catch (JsonException exception)
         {
+            // Audit PB-17: a corrupt snapshot only empties that revision's preview, so the
+            // degradation stays benign; log it so the failure is no longer silent.
+            Logger.LogWarning(
+                exception,
+                "Could not parse project description history snapshot; the revision preview stays empty. VersionId={VersionId}, Revision={Revision}",
+                version.Id,
+                version.Revision);
             return string.Empty;
         }
     }
