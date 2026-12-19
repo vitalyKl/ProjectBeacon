@@ -4542,4 +4542,373 @@ No Beacon-hosted coding agent.</value>
   <data name="WaitingPipelineTasks" xml:space="preserve">
     <value>Tasks waiting for your answer</value>
   </data>
+  <data name="AdminControlPageTitle" xml:space="preserve">
+    <value>Control — {0}</value>
+  </data>
+  <data name="StatusUnknown" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="LimitsInvalidJson" xml:space="preserve">
+    <value>Limits must be a valid JSON object.</value>
+  </data>
+  <data name="AdminBillingReadLost" xml:space="preserve">
+    <value>BillingRead permission is no longer available.</value>
+  </data>
+  <data name="AdminCurrencyIsoLabel" xml:space="preserve">
+    <value>Currency (ISO 4217)</value>
+  </data>
+  <data name="InvoiceRecentLimit" xml:space="preserve">
+    <value>Showing the 100 most recent invoices.</value>
+  </data>
+  <data name="InvoiceIssuedColumn" xml:space="preserve">
+    <value>Issued</value>
+  </data>
+  <data name="InvoiceDueColumn" xml:space="preserve">
+    <value>Due</value>
+  </data>
+  <data name="InvoiceAmountColumn" xml:space="preserve">
+    <value>Amount</value>
+  </data>
+  <data name="InvoiceStatusDraft" xml:space="preserve">
+    <value>Draft</value>
+  </data>
+  <data name="InvoiceStatusOpen" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="InvoiceStatusPaid" xml:space="preserve">
+    <value>Paid</value>
+  </data>
+  <data name="InvoiceStatusVoid" xml:space="preserve">
+    <value>Void</value>
+  </data>
+  <data name="InvoiceStatusUncollectible" xml:space="preserve">
+    <value>Uncollectible</value>
+  </data>
+  <data name="InvoiceStatusOverdue" xml:space="preserve">
+    <value>Overdue</value>
+  </data>
+  <data name="AdminBillingPlansTitle" xml:space="preserve">
+    <value>Billing plans</value>
+  </data>
+  <data name="AdminPlanCatalogLead" xml:space="preserve">
+    <value>Provider-neutral product catalog. Plans define product features and optional limits; they do not create subscriptions or charge customers.</value>
+  </data>
+  <data name="AdminPlanReadRequired" xml:space="preserve">
+    <value>BillingRead permission is required to view the plan catalog.</value>
+  </data>
+  <data name="AdminPlanAlphaInfo" xml:space="preserve">
+    <value>Prices and currencies may remain unset during alpha. No payment provider, provider price ID, billing unit or subscription lifecycle is selected here. When a price is configured, it is stored as integer minor units with an ISO 4217 currency code.</value>
+  </data>
+  <data name="AdminPlanListHeading" xml:space="preserve">
+    <value>Product plans</value>
+  </data>
+  <data name="AdminPlanNew" xml:space="preserve">
+    <value>New plan</value>
+  </data>
+  <data name="AdminPlanEmpty" xml:space="preserve">
+    <value>No billing plans have been created.</value>
+  </data>
+  <data name="AdminPlanKeyColumn" xml:space="preserve">
+    <value>Key</value>
+  </data>
+  <data name="AdminPlanNameColumn" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="AdminPlanCadenceColumn" xml:space="preserve">
+    <value>Cadence</value>
+  </data>
+  <data name="AdminPlanPriceColumn" xml:space="preserve">
+    <value>Price</value>
+  </data>
+  <data name="AdminPlanFeaturesColumn" xml:space="preserve">
+    <value>Features</value>
+  </data>
+  <data name="AdminPlanLimitsColumn" xml:space="preserve">
+    <value>Limits</value>
+  </data>
+  <data name="AdminPlanInactive" xml:space="preserve">
+    <value>Inactive</value>
+  </data>
+  <data name="AdminPlanCreateHeading" xml:space="preserve">
+    <value>Create plan</value>
+  </data>
+  <data name="AdminPlanEditHeading" xml:space="preserve">
+    <value>Edit plan</value>
+  </data>
+  <data name="AdminPlanManageRequired" xml:space="preserve">
+    <value>BillingManage permission is required to change plans.</value>
+  </data>
+  <data name="AdminPlanKeyLabel" xml:space="preserve">
+    <value>Stable plan key</value>
+  </data>
+  <data name="AdminPlanKeyHelper" xml:space="preserve">
+    <value>Lowercase slug; cannot be renamed after creation.</value>
+  </data>
+  <data name="AdminPlanDisplayNameLabel" xml:space="preserve">
+    <value>Display name</value>
+  </data>
+  <data name="AdminPlanCadenceOneTime" xml:space="preserve">
+    <value>One time</value>
+  </data>
+  <data name="AdminPlanCadenceMonthly" xml:space="preserve">
+    <value>Monthly</value>
+  </data>
+  <data name="AdminPlanCadenceAnnual" xml:space="preserve">
+    <value>Annual</value>
+  </data>
+  <data name="AdminPlanPriceLabel" xml:space="preserve">
+    <value>Price (minor units)</value>
+  </data>
+  <data name="AdminPlanPricePlaceholder" xml:space="preserve">
+    <value>Leave blank during alpha</value>
+  </data>
+  <data name="AdminPlanFeatureKeysLabel" xml:space="preserve">
+    <value>Feature keys</value>
+  </data>
+  <data name="AdminPlanFeatureKeysHelper" xml:space="preserve">
+    <value>Comma-separated product keys. The core feature is required.</value>
+  </data>
+  <data name="AdminPlanLimitsJsonLabel" xml:space="preserve">
+    <value>Limits (JSON object)</value>
+  </data>
+  <data name="AdminPlanLimitsHelper" xml:space="preserve">
+    <value>Example: {"seats": 5}. Leave as {} when no limit is defined.</value>
+  </data>
+  <data name="AdminPlanIsActiveLabel" xml:space="preserve">
+    <value>Plan is active</value>
+  </data>
+  <data name="AdminPlanSaving" xml:space="preserve">
+    <value>Saving…</value>
+  </data>
+  <data name="AdminPlanSave" xml:space="preserve">
+    <value>Save plan</value>
+  </data>
+  <data name="AdminPlanSaveWarning" xml:space="preserve">
+    <value>Saving requires BillingManage and an active ten-minute TOTP unlock. Editing a catalog plan does not change existing subscriptions or customer entitlements.</value>
+  </data>
+  <data name="AdminPlanTotpRequired" xml:space="preserve">
+    <value>Plan changes require BillingManage and a current TOTP unlock.</value>
+  </data>
+  <data name="AdminPlanPriceInvalid" xml:space="preserve">
+    <value>Price must be a whole integer in minor currency units.</value>
+  </data>
+  <data name="AdminPlanLimitsInvalid" xml:space="preserve">
+    <value>Limits must be a JSON object.</value>
+  </data>
+  <data name="AdminPlanSavedToast" xml:space="preserve">
+    <value>Billing plan saved.</value>
+  </data>
+  <data name="AdminPlanManageNotAuthorized" xml:space="preserve">
+    <value>Billing plan management is not authorized.</value>
+  </data>
+  <data name="AdminPlanPriceFormatted" xml:space="preserve">
+    <value>{0} {1} minor units</value>
+  </data>
+  <data name="AdminInvoiceAdminTitle" xml:space="preserve">
+    <value>Billing invoices</value>
+  </data>
+  <data name="AdminInvoiceAdminLead" xml:space="preserve">
+    <value>Manual invoice records and operator-entered receipt references. ProjectBeacon does not collect payment details or verify funds received.</value>
+  </data>
+  <data name="AdminInvoiceReadRequired" xml:space="preserve">
+    <value>BillingRead permission is required to view invoices.</value>
+  </data>
+  <data name="AdminInvoiceAmountsInfo" xml:space="preserve">
+    <value>Amounts are entered as integer currency minor units. Marking an invoice paid records an external receipt reference only; it does not move money, contact a payment provider, or validate the receipt.</value>
+  </data>
+  <data name="AdminInvoiceListHeading" xml:space="preserve">
+    <value>Invoices</value>
+  </data>
+  <data name="AdminInvoiceIssueButton" xml:space="preserve">
+    <value>Issue invoice</value>
+  </data>
+  <data name="AdminInvoiceEmpty" xml:space="preserve">
+    <value>No manual invoices have been issued.</value>
+  </data>
+  <data name="AdminInvoiceNumberColumn" xml:space="preserve">
+    <value>Number</value>
+  </data>
+  <data name="AdminInvoiceDetails" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="AdminInvoiceIssueHeading" xml:space="preserve">
+    <value>Issue a manual invoice</value>
+  </data>
+  <data name="AdminInvoiceFindOrganization" xml:space="preserve">
+    <value>Find organization</value>
+  </data>
+  <data name="AdminInvoiceSearchOrganizations" xml:space="preserve">
+    <value>Search organizations</value>
+  </data>
+  <data name="AdminInvoiceSelectOrganization" xml:space="preserve">
+    <value>Select an organization</value>
+  </data>
+  <data name="AdminInvoiceDescriptionLabel" xml:space="preserve">
+    <value>Invoice description</value>
+  </data>
+  <data name="AdminInvoiceAmountLabel" xml:space="preserve">
+    <value>Amount (integer minor units)</value>
+  </data>
+  <data name="AdminInvoiceAmountHelper" xml:space="preserve">
+    <value>Enter the agreed amount in minor units; no currency exponent is inferred.</value>
+  </data>
+  <data name="AdminInvoiceDueAtLabel" xml:space="preserve">
+    <value>Due at (UTC, ISO-8601)</value>
+  </data>
+  <data name="AdminInvoiceIssuing" xml:space="preserve">
+    <value>Issuing…</value>
+  </data>
+  <data name="AdminInvoiceIssueWarning" xml:space="preserve">
+    <value>Issue creates an Open invoice and an immutable ledger event. It does not activate a subscription or grant production access.</value>
+  </data>
+  <data name="AdminInvoiceDetailTitle" xml:space="preserve">
+    <value>Invoice {0}</value>
+  </data>
+  <data name="AdminInvoiceIssuedDue" xml:space="preserve">
+    <value>Issued {0} · Due {1}</value>
+  </data>
+  <data name="AdminInvoiceReceiptReference" xml:space="preserve">
+    <value>Receipt reference: {0}</value>
+  </data>
+  <data name="AdminInvoiceReceiptReferenceLabel" xml:space="preserve">
+    <value>External receipt reference</value>
+  </data>
+  <data name="AdminInvoiceReceiptReferenceHelper" xml:space="preserve">
+    <value>Reference only; never enter card number, CVV, bank credentials or payment secrets.</value>
+  </data>
+  <data name="AdminInvoiceRecordPayment" xml:space="preserve">
+    <value>Record payment</value>
+  </data>
+  <data name="AdminInvoiceVoid" xml:space="preserve">
+    <value>Void</value>
+  </data>
+  <data name="AdminInvoiceMarkUncollectible" xml:space="preserve">
+    <value>Mark uncollectible</value>
+  </data>
+  <data name="AdminInvoiceTerminalState" xml:space="preserve">
+    <value>Invoice is in a terminal state: {0}.</value>
+  </data>
+  <data name="AdminInvoiceOrgReadRequired" xml:space="preserve">
+    <value>OrganizationsRead permission is required to issue an invoice.</value>
+  </data>
+  <data name="AdminInvoiceSearchFailed" xml:space="preserve">
+    <value>Could not search organizations.</value>
+  </data>
+  <data name="AdminInvoiceSelectOrganizationFirst" xml:space="preserve">
+    <value>Select an organization first.</value>
+  </data>
+  <data name="AdminInvoiceAmountInvalid" xml:space="preserve">
+    <value>Amount must be a whole integer in minor currency units.</value>
+  </data>
+  <data name="AdminInvoiceDueInvalid" xml:space="preserve">
+    <value>Due time must be a valid ISO-8601 UTC timestamp.</value>
+  </data>
+  <data name="AdminInvoiceIssuedToast" xml:space="preserve">
+    <value>Invoice {0} issued.</value>
+  </data>
+  <data name="AdminInvoiceRecordPaymentTitle" xml:space="preserve">
+    <value>Record manual payment</value>
+  </data>
+  <data name="AdminInvoiceRecordPaymentBody" xml:space="preserve">
+    <value>This records the supplied external receipt reference only. It does not verify funds or collect payment details.</value>
+  </data>
+  <data name="AdminInvoiceRecordPaid" xml:space="preserve">
+    <value>Record paid</value>
+  </data>
+  <data name="AdminInvoiceMarkedPaidToast" xml:space="preserve">
+    <value>Invoice marked paid with the supplied receipt reference.</value>
+  </data>
+  <data name="AdminInvoiceVoidTitle" xml:space="preserve">
+    <value>Void manual invoice</value>
+  </data>
+  <data name="AdminInvoiceTerminalBody" xml:space="preserve">
+    <value>The invoice will become terminal. The issued ledger event remains in the audit trail.</value>
+  </data>
+  <data name="AdminInvoiceVoidInvoice" xml:space="preserve">
+    <value>Void invoice</value>
+  </data>
+  <data name="AdminInvoiceUncollectibleTitle" xml:space="preserve">
+    <value>Mark invoice uncollectible</value>
+  </data>
+  <data name="AdminInvoiceMovedToast" xml:space="preserve">
+    <value>Invoice moved to {0}.</value>
+  </data>
+  <data name="AdminInvoiceTotpRequired" xml:space="preserve">
+    <value>Sensitive billing actions require BillingManage and a current TOTP unlock.</value>
+  </data>
+  <data name="AdminInvoiceAmountFormatted" xml:space="preserve">
+    <value>{0} {1} minor units</value>
+  </data>
+  <data name="BillingCustomerLead" xml:space="preserve">
+    <value>Invoices and payment references for the current organization. Billing information is available only to organization owners and administrators.</value>
+  </data>
+  <data name="BillingCustomerForbidden" xml:space="preserve">
+    <value>Billing information is restricted to owners and administrators of the active organization.</value>
+  </data>
+  <data name="BillingCustomerLoadFailed" xml:space="preserve">
+    <value>Billing information could not be loaded. Refresh the page or contact support.</value>
+  </data>
+  <data name="BillingCustomerInfo" xml:space="preserve">
+    <value>These are manual invoice records. Payment is handled outside ProjectBeacon. A Paid status means an operator recorded an external receipt reference; ProjectBeacon does not collect payment details or verify funds.</value>
+  </data>
+  <data name="BillingCustomerInvoicesHeading" xml:space="preserve">
+    <value>Organization invoices</value>
+  </data>
+  <data name="BillingCustomerEmpty" xml:space="preserve">
+    <value>No invoices have been issued for this organization.</value>
+  </data>
+  <data name="BillingInvoiceColumn" xml:space="preserve">
+    <value>Invoice</value>
+  </data>
+  <data name="BillingReceiptCaption" xml:space="preserve">
+    <value>Receipt: {0}</value>
+  </data>
+  <data name="BillingAmountFormat" xml:space="preserve">
+    <value>{0} {1} minor units</value>
+  </data>
+  <data name="BillingInvoiceRecordTitle" xml:space="preserve">
+    <value>Invoice record</value>
+  </data>
+  <data name="BillingInvoiceUnavailable" xml:space="preserve">
+    <value>This invoice is unavailable in the current organization.</value>
+  </data>
+  <data name="BillingBackToBilling" xml:space="preserve">
+    <value>Back to billing</value>
+  </data>
+  <data name="BillingInvoiceLoadFailed" xml:space="preserve">
+    <value>The invoice record could not be loaded. Refresh the page or contact support.</value>
+  </data>
+  <data name="BillingPrintPdf" xml:space="preserve">
+    <value>Print / Save PDF</value>
+  </data>
+  <data name="BillingPrintDocumentCaption" xml:space="preserve">
+    <value>Manual invoice record</value>
+  </data>
+  <data name="BillingPrintInvoiceNumber" xml:space="preserve">
+    <value>Invoice number</value>
+  </data>
+  <data name="BillingPrintBilledOrganization" xml:space="preserve">
+    <value>Billed organization</value>
+  </data>
+  <data name="BillingPrintIssueDate" xml:space="preserve">
+    <value>Issue date (UTC)</value>
+  </data>
+  <data name="BillingPrintDueDate" xml:space="preserve">
+    <value>Due date (UTC)</value>
+  </data>
+  <data name="BillingPrintRecordedAmount" xml:space="preserve">
+    <value>Recorded amount</value>
+  </data>
+  <data name="BillingPrintPaymentRecorded" xml:space="preserve">
+    <value>Payment recorded (UTC)</value>
+  </data>
+  <data name="BillingPrintReceiptReference" xml:space="preserve">
+    <value>External receipt reference: {0}</value>
+  </data>
+  <data name="BillingPrintNotice" xml:space="preserve">
+    <value>This is a copy of a manual invoice record stored in ProjectBeacon. It is not a tax or fiscal invoice. ProjectBeacon does not collect payment details, verify funds received, or reconcile external receipts. A Paid status indicates that an operator recorded the external receipt reference shown above.</value>
+  </data>
+  <data name="BillingPrintGenerated" xml:space="preserve">
+    <value>Generated from ProjectBeacon on {0}</value>
+  </data>
 </root>

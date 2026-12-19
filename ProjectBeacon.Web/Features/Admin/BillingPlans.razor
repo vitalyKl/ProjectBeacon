@@ -13,35 +13,36 @@
 @inject IAdminGate AdminGate
 @inject BillingPlanAdminService BillingPlanCatalog
 @inject NavigationManager Navigation
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
 
-<PageTitle>Control — Billing plans</PageTitle>
+<PageTitle>@string.Format(L["AdminControlPageTitle"].Value, L["AdminBillingPlansTitle"].Value)</PageTitle>
 
 @if (!_blocked)
 {
-    <PageHeader Title="Billing plans" ShowTitle="true" />
+    <PageHeader Title="@L["AdminBillingPlansTitle"]" ShowTitle="true" />
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-        Provider-neutral product catalog. Plans define product features and optional limits; they do not create subscriptions or charge customers.
+        @L["AdminPlanCatalogLead"]
     </MudText>
 
     @if (!_authorized)
     {
-        <MudAlert Severity="Severity.Error">BillingRead permission is required to view the plan catalog.</MudAlert>
+        <MudAlert Severity="Severity.Error">@L["AdminPlanReadRequired"]</MudAlert>
     }
     else
     {
         <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4">
-            Prices and currencies may remain unset during alpha. No payment provider, provider price ID, billing unit or subscription lifecycle is selected here. When a price is configured, it is stored as integer minor units with an ISO 4217 currency code.
+            @L["AdminPlanAlphaInfo"]
         </MudAlert>
 
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4">
             <div class="d-flex align-center justify-space-between flex-wrap gap-2 mb-3">
-                <MudText Typo="Typo.h6">Product plans</MudText>
+                <MudText Typo="Typo.h6">@L["AdminPlanListHeading"]</MudText>
                 <div class="d-flex gap-2">
-                    <MudButton Variant="Variant.Text" OnClick="Reload" Disabled="_busy">Refresh</MudButton>
+                    <MudButton Variant="Variant.Text" OnClick="Reload" Disabled="_busy">@L["Refresh"]</MudButton>
                     @if (_canManage)
                     {
                         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="NewPlan" Disabled="_busy">
-                            New plan
+                            @L["AdminPlanNew"]
                         </MudButton>
                     }
                 </div>
@@ -53,44 +54,44 @@
             }
             else if (_plans.Count == 0)
             {
-                <EmptyState>No billing plans have been created.</EmptyState>
+                <EmptyState>@L["AdminPlanEmpty"]</EmptyState>
             }
             else
             {
                 <MudTable Items="_plans" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
                     <HeaderContent>
-                        <MudTh>Key</MudTh>
-                        <MudTh>Name</MudTh>
-                        <MudTh>Cadence</MudTh>
-                        <MudTh>Price</MudTh>
-                        <MudTh>Features</MudTh>
-                        <MudTh>Limits</MudTh>
-                        <MudTh>Status</MudTh>
+                        <MudTh>@L["AdminPlanKeyColumn"]</MudTh>
+                        <MudTh>@L["AdminPlanNameColumn"]</MudTh>
+                        <MudTh>@L["AdminPlanCadenceColumn"]</MudTh>
+                        <MudTh>@L["AdminPlanPriceColumn"]</MudTh>
+                        <MudTh>@L["AdminPlanFeaturesColumn"]</MudTh>
+                        <MudTh>@L["AdminPlanLimitsColumn"]</MudTh>
+                        <MudTh>@L["Status"]</MudTh>
                         @if (_canManage)
                         {
                             <MudTh></MudTh>
                         }
                     </HeaderContent>
                     <RowTemplate>
-                        <MudTd DataLabel="Key">
+                        <MudTd DataLabel="@L["AdminPlanKeyColumn"]">
                             <MudText Typo="Typo.body2" Class="font-monospace">@context.Key</MudText>
                         </MudTd>
-                        <MudTd DataLabel="Name">@context.Name</MudTd>
-                        <MudTd DataLabel="Cadence">@context.Cadence</MudTd>
-                        <MudTd DataLabel="Price">@FormatPrice(context)</MudTd>
-                        <MudTd DataLabel="Features">@string.Join(", ", context.Features.OrderBy(x => x, StringComparer.Ordinal))</MudTd>
-                        <MudTd DataLabel="Limits">@context.Limits.Count</MudTd>
-                        <MudTd DataLabel="Status">
+                        <MudTd DataLabel="@L["AdminPlanNameColumn"]">@context.Name</MudTd>
+                        <MudTd DataLabel="@L["AdminPlanCadenceColumn"]">@context.Cadence</MudTd>
+                        <MudTd DataLabel="@L["AdminPlanPriceColumn"]">@FormatPrice(context)</MudTd>
+                        <MudTd DataLabel="@L["AdminPlanFeaturesColumn"]">@string.Join(", ", context.Features.OrderBy(x => x, StringComparer.Ordinal))</MudTd>
+                        <MudTd DataLabel="@L["AdminPlanLimitsColumn"]">@context.Limits.Count</MudTd>
+                        <MudTd DataLabel="@L["Status"]">
                             <MudChip T="string" Size="Size.Small"
                                      Color="@(context.IsActive ? Color.Success : Color.Default)">
-                                @(context.IsActive ? "Active" : "Inactive")
+                                @(context.IsActive ? L["Active"].Value : L["AdminPlanInactive"].Value)
                             </MudChip>
                         </MudTd>
                         @if (_canManage)
                         {
                             <MudTd>
                                 <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => EditPlan(context))">
-                                    Edit
+                                    @L["Edit"]
                                 </MudButton>
                             </MudTd>
                         }
@@ -103,67 +104,67 @@
         {
             <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4">
                 <div class="d-flex align-center justify-space-between mb-3">
-                    <MudText Typo="Typo.h6">@(_isNew ? "Create plan" : "Edit plan")</MudText>
-                    <MudButton Variant="Variant.Text" OnClick="CancelEdit" Disabled="_saving">Close</MudButton>
+                    <MudText Typo="Typo.h6">@(_isNew ? L["AdminPlanCreateHeading"].Value : L["AdminPlanEditHeading"].Value)</MudText>
+                    <MudButton Variant="Variant.Text" OnClick="CancelEdit" Disabled="_saving">@L["Close"]</MudButton>
                 </div>
 
                 @if (!_canManage)
                 {
-                    <MudAlert Severity="Severity.Warning">BillingManage permission is required to change plans.</MudAlert>
+                    <MudAlert Severity="Severity.Warning">@L["AdminPlanManageRequired"]</MudAlert>
                 }
                 else
                 {
                     <MudGrid Spacing="2">
                         <MudItem xs="12" md="4">
-                            <MudTextField T="string" @bind-Value="_key" Label="Stable plan key"
-                                          HelperText="Lowercase slug; cannot be renamed after creation."
+                            <MudTextField T="string" @bind-Value="_key" Label="@L["AdminPlanKeyLabel"]"
+                                          HelperText="@L["AdminPlanKeyHelper"]"
                                           Variant="Variant.Outlined" Margin="Margin.Dense"
                                           Disabled="@(!_isNew || _saving)" />
                         </MudItem>
                         <MudItem xs="12" md="8">
-                            <MudTextField T="string" @bind-Value="_name" Label="Display name"
+                            <MudTextField T="string" @bind-Value="_name" Label="@L["AdminPlanDisplayNameLabel"]"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_saving" />
                         </MudItem>
                         <MudItem xs="12" md="4">
-                            <MudSelect T="BillingCadence" @bind-Value="_cadence" Label="Cadence"
+                            <MudSelect T="BillingCadence" @bind-Value="_cadence" Label="@L["AdminPlanCadenceColumn"]"
                                        Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_saving">
-                                <MudSelectItem T="BillingCadence" Value="BillingCadence.OneTime">One time</MudSelectItem>
-                                <MudSelectItem T="BillingCadence" Value="BillingCadence.Monthly">Monthly</MudSelectItem>
-                                <MudSelectItem T="BillingCadence" Value="BillingCadence.Annual">Annual</MudSelectItem>
+                                <MudSelectItem T="BillingCadence" Value="BillingCadence.OneTime">@L["AdminPlanCadenceOneTime"]</MudSelectItem>
+                                <MudSelectItem T="BillingCadence" Value="BillingCadence.Monthly">@L["AdminPlanCadenceMonthly"]</MudSelectItem>
+                                <MudSelectItem T="BillingCadence" Value="BillingCadence.Annual">@L["AdminPlanCadenceAnnual"]</MudSelectItem>
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="12" md="4">
-                            <MudTextField T="string" @bind-Value="_priceMinor" Label="Price (minor units)"
-                                          Placeholder="Leave blank during alpha"
+                            <MudTextField T="string" @bind-Value="_priceMinor" Label="@L["AdminPlanPriceLabel"]"
+                                          Placeholder="@L["AdminPlanPricePlaceholder"]"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="_saving" />
                         </MudItem>
                         <MudItem xs="12" md="4">
-                            <MudTextField T="string" @bind-Value="_currency" Label="Currency (ISO 4217)"
+                            <MudTextField T="string" @bind-Value="_currency" Label="@L["AdminCurrencyIsoLabel"]"
                                           Placeholder="EUR" Variant="Variant.Outlined" Margin="Margin.Dense"
                                           Disabled="_saving" />
                         </MudItem>
                         <MudItem xs="12">
-                            <MudTextField T="string" @bind-Value="_features" Label="Feature keys"
-                                          HelperText="Comma-separated product keys. The core feature is required."
+                            <MudTextField T="string" @bind-Value="_features" Label="@L["AdminPlanFeatureKeysLabel"]"
+                                          HelperText="@L["AdminPlanFeatureKeysHelper"]"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" Disabled="_saving" />
                         </MudItem>
                         <MudItem xs="12">
-                            <MudTextField T="string" @bind-Value="_limitsJson" Label="Limits (JSON object)"
-                                          HelperText="Example: {&quot;seats&quot;: 5}. Leave as {} when no limit is defined."
+                            <MudTextField T="string" @bind-Value="_limitsJson" Label="@L["AdminPlanLimitsJsonLabel"]"
+                                          HelperText="@L["AdminPlanLimitsHelper"]"
                                           Variant="Variant.Outlined" Margin="Margin.Dense" Lines="4" Disabled="_saving" />
                         </MudItem>
                         <MudItem xs="12">
-                            <MudCheckBox T="bool" @bind-Value="_isActive" Label="Plan is active" Disabled="_saving" />
+                            <MudCheckBox T="bool" @bind-Value="_isActive" Label="@L["AdminPlanIsActiveLabel"]" Disabled="_saving" />
                         </MudItem>
                         <MudItem xs="12" Class="d-flex flex-wrap gap-2">
                             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@(_saving || !_canManage)">
-                                @(_saving ? "Saving…" : "Save plan")
+                                @(_saving ? L["AdminPlanSaving"].Value : L["AdminPlanSave"].Value)
                             </MudButton>
-                            <MudButton Variant="Variant.Text" OnClick="CancelEdit" Disabled="_saving">Cancel</MudButton>
+                            <MudButton Variant="Variant.Text" OnClick="CancelEdit" Disabled="_saving">@L["Cancel"]</MudButton>
                         </MudItem>
                     </MudGrid>
                     <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mt-4">
-                        Saving requires BillingManage and an active ten-minute TOTP unlock. Editing a catalog plan does not change existing subscriptions or customer entitlements.
+                        @L["AdminPlanSaveWarning"]
                     </MudAlert>
                 }
             </MudPaper>
@@ -222,7 +223,7 @@
         {
             _authorized = false;
             _plans.Clear();
-            Notifications.Add("BillingRead permission is no longer available.", Severity.Warning);
+            Notifications.Add(L["AdminBillingReadLost"].Value, Severity.Warning);
             return;
         }
 
@@ -278,7 +279,7 @@
             requireElevation: true);
         if (!access.Success || access.Value is null)
         {
-            Notifications.Add("Plan changes require BillingManage and a current TOTP unlock.", Severity.Warning);
+            Notifications.Add(L["AdminPlanTotpRequired"].Value, Severity.Warning);
             return;
         }
 
@@ -289,12 +290,12 @@
             if (!string.IsNullOrWhiteSpace(_priceMinor))
             {
                 if (!long.TryParse(_priceMinor.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
-                    throw new ArgumentException("Price must be a whole integer in minor currency units.");
+                    throw new ArgumentException(L["AdminPlanPriceInvalid"].Value);
                 priceMinor = parsed;
             }
 
             var limits = JsonSerializer.Deserialize<Dictionary<string, long>>(_limitsJson)
-                ?? throw new ArgumentException("Limits must be a JSON object.");
+                ?? throw new ArgumentException(L["AdminPlanLimitsInvalid"].Value);
             var features = _features
                 .Split([',', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToArray();
@@ -309,13 +310,13 @@
                 features,
                 _isActive);
             await BillingPlanCatalog.SaveAsync(request, access.Value);
-            Notifications.Add("Billing plan saved.", Severity.Success);
+            Notifications.Add(L["AdminPlanSavedToast"].Value, Severity.Success);
             _editing = false;
             await Reload();
         }
         catch (JsonException)
         {
-            Notifications.Add("Limits must be a valid JSON object.", Severity.Warning);
+            Notifications.Add(L["LimitsInvalidJson"].Value, Severity.Warning);
         }
         catch (ArgumentException exception)
         {
@@ -323,7 +324,7 @@
         }
         catch (UnauthorizedAccessException)
         {
-            Notifications.Add("Billing plan management is not authorized.", Severity.Warning);
+            Notifications.Add(L["AdminPlanManageNotAuthorized"].Value, Severity.Warning);
         }
         catch (Exception ex)
         {
@@ -374,8 +375,8 @@
         ResetForm();
     }
 
-    private static string FormatPrice(PlanDefinition plan) =>
+    private string FormatPrice(PlanDefinition plan) =>
         plan.PriceMinor is null || plan.Currency is null
-            ? "Not configured"
-            : $"{plan.PriceMinor.Value.ToString("N0", CultureInfo.InvariantCulture)} {plan.Currency} minor units";
+            ? L["NotConfigured"].Value
+            : string.Format(L["AdminPlanPriceFormatted"].Value, plan.PriceMinor.Value.ToString("N0", CultureInfo.InvariantCulture), plan.Currency);
 }
