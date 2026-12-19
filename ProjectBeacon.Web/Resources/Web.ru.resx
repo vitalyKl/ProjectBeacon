@@ -5556,4 +5556,13 @@
   <data name="AdminSecurityUnlockRequired" xml:space="preserve">
     <value>Разблокируйте Control Plane на десять минут, используя код аутентификатора на верхней панели.</value>
   </data>
+  <data name="RecoverBreakGlassWarning" xml:space="preserve">
+    <value>Аварийное восстановление сбрасывает пароль активного SystemAdministrator, удаляет включённую или ожидающую регистрацию аутентификатора и завершает все существующие сессии. Используйте только когда обычное восстановление доступа оператора недоступно.</value>
+  </data>
+  <data name="RecoverAuthenticatorCleared" xml:space="preserve">
+    <value>Предыдущая регистрация аутентификатора была удалена. После входа настройте новый аутентификатор перед выполнением чувствительных действий в Control Plane.</value>
+  </data>
+  <data name="ControlLoginTagline" xml:space="preserve">
+    <value>Доступ для оператора платформы</value>
+  </data>
 </root>

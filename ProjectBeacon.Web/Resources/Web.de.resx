@@ -5579,4 +5579,13 @@ Grund: {0}</value>
   <data name="AdminSecurityUnlockRequired" xml:space="preserve">
     <value>Schalten Sie die Control Plane mit dem Authenticator-Code in der oberen Leiste für zehn Minuten frei.</value>
   </data>
+  <data name="RecoverBreakGlassWarning" xml:space="preserve">
+    <value>Die Notfall-Wiederherstellung setzt das Passwort des aktiven SystemAdministrator-Kontos zurück, entfernt eine aktivierte oder ausstehende Authenticator-Registrierung und invalidiert alle vorhandenen Sitzungen. Nur verwenden, wenn die normale Wiederherstellung für Operatoren nicht verfügbar ist.</value>
+  </data>
+  <data name="RecoverAuthenticatorCleared" xml:space="preserve">
+    <value>Die vorherige Authenticator-Registrierung wurde entfernt. Konfigurieren Sie nach der Anmeldung einen neuen Authenticator, bevor Sie sensible Operationen in der Control Plane ausführen.</value>
+  </data>
+  <data name="ControlLoginTagline" xml:space="preserve">
+    <value>Zugriff für Plattform-Operatoren</value>
+  </data>
 </root>

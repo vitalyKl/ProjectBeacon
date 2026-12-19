@@ -45,6 +45,17 @@
     color: var(--color-accent);
 }
 
+/* Customer-shell appbar: page titles are localized and run long in de/ja, so clamp
+   them to one line with an ellipsis instead of letting them wrap over the appbar.
+   The h1 keeps the full text in its title attribute; .beacon-heading already carries
+   min-width: 0, so it shrinks and the ellipsis kicks in (PB-36). */
+.mud-layout:not(.control-layout) .beacon-page-title {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .beacon-command-trigger {
     min-height: 40px;
     width: 244px;

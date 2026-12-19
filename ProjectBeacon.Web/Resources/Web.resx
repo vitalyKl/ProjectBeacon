@@ -5599,4 +5599,13 @@ Reason: {0}</value>
   <data name="AdminSecurityUnlockRequired" xml:space="preserve">
     <value>Unlock the Control Plane for ten minutes using the authenticator code in the top bar.</value>
   </data>
+  <data name="RecoverBreakGlassWarning" xml:space="preserve">
+    <value>Break-glass recovery resets the active SystemAdministrator password, clears any enabled or pending authenticator enrollment, and invalidates all existing sessions. Use only when normal operator recovery is unavailable.</value>
+  </data>
+  <data name="RecoverAuthenticatorCleared" xml:space="preserve">
+    <value>The previous authenticator enrollment was cleared. After signing in, configure a new authenticator before performing sensitive Control Plane actions.</value>
+  </data>
+  <data name="ControlLoginTagline" xml:space="preserve">
+    <value>Platform operator access</value>
+  </data>
 </root>

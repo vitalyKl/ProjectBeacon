@@ -373,10 +373,10 @@
 
     }
 
-    private static string HumanizeRoute(string route)
+    private string HumanizeRoute(string route)
     {
         if (string.IsNullOrWhiteSpace(route))
-            return "Dashboard";
+            return L["Dashboard"].Value;
 
         return string.Join(" / ", route.Split('/', StringSplitOptions.RemoveEmptyEntries)
             .Select(segment =>
