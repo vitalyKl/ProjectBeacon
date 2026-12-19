@@ -4482,4 +4482,13 @@
   <data name="HideToken" xml:space="preserve">
     <value>隐藏令牌</value>
   </data>
+  <data name="CreatingProject" xml:space="preserve">
+    <value>正在创建项目...</value>
+  </data>
+  <data name="WaitingForWorkstation" xml:space="preserve">
+    <value>正在等待工作站...</value>
+  </data>
+  <data name="InitializingProjectOnWorkstation" xml:space="preserve">
+    <value>正在工作站上初始化项目...</value>
+  </data>
 </root>

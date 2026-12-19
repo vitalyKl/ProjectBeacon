@@ -4482,4 +4482,13 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="HideToken" xml:space="preserve">
     <value>トークンを非表示</value>
   </data>
+  <data name="CreatingProject" xml:space="preserve">
+    <value>プロジェクトを作成しています...</value>
+  </data>
+  <data name="WaitingForWorkstation" xml:space="preserve">
+    <value>ワークステーションを待っています...</value>
+  </data>
+  <data name="InitializingProjectOnWorkstation" xml:space="preserve">
+    <value>プロジェクトをワークステーション上で初期化しています...</value>
+  </data>
 </root>

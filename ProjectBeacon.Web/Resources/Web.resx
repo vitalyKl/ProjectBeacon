@@ -4494,4 +4494,13 @@ No Beacon-hosted coding agent.</value>
   <data name="HideToken" xml:space="preserve">
     <value>Hide token</value>
   </data>
+  <data name="CreatingProject" xml:space="preserve">
+    <value>Creating project...</value>
+  </data>
+  <data name="WaitingForWorkstation" xml:space="preserve">
+    <value>Waiting for the workstation...</value>
+  </data>
+  <data name="InitializingProjectOnWorkstation" xml:space="preserve">
+    <value>Initializing the project on the workstation...</value>
+  </data>
 </root>

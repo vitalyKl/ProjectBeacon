@@ -115,6 +115,15 @@
                data-testid="create-project-submit">
         @L["Create"]
     </MudButton>
+    @if (_saving)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-2"
+                           aria-label="@L["Loading"]" data-testid="create-project-progress" />
+        @if (!string.IsNullOrEmpty(_savingPhase))
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-1" data-testid="create-project-phase">@_savingPhase</MudText>
+        }
+    }
     @if (!string.IsNullOrEmpty(_error))
     {
         <MudAlert Severity="Severity.Error" Class="mt-2">@_error</MudAlert>
@@ -134,6 +143,7 @@
     private string? _error;
     private string? _initializationCommandReadError;
     private bool _saving;
+    private string? _savingPhase;
     private Guid _userId;
     private Guid? _deviceId;
     private string _localRoot = string.Empty;
@@ -278,6 +288,10 @@
     {
         _error = null;
         _saving = true;
+        _savingPhase = L["CreatingProject"].Value;
+        // PB-14: render the busy state before the first handler await so the form
+        // never looks frozen while the project is being created.
+        await InvokeAsync(StateHasChanged);
         try
         {
             var actor = ActorContextFactory.FromPrincipal((await Auth.GetAuthenticationStateAsync()).User);
@@ -383,6 +397,7 @@
         finally
         {
             _saving = false;
+            _savingPhase = null;
         }
     }
 
@@ -412,6 +427,13 @@
                 or WorkstationCommandStatus.Failed or WorkstationCommandStatus.Cancelled)
                 return got.Value;
 
+            // PB-14: surface the real command status while waiting for the workstation,
+            // like the Settings > Workstations command wait does. The poll logic itself
+            // is unchanged; this only renders progress for the in-flight command.
+            _savingPhase = got.Value.Status == WorkstationCommandStatus.Running
+                ? L["InitializingProjectOnWorkstation"].Value
+                : L["WaitingForWorkstation"].Value;
+            await InvokeAsync(StateHasChanged);
             await Task.Delay(500);
         }
 
