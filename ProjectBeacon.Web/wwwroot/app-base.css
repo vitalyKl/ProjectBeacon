@@ -297,6 +297,17 @@ body:has(.mud-layout:not(.control-layout)) {
     scrollbar-gutter: stable;
 }
 
+/* PB-55: the task page's bounded scroll regions shift on classic-scrollbar
+   platforms (Windows) when a scrollbar appears or disappears. Reserve the
+   gutter on each so the content width stays put. */
+.beacon-task-page > .beacon-task-hero,
+.beacon-task-page .beacon-task-main,
+.beacon-task-page .beacon-task-aside,
+.beacon-task-page > .mud-tabs .mud-tabs-panels,
+.beacon-task-prelude {
+    scrollbar-gutter: stable;
+}
+
 /* Task detail keeps its work areas and tab content inside the viewport. */
 .beacon-page-content:has(.beacon-task-page) {
     display: flex;
@@ -355,6 +366,7 @@ body:has(.mud-layout:not(.control-layout)) {
         flex-direction: column;
         overflow-y: auto;
         overscroll-behavior: contain;
+        scrollbar-gutter: stable;
     }
 
     .beacon-task-page .beacon-task-main,

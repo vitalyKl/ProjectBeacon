@@ -8,7 +8,16 @@
     <base href="/" />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter:wght@400;500;600;650;700&amp;display=swap" rel="stylesheet" />
     <link href="_content/MudBlazor/MudBlazor.min.css" rel="stylesheet" />
-    <link rel="stylesheet" href="app.css" />
+    @* PB-53: flattened from the app.css import chain - seven parallel stylesheet
+       links resolve faster than one blocking request that then discovers seven
+       serial imports. Cascade order is preserved (later files win ties). *@
+    <link rel="stylesheet" href="app-base.css" />
+    <link rel="stylesheet" href="app-controls.css" />
+    <link rel="stylesheet" href="app-workspace.css" />
+    <link rel="stylesheet" href="app-content.css" />
+    <link rel="stylesheet" href="app-shell.css" />
+    <link rel="stylesheet" href="app-chat.css" />
+    <link rel="stylesheet" href="app-chat-responsive.css" />
     @* Landing styles load statically: HeadContent only reaches the document
        through the prerendered HeadOutlet, which never renders while Routes
        use prerender: false (dotnet/aspnetcore#53917), so a HeadContent link
@@ -16,6 +25,27 @@
     <link rel="stylesheet" href="landing.css" />
     <link rel="icon" type="image/svg+xml" href="brand/beacon-mark.svg" />
     <style>@((MarkupString)DesignTokens.RootCss)</style>
+    @* PB-52: apply the persisted theme before first paint. The theme is resolved
+       from the beacon-theme cookie only after the circuit connects (prerender is
+       off), so the document would otherwise paint with the light :root defaults
+       and flash for dark-mode users. Mirrors ThemePreferenceResolver: light stays
+       light, system follows the OS, anything else (dark, missing, unknown) is dark. *@
+    <script>
+        (function () {
+            try {
+                var m = document.cookie.match(/(?:^|; )beacon-theme=([^;]*)/);
+                var v = m ? decodeURIComponent(m[1]).trim().toLowerCase() : "";
+                var dark = v === "light" ? false
+                    : v === "system" ? window.matchMedia("(prefers-color-scheme: dark)").matches
+                    : true;
+                var root = document.documentElement;
+                root.classList.toggle("beacon-theme-dark", dark);
+                root.classList.toggle("beacon-theme-light", !dark);
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute("content", dark ? "#0f1218" : "#f3f5f7");
+            } catch (e) { }
+        })();
+    </script>
     <HeadOutlet />
 </head>
 

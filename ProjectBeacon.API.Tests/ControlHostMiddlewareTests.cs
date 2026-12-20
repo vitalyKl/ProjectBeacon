@@ -139,7 +139,6 @@ public sealed class ControlHostMiddlewareTests
     [InlineData("/admin/email")]
     [InlineData("/admin/organizations")]
     [InlineData("/admin/organizations/11111111-1111-1111-1111-111111111111")]
-    [InlineData("/app.css")]
     [InlineData("/app-base.css")]
     [InlineData("/app-controls.css")]
     [InlineData("/app-workspace.css")]
