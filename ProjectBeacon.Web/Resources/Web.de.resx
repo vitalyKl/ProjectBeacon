@@ -459,6 +459,9 @@
 <data name="BootstrapDescription" xml:space="preserve">
     <value>Legen Sie das erste Administratorkonto an. Das geht nur einmal.</value>
   </data>
+<data name="BootstrapGeneratedPassword" xml:space="preserve">
+    <value>Generiertes Passwort</value>
+  </data>
 <data name="BootstrapSuccess" xml:space="preserve">
     <value>Administratorkonto erstellt. Speichern Sie dieses Passwort — es wird nicht erneut angezeigt.</value>
   </data>

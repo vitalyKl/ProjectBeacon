@@ -32,7 +32,7 @@
                 @if (item.DataUrl is not null)
                 {
                     <img src="@item.DataUrl" alt="@item.Metadata.FileName"
-                         style="max-width: min(100%, 520px); max-height: 360px; object-fit: contain;" />
+                         class="beacon-attachment-preview" />
                 }
                 <div class="d-flex flex-wrap align-center gap-2">
                     <MudButton Variant="Variant.Text" Size="Size.Small"

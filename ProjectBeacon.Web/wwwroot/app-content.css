@@ -34,7 +34,7 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     word-break: break-word;
-    font-family: monospace;
+    font-family: var(--font-mono, monospace);
 }
 
 .beacon-table-cell-clamp {
@@ -53,7 +53,36 @@
     overflow: auto;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-family: var(--font-mono, monospace);
+}
+
+.beacon-log-panel {
+    max-height: 34rem;
+    overflow: auto;
+    background: var(--mud-palette-surface);
+}
+
+.beacon-log-line {
+    font-family: var(--font-mono, monospace);
+    font-size: .78rem;
+}
+
+.beacon-log-time {
+    white-space: nowrap;
+}
+
+.beacon-log-stream {
+    min-width: 3.8rem;
+    color: var(--mud-palette-primary);
+}
+
+.beacon-log-stream.is-stderr {
+    color: var(--mud-palette-error);
+}
+
+.beacon-log-message {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 .beacon-chat-fab {

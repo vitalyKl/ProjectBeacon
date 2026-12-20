@@ -459,6 +459,9 @@
 <data name="BootstrapDescription" xml:space="preserve">
     <value>最初の管理者アカウントを作成します。実行できるのは一度だけです。</value>
   </data>
+<data name="BootstrapGeneratedPassword" xml:space="preserve">
+    <value>生成されたパスワード</value>
+  </data>
 <data name="BootstrapSuccess" xml:space="preserve">
     <value>管理者アカウントを作成しました。このパスワードは再表示されないので保存してください。</value>
   </data>

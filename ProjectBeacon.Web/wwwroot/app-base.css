@@ -147,6 +147,11 @@ body:has(.beacon-theme-dark) .mud-main-content {
     max-width: 400px;
 }
 
+.auth-brand-mark {
+    width: 36px;
+    height: 36px;
+}
+
 .landing-shell {
     min-height: 100vh;
     display: flex;

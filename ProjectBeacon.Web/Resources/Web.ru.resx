@@ -552,6 +552,9 @@
 <data name="BootstrapDescription" xml:space="preserve">
     <value>Создаётся первая учётная запись администратора. Это можно сделать только один раз.</value>
   </data>
+<data name="BootstrapGeneratedPassword" xml:space="preserve">
+    <value>Сгенерированный пароль</value>
+  </data>
 <data name="BootstrapSuccess" xml:space="preserve">
     <value>Учётная запись администратора создана. Сохраните пароль: он больше не будет показан.</value>
   </data>

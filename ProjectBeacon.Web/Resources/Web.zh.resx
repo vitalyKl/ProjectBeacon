@@ -459,6 +459,9 @@
 <data name="BootstrapDescription" xml:space="preserve">
     <value>创建初始管理员账户。只能执行一次。</value>
   </data>
+<data name="BootstrapGeneratedPassword" xml:space="preserve">
+    <value>生成的密码</value>
+  </data>
 <data name="BootstrapSuccess" xml:space="preserve">
     <value>管理员账户已创建。请保存此密码——它不会再次显示。</value>
   </data>
