@@ -68,30 +68,27 @@ public sealed class ClientDaemonTests : IDisposable
     }
 
     [Fact]
-    public async Task SetControlPlane_UpdatesHttpBaseAndSnapshot()
+    public async Task SetControlPlane_UpdatesConnectionSnapshotAndState()
     {
+        var connection = new DaemonConnectionHolder(new Uri("http://old.example/"), "bcd_old");
         using var http = new HttpClient { BaseAddress = new Uri("http://old.example/") };
         await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConfigFile = Path.Combine(_dir, "config.yaml") };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
+        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings(), connection: connection);
         Assert.Equal("http://old.example", daemon.Snapshot.Url);
         daemon.SetControlPlane("http://localhost:5083");
-        Assert.Equal("http://localhost:5083/", http.BaseAddress!.ToString());
+        Assert.Equal(new Uri("http://localhost:5083/"), connection.Snapshot.BaseAddress);
         Assert.Equal("http://localhost:5083", daemon.Snapshot.Url);
     }
 
     [Fact]
-    public async Task SetToken_UpdatesBearerHeaderAndResetsConnection()
+    public async Task SetToken_UpdatesSnapshotTokenAndResetsConnection()
     {
-        using var http = new HttpClient
-        {
-            BaseAddress = new Uri("http://localhost:5083/"),
-            DefaultRequestHeaders = { Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "bcd_old") }
-        };
+        var connection = new DaemonConnectionHolder(new Uri("http://localhost:5083/"), "bcd_old");
+        using var http = new HttpClient { BaseAddress = new Uri("http://localhost:5083/") };
         await using var llama = new ClientLlamaSwap { SkipRealProcess = true, ConfigFile = Path.Combine(_dir, "config.yaml") };
-        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings());
+        await using var daemon = new WorkstationDaemon(http, llama, () => new WorkstationSettings(), connection: connection);
         daemon.SetToken("bcd_new");
-        Assert.Equal("Bearer", http.DefaultRequestHeaders.Authorization!.Scheme);
-        Assert.Equal("bcd_new", http.DefaultRequestHeaders.Authorization.Parameter);
+        Assert.Equal("bcd_new", connection.Snapshot.Token);
         Assert.False(daemon.Snapshot.Connected);
     }
 

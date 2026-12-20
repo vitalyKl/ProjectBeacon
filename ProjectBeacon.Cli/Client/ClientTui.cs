@@ -160,10 +160,7 @@ public static class ClientTui
             if (tokenChanged)
                 store.Token = token.Trim();
             store.Save(storePath);
-            if (urlChanged)
-                daemon.SetControlPlane(store.Url);
-            if (tokenChanged)
-                daemon.SetToken(store.Token);
+            daemon.SetConnection(store.Url, store.Token);
             AnsiConsole.MarkupLine("[green]Connection saved.[/]");
         }
         else

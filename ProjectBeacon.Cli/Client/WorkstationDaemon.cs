@@ -20,18 +20,30 @@ public sealed class WorkstationDaemon : IAsyncDisposable
     private readonly IDaemonCommandExecutor _executor;
     private readonly IReadOnlyList<IDaemonLoop> _loops;
     private readonly ServiceProvider _services;
+    private readonly DaemonConnectionHolder _connection;
+    private readonly bool _connectionIsFallback;
 
     public WorkstationDaemon(
         HttpClient http,
         ClientLlamaSwap llama,
         Func<WorkstationSettings>? loadSettings = null,
         Action<string>? log = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        DaemonConnectionHolder? connection = null)
     {
         _http = http;
         _llama = llama;
         _timing = new DaemonTiming(timeProvider);
         _state = new DaemonRuntimeState(http.BaseAddress?.ToString().TrimEnd('/') ?? "", log, _shutdown.Cancel);
+        // The connection snapshot is the single source of truth for the control plane URL and
+        // the device token. When the caller wired a DaemonConnectionHandler into the client, the
+        // handler stamps every request from this snapshot, so a connection change can never be
+        // observed half-applied and the locked HttpClient properties are never touched again.
+        _connection = connection
+            ?? new DaemonConnectionHolder(
+                http.BaseAddress ?? new Uri("http://localhost/"),
+                http.DefaultRequestHeaders.Authorization?.Parameter);
+        _connectionIsFallback = connection is null;
         _llama.Log = message => _state.Log(message);
         var settingsLoader = loadSettings ?? (() => WorkstationSettings.Load());
         string selectedRuntime;
@@ -132,19 +144,41 @@ public sealed class WorkstationDaemon : IAsyncDisposable
 
     public Task SyncLlamaNowAsync(CancellationToken ct) => _llamaSync.SyncNowAsync(ct);
 
+    /// <summary>
+    /// Applies a new control plane URL and device token as one atomic snapshot swap. Requests
+    /// already in flight keep the snapshot they were sent with; every later request observes both
+    /// new values together, so a heartbeat can never carry the old token to the new control plane.
+    /// </summary>
+    public void SetConnection(string url, string token)
+    {
+        var trimmed = url.Trim().TrimEnd('/');
+        _connection.Set(new Uri(trimmed + "/"), token);
+        _state.Publish(s => s with { Url = trimmed, Connected = false, Error = null });
+        _state.Log($"control plane {trimmed}; device token updated");
+        WarnIfConnectionIsInert();
+    }
+
     public void SetControlPlane(string url)
     {
         var trimmed = url.Trim().TrimEnd('/');
-        _http.BaseAddress = new Uri(trimmed + "/");
+        _connection.SetBaseAddress(new Uri(trimmed + "/"));
         _state.Publish(s => s with { Url = trimmed, Connected = false, Error = null });
         _state.Log($"control plane {trimmed}");
+        WarnIfConnectionIsInert();
     }
 
     public void SetToken(string token)
     {
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        _connection.SetToken(token);
         _state.Publish(s => s with { Connected = false, Error = null });
         _state.Log("device token updated");
+        WarnIfConnectionIsInert();
+    }
+
+    private void WarnIfConnectionIsInert()
+    {
+        if (_connectionIsFallback)
+            _state.Log("connection snapshot updated, but this daemon was built without a DaemonConnectionHandler; outgoing traffic still uses the HttpClient's own configuration");
     }
 
     internal Task<(bool Ok, string? Result, string? Error)> ExecuteAsync(CommandWire command, CancellationToken ct) =>

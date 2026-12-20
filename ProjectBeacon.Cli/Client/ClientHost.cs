@@ -74,15 +74,23 @@ public static class ClientHost
                 linked.Cancel();
             };
 
-            using var http = new HttpClient { BaseAddress = new Uri(store.Url.TrimEnd('/') + "/") };
-            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", store.Token);
+            // The connection handler stamps every request from one atomic snapshot, so a
+            // connection change while the daemon runs can never be observed half-applied and
+            // never touches the HttpClient properties that lock after the first request.
+            var connection = new DaemonConnectionHolder(new Uri(store.Url.TrimEnd('/') + "/"), store.Token);
+            using var http = new HttpClient(
+                new DaemonConnectionHandler(connection) { InnerHandler = new HttpClientHandler() })
+            {
+                BaseAddress = connection.Snapshot.BaseAddress
+            };
             await using var llama = new ClientLlamaSwap { VramChecker = new ModelSwapping.NvidiaSmiVramChecker() };
             var fileLog = new ClientFileLog();
             await using var daemon = new WorkstationDaemon(
                 http,
                 llama,
                 () => WorkstationSettings.Load(),
-                interactive ? fileLog.Write : msg => { fileLog.Write(msg); Console.Error.WriteLine(msg); });
+                interactive ? fileLog.Write : msg => { fileLog.Write(msg); Console.Error.WriteLine(msg); },
+                connection: connection);
 
             if (interactive)
                 return await ClientTui.RunDashboardAsync(daemon, store, linked.Token, storePath);
