@@ -291,7 +291,7 @@ else
                 L["GitSyncRepositoryBehindWarning"].Value,
                 repositoryStatus.LastKnownRepositoryBehind!.Value,
                 repositoryStatus.LastKnownRepositoryBranch ?? "—")
-            <a href="/project/settings">@L["GitSyncTitle"]</a>
+            <MudLink Href="/project/settings">@L["GitSyncTitle"]</MudLink>
             @if (_pipeline?.Preflight?.PipelineGitSyncSupported != true)
             {
                 <div>@L["GitSyncNoCompatibleDevice"]</div>
@@ -303,7 +303,7 @@ else
         <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3"
                   data-testid="repository-sync-reason">
             @GitSyncReasonText(repositoryReason)
-            <a href="/project/settings">@L["GitSyncTitle"]</a>
+            <MudLink Href="/project/settings">@L["GitSyncTitle"]</MudLink>
         </MudAlert>
     }
     <TaskContentHistoryPanel Task="@(_task!)" Versions="_taskContentHistory"

@@ -140,14 +140,13 @@
             }
             else if (_logResponse is not null)
             {
-                <MudPaper Elevation="0" Outlined="true" Class="pa-3 mb-4"
-                          Style="max-height: 34rem; overflow: auto; background: var(--mud-palette-surface);">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-3 mb-4 beacon-log-panel">
                     @foreach (var entry in _logResponse.Entries)
                     {
-                        <div class="d-flex align-start gap-2 mb-1" style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .78rem;">
-                            <span class="mud-text-secondary" style="white-space: nowrap;">@entry.TimestampUtc.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)</span>
-                            <span style="min-width: 3.8rem; color: @(entry.Stream == "stderr" ? "var(--mud-palette-error)" : "var(--mud-palette-primary)")">@entry.Stream</span>
-                            <pre class="ma-0" style="white-space: pre-wrap; overflow-wrap: anywhere;">@entry.Message</pre>
+                        <div class="d-flex align-start gap-2 mb-1 beacon-log-line">
+                            <span class="mud-text-secondary beacon-log-time">@entry.TimestampUtc.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)</span>
+                            <span class="beacon-log-stream @(entry.Stream == "stderr" ? "is-stderr" : "is-stdout")">@entry.Stream</span>
+                            <pre class="ma-0 beacon-log-message">@entry.Message</pre>
                         </div>
                     }
                 </MudPaper>

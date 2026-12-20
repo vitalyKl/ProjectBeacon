@@ -10,7 +10,9 @@
 @inject NavigationManager Navigation
 @implements IDisposable
 
-<MudThemeProvider Theme="BeaconTheme.Theme" IsDarkMode="false" ObserveSystemDarkModeChange="false" />
+@* Control console is dark-only by design (no theme switcher), so the MudBlazor
+   palette is forced dark to match the beacon-theme-dark shell below. *@
+<MudThemeProvider Theme="BeaconTheme.Theme" IsDarkMode="true" ObserveSystemDarkModeChange="false" />
 <MudDialogProvider />
 <MudSnackbarProvider />
 <MudPopoverProvider />

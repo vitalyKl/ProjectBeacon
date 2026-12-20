@@ -523,6 +523,9 @@
 <data name="BootstrapDescription" xml:space="preserve">
     <value>Create the initial administrator account. This can only be done once.</value>
   </data>
+<data name="BootstrapGeneratedPassword" xml:space="preserve">
+    <value>Generated password</value>
+  </data>
 <data name="BootstrapSuccess" xml:space="preserve">
     <value>Admin account created. Save this password — it will not be shown again.</value>
   </data>
