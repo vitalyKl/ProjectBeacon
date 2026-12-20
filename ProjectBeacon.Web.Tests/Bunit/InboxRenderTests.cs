@@ -941,4 +941,39 @@ public sealed class InboxRenderTests : BUnitRenderBase
         Assert.Equal(acceptedPayload, acceptedPayloadField.Instance.GetState(state => state.Value));
     }
 
+    [Fact]
+    public async Task Inbox_ProcessedProposals_CollapseIntoCompletedSummaryRow()
+    {
+        var (userId, projectId) = AuthenticateAsProjectOwner();
+        var now = DateTime.UtcNow;
+        const string acceptedPayload = """{"description":"The accepted project goal"}""";
+        DbContext.ContentVersions.Add(ContentVersion.Create(
+            projectId,
+            ContentTargetKind.ProjectDescription,
+            projectId,
+            1,
+            """{"description":"The previous project goal"}""",
+            "Human",
+            userId.ToString("D")));
+        var accepted = Proposal.Create(
+            projectId, null, null, null,
+            ContentTargetKind.ProjectDescription, projectId,
+            ProposalOperation.Update, 1, new string('c', 64),
+            acceptedPayload,
+            "Clarifies the agreed project goal.",
+            ProposalAuthorKind.Human, userId, null, null, "Human",
+            "inbox-render-completed-row", now);
+        accepted.AutoAccept(2, acceptedPayload, now);
+        DbContext.Proposals.Add(accepted);
+        DbContext.SaveChanges();
+
+        var cut = Bunit.Render<Features.Proposals.Inbox>();
+        await cut.InvokeAsync(() => cut.FindComponents<MudBlazor.MudSelect<string>>()[0].Instance.ValueChanged.InvokeAsync(string.Empty));
+
+        // PB-67: processed proposals collapse into one summary row instead of filling the list.
+        var panel = cut.Find("[data-testid='inbox-processed-proposals']");
+        Assert.Contains("Completed (1)", panel.TextContent);
+        Assert.Contains("Accepted", panel.TextContent);
+    }
+
 }

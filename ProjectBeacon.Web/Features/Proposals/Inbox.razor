@@ -127,7 +127,7 @@ else
         }
         else
         {
-            @foreach (var proposal in _filteredProposals)
+            @foreach (var proposal in _activeProposals)
             {
                 <MudPaper @key="proposal.Id" data-testid="inbox-proposal-card" Elevation="0" Outlined="true" Class="beacon-card">
                     <MudStack Spacing="2">
@@ -276,6 +276,164 @@ else
                     </MudStack>
                 </MudPaper>
             }
+
+            @if (_processedProposals.Count > 0)
+            {
+                <MudExpansionPanels Elevation="0" Outlined="true">
+                    <MudExpansionPanel data-testid="inbox-processed-proposals"
+                                       Text="@($"{L["Completed"]} ({_processedProposals.Count})")">
+                        @foreach (var proposal in _processedProposals)
+                        {
+                            <MudPaper @key="proposal.Id" data-testid="inbox-proposal-card" Elevation="0" Outlined="true" Class="beacon-card">
+                                <MudStack Spacing="2">
+                                    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2">
+                                        <MudCheckBox T="bool" Value="@IsSelected(proposal.Id)" ValueChanged="value => SetSelected(proposal.Id, value)" Disabled="@(proposal.Status != ProposalStatus.Pending || _busy || !CanReviewProposal(proposal))" />
+                                        <MudText Typo="Typo.subtitle1">@proposal.TargetKind</MudText>
+                                        <MudText Typo="Typo.caption">@proposal.Operation</MudText>
+                                        <StatusChip Color="@ProposalStatusColor(proposal.Status)" Label="@ProposalStatusLabel(proposal.Status)" />
+                                        <MudSpacer />
+                                        <MudText Typo="Typo.caption">
+                                            @(proposal.Operation == ProposalOperation.Create
+                                                ? L["NewContent"]
+                                                : $"rev. {proposal.BaseRevision}") · <LocalTime Value="proposal.CreatedAt" Format="g" />
+                                        </MudText>
+                                    </MudStack>
+                                    <MudText Typo="Typo.caption">@proposal.TargetId</MudText>
+                                    @if (proposal.TaskId is Guid taskId)
+                                    {
+                                        <MudText Typo="Typo.caption">@L["TaskId"]: <a href="@($"/task/{taskId:D}")">@taskId</a></MudText>
+                                    }
+                                    <MudText Typo="Typo.caption">
+                                        @L["ProposalAuthor"]: @proposal.AuthorKind · @(proposal.AuthorRole ?? "—") · @(proposal.AuthorProfileKey ?? "—") · @(proposal.AuthorModel ?? "—") · @(proposal.AuthorUserId?.ToString("D") ?? proposal.AuthorTokenId?.ToString("D") ?? "—")
+                                    </MudText>
+                                    @if (proposal.SubtaskId is Guid subtaskId)
+                                    {
+                                        <MudText Typo="Typo.caption">@L["SubtaskId"]: @subtaskId</MudText>
+                                    }
+                                    <MarkdownView Text="@proposal.RationaleMarkdown" />
+                                    @if (proposal.Status == ProposalStatus.Conflicted)
+                                    {
+                                        <MudAlert Severity="Severity.Warning" Dense="true">
+                                            @L["ProposalConflict"]: @proposal.ConflictReason · @L["CurrentRevision"]: @(proposal.ConflictRevision?.ToString() ?? "—")
+                                        </MudAlert>
+                                    }
+                                    @if (proposal.Status == ProposalStatus.Applying)
+                                    {
+                                        <MudAlert Severity="Severity.Info" Dense="true">
+                                            @L["ProposalPatchApplying"]
+                                            @if (proposal.ApplyCommandId is { } applyCommandId)
+                                            {
+                                                <MudText Typo="Typo.caption">@L["WorkstationCommand"]: @applyCommandId</MudText>
+                                            }
+                                        </MudAlert>
+                                    }
+                                    @if (proposal.Status == ProposalStatus.Accepted)
+                                    {
+                                        @if (proposal.TargetKind == ContentTargetKind.RepoPatch)
+                                        {
+                                            <MudText Typo="Typo.caption">@L["ProposalPatchApplied"]</MudText>
+                                        }
+                                        else
+                                        {
+                                            <MudText Typo="Typo.caption">@L["AppliedRevision"]: @(proposal.AppliedRevision?.ToString() ?? "—")</MudText>
+                                        }
+                                    }
+                                    <MudExpansionPanels Elevation="0" Outlined="true">
+                                        <MudExpansionPanel Text="@L["ProposalDetails"]">
+                                            <MudStack Spacing="2">
+                                                @if (proposal.TargetKind == ContentTargetKind.RepoPatch)
+                                                {
+                                                    <MudAlert Severity="Severity.Info" Dense="true">@L["RepoPatchDocumentationOnly"]</MudAlert>
+                                                    <MudTextField T="string" Value="@GetRepoPatchPreview(proposal)"
+                                                                  Label="@L["DocumentationPatch"]" Variant="Variant.Outlined"
+                                                                  Lines="18" ReadOnly="true" />
+                                                }
+                                                else
+                                                {
+                                                    <MudTextField T="string" Value="@GetEditedPayload(proposal)" ValueChanged="value => SetEditedPayload(proposal.Id, value)"
+                                                                  Label="@L["AcceptedPayload"]" Variant="Variant.Outlined" Lines="8"
+                                                                  ReadOnly="@(proposal.Status != ProposalStatus.Pending || proposal.Operation == ProposalOperation.Delete)" />
+                                                    @if (proposal.Operation == ProposalOperation.Create)
+                                                    {
+                                                        <MudText Typo="Typo.subtitle2">@L["ProposedContent"]</MudText>
+                                                        <MarkdownView Text="@ExtractMarkdown(GetEditedPayload(proposal))" MaxHeight="220" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <div data-testid="compare-base-revision">
+                                                            <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.CompareArrows"
+                                                                       OnClick="() => LoadBaseSnapshot(proposal)" Disabled="_busy">
+                                                                @L["CompareBaseRevision"] (@proposal.BaseRevision)
+                                                            </MudButton>
+                                                        </div>
+                                                    }
+                                                    @if (_baseSnapshots.TryGetValue(proposal.Id, out var baseSnapshot))
+                                                    {
+                                                        <MudText Typo="Typo.subtitle2">@L["ProposalDiff"]</MudText>
+                                                        <MudPaper Elevation="0" Outlined="true" Class="pa-2 proposal-diff">
+                                                            @{
+                                                                var baseMarkdown = ExtractSnapshotMarkdown(
+                                                                    baseSnapshot, proposal.TargetKind);
+                                                                var diff = BuildProposalDiff(
+                                                                    baseMarkdown,
+                                                                    ExtractProposedMarkdown(baseSnapshot, proposal));
+                                                            }
+                                                            @if (diff.Count == 0)
+                                                            {
+                                                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["NoTextualChanges"]</MudText>
+                                                            }
+                                                            else
+                                                            {
+                                                                @foreach (var line in diff)
+                                                                {
+                                                                    <div class="proposal-diff-line @DiffLineClass(line.Kind)">
+                                                                        <span class="proposal-diff-prefix">@line.Prefix</span><code>@line.Text</code>
+                                                                    </div>
+                                                                }
+                                                            }
+                                                        </MudPaper>
+                                                        <MudGrid Spacing="2">
+                                                            <MudItem xs="12" md="6">
+                                                                <MudText Typo="Typo.subtitle2">@L["BaseRevision"]</MudText>
+                                                                <MarkdownView Text="@ExtractSnapshotMarkdown(baseSnapshot, proposal.TargetKind)" MaxHeight="220" />
+                                                            </MudItem>
+                                                            <MudItem xs="12" md="6">
+                                                                <MudText Typo="Typo.subtitle2">@L["ProposedContent"]</MudText>
+                                                                <MarkdownView Text="@ExtractProposedMarkdown(baseSnapshot, proposal)" MaxHeight="220" />
+                                                            </MudItem>
+                                                        </MudGrid>
+                                                    }
+                                                }
+                                                @if (proposal.Status == ProposalStatus.Pending)
+                                                {
+                                                    @if (CanReviewProposal(proposal))
+                                                    {
+                                                        <MudTextField @bind-Value="_decisionNote" Label="@L["DecisionNote"]" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                                        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" data-testid="inbox-proposal-review-actions">
+                                                            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="() => AcceptOne(proposal)" Disabled="_busy">
+                                                                @L["Accept"]
+                                                            </MudButton>
+                                                            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="() => RejectOne(proposal)" Disabled="_busy">
+                                                                @L["Reject"]
+                                                            </MudButton>
+                                                        </MudStack>
+                                                    }
+                                                    else
+                                                    {
+                                                        <MudText Typo="Typo.caption" data-testid="inbox-proposal-governance-hint" Class="mud-text-secondary">
+                                                            @L["GovernanceOwnerAdminOnly"]
+                                                        </MudText>
+                                                    }
+                                                }
+                                            </MudStack>
+                                        </MudExpansionPanel>
+                                    </MudExpansionPanels>
+                                </MudStack>
+                            </MudPaper>
+                        }
+                    </MudExpansionPanel>
+                </MudExpansionPanels>
+            }
         }
 
         @if (_hasMoreProposals)
@@ -422,6 +580,15 @@ else
             || item.AuthorProfileKey?.Contains(_authorFilter.Trim(), StringComparison.OrdinalIgnoreCase) == true
             || item.AuthorModel?.Contains(_authorFilter.Trim(), StringComparison.OrdinalIgnoreCase) == true)
         .ToList();
+
+    private static bool IsProcessedProposal(ProposalDto proposal) =>
+        proposal.Status is ProposalStatus.Accepted or ProposalStatus.Rejected;
+
+    private List<ProposalDto> _activeProposals =>
+        _filteredProposals.Where(item => !IsProcessedProposal(item)).ToList();
+
+    private List<ProposalDto> _processedProposals =>
+        _filteredProposals.Where(IsProcessedProposal).ToList();
 
     protected override async Task OnInitializedAsync()
     {
