@@ -87,9 +87,18 @@
                             <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => OpenProject(context.Id))">@L["OpenProject"]</MudButton>
                             @if (_deletableProjectIds.Contains(context.Id))
                             {
-                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
-                                           data-testid="project-list-delete"
-                                           OnClick="@(() => RemoveProject(context.Id, context.Name))">@L["Delete"]</MudButton>
+                                <MudMenu Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                    <ActivatorContent Context="menu">
+                                        <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small"
+                                                       title="@L["More"].Value" aria-label="@L["More"].Value"
+                                                       data-testid="project-list-delete"
+                                                       OnClick="@((MouseEventArgs _) => menu.ToggleAsync())" />
+                                    </ActivatorContent>
+                                    <ChildContent>
+                                        <MudMenuItem Icon="@Icons.Material.Filled.DeleteOutline" IconColor="Color.Error"
+                                                     OnClick="@(() => RemoveProject(context.Id, context.Name))">@L["Delete"]</MudMenuItem>
+                                    </ChildContent>
+                                </MudMenu>
                             }
                         }
                     </MudTd>
@@ -128,11 +137,18 @@
                         <MudTd DataLabel="@L["ProjectTrashDeletedAt"]"><LocalTime Value="context.DeletedAtUtc" Format="g" /></MudTd>
                         <MudTd DataLabel="@L["ProjectTrashPurgeAt"]"><LocalTime Value="context.PurgeAtUtc" Format="g" /></MudTd>
                         <MudTd>
-                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
-                                       Disabled="_busy" data-testid="project-trash-restore"
-                                       OnClick="@(() => RestoreDeletedProject(context))">
-                                @L["RestoreProject"]
-                            </MudButton>
+                            <MudMenu Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                <ActivatorContent Context="menu">
+                                    <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small"
+                                                   title="@L["More"].Value" aria-label="@L["More"].Value"
+                                                   data-testid="project-trash-restore"
+                                                   OnClick="@((MouseEventArgs _) => menu.ToggleAsync())" />
+                                </ActivatorContent>
+                                <ChildContent>
+                                    <MudMenuItem Icon="@Icons.Material.Filled.RestoreFromTrash" IconColor="Color.Primary" Disabled="_busy"
+                                                 OnClick="@(() => RestoreDeletedProject(context))">@L["RestoreProject"]</MudMenuItem>
+                                </ChildContent>
+                            </MudMenu>
                         </MudTd>
                     </RowTemplate>
                 </MudTable>
@@ -208,8 +224,18 @@
                                                data-testid="project-settings-save-project">@L["Save"]</MudButton>
                                     @if (_canManageProjectLifecycle)
                                     {
-                                        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="@(() => RemoveProject(_projectId.Value, _projectName))" Disabled="_busy"
-                                                   data-testid="project-settings-delete-project">@L["DeleteProject"]</MudButton>
+                                        <MudMenu Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                            <ActivatorContent>
+                                                <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small"
+                                                               title="@L["More"].Value" aria-label="@L["More"].Value"
+                                                               data-testid="project-settings-delete-project"
+                                                               OnClick="@((MouseEventArgs _) => context.ToggleAsync())" />
+                                            </ActivatorContent>
+                                            <ChildContent>
+                                                <MudMenuItem Icon="@Icons.Material.Filled.DeleteOutline" IconColor="Color.Error" Disabled="_busy"
+                                                             OnClick="@(() => RemoveProject(_projectId.Value, _projectName))">@L["DeleteProject"]</MudMenuItem>
+                                            </ChildContent>
+                                        </MudMenu>
                                     }
                                 </div>
                             }
@@ -546,11 +572,19 @@
                                     <MudTd>
                                         @if (CanDetachRuntime(context))
                                         {
-                                            <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
-                                                       Disabled="@(_busy || _runtimeDetachBusy)"
-                                                       OnClick="@(() => DetachProjectRuntime(context))">
-                                                @L["DetachRuntimeAction"]
-                                            </MudButton>
+                                            <MudMenu Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                                <ActivatorContent Context="menu">
+                                                    <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small"
+                                                                   title="@L["More"].Value" aria-label="@L["More"].Value"
+                                                                   data-testid="project-runtime-detach"
+                                                                   OnClick="@((MouseEventArgs _) => menu.ToggleAsync())" />
+                                                </ActivatorContent>
+                                                <ChildContent>
+                                                    <MudMenuItem Icon="@Icons.Material.Filled.LinkOff" IconColor="Color.Error"
+                                                                 Disabled="@(_busy || _runtimeDetachBusy)"
+                                                                 OnClick="@(() => DetachProjectRuntime(context))">@L["DetachRuntimeAction"]</MudMenuItem>
+                                                </ChildContent>
+                                            </MudMenu>
                                         }
                                     </MudTd>
                                 </RowTemplate>

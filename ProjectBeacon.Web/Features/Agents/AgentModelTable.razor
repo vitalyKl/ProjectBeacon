@@ -46,7 +46,11 @@
                 <MudTd DataLabel="@L["LoadWithOthers"]">@(context.Concurrent ? L["Yes"].Value : L["No"].Value)</MudTd>
                 <MudTd Style="white-space: nowrap">
                     <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => OnEdit.InvokeAsync(context)">@L["Edit"]</MudButton>
-                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => OnDelete.InvokeAsync(context)">@L["Delete"]</MudButton>
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Variant="Variant.Text" Dense="true"
+                             AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" AriaLabel="@L["More"]">
+                        <MudMenuItem Icon="@Icons.Material.Filled.DeleteOutline" IconColor="Color.Error"
+                                     OnClick="() => OnDelete.InvokeAsync(context)">@L["Delete"]</MudMenuItem>
+                    </MudMenu>
                 </MudTd>
             </RowTemplate>
         </MudTable>

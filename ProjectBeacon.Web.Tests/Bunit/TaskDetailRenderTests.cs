@@ -23,7 +23,9 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         var task = DbContext.Tasks.First();
 
         // Act
-        var cut = Bunit.Render<Features.Tasks.TaskDetail>(builder => builder.Add(c => c.TaskId, task.Id));
+        // Rendered through the popover host: the overflow-menu items only exist in the
+        // DOM when a MudPopoverProvider is in the render tree (MudBlazor 9 teleports them).
+        var cut = Bunit.Render<TaskDetailPopoverHost>(builder => builder.Add(c => c.TaskId, task.Id));
 
         // Assert
         var html = cut.Markup;
@@ -32,7 +34,9 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
         Assert.Contains("beacon-task-grid", html);
         Assert.Contains("beacon-state", html);
         Assert.Contains("Start task", html);
-        Assert.NotEmpty(cut.FindAll("[data-testid='task-delete']"));
+        // Delete now lives in the task overflow menu; open it to reach the item.
+        cut.Find("[data-testid='task-more-menu']").Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='task-delete']")));
     }
 
 
@@ -59,6 +63,11 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
 
         // The panel must resolve on the primary load path, not only on task-load recovery:
         // the assigned reviewer's login appears without any retry or poll cycle.
+        // The reviewers panel lives in its own tab now: activate it before asserting.
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+        var reviewersTab = cut.FindAll(".mud-tab")
+            .Single(tab => tab.TextContent.Contains(localizer["Reviewers"].Value, StringComparison.Ordinal));
+        reviewersTab.Click();
         cut.WaitForAssertion(() => Assert.Contains("panel-reviewer", cut.Markup));
     }
 
@@ -167,6 +176,9 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
     public void TaskDetail_ProjectMemberCanEditButCannotSeeTaskDeleteAction()
     {
         var task = DbContext.Tasks.First();
+        // An active pipeline renders the overflow menu for every role, so the member
+        // gate below is exercised deterministically (cold review PB-65).
+        task.StartPipeline();
         var project = DbContext.Projects.Single();
         var user = DbContext.Users.Single();
         var ownerMembership = DbContext.ProjectMembers.Single(
@@ -189,11 +201,22 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
             },
             "TestAuth");
 
-        var cut = Bunit.Render<Features.Tasks.TaskDetail>(
+        // Popover host: menu items only render in the DOM with a MudPopoverProvider present.
+        var cut = Bunit.Render<TaskDetailPopoverHost>(
             builder => builder.Add(component => component.TaskId, task.Id));
 
         Assert.Contains(task.Title, cut.Markup);
         Assert.Contains("Edit", cut.Markup);
+        // Delete lives in the overflow menu now: open it and prove the item-level gate —
+        // cancel/restart are present for the active pipeline, delete is not for a member.
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+        cut.Find("[data-testid='task-more-menu']").Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[role='menuitem']")));
+        var menuItems = cut.FindAll("[role='menuitem']");
+        Assert.Contains(menuItems, item => item.TextContent.Contains(
+            localizer["CancelPipeline"].Value, StringComparison.Ordinal));
+        Assert.Contains(menuItems, item => item.TextContent.Contains(
+            localizer["RestartPipeline"].Value, StringComparison.Ordinal));
         Assert.Empty(cut.FindAll("[data-testid='task-delete']"));
     }
 
@@ -688,6 +711,13 @@ public sealed class TaskDetailRenderTests : BUnitRenderBase
 
         var cut = Bunit.Render<Features.Tasks.TaskDetail>(
             builder => builder.Add(component => component.TaskId, task.Id));
+
+        // The content-history panel lives in its own tab now: activate it first.
+        var localizer = Bunit.Services.GetRequiredService<IStringLocalizer<global::ProjectBeacon.Web.Resources.Web>>();
+        var historyTab = cut.FindAll(".mud-tab")
+            .Single(tab => tab.TextContent.Contains(localizer["ContentHistory"].Value, StringComparison.Ordinal));
+        historyTab.Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='task-content-history']")));
 
         cut.Find("[data-testid='task-content-history']").Click();
 

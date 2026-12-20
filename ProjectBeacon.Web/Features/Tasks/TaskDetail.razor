@@ -92,6 +92,21 @@ else
                 <span class="beacon-state @HeroStateClass">@HeroStateLabel</span>
                 <StatusChip Color="@ChipPalette.ForPriority(_task.Priority)" Label="@ChromeLabels.Priority(L, _task.Priority)" />
                 <span class="beacon-ops-sub">@ChromeLabels.Type(L, _task.Type)</span>
+                <MudSelect T="TaskItemStatus"
+                           Value="_status"
+                           ValueChanged="OnStatusChanged"
+                           Label="@L["Status"]"
+                           Variant="Variant.Outlined"
+                           Margin="Margin.Dense"
+                           Dense="true"
+                           ShrinkLabel="true"
+                           Disabled="_busy"
+                           Style="min-width:200px;">
+                    @foreach (var status in StatusOptions)
+                    {
+                        <MudSelectItem Value="status">@ChromeLabels.Status(L, status)</MudSelectItem>
+                    }
+                </MudSelect>
             </div>
             <h1 class="beacon-task-title" title="@_task.Title">@_task.Title</h1>
             @if (_task.HotfixSourceReleaseId is { } hotfixReleaseId)
@@ -258,20 +273,37 @@ else
                         <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ConfirmClose))" Disabled="_busy">@L["ConfirmClose"]</MudButton>
                         break;
                 }
-                <MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap" Class="mt-2">
-                    @if (_pipeline.Stage is not (TaskPipelineStage.Cancelled or TaskPipelineStage.Closed))
-                    {
-                        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OnCancelPipeline" Disabled="_busy">
-                            @L["CancelPipeline"]
-                        </MudButton>
-                    }
-                    @if (_task.Status != "Done" && _pipeline.Stage is not (TaskPipelineStage.Cancelled or TaskPipelineStage.Closed))
-                    {
-                        <MudButton Variant="Variant.Outlined" Color="Color.Warning" OnClick="OnRestartPipeline" Disabled="_busy">
-                            @L["RestartPipeline"]
-                        </MudButton>
-                    }
-                </MudStack>
+            }
+            @if (_canDeleteTask || _pipeline?.Stage is not null and not TaskPipelineStage.None
+                  and not TaskPipelineStage.Cancelled and not TaskPipelineStage.Closed)
+            {
+                @* Dangerous task-level actions live in one overflow menu; each item keeps
+                   its existing confirmation dialog (cold-review: placement audit PB-65). *@
+                <MudMenu Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                    <ActivatorContent>
+                        <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small"
+                                       aria-label="@L["More"].Value" data-testid="task-more-menu"
+                                       OnClick="@((MouseEventArgs _) => context.ToggleAsync())" />
+                    </ActivatorContent>
+                    <ChildContent>
+                        @if (_pipeline?.Stage is not null and not TaskPipelineStage.None
+                              and not TaskPipelineStage.Cancelled and not TaskPipelineStage.Closed)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Cancel" IconColor="Color.Error" Disabled="_busy"
+                                         OnClick="OnCancelPipeline">@L["CancelPipeline"]</MudMenuItem>
+                            @if (_task.Status != "Done")
+                            {
+                                <MudMenuItem Icon="@Icons.Material.Filled.RestartAlt" IconColor="Color.Warning" Disabled="_busy"
+                                             OnClick="OnRestartPipeline">@L["RestartPipeline"]</MudMenuItem>
+                            }
+                        }
+                        @if (_canDeleteTask)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.DeleteOutline" IconColor="Color.Error" Disabled="_busy"
+                                         data-testid="task-delete" OnClick="OnDeleteTask">@L["DeleteTask"]</MudMenuItem>
+                        }
+                    </ChildContent>
+                </MudMenu>
             }
         </div>
     </header>
@@ -306,75 +338,6 @@ else
             <MudLink Href="/project/settings">@L["GitSyncTitle"]</MudLink>
         </MudAlert>
     }
-    <TaskContentHistoryPanel Task="@(_task!)" Versions="_taskContentHistory"
-                          ShowHistory="_showTaskContentHistory" Loading="_taskHistoryLoading" Busy="_busy"
-                          OnLoad="LoadTaskContentHistory" OnRestore="RestoreTaskContentVersion" />
-    @if (_pipeline is { } resolverPipeline)
-    {
-        <PipelinePendingFormsPanel TaskId="TaskId" Sessions="resolverPipeline.Sessions" />
-    }
-    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-3">
-        <MudText Typo="Typo.subtitle1">@L["Reviewers"]</MudText>
-        @if (_reviewersLoadFailed)
-        {
-            @* A failed reviewer-list fetch must not render as a loaded empty list: the
-               state is unknown, so the panel says so and offers a retry. *@
-            <MudAlert Severity="Severity.Warning" Dense="true" data-testid="reviewer-load-failed">
-                @L["ReviewerLoadFailed"]
-                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="OnRetryReviewers"
-                           Disabled="_busy">@L["Retry"]</MudButton>
-            </MudAlert>
-        }
-        else if (_reviewers is null)
-        {
-            <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="@L["Loading"]" />
-        }
-        else
-        {
-            @foreach (var assignment in _reviewers.Where(row => row.RevokedAt is null)
-                         .OrderBy(row => row.AssignedAt))
-            {
-                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mb-1">
-                    <MudText Typo="Typo.body2">@ReviewerLogin(assignment)</MudText>
-                    @if (_isAdmin)
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
-                                   data-testid="revoke-reviewer"
-                                   OnClick="@(() => OnRevokeReviewer(assignment.ReviewerUserId))"
-                                   Disabled="_busy">@L["Revoke"]</MudButton>
-                    }
-                </MudStack>
-            }
-            @if (_isAdmin)
-            {
-                @if (_membersLoadFailed)
-                {
-                    @* A member-list fault must not render as a healthy empty dropdown. *@
-                    <MudAlert Severity="Severity.Warning" Dense="true" data-testid="member-load-failed">
-                        @L["MemberLoadFailed"]
-                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="OnRetryReviewers"
-                                   Disabled="_busy">@L["Retry"]</MudButton>
-                    </MudAlert>
-                }
-                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-2">
-                    <MudSelect T="Guid?" Value="_assigneeUserId" ValueChanged="OnAssigneeChanged"
-                               Label="@L["AssignReviewer"]" Dense="true" Margin="Margin.Dense"
-                               Style="min-width:220px;">
-                        @foreach (var member in _memberCandidates())
-                        {
-                            <MudSelectItem T="Guid?" Value="member.UserId">
-                                @(member.Login ?? member.Email ?? member.UserId.ToString("D"))
-                            </MudSelectItem>
-                        }
-                    </MudSelect>
-                    <MudButton Variant="Variant.Outlined" data-testid="assign-reviewer"
-                               OnClick="OnAssignReviewer" Disabled="_busy || _assigneeUserId is null">
-                        @L["Assign"]
-                    </MudButton>
-                </MudStack>
-            }
-        }
-    </MudPaper>
     </div>
     <div class="beacon-task-grid">
         @* The layout already supplies the main landmark; this column stays a
@@ -454,26 +417,7 @@ else
                 <div class="beacon-ops-pad">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1">
                         <MudButton Variant="Variant.Text" OnClick="EditTask">@L["Edit"]</MudButton>
-                        @if (_canDeleteTask)
-                        {
-                            <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="OnDeleteTask" Disabled="_busy"
-                                       data-testid="task-delete">@L["DeleteTask"]</MudButton>
-                        }
                     </MudStack>
-                    <MudSelect T="TaskItemStatus"
-                               Value="_status"
-                               ValueChanged="OnStatusChanged"
-                               Label="@L["Status"]"
-                               Variant="Variant.Outlined"
-                               Margin="Margin.Dense"
-                               Dense="true"
-                               Disabled="_busy"
-                               Class="mt-2">
-                        @foreach (var status in StatusOptions)
-                        {
-                            <MudSelectItem Value="status">@ChromeLabels.Status(L, status)</MudSelectItem>
-                        }
-                    </MudSelect>
                     @if (_task.Status == "Done" && _task.CompletedAt.HasValue)
                     {
                         <MudText Typo="Typo.body2" Class="mt-2">@L["Done"] <LocalTime Value="_task.CompletedAt" Format="d" /></MudText>
@@ -490,6 +434,12 @@ else
     <MudTabPanel Text="@L["Discussion"]">
         <TaskDiscussionPanel Task="_task" OnSaved="Reload" />
         <TaskAttachmentsPanel Task="_task" />
+    </MudTabPanel>
+    <MudTabPanel Text="@L["TaskAgentRequests"]">
+        @if (_pipeline is { } formsPipeline)
+        {
+            <PipelinePendingFormsPanel TaskId="TaskId" Sessions="formsPipeline.Sessions" />
+        }
     </MudTabPanel>
     <MudTabPanel Text="@L["Context"]">
         <TaskContextPanel Task="_task" />
@@ -625,6 +575,75 @@ else
                 </MudExpansionPanel>
             </MudExpansionPanels>
         </MudStack>
+    </MudTabPanel>
+    <MudTabPanel Text="@L["Reviewers"]">
+        <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-3">
+            <MudText Typo="Typo.subtitle1">@L["Reviewers"]</MudText>
+            @if (_reviewersLoadFailed)
+            {
+                @* A failed reviewer-list fetch must not render as a loaded empty list: the
+                   state is unknown, so the panel says so and offers a retry. *@
+                <MudAlert Severity="Severity.Warning" Dense="true" data-testid="reviewer-load-failed">
+                    @L["ReviewerLoadFailed"]
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="OnRetryReviewers"
+                               Disabled="_busy">@L["Retry"]</MudButton>
+                </MudAlert>
+            }
+            else if (_reviewers is null)
+            {
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="@L["Loading"]" />
+            }
+            else
+            {
+                @foreach (var assignment in _reviewers.Where(row => row.RevokedAt is null)
+                             .OrderBy(row => row.AssignedAt))
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mb-1">
+                        <MudText Typo="Typo.body2">@ReviewerLogin(assignment)</MudText>
+                        @if (_isAdmin)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+                                       data-testid="revoke-reviewer"
+                                       OnClick="@(() => OnRevokeReviewer(assignment.ReviewerUserId))"
+                                       Disabled="_busy">@L["Revoke"]</MudButton>
+                        }
+                    </MudStack>
+                }
+                @if (_isAdmin)
+                {
+                    @if (_membersLoadFailed)
+                    {
+                        @* A member-list fault must not render as a healthy empty dropdown. *@
+                        <MudAlert Severity="Severity.Warning" Dense="true" data-testid="member-load-failed">
+                            @L["MemberLoadFailed"]
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="OnRetryReviewers"
+                                       Disabled="_busy">@L["Retry"]</MudButton>
+                        </MudAlert>
+                    }
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-2">
+                        <MudSelect T="Guid?" Value="_assigneeUserId" ValueChanged="OnAssigneeChanged"
+                                   Label="@L["AssignReviewer"]" Dense="true" Margin="Margin.Dense"
+                                   Style="min-width:220px;">
+                            @foreach (var member in _memberCandidates())
+                            {
+                                <MudSelectItem T="Guid?" Value="member.UserId">
+                                    @(member.Login ?? member.Email ?? member.UserId.ToString("D"))
+                                </MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudButton Variant="Variant.Outlined" data-testid="assign-reviewer"
+                                   OnClick="OnAssignReviewer" Disabled="_busy || _assigneeUserId is null">
+                            @L["Assign"]
+                        </MudButton>
+                    </MudStack>
+                }
+            }
+        </MudPaper>
+    </MudTabPanel>
+    <MudTabPanel Text="@L["ContentHistory"]">
+        <TaskContentHistoryPanel Task="@(_task!)" Versions="_taskContentHistory"
+                              ShowHistory="_showTaskContentHistory" Loading="_taskHistoryLoading" Busy="_busy"
+                              OnLoad="LoadTaskContentHistory" OnRestore="RestoreTaskContentVersion" />
     </MudTabPanel>
     </MudTabs>
 }

@@ -30,15 +30,6 @@
 
 <PageTitle>@L["Dashboard"]</PageTitle>
 
-<PageHeader Title="@L["Dashboard"]">
-    @if (_pulse is not null)
-    {
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/board">
-            @L["GoToBoard"]
-        </MudButton>
-    }
-</PageHeader>
-
 @if (_projectSwitchErrorMessage is not null)
 {
     <MudAlert Severity="Severity.Error" Class="mt-3 mb-2">@_projectSwitchErrorMessage</MudAlert>
@@ -58,13 +49,18 @@ else if (_pulse is null)
 }
 else
 {
-    @if (_proxyStatusErrorMessage is not null)
+    @if (_proxyStatusErrorMessage is not null || _hostSamplesErrorMessage is not null)
     {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_proxyStatusErrorMessage</MudAlert>
-    }
-    @if (_hostSamplesErrorMessage is not null)
-    {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_hostSamplesErrorMessage</MudAlert>
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
+            @if (_proxyStatusErrorMessage is not null)
+            {
+                <div>@_proxyStatusErrorMessage</div>
+            }
+            @if (_hostSamplesErrorMessage is not null)
+            {
+                <div>@_hostSamplesErrorMessage</div>
+            }
+        </MudAlert>
     }
     @if (_attention.Count > 0)
     {
@@ -156,7 +152,7 @@ else
                 }
                 else
                 {
-                    @foreach (var device in _devices)
+                    @foreach (var device in ShownDevices)
                     {
                         <div class="beacon-health-row">
                             <span class="beacon-node-dot @(device.Online ? "" : "is-offline")"></span>
@@ -169,6 +165,12 @@ else
                                 <PbProgress Value="cpu" AriaLabel="@L["SystemLoad"]" />
                             }
                         </div>
+                    }
+                    @if (_devices.Count > DevicePreviewLimit)
+                    {
+                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ToggleAllDevices">
+                            @L[_allDevices ? "MarkdownCollapse" : "MarkdownExpand"]
+                        </MudButton>
                     }
                 }
             </ChildContent>
@@ -189,7 +191,11 @@ else
                         <HostLoadView Status="ShownLoad" />
                         @if (_loadSeries.Count > 0)
                         {
-                            <MudChart ChartType="ChartType.Line" ChartSeries="_loadSeries" ChartLabels="_xLabels" ChartOptions="_loadChartOptions" Width="100%" Height="180px" Class="mt-3" />
+                            <MudExpansionPanels Elevation="0" Class="beacon-expand mt-3">
+                                <MudExpansionPanel Text="@L["More"]">
+                                    <MudChart ChartType="ChartType.Line" ChartSeries="_loadSeries" ChartLabels="_xLabels" ChartOptions="_loadChartOptions" Width="100%" Height="180px" Class="mt-3" />
+                                </MudExpansionPanel>
+                            </MudExpansionPanels>
                         }
                     </div>
                 }
@@ -232,7 +238,7 @@ else
             @foreach (var section in _pulse.BriefSections)
             {
                 <MudText Typo="Typo.caption">@ChromeLabels.Section(L, section.SectionId)</MudText>
-                <MarkdownView Text="@section.BodyMarkdown" />
+                <MarkdownView Text="@section.BodyMarkdown" MaxHeight="220" />
             }
         }
         @if (_pulse.OpenMilestones == 0)
@@ -253,10 +259,12 @@ else
     private LlamaSwapStatusDto? _status;
     private List<TaskItemDto> _running = [];
     private List<DaemonDeviceDto> _devices = [];
+    private bool _allDevices;
     private List<RecentTaskDto> _recent = [];
     private List<AttentionItem> _attention = [];
     private PipelineStateDto? _lead;
     private static readonly string[] StageKeys = ["StagePlanning", "StageExecuting", "StageReviewing", "StageApproved", "Closed"];
+    private const int DevicePreviewLimit = 6;
     private bool _loading = true;
     private bool _error;
     private string? _errorMessage;
@@ -305,6 +313,11 @@ else
 
     private DeviceHostSampleDto? LatestFor(Guid deviceId) =>
         _samples.Where(s => s.DeviceId == deviceId).OrderByDescending(s => s.SampledAt).FirstOrDefault();
+
+    private List<DaemonDeviceDto> ShownDevices =>
+        _allDevices ? _devices : _devices.Take(DevicePreviewLimit).ToList();
+
+    private void ToggleAllDevices() => _allDevices = !_allDevices;
 
     private string ProxyState => RuntimeHealth.ForDashboard(_status);
 
