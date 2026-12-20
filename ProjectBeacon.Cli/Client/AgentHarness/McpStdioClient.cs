@@ -17,6 +17,7 @@ using ProjectBeacon.Cli.Client;
 internal sealed class McpStdioClient : IMcpToolClient
 {
     private const int MaxToolResultCharacters = 16_000;
+    private const string RequestedProtocolVersion = "2024-11-05";
     private readonly Process _process;
     private readonly SemaphoreSlim _write = new(1, 1);
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonObject>> _pending = new();
@@ -144,7 +145,7 @@ internal sealed class McpStdioClient : IMcpToolClient
     {
         var init = await RequestAsync("initialize", new JsonObject
         {
-            ["protocolVersion"] = "2024-11-05",
+            ["protocolVersion"] = RequestedProtocolVersion,
             ["capabilities"] = new JsonObject(),
             ["clientInfo"] = new JsonObject
             {
@@ -152,8 +153,7 @@ internal sealed class McpStdioClient : IMcpToolClient
                 ["version"] = "1"
             }
         }, ct);
-        if (init["protocolVersion"]?.GetValue<string>() is not { Length: > 0 })
-            throw new InvalidDataException("The local MCP server did not return a protocol version.");
+        EnsureProtocolVersion(init);
 
         await WriteNotificationAsync("notifications/initialized", new JsonObject(), ct);
         var listed = await RequestAsync("tools/list", new JsonObject(), ct);
@@ -183,6 +183,21 @@ internal sealed class McpStdioClient : IMcpToolClient
             });
         }
         OpenAiTools = converted;
+    }
+
+    /// <summary>
+    /// Verifies that the server negotiated the exact protocol version this client speaks. A
+    /// server answering with any other version is rejected with explicit diagnostics instead of
+    /// being silently accepted as compatible.
+    /// </summary>
+    internal static void EnsureProtocolVersion(JsonObject init)
+    {
+        var negotiated = init["protocolVersion"]?.GetValue<string>();
+        if (negotiated is not { Length: > 0 })
+            throw new InvalidDataException("The local MCP server did not return a protocol version.");
+        if (!string.Equals(negotiated, RequestedProtocolVersion, StringComparison.Ordinal))
+            throw new InvalidDataException(
+                $"The local MCP server negotiated protocol version '{negotiated}', but this client only speaks '{RequestedProtocolVersion}'. Update the beacon client or the MCP server so the two versions match.");
     }
 
     private async Task<JsonObject> RequestAsync(string method, JsonObject parameters, CancellationToken ct)

@@ -181,8 +181,10 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
 
                         // The API derives project scope from the claimed database command; the client
                         // only cross-checks an optional project id carried in its payload.
+                        // The current control plane URL, not the client's frozen BaseAddress:
+                        // a connection change while the daemon runs must reach the spawned harness too.
                         harnessAuthorization = new AgentHarnessAuthorization(
-                            _http.BaseAddress.AbsoluteUri.TrimEnd('/'),
+                            _state.Snapshot.Url,
                             token.Token,
                             token.ProjectId,
                             taskId,
@@ -370,7 +372,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
             return (false, null, "The API returned an invalid or expired eval harness token.");
 
         var authorization = new AgentHarnessAuthorization(
-            _http.BaseAddress.AbsoluteUri.TrimEnd('/'),
+            _state.Snapshot.Url,
             token.Token,
             token.ProjectId,
             taskId,
@@ -525,7 +527,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
             return (false, null, "The API returned an invalid or expired harness token.");
 
         var authorization = new AgentHarnessAuthorization(
-            _http.BaseAddress.AbsoluteUri.TrimEnd('/'),
+            _state.Snapshot.Url,
             token.Token,
             token.ProjectId,
             taskId,
