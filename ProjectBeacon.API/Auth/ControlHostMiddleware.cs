@@ -194,7 +194,6 @@ public sealed class ControlHostMiddleware(RequestDelegate next, IConfiguration c
         // Only the shared shell assets are available on this host. Do not allow every
         // extension-bearing path: a future customer page or API route may also end in ".csv".
         return path.StartsWithSegments("/brand")
-            || string.Equals(path.Value, "/app.css", StringComparison.OrdinalIgnoreCase)
             || string.Equals(path.Value, "/app-base.css", StringComparison.OrdinalIgnoreCase)
             || string.Equals(path.Value, "/app-controls.css", StringComparison.OrdinalIgnoreCase)
             || string.Equals(path.Value, "/app-workspace.css", StringComparison.OrdinalIgnoreCase)

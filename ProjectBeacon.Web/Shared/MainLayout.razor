@@ -519,9 +519,16 @@
         }
 
         await TenantBinder.BindUserAsync(actor);
+
+        // PB-54: billing visibility, the active project and the fleet summary are
+        // independent reads and each handler owns its DbContext, so run them
+        // concurrently instead of serially on shell load.
+        var billingTask = InvoiceBilling.CanViewAsync(actor);
+        var projectTask = CurrentProject.HandleAsync(actor);
+        var devicesTask = Devices.HandleAsync(new ListDevicesCommand(new ListDevicesRequest(userId)));
         try
         {
-            _canViewBilling = await InvoiceBilling.CanViewAsync(actor);
+            _canViewBilling = await billingTask;
         }
         catch
         {
@@ -529,14 +536,12 @@
             _canViewBilling = false;
         }
 
-        var project = await CurrentProject.HandleAsync(actor);
+        var project = await projectTask;
         ObserveBackgroundRead(
             _projectReadFailures, project, L["Projects"].Value, L["Load"].Value,
             new { UserId = userId, Resource = "active project for navigation" });
 
-        await RefreshOrganizationAccessAsync(actor, project.Success ? project.Value?.OrgId : null);
-
-        var devices = await Devices.HandleAsync(new ListDevicesCommand(new ListDevicesRequest(userId)));
+        var devices = await devicesTask;
         if (!devices.Success)
         {
             Notifications.Warning(Notifications.FormatFailure(
@@ -551,7 +556,15 @@
 
         if (project.Success && project.Value?.Id is Guid projectId)
         {
-            var inbox = await InboxSummary.HandleAsync(projectId, actor);
+            // PB-54: org access, the inbox summary and the live-pipeline link all
+            // depend only on the project - start them together, then collect.
+            var orgTask = RefreshOrganizationAccessAsync(actor, project.Value.OrgId);
+            var inboxTask = InboxSummary.HandleAsync(projectId, actor);
+            var livePipelineTask = LivePipeline.HandleAsync(
+                new GetLivePipelineTaskCommand(new GetLivePipelineTaskRequest(projectId)));
+
+            await orgTask;
+            var inbox = await inboxTask;
             ObserveBackgroundRead(
                 _inboxSummaryFailures, inbox, L["ProposalInbox"].Value, L["Load"].Value,
                 new { ProjectId = projectId, Resource = "navigation inbox summary" });
@@ -563,14 +576,18 @@
                     + inbox.Value.NeedsReviewContextSections
                 : 0;
 
-            var livePipeline = await LivePipeline.HandleAsync(
-                new GetLivePipelineTaskCommand(new GetLivePipelineTaskRequest(projectId)));
+            var livePipeline = await livePipelineTask;
             if (!livePipeline.Success)
                 Notifications.Warning(Notifications.FormatFailure(
                     livePipeline, L["Tasks"].Value, L["Load"].Value,
                     new { ProjectId = projectId, Resource = "active pipeline navigation link" }));
             else if (livePipeline.Value is Guid liveTaskId)
                 _pipelineHref = $"/task/{liveTaskId}";
+        }
+        else
+        {
+            // Org access is still refreshed when there is no active project.
+            await RefreshOrganizationAccessAsync(actor, null);
         }
     }
 
@@ -638,27 +655,40 @@
         }
 
         await TenantBinder.BindUserAsync(actor);
+
+        // PB-54: billing visibility and the active project are independent reads and
+        // each handler owns its DbContext, so run them concurrently instead of one
+        // after another on every navigation.
+        var billingTask = InvoiceBilling.CanViewAsync(actor);
+        var projectTask = CurrentProject.HandleAsync(actor);
         try
         {
-            _canViewBilling = await InvoiceBilling.CanViewAsync(actor);
+            _canViewBilling = await billingTask;
         }
         catch
         {
             _canViewBilling = false;
         }
 
-        var project = await CurrentProject.HandleAsync(actor);
+        var project = await projectTask;
         ObserveBackgroundRead(
             _projectReadFailures, project, L["Projects"].Value, L["Load"].Value,
             new { Resource = "active project for navigation" });
-        await RefreshOrganizationAccessAsync(actor, project.Success ? project.Value?.OrgId : null);
+
+        // Org access and the inbox summary both depend only on the project, not on
+        // each other - start both together, then collect. Org access is refreshed
+        // even when there is no active project, matching the previous behavior.
+        var orgTask = RefreshOrganizationAccessAsync(actor, project.Success ? project.Value?.OrgId : null);
         if (!project.Success || project.Value?.Id is not Guid projectId)
         {
+            await orgTask;
             _inboxAttentionCount = 0;
             return;
         }
 
-        var inbox = await InboxSummary.HandleAsync(projectId, actor);
+        var inboxTask = InboxSummary.HandleAsync(projectId, actor);
+        await orgTask;
+        var inbox = await inboxTask;
         ObserveBackgroundRead(
             _inboxSummaryFailures, inbox, L["ProposalInbox"].Value, L["Load"].Value,
             new { ProjectId = projectId, Resource = "navigation inbox summary" });

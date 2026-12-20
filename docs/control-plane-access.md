@@ -64,7 +64,7 @@ operator session.
   this protects against client-side navigation inside an already-open customer circuit. The audit
   API independently rechecks the current persisted operator authority using `IAdminGate` on every request.
 - The control host serves only the explicit shared shell asset allowlist (`/_framework/*`, `/_content/*`,
-  `/_blazor/*`, `/brand/*`, `/app.css` and its seven imported `app-*.css` stylesheets,
+  `/_blazor/*`, `/brand/*`, the seven `app-*.css` stylesheets linked directly by the shell,
   `/shell.js`, `/timezone.js`, `/chat.js`, and `/favicon.ico`).
 
 The Control Plane reuses the existing `User` account and credentials; a separate operator identity
