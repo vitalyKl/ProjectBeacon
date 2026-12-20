@@ -5611,4 +5611,7 @@ Reason: {0}</value>
   <data name="ControlLoginTagline" xml:space="preserve">
     <value>Platform operator access</value>
   </data>
+  <data name="ReviewRoleVisionHint" xml:space="preserve">
+    <value>Review includes visual verification of changes — pick a model with vision support; text-only models cannot inspect screenshots or the rendered UI.</value>
+  </data>
 </root>

@@ -5591,4 +5591,7 @@ Grund: {0}</value>
   <data name="ControlLoginTagline" xml:space="preserve">
     <value>Zugriff für Plattform-Operatoren</value>
   </data>
+  <data name="ReviewRoleVisionHint" xml:space="preserve">
+    <value>Das Review umfasst die visuelle Prüfung von Änderungen – wählen Sie ein Modell mit Vision-Unterstützung; reine Textmodelle können keine Screenshots oder die gerenderte Oberfläche prüfen.</value>
+  </data>
 </root>
