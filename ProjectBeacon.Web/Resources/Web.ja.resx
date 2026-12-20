@@ -5599,4 +5599,7 @@ Beacon がホストするコーディングエージェントは置かない。<
   <data name="ControlLoginTagline" xml:space="preserve">
     <value>プラットフォームオペレーターのアクセス</value>
   </data>
+  <data name="ReviewRoleVisionHint" xml:space="preserve">
+    <value>レビューには変更のビジュアル検証が含まれます — ビジョン対応のモデルを選択してください。テキストのみのモデルではスクリーンショットやレンダリングされた UI を確認できません。</value>
+  </data>
 </root>

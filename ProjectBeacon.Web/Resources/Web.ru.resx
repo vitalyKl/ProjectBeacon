@@ -5568,4 +5568,7 @@
   <data name="ControlLoginTagline" xml:space="preserve">
     <value>Доступ для оператора платформы</value>
   </data>
+  <data name="ReviewRoleVisionHint" xml:space="preserve">
+    <value>Ревью включает визуальную проверку изменений — выбирайте модель с поддержкой зрения; текстовые модели не могут проверять скриншоты и отрисованный интерфейс.</value>
+  </data>
 </root>

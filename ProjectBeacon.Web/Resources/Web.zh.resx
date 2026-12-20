@@ -5599,4 +5599,7 @@
   <data name="ControlLoginTagline" xml:space="preserve">
     <value>平台操作员访问</value>
   </data>
+  <data name="ReviewRoleVisionHint" xml:space="preserve">
+    <value>评审包含对变更的可视化验证——请选择支持视觉能力的模型；纯文本模型无法检查截图或渲染后的界面。</value>
+  </data>
 </root>
