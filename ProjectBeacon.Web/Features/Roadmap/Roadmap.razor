@@ -38,6 +38,7 @@
 @inject ProjectBeacon.Application.Authorization.IAuthorizationService Authorization
 @inject IBeaconDbFactory DbFactory
 @inject IDialogService Dialogs
+@inject NavigationManager Navigation
 
 <PageTitle>@L["Roadmap"]</PageTitle>
 <PageHeader Title="@L["Roadmap"]">
@@ -79,9 +80,9 @@ else
     <nav class="beacon-section-nav roadmap-section-nav" aria-label="@L["Roadmap"]">
         @if (_releaseManagementEnabled)
         {
-            <a href="#roadmap-releases">@L["ProjectReleases"]</a>
+            <a href="@($"/{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#roadmap-releases")">@L["ProjectReleases"]</a>
         }
-        <a href="#roadmap-milestones">@L["Milestones"]</a>
+        <a href="@($"/{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#roadmap-milestones")">@L["Milestones"]</a>
     </nav>
     @if (_releaseManagementEnabled)
     {

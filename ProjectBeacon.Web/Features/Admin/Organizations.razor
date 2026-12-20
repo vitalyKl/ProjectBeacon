@@ -162,15 +162,15 @@
             @L["AdminOrgDetailLead"]
         </MudText>
         <nav class="beacon-section-nav" aria-label="@L["AdminOrgSectionsAriaLabel"]">
-            <a href="#organization-overview">@L["Overview"]</a>
+            <a href="@($"/{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#organization-overview")">@L["Overview"]</a>
             @if (_canReadUsers)
             {
-                <a href="#organization-members">@L["Members"]</a>
-                <a href="#organization-invitations">@L["OrganizationInvitations"]</a>
-                <a href="#organization-workstations">@L["Workstations"]</a>
+                <a href="@($"/{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#organization-members")">@L["Members"]</a>
+                <a href="@($"/{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#organization-invitations")">@L["OrganizationInvitations"]</a>
+                <a href="@($"/{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#organization-workstations")">@L["Workstations"]</a>
             }
-            <a href="#organization-projects">@L["Projects"]</a>
-            <a href="#organization-entitlements">@L["AdminOrgEntitlementsBillingNav"]</a>
+            <a href="@($"/{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#organization-projects")">@L["Projects"]</a>
+            <a href="@($"/{Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0]}#organization-entitlements")">@L["AdminOrgEntitlementsBillingNav"]</a>
         </nav>
 
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel pa-4 mb-4" id="organization-overview">
