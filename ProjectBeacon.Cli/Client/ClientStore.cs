@@ -149,6 +149,13 @@ public sealed class WorkstationSettings
     public static string NormalizeAgentRuntime(string? runtime) =>
         string.Equals(runtime?.Trim(), "maf", StringComparison.OrdinalIgnoreCase) ? "maf" : "native";
 
+    /// <summary>
+    /// Shallow copy handed out by TryRead so in-place callers cannot mutate the read cache.
+    /// Every current member is a string or a value type, so the copy is fully independent;
+    /// deepen this copy if a mutable member is ever added.
+    /// </summary>
+    public WorkstationSettings Copy() => (WorkstationSettings)MemberwiseClone();
+
     public static string DefaultPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProjectBeacon", "workstation.json");
 
@@ -161,9 +168,50 @@ public sealed class WorkstationSettings
         ProjectsRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "projects")
     };
 
+    private sealed record SettingsReadCache(string Path, DateTime? LastWriteUtc, WorkstationSettings Settings, string? Error);
+
+    private static readonly object _readCacheSync = new();
+    private static SettingsReadCache? _readCache;
+
     public static (WorkstationSettings Settings, string? Error) TryRead(string? path = null)
     {
         path ??= DefaultPath;
+        try
+        {
+            lock (_readCacheSync)
+            {
+                var lastWriteUtc = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : (DateTime?)null;
+                // Heartbeats re-read the settings every tick; serving an unchanged file from the
+                // cache keeps the disk read and the double deserialization off the hot path.
+                // Writers replace the file through a temp move, which changes its write time and
+                // invalidates the cache. Only successful parses are cached: a transient lock or
+                // ACL failure must self-heal on the next tick instead of sticking forever.
+                // Callers always receive a copy: SaveWorkstation and the TUI edit flow mutate the
+                // result in place and can abort before saving, and a mutation of a cached instance
+                // would otherwise be reported as real configuration by every later heartbeat.
+                if (_readCache is not null
+                    && string.Equals(_readCache.Path, path, StringComparison.OrdinalIgnoreCase)
+                    && _readCache.LastWriteUtc == lastWriteUtc)
+                    return (_readCache.Settings.Copy(), _readCache.Error);
+
+                var result = ReadUncached(path);
+                _readCache = result.Error is null
+                    ? new SettingsReadCache(path, lastWriteUtc, result.Settings, result.Error)
+                    : null;
+                return (result.Settings.Copy(), result.Error);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The write-time query can fail on a file deleted under the caller or on a
+            // restrictive directory ACL; report it like any other read failure instead of
+            // throwing, matching the tuple contract every caller destructures.
+            return (Defaults(), $"{path}: {ex.Message}");
+        }
+    }
+
+    private static (WorkstationSettings Settings, string? Error) ReadUncached(string path)
+    {
         if (!File.Exists(path))
             return (Defaults(), null);
         try

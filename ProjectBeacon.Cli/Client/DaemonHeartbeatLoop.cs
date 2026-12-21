@@ -108,7 +108,7 @@ internal sealed class DaemonHeartbeatLoop : IDaemonLoop
             }
             catch (Exception ex)
             {
-                _state.Log(ex.Message);
+                _state.Log(ex.ToString());
                 _state.Publish(s => s with { Connected = false, Error = ex.Message });
                 try { await _timing.DelayAsync(_timing.ErrorBackoffInterval, ct); }
                 catch (OperationCanceledException) { break; }
