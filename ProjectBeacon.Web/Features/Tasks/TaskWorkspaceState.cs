@@ -102,6 +102,7 @@ internal sealed class TaskWorkspaceState
             && _workspaceSections.Any(section => section.Key == _workspaceKey))
             SetNextHumanWorkspaceKey();
 
+        Detail.IncrementRenderVersion();
         Detail.NotifyPageChanged();
     }
 
@@ -130,6 +131,7 @@ internal sealed class TaskWorkspaceState
             return;
         }
         _selectedWorkspace = result.Value;
+        Detail.IncrementRenderVersion();
         Detail.NotifyPageChanged();
     }
 
@@ -173,6 +175,7 @@ internal sealed class TaskWorkspaceState
         {
             Detail.Busy = false;
         }
+        Detail.IncrementRenderVersion();
         Detail.NotifyPageChanged();
     }
 

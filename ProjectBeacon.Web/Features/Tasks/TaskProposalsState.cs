@@ -46,7 +46,10 @@ internal sealed class TaskProposalsState
         if (Detail.CurrentGeneration != generation)
             return;
         if (proposals.Success)
+        {
             _taskProposals = proposals.Value!.ToList();
+            Detail.IncrementRenderVersion();
+        }
         else
             Notifications.Warning(Notifications.FormatFailure(proposals, L["Tasks"].Value, L["Load"].Value,
                 new { TaskId = Detail.TaskId, Resource = "proposals" }));

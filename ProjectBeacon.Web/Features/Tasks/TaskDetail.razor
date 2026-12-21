@@ -47,7 +47,7 @@ else
     {
         <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@State.TaskLoadErrorMessage</MudAlert>
     }
-    <TaskDetailPrelude />
+    <TaskDetailPrelude RenderVersion="@State.RenderVersion" />
     <div class="beacon-task-grid">
         @* The layout already supplies the main landmark; this column stays a
            div so the page does not nest two mains (cold-review finding). *@
@@ -157,13 +157,13 @@ else
     <TaskProposalsPanel Proposals="ProposalsState.TaskProposals" Busy="State.Busy" OnRefresh="ProposalsState.ReloadTaskProposals" />
 </MudTabPanel>
     <MudTabPanel Text="@L["TaskAgentResults"]">
-        <TaskAgentResultsPanel />
+        <TaskAgentResultsPanel RenderVersion="@State.RenderVersion" />
     </MudTabPanel>
     <MudTabPanel Text="@L["TaskWorkspace"]">
-        <TaskWorkspacePanel />
+        <TaskWorkspacePanel RenderVersion="@State.RenderVersion" />
     </MudTabPanel>
     <MudTabPanel Text="@L["Reviewers"]">
-        <TaskReviewersPanel />
+        <TaskReviewersPanel RenderVersion="@State.RenderVersion" />
     </MudTabPanel>
     <MudTabPanel Text="@L["ContentHistory"]">
         <TaskContentHistoryPanel Task="@(State.Task!)" Versions="ContentHistoryState.TaskContentHistory"

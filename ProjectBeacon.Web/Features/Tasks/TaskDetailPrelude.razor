@@ -259,6 +259,8 @@
 </div>
 
 @code {
+    [Parameter] public int RenderVersion { get; set; }
+
     private static readonly TaskItemStatus[] StatusOptions = Enum.GetValues<TaskItemStatus>();
 
     private static string WorkstationChoiceLabel(PipelineWorkstationOptionDto workstation) =>

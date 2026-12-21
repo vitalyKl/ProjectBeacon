@@ -72,6 +72,7 @@ internal sealed class TaskContentHistoryState
         {
             _taskHistoryLoading = false;
         }
+        Detail.IncrementRenderVersion();
     }
 
     public async Task RestoreTaskContentVersion(ContentVersionDto version)
@@ -111,6 +112,7 @@ internal sealed class TaskContentHistoryState
         {
             Detail.Busy = false;
         }
+        Detail.IncrementRenderVersion();
     }
 
     internal void Reset()

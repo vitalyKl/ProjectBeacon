@@ -102,6 +102,7 @@ internal sealed class TaskReviewersState
             return;
         _reviewersLoadFailed = fetchFailed;
         _reviewers = reviewers;
+        Detail.IncrementRenderVersion();
         if (!Detail.IsAdmin)
             return;
 
@@ -156,6 +157,7 @@ internal sealed class TaskReviewersState
     public void OnAssigneeChanged(Guid? userId)
     {
         _assigneeUserId = userId;
+        Detail.IncrementRenderVersion();
         Detail.NotifyPageChanged();
     }
 
@@ -176,6 +178,7 @@ internal sealed class TaskReviewersState
         {
             Detail.Busy = false;
         }
+        Detail.IncrementRenderVersion();
         Detail.NotifyPageChanged();
     }
 
@@ -209,6 +212,7 @@ internal sealed class TaskReviewersState
         {
             Detail.Busy = false;
         }
+        Detail.IncrementRenderVersion();
         Detail.NotifyPageChanged();
     }
 
@@ -247,6 +251,7 @@ internal sealed class TaskReviewersState
         {
             Detail.Busy = false;
         }
+        Detail.IncrementRenderVersion();
         Detail.NotifyPageChanged();
     }
 

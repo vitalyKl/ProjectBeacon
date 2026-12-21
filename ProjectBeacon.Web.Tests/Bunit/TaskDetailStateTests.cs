@@ -49,4 +49,50 @@ public sealed class TaskDetailStateTests : BUnitRenderBase
 
         Assert.True(renders > 0, "OnStatusChanged must notify the page render hook.");
     }
+
+    [Fact]
+    public async Task TaskDetailState_RenderVersionAdvancesOnSuccessfulMutation()
+    {
+        var task = DbContext.Tasks.Single(t => t.Title == "Task One");
+        var state = Bunit.Services.GetRequiredService<Features.Tasks.TaskDetailState>();
+        state.Workspace = Bunit.Services.GetRequiredService<Features.Tasks.TaskWorkspaceState>();
+        state.Reviewers = Bunit.Services.GetRequiredService<Features.Tasks.TaskReviewersState>();
+        state.Proposals = Bunit.Services.GetRequiredService<Features.Tasks.TaskProposalsState>();
+        state.ContentHistory = Bunit.Services.GetRequiredService<Features.Tasks.TaskContentHistoryState>();
+        state.TaskId = task.Id;
+        await state.InitializeAsync();
+        Assert.NotNull(state.Task);
+
+        // The parameterless children (prelude, agent results, workspace, reviewers) only
+        // re-render when the page hands them a changed parameter; a successful mutation
+        // must therefore bump the render token, not just notify the page.
+        var before = state.RenderVersion;
+        await state.OnStatusChanged(TaskItemStatus.InProgress);
+        Assert.True(state.RenderVersion > before,
+            "A successful mutation must bump RenderVersion so parameterless children re-render.");
+    }
+
+    [Fact]
+    public async Task TaskDetailState_RenderVersionDoesNotAdvanceOnGuardedEarlyReturn()
+    {
+        var task = DbContext.Tasks.Single(t => t.Title == "Task One");
+        var state = Bunit.Services.GetRequiredService<Features.Tasks.TaskDetailState>();
+        state.Workspace = Bunit.Services.GetRequiredService<Features.Tasks.TaskWorkspaceState>();
+        state.Reviewers = Bunit.Services.GetRequiredService<Features.Tasks.TaskReviewersState>();
+        state.Proposals = Bunit.Services.GetRequiredService<Features.Tasks.TaskProposalsState>();
+        state.ContentHistory = Bunit.Services.GetRequiredService<Features.Tasks.TaskContentHistoryState>();
+        state.TaskId = task.Id;
+        await state.InitializeAsync();
+        Assert.NotNull(state.Task);
+
+        // The render token only moves on the success path: a call that hits a guarded
+        // early return (here the busy precondition) must leave it untouched. The
+        // generation/stale guard enforces the same rule but cannot be tripped in this
+        // harness — the in-memory handlers complete without yielding, so there is no
+        // suspension point to advance the generation mid-flight.
+        var before = state.RenderVersion;
+        state.Busy = true;
+        await state.OnStatusChanged(TaskItemStatus.InProgress);
+        Assert.Equal(before, state.RenderVersion);
+    }
 }

@@ -76,6 +76,14 @@ internal sealed class TaskDetailState : IDisposable
 
     internal int CurrentGeneration => Volatile.Read(ref _generation);
 
+    // Blazor does not re-render a parameterless child when the parent re-renders; a
+    // changed parameter does. Every successful state mutation bumps this token so the
+    // page render that follows carries a fresh value to the parameterless children
+    // (prelude, agent results, workspace, reviewers). Never read in markup.
+    public int RenderVersion { get; private set; }
+
+    internal void IncrementRenderVersion() => RenderVersion++;
+
     public TaskDetailState(
         GetTaskHandler getTask,
         GetProjectVersionPolicyHandler getVersionPolicy,
@@ -375,6 +383,7 @@ internal sealed class TaskDetailState : IDisposable
         }
         _pipelinePoll = new CancellationTokenSource();
         _ = PollPipelineAsync(_pipelinePoll.Token);
+        IncrementRenderVersion();
     }
 
     private async Task PollPipelineAsync(CancellationToken ct)
@@ -668,6 +677,7 @@ internal sealed class TaskDetailState : IDisposable
                 milestones, L["Tasks"].Value, L["Load"].Value, new { TaskId, Resource = "milestones" }));
 
         await Proposals?.ReloadTaskProposals();
+        IncrementRenderVersion();
     }
 
     public async Task Reload()
@@ -736,6 +746,7 @@ internal sealed class TaskDetailState : IDisposable
 
             await Proposals?.ReloadTaskProposals();
         }
+        IncrementRenderVersion();
     }
 
     private async Task ReloadTaskPermissionsAsync()
@@ -757,6 +768,7 @@ internal sealed class TaskDetailState : IDisposable
         _canDeleteTask = result.Value.CanDeleteTask;
         _canSubmitReviewVerdict = result.Value.CanSubmitReviewVerdict;
         _canManageTaskSteps = result.Value.CanManageTaskSteps;
+        IncrementRenderVersion();
     }
 
     private async Task ReloadVersionImpactAsync()
@@ -792,6 +804,7 @@ internal sealed class TaskDetailState : IDisposable
             return;
         }
         _versionImpact = impact.Value;
+        IncrementRenderVersion();
     }
 
     public string VersionImpactLabel(string impact) => impact switch
@@ -854,6 +867,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
         NotifyPageChanged();
     }
 
@@ -879,6 +893,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             Notifications.Add(L["Saved"].Value, Severity.Success);
             await Reload();
+            IncrementRenderVersion();
         }
     }
 
@@ -903,6 +918,7 @@ internal sealed class TaskDetailState : IDisposable
             {
                 _gitSyncRestoreFailures.RecordSuccess();
                 _gitSyncRestoreErrorMessage = null;
+                IncrementRenderVersion();
             }
 
             if (pending.Success && pending.Value is { } command
@@ -1017,6 +1033,7 @@ internal sealed class TaskDetailState : IDisposable
             _pipeline = nextPipeline;
             _pipelineRefreshFailures.RecordSuccess();
             _pipelineRefreshErrorMessage = null;
+            IncrementRenderVersion();
             return true;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -1073,9 +1090,14 @@ internal sealed class TaskDetailState : IDisposable
         else
             Notifications.Warning(Notifications.FormatFailure(
                 phases, L["Tasks"].Value, L["Load"].Value, new { TaskId, Resource = "phases" }));
+        IncrementRenderVersion();
     }
 
-    public void TogglePhase(Guid id) => _openPhaseId = _openPhaseId == id ? null : id;
+    public void TogglePhase(Guid id)
+    {
+        _openPhaseId = _openPhaseId == id ? null : id;
+        IncrementRenderVersion();
+    }
 
     public async Task OnAddStep()
     {
@@ -1100,6 +1122,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
     }
 
     public async Task OnToggleStep(TaskStepDto step, bool done)
@@ -1117,6 +1140,7 @@ internal sealed class TaskDetailState : IDisposable
             return;
         }
         await ReloadSteps();
+        IncrementRenderVersion();
     }
 
     public async Task OnDeleteStep(TaskStepDto step)
@@ -1140,6 +1164,7 @@ internal sealed class TaskDetailState : IDisposable
             return;
         }
         await ReloadSteps();
+        IncrementRenderVersion();
     }
 
     public async Task<bool> ConfirmActionAsync(string title, string message, bool destructive = false)
@@ -1196,6 +1221,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
         NotifyPageChanged();
     }
 
@@ -1233,6 +1259,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
         NotifyPageChanged();
     }
 
@@ -1266,6 +1293,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
     }
 
     public async Task OnCancelSubtask(SubtaskDto subtask)
@@ -1298,6 +1326,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
     }
 
     public async Task OnDeleteTask()
@@ -1327,6 +1356,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
         NotifyPageChanged();
     }
 
@@ -1370,6 +1400,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
         NotifyPageChanged();
     }
 
@@ -1383,6 +1414,7 @@ internal sealed class TaskDetailState : IDisposable
         await ReloadPipeline();
         if (CurrentGeneration != generation)
             return;
+        IncrementRenderVersion();
         NotifyPageChanged();
     }
 
@@ -1492,6 +1524,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _gitSyncBusy = false;
         }
+        IncrementRenderVersion();
         NotifyPageChanged();
     }
 
@@ -1548,6 +1581,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _gitSyncBusy = false;
         }
+        IncrementRenderVersion();
         NotifyPageChanged();
     }
 
@@ -1570,6 +1604,7 @@ internal sealed class TaskDetailState : IDisposable
         if (CurrentGeneration != generation)
             return;
         ReportGitSyncTerminalCommand(command);
+        IncrementRenderVersion();
     }
 
     private void ReportGitSyncTerminalCommand(WorkstationCommandDto command)
@@ -1735,6 +1770,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
     }
 
     public async Task OnExecuteLanding(LandingAttemptDto attempt)
@@ -1761,6 +1797,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
     }
 
     public async Task OnRevertLanding(LandingAttemptDto attempt)
@@ -1797,6 +1834,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
     }
 
     public async Task OnStartActorSession(SubtaskDto subtask)
@@ -1828,6 +1866,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
     }
 
     public async Task OnLaunchSession(PipelineSessionDto session)
@@ -1852,6 +1891,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
     }
 
     public async Task OnRetrySession(PipelineSessionDto previous)
@@ -1885,6 +1925,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
     }
 
     public async Task OnStartReview()
@@ -1929,6 +1970,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
         NotifyPageChanged();
     }
 
@@ -1966,6 +2008,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        IncrementRenderVersion();
         NotifyPageChanged();
     }
 
