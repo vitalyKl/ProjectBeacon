@@ -1,0 +1,66 @@
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject TaskDetailState State
+@inject TaskReviewersState ReviewersState
+
+<MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-3">
+    <MudText Typo="Typo.subtitle1">@L["Reviewers"]</MudText>
+    @if (ReviewersState.ReviewersLoadFailed)
+    {
+        @* A failed reviewer-list fetch must not render as a loaded empty list: the
+           state is unknown, so the panel says so and offers a retry. *@
+        <MudAlert Severity="Severity.Warning" Dense="true" data-testid="reviewer-load-failed">
+            @L["ReviewerLoadFailed"]
+            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ReviewersState.OnRetryReviewers"
+                       Disabled="State.Busy">@L["Retry"]</MudButton>
+        </MudAlert>
+    }
+    else if (ReviewersState.Reviewers is null)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="@L["Loading"]" />
+    }
+    else
+    {
+        @foreach (var assignment in ReviewersState.Reviewers.Where(row => row.RevokedAt is null)
+                     .OrderBy(row => row.AssignedAt))
+        {
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mb-1">
+                <MudText Typo="Typo.body2">@ReviewersState.ReviewerLogin(assignment)</MudText>
+                @if (State.IsAdmin)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+                               data-testid="revoke-reviewer"
+                               OnClick="@(() => ReviewersState.OnRevokeReviewer(assignment.ReviewerUserId))"
+                               Disabled="State.Busy">@L["Revoke"]</MudButton>
+                }
+            </MudStack>
+        }
+        @if (State.IsAdmin)
+        {
+            @if (ReviewersState.MembersLoadFailed)
+            {
+                @* A member-list fault must not render as a healthy empty dropdown. *@
+                <MudAlert Severity="Severity.Warning" Dense="true" data-testid="member-load-failed">
+                    @L["MemberLoadFailed"]
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ReviewersState.OnRetryReviewers"
+                               Disabled="State.Busy">@L["Retry"]</MudButton>
+                </MudAlert>
+            }
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-2">
+                <MudSelect T="Guid?" Value="ReviewersState.AssigneeUserId" ValueChanged="ReviewersState.OnAssigneeChanged"
+                           Label="@L["AssignReviewer"]" Dense="true" Margin="Margin.Dense"
+                           Style="min-width:220px;">
+                    @foreach (var member in ReviewersState.MemberCandidates())
+                    {
+                        <MudSelectItem T="Guid?" Value="member.UserId">
+                            @(member.Login ?? member.Email ?? member.UserId.ToString("D"))
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+                <MudButton Variant="Variant.Outlined" data-testid="assign-reviewer"
+                           OnClick="ReviewersState.OnAssignReviewer" Disabled="State.Busy || ReviewersState.AssigneeUserId is null">
+                    @L["Assign"]
+                </MudButton>
+            </MudStack>
+        }
+    }
+</MudPaper>
