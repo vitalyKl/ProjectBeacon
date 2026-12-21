@@ -300,17 +300,17 @@ internal sealed class TaskDetailState : IDisposable
     public string HeroStateClass => _pipeline?.Sessions.Any(x => x.Status == SessionStatus.WaitingForUser) == true || HasStaleActiveSession
         ? "is-warning"
         : _pipeline?.Stage switch
-    {
-        TaskPipelineStage.Reviewing or TaskPipelineStage.ReopenedForRevision => "is-warning",
-        TaskPipelineStage.Approved or TaskPipelineStage.Closed => "is-success",
-        TaskPipelineStage.Executing or TaskPipelineStage.Planning => "is-info",
-        _ => _task?.Status switch
         {
-            "Done" => "is-success",
-            "InProgress" => "is-info",
-            _ => ""
-        }
-    };
+            TaskPipelineStage.Reviewing or TaskPipelineStage.ReopenedForRevision => "is-warning",
+            TaskPipelineStage.Approved or TaskPipelineStage.Closed => "is-success",
+            TaskPipelineStage.Executing or TaskPipelineStage.Planning => "is-info",
+            _ => _task?.Status switch
+            {
+                "Done" => "is-success",
+                "InProgress" => "is-info",
+                _ => ""
+            }
+        };
 
     public string HeroStateLabel
     {
@@ -361,7 +361,9 @@ internal sealed class TaskDetailState : IDisposable
         Reset();
         var generation = CurrentGeneration;
 
+#pragma warning disable BL0013 // The original page made this identical once-at-init call; it re-runs on every page initialization (every navigation), matching the original behavior. Subscribing to AuthenticationStateChanged would be a behavior change, out of scope for the split.
         var auth = await Auth.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
         if (CurrentGeneration != generation)
             return;
         _userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
@@ -482,8 +484,11 @@ internal sealed class TaskDetailState : IDisposable
                             _gitSyncRestoreErrorMessage = null;
                         }
 
-                        if (current.Success && current.Value is { Status:
-                            WorkstationCommandStatus.Succeeded or WorkstationCommandStatus.Failed or WorkstationCommandStatus.Cancelled } terminal)
+                        if (current.Success && current.Value is
+                            {
+                                Status:
+                            WorkstationCommandStatus.Succeeded or WorkstationCommandStatus.Failed or WorkstationCommandStatus.Cancelled
+                            } terminal)
                         {
                             _gitSyncCommandId = null;
                             _gitSyncProjectId = null;
