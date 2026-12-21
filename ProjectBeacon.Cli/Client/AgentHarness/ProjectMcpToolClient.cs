@@ -23,7 +23,7 @@ internal static class ProjectMcpToolClient
         Action<string>? log,
         CancellationToken ct)
     {
-        var beacon = await McpStdioClient.StartAsync(authorization, ct);
+        var beacon = await McpStdioClient.StartAsync(authorization, ct, log);
         var clients = new List<(string Name, IMcpToolClient Client)>();
         var aliases = new Dictionary<string, (IMcpToolClient Client, string OriginalName, string ServerName)>(StringComparer.Ordinal);
         var tools = new JsonArray();

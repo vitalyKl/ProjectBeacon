@@ -22,13 +22,15 @@ internal sealed class McpStdioClient : IMcpToolClient
     private readonly SemaphoreSlim _write = new(1, 1);
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonObject>> _pending = new();
     private readonly Task _readerTask;
+    private readonly Action<string>? _log;
     private Exception? _readerFailure;
     private int _nextId;
     private volatile bool _disposed;
 
-    private McpStdioClient(Process process)
+    private McpStdioClient(Process process, Action<string>? log = null)
     {
         _process = process;
+        _log = log;
         _readerTask = ReadResponsesAsync();
         _ = DrainStandardErrorAsync(process);
     }
@@ -37,7 +39,8 @@ internal sealed class McpStdioClient : IMcpToolClient
 
     public static async Task<McpStdioClient> StartAsync(
         AgentHarnessAuthorization authorization,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action<string>? log = null)
     {
         if (authorization.ExpiresAt <= DateTime.UtcNow)
             throw new InvalidOperationException("The native harness authorization has expired.");
@@ -60,7 +63,7 @@ internal sealed class McpStdioClient : IMcpToolClient
                 ex);
         }
 
-        var client = new McpStdioClient(process);
+        var client = new McpStdioClient(process, log);
         try
         {
             await client.InitializeAsync(ct);
@@ -260,6 +263,17 @@ internal sealed class McpStdioClient : IMcpToolClient
                 catch (JsonException ex)
                 {
                     throw new InvalidDataException("The local MCP server returned invalid JSON-RPC data.", ex);
+                }
+
+                if (response is not null
+                    && response["id"] is null
+                    && response["method"] is JsonValue methodValue
+                    && methodValue.TryGetValue<string>(out var method)
+                    && string.Equals(method, "notifications/tools/list_changed", StringComparison.Ordinal))
+                {
+                    // The session keeps the catalog it initialized with by design; log the fact
+                    // so an operator can tell a stale catalog from a server that changed tools.
+                    _log?.Invoke("The local MCP server reported notifications/tools/list_changed; this session keeps the tool catalog it initialized with. Changes apply from the next session.");
                 }
 
                 if (response is null

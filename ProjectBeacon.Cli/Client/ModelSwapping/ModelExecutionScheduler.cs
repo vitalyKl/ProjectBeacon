@@ -136,7 +136,16 @@ internal sealed class ModelExecutionScheduler
                 var result = await pending.WaitAsync(ct).ConfigureAwait(false);
                 Task activation;
                 lock (_sync)
+                {
+                    // The resume callback marks the ticket ready synchronously before the form
+                    // completes its task. A ticket still waiting at this point means that call
+                    // was lost: the activation signal would never fire, so fail with an explicit
+                    // diagnostic instead of hanging until cancellation.
+                    if (ticket.State == TicketState.Waiting)
+                        throw new InvalidOperationException(
+                            "The user-input form completed its task without marking the execution ticket ready; the model swap queue would never resume this task.");
                     activation = ticket.ActiveSignal.Task;
+                }
                 await activation.WaitAsync(ct).ConfigureAwait(false);
                 return result;
             }

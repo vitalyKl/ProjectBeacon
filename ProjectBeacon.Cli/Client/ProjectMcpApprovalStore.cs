@@ -95,31 +95,50 @@ internal static class ProjectMcpApprovalStore
                 $"{entry.ProjectId:D}  {entry.ServerName}  {entry.ApprovalFingerprint}  approved {entry.ApprovedAt:O}")
             .ToArray();
 
+    private sealed record ReadCache(string Path, DateTime LastWriteUtc, Document Document);
+
+    private static readonly object _cacheSync = new();
+    private static ReadCache? _cache;
+
     private static Document Read()
     {
         var directory = EnsurePrivateDirectory();
         var path = Path.Combine(directory, "project-mcp-approvals.json");
-        if (!File.Exists(path))
-            return new Document(1, []);
-        if (!OperatingSystem.IsWindows())
+        lock (_cacheSync)
         {
-            var mode = File.GetUnixFileMode(path);
-            var forbidden = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
-                | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
-            if ((mode & forbidden) != 0)
-                throw new InvalidDataException(
-                    $"Local MCP approval file '{path}' is accessible by other users. Restrict its mode to 600 before using it.");
-        }
-        try
-        {
-            var document = JsonSerializer.Deserialize<Document>(File.ReadAllText(path), JsonOptions);
-            if (document is null || document.Version != 1 || document.Approvals is null)
-                throw new InvalidDataException("Local MCP approval file has an unsupported format.");
-            return document;
-        }
-        catch (JsonException exception)
-        {
-            throw new InvalidDataException($"Could not read local MCP approvals at '{path}'. The file was not overwritten.", exception);
+            if (!File.Exists(path))
+            {
+                _cache = null;
+                return new Document(1, []);
+            }
+            if (!OperatingSystem.IsWindows())
+            {
+                var mode = File.GetUnixFileMode(path);
+                var forbidden = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+                    | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+                if ((mode & forbidden) != 0)
+                    throw new InvalidDataException(
+                        $"Local MCP approval file '{path}' is accessible by other users. Restrict its mode to 600 before using it.");
+            }
+            var lastWriteUtc = File.GetLastWriteTimeUtc(path);
+            // Heartbeats report the approvals every tick; serving an unchanged file from the
+            // cache keeps the deserialization off the hot path. The mode check above still runs
+            // on every read. Writes replace the file, which changes its write time and
+            // invalidates the cache.
+            if (_cache is not null && _cache.Path == path && _cache.LastWriteUtc == lastWriteUtc)
+                return _cache.Document;
+            try
+            {
+                var document = JsonSerializer.Deserialize<Document>(File.ReadAllText(path), JsonOptions);
+                if (document is null || document.Version != 1 || document.Approvals is null)
+                    throw new InvalidDataException("Local MCP approval file has an unsupported format.");
+                _cache = new ReadCache(path, lastWriteUtc, document);
+                return document;
+            }
+            catch (JsonException exception)
+            {
+                throw new InvalidDataException($"Could not read local MCP approvals at '{path}'. The file was not overwritten.", exception);
+            }
         }
     }
 

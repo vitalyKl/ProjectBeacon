@@ -168,6 +168,67 @@ public sealed class ClientStoreTests : IDisposable
     }
 
     [Fact]
+    public void WorkstationSettings_TryRead_CachesByWriteTime_AndReloadsAfterChange()
+    {
+        var file = Path.Combine(_dir, "workstation-cache.json");
+        File.WriteAllText(file, """{"agentRuntime":"maf"}""");
+
+        var (first, firstError) = WorkstationSettings.TryRead(file);
+        Assert.Null(firstError);
+        Assert.Equal("maf", first.AgentRuntime);
+
+        var (second, secondError) = WorkstationSettings.TryRead(file);
+        Assert.Null(secondError);
+        Assert.NotSame(first, second); // Unchanged file: the cached parse is served as a copy.
+        Assert.Equal("maf", second.AgentRuntime);
+
+        Thread.Sleep(20);
+        File.WriteAllText(file, """{"agentRuntime":"native"}""");
+
+        var (third, thirdError) = WorkstationSettings.TryRead(file);
+        Assert.Null(thirdError);
+        Assert.Equal("native", third.AgentRuntime);
+    }
+
+    [Fact]
+    public void WorkstationSettings_TryRead_ParseErrorsAreNotCached_AndReloadsAfterRepair()
+    {
+        var file = Path.Combine(_dir, "workstation-corrupt.json");
+        File.WriteAllText(file, "<html></html>");
+
+        var (settings, error) = WorkstationSettings.TryRead(file);
+        Assert.NotNull(error);
+
+        var (settings2, error2) = WorkstationSettings.TryRead(file);
+        Assert.NotSame(settings, settings2);
+        Assert.Equal(error, error2);
+
+        Thread.Sleep(20);
+        File.WriteAllText(file, """{"agentRuntime":"native"}""");
+
+        var (repaired, repairedError) = WorkstationSettings.TryRead(file);
+        Assert.Null(repairedError);
+        Assert.Equal("native", repaired.AgentRuntime);
+    }
+
+    [Fact]
+    public void WorkstationSettings_TryRead_MutationOfReturnedInstance_DoesNotLeakIntoTheCache()
+    {
+        var file = Path.Combine(_dir, "workstation-phantom.json");
+        File.WriteAllText(file, """{"agentRuntime":"maf"}""");
+
+        var (first, firstError) = WorkstationSettings.TryRead(file);
+        Assert.Null(firstError);
+        first.ModelsRoot = @"D:\phantom"; // A SaveWorkstation-style caller mutates, then aborts.
+
+        var (second, secondError) = WorkstationSettings.TryRead(file);
+        Assert.Null(secondError);
+        Assert.NotSame(first, second);
+        Assert.Null(second.ModelsRoot); // The aborted mutation never reaches the cached parse.
+        Assert.Equal("maf", second.AgentRuntime);
+    }
+
+    [Fact]
     public void WorkstationSettings_Save_Atomic_LeavesNoTempFiles()
     {
         var file = Path.Combine(_dir, "workstation.json");
