@@ -1,0 +1,36 @@
+namespace ProjectBeacon.Application.Proposals;
+
+using Domain.Enums;
+
+public sealed record ProposalDto(
+    Guid Id,
+    Guid ProjectId,
+    Guid? TaskId,
+    Guid? SubtaskId,
+    Guid? SessionId,
+    ContentTargetKind TargetKind,
+    Guid TargetId,
+    ProposalOperation Operation,
+    int BaseRevision,
+    string BaseHash,
+    string PayloadJson,
+    string RationaleMarkdown,
+    ProposalStatus Status,
+    string AuthorKind,
+    Guid? AuthorUserId,
+    Guid? AuthorTokenId,
+    string? AuthorProfileKey,
+    string? AuthorRole,
+    DateTime CreatedAt,
+    DateTime ExpiresAt,
+    DateTime? DecidedAt,
+    Guid? DecidedByUserId,
+    string? DecisionNote,
+    string? AcceptedPayloadJson,
+    int? AppliedRevision,
+    int? ConflictRevision,
+    string? ConflictReason,
+    Guid? SupersededById,
+    int StateRevision,
+    Guid? ApplyCommandId = null,
+    string? AuthorModel = null);
