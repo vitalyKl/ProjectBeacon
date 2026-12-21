@@ -62,7 +62,7 @@ git-кластера (F11) и диспетчера (F10) — резать по �
 | Приоритет | Цель | Слой | Размер / метрики | План разделения | Статус |
 |---|---|---|---|---|---|
 | P1 | TaskDetail.razor | Web | 2 515 строк; 44 @inject; 118 методов; @code 1 882 | TaskDetailState (scoped) + по state-сервису на вкладку; страница ≈300 строк | план |
-| P1 | DeviceRemoteLandingReconciliationHandler | Application | 880 строк под один класс (~780 тела) | Шаги конвейера «сверка → сравнение → применение → отчёт» | план |
+| P1 | DeviceRemoteLandingReconciliationHandler | Application | 880 строк под один класс (~780 тела) | Шаги конвейера «сверка → сравнение → применение → отчёт» | закрыт (#642) |
 | P2 | ProposalCommands.cs | Application | 1 854 строки; 6 хендлеров; CreateProposalHandler ≈620, AcceptProposalHandler ≈350 | Один хендлер — один файл; общие проверки политик в общий сервис | план |
 | P2 | ProjectManage.razor | Web | 1 783 строки; 29 @inject; 93 метода | Секции (модели, станции, MCP) в дочерние компоненты | план |
 | P2 | PipelineSupport.cs | Application | 943 строки; статический класс-ящик | Мапперы, wire-типы и поддержка по смыслу в отдельные файлы | план |
