@@ -19,7 +19,7 @@ internal sealed class TaskReviewersState
     private readonly AssignTaskReviewerHandler AssignReviewer;
     private readonly RevokeTaskReviewerHandler RevokeReviewer;
     private readonly GetProjectMembersHandler ListProjectMembers;
-    private readonly ILogger<TaskReviewersState> Logger;
+    private readonly ILogger<TaskDetail> Logger;
     private readonly IStringLocalizer<ProjectBeacon.Web.Resources.Web> L;
     private readonly IUiNotificationService Notifications;
 
@@ -29,7 +29,7 @@ internal sealed class TaskReviewersState
         AssignTaskReviewerHandler assignReviewer,
         RevokeTaskReviewerHandler revokeReviewer,
         GetProjectMembersHandler listProjectMembers,
-        ILogger<TaskReviewersState> logger,
+        ILogger<TaskDetail> logger,
         IStringLocalizer<ProjectBeacon.Web.Resources.Web> l,
         IUiNotificationService notifications)
     {

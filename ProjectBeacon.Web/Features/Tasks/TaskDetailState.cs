@@ -64,7 +64,7 @@ internal sealed class TaskDetailState : IDisposable
     private readonly ChangeTaskStatusHandler ChangeStatus;
     private readonly AuthenticationStateProvider Auth;
     private readonly IStringLocalizer<ProjectBeacon.Web.Resources.Web> L;
-    private readonly ILogger<TaskDetailState> Logger;
+    private readonly ILogger<TaskDetail> Logger;
     private readonly IDialogService Dialogs;
     private readonly NavigationManager Navigation;
     private readonly IUiNotificationService Notifications;
@@ -101,7 +101,7 @@ internal sealed class TaskDetailState : IDisposable
         ChangeTaskStatusHandler changeStatus,
         AuthenticationStateProvider auth,
         IStringLocalizer<ProjectBeacon.Web.Resources.Web> l,
-        ILogger<TaskDetailState> logger,
+        ILogger<TaskDetail> logger,
         IDialogService dialogs,
         NavigationManager navigation,
         IUiNotificationService notifications)
