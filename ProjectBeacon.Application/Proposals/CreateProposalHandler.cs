@@ -369,7 +369,7 @@ public sealed class CreateProposalHandler : ICommandHandler<CreateProposalComman
                                 proposalId: proposal.Id);
 
                         proposal.AutoAccept(appliedRevision, command.Request.PayloadJson, now);
-                        StageAudit(db, command.Actor, proposal, projectOrgId, "proposal.auto_accepted", ProposalStatus.Accepted);
+                        ProposalCommandPolicy.StageAudit(_auditWriter, db, command.Actor, proposal, projectOrgId, "proposal.auto_accepted", ProposalStatus.Accepted);
                         autoAccepted = true;
                     }
                 }
@@ -390,7 +390,7 @@ public sealed class CreateProposalHandler : ICommandHandler<CreateProposalComman
                     foreach (var item in previous)
                     {
                         item.Supersede(proposal.Id, now);
-                        StageAudit(db, command.Actor, item, projectOrgId, "proposal.superseded", ProposalStatus.Superseded);
+                        ProposalCommandPolicy.StageAudit(_auditWriter, db, command.Actor, item, projectOrgId, "proposal.superseded", ProposalStatus.Superseded);
                     }
                     if (previous.Count > 0)
                         await db.SaveChangesAsync(ct);
@@ -424,9 +424,9 @@ public sealed class CreateProposalHandler : ICommandHandler<CreateProposalComman
                 }
 
                 db.Proposals.Add(proposal);
-                StageAudit(db, command.Actor, proposal, projectOrgId, "proposal.created", proposal.Status);
+                ProposalCommandPolicy.StageAudit(_auditWriter, db, command.Actor, proposal, projectOrgId, "proposal.created", proposal.Status);
                 if (proposal.Status == ProposalStatus.Conflicted)
-                    StageAudit(db, command.Actor, proposal, projectOrgId, "proposal.conflicted", ProposalStatus.Conflicted);
+                    ProposalCommandPolicy.StageAudit(_auditWriter, db, command.Actor, proposal, projectOrgId, "proposal.conflicted", ProposalStatus.Conflicted);
                 await CustomerAttentionStager.StageProposalTransitionAsync(db, proposal, projectOrgId, now, ct);
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
@@ -489,7 +489,7 @@ public sealed class CreateProposalHandler : ICommandHandler<CreateProposalComman
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         if (existing.Expire(now))
         {
-            var orgId = await AcceptProposalHandler.GetOrgIdAsync(db, command.ProjectId, ct);
+            var orgId = await ProposalCommandPolicy.GetOrgIdAsync(db, command.ProjectId, ct);
             if (orgId is null)
                 return Result.Failure<ProposalDto>("Project not found.");
 
@@ -624,25 +624,6 @@ public sealed class CreateProposalHandler : ICommandHandler<CreateProposalComman
         && existing.TaskId == taskId
         && existing.SubtaskId == subtaskId
         && existing.SessionId == sessionId;
-
-    private void StageAudit(
-        IBeaconDb db,
-        ActorContext actor,
-        Proposal proposal,
-        Guid orgId,
-        string action,
-        ProposalStatus status)
-    {
-        var audit = AuditEventFactory.ForActor(
-            actor,
-            action,
-            "Proposal",
-            proposal.Id.ToString("D"),
-            orgId,
-            proposal.ProjectId,
-            detailsJson: JsonSerializer.Serialize(new { newState = status.ToString() }));
-        _auditWriter.Stage(db, audit);
-    }
 
     private sealed record ProposalAuthorScope(
         bool Success,

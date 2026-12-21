@@ -106,7 +106,7 @@ public sealed class ListOwnProposalsHandler
             && proposal.ExpiresAt <= now).ToArray();
         if (expired.Length > 0)
         {
-            var orgId = await AcceptProposalHandler.GetOrgIdAsync(db, projectId, ct);
+            var orgId = await ProposalCommandPolicy.GetOrgIdAsync(db, projectId, ct);
             if (orgId is null)
                 return Result.Failure<IReadOnlyList<OwnProposalDto>>("Project not found.");
             var systemActor = new ActorContext(

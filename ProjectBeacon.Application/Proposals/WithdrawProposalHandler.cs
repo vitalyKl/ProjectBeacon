@@ -114,19 +114,19 @@ public sealed class WithdrawProposalHandler
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         if (proposal.Expire(now))
         {
-            var expiryOrg = await AcceptProposalHandler.GetOrgIdAsync(db, proposal.ProjectId, ct);
+            var expiryOrg = await ProposalCommandPolicy.GetOrgIdAsync(db, proposal.ProjectId, ct);
             if (expiryOrg is null)
                 return Result.Failure<ProposalDto>("Project not found.");
-            StageAudit(db, command.Actor, proposal, expiryOrg.Value, "proposal.expired", ProposalStatus.Expired);
+            ProposalCommandPolicy.StageAudit(_auditWriter, db, command.Actor, proposal, expiryOrg.Value, "proposal.expired", ProposalStatus.Expired);
             await db.SaveChangesAsync(ct);
             return Result.Failure<ProposalDto>("Proposal has expired.", ErrorKind.Conflict);
         }
 
-        var orgId = await AcceptProposalHandler.GetOrgIdAsync(db, proposal.ProjectId, ct);
+        var orgId = await ProposalCommandPolicy.GetOrgIdAsync(db, proposal.ProjectId, ct);
         if (orgId is null)
             return Result.Failure<ProposalDto>("Project not found.");
         proposal.Withdraw(now);
-        StageAudit(db, command.Actor, proposal, orgId.Value, "proposal.withdrawn", ProposalStatus.Withdrawn);
+        ProposalCommandPolicy.StageAudit(_auditWriter, db, command.Actor, proposal, orgId.Value, "proposal.withdrawn", ProposalStatus.Withdrawn);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -136,13 +136,5 @@ public sealed class WithdrawProposalHandler
         {
             return Result.Failure<ProposalDto>("The proposal changed while it was being withdrawn. Refresh and retry.", ErrorKind.Conflict);
         }
-    }
-
-    private void StageAudit(IBeaconDb db, ActorContext actor, Proposal proposal, Guid orgId, string action, ProposalStatus status)
-    {
-        var audit = AuditEventFactory.ForActor(actor, action, "Proposal", proposal.Id.ToString("D"),
-            orgId, proposal.ProjectId,
-            detailsJson: JsonSerializer.Serialize(new { newState = status.ToString() }));
-        _auditWriter.Stage(db, audit);
     }
 }

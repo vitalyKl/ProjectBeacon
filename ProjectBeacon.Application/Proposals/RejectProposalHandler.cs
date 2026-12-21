@@ -69,15 +69,15 @@ public sealed class RejectProposalHandler
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         if (proposal.Expire(now))
         {
-            var expiredOrgId = await AcceptProposalHandler.GetOrgIdAsync(db, proposal.ProjectId, ct);
+            var expiredOrgId = await ProposalCommandPolicy.GetOrgIdAsync(db, proposal.ProjectId, ct);
             if (expiredOrgId is null)
                 return Result.Failure<ProposalDto>("Project not found.");
-            StageAudit(db, command.Actor, proposal, expiredOrgId.Value, "proposal.expired", ProposalStatus.Expired);
+            ProposalCommandPolicy.StageAudit(_auditWriter, db, command.Actor, proposal, expiredOrgId.Value, "proposal.expired", ProposalStatus.Expired);
             await db.SaveChangesAsync(ct);
             return Result.Failure<ProposalDto>("Proposal has expired.", ErrorKind.Conflict);
         }
 
-        var orgId = await AcceptProposalHandler.GetOrgIdAsync(db, proposal.ProjectId, ct);
+        var orgId = await ProposalCommandPolicy.GetOrgIdAsync(db, proposal.ProjectId, ct);
         if (orgId is null)
             return Result.Failure<ProposalDto>("Project not found.");
         try
@@ -89,7 +89,7 @@ public sealed class RejectProposalHandler
             return Result.Failure<ProposalDto>(exception.Message);
         }
 
-        StageAudit(db, command.Actor, proposal, orgId.Value, "proposal.rejected", ProposalStatus.Rejected);
+        ProposalCommandPolicy.StageAudit(_auditWriter, db, command.Actor, proposal, orgId.Value, "proposal.rejected", ProposalStatus.Rejected);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -101,13 +101,5 @@ public sealed class RejectProposalHandler
         {
             return Result.Failure<ProposalDto>("The proposal changed while it was being rejected. Refresh and retry.", ErrorKind.Conflict);
         }
-    }
-
-    private void StageAudit(IBeaconDb db, ActorContext actor, Proposal proposal, Guid orgId, string action, ProposalStatus status)
-    {
-        var audit = AuditEventFactory.ForActor(actor, action, "Proposal", proposal.Id.ToString("D"),
-            orgId, proposal.ProjectId,
-            detailsJson: JsonSerializer.Serialize(new { newState = status.ToString() }));
-        _auditWriter.Stage(db, audit);
     }
 }

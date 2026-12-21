@@ -53,7 +53,7 @@ public sealed class ListProposalsHandler
             return Result.Forbidden<IReadOnlyList<ProposalDto>>("Project membership is required to view proposals.");
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
-        var orgId = await AcceptProposalHandler.GetOrgIdAsync(db, query.ProjectId, ct);
+        var orgId = await ProposalCommandPolicy.GetOrgIdAsync(db, query.ProjectId, ct);
         if (orgId is null)
             return Result.Failure<IReadOnlyList<ProposalDto>>("Project not found.");
 

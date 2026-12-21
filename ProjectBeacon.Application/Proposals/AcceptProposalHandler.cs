@@ -115,13 +115,13 @@ public sealed class AcceptProposalHandler
                     return Result.Failure<ProposalDto>($"Proposal cannot be accepted in status {proposal.Status}.");
 
                 var now = _timeProvider.GetUtcNow().UtcDateTime;
-                var orgId = await GetOrgIdAsync(db, proposal.ProjectId, ct);
+                var orgId = await ProposalCommandPolicy.GetOrgIdAsync(db, proposal.ProjectId, ct);
                 if (orgId is null)
                     return Result.Failure<ProposalDto>("Project not found.");
 
                 if (proposal.Expire(now))
                 {
-                    StageAudit(db, command.Actor, proposal, orgId.Value, "proposal.expired", ProposalStatus.Expired);
+                    ProposalCommandPolicy.StageAudit(_auditWriter, db, command.Actor, proposal, orgId.Value, "proposal.expired", ProposalStatus.Expired);
                     await db.SaveChangesAsync(ct);
                     await transaction.CommitAsync(ct);
                     return Result.Failure<ProposalDto>("Proposal has expired.", ErrorKind.Conflict);
@@ -160,7 +160,7 @@ public sealed class AcceptProposalHandler
                         milestone.Revision,
                         command.AcceptedPayloadJson,
                         now);
-                    StageAudit(db, command.Actor, proposal, orgId.Value,
+                    ProposalCommandPolicy.StageAudit(_auditWriter, db, command.Actor, proposal, orgId.Value,
                         "proposal.accepted", ProposalStatus.Accepted);
                     await db.SaveChangesAsync(ct);
                     await transaction.CommitAsync(ct);
@@ -314,7 +314,7 @@ public sealed class AcceptProposalHandler
                 proposal.Accept(command.Actor.UserId.Value, appliedRevision,
                     proposal.Operation == ProposalOperation.Delete ? null : command.AcceptedPayloadJson,
                     now);
-                StageAudit(db, command.Actor, proposal, orgId.Value, "proposal.accepted", ProposalStatus.Accepted);
+                ProposalCommandPolicy.StageAudit(_auditWriter, db, command.Actor, proposal, orgId.Value, "proposal.accepted", ProposalStatus.Accepted);
                 await db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
                 decisionTaskId = proposal.TaskId;
@@ -353,7 +353,7 @@ public sealed class AcceptProposalHandler
         CancellationToken ct)
     {
         proposal.MarkConflicted(actualRevision, reason, now);
-        StageAudit(db, actor, proposal, orgId, "proposal.conflicted", ProposalStatus.Conflicted);
+        ProposalCommandPolicy.StageAudit(_auditWriter, db, actor, proposal, orgId, "proposal.conflicted", ProposalStatus.Conflicted);
         await CustomerAttentionStager.StageProposalTransitionAsync(db, proposal, orgId, now, ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -361,16 +361,4 @@ public sealed class AcceptProposalHandler
             $"Proposal is conflicted ({reason}); current revision is {actualRevision?.ToString() ?? "missing"}.",
             ErrorKind.Conflict);
     }
-
-    private void StageAudit(IBeaconDb db, ActorContext actor, Proposal proposal, Guid orgId, string action, ProposalStatus status)
-    {
-        var audit = AuditEventFactory.ForActor(actor, action, "Proposal", proposal.Id.ToString("D"),
-            orgId, proposal.ProjectId,
-            detailsJson: JsonSerializer.Serialize(new { newState = status.ToString() }));
-        _auditWriter.Stage(db, audit);
-    }
-
-    internal static async Task<Guid?> GetOrgIdAsync(IBeaconDb db, Guid projectId, CancellationToken ct) =>
-        await db.Projects.Where(project => project.Id == projectId)
-            .Select(project => (Guid?)project.OrgId).FirstOrDefaultAsync(ct);
 }
