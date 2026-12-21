@@ -7,10 +7,8 @@ using Microsoft.Extensions.Logging;
 using MudBlazor;
 using ProjectBeacon.Application.Authorization;
 using ProjectBeacon.Application.Common;
-using ProjectBeacon.Application.Context;
 using ProjectBeacon.Application.Devices;
 using ProjectBeacon.Application.Milestones;
-using ProjectBeacon.Application.Proposals;
 using ProjectBeacon.Application.Projects;
 using ProjectBeacon.Application.Tasks;
 using ProjectBeacon.Domain.Enums;
@@ -47,12 +45,6 @@ internal sealed class TaskDetailState : IDisposable
     private readonly EnqueueProjectGitSyncHandler EnqueueGitSync;
     private readonly GetProjectGitSyncCommandHandler GetGitSyncCommand;
     private readonly CancelPendingProjectGitSyncCommandHandler CancelGitSync;
-    private readonly ListProposalsHandler ListProposals;
-    private readonly ListContentVersionsHandler ListContentVersions;
-    private readonly RestoreContentVersionHandler RestoreContentVersion;
-    private readonly WorkspaceIndexHandler WorkspaceIndex;
-    private readonly WorkspaceReadHandler WorkspaceRead;
-    private readonly WorkspaceWriteHandler WorkspaceWrite;
     private readonly StartPipelineHandler StartPipeline;
     private readonly StartActorSessionHandler StartActorSession;
     private readonly LaunchSessionHandler LaunchSession;
@@ -63,10 +55,6 @@ internal sealed class TaskDetailState : IDisposable
     private readonly RestartPipelineHandler RestartPipeline;
     private readonly DeleteTaskHandler DeleteTask;
     private readonly GetTaskDetailPermissionsHandler GetTaskPermissions;
-    private readonly ListTaskReviewerAssignmentsHandler ListReviewers;
-    private readonly AssignTaskReviewerHandler AssignReviewer;
-    private readonly RevokeTaskReviewerHandler RevokeReviewer;
-    private readonly GetProjectMembersHandler ListProjectMembers;
     private readonly StartReviewHandler StartReview;
     private readonly ListTaskStepsHandler ListSteps;
     private readonly ListTaskPhasesHandler ListPhases;
@@ -94,12 +82,6 @@ internal sealed class TaskDetailState : IDisposable
         EnqueueProjectGitSyncHandler enqueueGitSync,
         GetProjectGitSyncCommandHandler getGitSyncCommand,
         CancelPendingProjectGitSyncCommandHandler cancelGitSync,
-        ListProposalsHandler listProposals,
-        ListContentVersionsHandler listContentVersions,
-        RestoreContentVersionHandler restoreContentVersion,
-        WorkspaceIndexHandler workspaceIndex,
-        WorkspaceReadHandler workspaceRead,
-        WorkspaceWriteHandler workspaceWrite,
         StartPipelineHandler startPipeline,
         StartActorSessionHandler startActorSession,
         LaunchSessionHandler launchSession,
@@ -110,10 +92,6 @@ internal sealed class TaskDetailState : IDisposable
         RestartPipelineHandler restartPipeline,
         DeleteTaskHandler deleteTask,
         GetTaskDetailPermissionsHandler getTaskPermissions,
-        ListTaskReviewerAssignmentsHandler listReviewers,
-        AssignTaskReviewerHandler assignReviewer,
-        RevokeTaskReviewerHandler revokeReviewer,
-        GetProjectMembersHandler listProjectMembers,
         StartReviewHandler startReview,
         ListTaskStepsHandler listSteps,
         ListTaskPhasesHandler listPhases,
@@ -140,12 +118,6 @@ internal sealed class TaskDetailState : IDisposable
         EnqueueGitSync = enqueueGitSync;
         GetGitSyncCommand = getGitSyncCommand;
         CancelGitSync = cancelGitSync;
-        ListProposals = listProposals;
-        ListContentVersions = listContentVersions;
-        RestoreContentVersion = restoreContentVersion;
-        WorkspaceIndex = workspaceIndex;
-        WorkspaceRead = workspaceRead;
-        WorkspaceWrite = workspaceWrite;
         StartPipeline = startPipeline;
         StartActorSession = startActorSession;
         LaunchSession = launchSession;
@@ -156,10 +128,6 @@ internal sealed class TaskDetailState : IDisposable
         RestartPipeline = restartPipeline;
         DeleteTask = deleteTask;
         GetTaskPermissions = getTaskPermissions;
-        ListReviewers = listReviewers;
-        AssignReviewer = assignReviewer;
-        RevokeReviewer = revokeReviewer;
-        ListProjectMembers = listProjectMembers;
         StartReview = startReview;
         ListSteps = listSteps;
         ListPhases = listPhases;
@@ -181,13 +149,29 @@ internal sealed class TaskDetailState : IDisposable
 
     public Guid TaskId { get; set; }
 
+    /// <summary>
+    /// Per-tab state services, wired by the page in OnInitialized before the first load.
+    /// The shared load path (Reload/recovery/poll) drives their reloads; the wiring is
+    /// deterministic, so the null-conditional calls below always run.
+    /// </summary>
+    public TaskWorkspaceState? Workspace { get; set; }
+    public TaskReviewersState? Reviewers { get; set; }
+    public TaskProposalsState? Proposals { get; set; }
+    public TaskContentHistoryState? ContentHistory { get; set; }
+
     public TaskItemDto? Task => _task;
     public TaskVersionImpactDto? VersionImpact => _versionImpact;
     public bool ReleaseManagementEnabled => _releaseManagementEnabled;
     public string? TaskLoadErrorMessage => _taskLoadErrorMessage;
     public TaskItemStatus Status => _status;
     public bool Loading => _loading;
-    public bool Busy => _busy;
+
+    public bool Busy
+    {
+        get => _busy;
+        set => _busy = value;
+    }
+
     public PipelineStateDto? Pipeline => _pipeline;
     public Guid? SelectedPipelineDeviceId => _selectedPipelineDeviceId;
     public string? PipelineRefreshErrorMessage => _pipelineRefreshErrorMessage;
@@ -201,6 +185,7 @@ internal sealed class TaskDetailState : IDisposable
     public Guid? GitSyncCommandId => _gitSyncCommandId;
     public string? GitSyncRestoreErrorMessage => _gitSyncRestoreErrorMessage;
     public bool IsAdmin => _isAdmin;
+    public ActorContext ActorContext => _actorContext;
     public List<TaskStepDto> Steps => _steps;
     public List<TaskPhaseDto> Phases => _phases;
     public Guid? OpenPhaseId => _openPhaseId;
@@ -211,46 +196,11 @@ internal sealed class TaskDetailState : IDisposable
         set => _stepTitle = value;
     }
 
-    public IReadOnlyList<TaskReviewerAssignmentDto>? Reviewers => _reviewers;
-    public bool ReviewersLoadFailed => _reviewersLoadFailed;
-    public bool MembersLoadFailed => _membersLoadFailed;
-    public Guid? AssigneeUserId => _assigneeUserId;
-    public List<ProposalDto> TaskProposals => _taskProposals;
-    public List<ContentVersionDto> TaskContentHistory => _taskContentHistory;
-    public bool ShowTaskContentHistory => _showTaskContentHistory;
-    public bool TaskHistoryLoading => _taskHistoryLoading;
-    public List<TaskWorkspaceSectionSummaryDto> WorkspaceSections => _workspaceSections;
-    public TaskWorkspaceSectionDto? SelectedWorkspace => _selectedWorkspace;
-
-    public string WorkspaceKey
-    {
-        get => _workspaceKey;
-        set => _workspaceKey = value;
-    }
-
-    public string WorkspaceTitle
-    {
-        get => _workspaceTitle;
-        set => _workspaceTitle = value;
-    }
-
-    public string WorkspaceAbstract
-    {
-        get => _workspaceAbstract;
-        set => _workspaceAbstract = value;
-    }
-
-    public string WorkspaceContent
-    {
-        get => _workspaceContent;
-        set => _workspaceContent = value;
-    }
-
     private TaskItemDto? _task;
     private TaskVersionImpactDto? _versionImpact;
     private bool _releaseManagementEnabled;
     private string? _taskLoadErrorMessage;
-    private UiBackgroundFailureTracker _taskLoadFailures = new();
+    private readonly UiBackgroundFailureTracker _taskLoadFailures = new();
     private TaskItemStatus _status = TaskItemStatus.Todo;
     private bool _loading = true;
     private CancellationTokenSource? _pipelinePoll;
@@ -261,33 +211,18 @@ internal sealed class TaskDetailState : IDisposable
     private bool _canDeleteTask;
     private bool _canSubmitReviewVerdict;
     private bool _canManageTaskSteps;
-    private IReadOnlyList<TaskReviewerAssignmentDto>? _reviewers;
-    private bool _reviewersLoadFailed;
-    private bool _membersLoadFailed;
-    private IReadOnlyList<ProjectMemberDto> _allMembers = [];
-    private Guid? _assigneeUserId;
     private bool _gitSyncCommandPending;
     private bool _gitSyncCommandCancellable;
     private string? _pipelineRefreshErrorMessage;
     private string? _gitSyncRestoreErrorMessage;
-    private UiBackgroundFailureTracker _pipelineRefreshFailures = new();
-    private UiBackgroundFailureTracker _gitSyncRestoreFailures = new();
+    private readonly UiBackgroundFailureTracker _pipelineRefreshFailures = new();
+    private readonly UiBackgroundFailureTracker _gitSyncRestoreFailures = new();
     private Guid? _gitSyncCommandId;
     private Guid? _gitSyncProjectId;
     private Guid? _gitSyncTargetDeviceId;
     private WorkstationCommandDto? _gitSyncTerminalCommandAwaitingPipelineRefresh;
     private bool _isAdmin;
     private ActorContext _actorContext = ActorContext.Anonymous;
-    private List<ProposalDto> _taskProposals = [];
-    private List<ContentVersionDto> _taskContentHistory = [];
-    private bool _showTaskContentHistory;
-    private bool _taskHistoryLoading;
-    private List<TaskWorkspaceSectionSummaryDto> _workspaceSections = [];
-    private TaskWorkspaceSectionDto? _selectedWorkspace;
-    private string _workspaceKey = "notes/human-input";
-    private string _workspaceTitle = string.Empty;
-    private string _workspaceAbstract = string.Empty;
-    private string _workspaceContent = string.Empty;
     private Guid? _selectedPipelineDeviceId;
     private string? _userId;
     private List<LabelDto> _labels = [];
@@ -415,7 +350,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             await ReloadPipeline();
             await ReloadSteps();
-            await ReloadWorkspace();
+            await Workspace?.ReloadWorkspace();
             await RestorePendingGitSyncCommandAsync();
         }
         _pipelinePoll = new CancellationTokenSource();
@@ -437,7 +372,7 @@ internal sealed class TaskDetailState : IDisposable
                     {
                         await ReloadPipeline(ct, isBackground: true);
                         await ReloadSteps();
-                        await ReloadWorkspace();
+                        await Workspace?.ReloadWorkspace();
                         await RestorePendingGitSyncCommandAsync();
                     }
 
@@ -643,7 +578,7 @@ internal sealed class TaskDetailState : IDisposable
             return;
 
         _canManageRepositorySync = await GetGitSyncCommand.CanAdministerAsync(_task.ProjectId, _actorContext);
-        await ReloadReviewersAsync();
+        await Reviewers?.ReloadReviewersAsync();
         var labels = await ListLabels.HandleAsync(new ListLabelsRequest(_task.ProjectId));
         if (labels.Success)
             _labels = labels.Value!.ToList();
@@ -659,7 +594,7 @@ internal sealed class TaskDetailState : IDisposable
             Notifications.Warning(Notifications.FormatFailure(
                 milestones, L["Tasks"].Value, L["Load"].Value, new { TaskId, Resource = "milestones" }));
 
-        await ReloadTaskProposals();
+        await Proposals?.ReloadTaskProposals();
     }
 
     public async Task Reload()
@@ -687,7 +622,7 @@ internal sealed class TaskDetailState : IDisposable
         _taskLoadErrorMessage = null;
         _task = result.Value;
         await ReloadTaskPermissionsAsync();
-        await ReloadReviewersAsync();
+        await Reviewers?.ReloadReviewersAsync();
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus) ? parsedStatus : TaskItemStatus.Todo;
         if (_task is not null)
         {
@@ -709,7 +644,7 @@ internal sealed class TaskDetailState : IDisposable
                 Notifications.Warning(Notifications.FormatFailure(milestones, L["Tasks"].Value, L["Load"].Value,
                     new { TaskId, Resource = "milestones" }));
 
-            await ReloadTaskProposals();
+            await Proposals?.ReloadTaskProposals();
         }
     }
 
@@ -729,173 +664,6 @@ internal sealed class TaskDetailState : IDisposable
         _canDeleteTask = result.Value.CanDeleteTask;
         _canSubmitReviewVerdict = result.Value.CanSubmitReviewVerdict;
         _canManageTaskSteps = result.Value.CanManageTaskSteps;
-    }
-
-    /// <summary>
-    /// Reviewer assignment surface (notifications/readiness contract §10.8): the assigned
-    /// reviewer list is visible to every project reader; the assign/revoke controls only to
-    /// Owner/Admin holders. The handler re-checks both rules server-side.
-    /// </summary>
-    public async Task ReloadReviewersAsync()
-    {
-        if (_task is null)
-            return;
-
-        // Keep the last known list and the admin's in-progress selection across reloads:
-        // unrelated mutations must not wipe the assign dropdown, and a transient query
-        // failure must not blank the panel. A failed fetch retries once, then degrades
-        // to the previous list (or an empty one on first load) with a warning logged.
-        IReadOnlyList<TaskReviewerAssignmentDto>? reviewers;
-        var fetchFailed = false;
-        try
-        {
-            reviewers = await ListReviewers.HandleAsync(
-                new ListTaskReviewerAssignmentsQuery(_actorContext, _task.Id));
-        }
-        catch (Exception exception)
-        {
-            Logger.LogWarning(
-                exception, "Reviewer assignment list failed for task {TaskId}; retrying once.", TaskId);
-            try
-            {
-                reviewers = await ListReviewers.HandleAsync(
-                    new ListTaskReviewerAssignmentsQuery(_actorContext, _task.Id));
-            }
-            catch (Exception retryException)
-            {
-                Logger.LogWarning(
-                    retryException, "Reviewer assignment list retry failed for task {TaskId}.", TaskId);
-                fetchFailed = true;
-                reviewers = _reviewers ?? [];
-            }
-        }
-
-        _reviewersLoadFailed = fetchFailed;
-        _reviewers = reviewers;
-        if (!_isAdmin)
-            return;
-
-        // The member list only feeds the assign dropdown; a fault there must not escape
-        // into the circuit (the same raw-query exposure exists on every sibling load).
-        try
-        {
-            var members = await ListProjectMembers.HandleAsync(
-                new GetProjectMembersCommand(
-                    new GetProjectMembersRequest(_task.ProjectId), _actorContext));
-            if (members.Success && members.Value is not null)
-            {
-                _allMembers = members.Value.ToList();
-                _membersLoadFailed = false;
-            }
-            else
-            {
-                // Application-level denial (soft-deleted project, suspended/closed org)
-                // arrives as a failure Result, not an exception; surface it the same way.
-                _membersLoadFailed = true;
-                Logger.LogWarning(
-                    "Project member list denied for task {TaskId}: {Error}", TaskId, members.Error);
-            }
-        }
-        catch (Exception exception)
-        {
-            Logger.LogWarning(
-                exception, "Project member list failed for task {TaskId}; assign candidates stay empty.", TaskId);
-            _membersLoadFailed = true;
-        }
-    }
-
-    public IReadOnlyList<ProjectMemberDto> MemberCandidates()
-    {
-        var assigned = (_reviewers ?? [])
-            .Where(row => row.RevokedAt is null)
-            .Select(row => row.ReviewerUserId)
-            .ToHashSet();
-        return _allMembers.Where(member => !assigned.Contains(member.UserId)).ToList();
-    }
-
-    public string ReviewerLogin(TaskReviewerAssignmentDto row) =>
-        row.ReviewerLogin
-        ?? _allMembers.FirstOrDefault(member => member.UserId == row.ReviewerUserId)?.Login
-        ?? _allMembers.FirstOrDefault(member => member.UserId == row.ReviewerUserId)?.Email
-        ?? row.ReviewerUserId.ToString("D");
-
-    public void OnAssigneeChanged(Guid? userId) => _assigneeUserId = userId;
-
-    public async Task OnRetryReviewers()
-    {
-        if (_busy)
-            return;
-
-        _busy = true;
-        try
-        {
-            await ReloadReviewersAsync();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    public async Task OnAssignReviewer()
-    {
-        if (_busy || _task is null || _assigneeUserId is not { } reviewerUserId)
-            return;
-
-        _busy = true;
-        try
-        {
-            var result = await AssignReviewer.HandleAsync(
-                new AssignTaskReviewerCommand(
-                    new AssignTaskReviewerRequest(_task.Id, reviewerUserId), _actorContext));
-            if (result.Success)
-            {
-                _assigneeUserId = null;
-                Notifications.Info(L["ReviewerAssigned"].Value);
-                await ReloadReviewersAsync();
-            }
-            else
-            {
-                Notifications.Failure(
-                    result, L["Tasks"].Value, L["AssignReviewer"].Value);
-            }
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    public async Task OnRevokeReviewer(Guid reviewerUserId)
-    {
-        if (_busy || _task is null)
-            return;
-
-        // Audit PB-12: revoking removes the reviewer's access; confirm first.
-        if (!await ConfirmActionAsync(L["Revoke"].Value, L["RevokeReviewerConfirm"].Value, destructive: true))
-            return;
-
-        _busy = true;
-        try
-        {
-            var result = await RevokeReviewer.HandleAsync(
-                new RevokeTaskReviewerCommand(
-                    new RevokeTaskReviewerRequest(_task.Id, reviewerUserId), _actorContext));
-            if (result.Success)
-            {
-                Notifications.Info(L["ReviewerRevoked"].Value);
-                await ReloadReviewersAsync();
-            }
-            else
-            {
-                Notifications.Failure(
-                    result, L["Tasks"].Value, L["Revoke"].Value);
-            }
-        }
-        finally
-        {
-            _busy = false;
-        }
     }
 
     private async Task ReloadVersionImpactAsync()
@@ -959,86 +727,6 @@ internal sealed class TaskDetailState : IDisposable
         "Challenged" => Color.Error,
         _ => Color.Warning
     };
-
-    public async Task ReloadTaskProposals()
-    {
-        if (_task is null || !_actorContext.IsHuman)
-        {
-            _taskProposals = [];
-            return;
-        }
-
-        var proposals = await ListProposals.HandleAsync(
-            new ListProposalsQuery(_task.ProjectId, TaskId: TaskId, Limit: 100),
-            _actorContext);
-        if (proposals.Success)
-            _taskProposals = proposals.Value!.ToList();
-        else
-            Notifications.Warning(Notifications.FormatFailure(proposals, L["Tasks"].Value, L["Load"].Value,
-                new { TaskId, Resource = "proposals" }));
-    }
-
-    public async Task LoadTaskContentHistory()
-    {
-        if (_task is null || _taskHistoryLoading)
-            return;
-
-        _showTaskContentHistory = true;
-        _taskHistoryLoading = true;
-        try
-        {
-            var result = await ListContentVersions.HandleAsync(
-                _task.ProjectId,
-                ContentTargetKind.TaskDescription,
-                _task.Id,
-                _actorContext,
-                limit: 50);
-            if (!result.Success)
-            {
-                Notifications.Add(Notifications.FormatFailure(result, L["Tasks"].Value, L["Load"].Value), Severity.Warning);
-                _taskContentHistory = [];
-                return;
-            }
-
-            _taskContentHistory = result.Value!.ToList();
-        }
-        finally
-        {
-            _taskHistoryLoading = false;
-        }
-    }
-
-    public async Task RestoreTaskContentVersion(ContentVersionDto version)
-    {
-        if (_task is null || _busy || version.TargetKind != ContentTargetKind.TaskDescription
-            || version.TargetId != _task.Id || version.Revision >= _task.ContentRevision)
-            return;
-
-        _busy = true;
-        try
-        {
-            var restored = await RestoreContentVersion.HandleAsync(new RestoreContentVersionCommand(
-                _task.ProjectId,
-                version.Id,
-                _task.ContentRevision,
-                _actorContext,
-                ContentTargetKind.TaskDescription,
-                _task.Id));
-            if (!restored.Success)
-            {
-                Notifications.Failure(restored, L["Tasks"].Value, L["Restore"].Value);
-                return;
-            }
-
-            await Reload();
-            await LoadTaskContentHistory();
-            Notifications.Add(L["RestoredRevision"].Value, Severity.Success);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
 
     public async Task OnStatusChanged(TaskItemStatus status)
     {
@@ -1241,90 +929,6 @@ internal sealed class TaskDetailState : IDisposable
         }
     }
 
-    public async Task ReloadWorkspace()
-    {
-        if (_task is null)
-            return;
-        var result = await WorkspaceIndex.HandleAsync(new WorkspaceIndexQuery(
-            new WorkspaceIndexRequest(TaskId, Limit: 100), _actorContext));
-        if (!result.Success)
-        {
-            Notifications.Warning(Notifications.FormatFailure(
-                result, L["Tasks"].Value, L["Load"].Value, new { TaskId, Resource = "workspace" }));
-            return;
-        }
-
-        _workspaceSections = result.Value!.ToList();
-        if (_selectedWorkspace is not null
-            && _workspaceSections.Any(section => section.Key == _selectedWorkspace.Key))
-            await OnReadWorkspaceSection(_selectedWorkspace.Key);
-        else if (_selectedWorkspace is not null)
-            _selectedWorkspace = null;
-
-        if (_workspaceKey == "notes/human-input"
-            && _workspaceSections.Any(section => section.Key == _workspaceKey))
-            SetNextHumanWorkspaceKey();
-    }
-
-    private void SetNextHumanWorkspaceKey()
-    {
-        var noteNumber = 0;
-        var key = "notes/human-input";
-        while (_workspaceSections.Any(section => section.Key == key))
-        {
-            noteNumber++;
-            key = $"notes/human-input-{noteNumber}";
-        }
-        _workspaceKey = key;
-    }
-
-    public async Task OnReadWorkspaceSection(string key)
-    {
-        var result = await WorkspaceRead.HandleAsync(new WorkspaceReadQuery(
-            new WorkspaceReadRequest(TaskId, key, Offset: 0, Limit: 8000), _actorContext));
-        if (!result.Success)
-        {
-            Notifications.Failure(result, L["Tasks"].Value, L["Load"].Value);
-            return;
-        }
-        _selectedWorkspace = result.Value;
-    }
-
-    public async Task OnCreateWorkspaceNote()
-    {
-        if (_busy || _task is null)
-            return;
-        if (_actorContext.UserId is null || !_actorContext.IsHuman)
-        {
-            Notifications.Failure(L["WorkspaceHumanIdentityRequired"].Value, L["Tasks"].Value, ErrorCodes.ValidationFailed, L["Add"].Value);
-            return;
-        }
-
-        _busy = true;
-        try
-        {
-            var result = await WorkspaceWrite.HandleAsync(new WorkspaceWriteCommand(
-                new WorkspaceWriteRequest(TaskId, _workspaceKey, _workspaceTitle,
-                    _workspaceAbstract, _workspaceContent, "create"), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Create"].Value);
-                return;
-            }
-            _workspaceTitle = string.Empty;
-            _workspaceAbstract = string.Empty;
-            _workspaceContent = string.Empty;
-            await ReloadWorkspace();
-            SetNextHumanWorkspaceKey();
-            await OnReadWorkspaceSection(result.Value!.Key);
-            Notifications.Add(L["WorkspaceNoteCreated"].Value, Severity.Success);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
     private async Task ReloadSteps()
     {
         var result = await ListSteps.HandleAsync(new ListTaskStepsCommand(new ListTaskStepsRequest(TaskId), _actorContext));
@@ -1403,7 +1007,7 @@ internal sealed class TaskDetailState : IDisposable
         await ReloadSteps();
     }
 
-    private async Task<bool> ConfirmActionAsync(string title, string message, bool destructive = false)
+    public async Task<bool> ConfirmActionAsync(string title, string message, bool destructive = false)
     {
         var parameters = new DialogParameters
         {
@@ -2154,7 +1758,7 @@ internal sealed class TaskDetailState : IDisposable
         _versionImpact = null;
         _releaseManagementEnabled = false;
         _taskLoadErrorMessage = null;
-        _taskLoadFailures = new();
+        _taskLoadFailures.RecordSuccess();
         _status = TaskItemStatus.Todo;
         _loading = true;
         StopPolling();
@@ -2165,33 +1769,18 @@ internal sealed class TaskDetailState : IDisposable
         _canDeleteTask = false;
         _canSubmitReviewVerdict = false;
         _canManageTaskSteps = false;
-        _reviewers = null;
-        _reviewersLoadFailed = false;
-        _membersLoadFailed = false;
-        _allMembers = [];
-        _assigneeUserId = null;
         _gitSyncCommandPending = false;
         _gitSyncCommandCancellable = false;
         _pipelineRefreshErrorMessage = null;
         _gitSyncRestoreErrorMessage = null;
-        _pipelineRefreshFailures = new();
-        _gitSyncRestoreFailures = new();
+        _pipelineRefreshFailures.RecordSuccess();
+        _gitSyncRestoreFailures.RecordSuccess();
         _gitSyncCommandId = null;
         _gitSyncProjectId = null;
         _gitSyncTargetDeviceId = null;
         _gitSyncTerminalCommandAwaitingPipelineRefresh = null;
         _isAdmin = false;
         _actorContext = ActorContext.Anonymous;
-        _taskProposals = [];
-        _taskContentHistory = [];
-        _showTaskContentHistory = false;
-        _taskHistoryLoading = false;
-        _workspaceSections = [];
-        _selectedWorkspace = null;
-        _workspaceKey = "notes/human-input";
-        _workspaceTitle = string.Empty;
-        _workspaceAbstract = string.Empty;
-        _workspaceContent = string.Empty;
         _selectedPipelineDeviceId = null;
         _userId = null;
         _labels = [];
@@ -2200,5 +1789,10 @@ internal sealed class TaskDetailState : IDisposable
         _phases = [];
         _openPhaseId = null;
         _stepTitle = string.Empty;
+
+        Workspace?.Reset();
+        Reviewers?.Reset();
+        Proposals?.Reset();
+        ContentHistory?.Reset();
     }
 }
