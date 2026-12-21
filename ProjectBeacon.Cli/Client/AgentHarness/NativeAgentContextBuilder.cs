@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
+using static HarnessContextLimits;
 
 /// <summary>
 /// Builds provider context and performs bounded conversation compaction. It owns no sessions,
@@ -16,10 +17,6 @@ internal sealed class NativeAgentContextBuilder(
     Func<NativeAgentSessionState, CancellationToken, Task> persistAsync)
 {
     private const string CheckpointHeader = "Continuation checkpoint (internal state; preserve and follow it):";
-    private const double CompactionTriggerRatio = 0.82;
-    private const double CompactionTargetRatio = 0.6;
-    private const int ElidedToolResultThreshold = 2000;
-    private const int SummaryInputItemCharacters = 2000;
 
     private readonly Func<WorkstationSettings> _loadSettings = loadSettings;
     private readonly Action<string>? _log = log;
@@ -43,12 +40,12 @@ internal sealed class NativeAgentContextBuilder(
             snapshot = session.Messages.Select(m => (JsonObject)m.DeepClone()).ToList();
             // Keep the durable journal complete, but pass only a bounded excerpt into the
             // compaction prompt so a large number of tool results cannot defeat compaction.
-            toolJournal = session.ToolJournal.TakeLast(30)
+            toolJournal = session.ToolJournal.TakeLast(JournalExcerptEntries)
                 .Select(entry => entry with
                 {
-                    Result = entry.Result.Length <= 1200
+                    Result = entry.Result.Length <= JournalExcerptEntryCharacters
                         ? entry.Result
-                        : entry.Result[..1200] + " [journal excerpt truncated]"
+                        : entry.Result[..JournalExcerptEntryCharacters] + " [journal excerpt truncated]"
                 })
                 .ToList();
             lastPromptTokens = session.LastPromptTokens;
@@ -142,10 +139,10 @@ internal sealed class NativeAgentContextBuilder(
                         // A partial, malformed, or non-JSON summary is not a checkpoint. Accepting it
                         // would silently discard the history that compaction is supposed to preserve.
                         summary.Clear();
-                        var fallbackJournal = toolJournal.TakeLast(8)
+                        var fallbackJournal = toolJournal.TakeLast(FallbackJournalEntries)
                             .Select(entry => entry with
                             {
-                                Result = entry.Result.Length <= 400 ? entry.Result : entry.Result[..400] + " [fallback journal entry clipped]"
+                                Result = entry.Result.Length <= FallbackJournalEntryCharacters ? entry.Result : entry.Result[..FallbackJournalEntryCharacters] + " [fallback journal entry clipped]"
                             }).ToArray();
                         summary.Append(BuildFallbackCheckpoint(old, fallbackJournal));
                         _log?.Invoke("native context compaction used a deterministic fallback checkpoint (summary was empty, truncated, or invalid)");
@@ -265,10 +262,10 @@ internal sealed class NativeAgentContextBuilder(
     /// </summary>
     internal static List<JsonObject> PrepareSummaryInput(IReadOnlyList<JsonObject> old, int limit)
     {
-        var budget = Math.Max(2048, (int)(limit * 0.6));
+        var budget = Math.Max(SummaryInputBudgetFloorTokens, (int)(limit * SummaryInputBudgetRatio));
         var items = old.Select(m => ClipMessageForSummary(m, SummaryInputItemCharacters)).ToList();
         if (EstimateTokens(items) > budget)
-            items = old.Select(m => ClipMessageForSummary(m, 400)).ToList();
+            items = old.Select(m => ClipMessageForSummary(m, SummaryInputItemRetryCharacters)).ToList();
         while (items.Count > 1 && EstimateTokens(items) > budget)
         {
             var drop = items.FindIndex(m => !IsCheckpointMessage(m));
@@ -436,14 +433,14 @@ internal sealed class NativeAgentContextBuilder(
                 && !IsCheckpointMessage(message))
             .Select(message => message["content"]?.ToString() ?? "")
             .Where(content => !string.IsNullOrWhiteSpace(content))
-            .TakeLast(6)
+            .TakeLast(FallbackRecentUserMessages)
             .ToArray();
         var recentAssistantNotes = olderMessages
             .Where(message => string.Equals(message["role"]?.GetValue<string>(), "assistant", StringComparison.Ordinal)
                 && message["tool_calls"] is not JsonArray)
             .Select(message => message["content"]?.ToString() ?? "")
             .Where(content => !string.IsNullOrWhiteSpace(content))
-            .TakeLast(4)
+            .TakeLast(FallbackRecentAssistantNotes)
             .ToArray();
         // An earlier checkpoint lives in a system message, which the user/assistant filters above skip;
         // without carrying it over, repeated fallbacks would silently discard the oldest history.
@@ -455,7 +452,7 @@ internal sealed class NativeAgentContextBuilder(
         return new JsonObject
         {
             ["goal"] = recentUserMessages.LastOrDefault() ?? "Continue the user's current request from the retained conversation.",
-            ["previousCheckpoint"] = previousCheckpoint is null ? null : ClipText(previousCheckpoint, 6000, " [clipped]"),
+            ["previousCheckpoint"] = previousCheckpoint is null ? null : ClipText(previousCheckpoint, FallbackPreviousCheckpointCharacters, " [clipped]"),
             ["constraints"] = new JsonArray(),
             ["completed"] = JsonSerializer.SerializeToNode(recentAssistantNotes, NativeAgentRuntimeSerialization.JsonOptions),
             ["inProgress"] = new JsonArray(),
