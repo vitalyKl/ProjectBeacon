@@ -195,5 +195,6 @@ else
     public void Dispose()
     {
         State.StopPolling();
+        State.RenderHook = null;
     }
 }

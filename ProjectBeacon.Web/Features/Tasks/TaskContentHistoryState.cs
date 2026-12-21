@@ -45,6 +45,7 @@ internal sealed class TaskContentHistoryState
     {
         if (Detail.Task is null || _taskHistoryLoading)
             return;
+        var generation = Detail.CurrentGeneration;
 
         _showTaskContentHistory = true;
         _taskHistoryLoading = true;
@@ -56,6 +57,8 @@ internal sealed class TaskContentHistoryState
                 Detail.Task.Id,
                 Detail.ActorContext,
                 limit: 50);
+            if (Detail.CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Add(Notifications.FormatFailure(result, L["Tasks"].Value, L["Load"].Value), Severity.Warning);
@@ -76,6 +79,7 @@ internal sealed class TaskContentHistoryState
         if (Detail.Task is null || Detail.Busy || version.TargetKind != ContentTargetKind.TaskDescription
             || version.TargetId != Detail.Task.Id || version.Revision >= Detail.Task.ContentRevision)
             return;
+        var generation = Detail.CurrentGeneration;
 
         Detail.Busy = true;
         try
@@ -87,6 +91,8 @@ internal sealed class TaskContentHistoryState
                 Detail.ActorContext,
                 ContentTargetKind.TaskDescription,
                 Detail.Task.Id));
+            if (Detail.CurrentGeneration != generation)
+                return;
             if (!restored.Success)
             {
                 Notifications.Failure(restored, L["Tasks"].Value, L["Restore"].Value);
@@ -94,7 +100,11 @@ internal sealed class TaskContentHistoryState
             }
 
             await Detail.Reload();
+            if (Detail.CurrentGeneration != generation)
+                return;
             await LoadTaskContentHistory();
+            if (Detail.CurrentGeneration != generation)
+                return;
             Notifications.Add(L["RestoredRevision"].Value, Severity.Success);
         }
         finally

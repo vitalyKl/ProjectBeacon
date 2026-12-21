@@ -69,6 +69,13 @@ internal sealed class TaskDetailState : IDisposable
     private readonly NavigationManager Navigation;
     private readonly IUiNotificationService Notifications;
 
+    // Bumped by Reset and StopPolling so in-flight async work started for a previous
+    // task page detects staleness and abandons its state writes instead of leaking
+    // them into the next page's circuit-shared state.
+    private int _generation;
+
+    internal int CurrentGeneration => Volatile.Read(ref _generation);
+
     public TaskDetailState(
         GetTaskHandler getTask,
         GetProjectVersionPolicyHandler getVersionPolicy,
@@ -339,19 +346,32 @@ internal sealed class TaskDetailState : IDisposable
         // A circuit can navigate between task pages without disposing the scope, so the
         // state is reset to the field-initializer values a fresh page component would have.
         Reset();
+        var generation = CurrentGeneration;
 
         var auth = await Auth.GetAuthenticationStateAsync();
+        if (CurrentGeneration != generation)
+            return;
         _userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
         _actorContext = ActorContextFactory.FromPrincipal(auth.User);
         _isAdmin = bool.TryParse(auth.User.FindFirst("isAdmin")?.Value, out var adminFlag) && adminFlag;
         await Reload();
+        if (CurrentGeneration != generation)
+            return;
         _loading = false;
         if (_task is not null)
         {
             await ReloadPipeline();
+            if (CurrentGeneration != generation)
+                return;
             await ReloadSteps();
+            if (CurrentGeneration != generation)
+                return;
             await Workspace?.ReloadWorkspace();
+            if (CurrentGeneration != generation)
+                return;
             await RestorePendingGitSyncCommandAsync();
+            if (CurrentGeneration != generation)
+                return;
         }
         _pipelinePoll = new CancellationTokenSource();
         _ = PollPipelineAsync(_pipelinePoll.Token);
@@ -359,21 +379,34 @@ internal sealed class TaskDetailState : IDisposable
 
     private async Task PollPipelineAsync(CancellationToken ct)
     {
+        var generation = CurrentGeneration;
         try
         {
             while (!ct.IsCancellationRequested)
             {
                 await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(4), ct);
+                if (CurrentGeneration != generation)
+                    return;
 
                 if (_task is null && _taskLoadErrorMessage is not null)
                 {
                     await TryRecoverTaskLoadAsync();
+                    if (CurrentGeneration != generation)
+                        return;
                     if (_task is not null)
                     {
                         await ReloadPipeline(ct, isBackground: true);
+                        if (CurrentGeneration != generation)
+                            return;
                         await ReloadSteps();
+                        if (CurrentGeneration != generation)
+                            return;
                         await Workspace?.ReloadWorkspace();
+                        if (CurrentGeneration != generation)
+                            return;
                         await RestorePendingGitSyncCommandAsync();
+                        if (CurrentGeneration != generation)
+                            return;
                     }
 
                     await RequestRenderAsync();
@@ -392,9 +425,14 @@ internal sealed class TaskDetailState : IDisposable
                 {
                     if (!await ReloadPipeline(ct, isBackground: true))
                     {
+                        if (CurrentGeneration != generation)
+                            return;
                         await RequestRenderAsync();
                         continue;
                     }
+
+                    if (CurrentGeneration != generation)
+                        return;
 
                     // A terminal result is not reported until a fresh preflight confirms
                     // which workstation is currently selected for this task.
@@ -410,7 +448,11 @@ internal sealed class TaskDetailState : IDisposable
                     if (_canManageRepositorySync
                         && _gitSyncCommandId is null
                         && _pipeline?.Preflight?.RepositorySyncInProgress == true)
+                    {
                         await RestorePendingGitSyncCommandAsync();
+                        if (CurrentGeneration != generation)
+                            return;
+                    }
 
                     if (!_gitSyncBusy
                         && _gitSyncCommandId is { } commandId
@@ -418,6 +460,8 @@ internal sealed class TaskDetailState : IDisposable
                     {
                         var current = await GetGitSyncCommand.HandleAsync(
                             projectId, commandId, _actorContext, ct);
+                        if (CurrentGeneration != generation)
+                            return;
                         if (current.Success)
                         {
                             _gitSyncRestoreFailures.RecordSuccess();
@@ -432,6 +476,8 @@ internal sealed class TaskDetailState : IDisposable
                             _gitSyncCommandPending = false;
                             _gitSyncCommandCancellable = false;
                             await HandleGitSyncTerminalCommandAsync(terminal, ct);
+                            if (CurrentGeneration != generation)
+                                return;
                         }
                         else if (current.Success && current.Value is { } activeCommand)
                         {
@@ -488,6 +534,8 @@ internal sealed class TaskDetailState : IDisposable
                 }
                 catch (Exception exception)
                 {
+                    if (CurrentGeneration != generation)
+                        return;
                     // Keep polling after transient failures, but surface one diagnostic when the
                     // failure persists instead of silently leaving stale pipeline state on screen.
                     if (_pipelineRefreshFailures.RecordFailure())
@@ -522,12 +570,14 @@ internal sealed class TaskDetailState : IDisposable
         _pipelinePoll?.Cancel();
         _pipelinePoll?.Dispose();
         _pipelinePoll = null;
+        Interlocked.Increment(ref _generation);
     }
 
     public void Dispose() => StopPolling();
 
     private async Task TryRecoverTaskLoadAsync()
     {
+        var generation = CurrentGeneration;
         Result<TaskItemDto> result;
         try
         {
@@ -535,6 +585,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         catch (Exception exception)
         {
+            if (CurrentGeneration != generation)
+                return;
             if (_taskLoadFailures.RecordFailure())
             {
                 var diagnosticId = Notifications.LogException(
@@ -547,6 +599,8 @@ internal sealed class TaskDetailState : IDisposable
             return;
         }
 
+        if (CurrentGeneration != generation)
+            return;
         if (!result.Success)
         {
             var errorCode = result.ErrorCode ?? ErrorCodes.For(result.Kind);
@@ -566,10 +620,14 @@ internal sealed class TaskDetailState : IDisposable
             return;
         }
 
+        if (CurrentGeneration != generation)
+            return;
         _taskLoadFailures.RecordSuccess();
         _taskLoadErrorMessage = null;
         _task = result.Value;
         await ReloadTaskPermissionsAsync();
+        if (CurrentGeneration != generation)
+            return;
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus)
             ? parsedStatus
             : TaskItemStatus.Todo;
@@ -578,8 +636,14 @@ internal sealed class TaskDetailState : IDisposable
             return;
 
         _canManageRepositorySync = await GetGitSyncCommand.CanAdministerAsync(_task.ProjectId, _actorContext);
+        if (CurrentGeneration != generation)
+            return;
         await Reviewers?.ReloadReviewersAsync();
+        if (CurrentGeneration != generation)
+            return;
         var labels = await ListLabels.HandleAsync(new ListLabelsRequest(_task.ProjectId));
+        if (CurrentGeneration != generation)
+            return;
         if (labels.Success)
             _labels = labels.Value!.ToList();
         else
@@ -588,6 +652,8 @@ internal sealed class TaskDetailState : IDisposable
 
         var milestones = await ListMilestones.HandleAsync(
             new ListProjectMilestonesCommand(new ListProjectMilestonesRequest(_task.ProjectId), _actorContext));
+        if (CurrentGeneration != generation)
+            return;
         if (milestones.Success)
             _milestones = milestones.Value!.ToList();
         else
@@ -599,6 +665,7 @@ internal sealed class TaskDetailState : IDisposable
 
     public async Task Reload()
     {
+        var generation = CurrentGeneration;
         Result<TaskItemDto> result;
         try
         {
@@ -606,11 +673,15 @@ internal sealed class TaskDetailState : IDisposable
         }
         catch (Exception exception)
         {
+            if (CurrentGeneration != generation)
+                return;
             var diagnosticId = Notifications.LogException(
                 exception, "load task details", new { TaskId });
             _taskLoadErrorMessage = Notifications.FormatDiagnosticMessage("TaskLoadUnavailable", diagnosticId);
             return;
         }
+        if (CurrentGeneration != generation)
+            return;
         if (!result.Success)
         {
             _taskLoadErrorMessage = Notifications.FormatFailure(
@@ -622,15 +693,25 @@ internal sealed class TaskDetailState : IDisposable
         _taskLoadErrorMessage = null;
         _task = result.Value;
         await ReloadTaskPermissionsAsync();
+        if (CurrentGeneration != generation)
+            return;
         await Reviewers?.ReloadReviewersAsync();
+        if (CurrentGeneration != generation)
+            return;
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus) ? parsedStatus : TaskItemStatus.Todo;
         if (_task is not null)
         {
             _canManageRepositorySync = await GetGitSyncCommand.CanAdministerAsync(
                 _task.ProjectId, _actorContext);
+            if (CurrentGeneration != generation)
+                return;
             await ReloadVersionImpactAsync();
+            if (CurrentGeneration != generation)
+                return;
 
             var labels = await ListLabels.HandleAsync(new ListLabelsRequest(_task.ProjectId));
+            if (CurrentGeneration != generation)
+                return;
             if (labels.Success)
                 _labels = labels.Value!.ToList();
             else
@@ -638,6 +719,8 @@ internal sealed class TaskDetailState : IDisposable
                     new { TaskId, Resource = "labels" }));
 
             var milestones = await ListMilestones.HandleAsync(new ListProjectMilestonesCommand(new ListProjectMilestonesRequest(_task.ProjectId), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (milestones.Success)
                 _milestones = milestones.Value!.ToList();
             else
@@ -650,6 +733,7 @@ internal sealed class TaskDetailState : IDisposable
 
     private async Task ReloadTaskPermissionsAsync()
     {
+        var generation = CurrentGeneration;
         _canDeleteTask = false;
         _canSubmitReviewVerdict = false;
         _canManageTaskSteps = false;
@@ -658,6 +742,8 @@ internal sealed class TaskDetailState : IDisposable
 
         var result = await GetTaskPermissions.HandleAsync(
             new GetTaskDetailPermissionsQuery(_task.ProjectId, _actorContext, TaskId));
+        if (CurrentGeneration != generation)
+            return;
         if (!result.Success || result.Value is null)
             return;
 
@@ -668,12 +754,15 @@ internal sealed class TaskDetailState : IDisposable
 
     private async Task ReloadVersionImpactAsync()
     {
+        var generation = CurrentGeneration;
         _versionImpact = null;
         _releaseManagementEnabled = false;
         if (_task is null)
             return;
 
         var policy = await GetVersionPolicy.HandleAsync(_task.ProjectId, _actorContext);
+        if (CurrentGeneration != generation)
+            return;
         if (!policy.Success || policy.Value is null)
         {
             Logger.LogWarning(
@@ -686,6 +775,8 @@ internal sealed class TaskDetailState : IDisposable
             return;
 
         var impact = await GetTaskVersionImpact.HandleAsync(_task.Id, _actorContext);
+        if (CurrentGeneration != generation)
+            return;
         if (!impact.Success)
         {
             Logger.LogWarning(
@@ -731,6 +822,7 @@ internal sealed class TaskDetailState : IDisposable
     public async Task OnStatusChanged(TaskItemStatus status)
     {
         if (_task is null || _busy) return;
+        var generation = CurrentGeneration;
         var previous = _status;
         _status = status;
         _busy = true;
@@ -738,6 +830,8 @@ internal sealed class TaskDetailState : IDisposable
         {
             var result = await ChangeStatus.HandleAsync(new ChangeTaskStatusCommand(
                 new ChangeTaskStatusRequest(_task.Id, status, _task.ProjectId), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 _status = previous;
@@ -745,6 +839,8 @@ internal sealed class TaskDetailState : IDisposable
                 return;
             }
             await Reload();
+            if (CurrentGeneration != generation)
+                return;
             Notifications.Add(string.Format(L["TaskMoved"].Value, ChromeLabels.Status(L, status)), Severity.Info);
         }
         finally
@@ -756,6 +852,7 @@ internal sealed class TaskDetailState : IDisposable
     public async Task EditTask()
     {
         if (_task is null) return;
+        var generation = CurrentGeneration;
         var parameters = new DialogParameters
         {
             { nameof(TaskDialog.ProjectId), _task.ProjectId },
@@ -765,7 +862,11 @@ internal sealed class TaskDetailState : IDisposable
         };
         var reference = await Dialogs.ShowAsync(typeof(TaskDialog), L["EditTask"].Value, parameters,
             new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
+        if (CurrentGeneration != generation)
+            return;
         var result = await reference.Result;
+        if (CurrentGeneration != generation)
+            return;
         if (result?.Data is TaskItemDto)
         {
             Notifications.Add(L["Saved"].Value, Severity.Success);
@@ -775,6 +876,7 @@ internal sealed class TaskDetailState : IDisposable
 
     private async Task RestorePendingGitSyncCommandAsync()
     {
+        var generation = CurrentGeneration;
         if (!_canManageRepositorySync
             || _task is not { } task
             || _pipeline?.Preflight is not { } preflight
@@ -787,6 +889,8 @@ internal sealed class TaskDetailState : IDisposable
                 task.ProjectId,
                 _actorContext,
                 targetDeviceId: preflight.PipelineDeviceId);
+            if (CurrentGeneration != generation)
+                return;
             if (pending.Success)
             {
                 _gitSyncRestoreFailures.RecordSuccess();
@@ -846,6 +950,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         catch (Exception exception)
         {
+            if (CurrentGeneration != generation)
+                return;
             if (_gitSyncRestoreFailures.RecordFailure())
             {
                 var diagnosticId = Notifications.LogException(
@@ -862,9 +968,12 @@ internal sealed class TaskDetailState : IDisposable
 
     private async Task<bool> ReloadPipeline(CancellationToken ct = default, bool isBackground = false)
     {
+        var generation = CurrentGeneration;
         try
         {
             var result = await GetPipeline.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(TaskId, _selectedPipelineDeviceId), _actorContext), ct);
+            if (CurrentGeneration != generation)
+                return false;
             if (!result.Success)
             {
                 var errorCode = result.ErrorCode ?? ErrorCodes.For(result.Kind);
@@ -908,6 +1017,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         catch (Exception exception)
         {
+            if (CurrentGeneration != generation)
+                return false;
             if (!isBackground || _pipelineRefreshFailures.RecordFailure())
             {
                 var diagnosticId = Notifications.LogException(
@@ -931,7 +1042,10 @@ internal sealed class TaskDetailState : IDisposable
 
     private async Task ReloadSteps()
     {
+        var generation = CurrentGeneration;
         var result = await ListSteps.HandleAsync(new ListTaskStepsCommand(new ListTaskStepsRequest(TaskId), _actorContext));
+        if (CurrentGeneration != generation)
+            return;
         if (result.Success)
             _steps = result.Value!.ToList();
         else
@@ -939,6 +1053,8 @@ internal sealed class TaskDetailState : IDisposable
                 result, L["Tasks"].Value, L["Load"].Value, new { TaskId, Resource = "checklist" }));
 
         var phases = await ListPhases.HandleAsync(new ListTaskPhasesCommand(TaskId));
+        if (CurrentGeneration != generation)
+            return;
         if (phases.Success)
         {
             _phases = phases.Value!.ToList();
@@ -957,10 +1073,13 @@ internal sealed class TaskDetailState : IDisposable
     {
         if (_busy || string.IsNullOrWhiteSpace(_stepTitle))
             return;
+        var generation = CurrentGeneration;
         _busy = true;
         try
         {
             var result = await AddStep.HandleAsync(new AddTaskStepCommand(new AddTaskStepRequest(TaskId, _stepTitle), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Add"].Value);
@@ -980,7 +1099,10 @@ internal sealed class TaskDetailState : IDisposable
         if (!_canManageTaskSteps)
             return;
 
+        var generation = CurrentGeneration;
         var result = await ToggleStep.HandleAsync(new ToggleTaskStepCommand(new ToggleTaskStepRequest(step.Id, done), _actorContext));
+        if (CurrentGeneration != generation)
+            return;
         if (!result.Success)
         {
             Notifications.Failure(result, L["Tasks"].Value, L["Update"].Value);
@@ -994,11 +1116,16 @@ internal sealed class TaskDetailState : IDisposable
         if (!_canManageTaskSteps)
             return;
 
+        var generation = CurrentGeneration;
         // Audit PB-12: destructive operations must confirm before acting.
         if (!await ConfirmActionAsync(L["Delete"].Value, L["DeleteTaskStepConfirm"].Value, destructive: true))
             return;
+        if (CurrentGeneration != generation)
+            return;
 
         var result = await DeleteStep.HandleAsync(new DeleteTaskStepCommand(new DeleteTaskStepRequest(step.Id), _actorContext));
+        if (CurrentGeneration != generation)
+            return;
         if (!result.Success)
         {
             Notifications.Failure(result, L["Tasks"].Value, L["Delete"].Value);
@@ -1009,6 +1136,7 @@ internal sealed class TaskDetailState : IDisposable
 
     public async Task<bool> ConfirmActionAsync(string title, string message, bool destructive = false)
     {
+        var generation = CurrentGeneration;
         var parameters = new DialogParameters
         {
             { nameof(TaskActionConfirmDialog.Message), message },
@@ -1018,14 +1146,21 @@ internal sealed class TaskDetailState : IDisposable
         };
         var reference = await Dialogs.ShowAsync(typeof(TaskActionConfirmDialog), title, parameters,
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (CurrentGeneration != generation)
+            return false;
         var result = await reference.Result;
+        if (CurrentGeneration != generation)
+            return false;
         return result?.Data is true;
     }
 
     public async Task OnCancelPipeline()
     {
         if (_busy || _pipeline is null) return;
+        var generation = CurrentGeneration;
         if (!await ConfirmActionAsync(L["CancelPipeline"].Value, L["CancelPipelineConfirm"].Value))
+            return;
+        if (CurrentGeneration != generation)
             return;
 
         _busy = true;
@@ -1033,6 +1168,8 @@ internal sealed class TaskDetailState : IDisposable
         {
             var result = await CancelPipeline.HandleAsync(
                 new CancelPipelineCommand(new CancelPipelineRequest(TaskId), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
@@ -1040,7 +1177,11 @@ internal sealed class TaskDetailState : IDisposable
             }
             Notifications.Add(L["PipelineCancelled"].Value, Severity.Info);
             await Reload();
+            if (CurrentGeneration != generation)
+                return;
             await ReloadPipeline();
+            if (CurrentGeneration != generation)
+                return;
             await ReloadSteps();
         }
         finally
@@ -1052,7 +1193,10 @@ internal sealed class TaskDetailState : IDisposable
     public async Task OnRestartPipeline()
     {
         if (_busy || _pipeline is null) return;
+        var generation = CurrentGeneration;
         if (!await ConfirmActionAsync(L["RestartPipeline"].Value, L["RestartPipelineConfirm"].Value))
+            return;
+        if (CurrentGeneration != generation)
             return;
 
         _busy = true;
@@ -1060,6 +1204,8 @@ internal sealed class TaskDetailState : IDisposable
         {
             var result = await RestartPipeline.HandleAsync(
                 new RestartPipelineCommand(new RestartPipelineRequest(TaskId), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Restart"].Value);
@@ -1067,7 +1213,11 @@ internal sealed class TaskDetailState : IDisposable
             }
             Notifications.Add(L["PipelineRestarted"].Value, Severity.Success);
             await Reload();
+            if (CurrentGeneration != generation)
+                return;
             await ReloadPipeline();
+            if (CurrentGeneration != generation)
+                return;
             await ReloadSteps();
         }
         finally
@@ -1079,7 +1229,10 @@ internal sealed class TaskDetailState : IDisposable
     public async Task OnCancelPipelineSession(PipelineSessionDto session)
     {
         if (_busy) return;
+        var generation = CurrentGeneration;
         if (!await ConfirmActionAsync(L["CancelWork"].Value, L["CancelWorkConfirm"].Value))
+            return;
+        if (CurrentGeneration != generation)
             return;
 
         _busy = true;
@@ -1087,6 +1240,8 @@ internal sealed class TaskDetailState : IDisposable
         {
             var result = await CancelPipelineSession.HandleAsync(
                 new CancelPipelineSessionCommand(new CancelPipelineSessionRequest(TaskId, session.Id), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
@@ -1094,6 +1249,8 @@ internal sealed class TaskDetailState : IDisposable
             }
             Notifications.Add(L["WorkCancellationRequested"].Value, Severity.Info);
             await ReloadPipeline();
+            if (CurrentGeneration != generation)
+                return;
         }
         finally
         {
@@ -1104,7 +1261,10 @@ internal sealed class TaskDetailState : IDisposable
     public async Task OnCancelSubtask(SubtaskDto subtask)
     {
         if (_busy) return;
+        var generation = CurrentGeneration;
         if (!await ConfirmActionAsync(L["CancelWork"].Value, L["CancelWorkConfirm"].Value))
+            return;
+        if (CurrentGeneration != generation)
             return;
 
         _busy = true;
@@ -1112,6 +1272,8 @@ internal sealed class TaskDetailState : IDisposable
         {
             var result = await CancelSubtask.HandleAsync(
                 new CancelSubtaskCommand(new CancelSubtaskRequest(TaskId, subtask.Id), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
@@ -1119,6 +1281,8 @@ internal sealed class TaskDetailState : IDisposable
             }
             Notifications.Add(L["WorkCancellationRequested"].Value, Severity.Info);
             await ReloadPipeline();
+            if (CurrentGeneration != generation)
+                return;
         }
         finally
         {
@@ -1129,7 +1293,10 @@ internal sealed class TaskDetailState : IDisposable
     public async Task OnDeleteTask()
     {
         if (_busy || !_canDeleteTask) return;
+        var generation = CurrentGeneration;
         if (!await ConfirmActionAsync(L["DeleteTask"].Value, L["DeleteTaskConfirm"].Value, destructive: true))
+            return;
+        if (CurrentGeneration != generation)
             return;
 
         _busy = true;
@@ -1137,6 +1304,8 @@ internal sealed class TaskDetailState : IDisposable
         {
             var result = await DeleteTask.HandleAsync(
                 new DeleteTaskCommand(new DeleteTaskRequest(TaskId), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Delete"].Value);
@@ -1153,6 +1322,7 @@ internal sealed class TaskDetailState : IDisposable
     public async Task OnStartPipeline()
     {
         if (_busy) return;
+        var generation = CurrentGeneration;
         _busy = true;
         try
         {
@@ -1164,6 +1334,8 @@ internal sealed class TaskDetailState : IDisposable
             var requestedDeviceId = _selectedPipelineDeviceId ?? _pipeline?.Preflight?.PipelineDeviceId;
             var result = await StartPipeline.HandleAsync(new StartPipelineCommand(
                 new StartPipelineRequest(TaskId, requestedDeviceId), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
@@ -1172,11 +1344,15 @@ internal sealed class TaskDetailState : IDisposable
             }
             var launch = await LaunchSession.HandleAsync(
                 new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id, _selectedPipelineDeviceId), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
                 Notifications.Add(L["PipelineStarted"].Value, Severity.Success);
             await Reload();
+            if (CurrentGeneration != generation)
+                return;
             await ReloadPipeline();
         }
         finally
@@ -1190,12 +1366,16 @@ internal sealed class TaskDetailState : IDisposable
         if (_busy)
             return;
 
+        var generation = CurrentGeneration;
         _selectedPipelineDeviceId = deviceId;
         await ReloadPipeline();
+        if (CurrentGeneration != generation)
+            return;
     }
 
     public async Task OnSynchronizeRepository()
     {
+        var generation = CurrentGeneration;
         if (!_canManageRepositorySync || _busy || _gitSyncBusy || _gitSyncCommandPending
             || _gitSyncTerminalCommandAwaitingPipelineRefresh is not null || _task is null
             || _pipeline?.Preflight is not { PipelineGitSyncSupported: true, PipelineDeviceId: { } deviceId })
@@ -1211,6 +1391,8 @@ internal sealed class TaskDetailState : IDisposable
                 GitSyncMode.PullFastForward,
                 ct,
                 targetDeviceId: deviceId);
+            if (CurrentGeneration != generation)
+                return;
             if (!queued.Success || queued.Value is null)
             {
                 Notifications.Failure(
@@ -1232,8 +1414,12 @@ internal sealed class TaskDetailState : IDisposable
             while (DateTime.UtcNow < deadline)
             {
                 await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(1), ct);
+                if (CurrentGeneration != generation)
+                    return;
                 var current = await GetGitSyncCommand.HandleAsync(
                     _task.ProjectId, queued.Value.Id, _actorContext, ct);
+                if (CurrentGeneration != generation)
+                    return;
                 if (!current.Success || current.Value is null)
                 {
                     Notifications.Failure(
@@ -1268,6 +1454,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         catch (Exception exception)
         {
+            if (CurrentGeneration != generation)
+                return;
             var operationContext = new { TaskId, ProjectId = _task?.ProjectId, DeviceId = deviceId };
 
             _gitSyncCommandPending = _gitSyncCommandId is not null;
@@ -1295,6 +1483,7 @@ internal sealed class TaskDetailState : IDisposable
 
     public async Task OnCancelGitSync()
     {
+        var generation = CurrentGeneration;
         if (!_canManageRepositorySync || _gitSyncBusy || !_gitSyncCommandCancellable
             || _gitSyncCommandId is not { } commandId
             || _gitSyncProjectId is not { } projectId)
@@ -1302,12 +1491,16 @@ internal sealed class TaskDetailState : IDisposable
 
         if (!await ConfirmActionAsync(L["Cancel"].Value, L["GitSyncCancelPendingConfirm"].Value))
             return;
+        if (CurrentGeneration != generation)
+            return;
 
         _gitSyncBusy = true;
         var ct = _pipelinePoll?.Token ?? CancellationToken.None;
         try
         {
             var result = await CancelGitSync.HandleAsync(projectId, commandId, _actorContext, ct);
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
@@ -1329,6 +1522,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         catch (Exception exception)
         {
+            if (CurrentGeneration != generation)
+                return;
             Notifications.ReportException(
                 exception,
                 "GitSyncCancelFailed",
@@ -1345,15 +1540,20 @@ internal sealed class TaskDetailState : IDisposable
         WorkstationCommandDto command,
         CancellationToken ct)
     {
+        var generation = CurrentGeneration;
         // The selected native workstation may change while GitSync is running. Re-read
         // preflight before reporting success: only a result for both the originally queued
         // target and the currently selected pipeline target can unblock this task.
         if (!await ReloadPipeline(ct))
         {
+            if (CurrentGeneration != generation)
+                return;
             _gitSyncTerminalCommandAwaitingPipelineRefresh = command;
             return;
         }
 
+        if (CurrentGeneration != generation)
+            return;
         ReportGitSyncTerminalCommand(command);
     }
 
@@ -1500,11 +1700,14 @@ internal sealed class TaskDetailState : IDisposable
     {
         if (_busy || _task is null || !CanManageLanding)
             return;
+        var generation = CurrentGeneration;
         _busy = true;
         try
         {
             var result = await RequestLanding.HandleAsync(new RequestLandingCommand(
                 new RequestLandingRequest(TaskId, rationale), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Request"].Value);
@@ -1523,11 +1726,14 @@ internal sealed class TaskDetailState : IDisposable
     {
         if (_busy || !CanManageLanding)
             return;
+        var generation = CurrentGeneration;
         _busy = true;
         try
         {
             var result = await ExecuteLanding.HandleAsync(new ExecuteLandingCommand(
                 new ExecuteLandingRequest(TaskId, attempt.Id), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Execute"].Value);
@@ -1546,11 +1752,14 @@ internal sealed class TaskDetailState : IDisposable
     {
         if (_busy || !CanManageLanding)
             return;
+        var generation = CurrentGeneration;
         var confirmed = await Dialogs.ShowMessageBoxAsync(
             L["RevertLanding"].Value,
             L["RevertLandingConfirm"].Value,
             yesText: L["RevertLanding"].Value,
             cancelText: L["Cancel"].Value);
+        if (CurrentGeneration != generation)
+            return;
         if (confirmed != true)
             return;
 
@@ -1559,6 +1768,8 @@ internal sealed class TaskDetailState : IDisposable
         {
             var result = await RevertLanding.HandleAsync(new RevertLandingCommand(
                 new RevertLandingRequest(TaskId, attempt.Id), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Revert"].Value);
@@ -1576,10 +1787,13 @@ internal sealed class TaskDetailState : IDisposable
     public async Task OnStartActorSession(SubtaskDto subtask)
     {
         if (_busy) return;
+        var generation = CurrentGeneration;
         _busy = true;
         try
         {
             var result = await StartActorSession.HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(TaskId, subtask.Id), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
@@ -1587,6 +1801,8 @@ internal sealed class TaskDetailState : IDisposable
             }
             var launch = await LaunchSession.HandleAsync(
                 new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
@@ -1602,10 +1818,13 @@ internal sealed class TaskDetailState : IDisposable
     public async Task OnLaunchSession(PipelineSessionDto session)
     {
         if (_busy) return;
+        var generation = CurrentGeneration;
         _busy = true;
         try
         {
             var result = await LaunchSession.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id, _selectedPipelineDeviceId), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
@@ -1623,11 +1842,14 @@ internal sealed class TaskDetailState : IDisposable
     public async Task OnRetrySession(PipelineSessionDto previous)
     {
         if (_busy) return;
+        var generation = CurrentGeneration;
         _busy = true;
         try
         {
             var result = await RetrySession.HandleAsync(
                 new RetryPipelineSessionCommand(new RetryPipelineSessionRequest(previous.Id), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Restart"].Value);
@@ -1636,6 +1858,8 @@ internal sealed class TaskDetailState : IDisposable
 
             var launch = await LaunchSession.HandleAsync(
                 new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
@@ -1651,6 +1875,7 @@ internal sealed class TaskDetailState : IDisposable
     public async Task OnStartReview()
     {
         if (_busy) return;
+        var generation = CurrentGeneration;
         _busy = true;
         try
         {
@@ -1665,6 +1890,8 @@ internal sealed class TaskDetailState : IDisposable
                 return;
             }
             var result = await StartReview.HandleAsync(new StartReviewCommand(new StartReviewRequest(TaskId), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
@@ -1672,11 +1899,15 @@ internal sealed class TaskDetailState : IDisposable
             }
             var launch = await LaunchSession.HandleAsync(
                 new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
+            if (CurrentGeneration != generation)
+                return;
             if (!launch.Success)
                 Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
             else
                 Notifications.Add(L["ReviewStarted"].Value, Severity.Success);
             await Reload();
+            if (CurrentGeneration != generation)
+                return;
             await ReloadPipeline();
         }
         finally
@@ -1695,6 +1926,7 @@ internal sealed class TaskDetailState : IDisposable
         if ((mode is PipelineDialogMode.ReviewApprove or PipelineDialogMode.ReviewReopen)
             && !_canSubmitReviewVerdict)
             return;
+        var generation = CurrentGeneration;
         _busy = true;
         try
         {
@@ -1703,7 +1935,11 @@ internal sealed class TaskDetailState : IDisposable
                 { nameof(PipelineDialog.Params), new PipelineDialogParams(mode, TaskId, _actorContext, subtask, ReopenableSubtasks) }
             };
             var reference = await Dialogs.ShowAsync(typeof(PipelineDialog), DialogTitle(mode), parameters, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
+            if (CurrentGeneration != generation)
+                return;
             var result = await reference.Result;
+            if (CurrentGeneration != generation)
+                return;
             if (result?.Data is true)
             {
                 await ReloadPipeline();
@@ -1754,6 +1990,7 @@ internal sealed class TaskDetailState : IDisposable
 
     private void Reset()
     {
+        Interlocked.Increment(ref _generation);
         _task = null;
         _versionImpact = null;
         _releaseManagementEnabled = false;

@@ -63,6 +63,7 @@ internal sealed class TaskReviewersState
     {
         if (Detail.Task is null)
             return;
+        var generation = Detail.CurrentGeneration;
 
         // Keep the last known list and the admin's in-progress selection across reloads:
         // unrelated mutations must not wipe the assign dropdown, and a transient query
@@ -77,6 +78,8 @@ internal sealed class TaskReviewersState
         }
         catch (Exception exception)
         {
+            if (Detail.CurrentGeneration != generation)
+                return;
             Logger.LogWarning(
                 exception, "Reviewer assignment list failed for task {TaskId}; retrying once.", Detail.TaskId);
             try
@@ -86,6 +89,8 @@ internal sealed class TaskReviewersState
             }
             catch (Exception retryException)
             {
+                if (Detail.CurrentGeneration != generation)
+                    return;
                 Logger.LogWarning(
                     retryException, "Reviewer assignment list retry failed for task {TaskId}.", Detail.TaskId);
                 fetchFailed = true;
@@ -93,6 +98,8 @@ internal sealed class TaskReviewersState
             }
         }
 
+        if (Detail.CurrentGeneration != generation)
+            return;
         _reviewersLoadFailed = fetchFailed;
         _reviewers = reviewers;
         if (!Detail.IsAdmin)
@@ -105,6 +112,8 @@ internal sealed class TaskReviewersState
             var members = await ListProjectMembers.HandleAsync(
                 new GetProjectMembersCommand(
                     new GetProjectMembersRequest(Detail.Task.ProjectId), Detail.ActorContext));
+            if (Detail.CurrentGeneration != generation)
+                return;
             if (members.Success && members.Value is not null)
             {
                 _allMembers = members.Value.ToList();
@@ -121,6 +130,8 @@ internal sealed class TaskReviewersState
         }
         catch (Exception exception)
         {
+            if (Detail.CurrentGeneration != generation)
+                return;
             Logger.LogWarning(
                 exception, "Project member list failed for task {TaskId}; assign candidates stay empty.", Detail.TaskId);
             _membersLoadFailed = true;
@@ -148,11 +159,14 @@ internal sealed class TaskReviewersState
     {
         if (Detail.Busy)
             return;
+        var generation = Detail.CurrentGeneration;
 
         Detail.Busy = true;
         try
         {
             await ReloadReviewersAsync();
+            if (Detail.CurrentGeneration != generation)
+                return;
         }
         finally
         {
@@ -164,6 +178,7 @@ internal sealed class TaskReviewersState
     {
         if (Detail.Busy || Detail.Task is null || _assigneeUserId is not { } reviewerUserId)
             return;
+        var generation = Detail.CurrentGeneration;
 
         Detail.Busy = true;
         try
@@ -171,6 +186,8 @@ internal sealed class TaskReviewersState
             var result = await AssignReviewer.HandleAsync(
                 new AssignTaskReviewerCommand(
                     new AssignTaskReviewerRequest(Detail.Task.Id, reviewerUserId), Detail.ActorContext));
+            if (Detail.CurrentGeneration != generation)
+                return;
             if (result.Success)
             {
                 _assigneeUserId = null;
@@ -193,9 +210,12 @@ internal sealed class TaskReviewersState
     {
         if (Detail.Busy || Detail.Task is null)
             return;
+        var generation = Detail.CurrentGeneration;
 
         // Audit PB-12: revoking removes the reviewer's access; confirm first.
         if (!await Detail.ConfirmActionAsync(L["Revoke"].Value, L["RevokeReviewerConfirm"].Value, destructive: true))
+            return;
+        if (Detail.CurrentGeneration != generation)
             return;
 
         Detail.Busy = true;
@@ -204,6 +224,8 @@ internal sealed class TaskReviewersState
             var result = await RevokeReviewer.HandleAsync(
                 new RevokeTaskReviewerCommand(
                     new RevokeTaskReviewerRequest(Detail.Task.Id, reviewerUserId), Detail.ActorContext));
+            if (Detail.CurrentGeneration != generation)
+                return;
             if (result.Success)
             {
                 Notifications.Info(L["ReviewerRevoked"].Value);

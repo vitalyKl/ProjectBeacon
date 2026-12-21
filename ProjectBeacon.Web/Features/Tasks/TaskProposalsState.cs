@@ -39,9 +39,12 @@ internal sealed class TaskProposalsState
             return;
         }
 
+        var generation = Detail.CurrentGeneration;
         var proposals = await ListProposals.HandleAsync(
             new ListProposalsQuery(Detail.Task.ProjectId, TaskId: Detail.TaskId, Limit: 100),
             Detail.ActorContext);
+        if (Detail.CurrentGeneration != generation)
+            return;
         if (proposals.Success)
             _taskProposals = proposals.Value!.ToList();
         else

@@ -1,0 +1,26 @@
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ProjectBeacon.Web.Tests.Bunit;
+
+public sealed class TaskDetailStateTests : BUnitRenderBase
+{
+    [Fact]
+    public async Task TaskDetailState_GenerationAdvancesOnInitializeAndStopPolling()
+    {
+        var state = Bunit.Services.GetRequiredService<Features.Tasks.TaskDetailState>();
+        var initial = state.CurrentGeneration;
+
+        // A bogus id never loads, but InitializeAsync still runs Reset, which must advance
+        // the generation so in-flight work started for a previous task page detects that
+        // its generation is stale and abandons its state writes.
+        state.TaskId = Guid.NewGuid();
+        await state.InitializeAsync();
+
+        Assert.Null(state.Task);
+        Assert.True(state.CurrentGeneration > initial, "InitializeAsync must advance the generation via Reset.");
+
+        var afterInit = state.CurrentGeneration;
+        state.StopPolling();
+        Assert.True(state.CurrentGeneration > afterInit, "StopPolling must advance the generation.");
+    }
+}

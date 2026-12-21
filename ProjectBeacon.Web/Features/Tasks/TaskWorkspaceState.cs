@@ -75,8 +75,11 @@ internal sealed class TaskWorkspaceState
     {
         if (Detail.Task is null)
             return;
+        var generation = Detail.CurrentGeneration;
         var result = await WorkspaceIndex.HandleAsync(new WorkspaceIndexQuery(
             new WorkspaceIndexRequest(Detail.TaskId, Limit: 100), Detail.ActorContext));
+        if (Detail.CurrentGeneration != generation)
+            return;
         if (!result.Success)
         {
             Notifications.Warning(Notifications.FormatFailure(
@@ -87,7 +90,11 @@ internal sealed class TaskWorkspaceState
         _workspaceSections = result.Value!.ToList();
         if (_selectedWorkspace is not null
             && _workspaceSections.Any(section => section.Key == _selectedWorkspace.Key))
+        {
             await OnReadWorkspaceSection(_selectedWorkspace.Key);
+            if (Detail.CurrentGeneration != generation)
+                return;
+        }
         else if (_selectedWorkspace is not null)
             _selectedWorkspace = null;
 
@@ -110,8 +117,11 @@ internal sealed class TaskWorkspaceState
 
     public async Task OnReadWorkspaceSection(string key)
     {
+        var generation = Detail.CurrentGeneration;
         var result = await WorkspaceRead.HandleAsync(new WorkspaceReadQuery(
             new WorkspaceReadRequest(Detail.TaskId, key, Offset: 0, Limit: 8000), Detail.ActorContext));
+        if (Detail.CurrentGeneration != generation)
+            return;
         if (!result.Success)
         {
             Notifications.Failure(result, L["Tasks"].Value, L["Load"].Value);
@@ -129,6 +139,7 @@ internal sealed class TaskWorkspaceState
             Notifications.Failure(L["WorkspaceHumanIdentityRequired"].Value, L["Tasks"].Value, ErrorCodes.ValidationFailed, L["Add"].Value);
             return;
         }
+        var generation = Detail.CurrentGeneration;
 
         Detail.Busy = true;
         try
@@ -136,6 +147,8 @@ internal sealed class TaskWorkspaceState
             var result = await WorkspaceWrite.HandleAsync(new WorkspaceWriteCommand(
                 new WorkspaceWriteRequest(Detail.TaskId, _workspaceKey, _workspaceTitle,
                     _workspaceAbstract, _workspaceContent, "create"), Detail.ActorContext));
+            if (Detail.CurrentGeneration != generation)
+                return;
             if (!result.Success)
             {
                 Notifications.Failure(result, L["Tasks"].Value, L["Create"].Value);
@@ -145,8 +158,12 @@ internal sealed class TaskWorkspaceState
             _workspaceAbstract = string.Empty;
             _workspaceContent = string.Empty;
             await ReloadWorkspace();
+            if (Detail.CurrentGeneration != generation)
+                return;
             SetNextHumanWorkspaceKey();
             await OnReadWorkspaceSection(result.Value!.Key);
+            if (Detail.CurrentGeneration != generation)
+                return;
             Notifications.Add(L["WorkspaceNoteCreated"].Value, Severity.Success);
         }
         finally
