@@ -120,4 +120,52 @@ public sealed class TaskDetailStateTests : BUnitRenderBase
         await state.OnStatusChanged(TaskItemStatus.InProgress);
         Assert.False(state.Busy, "Busy must return to false after a successful mutation.");
     }
+
+    [Fact]
+    public async Task TaskDetailState_PageDisposeCleanupRunsOnlyForCurrentOwner()
+    {
+        var task = DbContext.Tasks.Single(t => t.Title == "Task One");
+        var state = Bunit.Services.GetRequiredService<Features.Tasks.TaskDetailState>();
+        state.Workspace = Bunit.Services.GetRequiredService<Features.Tasks.TaskWorkspaceState>();
+        state.Reviewers = Bunit.Services.GetRequiredService<Features.Tasks.TaskReviewersState>();
+        state.Proposals = Bunit.Services.GetRequiredService<Features.Tasks.TaskProposalsState>();
+        state.ContentHistory = Bunit.Services.GetRequiredService<Features.Tasks.TaskContentHistoryState>();
+        state.TaskId = task.Id;
+        await state.InitializeAsync();
+        Assert.NotNull(state.Task);
+
+        // bUnit disposes the outgoing component BEFORE initializing the replacement - the
+        // opposite of the real renderer, which initializes the successor during the diff and
+        // only then drains the disposal queue - so the navigation ordering cannot be
+        // reproduced here. Pin the ownership gating that TaskDetail.razor's Dispose relies on
+        // instead: a predecessor whose page is no longer the owner must leave the shared
+        // state untouched, and only the current owner may run the cleanup.
+        var pageA = new object();
+        var pageB = new object();
+        state.AttachPage(pageA);
+        state.AttachPage(pageB);
+        var hook = new Func<Task>(() => Task.CompletedTask);
+        state.RenderHook = hook;
+        var generation = state.CurrentGeneration;
+
+        // The predecessor's exact gated Dispose body: pageA is not the owner, so the poll
+        // loop must keep running and the successor's hook must survive for pageB to use.
+        if (state.DetachPage(pageA))
+        {
+            state.StopPolling();
+            state.RenderHook = null;
+        }
+        Assert.Equal(generation, state.CurrentGeneration);
+        Assert.Same(hook, state.RenderHook);
+
+        // The successor's exact gated Dispose body: pageB owns the state, so the cleanup
+        // runs - the poll is stopped (generation advances) and the hook is cleared.
+        if (state.DetachPage(pageB))
+        {
+            state.StopPolling();
+            state.RenderHook = null;
+        }
+        Assert.True(state.CurrentGeneration > generation);
+        Assert.Null(state.RenderHook);
+    }
 }

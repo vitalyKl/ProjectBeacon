@@ -76,6 +76,11 @@ internal sealed class TaskDetailState : IDisposable
 
     internal int CurrentGeneration => Volatile.Read(ref _generation);
 
+    // The renderer disposes an outgoing page only AFTER the successor has initialized
+    // against this shared state, so dispose cleanup is gated on this ownership token
+    // (registered in the page's OnInitialized) to avoid clobbering the successor.
+    private object? _ownerPage;
+
     // Blazor does not re-render a parameterless child when the parent re-renders; a
     // changed parameter does. Every successful state mutation bumps this token so the
     // page render that follows carries a fresh value to the parameterless children
@@ -580,6 +585,16 @@ internal sealed class TaskDetailState : IDisposable
     // markup stale until the next poll render. Same-component StateHasChanged calls are
     // coalesced by the renderer, so extra notifications from page-owned callers are safe.
     internal void NotifyPageChanged() => RenderHook?.Invoke();
+
+    internal void AttachPage(object page) => _ownerPage = page;
+
+    internal bool DetachPage(object page)
+    {
+        if (!ReferenceEquals(_ownerPage, page))
+            return false;
+        _ownerPage = null;
+        return true;
+    }
 
     public void StopPolling()
     {

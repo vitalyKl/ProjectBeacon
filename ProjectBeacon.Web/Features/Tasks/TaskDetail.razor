@@ -179,6 +179,7 @@ else
 
     protected override void OnInitialized()
     {
+        State.AttachPage(this);
         State.Workspace = WorkspaceState;
         State.Reviewers = ReviewersState;
         State.Proposals = ProposalsState;
@@ -194,7 +195,15 @@ else
 
     public void Dispose()
     {
-        State.StopPolling();
-        State.RenderHook = null;
+        // The renderer disposes an outgoing page only after a successor has already
+        // initialized the shared state during the diff. Gating on ownership makes the
+        // predecessor's dispose a no-op on task-to-task navigation, while the last
+        // owner (navigation away from tasks, circuit end) still stops the poll and
+        // clears the hook.
+        if (State.DetachPage(this))
+        {
+            State.StopPolling();
+            State.RenderHook = null;
+        }
     }
 }
