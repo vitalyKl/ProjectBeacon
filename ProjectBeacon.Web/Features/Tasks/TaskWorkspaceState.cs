@@ -173,7 +173,8 @@ internal sealed class TaskWorkspaceState
         }
         finally
         {
-            Detail.Busy = false;
+            if (Detail.CurrentGeneration == generation)
+                Detail.Busy = false;
         }
         Detail.IncrementRenderVersion();
         Detail.NotifyPageChanged();

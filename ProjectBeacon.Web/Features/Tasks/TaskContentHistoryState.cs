@@ -70,7 +70,8 @@ internal sealed class TaskContentHistoryState
         }
         finally
         {
-            _taskHistoryLoading = false;
+            if (Detail.CurrentGeneration == generation)
+                _taskHistoryLoading = false;
         }
         Detail.IncrementRenderVersion();
     }
@@ -110,7 +111,8 @@ internal sealed class TaskContentHistoryState
         }
         finally
         {
-            Detail.Busy = false;
+            if (Detail.CurrentGeneration == generation)
+                Detail.Busy = false;
         }
         Detail.IncrementRenderVersion();
     }

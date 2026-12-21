@@ -176,7 +176,8 @@ internal sealed class TaskReviewersState
         }
         finally
         {
-            Detail.Busy = false;
+            if (Detail.CurrentGeneration == generation)
+                Detail.Busy = false;
         }
         Detail.IncrementRenderVersion();
         Detail.NotifyPageChanged();
@@ -210,7 +211,8 @@ internal sealed class TaskReviewersState
         }
         finally
         {
-            Detail.Busy = false;
+            if (Detail.CurrentGeneration == generation)
+                Detail.Busy = false;
         }
         Detail.IncrementRenderVersion();
         Detail.NotifyPageChanged();
@@ -249,7 +251,8 @@ internal sealed class TaskReviewersState
         }
         finally
         {
-            Detail.Busy = false;
+            if (Detail.CurrentGeneration == generation)
+                Detail.Busy = false;
         }
         Detail.IncrementRenderVersion();
         Detail.NotifyPageChanged();

@@ -865,7 +865,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
         NotifyPageChanged();
@@ -1120,7 +1121,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
     }
@@ -1219,7 +1221,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
         NotifyPageChanged();
@@ -1257,7 +1260,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
         NotifyPageChanged();
@@ -1291,7 +1295,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
     }
@@ -1324,7 +1329,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
     }
@@ -1354,7 +1360,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
         NotifyPageChanged();
@@ -1398,7 +1405,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
         NotifyPageChanged();
@@ -1522,7 +1530,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _gitSyncBusy = false;
+            if (CurrentGeneration == generation)
+                _gitSyncBusy = false;
         }
         IncrementRenderVersion();
         NotifyPageChanged();
@@ -1579,7 +1588,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _gitSyncBusy = false;
+            if (CurrentGeneration == generation)
+                _gitSyncBusy = false;
         }
         IncrementRenderVersion();
         NotifyPageChanged();
@@ -1768,7 +1778,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
     }
@@ -1795,7 +1806,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
     }
@@ -1832,7 +1844,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
     }
@@ -1864,7 +1877,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
     }
@@ -1889,7 +1903,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
     }
@@ -1923,7 +1938,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
     }
@@ -1968,7 +1984,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
         NotifyPageChanged();
@@ -2006,7 +2023,8 @@ internal sealed class TaskDetailState : IDisposable
         }
         finally
         {
-            _busy = false;
+            if (CurrentGeneration == generation)
+                _busy = false;
         }
         IncrementRenderVersion();
         NotifyPageChanged();

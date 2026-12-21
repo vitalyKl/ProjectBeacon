@@ -95,4 +95,29 @@ public sealed class TaskDetailStateTests : BUnitRenderBase
         await state.OnStatusChanged(TaskItemStatus.InProgress);
         Assert.Equal(before, state.RenderVersion);
     }
+
+    [Fact]
+    public async Task TaskDetailState_BusyFlagClearedAfterSuccessfulMutation()
+    {
+        var task = DbContext.Tasks.Single(t => t.Title == "Task One");
+        var state = Bunit.Services.GetRequiredService<Features.Tasks.TaskDetailState>();
+        state.Workspace = Bunit.Services.GetRequiredService<Features.Tasks.TaskWorkspaceState>();
+        state.Reviewers = Bunit.Services.GetRequiredService<Features.Tasks.TaskReviewersState>();
+        state.Proposals = Bunit.Services.GetRequiredService<Features.Tasks.TaskProposalsState>();
+        state.ContentHistory = Bunit.Services.GetRequiredService<Features.Tasks.TaskContentHistoryState>();
+        state.TaskId = task.Id;
+        await state.InitializeAsync();
+        Assert.NotNull(state.Task);
+        Assert.False(state.Busy);
+
+        // The busy cleanup in the finally is guarded by the entry-captured generation so a
+        // stale completion cannot clear the CURRENT generation's re-entrancy flag. On the
+        // happy path the generation is unchanged, so the guard must still clear Busy; if the
+        // guard ever inverted or compared the wrong field, Busy would stay true and the busy
+        // precondition would reject every later mutation. (The stale-completion branch itself
+        // cannot be tripped here: the in-memory handlers complete without yielding, so there is
+        // no suspension point to advance the generation mid-flight.)
+        await state.OnStatusChanged(TaskItemStatus.InProgress);
+        Assert.False(state.Busy, "Busy must return to false after a successful mutation.");
+    }
 }
