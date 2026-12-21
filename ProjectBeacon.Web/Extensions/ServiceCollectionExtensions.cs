@@ -247,6 +247,11 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ILlamaSwapProxy, ProjectBeacon.Application.Devices.DeviceLlamaSwapProxy>();
         services.AddHttpContextAccessor();
         services.AddScoped<ProjectBeacon.Web.Theme.BeaconThemeState>();
+        services.AddScoped<ProjectBeacon.Web.Features.Tasks.TaskDetailState>();
+        services.AddScoped<ProjectBeacon.Web.Features.Tasks.TaskWorkspaceState>();
+        services.AddScoped<ProjectBeacon.Web.Features.Tasks.TaskReviewersState>();
+        services.AddScoped<ProjectBeacon.Web.Features.Tasks.TaskProposalsState>();
+        services.AddScoped<ProjectBeacon.Web.Features.Tasks.TaskContentHistoryState>();
         services.AddScoped(sp =>
         {
             var nav = sp.GetRequiredService<NavigationManager>();

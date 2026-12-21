@@ -92,6 +92,11 @@ public abstract class BUnitRenderBase : IAsyncDisposable
         _bunit.Services.AddLogging();
         _bunit.Services.AddHttpContextAccessor();
         _bunit.Services.AddScoped<ProjectBeacon.Web.Theme.BeaconThemeState>();
+        _bunit.Services.AddScoped<ProjectBeacon.Web.Features.Tasks.TaskDetailState>();
+        _bunit.Services.AddScoped<ProjectBeacon.Web.Features.Tasks.TaskWorkspaceState>();
+        _bunit.Services.AddScoped<ProjectBeacon.Web.Features.Tasks.TaskReviewersState>();
+        _bunit.Services.AddScoped<ProjectBeacon.Web.Features.Tasks.TaskProposalsState>();
+        _bunit.Services.AddScoped<ProjectBeacon.Web.Features.Tasks.TaskContentHistoryState>();
         _bunit.Services.AddSingleton(tenant);
         _bunit.Services.AddSingleton<ITenantContext>(tenant);
         _bunit.Services.AddScoped(_ => TenantScope.EnterUnscoped());

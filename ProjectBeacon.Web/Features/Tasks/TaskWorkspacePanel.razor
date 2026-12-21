@@ -1,0 +1,65 @@
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject TaskDetailState State
+@inject TaskWorkspaceState WorkspaceState
+
+<MudStack Spacing="3" Class="pa-2">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+        <MudText Typo="Typo.body2">@L["TaskWorkspaceHelp"]</MudText>
+        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Refresh"
+                   OnClick="WorkspaceState.ReloadWorkspace" Disabled="State.Busy">@L["Refresh"]</MudButton>
+    </MudStack>
+    <MudGrid Spacing="3">
+        <MudItem xs="12" lg="4">
+            <MudText Typo="Typo.subtitle2">@L["WorkspaceSections"] (@WorkspaceState.WorkspaceSections.Count)</MudText>
+            @if (WorkspaceState.WorkspaceSections.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mt-2">@L["WorkspaceEmpty"]</MudText>
+            }
+            @foreach (var section in WorkspaceState.WorkspaceSections)
+            {
+                <MudButton FullWidth="true" Variant="@(WorkspaceState.SelectedWorkspace?.Key == section.Key ? Variant.Filled : Variant.Text)"
+                           Color="@(WorkspaceState.SelectedWorkspace?.Key == section.Key ? Color.Primary : Color.Default)"
+                           Class="justify-start mt-1" OnClick="@(() => WorkspaceState.OnReadWorkspaceSection(section.Key))">
+                    <MudStack Spacing="0" AlignItems="AlignItems.Start" Class="text-left">
+                        <MudText Typo="Typo.body2">@section.Title</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@section.Key · @section.Kind · r@section.Revision</MudText>
+                        <MudText Typo="Typo.caption">@section.Abstract</MudText>
+                    </MudStack>
+                </MudButton>
+            }
+        </MudItem>
+        <MudItem xs="12" lg="8">
+            @if (WorkspaceState.SelectedWorkspace is not null)
+            {
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle1">@WorkspaceState.SelectedWorkspace.Title</MudText>
+                    <MudText Typo="Typo.caption">@WorkspaceState.SelectedWorkspace.Key · @WorkspaceState.SelectedWorkspace.Kind · @WorkspaceState.SelectedWorkspace.AuthorRole · <LocalTime Value="WorkspaceState.SelectedWorkspace.UpdatedAt" Format="g" /></MudText>
+                    <MudText Typo="Typo.body2">@WorkspaceState.SelectedWorkspace.Abstract</MudText>
+                    <MarkdownView Text="@WorkspaceState.SelectedWorkspace.Content" MaxHeight="520" />
+                </MudStack>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2">@L["WorkspaceSelectHint"]</MudText>
+            }
+        </MudItem>
+    </MudGrid>
+    <MudExpansionPanels>
+        <MudExpansionPanel Text="@L["AddWorkspaceNote"]">
+            <MudStack Spacing="2">
+                <MudTextField T="string" @bind-Value="WorkspaceState.WorkspaceKey" Label="@L["WorkspaceKey"]" Variant="Variant.Outlined" />
+                <MudTextField T="string" @bind-Value="WorkspaceState.WorkspaceTitle" Label="@L["Title"]" Variant="Variant.Outlined" />
+                <MudTextField T="string" @bind-Value="WorkspaceState.WorkspaceAbstract" Label="@L["WorkspaceAbstract"]" Variant="Variant.Outlined" />
+                <MarkdownEditor @bind-Value="WorkspaceState.WorkspaceContent" Label="@L["Content"]" Lines="6" />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="WorkspaceState.OnCreateWorkspaceNote"
+                           Disabled="State.Busy || string.IsNullOrWhiteSpace(WorkspaceState.WorkspaceKey) || string.IsNullOrWhiteSpace(WorkspaceState.WorkspaceTitle) || string.IsNullOrWhiteSpace(WorkspaceState.WorkspaceAbstract) || string.IsNullOrWhiteSpace(WorkspaceState.WorkspaceContent)">
+                    @L["Create"]
+                </MudButton>
+            </MudStack>
+        </MudExpansionPanel>
+    </MudExpansionPanels>
+</MudStack>
+
+@code {
+    [Parameter] public int RenderVersion { get; set; }
+}
