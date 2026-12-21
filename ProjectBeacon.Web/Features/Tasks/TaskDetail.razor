@@ -17,49 +17,7 @@
 @using ProjectBeacon.Web.Theme
 @using Microsoft.AspNetCore.Components.Authorization
 @inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
-@inject GetTaskHandler GetTask
-@inject GetProjectVersionPolicyHandler GetVersionPolicy
-@inject GetTaskVersionImpactHandler GetTaskVersionImpact
-@inject ListLabelsHandler ListLabels
-@inject ListProjectMilestonesHandler ListMilestones
-@inject GetPipelineHandler GetPipeline
-@inject RequestLandingHandler RequestLanding
-@inject ExecuteLandingHandler ExecuteLanding
-@inject RevertLandingHandler RevertLanding
-@inject EnqueueProjectGitSyncHandler EnqueueGitSync
-@inject GetProjectGitSyncCommandHandler GetGitSyncCommand
-@inject CancelPendingProjectGitSyncCommandHandler CancelGitSync
-@inject ListProposalsHandler ListProposals
-@inject ListContentVersionsHandler ListContentVersions
-@inject RestoreContentVersionHandler RestoreContentVersion
-@inject WorkspaceIndexHandler WorkspaceIndex
-@inject WorkspaceReadHandler WorkspaceRead
-@inject WorkspaceWriteHandler WorkspaceWrite
-@inject StartPipelineHandler StartPipeline
-@inject StartActorSessionHandler StartActorSession
-@inject LaunchSessionHandler LaunchSession
-@inject RetryPipelineSessionHandler RetrySession
-@inject CancelPipelineSessionHandler CancelPipelineSession
-@inject CancelSubtaskHandler CancelSubtask
-@inject CancelPipelineHandler CancelPipeline
-@inject RestartPipelineHandler RestartPipeline
-@inject DeleteTaskHandler DeleteTask
-@inject GetTaskDetailPermissionsHandler GetTaskPermissions
-@inject ListTaskReviewerAssignmentsHandler ListReviewers
-@inject AssignTaskReviewerHandler AssignReviewer
-@inject RevokeTaskReviewerHandler RevokeReviewer
-@inject GetProjectMembersHandler ListProjectMembers
-@inject StartReviewHandler StartReview
-@inject ListTaskStepsHandler ListSteps
-@inject ListTaskPhasesHandler ListPhases
-@inject AddTaskStepHandler AddStep
-@inject ToggleTaskStepHandler ToggleStep
-@inject DeleteTaskStepHandler DeleteStep
-@inject ChangeTaskStatusHandler ChangeStatus
-@inject IDialogService Dialogs
-@inject AuthenticationStateProvider Auth
-@inject ILogger<TaskDetail> Logger
-@inject NavigationManager Navigation
+@inject TaskDetailState State
 
 <PageTitle>@L["TaskDetail"]</PageTitle>
 
@@ -67,40 +25,40 @@
 
 
 
-@if (_loading)
+@if (State.Loading)
 {
     <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mt-4" aria-label="@L["Loading"]" />
 }
-else if (_task is null && _taskLoadErrorMessage is not null)
+else if (State.Task is null && State.TaskLoadErrorMessage is not null)
 {
-    <ErrorState Message="@_taskLoadErrorMessage" />
+    <ErrorState Message="@State.TaskLoadErrorMessage" />
 }
-else if (_task is null)
+else if (State.Task is null)
 {
     <MudAlert Severity="Severity.Info">@L["TaskNotFound"]</MudAlert>
 }
 else
 {
-    @if (_taskLoadErrorMessage is not null)
+    @if (State.TaskLoadErrorMessage is not null)
     {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_taskLoadErrorMessage</MudAlert>
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@State.TaskLoadErrorMessage</MudAlert>
     }
     <div class="beacon-task-prelude">
     <header class="beacon-task-hero">
         <div>
             <div class="beacon-task-kicker">
-                <span class="beacon-state @HeroStateClass">@HeroStateLabel</span>
-                <StatusChip Color="@ChipPalette.ForPriority(_task.Priority)" Label="@ChromeLabels.Priority(L, _task.Priority)" />
-                <span class="beacon-ops-sub">@ChromeLabels.Type(L, _task.Type)</span>
+                <span class="beacon-state @State.HeroStateClass">@State.HeroStateLabel</span>
+                <StatusChip Color="@ChipPalette.ForPriority(State.Task.Priority)" Label="@ChromeLabels.Priority(L, State.Task.Priority)" />
+                <span class="beacon-ops-sub">@ChromeLabels.Type(L, State.Task.Type)</span>
                 <MudSelect T="TaskItemStatus"
-                           Value="_status"
-                           ValueChanged="OnStatusChanged"
+                           Value="State.Status"
+                           ValueChanged="State.OnStatusChanged"
                            Label="@L["Status"]"
                            Variant="Variant.Outlined"
                            Margin="Margin.Dense"
                            Dense="true"
                            ShrinkLabel="true"
-                           Disabled="_busy"
+                           Disabled="State.Busy"
                            Style="min-width:200px;">
                     @foreach (var status in StatusOptions)
                     {
@@ -108,36 +66,36 @@ else
                     }
                 </MudSelect>
             </div>
-            <h1 class="beacon-task-title" title="@_task.Title">@_task.Title</h1>
-            @if (_task.HotfixSourceReleaseId is { } hotfixReleaseId)
+            <h1 class="beacon-task-title" title="@State.Task.Title">@State.Task.Title</h1>
+            @if (State.Task.HotfixSourceReleaseId is { } hotfixReleaseId)
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
                     <MudText Typo="Typo.body2">@L["HotfixOriginNotice"]</MudText>
                     <MudText Typo="Typo.caption">@L["HotfixSourceRelease"]: @hotfixReleaseId</MudText>
-                    <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">@L["HotfixDeployedSha"]: @(_task.HotfixDeployedSha ?? "—")</MudText>
-                    <MudText Typo="Typo.caption">@L["ReleaseTargetBranch"]: @(_task.HotfixTargetBranch ?? "—")</MudText>
+                    <MudText Typo="Typo.caption" Style="overflow-wrap:anywhere">@L["HotfixDeployedSha"]: @(State.Task.HotfixDeployedSha ?? "—")</MudText>
+                    <MudText Typo="Typo.caption">@L["ReleaseTargetBranch"]: @(State.Task.HotfixTargetBranch ?? "—")</MudText>
                 </MudAlert>
             }
-            else if (_task.ForwardPortOfTaskId is { } hotfixTaskId)
+            else if (State.Task.ForwardPortOfTaskId is { } hotfixTaskId)
             {
                 <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
                     <MudText Typo="Typo.body2">@L["ForwardPortNotice"]</MudText>
                     <MudText Typo="Typo.caption">@L["ForwardPortOfHotfix"]: @hotfixTaskId</MudText>
                 </MudAlert>
             }
-            @if (!string.IsNullOrEmpty(_task.Description))
+            @if (!string.IsNullOrEmpty(State.Task.Description))
             {
                 <div class="beacon-task-goal">
                     <strong>@L["Goal"]</strong>
-                    <MarkdownView Text="@_task.Description" />
+                    <MarkdownView Text="@State.Task.Description" />
                 </div>
             }
-            @if (_releaseManagementEnabled)
+            @if (State.ReleaseManagementEnabled)
             {
                 <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mt-3" data-testid="task-version-impact">
                     <MudStack Spacing="1">
                         <MudText Typo="Typo.subtitle2">@L["TaskVersionImpactTitle"]</MudText>
-                        @if (_versionImpact is null || _versionImpact.Impact is null)
+                        @if (State.VersionImpact is null || State.VersionImpact.Impact is null)
                         {
                             <MudText Typo="Typo.caption" Color="Color.Warning">@L["TaskVersionImpactNotDeclared"]</MudText>
                         }
@@ -145,24 +103,24 @@ else
                         {
                             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                                 <MudText Typo="Typo.body2">@L["TaskVersionImpactLevel"]</MudText>
-                                <MudChip T="string" Size="Size.Small" Color="@VersionImpactColor(_versionImpact.Impact)">
-                                    @VersionImpactLabel(_versionImpact.Impact)
+                                <MudChip T="string" Size="Size.Small" Color="@TaskDetailState.VersionImpactColor(State.VersionImpact.Impact)">
+                                    @State.VersionImpactLabel(State.VersionImpact.Impact)
                                 </MudChip>
                             </MudStack>
-                            @if (!string.IsNullOrWhiteSpace(_versionImpact.Rationale))
+                            @if (!string.IsNullOrWhiteSpace(State.VersionImpact.Rationale))
                             {
                                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["TaskVersionImpactRationale"]</MudText>
-                                <MarkdownView Text="@_versionImpact.Rationale" MaxHeight="120" />
+                                <MarkdownView Text="@State.VersionImpact.Rationale" MaxHeight="120" />
                             }
                             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                                 <MudText Typo="Typo.body2">@L["TaskVersionImpactReview"]</MudText>
-                                <MudChip T="string" Size="Size.Small" Color="@VersionImpactReviewColor(_versionImpact.ReviewStatus)">
-                                    @VersionImpactReviewLabel(_versionImpact.ReviewStatus)
+                                <MudChip T="string" Size="Size.Small" Color="@TaskDetailState.VersionImpactReviewColor(State.VersionImpact.ReviewStatus)">
+                                    @State.VersionImpactReviewLabel(State.VersionImpact.ReviewStatus)
                                 </MudChip>
                             </MudStack>
-                            @if (!string.IsNullOrWhiteSpace(_versionImpact.ReviewNote))
+                            @if (!string.IsNullOrWhiteSpace(State.VersionImpact.ReviewNote))
                             {
-                                <MarkdownView Text="@_versionImpact.ReviewNote" MaxHeight="100" />
+                                <MarkdownView Text="@State.VersionImpact.ReviewNote" MaxHeight="100" />
                             }
                         }
                     </MudStack>
@@ -170,13 +128,13 @@ else
             }
         </div>
         <div class="beacon-page-actions">
-            @if (CanChoosePipelineDevice)
+            @if (State.CanChoosePipelineDevice)
             {
-                <MudSelect T="Guid?" Value="_selectedPipelineDeviceId" ValueChanged="OnPipelineDeviceChanged"
+                <MudSelect T="Guid?" Value="State.SelectedPipelineDeviceId" ValueChanged="State.OnPipelineDeviceChanged"
                            Label="@L["PipelineWorkstationChoice"]" Variant="Variant.Outlined"
                            Margin="Margin.Dense" Dense="true" Clearable="false"
                            data-testid="task-pipeline-workstation">
-                    @foreach (var workstation in _pipeline!.Preflight!.AvailableWorkstations!.Where(item => item.IsOnline))
+                    @foreach (var workstation in State.Pipeline!.Preflight!.AvailableWorkstations!.Where(item => item.IsOnline))
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)workstation.DeviceId)">
                             @WorkstationChoiceLabel(workstation)
@@ -184,7 +142,7 @@ else
                     }
                 </MudSelect>
             }
-            else if (_pipeline?.Preflight is { IsWorkstationFixed: true, PipelineDeviceId: not null } fixedPreflight)
+            else if (State.Pipeline?.Preflight is { IsWorkstationFixed: true, PipelineDeviceId: not null } fixedPreflight)
             {
                 var fixedWorkstation = fixedPreflight.AvailableWorkstations?.FirstOrDefault(
                     item => item.DeviceId == fixedPreflight.PipelineDeviceId);
@@ -196,85 +154,85 @@ else
                 }
             }
 
-            @if (_pipeline is null || _pipeline.Stage is null || _pipeline.Stage == TaskPipelineStage.None)
+            @if (State.Pipeline is null || State.Pipeline.Stage is null || State.Pipeline.Stage == TaskPipelineStage.None)
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
                            StartIcon="@Icons.Material.Filled.PlayArrow"
-                           OnClick="OnStartPipeline" Disabled="_busy || _gitSyncBusy || _gitSyncCommandPending || _pipeline?.Preflight?.RepositorySyncInProgress == true || !CanStartPlanner"
+                           OnClick="State.OnStartPipeline" Disabled="State.Busy || State.GitSyncBusy || State.GitSyncCommandPending || State.Pipeline?.Preflight?.RepositorySyncInProgress == true || !State.CanStartPlanner"
                            data-testid="task-pipeline-start">@L["StartPipeline"]</MudButton>
                 <MudText Typo="Typo.caption" Class="beacon-pipeline-start-hint">@L["PipelineStartHint"]</MudText>
-                @if (_pipeline?.Preflight?.RepositorySyncInProgress == true)
+                @if (State.Pipeline?.Preflight?.RepositorySyncInProgress == true)
                 {
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GitSyncStillRunning"]</MudText>
-                    @if (_gitSyncBusy)
+                    @if (State.GitSyncBusy)
                     {
                         <MudProgressLinear Indeterminate="true" Class="mt-1" aria-label="@L["Loading"]" />
                     }
                 }
-                else if (_pipeline?.Preflight is { PipelineGitSyncSupported: true, PipelineDeviceId: not null, HasOnlineSupportedWorkstation: true })
+                else if (State.Pipeline?.Preflight is { PipelineGitSyncSupported: true, PipelineDeviceId: not null, HasOnlineSupportedWorkstation: true })
                 {
-                    @if (_canManageRepositorySync)
+                    @if (State.CanManageRepositorySync)
                     {
                         <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Medium"
                                    StartIcon="@Icons.Material.Filled.Sync"
-                                   OnClick="OnSynchronizeRepository"
-                                   Disabled="_busy || _gitSyncBusy || _gitSyncCommandPending || _pipeline.Preflight.RepositorySyncInProgress"
+                                   OnClick="State.OnSynchronizeRepository"
+                                   Disabled="State.Busy || State.GitSyncBusy || State.GitSyncCommandPending || State.Pipeline.Preflight.RepositorySyncInProgress"
                                    data-testid="task-repository-sync">
                             @L["GitSyncNow"]
                         </MudButton>
                         <MudText Typo="Typo.caption" Class="beacon-pipeline-start-hint">@L["GitSyncHelp"]</MudText>
-                        @if (_gitSyncBusy)
+                        @if (State.GitSyncBusy)
                         {
                             <MudProgressLinear Indeterminate="true" Class="mt-1" aria-label="@L["Loading"]" />
                         }
-                        @if (_gitSyncCommandPending && !_gitSyncBusy)
+                        @if (State.GitSyncCommandPending && !State.GitSyncBusy)
                         {
                             <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GitSyncStillRunning"]</MudText>
-                            @if (_gitSyncCommandCancellable && _gitSyncCommandId is not null)
+                            @if (State.GitSyncCommandCancellable && State.GitSyncCommandId is not null)
                             {
                                 <MudButton Variant="Variant.Outlined"
                                            Color="Color.Error"
                                            Size="Size.Small"
-                                           OnClick="OnCancelGitSync"
-                                           Disabled="_busy || _gitSyncBusy">
+                                           OnClick="State.OnCancelGitSync"
+                                           Disabled="State.Busy || State.GitSyncBusy">
                                     @L["Cancel"]
                                 </MudButton>
                             }
                         }
                     }
-                    else if (_pipeline.Preflight.RepositorySyncBlocked)
+                    else if (State.Pipeline.Preflight.RepositorySyncBlocked)
                     {
                         <MudText Typo="Typo.caption" Color="Color.Warning">@L["GitSyncRequiresAdmin"]</MudText>
                     }
                 }
-                @if (!CanStartPlanner && _pipeline?.Preflight?.RepositorySyncInProgress != true)
+                @if (!State.CanStartPlanner && State.Pipeline?.Preflight?.RepositorySyncInProgress != true)
                 {
-                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@PlannerPreflightMessage</MudAlert>
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@State.PlannerPreflightMessage</MudAlert>
                 }
             }
             else
             {
-                @switch (_pipeline.Stage)
+                @switch (State.Pipeline.Stage)
                 {
                     case TaskPipelineStage.Executing:
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OnStartReview" Disabled="_busy || !CanStartReview">@L["StartReview"]</MudButton>
-                        @if (!CanStartReview)
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="State.OnStartReview" Disabled="State.Busy || !State.CanStartReview">@L["StartReview"]</MudButton>
+                        @if (!State.CanStartReview)
                         {
-                            <MudText Typo="Typo.caption" Color="Color.Warning">@ReviewPreflightMessage</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Warning">@State.ReviewPreflightMessage</MudText>
                         }
                         break;
                     case TaskPipelineStage.Reviewing:
-                        @if (_canSubmitReviewVerdict)
+                        @if (State.CanSubmitReviewVerdict)
                         {
-                            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ReviewApprove))" Disabled="_busy">@L["Approve"]</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => State.OpenPipelineDialog(PipelineDialogMode.ReviewApprove))" Disabled="State.Busy">@L["Approve"]</MudButton>
                         }
                         break;
                     case TaskPipelineStage.Approved:
-                        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ConfirmClose))" Disabled="_busy">@L["ConfirmClose"]</MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => State.OpenPipelineDialog(PipelineDialogMode.ConfirmClose))" Disabled="State.Busy">@L["ConfirmClose"]</MudButton>
                         break;
                 }
             }
-            @if (_canDeleteTask || _pipeline?.Stage is not null and not TaskPipelineStage.None
+            @if (State.CanDeleteTask || State.Pipeline?.Stage is not null and not TaskPipelineStage.None
                   and not TaskPipelineStage.Cancelled and not TaskPipelineStage.Closed)
             {
                 @* Dangerous task-level actions live in one overflow menu; each item keeps
@@ -286,36 +244,36 @@ else
                                        OnClick="@((MouseEventArgs _) => context.ToggleAsync())" />
                     </ActivatorContent>
                     <ChildContent>
-                        @if (_pipeline?.Stage is not null and not TaskPipelineStage.None
+                        @if (State.Pipeline?.Stage is not null and not TaskPipelineStage.None
                               and not TaskPipelineStage.Cancelled and not TaskPipelineStage.Closed)
                         {
-                            <MudMenuItem Icon="@Icons.Material.Filled.Cancel" IconColor="Color.Error" Disabled="_busy"
-                                         OnClick="OnCancelPipeline">@L["CancelPipeline"]</MudMenuItem>
-                            @if (_task.Status != "Done")
+                            <MudMenuItem Icon="@Icons.Material.Filled.Cancel" IconColor="Color.Error" Disabled="State.Busy"
+                                         OnClick="State.OnCancelPipeline">@L["CancelPipeline"]</MudMenuItem>
+                            @if (State.Task.Status != "Done")
                             {
-                                <MudMenuItem Icon="@Icons.Material.Filled.RestartAlt" IconColor="Color.Warning" Disabled="_busy"
-                                             OnClick="OnRestartPipeline">@L["RestartPipeline"]</MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Filled.RestartAlt" IconColor="Color.Warning" Disabled="State.Busy"
+                                             OnClick="State.OnRestartPipeline">@L["RestartPipeline"]</MudMenuItem>
                             }
                         }
-                        @if (_canDeleteTask)
+                        @if (State.CanDeleteTask)
                         {
-                            <MudMenuItem Icon="@Icons.Material.Filled.DeleteOutline" IconColor="Color.Error" Disabled="_busy"
-                                         data-testid="task-delete" OnClick="OnDeleteTask">@L["DeleteTask"]</MudMenuItem>
+                            <MudMenuItem Icon="@Icons.Material.Filled.DeleteOutline" IconColor="Color.Error" Disabled="State.Busy"
+                                         data-testid="task-delete" OnClick="State.OnDeleteTask">@L["DeleteTask"]</MudMenuItem>
                         }
                     </ChildContent>
                 </MudMenu>
             }
         </div>
     </header>
-    @if (_pipelineRefreshErrorMessage is not null)
+    @if (State.PipelineRefreshErrorMessage is not null)
     {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_pipelineRefreshErrorMessage</MudAlert>
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@State.PipelineRefreshErrorMessage</MudAlert>
     }
-    @if (_gitSyncRestoreErrorMessage is not null)
+    @if (State.GitSyncRestoreErrorMessage is not null)
     {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_gitSyncRestoreErrorMessage</MudAlert>
+        <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@State.GitSyncRestoreErrorMessage</MudAlert>
     }
-    @if (_pipeline?.Preflight is { LastKnownRepositoryBehind: > 0 } repositoryStatus)
+    @if (State.Pipeline?.Preflight is { LastKnownRepositoryBehind: > 0 } repositoryStatus)
     {
         <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3"
                   data-testid="repository-behind-warning">
@@ -324,17 +282,17 @@ else
                 repositoryStatus.LastKnownRepositoryBehind!.Value,
                 repositoryStatus.LastKnownRepositoryBranch ?? "—")
             <MudLink Href="/project/settings">@L["GitSyncTitle"]</MudLink>
-            @if (_pipeline?.Preflight?.PipelineGitSyncSupported != true)
+            @if (State.Pipeline?.Preflight?.PipelineGitSyncSupported != true)
             {
                 <div>@L["GitSyncNoCompatibleDevice"]</div>
             }
         </MudAlert>
     }
-    @if (_pipeline?.Preflight?.LastKnownRepositoryReasonCode is { } repositoryReason)
+    @if (State.Pipeline?.Preflight?.LastKnownRepositoryReasonCode is { } repositoryReason)
     {
         <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3"
                   data-testid="repository-sync-reason">
-            @GitSyncReasonText(repositoryReason)
+            @State.GitSyncReasonText(repositoryReason)
             <MudLink Href="/project/settings">@L["GitSyncTitle"]</MudLink>
         </MudAlert>
     }
@@ -347,31 +305,31 @@ else
                 <header class="beacon-task-workflow-head">
                     <h2 class="mud-typography mud-typography-h6">@L["Work"]</h2>
                     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1" Class="beacon-task-work-actions">
-                        @if (_pipeline?.Sessions.Any(x => x.Status == SessionStatus.WaitingForUser) == true)
+                        @if (State.Pipeline?.Sessions.Any(x => x.Status == SessionStatus.WaitingForUser) == true)
                         {
                             <StatusChip Color="Color.Warning" Label="@L["WaitingForUser"]" />
                         }
-                        @if (_pipeline?.Stage is TaskPipelineStage.Planning or TaskPipelineStage.Executing)
+                        @if (State.Pipeline?.Stage is TaskPipelineStage.Planning or TaskPipelineStage.Executing)
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Outlined"
-                                       OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.CreateSubtask))"
-                                       Disabled="_busy">@L["CreateSubtask"]</MudButton>
+                                       OnClick="@(() => State.OpenPipelineDialog(PipelineDialogMode.CreateSubtask))"
+                                       Disabled="State.Busy">@L["CreateSubtask"]</MudButton>
                         }
-                        @if (_canSubmitReviewVerdict && _pipeline?.Stage == TaskPipelineStage.Reviewing)
+                        @if (State.CanSubmitReviewVerdict && State.Pipeline?.Stage == TaskPipelineStage.Reviewing)
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
-                                       OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ReviewReopen))"
-                                       Disabled="_busy">@L["ReopenSubtask"]</MudButton>
+                                       OnClick="@(() => State.OpenPipelineDialog(PipelineDialogMode.ReviewReopen))"
+                                       Disabled="State.Busy">@L["ReopenSubtask"]</MudButton>
                         }
-                        @if (_isAdmin && _pipeline?.Stage is TaskPipelineStage.ReopenedForRevision or TaskPipelineStage.Approved)
+                        @if (State.IsAdmin && State.Pipeline?.Stage is TaskPipelineStage.ReopenedForRevision or TaskPipelineStage.Approved)
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
-                                       OnClick="@(() => OpenPipelineDialog(PipelineDialogMode.ForceClose))"
-                                       Disabled="_busy">@L["ForceClose"]</MudButton>
+                                       OnClick="@(() => State.OpenPipelineDialog(PipelineDialogMode.ForceClose))"
+                                       Disabled="State.Busy">@L["ForceClose"]</MudButton>
                         }
                     </MudStack>
                 </header>
-                @if (_pipeline is { } activityPipeline && activityPipeline.Sessions.Any(s =>
+                @if (State.Pipeline is { } activityPipeline && activityPipeline.Sessions.Any(s =>
                     (s.Role is PipelineRole.Planner or PipelineRole.Review)
                     && (s.Status is SessionStatus.Ready or SessionStatus.Active or SessionStatus.WaitingForUser or SessionStatus.Failed)))
                 {
@@ -385,25 +343,25 @@ else
                             <PipelineActivityPanel TaskId="TaskId" Session="session" />
                             @if (session.Status == SessionStatus.Failed)
                             {
-                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" OnClick="@(() => OnRetrySession(session))" Disabled="_busy">@L["RetrySession"]</MudButton>
+                                <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" OnClick="@(() => State.OnRetrySession(session))" Disabled="State.Busy">@L["RetrySession"]</MudButton>
                             }
                         }
                     </MudPaper>
                 }
-                <TaskWorkPanel Phases="_phases" OpenPhaseId="_openPhaseId" Pipeline="_pipeline" OnToggle="TogglePhase"
-                              Busy="_busy" Preflight="_pipeline?.Preflight" OnStartActorSession="OnStartActorSession"
-                              OnReportResult="@(subtask => OpenPipelineDialog(PipelineDialogMode.ReportResult, subtask))"
-                              OnFailSubtask="@(subtask => OpenPipelineDialog(PipelineDialogMode.FailSubtask, subtask))"
-                              OnCancelSubtask="OnCancelSubtask"
-                              OnLaunchSession="OnLaunchSession" OnRetrySession="OnRetrySession" />
-                @if (_pipeline?.Stage is not null && _pipeline.Stage != TaskPipelineStage.None)
+                <TaskWorkPanel Phases="State.Phases" OpenPhaseId="State.OpenPhaseId" Pipeline="State.Pipeline" OnToggle="State.TogglePhase"
+                               Busy="State.Busy" Preflight="State.Pipeline?.Preflight" OnStartActorSession="State.OnStartActorSession"
+                               OnReportResult="@(subtask => State.OpenPipelineDialog(PipelineDialogMode.ReportResult, subtask))"
+                               OnFailSubtask="@(subtask => State.OpenPipelineDialog(PipelineDialogMode.FailSubtask, subtask))"
+                               OnCancelSubtask="State.OnCancelSubtask"
+                               OnLaunchSession="State.OnLaunchSession" OnRetrySession="State.OnRetrySession" />
+                @if (State.Pipeline?.Stage is not null && State.Pipeline.Stage != TaskPipelineStage.None)
                 {
-                    <TaskPipelinePanel Pipeline="_pipeline" Busy="_busy"
-                                       CanManageLanding="@CanManageLanding"
-                                       OnRequestLanding="OnRequestLanding"
-                                       OnExecuteLanding="OnExecuteLanding"
-                                       OnRevertLanding="OnRevertLanding"
-                                       OnLaunch="OnLaunchSession" OnRetry="OnRetrySession" OnCancel="OnCancelPipelineSession" />
+                    <TaskPipelinePanel Pipeline="State.Pipeline" Busy="State.Busy"
+                                       CanManageLanding="@State.CanManageLanding"
+                                       OnRequestLanding="State.OnRequestLanding"
+                                       OnExecuteLanding="State.OnExecuteLanding"
+                                       OnRevertLanding="State.OnRevertLanding"
+                                       OnLaunch="State.OnLaunchSession" OnRetry="State.OnRetrySession" OnCancel="State.OnCancelPipelineSession" />
                 }
             </section>
         </div>
@@ -416,40 +374,40 @@ else
                 </header>
                 <div class="beacon-ops-pad">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1">
-                        <MudButton Variant="Variant.Text" OnClick="EditTask">@L["Edit"]</MudButton>
+                        <MudButton Variant="Variant.Text" OnClick="State.EditTask">@L["Edit"]</MudButton>
                     </MudStack>
-                    @if (_task.Status == "Done" && _task.CompletedAt.HasValue)
+                    @if (State.Task.Status == "Done" && State.Task.CompletedAt.HasValue)
                     {
-                        <MudText Typo="Typo.body2" Class="mt-2">@L["Done"] <LocalTime Value="_task.CompletedAt" Format="d" /></MudText>
+                        <MudText Typo="Typo.body2" Class="mt-2">@L["Done"] <LocalTime Value="State.Task.CompletedAt" Format="d" /></MudText>
                     }
                 </div>
             </section>
-                <TaskStepsPanel Steps="_steps" CanManage="_canManageTaskSteps" Busy="_busy"
-                 @bind-StepTitle="_stepTitle"
-                 OnAdd="OnAddStep" OnToggle="OnToggleStep" OnDelete="OnDeleteStep" />
-                <TaskReviewNotesPanel Task="_task" OnSaved="Reload" />
+                <TaskStepsPanel Steps="State.Steps" CanManage="State.CanManageTaskSteps" Busy="State.Busy"
+                 @bind-StepTitle="State.StepTitle"
+                 OnAdd="State.OnAddStep" OnToggle="State.OnToggleStep" OnDelete="State.OnDeleteStep" />
+                <TaskReviewNotesPanel Task="State.Task" OnSaved="State.Reload" />
         </aside>
     </div>
     <MudTabs Rounded="true" ApplyEffectsToContainer="false" Class="mt-4 beacon-task-tabs">
     <MudTabPanel Text="@L["Discussion"]">
-        <TaskDiscussionPanel Task="_task" OnSaved="Reload" />
-        <TaskAttachmentsPanel Task="_task" />
+        <TaskDiscussionPanel Task="State.Task" OnSaved="State.Reload" />
+        <TaskAttachmentsPanel Task="State.Task" />
     </MudTabPanel>
     <MudTabPanel Text="@L["TaskAgentRequests"]">
-        @if (_pipeline is { } formsPipeline)
+        @if (State.Pipeline is { } formsPipeline)
         {
             <PipelinePendingFormsPanel TaskId="TaskId" Sessions="formsPipeline.Sessions" />
         }
     </MudTabPanel>
     <MudTabPanel Text="@L["Context"]">
-        <TaskContextPanel Task="_task" />
+        <TaskContextPanel Task="State.Task" />
     </MudTabPanel>
-    <MudTabPanel Text="@($"{L["TaskProposals"]} ({_taskProposals.Count})")">
-    <TaskProposalsPanel Proposals="_taskProposals" Busy="_busy" OnRefresh="ReloadTaskProposals" />
+    <MudTabPanel Text="@($"{L["TaskProposals"]} ({State.TaskProposals.Count})")">
+    <TaskProposalsPanel Proposals="State.TaskProposals" Busy="State.Busy" OnRefresh="State.ReloadTaskProposals" />
 </MudTabPanel>
     <MudTabPanel Text="@L["TaskAgentResults"]">
         @{
-            var agentReports = _workspaceSections
+            var agentReports = State.WorkspaceSections
                 .Where(section => section.AuthorRole is "Planner" or "Actor" or "Review")
                 .OrderByDescending(section => section.UpdatedAt)
                 .ToList();
@@ -458,18 +416,18 @@ else
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap">
                 <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["TaskAgentResultsSharedHelp"]</MudText>
                 <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Refresh"
-                           OnClick="ReloadWorkspace" Disabled="_busy" data-testid="agent-results-refresh">
+                           OnClick="State.ReloadWorkspace" Disabled="State.Busy" data-testid="agent-results-refresh">
                     @L["Refresh"]
                 </MudButton>
             </MudStack>
-            @if (agentReports.Count == 0 && (_pipeline?.Verdicts.Count ?? 0) == 0)
+            @if (agentReports.Count == 0 && (State.Pipeline?.Verdicts.Count ?? 0) == 0)
             {
                 <EmptyState>@L["TaskAgentResultsEmpty"]</EmptyState>
             }
             @foreach (var report in agentReports)
             {
-                var reportSession = _pipeline?.Sessions.FirstOrDefault(session => session.Id == report.AuthorSessionId);
-                var reportSubtask = _pipeline?.Subtasks.FirstOrDefault(subtask => subtask.Id == report.AuthorSubtaskId);
+                var reportSession = State.Pipeline?.Sessions.FirstOrDefault(session => session.Id == report.AuthorSessionId);
+                var reportSubtask = State.Pipeline?.Subtasks.FirstOrDefault(subtask => subtask.Id == report.AuthorSubtaskId);
                 <MudPaper @key="report.Id" Elevation="0" Outlined="true" Class="pa-3 beacon-agent-result">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="1">
                         <MudText Typo="Typo.subtitle2">@(reportSubtask?.ProfileName ?? report.AuthorProfileKey ?? report.Title)</MudText>
@@ -482,21 +440,21 @@ else
                         <MudText Typo="Typo.caption"><LocalTime Value="report.UpdatedAt" Format="g" /></MudText>
                     </MudStack>
                     <MarkdownView Text="@report.Abstract" MaxHeight="180" Class="mt-1" />
-                    @if (_selectedWorkspace?.Key == report.Key)
+                    @if (State.SelectedWorkspace?.Key == report.Key)
                     {
                         <MudDivider Class="my-2" />
-                        <MarkdownView Text="@_selectedWorkspace.Content" MaxHeight="560" />
+                        <MarkdownView Text="@State.SelectedWorkspace.Content" MaxHeight="560" />
                     }
                     else
                     {
                         <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                                   OnClick="@(() => OnReadWorkspaceSection(report.Key))" data-testid="agent-report-open">
+                                   OnClick="@(() => State.OnReadWorkspaceSection(report.Key))" data-testid="agent-report-open">
                             @L["OpenAgentReport"]
                         </MudButton>
                     }
                 </MudPaper>
             }
-            @if (_pipeline?.Verdicts is { Count: > 0 } reviewVerdicts)
+            @if (State.Pipeline?.Verdicts is { Count: > 0 } reviewVerdicts)
             {
                 <MudText Typo="Typo.subtitle1" Class="mt-2">@L["TaskReviewFindings"]</MudText>
                 @foreach (var verdict in reviewVerdicts.OrderByDescending(item => item.CreatedAt))
@@ -522,20 +480,20 @@ else
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
                 <MudText Typo="Typo.body2">@L["TaskWorkspaceHelp"]</MudText>
                 <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Refresh"
-                           OnClick="ReloadWorkspace" Disabled="_busy">@L["Refresh"]</MudButton>
+                           OnClick="State.ReloadWorkspace" Disabled="State.Busy">@L["Refresh"]</MudButton>
             </MudStack>
             <MudGrid Spacing="3">
                 <MudItem xs="12" lg="4">
-                    <MudText Typo="Typo.subtitle2">@L["WorkspaceSections"] (@_workspaceSections.Count)</MudText>
-                    @if (_workspaceSections.Count == 0)
+                    <MudText Typo="Typo.subtitle2">@L["WorkspaceSections"] (@State.WorkspaceSections.Count)</MudText>
+                    @if (State.WorkspaceSections.Count == 0)
                     {
                         <MudText Typo="Typo.body2" Class="mt-2">@L["WorkspaceEmpty"]</MudText>
                     }
-                    @foreach (var section in _workspaceSections)
+                    @foreach (var section in State.WorkspaceSections)
                     {
-                        <MudButton FullWidth="true" Variant="@(_selectedWorkspace?.Key == section.Key ? Variant.Filled : Variant.Text)"
-                                   Color="@(_selectedWorkspace?.Key == section.Key ? Color.Primary : Color.Default)"
-                                   Class="justify-start mt-1" OnClick="@(() => OnReadWorkspaceSection(section.Key))">
+                        <MudButton FullWidth="true" Variant="@(State.SelectedWorkspace?.Key == section.Key ? Variant.Filled : Variant.Text)"
+                                   Color="@(State.SelectedWorkspace?.Key == section.Key ? Color.Primary : Color.Default)"
+                                   Class="justify-start mt-1" OnClick="@(() => State.OnReadWorkspaceSection(section.Key))">
                             <MudStack Spacing="0" AlignItems="AlignItems.Start" Class="text-left">
                                 <MudText Typo="Typo.body2">@section.Title</MudText>
                                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@section.Key · @section.Kind · r@section.Revision</MudText>
@@ -545,13 +503,13 @@ else
                     }
                 </MudItem>
                 <MudItem xs="12" lg="8">
-                    @if (_selectedWorkspace is not null)
+                    @if (State.SelectedWorkspace is not null)
                     {
                         <MudStack Spacing="1">
-                            <MudText Typo="Typo.subtitle1">@_selectedWorkspace.Title</MudText>
-                            <MudText Typo="Typo.caption">@_selectedWorkspace.Key · @_selectedWorkspace.Kind · @_selectedWorkspace.AuthorRole · <LocalTime Value="_selectedWorkspace.UpdatedAt" Format="g" /></MudText>
-                            <MudText Typo="Typo.body2">@_selectedWorkspace.Abstract</MudText>
-                            <MarkdownView Text="@_selectedWorkspace.Content" MaxHeight="520" />
+                            <MudText Typo="Typo.subtitle1">@State.SelectedWorkspace.Title</MudText>
+                            <MudText Typo="Typo.caption">@State.SelectedWorkspace.Key · @State.SelectedWorkspace.Kind · @State.SelectedWorkspace.AuthorRole · <LocalTime Value="State.SelectedWorkspace.UpdatedAt" Format="g" /></MudText>
+                            <MudText Typo="Typo.body2">@State.SelectedWorkspace.Abstract</MudText>
+                            <MarkdownView Text="@State.SelectedWorkspace.Content" MaxHeight="520" />
                         </MudStack>
                     }
                     else
@@ -563,12 +521,12 @@ else
             <MudExpansionPanels>
                 <MudExpansionPanel Text="@L["AddWorkspaceNote"]">
                     <MudStack Spacing="2">
-                        <MudTextField T="string" @bind-Value="_workspaceKey" Label="@L["WorkspaceKey"]" Variant="Variant.Outlined" />
-                        <MudTextField T="string" @bind-Value="_workspaceTitle" Label="@L["Title"]" Variant="Variant.Outlined" />
-                        <MudTextField T="string" @bind-Value="_workspaceAbstract" Label="@L["WorkspaceAbstract"]" Variant="Variant.Outlined" />
-                        <MarkdownEditor @bind-Value="_workspaceContent" Label="@L["Content"]" Lines="6" />
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="OnCreateWorkspaceNote"
-                                   Disabled="_busy || string.IsNullOrWhiteSpace(_workspaceKey) || string.IsNullOrWhiteSpace(_workspaceTitle) || string.IsNullOrWhiteSpace(_workspaceAbstract) || string.IsNullOrWhiteSpace(_workspaceContent)">
+                        <MudTextField T="string" @bind-Value="State.WorkspaceKey" Label="@L["WorkspaceKey"]" Variant="Variant.Outlined" />
+                        <MudTextField T="string" @bind-Value="State.WorkspaceTitle" Label="@L["Title"]" Variant="Variant.Outlined" />
+                        <MudTextField T="string" @bind-Value="State.WorkspaceAbstract" Label="@L["WorkspaceAbstract"]" Variant="Variant.Outlined" />
+                        <MarkdownEditor @bind-Value="State.WorkspaceContent" Label="@L["Content"]" Lines="6" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="State.OnCreateWorkspaceNote"
+                                   Disabled="State.Busy || string.IsNullOrWhiteSpace(State.WorkspaceKey) || string.IsNullOrWhiteSpace(State.WorkspaceTitle) || string.IsNullOrWhiteSpace(State.WorkspaceAbstract) || string.IsNullOrWhiteSpace(State.WorkspaceContent)">
                             @L["Create"]
                         </MudButton>
                     </MudStack>
@@ -579,52 +537,52 @@ else
     <MudTabPanel Text="@L["Reviewers"]">
         <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-3">
             <MudText Typo="Typo.subtitle1">@L["Reviewers"]</MudText>
-            @if (_reviewersLoadFailed)
+            @if (State.ReviewersLoadFailed)
             {
                 @* A failed reviewer-list fetch must not render as a loaded empty list: the
                    state is unknown, so the panel says so and offers a retry. *@
                 <MudAlert Severity="Severity.Warning" Dense="true" data-testid="reviewer-load-failed">
                     @L["ReviewerLoadFailed"]
-                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="OnRetryReviewers"
-                               Disabled="_busy">@L["Retry"]</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="State.OnRetryReviewers"
+                               Disabled="State.Busy">@L["Retry"]</MudButton>
                 </MudAlert>
             }
-            else if (_reviewers is null)
+            else if (State.Reviewers is null)
             {
                 <MudProgressLinear Indeterminate="true" Color="Color.Primary" aria-label="@L["Loading"]" />
             }
             else
             {
-                @foreach (var assignment in _reviewers.Where(row => row.RevokedAt is null)
+                @foreach (var assignment in State.Reviewers.Where(row => row.RevokedAt is null)
                              .OrderBy(row => row.AssignedAt))
                 {
                     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mb-1">
-                        <MudText Typo="Typo.body2">@ReviewerLogin(assignment)</MudText>
-                        @if (_isAdmin)
+                        <MudText Typo="Typo.body2">@State.ReviewerLogin(assignment)</MudText>
+                        @if (State.IsAdmin)
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
                                        data-testid="revoke-reviewer"
-                                       OnClick="@(() => OnRevokeReviewer(assignment.ReviewerUserId))"
-                                       Disabled="_busy">@L["Revoke"]</MudButton>
+                                       OnClick="@(() => State.OnRevokeReviewer(assignment.ReviewerUserId))"
+                                       Disabled="State.Busy">@L["Revoke"]</MudButton>
                         }
                     </MudStack>
                 }
-                @if (_isAdmin)
+                @if (State.IsAdmin)
                 {
-                    @if (_membersLoadFailed)
+                    @if (State.MembersLoadFailed)
                     {
                         @* A member-list fault must not render as a healthy empty dropdown. *@
                         <MudAlert Severity="Severity.Warning" Dense="true" data-testid="member-load-failed">
                             @L["MemberLoadFailed"]
-                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="OnRetryReviewers"
-                                       Disabled="_busy">@L["Retry"]</MudButton>
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="State.OnRetryReviewers"
+                                       Disabled="State.Busy">@L["Retry"]</MudButton>
                         </MudAlert>
                     }
                     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-2">
-                        <MudSelect T="Guid?" Value="_assigneeUserId" ValueChanged="OnAssigneeChanged"
+                        <MudSelect T="Guid?" Value="State.AssigneeUserId" ValueChanged="State.OnAssigneeChanged"
                                    Label="@L["AssignReviewer"]" Dense="true" Margin="Margin.Dense"
                                    Style="min-width:220px;">
-                            @foreach (var member in _memberCandidates())
+                            @foreach (var member in State.MemberCandidates())
                             {
                                 <MudSelectItem T="Guid?" Value="member.UserId">
                                     @(member.Login ?? member.Email ?? member.UserId.ToString("D"))
@@ -632,7 +590,7 @@ else
                             }
                         </MudSelect>
                         <MudButton Variant="Variant.Outlined" data-testid="assign-reviewer"
-                                   OnClick="OnAssignReviewer" Disabled="_busy || _assigneeUserId is null">
+                                   OnClick="State.OnAssignReviewer" Disabled="State.Busy || State.AssigneeUserId is null">
                             @L["Assign"]
                         </MudButton>
                     </MudStack>
@@ -641,9 +599,9 @@ else
         </MudPaper>
     </MudTabPanel>
     <MudTabPanel Text="@L["ContentHistory"]">
-        <TaskContentHistoryPanel Task="@(_task!)" Versions="_taskContentHistory"
-                              ShowHistory="_showTaskContentHistory" Loading="_taskHistoryLoading" Busy="_busy"
-                              OnLoad="LoadTaskContentHistory" OnRestore="RestoreTaskContentVersion" />
+        <TaskContentHistoryPanel Task="@(State.Task!)" Versions="State.TaskContentHistory"
+                              ShowHistory="State.ShowTaskContentHistory" Loading="State.TaskHistoryLoading" Busy="State.Busy"
+                              OnLoad="State.LoadTaskContentHistory" OnRestore="State.RestoreTaskContentVersion" />
     </MudTabPanel>
     </MudTabs>
 }
@@ -653,1890 +611,19 @@ else
     private static readonly TaskItemStatus[] StatusOptions = Enum.GetValues<TaskItemStatus>();
 
     [Parameter] public Guid TaskId { get; set; }
-    private TaskItemDto? _task;
-    private TaskVersionImpactDto? _versionImpact;
-    private bool _releaseManagementEnabled;
-    private string? _taskLoadErrorMessage;
-    private readonly UiBackgroundFailureTracker _taskLoadFailures = new();
-    private TaskItemStatus _status = TaskItemStatus.Todo;
-    private bool _loading = true;
-    private CancellationTokenSource? _pipelinePoll;
-    private PipelineStateDto? _pipeline;
-    private bool _busy;
-    private bool _gitSyncBusy;
-    private bool _canManageRepositorySync;
-    private bool _canDeleteTask;
-    private bool _canSubmitReviewVerdict;
-    private bool _canManageTaskSteps;
-    private IReadOnlyList<TaskReviewerAssignmentDto>? _reviewers;
-    private bool _reviewersLoadFailed;
-    private bool _membersLoadFailed;
-    private IReadOnlyList<ProjectMemberDto> _allMembers = [];
-    private Guid? _assigneeUserId;
-    private bool _gitSyncCommandPending;
-    private bool _gitSyncCommandCancellable;
-    private string? _pipelineRefreshErrorMessage;
-    private string? _gitSyncRestoreErrorMessage;
-    private readonly UiBackgroundFailureTracker _pipelineRefreshFailures = new();
-    private readonly UiBackgroundFailureTracker _gitSyncRestoreFailures = new();
-    private Guid? _gitSyncCommandId;
-    private Guid? _gitSyncProjectId;
-    private Guid? _gitSyncTargetDeviceId;
-    private WorkstationCommandDto? _gitSyncTerminalCommandAwaitingPipelineRefresh;
-    private bool _isAdmin;
-    private ActorContext _actorContext = ActorContext.Anonymous;
-    private List<ProposalDto> _taskProposals = [];
-    private List<ContentVersionDto> _taskContentHistory = [];
-    private bool _showTaskContentHistory;
-    private bool _taskHistoryLoading;
 
-    private List<TaskWorkspaceSectionSummaryDto> _workspaceSections = [];
-    private TaskWorkspaceSectionDto? _selectedWorkspace;
-    private string _workspaceKey = "notes/human-input";
-    private string _workspaceTitle = string.Empty;
-    private string _workspaceAbstract = string.Empty;
-    private string _workspaceContent = string.Empty;
-    private Guid? _selectedPipelineDeviceId;
     private static string WorkstationChoiceLabel(PipelineWorkstationOptionDto workstation) =>
         $"{workstation.DeviceName} · {workstation.DeviceId.ToString("N")[..8]}";
-    private bool CanChoosePipelineDevice
-    {
-        get
-        {
-            var preflight = _pipeline?.Preflight;
-            var available = preflight?.AvailableWorkstations;
-            return preflight is { IsWorkstationFixed: false }
-                && available is { Count: > 1 }
-                && available.Count(item => item.IsOnline) > 1;
-        }
-    }
-    private bool CanStartPlanner => _pipeline?.CanStart == true
-        && _pipeline.Preflight?.RepositorySyncInProgress != true
-        && (!CanChoosePipelineDevice || _selectedPipelineDeviceId is not null);
-    private bool CanStartReview => _pipeline?.Preflight is
-    {
-        HasOnlineSupportedWorkstation: true,
-        ReviewModelConfigured: true,
-        PipelineWorkstationBlockedReason: null
-    };
-    private string ReviewPreflightMessage =>
-        !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
-            ? L[_pipeline!.Preflight!.PipelineWorkstationBlockedReason!].Value
-            : _pipeline?.Preflight?.HasSupportedWorkstation != true
-                ? L["PipelinePreflightNoSupportedWorkstation"].Value
-                : _pipeline.Preflight.HasOnlineSupportedWorkstation != true
-                    ? L["PipelineWorkstationOffline"].Value
-                    : L["PipelinePreflightNoRoleModel"].Value;
-    private string PlannerPreflightMessage =>
-        !string.IsNullOrWhiteSpace(_pipeline?.StartBlockedReason)
-            ? L[_pipeline!.StartBlockedReason!].Value
-            : !string.IsNullOrWhiteSpace(_pipeline?.Preflight?.PipelineWorkstationBlockedReason)
-                ? L[_pipeline!.Preflight!.PipelineWorkstationBlockedReason!].Value
-                : L["PipelinePreflightNoPlannerModel"].Value;
-    private string? _userId;
-    private bool CanManageLanding => _actorContext.IsHuman && _actorContext.UserId is not null;
-
-    private List<LabelDto> _labels = [];
-    private List<MilestoneDto> _milestones = [];
-    private List<TaskStepDto> _steps = [];
-    private List<TaskPhaseDto> _phases = [];
-    private Guid? _openPhaseId;
-    private string _stepTitle = string.Empty;
-
-    private bool HasStaleActiveSession => _pipeline?.Sessions.Any(session =>
-        session.Status == SessionStatus.Active
-        && (session.LastActivityAt is not { } lastActivity || DateTime.UtcNow - lastActivity > TimeSpan.FromSeconds(30))) == true;
-
-    private string HeroStateClass => _pipeline?.Sessions.Any(x => x.Status == SessionStatus.WaitingForUser) == true || HasStaleActiveSession
-        ? "is-warning"
-        : _pipeline?.Stage switch
-    {
-        TaskPipelineStage.Reviewing or TaskPipelineStage.ReopenedForRevision => "is-warning",
-        TaskPipelineStage.Approved or TaskPipelineStage.Closed => "is-success",
-        TaskPipelineStage.Executing or TaskPipelineStage.Planning => "is-info",
-        _ => _task?.Status switch
-        {
-            "Done" => "is-success",
-            "InProgress" => "is-info",
-            _ => ""
-        }
-    };
-
-    private string HeroStateLabel
-    {
-        get
-        {
-            if (_pipeline?.Sessions.Any(s => s.Status == SessionStatus.WaitingForUser) == true)
-                return L["WaitingForUser"].Value;
-
-            var current = _pipeline?.Sessions
-                .Where(s => s.Status is SessionStatus.Active or SessionStatus.Ready or SessionStatus.Failed)
-                .OrderByDescending(s => s.LastActivityAt ?? s.LaunchedAt)
-                .FirstOrDefault();
-            if (current is not null)
-            {
-                var role = SessionRoleLabel(current.Role);
-                if (current.Status == SessionStatus.Ready)
-                    return $"{role} · {L["PipelineActivityReady"].Value}";
-                if (current.Status == SessionStatus.Failed)
-                    return $"{role} · {L["PipelineActivityFailed"].Value}";
-                if (current.LastActivityAt is not { } lastActivity || DateTime.UtcNow - lastActivity > TimeSpan.FromSeconds(30))
-                    return $"{role} · {L["PipelineNoRecentSignal"].Value}";
-
-                var age = DateTime.UtcNow - lastActivity;
-                var updated = age < TimeSpan.FromMinutes(1)
-                    ? string.Format(L["PipelineUpdatedSecondsAgo"].Value, Math.Max(0, (int)age.TotalSeconds))
-                    : string.Format(L["PipelineUpdatedMinutesAgo"].Value, Math.Max(1, (int)age.TotalMinutes));
-                return $"{role} · {updated}";
-            }
-
-            return _pipeline?.Stage is { } stage && stage != TaskPipelineStage.None
-                ? PipelineStageLabel(stage)
-                : _task is null ? string.Empty : ChromeLabels.Status(L, _task.Status);
-        }
-    }
-
-    private string SessionRoleLabel(PipelineRole role) => role switch
-    {
-        PipelineRole.Planner => L["RoleBindingPlanner"].Value,
-        PipelineRole.Actor => L["RoleBindingActor"].Value,
-        PipelineRole.Review => L["Review"].Value,
-        _ => role.ToString()
-    };
 
     protected override async Task OnInitializedAsync()
     {
-        var auth = await Auth.GetAuthenticationStateAsync();
-        _userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
-        _actorContext = ActorContextFactory.FromPrincipal(auth.User);
-        _isAdmin = bool.TryParse(auth.User.FindFirst("isAdmin")?.Value, out var adminFlag) && adminFlag;
-        await Reload();
-        _loading = false;
-        if (_task is not null)
-        {
-            await ReloadPipeline();
-            await ReloadSteps();
-            await ReloadWorkspace();
-            await RestorePendingGitSyncCommandAsync();
-        }
-        _pipelinePoll = new CancellationTokenSource();
-        _ = PollPipelineAsync(_pipelinePoll.Token);
-    }
-
-    private async Task PollPipelineAsync(CancellationToken ct)
-    {
-        try
-        {
-            while (!ct.IsCancellationRequested)
-            {
-                await Task.Delay(TimeSpan.FromSeconds(4), ct);
-
-                if (_task is null && _taskLoadErrorMessage is not null)
-                {
-                    await TryRecoverTaskLoadAsync();
-                    if (_task is not null)
-                    {
-                        await ReloadPipeline(ct, isBackground: true);
-                        await ReloadSteps();
-                        await ReloadWorkspace();
-                        await RestorePendingGitSyncCommandAsync();
-                    }
-
-                    await InvokeAsync(StateHasChanged);
-                    continue;
-                }
-
-                var repositorySyncPending = _pipeline?.Preflight?.RepositorySyncInProgress == true
-                    || _gitSyncCommandPending
-                    || _gitSyncTerminalCommandAwaitingPipelineRefresh is not null
-                    || _pipelineRefreshErrorMessage is not null;
-                if ((_pipeline?.Stage is null or TaskPipelineStage.None or TaskPipelineStage.Closed or TaskPipelineStage.Cancelled)
-                    && !repositorySyncPending)
-                    continue;
-
-                try
-                {
-                    if (!await ReloadPipeline(ct, isBackground: true))
-                    {
-                        await InvokeAsync(StateHasChanged);
-                        continue;
-                    }
-
-                    // A terminal result is not reported until a fresh preflight confirms
-                    // which workstation is currently selected for this task.
-                    if (_gitSyncTerminalCommandAwaitingPipelineRefresh is { } terminalAwaitingRefresh)
-                    {
-                        _gitSyncTerminalCommandAwaitingPipelineRefresh = null;
-                        ReportGitSyncTerminalCommand(terminalAwaitingRefresh);
-                    }
-
-                    // Recover the command reference if the initial restore or a transient
-                    // status lookup failed. Preflight is durable and project-scoped, so the
-                    // UI can safely reattach to the selected target without enqueueing again.
-                    if (_canManageRepositorySync
-                        && _gitSyncCommandId is null
-                        && _pipeline?.Preflight?.RepositorySyncInProgress == true)
-                        await RestorePendingGitSyncCommandAsync();
-
-                    if (!_gitSyncBusy
-                        && _gitSyncCommandId is { } commandId
-                        && _gitSyncProjectId is { } projectId)
-                    {
-                        var current = await GetGitSyncCommand.HandleAsync(
-                            projectId, commandId, _actorContext, ct);
-                        if (current.Success)
-                        {
-                            _gitSyncRestoreFailures.RecordSuccess();
-                            _gitSyncRestoreErrorMessage = null;
-                        }
-
-                        if (current.Success && current.Value is { Status:
-                            WorkstationCommandStatus.Succeeded or WorkstationCommandStatus.Failed or WorkstationCommandStatus.Cancelled } terminal)
-                        {
-                            _gitSyncCommandId = null;
-                            _gitSyncProjectId = null;
-                            _gitSyncCommandPending = false;
-                            _gitSyncCommandCancellable = false;
-                            await HandleGitSyncTerminalCommandAsync(terminal, ct);
-                        }
-                        else if (current.Success && current.Value is { } activeCommand)
-                        {
-                            _gitSyncCommandCancellable = activeCommand.Status == WorkstationCommandStatus.Pending;
-                        }
-                        else if (!current.Success)
-                        {
-                            if (current.Kind is ErrorKind.Forbidden or ErrorKind.NotFound)
-                            {
-                                _gitSyncRestoreFailures.RecordSuccess();
-                                _gitSyncRestoreErrorMessage = Notifications.FormatFailure(
-                                    current,
-                                    L["Tasks"].Value,
-                                    L["Read"].Value,
-                                    new { TaskId, ProjectId = projectId, CommandId = commandId });
-                            }
-                            else if (_gitSyncRestoreFailures.RecordFailure())
-                            {
-                                _gitSyncRestoreErrorMessage = Notifications.FormatFailure(
-                                    current,
-                                    L["Tasks"].Value,
-                                    L["Read"].Value,
-                                    new { TaskId, ProjectId = projectId, CommandId = commandId });
-                            }
-                            else
-                                Logger.LogWarning(
-                                    "Transient GitSync command status read failure. TaskId={TaskId}, ProjectId={ProjectId}, CommandId={CommandId}, ErrorCode={ErrorCode}, Detail={Detail}",
-                                    TaskId, projectId, commandId, current.ErrorCode ?? ErrorCodes.For(current.Kind), current.Error);
-                            if (current.Kind is ErrorKind.Forbidden or ErrorKind.NotFound)
-                            {
-                                _gitSyncCommandId = null;
-                                _gitSyncProjectId = null;
-                                _gitSyncTargetDeviceId = null;
-                                _gitSyncCommandPending = false;
-                                _gitSyncCommandCancellable = false;
-                                if (current.Kind == ErrorKind.Forbidden)
-                                    _canManageRepositorySync = false;
-                            }
-                        }
-                    }
-                    else if (_gitSyncCommandPending
-                        && _pipeline?.Preflight?.RepositorySyncInProgress != true)
-                    {
-                        _gitSyncCommandPending = false;
-                        _gitSyncCommandCancellable = false;
-                        _gitSyncTargetDeviceId = null;
-                    }
-
-                    await InvokeAsync(StateHasChanged);
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception exception)
-                {
-                    // Keep polling after transient failures, but surface one diagnostic when the
-                    // failure persists instead of silently leaving stale pipeline state on screen.
-                    if (_pipelineRefreshFailures.RecordFailure())
-                    {
-                        var diagnosticId = Notifications.LogException(
-                            exception,
-                            "refresh task pipeline and repository status",
-                            new { TaskId });
-                        _pipelineRefreshErrorMessage = Notifications.FormatDiagnosticMessage(
-                            "TaskPipelineRefreshUnavailable", diagnosticId);
-                        await InvokeAsync(StateHasChanged);
-                    }
-                    else
-                        Logger.LogWarning(exception, "Transient task pipeline refresh failure; will retry. TaskId={TaskId}", TaskId);
-                }
-            }
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-        }
+        State.TaskId = TaskId;
+        State.RenderHook = () => InvokeAsync(StateHasChanged);
+        await State.InitializeAsync();
     }
 
     public void Dispose()
     {
-        _pipelinePoll?.Cancel();
-        _pipelinePoll?.Dispose();
+        State.StopPolling();
     }
-
-    private async Task TryRecoverTaskLoadAsync()
-    {
-        Result<TaskItemDto> result;
-        try
-        {
-            result = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(TaskId), _actorContext));
-        }
-        catch (Exception exception)
-        {
-            if (_taskLoadFailures.RecordFailure())
-            {
-                var diagnosticId = Notifications.LogException(
-                    exception, "load task details", new { TaskId });
-                _taskLoadErrorMessage = Notifications.FormatDiagnosticMessage(
-                    "TaskLoadUnavailable", diagnosticId);
-            }
-            else
-                Logger.LogWarning(exception, "Transient task detail recovery exception. TaskId={TaskId}", TaskId);
-            return;
-        }
-
-        if (!result.Success)
-        {
-            var errorCode = result.ErrorCode ?? ErrorCodes.For(result.Kind);
-            var isPermanentFailure = errorCode is ErrorCodes.Unauthorized or ErrorCodes.Forbidden
-                or ErrorCodes.NotFound or ErrorCodes.Conflict;
-            if (isPermanentFailure || _taskLoadFailures.RecordFailure())
-            {
-                if (isPermanentFailure)
-                    _taskLoadFailures.RecordSuccess();
-                _taskLoadErrorMessage = Notifications.FormatFailure(
-                    result, L["Tasks"].Value, L["Load"].Value, new { TaskId });
-            }
-            else
-                Logger.LogWarning(
-                    "Transient task detail recovery failed. TaskId={TaskId}, ErrorCode={ErrorCode}, Detail={Detail}",
-                    TaskId, errorCode, result.Error);
-            return;
-        }
-
-        _taskLoadFailures.RecordSuccess();
-        _taskLoadErrorMessage = null;
-        _task = result.Value;
-        await ReloadTaskPermissionsAsync();
-        _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus)
-            ? parsedStatus
-            : TaskItemStatus.Todo;
-
-        if (_task is null)
-            return;
-
-        _canManageRepositorySync = await GetGitSyncCommand.CanAdministerAsync(_task.ProjectId, _actorContext);
-        await ReloadReviewersAsync();
-        var labels = await ListLabels.HandleAsync(new ListLabelsRequest(_task.ProjectId));
-        if (labels.Success)
-            _labels = labels.Value!.ToList();
-        else
-            Notifications.Warning(Notifications.FormatFailure(
-                labels, L["Tasks"].Value, L["Load"].Value, new { TaskId, Resource = "labels" }));
-
-        var milestones = await ListMilestones.HandleAsync(
-            new ListProjectMilestonesCommand(new ListProjectMilestonesRequest(_task.ProjectId), _actorContext));
-        if (milestones.Success)
-            _milestones = milestones.Value!.ToList();
-        else
-            Notifications.Warning(Notifications.FormatFailure(
-                milestones, L["Tasks"].Value, L["Load"].Value, new { TaskId, Resource = "milestones" }));
-
-        await ReloadTaskProposals();
-    }
-
-    private async Task Reload()
-    {
-        Result<TaskItemDto> result;
-        try
-        {
-            result = await GetTask.HandleAsync(new GetTaskCommand(new GetTaskRequest(TaskId), _actorContext));
-        }
-        catch (Exception exception)
-        {
-            var diagnosticId = Notifications.LogException(
-                exception, "load task details", new { TaskId });
-            _taskLoadErrorMessage = Notifications.FormatDiagnosticMessage("TaskLoadUnavailable", diagnosticId);
-            return;
-        }
-        if (!result.Success)
-        {
-            _taskLoadErrorMessage = Notifications.FormatFailure(
-                result, L["Tasks"].Value, L["Load"].Value, new { TaskId });
-            return;
-        }
-
-        _taskLoadFailures.RecordSuccess();
-        _taskLoadErrorMessage = null;
-        _task = result.Value;
-        await ReloadTaskPermissionsAsync();
-        await ReloadReviewersAsync();
-        _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus) ? parsedStatus : TaskItemStatus.Todo;
-        if (_task is not null)
-        {
-            _canManageRepositorySync = await GetGitSyncCommand.CanAdministerAsync(
-                _task.ProjectId, _actorContext);
-            await ReloadVersionImpactAsync();
-
-            var labels = await ListLabels.HandleAsync(new ListLabelsRequest(_task.ProjectId));
-            if (labels.Success)
-                _labels = labels.Value!.ToList();
-            else
-                Notifications.Warning(Notifications.FormatFailure(labels, L["Tasks"].Value, L["Load"].Value,
-                    new { TaskId, Resource = "labels" }));
-
-            var milestones = await ListMilestones.HandleAsync(new ListProjectMilestonesCommand(new ListProjectMilestonesRequest(_task.ProjectId), _actorContext));
-            if (milestones.Success)
-                _milestones = milestones.Value!.ToList();
-            else
-                Notifications.Warning(Notifications.FormatFailure(milestones, L["Tasks"].Value, L["Load"].Value,
-                    new { TaskId, Resource = "milestones" }));
-
-            await ReloadTaskProposals();
-        }
-    }
-
-    private async Task ReloadTaskPermissionsAsync()
-    {
-        _canDeleteTask = false;
-        _canSubmitReviewVerdict = false;
-        _canManageTaskSteps = false;
-        if (_task is null)
-            return;
-
-        var result = await GetTaskPermissions.HandleAsync(
-            new GetTaskDetailPermissionsQuery(_task.ProjectId, _actorContext, TaskId));
-        if (!result.Success || result.Value is null)
-            return;
-
-        _canDeleteTask = result.Value.CanDeleteTask;
-        _canSubmitReviewVerdict = result.Value.CanSubmitReviewVerdict;
-        _canManageTaskSteps = result.Value.CanManageTaskSteps;
-    }
-
-    /// <summary>
-    /// Reviewer assignment surface (notifications/readiness contract §10.8): the assigned
-    /// reviewer list is visible to every project reader; the assign/revoke controls only to
-    /// Owner/Admin holders. The handler re-checks both rules server-side.
-    /// </summary>
-    private async Task ReloadReviewersAsync()
-    {
-        if (_task is null)
-            return;
-
-        // Keep the last known list and the admin's in-progress selection across reloads:
-        // unrelated mutations must not wipe the assign dropdown, and a transient query
-        // failure must not blank the panel. A failed fetch retries once, then degrades
-        // to the previous list (or an empty one on first load) with a warning logged.
-        IReadOnlyList<TaskReviewerAssignmentDto>? reviewers;
-        var fetchFailed = false;
-        try
-        {
-            reviewers = await ListReviewers.HandleAsync(
-                new ListTaskReviewerAssignmentsQuery(_actorContext, _task.Id));
-        }
-        catch (Exception exception)
-        {
-            Logger.LogWarning(
-                exception, "Reviewer assignment list failed for task {TaskId}; retrying once.", TaskId);
-            try
-            {
-                reviewers = await ListReviewers.HandleAsync(
-                    new ListTaskReviewerAssignmentsQuery(_actorContext, _task.Id));
-            }
-            catch (Exception retryException)
-            {
-                Logger.LogWarning(
-                    retryException, "Reviewer assignment list retry failed for task {TaskId}.", TaskId);
-                fetchFailed = true;
-                reviewers = _reviewers ?? [];
-            }
-        }
-
-        _reviewersLoadFailed = fetchFailed;
-        _reviewers = reviewers;
-        if (!_isAdmin)
-            return;
-
-        // The member list only feeds the assign dropdown; a fault there must not escape
-        // into the circuit (the same raw-query exposure exists on every sibling load).
-        try
-        {
-            var members = await ListProjectMembers.HandleAsync(
-                new GetProjectMembersCommand(
-                    new GetProjectMembersRequest(_task.ProjectId), _actorContext));
-            if (members.Success && members.Value is not null)
-            {
-                _allMembers = members.Value.ToList();
-                _membersLoadFailed = false;
-            }
-            else
-            {
-                // Application-level denial (soft-deleted project, suspended/closed org)
-                // arrives as a failure Result, not an exception; surface it the same way.
-                _membersLoadFailed = true;
-                Logger.LogWarning(
-                    "Project member list denied for task {TaskId}: {Error}", TaskId, members.Error);
-            }
-        }
-        catch (Exception exception)
-        {
-            Logger.LogWarning(
-                exception, "Project member list failed for task {TaskId}; assign candidates stay empty.", TaskId);
-            _membersLoadFailed = true;
-        }
-    }
-
-    private IReadOnlyList<ProjectMemberDto> _memberCandidates()
-    {
-        var assigned = (_reviewers ?? [])
-            .Where(row => row.RevokedAt is null)
-            .Select(row => row.ReviewerUserId)
-            .ToHashSet();
-        return _allMembers.Where(member => !assigned.Contains(member.UserId)).ToList();
-    }
-
-    private string ReviewerLogin(TaskReviewerAssignmentDto row) =>
-        row.ReviewerLogin
-        ?? _allMembers.FirstOrDefault(member => member.UserId == row.ReviewerUserId)?.Login
-        ?? _allMembers.FirstOrDefault(member => member.UserId == row.ReviewerUserId)?.Email
-        ?? row.ReviewerUserId.ToString("D");
-
-    private void OnAssigneeChanged(Guid? userId) => _assigneeUserId = userId;
-
-    private async Task OnRetryReviewers()
-    {
-        if (_busy)
-            return;
-
-        _busy = true;
-        try
-        {
-            await ReloadReviewersAsync();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnAssignReviewer()
-    {
-        if (_busy || _task is null || _assigneeUserId is not { } reviewerUserId)
-            return;
-
-        _busy = true;
-        try
-        {
-            var result = await AssignReviewer.HandleAsync(
-                new AssignTaskReviewerCommand(
-                    new AssignTaskReviewerRequest(_task.Id, reviewerUserId), _actorContext));
-            if (result.Success)
-            {
-                _assigneeUserId = null;
-                Notifications.Info(L["ReviewerAssigned"].Value);
-                await ReloadReviewersAsync();
-            }
-            else
-            {
-                Notifications.Failure(
-                    result, L["Tasks"].Value, L["AssignReviewer"].Value);
-            }
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnRevokeReviewer(Guid reviewerUserId)
-    {
-        if (_busy || _task is null)
-            return;
-
-        // Audit PB-12: revoking removes the reviewer's access; confirm first.
-        if (!await ConfirmActionAsync(L["Revoke"].Value, L["RevokeReviewerConfirm"].Value, destructive: true))
-            return;
-
-        _busy = true;
-        try
-        {
-            var result = await RevokeReviewer.HandleAsync(
-                new RevokeTaskReviewerCommand(
-                    new RevokeTaskReviewerRequest(_task.Id, reviewerUserId), _actorContext));
-            if (result.Success)
-            {
-                Notifications.Info(L["ReviewerRevoked"].Value);
-                await ReloadReviewersAsync();
-            }
-            else
-            {
-                Notifications.Failure(
-                    result, L["Tasks"].Value, L["Revoke"].Value);
-            }
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task ReloadVersionImpactAsync()
-    {
-        _versionImpact = null;
-        _releaseManagementEnabled = false;
-        if (_task is null)
-            return;
-
-        var policy = await GetVersionPolicy.HandleAsync(_task.ProjectId, _actorContext);
-        if (!policy.Success || policy.Value is null)
-        {
-            Logger.LogWarning(
-                "Could not load project version policy for task {TaskId}: {Error}",
-                _task.Id, policy.Error);
-            return;
-        }
-        _releaseManagementEnabled = policy.Value.ReleaseManagementEnabled;
-        if (!_releaseManagementEnabled)
-            return;
-
-        var impact = await GetTaskVersionImpact.HandleAsync(_task.Id, _actorContext);
-        if (!impact.Success)
-        {
-            Logger.LogWarning(
-                "Could not load version impact for task {TaskId}: {Error}",
-                _task.Id, impact.Error);
-            return;
-        }
-        _versionImpact = impact.Value;
-    }
-
-    private string VersionImpactLabel(string impact) => impact switch
-    {
-        "none" => L["TaskVersionImpactNone"].Value,
-        "patch" => L["TaskVersionImpactPatch"].Value,
-        "minor" => L["TaskVersionImpactMinor"].Value,
-        "major" => L["TaskVersionImpactMajor"].Value,
-        _ => impact
-    };
-
-    private static Color VersionImpactColor(string impact) => impact switch
-    {
-        "none" => Color.Default,
-        "patch" => Color.Info,
-        "minor" => Color.Warning,
-        "major" => Color.Error,
-        _ => Color.Default
-    };
-
-    private string VersionImpactReviewLabel(string? status) => status switch
-    {
-        "Confirmed" => L["TaskVersionImpactConfirmed"].Value,
-        "Challenged" => L["TaskVersionImpactChallenged"].Value,
-        _ => L["TaskVersionImpactPending"].Value
-    };
-
-    private static Color VersionImpactReviewColor(string? status) => status switch
-    {
-        "Confirmed" => Color.Success,
-        "Challenged" => Color.Error,
-        _ => Color.Warning
-    };
-
-    private async Task ReloadTaskProposals()
-    {
-        if (_task is null || !_actorContext.IsHuman)
-        {
-            _taskProposals = [];
-            return;
-        }
-
-        var proposals = await ListProposals.HandleAsync(
-            new ListProposalsQuery(_task.ProjectId, TaskId: TaskId, Limit: 100),
-            _actorContext);
-        if (proposals.Success)
-            _taskProposals = proposals.Value!.ToList();
-        else
-            Notifications.Warning(Notifications.FormatFailure(proposals, L["Tasks"].Value, L["Load"].Value,
-                new { TaskId, Resource = "proposals" }));
-    }
-
-    private async Task LoadTaskContentHistory()
-    {
-        if (_task is null || _taskHistoryLoading)
-            return;
-
-        _showTaskContentHistory = true;
-        _taskHistoryLoading = true;
-        try
-        {
-            var result = await ListContentVersions.HandleAsync(
-                _task.ProjectId,
-                ContentTargetKind.TaskDescription,
-                _task.Id,
-                _actorContext,
-                limit: 50);
-            if (!result.Success)
-            {
-                Notifications.Add(Notifications.FormatFailure(result, L["Tasks"].Value, L["Load"].Value), Severity.Warning);
-                _taskContentHistory = [];
-                return;
-            }
-
-            _taskContentHistory = result.Value!.ToList();
-        }
-        finally
-        {
-            _taskHistoryLoading = false;
-        }
-    }
-
-    private async Task RestoreTaskContentVersion(ContentVersionDto version)
-    {
-        if (_task is null || _busy || version.TargetKind != ContentTargetKind.TaskDescription
-            || version.TargetId != _task.Id || version.Revision >= _task.ContentRevision)
-            return;
-
-        _busy = true;
-        try
-        {
-            var restored = await RestoreContentVersion.HandleAsync(new RestoreContentVersionCommand(
-                _task.ProjectId,
-                version.Id,
-                _task.ContentRevision,
-                _actorContext,
-                ContentTargetKind.TaskDescription,
-                _task.Id));
-            if (!restored.Success)
-            {
-                Notifications.Failure(restored, L["Tasks"].Value, L["Restore"].Value);
-                return;
-            }
-
-            await Reload();
-            await LoadTaskContentHistory();
-            Notifications.Add(L["RestoredRevision"].Value, Severity.Success);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnStatusChanged(TaskItemStatus status)
-    {
-        if (_task is null || _busy) return;
-        var previous = _status;
-        _status = status;
-        _busy = true;
-        try
-        {
-            var result = await ChangeStatus.HandleAsync(new ChangeTaskStatusCommand(
-                new ChangeTaskStatusRequest(_task.Id, status, _task.ProjectId), _actorContext));
-            if (!result.Success)
-            {
-                _status = previous;
-                Notifications.Failure(result.Error ?? L["StatusChangeFailed"].Value, L["Tasks"].Value, result.ErrorCode, L["ChangeStatus"].Value);
-                return;
-            }
-            await Reload();
-            Notifications.Add(string.Format(L["TaskMoved"].Value, ChromeLabels.Status(L, status)), Severity.Info);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task EditTask()
-    {
-        if (_task is null) return;
-        var parameters = new DialogParameters
-        {
-            { nameof(TaskDialog.ProjectId), _task.ProjectId },
-            { nameof(TaskDialog.Task), _task },
-            { nameof(TaskDialog.Labels), _labels },
-            { nameof(TaskDialog.Milestones), _milestones }
-        };
-        var reference = await Dialogs.ShowAsync(typeof(TaskDialog), L["EditTask"].Value, parameters,
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
-        var result = await reference.Result;
-        if (result?.Data is TaskItemDto)
-        {
-            Notifications.Add(L["Saved"].Value, Severity.Success);
-            await Reload();
-        }
-    }
-
-    private async Task RestorePendingGitSyncCommandAsync()
-    {
-        if (!_canManageRepositorySync
-            || _task is not { } task
-            || _pipeline?.Preflight is not { } preflight
-            || (preflight.PipelineDeviceId is null && !preflight.RepositorySyncInProgress))
-            return;
-
-        try
-        {
-            var pending = await GetGitSyncCommand.GetPendingAsync(
-                task.ProjectId,
-                _actorContext,
-                targetDeviceId: preflight.PipelineDeviceId);
-            if (pending.Success)
-            {
-                _gitSyncRestoreFailures.RecordSuccess();
-                _gitSyncRestoreErrorMessage = null;
-            }
-
-            if (pending.Success && pending.Value is { } command
-                && command.DeviceId == preflight.PipelineDeviceId)
-            {
-                _gitSyncCommandId = command.Id;
-                _gitSyncProjectId = task.ProjectId;
-                _gitSyncTargetDeviceId = command.DeviceId;
-                _gitSyncCommandPending = true;
-                _gitSyncCommandCancellable = command.Status == WorkstationCommandStatus.Pending;
-                _gitSyncRestoreErrorMessage = null;
-            }
-            else if (pending.Success)
-            {
-                // A successful query with no pending command does not prove that a previously
-                // reported command lookup failure has recovered while preflight still says Sync is active.
-                if (pending.Value is not null)
-                    _gitSyncRestoreErrorMessage = null;
-            }
-            else if (!pending.Success)
-            {
-                if (pending.Kind is ErrorKind.Forbidden or ErrorKind.NotFound)
-                {
-                    _gitSyncRestoreFailures.RecordSuccess();
-                    _gitSyncRestoreErrorMessage = Notifications.FormatFailure(
-                        pending,
-                        L["Tasks"].Value,
-                        L["Read"].Value,
-                        new { TaskId, ProjectId = task.ProjectId });
-                }
-                else if (_gitSyncRestoreFailures.RecordFailure())
-                {
-                    _gitSyncRestoreErrorMessage = Notifications.FormatFailure(
-                        pending,
-                        L["Tasks"].Value,
-                        L["Read"].Value,
-                        new { TaskId, ProjectId = task.ProjectId });
-                }
-                else
-                    Logger.LogWarning(
-                        "Transient pending GitSync command restore result failure. TaskId={TaskId}, ProjectId={ProjectId}, ErrorCode={ErrorCode}, Detail={Detail}",
-                        TaskId, task.ProjectId, pending.ErrorCode ?? ErrorCodes.For(pending.Kind), pending.Error);
-                if (pending.Kind is ErrorKind.Forbidden or ErrorKind.NotFound)
-                {
-                    _canManageRepositorySync = pending.Kind != ErrorKind.Forbidden && _canManageRepositorySync;
-                    _gitSyncCommandId = null;
-                    _gitSyncProjectId = null;
-                    _gitSyncTargetDeviceId = null;
-                    _gitSyncCommandPending = false;
-                    _gitSyncCommandCancellable = false;
-                }
-            }
-        }
-        catch (Exception exception)
-        {
-            if (_gitSyncRestoreFailures.RecordFailure())
-            {
-                var diagnosticId = Notifications.LogException(
-                    exception,
-                    "restore pending repository synchronization command",
-                    new { TaskId, ProjectId = task.ProjectId, DeviceId = preflight.PipelineDeviceId });
-                _gitSyncRestoreErrorMessage = Notifications.FormatDiagnosticMessage(
-                    "GitSyncCommandRestoreFailed", diagnosticId);
-            }
-            else
-                Logger.LogWarning(exception, "Transient pending GitSync command restore failure. TaskId={TaskId}, ProjectId={ProjectId}", TaskId, task.ProjectId);
-        }
-    }
-
-    private async Task<bool> ReloadPipeline(CancellationToken ct = default, bool isBackground = false)
-    {
-        try
-        {
-            var result = await GetPipeline.HandleAsync(new GetPipelineCommand(new GetPipelineRequest(TaskId, _selectedPipelineDeviceId), _actorContext), ct);
-            if (!result.Success)
-            {
-                var errorCode = result.ErrorCode ?? ErrorCodes.For(result.Kind);
-                var isPermanentFailure = errorCode is ErrorCodes.Unauthorized or ErrorCodes.Forbidden
-                    or ErrorCodes.NotFound or ErrorCodes.Conflict;
-                if (!isBackground || isPermanentFailure || _pipelineRefreshFailures.RecordFailure())
-                {
-                    if (!isBackground || isPermanentFailure)
-                        _pipelineRefreshFailures.RecordSuccess();
-                    _pipelineRefreshErrorMessage = Notifications.FormatFailure(
-                        result,
-                        L["Tasks"].Value,
-                        L["Load"].Value,
-                        new { TaskId });
-                }
-                else
-                    Logger.LogWarning(
-                        "Transient task pipeline read failure. TaskId={TaskId}, ErrorCode={ErrorCode}, Detail={Detail}",
-                        TaskId, errorCode, result.Error);
-                return false;
-            }
-
-            var nextPipeline = result.Value!;
-            var preflight = nextPipeline.Preflight;
-            if (preflight?.IsWorkstationFixed == true)
-                _selectedPipelineDeviceId = preflight.PipelineDeviceId;
-            else if (_selectedPipelineDeviceId is { } selectedDeviceId
-                && preflight?.AvailableWorkstations?.Any(item => item.DeviceId == selectedDeviceId && item.IsOnline) != true)
-                _selectedPipelineDeviceId = null;
-            else if (_selectedPipelineDeviceId is null && preflight?.PipelineDeviceId is { } resolvedDeviceId)
-                _selectedPipelineDeviceId = resolvedDeviceId;
-
-            _pipeline = nextPipeline;
-            _pipelineRefreshFailures.RecordSuccess();
-            _pipelineRefreshErrorMessage = null;
-            return true;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            if (!isBackground || _pipelineRefreshFailures.RecordFailure())
-            {
-                var diagnosticId = Notifications.LogException(
-                    exception,
-                    "refresh task pipeline",
-                    new { TaskId });
-                _pipelineRefreshErrorMessage = Notifications.FormatDiagnosticMessage(
-                    "TaskPipelineRefreshUnavailable", diagnosticId);
-            }
-            else
-            {
-                Logger.LogWarning(
-                    exception,
-                    "Transient task pipeline read exception. TaskId={TaskId}; will retry.",
-                    TaskId);
-            }
-
-            return false;
-        }
-    }
-
-    private async Task ReloadWorkspace()
-    {
-        if (_task is null)
-            return;
-        var result = await WorkspaceIndex.HandleAsync(new WorkspaceIndexQuery(
-            new WorkspaceIndexRequest(TaskId, Limit: 100), _actorContext));
-        if (!result.Success)
-        {
-            Notifications.Warning(Notifications.FormatFailure(
-                result, L["Tasks"].Value, L["Load"].Value, new { TaskId, Resource = "workspace" }));
-            return;
-        }
-
-        _workspaceSections = result.Value!.ToList();
-        if (_selectedWorkspace is not null
-            && _workspaceSections.Any(section => section.Key == _selectedWorkspace.Key))
-            await OnReadWorkspaceSection(_selectedWorkspace.Key);
-        else if (_selectedWorkspace is not null)
-            _selectedWorkspace = null;
-
-        if (_workspaceKey == "notes/human-input"
-            && _workspaceSections.Any(section => section.Key == _workspaceKey))
-            SetNextHumanWorkspaceKey();
-    }
-
-    private void SetNextHumanWorkspaceKey()
-    {
-        var noteNumber = 0;
-        var key = "notes/human-input";
-        while (_workspaceSections.Any(section => section.Key == key))
-        {
-            noteNumber++;
-            key = $"notes/human-input-{noteNumber}";
-        }
-        _workspaceKey = key;
-    }
-
-    private async Task OnReadWorkspaceSection(string key)
-    {
-        var result = await WorkspaceRead.HandleAsync(new WorkspaceReadQuery(
-            new WorkspaceReadRequest(TaskId, key, Offset: 0, Limit: 8000), _actorContext));
-        if (!result.Success)
-        {
-            Notifications.Failure(result, L["Tasks"].Value, L["Load"].Value);
-            return;
-        }
-        _selectedWorkspace = result.Value;
-    }
-
-    private async Task OnCreateWorkspaceNote()
-    {
-        if (_busy || _task is null)
-            return;
-        if (_actorContext.UserId is null || !_actorContext.IsHuman)
-        {
-            Notifications.Failure(L["WorkspaceHumanIdentityRequired"].Value, L["Tasks"].Value, ErrorCodes.ValidationFailed, L["Add"].Value);
-            return;
-        }
-
-        _busy = true;
-        try
-        {
-            var result = await WorkspaceWrite.HandleAsync(new WorkspaceWriteCommand(
-                new WorkspaceWriteRequest(TaskId, _workspaceKey, _workspaceTitle,
-                    _workspaceAbstract, _workspaceContent, "create"), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Create"].Value);
-                return;
-            }
-            _workspaceTitle = string.Empty;
-            _workspaceAbstract = string.Empty;
-            _workspaceContent = string.Empty;
-            await ReloadWorkspace();
-            SetNextHumanWorkspaceKey();
-            await OnReadWorkspaceSection(result.Value!.Key);
-            Notifications.Add(L["WorkspaceNoteCreated"].Value, Severity.Success);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task ReloadSteps()
-    {
-        var result = await ListSteps.HandleAsync(new ListTaskStepsCommand(new ListTaskStepsRequest(TaskId), _actorContext));
-        if (result.Success)
-            _steps = result.Value!.ToList();
-        else
-            Notifications.Warning(Notifications.FormatFailure(
-                result, L["Tasks"].Value, L["Load"].Value, new { TaskId, Resource = "checklist" }));
-
-        var phases = await ListPhases.HandleAsync(new ListTaskPhasesCommand(TaskId));
-        if (phases.Success)
-        {
-            _phases = phases.Value!.ToList();
-            if (_openPhaseId is not { } selectedPhaseId || _phases.All(phase => phase.Id != selectedPhaseId))
-                _openPhaseId = _phases.FirstOrDefault(phase => phase.Status == TaskPhaseStatus.Active)?.Id
-                    ?? _phases.FirstOrDefault()?.Id;
-        }
-        else
-            Notifications.Warning(Notifications.FormatFailure(
-                phases, L["Tasks"].Value, L["Load"].Value, new { TaskId, Resource = "phases" }));
-    }
-
-    private void TogglePhase(Guid id) => _openPhaseId = _openPhaseId == id ? null : id;
-
-    private async Task OnAddStep()
-    {
-        if (_busy || string.IsNullOrWhiteSpace(_stepTitle))
-            return;
-        _busy = true;
-        try
-        {
-            var result = await AddStep.HandleAsync(new AddTaskStepCommand(new AddTaskStepRequest(TaskId, _stepTitle), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Add"].Value);
-                return;
-            }
-            _stepTitle = string.Empty;
-            await ReloadSteps();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnToggleStep(TaskStepDto step, bool done)
-    {
-        if (!_canManageTaskSteps)
-            return;
-
-        var result = await ToggleStep.HandleAsync(new ToggleTaskStepCommand(new ToggleTaskStepRequest(step.Id, done), _actorContext));
-        if (!result.Success)
-        {
-            Notifications.Failure(result, L["Tasks"].Value, L["Update"].Value);
-            return;
-        }
-        await ReloadSteps();
-    }
-
-    private async Task OnDeleteStep(TaskStepDto step)
-    {
-        if (!_canManageTaskSteps)
-            return;
-
-        // Audit PB-12: destructive operations must confirm before acting.
-        if (!await ConfirmActionAsync(L["Delete"].Value, L["DeleteTaskStepConfirm"].Value, destructive: true))
-            return;
-
-        var result = await DeleteStep.HandleAsync(new DeleteTaskStepCommand(new DeleteTaskStepRequest(step.Id), _actorContext));
-        if (!result.Success)
-        {
-            Notifications.Failure(result, L["Tasks"].Value, L["Delete"].Value);
-            return;
-        }
-        await ReloadSteps();
-    }
-
-    private async Task<bool> ConfirmActionAsync(string title, string message, bool destructive = false)
-    {
-        var parameters = new DialogParameters
-        {
-            { nameof(TaskActionConfirmDialog.Message), message },
-            { nameof(TaskActionConfirmDialog.ConfirmText), destructive ? L["Delete"].Value : L["Confirm"].Value },
-            { nameof(TaskActionConfirmDialog.CancelText), L["Cancel"].Value },
-            { nameof(TaskActionConfirmDialog.Destructive), destructive }
-        };
-        var reference = await Dialogs.ShowAsync(typeof(TaskActionConfirmDialog), title, parameters,
-            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
-        var result = await reference.Result;
-        return result?.Data is true;
-    }
-
-    private async Task OnCancelPipeline()
-    {
-        if (_busy || _pipeline is null) return;
-        if (!await ConfirmActionAsync(L["CancelPipeline"].Value, L["CancelPipelineConfirm"].Value))
-            return;
-
-        _busy = true;
-        try
-        {
-            var result = await CancelPipeline.HandleAsync(
-                new CancelPipelineCommand(new CancelPipelineRequest(TaskId), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
-                return;
-            }
-            Notifications.Add(L["PipelineCancelled"].Value, Severity.Info);
-            await Reload();
-            await ReloadPipeline();
-            await ReloadSteps();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnRestartPipeline()
-    {
-        if (_busy || _pipeline is null) return;
-        if (!await ConfirmActionAsync(L["RestartPipeline"].Value, L["RestartPipelineConfirm"].Value))
-            return;
-
-        _busy = true;
-        try
-        {
-            var result = await RestartPipeline.HandleAsync(
-                new RestartPipelineCommand(new RestartPipelineRequest(TaskId), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Restart"].Value);
-                return;
-            }
-            Notifications.Add(L["PipelineRestarted"].Value, Severity.Success);
-            await Reload();
-            await ReloadPipeline();
-            await ReloadSteps();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnCancelPipelineSession(PipelineSessionDto session)
-    {
-        if (_busy) return;
-        if (!await ConfirmActionAsync(L["CancelWork"].Value, L["CancelWorkConfirm"].Value))
-            return;
-
-        _busy = true;
-        try
-        {
-            var result = await CancelPipelineSession.HandleAsync(
-                new CancelPipelineSessionCommand(new CancelPipelineSessionRequest(TaskId, session.Id), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
-                return;
-            }
-            Notifications.Add(L["WorkCancellationRequested"].Value, Severity.Info);
-            await ReloadPipeline();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnCancelSubtask(SubtaskDto subtask)
-    {
-        if (_busy) return;
-        if (!await ConfirmActionAsync(L["CancelWork"].Value, L["CancelWorkConfirm"].Value))
-            return;
-
-        _busy = true;
-        try
-        {
-            var result = await CancelSubtask.HandleAsync(
-                new CancelSubtaskCommand(new CancelSubtaskRequest(TaskId, subtask.Id), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
-                return;
-            }
-            Notifications.Add(L["WorkCancellationRequested"].Value, Severity.Info);
-            await ReloadPipeline();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnDeleteTask()
-    {
-        if (_busy || !_canDeleteTask) return;
-        if (!await ConfirmActionAsync(L["DeleteTask"].Value, L["DeleteTaskConfirm"].Value, destructive: true))
-            return;
-
-        _busy = true;
-        try
-        {
-            var result = await DeleteTask.HandleAsync(
-                new DeleteTaskCommand(new DeleteTaskRequest(TaskId), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Delete"].Value);
-                return;
-            }
-            Navigation.NavigateTo("/");
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnStartPipeline()
-    {
-        if (_busy) return;
-        _busy = true;
-        try
-        {
-            if (!CanStartPlanner)
-            {
-                Notifications.Add(PlannerPreflightMessage, Severity.Warning);
-                return;
-            }
-            var requestedDeviceId = _selectedPipelineDeviceId ?? _pipeline?.Preflight?.PipelineDeviceId;
-            var result = await StartPipeline.HandleAsync(new StartPipelineCommand(
-                new StartPipelineRequest(TaskId, requestedDeviceId), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
-                await ReloadPipeline();
-                return;
-            }
-            var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id, _selectedPipelineDeviceId), _actorContext));
-            if (!launch.Success)
-                Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
-            else
-                Notifications.Add(L["PipelineStarted"].Value, Severity.Success);
-            await Reload();
-            await ReloadPipeline();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnPipelineDeviceChanged(Guid? deviceId)
-    {
-        if (_busy)
-            return;
-
-        _selectedPipelineDeviceId = deviceId;
-        await ReloadPipeline();
-    }
-
-    private async Task OnSynchronizeRepository()
-    {
-        if (!_canManageRepositorySync || _busy || _gitSyncBusy || _gitSyncCommandPending
-            || _gitSyncTerminalCommandAwaitingPipelineRefresh is not null || _task is null
-            || _pipeline?.Preflight is not { PipelineGitSyncSupported: true, PipelineDeviceId: { } deviceId })
-            return;
-
-        var ct = _pipelinePoll?.Token ?? CancellationToken.None;
-        _gitSyncBusy = true;
-        try
-        {
-            var queued = await EnqueueGitSync.HandleAsync(
-                _task.ProjectId,
-                _actorContext,
-                GitSyncMode.PullFastForward,
-                ct,
-                targetDeviceId: deviceId);
-            if (!queued.Success || queued.Value is null)
-            {
-                Notifications.Failure(
-                    queued.Error,
-                    L["Tasks"].Value,
-                    queued.Success ? ErrorCodes.Unclassified : queued.ErrorCode,
-                    L["SynchronizeRepository"].Value,
-                    new { TaskId, ProjectId = _task.ProjectId, DeviceId = deviceId });
-                await ReloadPipeline(ct);
-                return;
-            }
-
-            _gitSyncCommandId = queued.Value.Id;
-            _gitSyncProjectId = _task.ProjectId;
-            _gitSyncTargetDeviceId = deviceId;
-            _gitSyncCommandPending = true;
-            _gitSyncCommandCancellable = queued.Value.Status == WorkstationCommandStatus.Pending;
-            var deadline = DateTime.UtcNow.AddSeconds(65);
-            while (DateTime.UtcNow < deadline)
-            {
-                await Task.Delay(TimeSpan.FromSeconds(1), ct);
-                var current = await GetGitSyncCommand.HandleAsync(
-                    _task.ProjectId, queued.Value.Id, _actorContext, ct);
-                if (!current.Success || current.Value is null)
-                {
-                    Notifications.Failure(
-                        current.Error,
-                        L["Tasks"].Value,
-                        current.ErrorCode,
-                        L["Read"].Value,
-                        new { TaskId, ProjectId = _task.ProjectId, CommandId = queued.Value.Id });
-                    await ReloadPipeline(ct);
-                    return;
-                }
-
-                _gitSyncCommandCancellable = current.Value.Status == WorkstationCommandStatus.Pending;
-                if (current.Value.Status is WorkstationCommandStatus.Succeeded
-                    or WorkstationCommandStatus.Failed or WorkstationCommandStatus.Cancelled)
-                {
-                    _gitSyncCommandId = null;
-                    _gitSyncProjectId = null;
-                    _gitSyncCommandPending = false;
-                    _gitSyncCommandCancellable = false;
-                    await HandleGitSyncTerminalCommandAsync(current.Value, ct);
-                    return;
-                }
-            }
-
-            _gitSyncCommandPending = true;
-            Notifications.Add(L["GitSyncStillRunning"].Value, Severity.Info);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // The page is being disposed; the command remains durable and preflight polling resumes on return.
-        }
-        catch (Exception exception)
-        {
-            var operationContext = new { TaskId, ProjectId = _task?.ProjectId, DeviceId = deviceId };
-
-            _gitSyncCommandPending = _gitSyncCommandId is not null;
-            try
-            {
-                await ReloadPipeline(ct);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                // The component is being disposed; the queued command remains durable.
-            }
-            catch (Exception refreshException)
-            {
-                Logger.LogWarning(refreshException,
-                    "Could not refresh repository preflight after sync exception. TaskId={TaskId}", TaskId);
-            }
-
-            Notifications.ReportException(exception, "GitSyncStartFailed", "start repository synchronization", operationContext);
-        }
-        finally
-        {
-            _gitSyncBusy = false;
-        }
-    }
-
-    private async Task OnCancelGitSync()
-    {
-        if (!_canManageRepositorySync || _gitSyncBusy || !_gitSyncCommandCancellable
-            || _gitSyncCommandId is not { } commandId
-            || _gitSyncProjectId is not { } projectId)
-            return;
-
-        if (!await ConfirmActionAsync(L["Cancel"].Value, L["GitSyncCancelPendingConfirm"].Value))
-            return;
-
-        _gitSyncBusy = true;
-        var ct = _pipelinePoll?.Token ?? CancellationToken.None;
-        try
-        {
-            var result = await CancelGitSync.HandleAsync(projectId, commandId, _actorContext, ct);
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Cancel"].Value);
-                await ReloadPipeline(ct);
-                return;
-            }
-
-            _gitSyncCommandId = null;
-            _gitSyncProjectId = null;
-            _gitSyncTargetDeviceId = null;
-            _gitSyncCommandPending = false;
-            _gitSyncCommandCancellable = false;
-            Notifications.Info(L["GitSyncCancelledBeforeStart"].Value);
-            await ReloadPipeline(ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // The page is being disposed; the server-side cancellation request may already have completed.
-        }
-        catch (Exception exception)
-        {
-            Notifications.ReportException(
-                exception,
-                "GitSyncCancelFailed",
-                "cancel queued repository synchronization",
-                new { TaskId, ProjectId = projectId, CommandId = commandId });
-        }
-        finally
-        {
-            _gitSyncBusy = false;
-        }
-    }
-
-    private async Task HandleGitSyncTerminalCommandAsync(
-        WorkstationCommandDto command,
-        CancellationToken ct)
-    {
-        // The selected native workstation may change while GitSync is running. Re-read
-        // preflight before reporting success: only a result for both the originally queued
-        // target and the currently selected pipeline target can unblock this task.
-        if (!await ReloadPipeline(ct))
-        {
-            _gitSyncTerminalCommandAwaitingPipelineRefresh = command;
-            return;
-        }
-
-        ReportGitSyncTerminalCommand(command);
-    }
-
-    private void ReportGitSyncTerminalCommand(WorkstationCommandDto command)
-    {
-        var currentTargetDeviceId = _pipeline?.Preflight?.PipelineDeviceId;
-        if (_gitSyncTargetDeviceId is not { } targetDeviceId
-            || targetDeviceId != command.DeviceId
-            || currentTargetDeviceId != command.DeviceId)
-        {
-            Logger.LogInformation(
-                "GitSync command {CommandId} completed on workstation {CommandDeviceId}; queued target {QueuedTargetDeviceId}, current pipeline target {CurrentTargetDeviceId}, task {TaskId}",
-                command.Id, command.DeviceId, _gitSyncTargetDeviceId, currentTargetDeviceId, TaskId);
-            _gitSyncTargetDeviceId = null;
-            Notifications.Add(L["GitSyncOtherWorkstationFinished"].Value, Severity.Info);
-            return;
-        }
-
-        if (command.Status == WorkstationCommandStatus.Failed)
-        {
-            Notifications.Failure(
-                command.Error,
-                L["Tasks"].Value,
-                ErrorCodes.InternalError,
-                L["SynchronizeRepository"].Value,
-                new { TaskId, ProjectId = _task?.ProjectId, DeviceId = command.DeviceId, CommandId = command.Id });
-        }
-        else if (command.Status == WorkstationCommandStatus.Cancelled)
-        {
-            switch (command.Error)
-            {
-                case "GitSyncPendingExpired":
-                    Notifications.Warning(L["GitSyncPendingExpired"].Value);
-                    break;
-                case "GitSyncCancelledByUser":
-                    Notifications.Info(L["GitSyncCancelledBeforeStart"].Value);
-                    break;
-                default:
-                    Notifications.Warning(L["CommandCancelled"].Value);
-                    break;
-            }
-        }
-        else if (command.Status == WorkstationCommandStatus.Succeeded)
-        {
-            GitSyncResultDto? result = null;
-            string? resultDiagnosticId = null;
-            if (!string.IsNullOrWhiteSpace(command.ResultJson))
-            {
-                var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-                options.Converters.Add(new JsonStringEnumConverter());
-                try
-                {
-                    result = JsonSerializer.Deserialize<GitSyncResultDto>(command.ResultJson, options);
-                }
-                catch (JsonException exception)
-                {
-                    resultDiagnosticId = Notifications.LogException(
-                        exception,
-                        "parse repository synchronization result",
-                        new { TaskId, ProjectId = _task?.ProjectId, DeviceId = command.DeviceId, CommandId = command.Id });
-                }
-            }
-
-            if (result is null)
-            {
-                var message = resultDiagnosticId is not null
-                    ? Notifications.FormatDiagnosticMessage("GitSyncResultUnavailable", resultDiagnosticId)
-                    : Notifications.FormatUnknownReasonCode(
-                        "MissingResultPayload",
-                        "GitSyncResultUnavailable",
-                        "read repository synchronization result",
-                        new { TaskId, ProjectId = _task?.ProjectId, DeviceId = command.DeviceId, CommandId = command.Id });
-                Notifications.Error(message);
-            }
-            else if (IsVerifiedFastForward(result))
-            {
-                Notifications.Add(L["GitSyncOutcomeFastForwarded"].Value, Severity.Success);
-            }
-            else if (IsVerifiedUpToDate(result))
-            {
-                Notifications.Add(L["GitSyncOutcomeUpToDate"].Value, Severity.Success);
-            }
-            else if (result.ReasonCode is { } reason)
-            {
-                Notifications.Warning(GitSyncReasonText(reason, result.Stderr, command.Id));
-            }
-            else
-            {
-                Notifications.Warning(Notifications.FormatUnknownReasonCode(
-                    "MissingReasonCode",
-                    "GitSyncReasonUnknown",
-                    "report repository synchronization result",
-                    new { TaskId, ProjectId = _task?.ProjectId, DeviceId = command.DeviceId, CommandId = command.Id, result.Stderr }));
-            }
-        }
-
-        _gitSyncTargetDeviceId = null;
-    }
-
-    private string GitSyncReasonText(GitSyncRefusalCode reason, string? stderr = null, Guid? commandId = null)
-    {
-        var localized = L["GitSyncReason" + reason];
-        if (localized.ResourceNotFound)
-        {
-            return Notifications.FormatUnknownReasonCode(
-                reason.ToString(),
-                "GitSyncReasonUnknown",
-                "read repository synchronization status",
-                new { TaskId, ProjectId = _task?.ProjectId, CommandId = commandId, Stderr = stderr });
-        }
-
-        return localized.Value;
-    }
-
-    private static bool IsVerifiedFastForward(GitSyncResultDto result) =>
-        result.Outcome == GitSyncOutcome.FastForwarded
-        && result.Behind == 0
-        && result.Clean
-        && result.HasUpstream
-        && !result.Detached
-        && !result.Diverged
-        && result.ReasonCode is null
-        && HasValidGitCommit(result.HeadBefore)
-        && HasValidGitCommit(result.HeadAfter)
-        && !string.Equals(result.HeadBefore, result.HeadAfter, StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsVerifiedUpToDate(GitSyncResultDto result) =>
-        result.Outcome == GitSyncOutcome.UpToDate
-        && result.Behind == 0
-        && result.HasUpstream
-        && !result.Detached
-        && !result.Diverged
-        && result.ReasonCode is null
-        && HasValidGitCommit(result.HeadBefore)
-        && string.Equals(result.HeadBefore, result.HeadAfter, StringComparison.OrdinalIgnoreCase);
-
-    private static bool HasValidGitCommit(string? value) =>
-        value is { Length: 40 or 64 }
-        && value.All(character => character is >= '0' and <= '9'
-            or >= 'a' and <= 'f'
-            or >= 'A' and <= 'F');
-
-    private async Task OnRequestLanding(string rationale)
-    {
-        if (_busy || _task is null || !CanManageLanding)
-            return;
-        _busy = true;
-        try
-        {
-            var result = await RequestLanding.HandleAsync(new RequestLandingCommand(
-                new RequestLandingRequest(TaskId, rationale), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Request"].Value);
-                return;
-            }
-            Notifications.Add(L["LandingPreviewQueued"].Value, Severity.Success);
-            await ReloadPipeline();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnExecuteLanding(LandingAttemptDto attempt)
-    {
-        if (_busy || !CanManageLanding)
-            return;
-        _busy = true;
-        try
-        {
-            var result = await ExecuteLanding.HandleAsync(new ExecuteLandingCommand(
-                new ExecuteLandingRequest(TaskId, attempt.Id), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Execute"].Value);
-                return;
-            }
-            Notifications.Add(L["LandingExecuteQueued"].Value, Severity.Success);
-            await ReloadPipeline();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnRevertLanding(LandingAttemptDto attempt)
-    {
-        if (_busy || !CanManageLanding)
-            return;
-        var confirmed = await Dialogs.ShowMessageBoxAsync(
-            L["RevertLanding"].Value,
-            L["RevertLandingConfirm"].Value,
-            yesText: L["RevertLanding"].Value,
-            cancelText: L["Cancel"].Value);
-        if (confirmed != true)
-            return;
-
-        _busy = true;
-        try
-        {
-            var result = await RevertLanding.HandleAsync(new RevertLandingCommand(
-                new RevertLandingRequest(TaskId, attempt.Id), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Revert"].Value);
-                return;
-            }
-            Notifications.Add(L["LandingRevertQueued"].Value, Severity.Success);
-            await ReloadPipeline();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnStartActorSession(SubtaskDto subtask)
-    {
-        if (_busy) return;
-        _busy = true;
-        try
-        {
-            var result = await StartActorSession.HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(TaskId, subtask.Id), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
-                return;
-            }
-            var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
-            if (!launch.Success)
-                Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
-            else
-                Notifications.Add(L["SessionLaunched"].Value, Severity.Success);
-            await ReloadPipeline();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnLaunchSession(PipelineSessionDto session)
-    {
-        if (_busy) return;
-        _busy = true;
-        try
-        {
-            var result = await LaunchSession.HandleAsync(new LaunchSessionCommand(new LaunchSessionRequest(session.Id, _selectedPipelineDeviceId), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
-                return;
-            }
-            Notifications.Add(L["SessionLaunched"].Value, Severity.Success);
-            await ReloadPipeline();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnRetrySession(PipelineSessionDto previous)
-    {
-        if (_busy) return;
-        _busy = true;
-        try
-        {
-            var result = await RetrySession.HandleAsync(
-                new RetryPipelineSessionCommand(new RetryPipelineSessionRequest(previous.Id), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Restart"].Value);
-                return;
-            }
-
-            var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
-            if (!launch.Success)
-                Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
-            else
-                Notifications.Add(L["SessionLaunched"].Value, Severity.Success);
-            await ReloadPipeline();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task OnStartReview()
-    {
-        if (_busy) return;
-        _busy = true;
-        try
-        {
-            if (_pipeline?.Preflight is not
-                {
-                    HasOnlineSupportedWorkstation: true,
-                    ReviewModelConfigured: true,
-                    PipelineWorkstationBlockedReason: null
-                })
-            {
-                Notifications.Add(ReviewPreflightMessage, Severity.Warning);
-                return;
-            }
-            var result = await StartReview.HandleAsync(new StartReviewCommand(new StartReviewRequest(TaskId), _actorContext));
-            if (!result.Success)
-            {
-                Notifications.Failure(result, L["Tasks"].Value, L["Start"].Value);
-                return;
-            }
-            var launch = await LaunchSession.HandleAsync(
-                new LaunchSessionCommand(new LaunchSessionRequest(result.Value!.Id), _actorContext));
-            if (!launch.Success)
-                Notifications.Failure(launch, L["Tasks"].Value, L["Start"].Value);
-            else
-                Notifications.Add(L["ReviewStarted"].Value, Severity.Success);
-            await Reload();
-            await ReloadPipeline();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private IReadOnlyList<SubtaskDto> ReopenableSubtasks =>
-        _pipeline?.Subtasks.Where(s => s.Status is SubtaskStatus.Done or SubtaskStatus.Failed).ToList()
-        ?? new List<SubtaskDto>();
-
-    private async Task OpenPipelineDialog(PipelineDialogMode mode, SubtaskDto? subtask = null)
-    {
-        if (_busy) return;
-        if ((mode is PipelineDialogMode.ReviewApprove or PipelineDialogMode.ReviewReopen)
-            && !_canSubmitReviewVerdict)
-            return;
-        _busy = true;
-        try
-        {
-            var parameters = new DialogParameters
-            {
-                { nameof(PipelineDialog.Params), new PipelineDialogParams(mode, TaskId, _actorContext, subtask, ReopenableSubtasks) }
-            };
-            var reference = await Dialogs.ShowAsync(typeof(PipelineDialog), DialogTitle(mode), parameters, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, BackdropClick = false });
-            var result = await reference.Result;
-            if (result?.Data is true)
-            {
-                await ReloadPipeline();
-                await Reload();
-            }
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private string DialogTitle(PipelineDialogMode mode) => mode switch
-    {
-        PipelineDialogMode.CreateSubtask => L["CreateSubtask"].Value,
-        PipelineDialogMode.ReportResult => L["ReportResult"].Value,
-        PipelineDialogMode.FailSubtask => L["FailSubtask"].Value,
-        PipelineDialogMode.ReviewApprove => L["Approve"].Value,
-        PipelineDialogMode.ReviewReopen => L["ReopenSubtask"].Value,
-        PipelineDialogMode.ConfirmClose => L["ConfirmClose"].Value,
-        PipelineDialogMode.ForceClose => L["ForceClose"].Value,
-        _ => L["Pipeline"].Value
-    };
-
-    private string SubtaskStatusLabel(SubtaskStatus status) => status == SubtaskStatus.Done
-        ? L["SubtaskReported"].Value
-        : L[status.ToString()].Value;
-
-    private string PipelineStageLabel(TaskPipelineStage stage) => stage switch
-    {
-        TaskPipelineStage.Planning => L["StagePlanning"].Value,
-        TaskPipelineStage.Executing => L["StageExecuting"].Value,
-        TaskPipelineStage.ReopenedForRevision => L["StageReopenedForRevision"].Value,
-        TaskPipelineStage.Reviewing => L["StageReviewing"].Value,
-        TaskPipelineStage.Approved => L["StageApproved"].Value,
-        TaskPipelineStage.Closed => L["Closed"].Value,
-        TaskPipelineStage.Cancelled => L["StageCancelled"].Value,
-        _ => L["PipelineNotStarted"].Value
-    };
-
-    private string RoleLabel(PipelineRole role) => role switch
-    {
-        PipelineRole.Planner => L["RoleBindingPlanner"].Value,
-        PipelineRole.Actor => L["RoleBindingActor"].Value,
-        PipelineRole.Review => L["Review"].Value,
-        _ => role.ToString()
-    };
-
 }
