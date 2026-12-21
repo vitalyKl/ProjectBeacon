@@ -153,7 +153,11 @@ internal sealed class TaskReviewersState
         ?? _allMembers.FirstOrDefault(member => member.UserId == row.ReviewerUserId)?.Email
         ?? row.ReviewerUserId.ToString("D");
 
-    public void OnAssigneeChanged(Guid? userId) => _assigneeUserId = userId;
+    public void OnAssigneeChanged(Guid? userId)
+    {
+        _assigneeUserId = userId;
+        Detail.NotifyPageChanged();
+    }
 
     public async Task OnRetryReviewers()
     {
@@ -172,6 +176,7 @@ internal sealed class TaskReviewersState
         {
             Detail.Busy = false;
         }
+        Detail.NotifyPageChanged();
     }
 
     public async Task OnAssignReviewer()
@@ -204,6 +209,7 @@ internal sealed class TaskReviewersState
         {
             Detail.Busy = false;
         }
+        Detail.NotifyPageChanged();
     }
 
     public async Task OnRevokeReviewer(Guid reviewerUserId)
@@ -241,6 +247,7 @@ internal sealed class TaskReviewersState
         {
             Detail.Busy = false;
         }
+        Detail.NotifyPageChanged();
     }
 
     internal void Reset()

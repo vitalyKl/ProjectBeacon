@@ -565,6 +565,13 @@ internal sealed class TaskDetailState : IDisposable
         return System.Threading.Tasks.Task.CompletedTask;
     }
 
+    // Fire-and-forget render notification for handlers invoked from child component
+    // markup. Blazor re-renders the component that owns an event handler, so a handler
+    // that lives in the prelude or a tab panel would otherwise leave the page's own
+    // markup stale until the next poll render. Same-component StateHasChanged calls are
+    // coalesced by the renderer, so extra notifications from page-owned callers are safe.
+    internal void NotifyPageChanged() => RenderHook?.Invoke();
+
     public void StopPolling()
     {
         _pipelinePoll?.Cancel();
@@ -847,6 +854,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        NotifyPageChanged();
     }
 
     public async Task EditTask()
@@ -1188,6 +1196,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        NotifyPageChanged();
     }
 
     public async Task OnRestartPipeline()
@@ -1224,6 +1233,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        NotifyPageChanged();
     }
 
     public async Task OnCancelPipelineSession(PipelineSessionDto session)
@@ -1317,6 +1327,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        NotifyPageChanged();
     }
 
     public async Task OnStartPipeline()
@@ -1359,6 +1370,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        NotifyPageChanged();
     }
 
     public async Task OnPipelineDeviceChanged(Guid? deviceId)
@@ -1371,6 +1383,7 @@ internal sealed class TaskDetailState : IDisposable
         await ReloadPipeline();
         if (CurrentGeneration != generation)
             return;
+        NotifyPageChanged();
     }
 
     public async Task OnSynchronizeRepository()
@@ -1479,6 +1492,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _gitSyncBusy = false;
         }
+        NotifyPageChanged();
     }
 
     public async Task OnCancelGitSync()
@@ -1534,6 +1548,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _gitSyncBusy = false;
         }
+        NotifyPageChanged();
     }
 
     private async Task HandleGitSyncTerminalCommandAsync(
@@ -1914,6 +1929,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        NotifyPageChanged();
     }
 
     private IReadOnlyList<SubtaskDto> ReopenableSubtasks =>
@@ -1950,6 +1966,7 @@ internal sealed class TaskDetailState : IDisposable
         {
             _busy = false;
         }
+        NotifyPageChanged();
     }
 
     private string DialogTitle(PipelineDialogMode mode) => mode switch

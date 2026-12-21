@@ -101,6 +101,8 @@ internal sealed class TaskWorkspaceState
         if (_workspaceKey == "notes/human-input"
             && _workspaceSections.Any(section => section.Key == _workspaceKey))
             SetNextHumanWorkspaceKey();
+
+        Detail.NotifyPageChanged();
     }
 
     private void SetNextHumanWorkspaceKey()
@@ -128,6 +130,7 @@ internal sealed class TaskWorkspaceState
             return;
         }
         _selectedWorkspace = result.Value;
+        Detail.NotifyPageChanged();
     }
 
     public async Task OnCreateWorkspaceNote()
@@ -170,6 +173,7 @@ internal sealed class TaskWorkspaceState
         {
             Detail.Busy = false;
         }
+        Detail.NotifyPageChanged();
     }
 
     internal void Reset()
