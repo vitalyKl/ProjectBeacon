@@ -95,7 +95,7 @@ internal static class ProjectMcpApprovalStore
                 $"{entry.ProjectId:D}  {entry.ServerName}  {entry.ApprovalFingerprint}  approved {entry.ApprovedAt:O}")
             .ToArray();
 
-    private sealed record ReadCache(string Path, DateTime LastWriteUtc, Document Document);
+    private sealed record ReadCache(string Path, DateTime LastWriteUtc, long Length, Document Document);
 
     private static readonly object _cacheSync = new();
     private static ReadCache? _cache;
@@ -120,19 +120,23 @@ internal static class ProjectMcpApprovalStore
                     throw new InvalidDataException(
                         $"Local MCP approval file '{path}' is accessible by other users. Restrict its mode to 600 before using it.");
             }
-            var lastWriteUtc = File.GetLastWriteTimeUtc(path);
+            var info = new FileInfo(path);
+            var lastWriteUtc = info.LastWriteTimeUtc;
+            var length = info.Length;
             // Heartbeats report the approvals every tick; serving an unchanged file from the
             // cache keeps the deserialization off the hot path. The mode check above still runs
-            // on every read. Writes replace the file, which changes its write time and
-            // invalidates the cache.
-            if (_cache is not null && _cache.Path == path && _cache.LastWriteUtc == lastWriteUtc)
+            // on every read. The cache key is (path, write time, length): write times can be
+            // quantized to filesystem ticks that two quick writes share, while the length
+            // changes with the content immediately, so any size-changing rewrite invalidates
+            // the cache even on a shared tick.
+            if (_cache is not null && _cache.Path == path && _cache.LastWriteUtc == lastWriteUtc && _cache.Length == length)
                 return _cache.Document;
             try
             {
                 var document = JsonSerializer.Deserialize<Document>(File.ReadAllText(path), JsonOptions);
                 if (document is null || document.Version != 1 || document.Approvals is null)
                     throw new InvalidDataException("Local MCP approval file has an unsupported format.");
-                _cache = new ReadCache(path, lastWriteUtc, document);
+                _cache = new ReadCache(path, lastWriteUtc, length, document);
                 return document;
             }
             catch (JsonException exception)

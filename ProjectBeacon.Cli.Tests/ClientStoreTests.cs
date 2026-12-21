@@ -229,6 +229,30 @@ public sealed class ClientStoreTests : IDisposable
     }
 
     [Fact]
+    public void WorkstationSettings_TryRead_SameWriteTimeDifferentLength_Reloads()
+    {
+        var file = Path.Combine(_dir, "workstation-same-tick.json");
+        var sharedWriteTime = new DateTime(2026, 12, 19, 12, 0, 0, DateTimeKind.Utc);
+        File.WriteAllText(file, """{"agentRuntime":"native"}""");
+        File.SetLastWriteTimeUtc(file, sharedWriteTime);
+
+        var (first, firstError) = WorkstationSettings.TryRead(file);
+        Assert.Null(firstError);
+        Assert.Equal("native", first.AgentRuntime);
+
+        // Filesystems can quantize write times, so two quick rewrites share one timestamp.
+        // The length half of the cache key must still force a reload - a CI regression served
+        // the stale cached parse here when both writes landed inside one timestamp tick.
+        File.WriteAllText(file, """{"agentRuntime":"maf"}""");
+        File.SetLastWriteTimeUtc(file, sharedWriteTime);
+
+        var (second, secondError) = WorkstationSettings.TryRead(file);
+        Assert.Null(secondError);
+        Assert.NotSame(first, second);
+        Assert.Equal("maf", second.AgentRuntime);
+    }
+
+    [Fact]
     public void WorkstationSettings_Save_Atomic_LeavesNoTempFiles()
     {
         var file = Path.Combine(_dir, "workstation.json");

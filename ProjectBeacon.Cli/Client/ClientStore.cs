@@ -168,7 +168,7 @@ public sealed class WorkstationSettings
         ProjectsRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "projects")
     };
 
-    private sealed record SettingsReadCache(string Path, DateTime? LastWriteUtc, WorkstationSettings Settings, string? Error);
+    private sealed record SettingsReadCache(string Path, DateTime? LastWriteUtc, long Length, WorkstationSettings Settings, string? Error);
 
     private static readonly object _readCacheSync = new();
     private static SettingsReadCache? _readCache;
@@ -180,23 +180,36 @@ public sealed class WorkstationSettings
         {
             lock (_readCacheSync)
             {
-                var lastWriteUtc = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : (DateTime?)null;
+                DateTime? lastWriteUtc = null;
+                var length = 0L;
+                if (File.Exists(path))
+                {
+                    var info = new FileInfo(path);
+                    lastWriteUtc = info.LastWriteTimeUtc;
+                    length = info.Length;
+                }
                 // Heartbeats re-read the settings every tick; serving an unchanged file from the
                 // cache keeps the disk read and the double deserialization off the hot path.
-                // Writers replace the file through a temp move, which changes its write time and
-                // invalidates the cache. Only successful parses are cached: a transient lock or
-                // ACL failure must self-heal on the next tick instead of sticking forever.
+                // The key is (path, write time, length): filesystems can quantize write times
+                // (measured ~0.5 ms ticks on NTFS), so two writes inside one tick share a
+                // timestamp, but the length changes with the content immediately - any rewrite
+                // that changes the file size invalidates the cache even on a shared tick. A
+                // same-length rewrite inside one shared tick would still be served stale; no
+                // current writer can produce two settings writes that close together.
+                // Only successful parses are cached: a transient lock or ACL failure must
+                // self-heal on the next tick instead of sticking forever.
                 // Callers always receive a copy: SaveWorkstation and the TUI edit flow mutate the
                 // result in place and can abort before saving, and a mutation of a cached instance
                 // would otherwise be reported as real configuration by every later heartbeat.
                 if (_readCache is not null
                     && string.Equals(_readCache.Path, path, StringComparison.OrdinalIgnoreCase)
-                    && _readCache.LastWriteUtc == lastWriteUtc)
+                    && _readCache.LastWriteUtc == lastWriteUtc
+                    && _readCache.Length == length)
                     return (_readCache.Settings.Copy(), _readCache.Error);
 
                 var result = ReadUncached(path);
                 _readCache = result.Error is null
-                    ? new SettingsReadCache(path, lastWriteUtc, result.Settings, result.Error)
+                    ? new SettingsReadCache(path, lastWriteUtc, length, result.Settings, result.Error)
                     : null;
                 return (result.Settings.Copy(), result.Error);
             }

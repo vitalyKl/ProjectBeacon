@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using ProjectBeacon.Application.Runtime;
 using ProjectBeacon.Cli.Client;
+using static HarnessContextLimits;
 
 /// <summary>
 /// Minimal MCP stdio client for the existing <c>beacon mcp</c> server. The child receives a
@@ -16,7 +17,6 @@ using ProjectBeacon.Cli.Client;
 /// </summary>
 internal sealed class McpStdioClient : IMcpToolClient
 {
-    private const int MaxToolResultCharacters = 16_000;
     private const string RequestedProtocolVersion = "2024-11-05";
     private readonly Process _process;
     private readonly SemaphoreSlim _write = new(1, 1);
