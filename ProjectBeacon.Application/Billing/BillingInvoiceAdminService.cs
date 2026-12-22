@@ -288,7 +288,7 @@ public sealed class BillingInvoiceAdminService(
             throw new ArgumentException("A short reason code is required.", nameof(reasonCode));
 
         var now = timeProvider.GetUtcNow();
-        var reason = reasonCode.Trim();
+        var reason = (reasonCode ?? string.Empty).Trim();
         await using var db = dbFactory.CreateDbContext(GlobalTenant());
         var strategy = db.Database.CreateExecutionStrategy();
         return await strategy.ExecuteAsync(async () =>

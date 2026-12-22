@@ -488,7 +488,7 @@ internal static class ReleasePublishExecutor
             || !AgentTaskGitOperations.IsGitSha(objectSha.Value ?? string.Empty))
             return new TagRead(true, false, objectSha.Value, "Could not inspect annotated release tag metadata.");
         var valid = HasExpectedAnnotatedTagEvidence(
-            type.Value, tagObject.Value!, target.Value!, request.TagName,
+            type.Value!, tagObject.Value!, target.Value!, request.TagName,
             request.ReleaseId, request.CandidateId, request.CandidateSha, request.Version);
         return new TagRead(true, valid, objectSha.Value,
             valid ? null : "Annotated tag object does not prove the exact Release, Candidate identity, version, tag name and target SHA.");

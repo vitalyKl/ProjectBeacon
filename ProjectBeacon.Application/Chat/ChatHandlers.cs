@@ -501,7 +501,7 @@ public class ReplyChatFormHandler : ICommandHandler<ReplyChatFormCommand, Result
         var answerJson = command.Request.AnswerJson?.Trim() ?? "";
         if (formId.Length == 0)
             return Result.Failure<ChatSessionDto>("Form id is required.");
-        JsonNode answer;
+        JsonNode? answer;
         try
         {
             answer = JsonNode.Parse(answerJson);
@@ -521,7 +521,7 @@ public class ReplyChatFormHandler : ICommandHandler<ReplyChatFormCommand, Result
             .FirstOrDefaultAsync(p => p.SessionId == session.Id && p.Kind == "question" && p.ExternalId == $"form:{formId}", ct);
         if (question is null)
             return Result.Failure<ChatSessionDto>("Question not found.");
-        JsonNode doc;
+        JsonNode? doc;
         try
         {
             doc = JsonNode.Parse(question.Body);

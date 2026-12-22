@@ -432,7 +432,7 @@ public sealed class RunReadinessCheckHandler : ICommandHandler<RunReadinessCheck
                 && row.TargetKind == targetKind
                 && row.TargetId == targetId, ct);
         var inserted = existing is null;
-        if (inserted)
+        if (existing is null)
         {
             existing = ReadinessCheck.Create(
                 userId, targetKind, targetId,

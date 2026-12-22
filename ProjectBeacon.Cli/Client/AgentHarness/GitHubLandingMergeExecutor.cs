@@ -311,7 +311,8 @@ internal static class GitHubLandingMergeExecutor
     internal static bool IsPostMergeTreeAcceptable(
         string? expectedCandidateTreeSha,
         string? actualMergeTreeSha) =>
-        AgentTaskGitOperations.IsGitSha(actualMergeTreeSha)
+        actualMergeTreeSha is not null
+        && AgentTaskGitOperations.IsGitSha(actualMergeTreeSha)
         && (expectedCandidateTreeSha is null
             || AgentTaskGitOperations.IsGitSha(expectedCandidateTreeSha)
                 && string.Equals(expectedCandidateTreeSha, actualMergeTreeSha, StringComparison.OrdinalIgnoreCase));

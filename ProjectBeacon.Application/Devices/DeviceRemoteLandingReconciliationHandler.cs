@@ -153,14 +153,14 @@ public sealed class ReconcileDeviceRemoteLandingHandler
             if (!compared.Success)
                 return Result.Failure<DeviceRemoteLandingReconciliationResult>(compared.Error!, compared.Kind);
 
-            var task = compared.Value;
+            var task = compared.Value!;
 
             var applied = await DeviceRemoteLandingApplyStep.ApplyAsync(
                 db, transaction, task, project, deviceId, request, ct);
             if (!applied.Success)
                 return Result.Failure<DeviceRemoteLandingReconciliationResult>(applied.Error!, applied.Kind);
 
-            var proof = applied.Value;
+            var proof = applied.Value!;
             return DeviceRemoteLandingReportStep.Build(
                 proof, task.Status, task.PipelineStage ?? TaskPipelineStage.None, alreadyRecorded: false);
 
