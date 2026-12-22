@@ -343,8 +343,20 @@ else
             return;
         if (_initialScrollPending)
         {
-            _initialScrollPending = false;
-            await Js.InvokeVoidAsync("BeaconChat.jumpToLatest", _log);
+            try
+            {
+                await Js.InvokeVoidAsync("BeaconChat.jumpToLatest", _log);
+                _initialScrollPending = false;
+            }
+            catch (JSException)
+            {
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            catch (JSDisconnectedException)
+            {
+            }
             return;
         }
         if (!_followPending)
@@ -485,8 +497,20 @@ else
 
     private async Task JumpToLatest()
     {
-        _showJump = false;
-        await Js.InvokeVoidAsync("BeaconChat.jumpToLatest", _log);
+        try
+        {
+            await Js.InvokeVoidAsync("BeaconChat.jumpToLatest", _log);
+            _showJump = false;
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
     }
 
     // Interleaved follow calls must not let a stale scroll answer from an earlier refresh
@@ -498,7 +522,24 @@ else
         var generation = ++_followGeneration;
         // One atomic JS call: the proximity check and the snap-to-latest happen together,
         // so a user scroll cannot land between the check and the snap.
-        var nearBottom = await Js.InvokeAsync<bool>("BeaconChat.followLatest", _log);
+        // On interop failure the jump-button state is left untouched rather than guessed.
+        bool nearBottom;
+        try
+        {
+            nearBottom = await Js.InvokeAsync<bool>("BeaconChat.followLatest", _log);
+        }
+        catch (JSException)
+        {
+            return;
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+        catch (JSDisconnectedException)
+        {
+            return;
+        }
         if (generation != _followGeneration)
             return;
         _showJump = !nearBottom;
@@ -540,6 +581,18 @@ else
 
     private async Task ScrollToQuestion(Guid partId)
     {
-        await Js.InvokeVoidAsync("BeaconChat.scrollToPart", _log, partId.ToString());
+        try
+        {
+            await Js.InvokeVoidAsync("BeaconChat.scrollToPart", _log, partId.ToString());
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
     }
 }

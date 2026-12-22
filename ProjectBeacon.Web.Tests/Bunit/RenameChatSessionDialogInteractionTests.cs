@@ -104,7 +104,7 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
         var reference = WaitForReference(cut);
 
         var field = cut.FindComponents<MudTextField<string>>().Single();
-        cut.InvokeAsync(() => field.Instance.ValueChanged.InvokeAsync("New title"));
+        await cut.InvokeAsync(() => field.Instance.ValueChanged.InvokeAsync("New title"));
 
         // MudForm.OnEnterPressed fires on Enter keyUP after a keyDOWN on the form element.
         var form = cut.Find("form");

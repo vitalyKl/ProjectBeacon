@@ -108,7 +108,7 @@ public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
         var reference = WaitForReference(cut);
 
         var title = cut.FindComponents<MudTextField<string>>().Single(f => f.Instance.Label == "Title");
-        cut.InvokeAsync(() => title.Instance.ValueChanged.InvokeAsync("Ship the fix"));
+        await cut.InvokeAsync(() => title.Instance.ValueChanged.InvokeAsync("Ship the fix"));
 
         var tasksBefore = DbContext.Tasks.Count();
         gate.ArmBlocking();
@@ -146,7 +146,7 @@ public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
 
         var instructions = cut.FindComponents<MudTextField<string>>()
             .Single(f => f.Instance.Label == "Instructions");
-        cut.InvokeAsync(() => instructions.Instance.ValueChanged.InvokeAsync("Implement the feature."));
+        await cut.InvokeAsync(() => instructions.Instance.ValueChanged.InvokeAsync("Implement the feature."));
 
         var subtasksBefore = DbContext.Subtasks.Count();
         gate.ArmBlocking();
