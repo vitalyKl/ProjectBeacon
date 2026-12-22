@@ -78,226 +78,32 @@
                                      Actor="_actor" />
             </MudTabPanel>
             <MudTabPanel Text="@L["ProjectSettingsDeliveryTab"]">
-                <div data-testid="project-settings-delivery-tab">
-                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mb-3">
-                        <MudButton Variant="Variant.Outlined" Href="/delivery">@L["DeliveryOverview"]</MudButton>
-                        <MudButton Variant="Variant.Text" Href="/roadmap">@L["Roadmap"]</MudButton>
-                    </MudStack>
-                    <MudText Typo="Typo.subtitle1" Class="mb-1" id="project-settings-git-policy">@L["ProjectGitPolicyTitle"]</MudText>
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ProjectGitPolicyHelp"]</MudText>
-                    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-                        @if (_gitPolicy is null)
-                        {
-                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["ProjectGitPolicyUnavailable"]</MudText>
-                        }
-                        else
-                        {
-                            <MudStack Spacing="2">
-                                <MudCheckBox T="bool" @bind-Value="_gitAutoSyncEnabled"
-                                             Disabled="@(!_canManageProject || _gitPolicyBusy || (!_gitAutoSyncEnabled && !HasAutoSyncWorkstation))"
-                                             Label="@L["ProjectAutoSyncLabel"]" />
-                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ProjectAutoSyncHelp"]</MudText>
-                                @if (!HasAutoSyncWorkstation)
-                                {
-                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ProjectAutoSyncUnavailable"]</MudText>
-                                }
-                                <MudSelect T="int" Value="_gitPolicyAutonomy" ValueChanged="OnGitPolicyAutonomyChanged"
-                                           Disabled="@(!_canManageProject || _gitPolicyBusy)" Label="@L["GitAutonomyLevel"]"
-                                           Variant="Variant.Outlined" Margin="Margin.Dense">
-                                    <MudSelectItem T="int" Value="0">@L["GitAutonomyLevel0"]</MudSelectItem>
-                                    <MudSelectItem T="int" Value="1">@L["GitAutonomyLevel1Unavailable"]</MudSelectItem>
-                                    <MudSelectItem T="int" Value="2">@L["GitAutonomyLevel2"]</MudSelectItem>
-                                </MudSelect>
-                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GitAutonomyLevelHelp"]</MudText>
-                                <MudSelect T="string" @bind-Value="_gitDirtyCheckoutBehavior" Disabled="@(!_canManageProject || _gitPolicyBusy)"
-                                           Label="@L["GitDirtyCheckoutBehavior"]" Variant="Variant.Outlined" Margin="Margin.Dense">
-                                    <MudSelectItem T="string" Value="@("Escalate")">@L["GitDirtyCheckoutEscalate"]</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("LandViaIntegration")">@L["GitDirtyCheckoutLandViaIntegration"]</MudSelectItem>
-                                </MudSelect>
-                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GitDirtyCheckoutHelp"]</MudText>
-                                <MudSelect T="string" @bind-Value="_gitAutoRevertMode" Disabled="@(!_canManageProject || _gitPolicyBusy)"
-                                           Label="@L["GitAutoRevert"]" Variant="Variant.Outlined" Margin="Margin.Dense">
-                                    <MudSelectItem T="string" Value="@("Off")">@L["GitAutoRevertOff"]</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("OnPostCheckFail")">@L["GitAutoRevertOnFailure"]</MudSelectItem>
-                                </MudSelect>
-                                <MudNumericField T="int" @bind-Value="_gitMaxChangedFiles" Disabled="@(!_canManageProject || _gitPolicyBusy)"
-                                                 Label="@L["GitMaxChangedFiles"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="200" />
-                                <MudNumericField T="int" @bind-Value="_gitMaxChangedLines" Disabled="@(!_canManageProject || _gitPolicyBusy)"
-                                                 Label="@L["GitMaxChangedLines"]" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="20000" />
-                                <MudTextField T="string" @bind-Value="_gitProtectedPathsText" Disabled="@(!_canManageProject || _gitPolicyBusy)"
-                                              Label="@L["GitProtectedPaths"]" HelperText="@L["GitProtectedPathsHelp"]"
-                                              Variant="Variant.Outlined" Margin="Margin.Dense" Lines="4" />
-                                @if (!_canManageProject)
-                                {
-                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GovernanceOwnerAdminOnly"]</MudText>
-                                }
-                                <MudStack Row="true" Justify="Justify.FlexEnd">
-                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!_canManageProject || _gitPolicyBusy)"
-                                               OnClick="SaveGitPolicy">
-                                        @L["SaveGitPolicy"]
-                                    </MudButton>
-                                </MudStack>
-                            </MudStack>
-                        }
-                    </MudPaper>
-
-
-                    <MudText Typo="Typo.subtitle1" Class="mb-1" id="project-settings-version-policy">@L["ProjectVersionPolicyTitle"]</MudText>
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ProjectVersionPolicyHelp"]</MudText>
-                    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-                        @if (_versionPolicy is null)
-                        {
-                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["ProjectVersionPolicyUnavailable"]</MudText>
-                        }
-                        else
-                        {
-                            <MudStack Spacing="2">
-                                <MudSelect T="string" @bind-Value="_versionScheme"
-                                           Disabled="@(!_canManageProject || _versionPolicyBusy)"
-                                           Label="@L["ProjectVersionScheme"]" Variant="Variant.Outlined" Margin="Margin.Dense">
-                                    <MudSelectItem T="string" Value="@("SemVer")">@L["ProjectVersionSchemeSemVer"]</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("NumericComponents")">@L["ProjectVersionSchemeNumeric"]</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@("Calendar")">@L["ProjectVersionSchemeCalendar"]</MudSelectItem>
-                                </MudSelect>
-                                @if (_versionScheme == "NumericComponents")
-                                {
-                                    <MudNumericField T="int" @bind-Value="_versionComponentCount"
-                                                     Disabled="@(!_canManageProject || _versionPolicyBusy)"
-                                                     Label="@L["ProjectVersionComponentCount"]" Min="1" Max="8"
-                                                     Variant="Variant.Outlined" Margin="Margin.Dense" />
-                                }
-                                @if (_versionScheme == "Calendar")
-                                {
-                                    <MudTextField T="string" @bind-Value="_versionCalendarFormat"
-                                                  Disabled="@(!_canManageProject || _versionPolicyBusy)"
-                                                  Label="@L["ProjectVersionCalendarFormat"]"
-                                                  HelperText="@L["ProjectVersionCalendarFormatHelp"]"
-                                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
-                                }
-                                <MudTextField T="string" @bind-Value="_versionTagPattern"
-                                              Disabled="@(!_canManageProject || _versionPolicyBusy)"
-                                              Label="@L["ProjectVersionTagPattern"]"
-                                              HelperText="@L["ProjectVersionTagPatternHelp"]"
-                                              Variant="Variant.Outlined" Margin="Margin.Dense" />
-                                @if (_versionScheme == "SemVer")
-                                {
-                                    <MudCheckBox T="bool" @bind-Value="_versionAllowPrerelease"
-                                                 Disabled="@(!_canManageProject || _versionPolicyBusy)"
-                                                 Label="@L["ProjectVersionAllowPrerelease"]" />
-                                }
-                                <MudCheckBox T="bool" @bind-Value="_releaseManagementEnabled"
-                                             Disabled="@(!_canManageProject || _versionPolicyBusy)"
-                                             Label="@L["ProjectReleaseManagementEnabled"]" />
-                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ProjectReleaseManagementHelp"]</MudText>
-                                <MudTextField T="string" Value="@(_versionPolicy.OfficialVersion ?? L["NotConfigured"].Value)"
-                                              ReadOnly="true" Label="@L["ProjectOfficialVersion"]"
-                                              Variant="Variant.Outlined" Margin="Margin.Dense" />
-                                @if (_versionPolicy.OfficialVersion is null)
-                                {
-                                    <MudTextField T="string" @bind-Value="_versionInitialOfficialVersion"
-                                                  Disabled="@(!_canManageProject || _versionPolicyBusy)"
-                                                  Label="@L["ProjectVersionInitialVersion"]"
-                                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
-                                }
-                                <MudTextField T="string" @bind-Value="_versionSourcesText"
-                                              Disabled="@(!_canManageProject || _versionPolicyBusy)"
-                                              Label="@L["ProjectVersionSources"]"
-                                              HelperText="@L["ProjectVersionSourcesHelp"]"
-                                              Variant="Variant.Outlined" Margin="Margin.Dense" Lines="5" />
-                                <MudTextField T="string" @bind-Value="_versionDeploymentEndpoint"
-                                              Disabled="@(!_canManageProject || _versionPolicyBusy)"
-                                              Label="@L["ProjectVersionDeploymentEndpoint"]"
-                                              HelperText="@L["ProjectVersionDeploymentEndpointHelp"]"
-                                              Variant="Variant.Outlined" Margin="Margin.Dense" />
-                                @if (!_canManageProject)
-                                {
-                                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["ProjectVersionOwnerAdminOnly"]</MudText>
-                                }
-                                <MudStack Row="true" Justify="Justify.FlexEnd">
-                                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                                               Disabled="@(!_canManageProject || _versionPolicyBusy)"
-                                               OnClick="SaveVersionPolicy">
-                                        @L["ProjectVersionSave"]
-                                    </MudButton>
-                                </MudStack>
-                            </MudStack>
-                        }
-                    </MudPaper>
-
-
-                    <MudText Typo="Typo.subtitle1" Class="mb-1" id="project-settings-git-sync">@L["GitSyncTitle"]</MudText>
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["GitSyncHelp"]</MudText>
-                    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-                        @if (_gitSyncRestoreErrorMessage is not null)
-                        {
-                            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@_gitSyncRestoreErrorMessage</MudAlert>
-                        }
-                        @if (_canManageRepositorySync)
-                        {
-                            <div class="beacon-field-row project-settings-action-row">
-                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="@(() => RunGitSync(GitSyncMode.Status))"
-                                           Disabled="@(_gitSyncBusy || _gitSyncCommandPending || !HasGitSyncWorkstation)">
-                                    @L["GitSyncCheck"]
-                                </MudButton>
-                                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => RunGitSync(GitSyncMode.PullFastForward))"
-                                           Disabled="@(_gitSyncBusy || _gitSyncCommandPending || !HasGitSyncWorkstation)">
-                                    @L["GitSyncNow"]
-                                </MudButton>
-                            </div>
-                        }
-                        else
-                        {
-                            <MudText Typo="Typo.caption" Color="Color.Warning">@L["GitSyncRequiresAdmin"]</MudText>
-                        }
-                        @if (_gitSyncBusy)
-                        {
-                            <MudProgressLinear Indeterminate="true" Class="mt-3" aria-label="@L["Loading"]" />
-                            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">@L["GitSyncWorking"]</MudText>
-                        }
-                        @if (_gitSyncResult is not null)
-                        {
-                            <MudAlert Severity="@GitSyncSeverity" Dense="true" Class="mt-3">
-                                <MudText Typo="Typo.body2"><b>@L["GitSyncBranch"]:</b> @(_gitSyncResult.Branch ?? "—")</MudText>
-                                <MudText Typo="Typo.body2"><b>@L["GitSyncUpstream"]:</b> @(_gitSyncResult.Upstream ?? "—")</MudText>
-                                <MudText Typo="Typo.body2">
-                                    @L["GitSyncAhead"]: @_gitSyncResult.Ahead · @L["GitSyncBehind"]: @_gitSyncResult.Behind
-                                </MudText>
-                                <MudText Typo="Typo.body2">@( _gitSyncResult.Clean ? L["GitSyncClean"] : L["GitSyncDirty"] )</MudText>
-                                <MudText Typo="Typo.body2">@GitSyncOutcomeText</MudText>
-                                @if (_gitSyncResult.ReasonCode is { } reason)
-                                {
-                                    <MudText Typo="Typo.body2" Class="mt-1">@GitSyncReasonText(reason)</MudText>
-                                }
-                                else if (_gitSyncResult.Detached)
-                                {
-                                    <MudText Typo="Typo.body2" Class="mt-1">@GitSyncReasonText(GitSyncRefusalCode.Detached)</MudText>
-                                }
-                                else if (!_gitSyncResult.HasUpstream)
-                                {
-                                    <MudText Typo="Typo.body2" Class="mt-1">@GitSyncReasonText(GitSyncRefusalCode.NoUpstream)</MudText>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(_gitSyncResult.Stderr))
-                                {
-                                    <MudExpansionPanels Elevation="0" Class="mt-2">
-                                        <MudExpansionPanel Text="@L["GitSyncTechnicalDetails"]">
-                                            <MudText Typo="Typo.caption" Class="beacon-ellipsis">@_gitSyncResult.Stderr</MudText>
-                                        </MudExpansionPanel>
-                                    </MudExpansionPanels>
-                                }
-                            </MudAlert>
-                        }
-                        @if (_gitSyncCommandPending && !_gitSyncBusy)
-                        {
-                            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">@L["GitSyncStillRunning"]</MudText>
-                        }
-                        @if (!HasGitSyncWorkstation)
-                        {
-                            <MudText Typo="Typo.caption" Class="mud-text-secondary mt-2">@L["GitSyncNoCompatibleDevice"]</MudText>
-                        }
-                    </MudPaper>
-
-
-                </div>
+                <ProjectDeliveryPanel GitPolicy="_gitPolicy" CanManage="_canManageProject" GitPolicyBusy="_gitPolicyBusy"
+                                      @bind-AutoSyncEnabled="_gitAutoSyncEnabled" HasAutoSyncWorkstation="HasAutoSyncWorkstation"
+                                      GitPolicyAutonomy="_gitPolicyAutonomy" GitPolicyAutonomyChanged="OnGitPolicyAutonomyChanged"
+                                      @bind-GitDirtyCheckoutBehavior="_gitDirtyCheckoutBehavior"
+                                      @bind-GitAutoRevertMode="_gitAutoRevertMode"
+                                      @bind-GitMaxChangedFiles="_gitMaxChangedFiles"
+                                      @bind-GitMaxChangedLines="_gitMaxChangedLines"
+                                      @bind-GitProtectedPathsText="_gitProtectedPathsText"
+                                      OnSaveGitPolicy="SaveGitPolicy"
+                                      VersionPolicy="_versionPolicy" VersionPolicyBusy="_versionPolicyBusy"
+                                      @bind-VersionScheme="_versionScheme"
+                                      @bind-VersionComponentCount="_versionComponentCount"
+                                      @bind-VersionCalendarFormat="_versionCalendarFormat"
+                                      @bind-VersionTagPattern="_versionTagPattern"
+                                      @bind-VersionAllowPrerelease="_versionAllowPrerelease"
+                                      @bind-ReleaseManagementEnabled="_releaseManagementEnabled"
+                                      @bind-VersionInitialOfficialVersion="_versionInitialOfficialVersion"
+                                      @bind-VersionSourcesText="_versionSourcesText"
+                                      @bind-VersionDeploymentEndpoint="_versionDeploymentEndpoint"
+                                      OnSaveVersionPolicy="SaveVersionPolicy"
+                                      CanManageRepositorySync="_canManageRepositorySync" GitSyncBusy="_gitSyncBusy"
+                                      GitSyncCommandPending="_gitSyncCommandPending" GitSyncResult="_gitSyncResult"
+                                      GitSyncSeverity="GitSyncSeverity" GitSyncOutcomeText="GitSyncOutcomeText"
+                                      GitSyncRestoreErrorMessage="_gitSyncRestoreErrorMessage"
+                                      HasGitSyncWorkstation="HasGitSyncWorkstation" GitSyncReasonText="GitSyncReasonText"
+                                      OnRunGitSync="RunGitSync" />
             </MudTabPanel>
             <MudTabPanel Text="@L["ProposalPoliciesTitle"]">
                 <ProjectProposalPoliciesPanel Policies="_proposalPolicies" CanManage="_canManageProject"
