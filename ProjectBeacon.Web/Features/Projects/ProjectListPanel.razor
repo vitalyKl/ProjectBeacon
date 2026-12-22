@@ -1,0 +1,127 @@
+@using ProjectBeacon.Application.Projects
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+
+<MudExpansionPanels Elevation="0" Class="project-list-expansion mb-4">
+    <MudExpansionPanel Text="@($"{L["Projects"]} ({Projects.Count})")" Expanded="@(ProjectId is null)">
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@L["ProjectManageLead"]</MudText>
+        @if (Projects.Count > 0)
+        {
+            <MudTable Items="Projects" Dense="true" Hover="true">
+                <HeaderContent>
+                    <MudTh>@L["ProjectName"]</MudTh>
+                    <MudTh>@L["Description"]</MudTh>
+                    <MudTh></MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="@L["ProjectName"]">
+                        @context.Name
+                        @if (context.Id == ProjectId)
+                        {
+                            <span class="beacon-state is-info ml-2">@L["CurrentProject"]</span>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="@L["Description"]">
+                        @if (string.IsNullOrWhiteSpace(context.Description))
+                        {
+                            <MudText Typo="Typo.caption">—</MudText>
+                        }
+                        else
+                        {
+                            <MarkdownView Text="@context.Description" MaxHeight="96" />
+                        }
+                    </MudTd>
+                    <MudTd>
+                        @if (context.Id != ProjectId)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => OnOpenProject.InvokeAsync(context.Id))">@L["OpenProject"]</MudButton>
+                            @if (DeletableProjectIds.Contains(context.Id))
+                            {
+                                <MudMenu Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                    <ActivatorContent Context="menu">
+                                        <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small"
+                                                       title="@L["More"].Value" aria-label="@L["More"].Value"
+                                                       data-testid="project-list-delete"
+                                                       OnClick="@((MouseEventArgs _) => menu.ToggleAsync())" />
+                                    </ActivatorContent>
+                                    <ChildContent>
+                                        <MudMenuItem Icon="@Icons.Material.Filled.DeleteOutline" IconColor="Color.Error"
+                                                     OnClick="@(() => OnRemove.InvokeAsync((context.Id, context.Name)))">@L["Delete"]</MudMenuItem>
+                                    </ChildContent>
+                                </MudMenu>
+                            }
+                        }
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["NoProjectsYet"]</MudText>
+        }
+    </MudExpansionPanel>
+</MudExpansionPanels>
+
+@if (CanManageLifecycle)
+{
+    <MudExpansionPanels Elevation="0" Class="project-list-expansion mb-4" data-testid="project-trash">
+        <MudExpansionPanel Text="@($"{L["ProjectTrash"]} ({DeletedProjects.Count})")">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@L["ProjectTrashLead"]</MudText>
+            @if (DeletedProjects.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["ProjectTrashEmpty"]</MudText>
+            }
+            else
+            {
+                <MudTable Items="DeletedProjects" Dense="true" Hover="true">
+                    <HeaderContent>
+                        <MudTh>@L["ProjectTrashOrganization"]</MudTh>
+                        <MudTh>@L["ProjectName"]</MudTh>
+                        <MudTh>@L["ProjectTrashDeletedAt"]</MudTh>
+                        <MudTh>@L["ProjectTrashPurgeAt"]</MudTh>
+                        <MudTh></MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="@L["ProjectTrashOrganization"]">@context.OrganizationName</MudTd>
+                        <MudTd DataLabel="@L["ProjectName"]">@context.Name</MudTd>
+                        <MudTd DataLabel="@L["ProjectTrashDeletedAt"]"><LocalTime Value="context.DeletedAtUtc" Format="g" /></MudTd>
+                        <MudTd DataLabel="@L["ProjectTrashPurgeAt"]"><LocalTime Value="context.PurgeAtUtc" Format="g" /></MudTd>
+                        <MudTd>
+                            <MudMenu Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                <ActivatorContent Context="menu">
+                                    <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small"
+                                                   title="@L["More"].Value" aria-label="@L["More"].Value"
+                                                   data-testid="project-trash-restore"
+                                                   OnClick="@((MouseEventArgs _) => menu.ToggleAsync())" />
+                                </ActivatorContent>
+                                <ChildContent>
+                                    <MudMenuItem Icon="@Icons.Material.Filled.RestoreFromTrash" IconColor="Color.Primary" Disabled="Busy"
+                                                 OnClick="@(() => OnRestoreDeleted.InvokeAsync(context))">@L["RestoreProject"]</MudMenuItem>
+                                </ChildContent>
+                            </MudMenu>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudExpansionPanel>
+    </MudExpansionPanels>
+}
+
+@code {
+    // Section data and handlers stay page-owned (ProjectManage keeps _projects,
+    // _deletableProjectIds, _deletedProjects and the open/remove/restore handlers);
+    // this panel renders from parameters and invokes the page's handlers through
+    // callbacks. The markup is verbatim from ProjectManage, including the delete menu
+    // nested inside the not-current-project branch and the sibling trash expansion
+    // wrapper carrying its own data-testid. DeletableProjectIds is mutated in place on
+    // the page, but every such mutation accompanies a fresh _projects assignment, so
+    // the Projects parameter change re-renders this panel.
+    [Parameter] public IReadOnlyList<ProjectSummaryDto> Projects { get; set; } = [];
+    [Parameter] public Guid? ProjectId { get; set; }
+    [Parameter] public IReadOnlyCollection<Guid> DeletableProjectIds { get; set; } = [];
+    [Parameter] public bool CanManageLifecycle { get; set; }
+    [Parameter] public IReadOnlyList<DeletedProjectDto> DeletedProjects { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<Guid> OnOpenProject { get; set; }
+    [Parameter] public EventCallback<(Guid ProjectId, string Name)> OnRemove { get; set; }
+    [Parameter] public EventCallback<DeletedProjectDto> OnRestoreDeleted { get; set; }
+}
