@@ -641,7 +641,7 @@ internal static class ProjectRuntimeAccessRevocation
             && previousProjectScope != projectId;
         if (rebindProjectScope)
         {
-            await db.Database.ExecuteSqlInterpolatedAsync(
+            await db.Database.ExecuteSqlAsync(
                 $"SELECT set_config('app.tenant_project_id', {projectId.ToString()}, false)", ct);
         }
 
@@ -727,7 +727,7 @@ internal static class ProjectRuntimeAccessRevocation
             if (rebindProjectScope)
             {
                 var restoreProjectId = previousProjectScope?.ToString() ?? string.Empty;
-                await db.Database.ExecuteSqlInterpolatedAsync(
+                await db.Database.ExecuteSqlAsync(
                     $"SELECT set_config('app.tenant_project_id', {restoreProjectId}, false)", ct);
             }
         }

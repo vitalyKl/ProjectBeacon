@@ -6,7 +6,13 @@
     <Nullable>enable</Nullable>
     <OutputType>Exe</OutputType>
     <RootNamespace>ProjectBeacon.Web</RootNamespace>
-    <NoWarn>$(NoWarn);CS0436;CS8669</NoWarn>
+    <!-- BL0013 (stale auth state): every Web component resolves auth state through
+         CircuitRevalidatingAuthenticationStateProvider (Extensions/), which revalidates the circuit
+         against live account/membership state on a 60s tick and force-signs-out the circuit when
+         revalidation fails. The analyzer's subscribe-to-AuthenticationStateChanged guidance is
+         mitigated centrally for this app, so the warning is suppressed project-wide instead of via
+         44 per-file pragmas. Remove this entry if the revalidating provider is ever dropped. -->
+    <NoWarn>$(NoWarn);CS0436;CS8669;BL0013</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

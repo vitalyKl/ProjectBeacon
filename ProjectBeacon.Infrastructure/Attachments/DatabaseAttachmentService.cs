@@ -132,7 +132,7 @@ public sealed class DatabaseAttachmentService : IAttachmentService
                     // All attachment uploads for this project serialize on this transaction-
                     // scoped lock. Quotas are computed from rows, so cascaded deletes free
                     // space automatically and there is no denormalized counter to maintain.
-                    await db.Database.ExecuteSqlInterpolatedAsync(
+                    await db.Database.ExecuteSqlAsync(
                         $"SELECT pg_advisory_xact_lock(hashtextextended({projectId.ToString("D")}, 0))", ct);
                 }
 

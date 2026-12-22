@@ -142,7 +142,7 @@ public sealed class OrganizationDataExportTests : IDisposable
             );
             """,
             TestContext.Current.CancellationToken);
-        await _db.Database.ExecuteSqlInterpolatedAsync(
+        await _db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "OrganizationSubscriptions"
                 ("Id", "OrgId", "PlanKey", "Status", "Source", "CurrentPeriodStartsAtUtc",
@@ -154,7 +154,7 @@ public sealed class OrganizationDataExportTests : IDisposable
                  {"provider-subscription-reference"}, {billingTime}, {billingTime});
             """,
             TestContext.Current.CancellationToken);
-        await _db.Database.ExecuteSqlInterpolatedAsync(
+        await _db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "BillingInvoices"
                 ("Id", "OrgId", "Number", "Description", "AmountMinor", "Currency",
@@ -167,7 +167,7 @@ public sealed class OrganizationDataExportTests : IDisposable
                  {"provider-invoice-reference"});
             """,
             TestContext.Current.CancellationToken);
-        await _db.Database.ExecuteSqlInterpolatedAsync(
+        await _db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "BillingLedgerEntries"
                 ("Id", "OccurredAtUtc", "OrgId", "EventType", "Source", "AmountMinor",
@@ -181,7 +181,7 @@ public sealed class OrganizationDataExportTests : IDisposable
             """,
             TestContext.Current.CancellationToken);
 
-        await _db.Database.ExecuteSqlInterpolatedAsync(
+        await _db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "OrganizationSubscriptions"
                 ("Id", "OrgId", "PlanKey", "Status", "Source", "CurrentPeriodStartsAtUtc",
@@ -191,7 +191,7 @@ public sealed class OrganizationDataExportTests : IDisposable
                  {"foreign-plan"}, {1}, {0}, {billingTime}, {false}, {billingTime}, {billingTime});
             """,
             TestContext.Current.CancellationToken);
-        await _db.Database.ExecuteSqlInterpolatedAsync(
+        await _db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "BillingInvoices"
                 ("Id", "OrgId", "Number", "Description", "AmountMinor", "Currency",
@@ -202,7 +202,7 @@ public sealed class OrganizationDataExportTests : IDisposable
                  {4500L}, {"USD"}, {billingTime}, {billingTime}, {1});
             """,
             TestContext.Current.CancellationToken);
-        await _db.Database.ExecuteSqlInterpolatedAsync(
+        await _db.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "BillingLedgerEntries"
                 ("Id", "OccurredAtUtc", "OrgId", "EventType", "Source", "Reference", "Note")
