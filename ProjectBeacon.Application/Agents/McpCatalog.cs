@@ -24,6 +24,11 @@ public record CustomMcpServer(string Name, string Type, string? Command, string?
 /// <summary>Builds the OpenCode MCP block using validated, typed server definitions.</summary>
 public static class McpCatalog
 {
+    // Legacy compatibility overload: accepts persisted CustomMcpServer settings (the pre-typed
+    // config format) and converts each entry via FromLegacy. New code uses BuildTyped with
+    // LocalMcpServer/RemoteMcpServer. Migrating already-persisted CustomMcpServer configs to the
+    // typed form is a data/schema decision tracked separately; this shim stays until then.
+#pragma warning disable CS0618
     public static JsonObject Build(
         string localRoot,
         bool context7,
@@ -31,6 +36,7 @@ public static class McpCatalog
         IEnumerable<CustomMcpServer>? custom = null) =>
         BuildTyped(localRoot, context7, serena,
             (custom ?? []).Select(FromLegacy).Where(server => server is not null).Cast<IMcpServerDescriptor>());
+#pragma warning restore CS0618
 
     public static JsonObject BuildTyped(
         string localRoot,
@@ -75,7 +81,9 @@ public static class McpCatalog
         return mcp;
     }
 
+#pragma warning disable CS0618 // Legacy-shim boundary: converts a persisted CustomMcpServer into a typed descriptor.
     private static IMcpServerDescriptor? FromLegacy(CustomMcpServer server)
+#pragma warning restore CS0618
     {
         var name = ValidateName(server.Name);
         if (name.Equals("beacon", StringComparison.OrdinalIgnoreCase))

@@ -18,8 +18,10 @@ public sealed class McpCatalogTests
     {
         var mcp = McpCatalog.Build("/repo", context7: true, serena: true,
         [
+#pragma warning disable CS0618 // Legacy-shim coverage: CustomMcpServer is the persisted-config compat input; the typed path is covered by BuildTyped_PreservesLocalArgumentBoundaries.
             new CustomMcpServer("docs", "remote", null, "https://example.com/mcp"),
             new CustomMcpServer("beacon", "local", "ignored", null)
+#pragma warning restore CS0618
         ]);
         Assert.True(mcp.ContainsKey("context7"));
         Assert.True(mcp.ContainsKey("serena"));
