@@ -4,6 +4,14 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- AD0001: the SDK-bundled RouteHandlerAnalyzer crashes with a NullReferenceException while
+         analyzing this project's route handlers (upstream: dotnet/aspnetcore#56831 — generics in minimal
+         API; dotnet/aspnetcore#61319 — dynamic in method signature). Neither shape is present here: all
+         222 Map* registrations are plain method groups, so the exact trigger is unidentified and no
+         code-side restructure is possible. The crash blocks the zero-warnings gate, so it is suppressed
+         project-wide; the trade-off is that analyzer crashes here are not surfaced. Revisit on SDK
+         updates: drop this NoWarn and confirm the analyzer no longer crashes. -->
+    <NoWarn>$(NoWarn);AD0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

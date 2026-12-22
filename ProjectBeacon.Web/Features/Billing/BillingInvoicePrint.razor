@@ -151,7 +151,22 @@ else if (_invoice is not null)
         }
     }
 
-    private Task Print() => JS.InvokeVoidAsync("window.print").AsTask();
+    private async Task Print()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("window.print");
+        }
+        catch (JSException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
 
     private string FormatAmount(BillingInvoice invoice) =>
         string.Format(L["BillingAmountFormat"].Value, invoice.Currency, invoice.AmountMinor.ToString("N0", CultureInfo.InvariantCulture));

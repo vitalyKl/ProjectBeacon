@@ -98,7 +98,9 @@
 
         _error = null;
         _loading = true;
+#pragma warning disable BL0012 // Paints the loading spinner while the HTTP request below is in flight. The analyzer treats the call as redundant for a yielding async handler, but removing it would need a gated-mock test confirming the spinner still paints in this pre-await window; kept for this wave, removal is a follow-up candidate.
         StateHasChanged();
+#pragma warning restore BL0012
 
         try
         {

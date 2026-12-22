@@ -433,7 +433,6 @@
             else
                 Notifications.Failure(error, L["Chat"].Value, errorCode, L["Submit"].Value,
                     new { TaskId = PipelineTaskId, SessionId = PipelineSessionId, FormId = QFormId, PartId = Part.Id });
-            StateHasChanged();
         }
         catch (Exception ex)
         {
