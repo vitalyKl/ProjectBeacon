@@ -475,84 +475,11 @@
                                               OnSavePolicy="SaveProposalPolicy" />
             </MudTabPanel>
             <MudTabPanel Text="@L["ProjectFolder"]">
-                <div data-testid="project-settings-runtime-tab">
-                    <MudText Typo="Typo.subtitle1" Class="mb-1" id="project-settings-folder">@L["ProjectFolder"]</MudText>
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ScopeProjectHint"]</MudText>
-                    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary mb-2">@L["BrowseOnDeviceHint"]</MudText>
-                        @if (_runtimes.Count == 0)
-                        {
-                            <MudText Typo="Typo.body2" Class="mb-3 mud-text-secondary">@L["NoProjectRuntimes"]</MudText>
-                        }
-                        else
-                        {
-                            <MudTable Items="_runtimes" Dense="true" Hover="true" Class="mb-4" data-testid="project-runtime-list">
-                                <HeaderContent>
-                                    <MudTh>@L["RuntimeDevice"]</MudTh>
-                                    <MudTh>@L["Status"]</MudTh>
-                                    <MudTh>@L["Capabilities"]</MudTh>
-                                    <MudTh></MudTh>
-                                </HeaderContent>
-                                <RowTemplate>
-                                    <MudTd DataLabel="@L["RuntimeDevice"]">@context.DeviceName</MudTd>
-                                    <MudTd DataLabel="@L["Status"]">
-                                        <MudChip T="string" Size="Size.Small"
-                                                 Color="@(context.DeviceOnline ? Color.Success : Color.Default)">
-                                            @(context.DeviceOnline ? L["DeviceOnline"].Value : L["DeviceOffline"].Value)
-                                        </MudChip>
-                                    </MudTd>
-                                    <MudTd DataLabel="@L["Capabilities"]">
-                                        @if (context.GitSyncSupported)
-                                        {
-                                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["GitSyncTitle"]</MudChip>
-                                        }
-                                        @if (context.AutoSyncSupported)
-                                        {
-                                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L["ProjectAutoSyncLabel"]</MudChip>
-                                        }
-                                    </MudTd>
-                                    <MudTd>
-                                        @if (CanDetachRuntime(context))
-                                        {
-                                            <MudMenu Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
-                                                <ActivatorContent Context="menu">
-                                                    <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small"
-                                                                   title="@L["More"].Value" aria-label="@L["More"].Value"
-                                                                   data-testid="project-runtime-detach"
-                                                                   OnClick="@((MouseEventArgs _) => menu.ToggleAsync())" />
-                                                </ActivatorContent>
-                                                <ChildContent>
-                                                    <MudMenuItem Icon="@Icons.Material.Filled.LinkOff" IconColor="Color.Error"
-                                                                 Disabled="@(_busy || _runtimeDetachBusy)"
-                                                                 OnClick="@(() => DetachProjectRuntime(context))">@L["DetachRuntimeAction"]</MudMenuItem>
-                                                </ChildContent>
-                                            </MudMenu>
-                                        }
-                                    </MudTd>
-                                </RowTemplate>
-                            </MudTable>
-                        }
-                        <div class="beacon-form">
-                            <MudSelect T="Guid?" @bind-Value="_folderDeviceId" Label="@L["RuntimeDevice"]" Variant="Variant.Outlined" Margin="Margin.Dense">
-                                @foreach (var device in _devices)
-                                {
-                                    <MudSelectItem Value="@((Guid?)device.Id)">@device.Name (@(device.Online ? L["DeviceOnline"].Value : L["DeviceOffline"].Value))</MudSelectItem>
-                                }
-                            </MudSelect>
-                            <div class="mt-2">
-                                <FolderPicker DeviceId="_folderDeviceId" UserId="_userId" Path="@_folderPath" PathChanged="OnFolderPathChanged"
-                                              Disabled="_busy || FolderDevice is not { Online: true }" Label="@L["ProjectDirectory"]" />
-                            </div>
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" OnClick="SaveProjectFolder"
-                                       Disabled="_busy || _folderDeviceId is null || string.IsNullOrWhiteSpace(_folderPath)">
-                                @L["AttachFolder"]
-                            </MudButton>
-                        </div>
-                    </MudPaper>
-
-
-
-                </div>
+                <ProjectFolderPanel Runtimes="_runtimes" Devices="_devices" UserId="_userId"
+                                    @bind-FolderDeviceId="_folderDeviceId" FolderPath="_folderPath"
+                                    Busy="_busy" RuntimeDetachBusy="_runtimeDetachBusy"
+                                    CanDetach="CanDetachRuntime" OnDetachRuntime="DetachProjectRuntime"
+                                    OnPathChanged="OnFolderPathChanged" OnSaveFolder="SaveProjectFolder" />
             </MudTabPanel>
             <MudTabPanel Text="@L["Members"]">
                 <div data-testid="project-settings-members-tab">
