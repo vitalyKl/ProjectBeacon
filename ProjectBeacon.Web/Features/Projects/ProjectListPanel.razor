@@ -31,11 +31,9 @@
                         }
                     </MudTd>
                     <MudTd>
-                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
-                            @if (context.Id != ProjectId)
-                            {
-                                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => OnOpenProject.InvokeAsync(context.Id))">@L["OpenProject"]</MudButton>
-                            }
+                        @if (context.Id != ProjectId)
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => OnOpenProject.InvokeAsync(context.Id))">@L["OpenProject"]</MudButton>
                             @if (DeletableProjectIds.Contains(context.Id))
                             {
                                 <MudMenu Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
@@ -51,19 +49,23 @@
                                     </ChildContent>
                                 </MudMenu>
                             }
-                        </MudStack>
+                        }
                     </MudTd>
                 </RowTemplate>
             </MudTable>
         }
         else
         {
-            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["NoProjects"]</MudText>
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["NoProjectsYet"]</MudText>
         }
     </MudExpansionPanel>
-    @if (CanManageLifecycle)
-    {
-        <MudExpansionPanel data-testid="project-trash" Text="@($"{L["ProjectTrash"]} ({DeletedProjects.Count})")">
+</MudExpansionPanels>
+
+@if (CanManageLifecycle)
+{
+    <MudExpansionPanels Elevation="0" Class="project-list-expansion mb-4" data-testid="project-trash">
+        <MudExpansionPanel Text="@($"{L["ProjectTrash"]} ({DeletedProjects.Count})")">
+            <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@L["ProjectTrashLead"]</MudText>
             @if (DeletedProjects.Count == 0)
             {
                 <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["ProjectTrashEmpty"]</MudText>
@@ -72,8 +74,8 @@
             {
                 <MudTable Items="DeletedProjects" Dense="true" Hover="true">
                     <HeaderContent>
-                        <MudTh>@L["ProjectName"]</MudTh>
                         <MudTh>@L["ProjectTrashOrganization"]</MudTh>
+                        <MudTh>@L["ProjectName"]</MudTh>
                         <MudTh>@L["ProjectTrashDeletedAt"]</MudTh>
                         <MudTh>@L["ProjectTrashPurgeAt"]</MudTh>
                         <MudTh></MudTh>
@@ -101,16 +103,18 @@
                 </MudTable>
             }
         </MudExpansionPanel>
-    }
-</MudExpansionPanels>
+    </MudExpansionPanels>
+}
 
 @code {
     // Section data and handlers stay page-owned (ProjectManage keeps _projects,
     // _deletableProjectIds, _deletedProjects and the open/remove/restore handlers);
     // this panel renders from parameters and invokes the page's handlers through
-    // callbacks. DeletableProjectIds is mutated in place on the page, but every such
-    // mutation accompanies a fresh _projects assignment, so the Projects parameter
-    // change re-renders this panel.
+    // callbacks. The markup is verbatim from ProjectManage, including the delete menu
+    // nested inside the not-current-project branch and the sibling trash expansion
+    // wrapper carrying its own data-testid. DeletableProjectIds is mutated in place on
+    // the page, but every such mutation accompanies a fresh _projects assignment, so
+    // the Projects parameter change re-renders this panel.
     [Parameter] public IReadOnlyList<ProjectSummaryDto> Projects { get; set; } = [];
     [Parameter] public Guid? ProjectId { get; set; }
     [Parameter] public IReadOnlyCollection<Guid> DeletableProjectIds { get; set; } = [];
