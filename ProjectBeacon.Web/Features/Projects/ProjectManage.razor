@@ -469,68 +469,10 @@
                 </div>
             </MudTabPanel>
             <MudTabPanel Text="@L["ProposalPoliciesTitle"]">
-                <div data-testid="project-settings-governance-tab">
-                    <MudText Typo="Typo.subtitle1" Class="mb-1" id="project-settings-proposal-policies">@L["ProposalPoliciesTitle"]</MudText>
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary mb-3">@L["ProposalPoliciesHelp"]</MudText>
-                    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
-                        @if (_proposalPolicies.Count == 0)
-                        {
-                            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L["ProposalPoliciesUnavailable"]</MudText>
-                        }
-                        else
-                        {
-                            <MudTable Items="_proposalPolicies" Dense="true" Hover="true" Elevation="0">
-                                <HeaderContent>
-                                    <MudTh>@L["TargetKind"]</MudTh>
-                                    <MudTh>@L["Operation"]</MudTh>
-                                    <MudTh>@L["DecisionMode"]</MudTh>
-                                    <MudTh>@L["PolicyRestriction"]</MudTh>
-                                    <MudTh></MudTh>
-                                </HeaderContent>
-                                <RowTemplate>
-                                    <MudTd DataLabel="@L["TargetKind"]">@context.TargetKind</MudTd>
-                                    <MudTd DataLabel="@L["Operation"]">@context.Operation</MudTd>
-                                    <MudTd DataLabel="@L["DecisionMode"]">
-                                        <MudSelect T="ProposalDecisionMode"
-                                                   Value="@GetProposalPolicyMode(context)"
-                                                   ValueChanged="@(mode => SetProposalPolicyMode(context, mode))"
-                                                   Disabled="@(!_canManageProject || !context.AutoAllowed || _proposalPolicyBusy)"
-                                                   Dense="true" Margin="Margin.Dense" Variant="Variant.Outlined">
-                                            <MudSelectItem T="ProposalDecisionMode" Value="ProposalDecisionMode.Manual">@L["Manual"]</MudSelectItem>
-                                            @if (context.AutoAllowed)
-                                            {
-                                                <MudSelectItem T="ProposalDecisionMode" Value="ProposalDecisionMode.Auto">@L["Auto"]</MudSelectItem>
-                                            }
-                                        </MudSelect>
-                                    </MudTd>
-                                    <MudTd DataLabel="@L["PolicyRestriction"]">
-                                        @if (!string.IsNullOrWhiteSpace(context.RestrictionReason))
-                                        {
-                                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@context.RestrictionReason</MudText>
-                                        }
-                                        else if (!_canManageProject)
-                                        {
-                                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L["GovernanceOwnerAdminOnly"]</MudText>
-                                        }
-                                    </MudTd>
-                                    <MudTd>
-                                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
-                                                   Disabled="@(!_canManageProject || !context.Supported || !context.AutoAllowed || _proposalPolicyBusy || GetProposalPolicyMode(context) == context.Mode)"
-                                                   OnClick="@(() => SaveProposalPolicy(context))">
-                                            @L["Save"]
-                                        </MudButton>
-                                    </MudTd>
-                                </RowTemplate>
-                            </MudTable>
-                            @if (!_canManageProject)
-                            {
-                                <MudText Typo="Typo.caption" Class="mt-2 mud-text-secondary">@L["ProposalPoliciesOwnerAdminHint"]</MudText>
-                            }
-                        }
-                    </MudPaper>
-
-
-                </div>
+                <ProjectProposalPoliciesPanel Policies="_proposalPolicies" CanManage="_canManageProject"
+                                              Busy="_proposalPolicyBusy" GetPolicyMode="GetProposalPolicyMode"
+                                              OnPolicyModeChanged="@(args => SetProposalPolicyMode(args.Policy, args.Mode))"
+                                              OnSavePolicy="SaveProposalPolicy" />
             </MudTabPanel>
             <MudTabPanel Text="@L["ProjectFolder"]">
                 <div data-testid="project-settings-runtime-tab">
