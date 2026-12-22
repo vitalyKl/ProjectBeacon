@@ -65,7 +65,7 @@ git-кластера (F11) и диспетчера (F10) — резать по �
 | P1 | DeviceRemoteLandingReconciliationHandler | Application | 880 строк под один класс (~780 тела) | Шаги конвейера «сверка → сравнение → применение → отчёт» | закрыт (#642) |
 | P2 | ProposalCommands.cs | Application | 1 854 строки; 6 хендлеров; CreateProposalHandler ≈620, AcceptProposalHandler ≈350 | Один хендлер — один файл; общие проверки политик в общий сервис | закрыт (#644) |
 | P2 | ProjectManage.razor | Web | 1 783 строки; 29 @inject; 93 метода | Секции (модели, станции, MCP) в дочерние компоненты | план |
-| P2 | PipelineSupport.cs | Application | 943 строки; статический класс-ящик | Мапперы, wire-типы и поддержка по смыслу в отдельные файлы | план |
+| P2 | PipelineSupport.cs | Application | 943 строки; статический класс-ящик | Мапперы, wire-типы и поддержка по смыслу в отдельные файлы | закрыт (#653) |
 | P3 | Roadmap / Context / Organizations / Inbox / Workstations | Web | 996–1 382 строки каждая | Секция → компонент + state-сервис | отложен: «рефакторинг при контакте» фоново, без остановки фич |
 | P3 | WorkstationCommandHandlers.cs | Application | 1 016 строк; 6 хендлеров; ReportCommandProgressHandler ≈300 | Разделить по хендлерам; claim-логику в общий приватный сервис | отложен: «рефакторинг при контакте» фоново, без остановки фич |
 | P3 | EfOrganizationDataExportService | Infrastructure | 1 133 строки; 19 приватных мапперов | Экспортер на агрегат + общая шина форматов | отложен: «рефакторинг при контакте» фоново, без остановки фич |
