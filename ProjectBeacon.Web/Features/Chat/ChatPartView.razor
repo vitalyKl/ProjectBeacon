@@ -277,7 +277,7 @@
         JsonNode? root;
         try
         {
-            root = JsonNode.Parse(Part.Body);
+            root = JsonNode.Parse(Part.Body ?? "");
         }
         catch (JsonException)
         {

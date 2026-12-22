@@ -381,7 +381,7 @@ internal sealed class TaskDetailState : IDisposable
             await ReloadSteps();
             if (CurrentGeneration != generation)
                 return;
-            await Workspace?.ReloadWorkspace();
+            await (Workspace?.ReloadWorkspace() ?? System.Threading.Tasks.Task.CompletedTask);
             if (CurrentGeneration != generation)
                 return;
             await RestorePendingGitSyncCommandAsync();
@@ -417,7 +417,7 @@ internal sealed class TaskDetailState : IDisposable
                         await ReloadSteps();
                         if (CurrentGeneration != generation)
                             return;
-                        await Workspace?.ReloadWorkspace();
+                        await (Workspace?.ReloadWorkspace() ?? System.Threading.Tasks.Task.CompletedTask);
                         if (CurrentGeneration != generation)
                             return;
                         await RestorePendingGitSyncCommandAsync();
@@ -674,7 +674,7 @@ internal sealed class TaskDetailState : IDisposable
         _canManageRepositorySync = await GetGitSyncCommand.CanAdministerAsync(_task.ProjectId, _actorContext);
         if (CurrentGeneration != generation)
             return;
-        await Reviewers?.ReloadReviewersAsync();
+        await (Reviewers?.ReloadReviewersAsync() ?? System.Threading.Tasks.Task.CompletedTask);
         if (CurrentGeneration != generation)
             return;
         var labels = await ListLabels.HandleAsync(new ListLabelsRequest(_task.ProjectId));
@@ -696,7 +696,7 @@ internal sealed class TaskDetailState : IDisposable
             Notifications.Warning(Notifications.FormatFailure(
                 milestones, L["Tasks"].Value, L["Load"].Value, new { TaskId, Resource = "milestones" }));
 
-        await Proposals?.ReloadTaskProposals();
+        await (Proposals?.ReloadTaskProposals() ?? System.Threading.Tasks.Task.CompletedTask);
         IncrementRenderVersion();
     }
 
@@ -732,7 +732,7 @@ internal sealed class TaskDetailState : IDisposable
         await ReloadTaskPermissionsAsync();
         if (CurrentGeneration != generation)
             return;
-        await Reviewers?.ReloadReviewersAsync();
+        await (Reviewers?.ReloadReviewersAsync() ?? System.Threading.Tasks.Task.CompletedTask);
         if (CurrentGeneration != generation)
             return;
         _status = Enum.TryParse<TaskItemStatus>(_task?.Status, out var parsedStatus) ? parsedStatus : TaskItemStatus.Todo;
@@ -764,7 +764,7 @@ internal sealed class TaskDetailState : IDisposable
                 Notifications.Warning(Notifications.FormatFailure(milestones, L["Tasks"].Value, L["Load"].Value,
                     new { TaskId, Resource = "milestones" }));
 
-            await Proposals?.ReloadTaskProposals();
+            await (Proposals?.ReloadTaskProposals() ?? System.Threading.Tasks.Task.CompletedTask);
         }
         IncrementRenderVersion();
     }

@@ -640,7 +640,7 @@ else
                 _proposalCursorCreatedAt = next[^1].CreatedAt;
                 _proposalCursorId = next[^1].Id;
             }
-            _hasMoreProposals = page.Value.Count > ProposalPageSize;
+            _hasMoreProposals = page.Value!.Count > ProposalPageSize;
         }
         finally
         {
@@ -674,7 +674,7 @@ else
             var lastLoadedProposal = _proposals.LastOrDefault();
             _proposalCursorCreatedAt = lastLoadedProposal?.CreatedAt;
             _proposalCursorId = lastLoadedProposal?.Id;
-            _hasMoreProposals = proposals.Value.Count > ProposalPageSize;
+            _hasMoreProposals = proposals.Value!.Count > ProposalPageSize;
             _editedPayloads.Clear();
             foreach (var proposal in _proposals)
                 _editedPayloads[proposal.Id] = proposal.AcceptedPayloadJson ?? proposal.PayloadJson;

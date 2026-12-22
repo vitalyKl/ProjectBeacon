@@ -8,7 +8,7 @@
     <div>
         <div class="beacon-task-kicker">
             <span class="beacon-state @State.HeroStateClass">@State.HeroStateLabel</span>
-            <StatusChip Color="@ChipPalette.ForPriority(State.Task.Priority)" Label="@ChromeLabels.Priority(L, State.Task.Priority)" />
+            <StatusChip Color="@ChipPalette.ForPriority(State.Task!.Priority)" Label="@ChromeLabels.Priority(L, State.Task!.Priority)" />
             <span class="beacon-ops-sub">@ChromeLabels.Type(L, State.Task.Type)</span>
             <MudSelect T="TaskItemStatus"
                        Value="State.Status"

@@ -583,7 +583,7 @@ internal sealed class DaemonCommandExecutor : IDaemonCommandExecutor
                     continue;
                 collected.Add(part with
                 {
-                    Body = ClipActivityText(part.Body, 2000),
+                    Body = ClipActivityText(part.Body, 2000)!,
                     ToolInput = ClipActivityText(part.ToolInput, 1000),
                     ToolResult = ClipActivityText(part.ToolResult, 1500)
                 });

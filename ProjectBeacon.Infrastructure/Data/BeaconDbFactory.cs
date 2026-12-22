@@ -22,7 +22,7 @@ public sealed class BeaconDbFactory : IDbContextFactory<BeaconDbContext>, IBeaco
 
     public BeaconDbContext CreateDbContext() => CreateDbContext(_tenant);
 
-    public BeaconDbContext CreateDbContext(ITenantContext tenant)
+    public BeaconDbContext CreateDbContext(ITenantContext? tenant)
     {
         var db = new BeaconDbContext(_options, tenant);
         ReconcileTenantRls(db, tenant);

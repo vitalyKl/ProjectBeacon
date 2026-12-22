@@ -194,7 +194,7 @@ internal sealed class GitSyncService
 
             var merge = await RunGitAsync(
                 repositoryRoot, hooksDirectory, filters.Drivers, ct,
-                "merge", "--ff-only", "--no-overwrite-ignore", state.UpstreamRef);
+                "merge", "--ff-only", "--no-overwrite-ignore", state.UpstreamRef!);
             if (merge.TimedOut)
                 return Complete(Failed(state, GitSyncRefusalCode.Timeout, merge.StdErr));
             if (merge.ExitCode != 0)
