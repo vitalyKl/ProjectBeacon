@@ -1,0 +1,135 @@
+@using System.Text.Json
+@using ProjectBeacon.Application.Authorization
+@using ProjectBeacon.Application.Context
+@inject Microsoft.Extensions.Localization.IStringLocalizer<Web> L
+@inject ILogger<ProjectManage> Logger
+
+<div data-testid="project-settings-general-tab">
+    <MudText Typo="Typo.h6" Class="mb-3" id="project-settings-general">@L["ThisProject"]</MudText>
+    <MudPaper Elevation="0" Outlined="true" Class="beacon-panel mb-4">
+        <div class="beacon-form">
+            @if (CanManage)
+            {
+                <MudTextField @bind-Value="ProjectName" InputId="project-name" Label="@L["ProjectName"]" Variant="Variant.Outlined" Margin="Margin.Dense" ShrinkLabel="true" />
+                <MarkdownEditor @bind-Value="ProjectDescription" Label="@L["Description"]" Lines="5" Class="mt-3" />
+            }
+            else
+            {
+                <MudText Typo="Typo.subtitle2" Class="mb-1">@L["ProjectName"]</MudText>
+                <MudText Typo="Typo.body1" Class="mb-3">@ProjectName</MudText>
+                <MudText Typo="Typo.subtitle2" Class="mb-1">@L["Description"]</MudText>
+                <MarkdownView Text="@ProjectDescription" />
+            }
+            <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.History"
+                       OnClick="@(() => OnLoadHistory.InvokeAsync())" Disabled="Busy">
+                @L["ContentHistory"]
+            </MudButton>
+            @if (ShowHistory)
+            {
+                <MudExpansionPanels Elevation="0" Outlined="true" Class="mt-2">
+                    <MudExpansionPanel Text="@($"{L["ContentHistory"]} ({DescriptionHistory.Count})")" Expanded="true">
+                        @if (DescriptionHistoryErrorMessage is not null)
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true">@DescriptionHistoryErrorMessage</MudAlert>
+                        }
+                        @if (DescriptionHistory.Count == 0 && DescriptionHistoryErrorMessage is null)
+                        {
+                            <MudText Typo="Typo.caption">@L["NoHistory"]</MudText>
+                        }
+                        @foreach (var version in DescriptionHistory)
+                        {
+                            <MudPaper @key="version.Id" Elevation="0" Outlined="true" Class="pa-2 mb-2">
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                                    <MudText Typo="Typo.subtitle2">rev. @version.Revision</MudText>
+                                    <MudSpacer />
+                                    <LocalTime Value="version.At" Format="g" />
+                                </MudStack>
+                                <MarkdownView Text="@ProjectDescriptionSnapshotMarkdown(version)" MaxHeight="140" />
+                                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                           data-testid="@($"restore-project-description-revision-{version.Revision}")"
+                                           Disabled="Busy || version.Revision == ProjectRevision"
+                                           OnClick="() => OnRestoreVersion.InvokeAsync(version)">
+                                    @L["RestoreRevision"]
+                                </MudButton>
+                            </MudPaper>
+                        }
+                    </MudExpansionPanel>
+                </MudExpansionPanels>
+            }
+            @if (CanManage)
+            {
+                <div class="beacon-field-row project-settings-action-row">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => OnSave.InvokeAsync())" Disabled="Busy"
+                               data-testid="project-settings-save-project">@L["Save"]</MudButton>
+                    @if (CanManageLifecycle)
+                    {
+                        <MudMenu Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                            <ActivatorContent>
+                                <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small"
+                                               title="@L["More"].Value" aria-label="@L["More"].Value"
+                                               data-testid="project-settings-delete-project"
+                                               OnClick="@((MouseEventArgs _) => context.ToggleAsync())" />
+                            </ActivatorContent>
+                            <ChildContent>
+                                <MudMenuItem Icon="@Icons.Material.Filled.DeleteOutline" IconColor="Color.Error" Disabled="Busy"
+                                             OnClick="@(() => OnRemove.InvokeAsync((ProjectId!.Value, ProjectName)))">@L["DeleteProject"]</MudMenuItem>
+                            </ChildContent>
+                        </MudMenu>
+                    }
+                </div>
+            }
+        </div>
+    </MudPaper>
+
+
+    <div id="project-settings-labels"><ProjectLabelsPanel ProjectId="ProjectId" Actor="Actor" CanManage="CanManage" Busy="Busy" BusyChanged="BusyChanged" /></div>
+</div>
+
+@code {
+    // Section data and handlers stay page-owned (ProjectManage keeps _projectName,
+    // _projectDescription, the history state and the save/restore/remove handlers);
+    // this panel renders from parameters and invokes the page's handlers through
+    // callbacks. ProjectDescriptionSnapshotMarkdown moved verbatim and keeps logging
+    // under the ILogger<ProjectManage> category.
+    private string ProjectDescriptionSnapshotMarkdown(ContentVersionDto version)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(version.ContentJson);
+            if (document.RootElement.TryGetProperty("description", out var description)
+                && description.ValueKind == JsonValueKind.String)
+                return description.GetString() ?? string.Empty;
+            return string.Empty;
+        }
+        catch (JsonException exception)
+        {
+            // Audit PB-17: a corrupt snapshot only empties that revision's preview, so the
+            // degradation stays benign; log it so the failure is no longer silent.
+            Logger.LogWarning(
+                exception,
+                "Could not parse project description history snapshot; the revision preview stays empty. VersionId={VersionId}, Revision={Revision}",
+                version.Id,
+                version.Revision);
+            return string.Empty;
+        }
+    }
+
+    [Parameter] public Guid? ProjectId { get; set; }
+    [Parameter] public ActorContext Actor { get; set; } = ActorContext.Anonymous;
+    [Parameter] public string ProjectName { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ProjectNameChanged { get; set; }
+    [Parameter] public string ProjectDescription { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ProjectDescriptionChanged { get; set; }
+    [Parameter] public int ProjectRevision { get; set; }
+    [Parameter] public bool CanManage { get; set; }
+    [Parameter] public bool CanManageLifecycle { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<bool> BusyChanged { get; set; }
+    [Parameter] public bool ShowHistory { get; set; }
+    [Parameter] public IReadOnlyList<ContentVersionDto> DescriptionHistory { get; set; } = [];
+    [Parameter] public string? DescriptionHistoryErrorMessage { get; set; }
+    [Parameter] public EventCallback OnLoadHistory { get; set; }
+    [Parameter] public EventCallback<ContentVersionDto> OnRestoreVersion { get; set; }
+    [Parameter] public EventCallback OnSave { get; set; }
+    [Parameter] public EventCallback<(Guid ProjectId, string Name)> OnRemove { get; set; }
+}
