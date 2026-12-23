@@ -254,7 +254,7 @@ public sealed class AgentTaskGitHubPullRequestOperationsTests
         var result = AgentTaskGitHubPullRequestOperations.ParseForgeCollection(json, "reviews", 5);
 
         Assert.Null(result.Error);
-        var review = Assert.Single(result.Items!);
+        var review = Assert.Single(result.Items!)!;
         Assert.Equal(7L, review["id"]!.GetValue<long>());
         Assert.Equal("reviewer", review["author"]!.GetValue<string>());
         Assert.Equal("CHANGES_REQUESTED", review["state"]!.GetValue<string>());
@@ -300,11 +300,11 @@ public sealed class AgentTaskGitHubPullRequestOperationsTests
             inlineJson, "inline", 5);
 
         Assert.Null(conversation.Error);
-        var conversationComment = Assert.Single(conversation.Items!);
+        var conversationComment = Assert.Single(conversation.Items!)!;
         Assert.Equal(11L, conversationComment["id"]!.GetValue<long>());
         Assert.Equal("maintainer", conversationComment["author"]!.GetValue<string>());
         Assert.Null(inline.Error);
-        var comment = Assert.Single(inline.Items!);
+        var comment = Assert.Single(inline.Items!)!;
         Assert.Equal(12L, comment["id"]!.GetValue<long>());
         Assert.Equal("src/Version.cs", comment["path"]!.GetValue<string>());
         Assert.Equal(42, comment["line"]!.GetValue<int>());
@@ -361,7 +361,7 @@ public sealed class AgentTaskGitHubPullRequestOperationsTests
         var result = AgentTaskGitHubPullRequestOperations.ParseForgeCollection(json, "workflows", 5);
 
         Assert.Null(result.Error);
-        var run = Assert.Single(result.Items!);
+        var run = Assert.Single(result.Items!)!;
         Assert.Equal("failure", run["conclusion"]!.GetValue<string>());
         Assert.Equal("pull_request", run["event"]!.GetValue<string>());
         Assert.Equal("1529", run["runNumber"]!.ToJsonString());

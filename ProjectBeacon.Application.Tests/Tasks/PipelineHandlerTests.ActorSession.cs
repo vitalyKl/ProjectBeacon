@@ -94,7 +94,7 @@ public sealed partial class PipelineHandlerTests
             var firstSubtask = await _db.Subtasks.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(subtask => subtask.Id == first.Value.Id, TestContext.Current.CancellationToken);
             var secondSubtask = await _db.Subtasks.IgnoreQueryFilters().AsNoTracking()
-                .SingleAsync(subtask => subtask.Id == second.Value.Id, TestContext.Current.CancellationToken);
+                .SingleAsync(subtask => subtask.Id == second.Value!.Id, TestContext.Current.CancellationToken);
             var firstSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(session => session.Id == firstActor.Value.Id, TestContext.Current.CancellationToken);
             var command = await _db.WorkstationCommands.IgnoreQueryFilters().AsNoTracking()
@@ -111,7 +111,7 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal(0, await _db.PipelineSessions.IgnoreQueryFilters().CountAsync(
                 session => session.TaskId == task.Id
                     && session.Role == PipelineRole.Actor
-                    && session.SubtaskId == second.Value.Id,
+                    && session.SubtaskId == second.Value!.Id,
                 TestContext.Current.CancellationToken));
             using var payload = JsonDocument.Parse(stopCommand.PayloadJson);
             Assert.Equal(commandId, payload.RootElement.GetProperty("targetCommandId").GetGuid());
@@ -136,10 +136,10 @@ public sealed partial class PipelineHandlerTests
         {
             _db.ChangeTracker.Clear();
             var secondSubtask = await _db.Subtasks.IgnoreQueryFilters().AsNoTracking()
-                .SingleAsync(subtask => subtask.Id == second.Value.Id, TestContext.Current.CancellationToken);
+                .SingleAsync(subtask => subtask.Id == second.Value!.Id, TestContext.Current.CancellationToken);
             var secondSession = await _db.PipelineSessions.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(session => session.TaskId == task.Id && session.Role == PipelineRole.Actor
-                    && session.SubtaskId == second.Value.Id, TestContext.Current.CancellationToken);
+                    && session.SubtaskId == second.Value!.Id, TestContext.Current.CancellationToken);
             Assert.Equal(SubtaskStatus.InProgress, secondSubtask.Status);
             Assert.True(secondSession.Status is SessionStatus.Ready or SessionStatus.Active);
         }
@@ -313,7 +313,7 @@ public sealed partial class PipelineHandlerTests
                 .Select(t => t.PipelineStage)
                 .FirstAsync(TestContext.Current.CancellationToken);
             var status = await _db.Subtasks.AsNoTracking()
-                .Where(s => s.Id == sub.Value.Id)
+                .Where(s => s.Id == sub.Value!.Id)
                 .Select(s => s.Status)
                 .FirstAsync(TestContext.Current.CancellationToken);
 
@@ -371,7 +371,7 @@ public sealed partial class PipelineHandlerTests
 
         await ClosePlannerTurnForTestAsync(task.Id);
         var result = await new StartActorSessionHandler(factory, spawner)
-            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(result.Success);
         Assert.Equal("Subtask is in progress without an open Actor session. Fail and reopen it to retry.", result.Error);
         // StartPipeline already spawned a Planner session; this start must not spawn an Actor one.
@@ -504,7 +504,7 @@ public sealed partial class PipelineHandlerTests
             var actor = await _db.PipelineSessions.AsNoTracking()
                 .SingleAsync(row => row.TaskId == task.Id && row.Role == PipelineRole.Actor,
                     TestContext.Current.CancellationToken);
-            Assert.Equal(nextSubtask.Value.Id, actor.SubtaskId);
+            Assert.Equal(nextSubtask.Value!.Id, actor.SubtaskId);
             Assert.Equal(SessionStatus.Active, actor.Status);
         }
     }
@@ -624,7 +624,7 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal(SubtaskStatus.InProgress, nextSubtask.Status);
             Assert.True(await _db.PipelineSessions.AsNoTracking().AnyAsync(row =>
                 row.TaskId == task.Id && row.Role == PipelineRole.Actor
-                && row.SubtaskId == next.Value.Id
+                && row.SubtaskId == next.Value!.Id
                 && (row.Status == SessionStatus.Ready || row.Status == SessionStatus.Active),
                 TestContext.Current.CancellationToken));
 
@@ -662,7 +662,7 @@ public sealed partial class PipelineHandlerTests
         // The stuck subtask fails deterministically on start; no spawn, no session.
         await ClosePlannerTurnForTestAsync(task.Id);
         var stuck = await new StartActorSessionHandler(factory, spawner)
-            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
+            .HandleAsync(new StartActorSessionCommand(new StartActorSessionRequest(task.Id, sub.Value!.Id), PipelineTestActor.AdminFor(task.ProjectId)), TestContext.Current.CancellationToken);
         Assert.False(stuck.Success);
         Assert.DoesNotContain(spawner.Calls, c => c.Role == PipelineRole.Actor);
 
@@ -816,7 +816,7 @@ public sealed partial class PipelineHandlerTests
             Assert.Equal("Report", report.Kind);
             Assert.Equal("Server", report.AuthorType);
             Assert.Equal("Actor", report.AuthorRole);
-            Assert.Equal(actor.Value.Id, report.AuthorSessionId);
+            Assert.Equal(actor.Value!.Id, report.AuthorSessionId);
             Assert.Equal("attempt 1 failed", report.Content);
         }
     }

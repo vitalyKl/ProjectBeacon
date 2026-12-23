@@ -201,7 +201,7 @@ public sealed class ImportFilesHandlerTests : IDisposable
         _db.ChangeTracker.Clear();
         var refreshed = await _db.ContextSections
             .Where(section => section.ProjectId == _projectId && section.SectionId == "agents")
-            .ToDictionaryAsync(section => section.SourcePath, TestContext.Current.CancellationToken);
+            .ToDictionaryAsync(section => section.SourcePath!, TestContext.Current.CancellationToken);
         Assert.Equal(2, refreshed.Count);
         Assert.Equal(apiId, refreshed["services/api/AGENTS.md"].Id);
         Assert.Equal(2, refreshed["services/api/AGENTS.md"].Revision);

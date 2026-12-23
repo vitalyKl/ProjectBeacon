@@ -209,6 +209,6 @@ public sealed class AppRoleGuardTests : IClassFixture<PostgresFixture>
     private static string DatabaseName(NpgsqlConnection connection)
     {
         var builder = new NpgsqlConnectionStringBuilder(connection.ConnectionString);
-        return builder.Database;
+        return builder.Database!;
     }
 }

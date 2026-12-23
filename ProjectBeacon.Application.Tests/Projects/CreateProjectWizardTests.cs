@@ -235,9 +235,9 @@ public sealed class CreateProjectWizardTests : IDisposable
         Assert.Equal(
             new[] { "Admin workspace", "Owner workspace" },
             result.Value!.Select(org => org.Name).ToArray());
-        Assert.DoesNotContain(result.Value, org => org.Id == memberOrg.Id);
-        Assert.DoesNotContain(result.Value, org => org.Id == otherOrg.Id);
-        Assert.DoesNotContain(result.Value, org => org.Id == suspendedOrg.Id);
+        Assert.DoesNotContain(result.Value!, org => org.Id == memberOrg.Id);
+        Assert.DoesNotContain(result.Value!, org => org.Id == otherOrg.Id);
+        Assert.DoesNotContain(result.Value!, org => org.Id == suspendedOrg.Id);
     }
 
     [Fact]

@@ -77,7 +77,7 @@ public sealed class AuditInstrumentationTests : IDisposable
         Assert.Equal(_admin.Id, createdEvent.ActorUserId);
         Assert.Equal(_org.Id, createdEvent.OrgId);
         Assert.Equal(_project.Id, createdEvent.ProjectId);
-        Assert.DoesNotContain(created.Value.Token!, createdEvent.DetailsJson ?? string.Empty);
+        Assert.DoesNotContain(created.Value!.Token!, createdEvent.DetailsJson ?? string.Empty);
 
         var revoke = new RevokeApiTokenHandler(_factory, _authorization, _auditWriter);
         var revoked = await revoke.HandleAsync(new RevokeApiTokenCommand(
@@ -119,7 +119,7 @@ public sealed class AuditInstrumentationTests : IDisposable
 
         Assert.True(removed.Success, removed.Error);
         var removeEvent = await _seedDb.AuditEvents.SingleAsync(
-            e => e.Action == "project.member.removed" && e.TargetId == added.Value.Id.ToString(),
+            e => e.Action == "project.member.removed" && e.TargetId == added.Value!.Id.ToString(),
             TestContext.Current.CancellationToken);
         Assert.Equal(_org.Id, removeEvent.OrgId);
         Assert.Equal(_project.Id, removeEvent.ProjectId);
@@ -144,7 +144,7 @@ public sealed class AuditInstrumentationTests : IDisposable
             TestContext.Current.CancellationToken);
         Assert.Equal(_org.Id, createdEvent.OrgId);
         Assert.Equal(_project.Id, createdEvent.ProjectId);
-        Assert.DoesNotContain(created.Value.Token, createdEvent.DetailsJson ?? string.Empty);
+        Assert.DoesNotContain(created.Value!.Token, createdEvent.DetailsJson ?? string.Empty);
 
         var revoked = await new RevokeProjectInviteHandler(_factory, _authorization, _auditWriter)
             .HandleAsync(new RevokeInviteRequest(created.Value.Id, actor), TestContext.Current.CancellationToken);
@@ -190,7 +190,7 @@ public sealed class AuditInstrumentationTests : IDisposable
             TestContext.Current.CancellationToken);
         Assert.Equal(_org.Id, createEvent.OrgId);
         Assert.Null(createEvent.ProjectId);
-        Assert.DoesNotContain(toRevoke.Value.Email, createEvent.DetailsJson ?? string.Empty);
+        Assert.DoesNotContain(toRevoke.Value!.Email, createEvent.DetailsJson ?? string.Empty);
         Assert.DoesNotContain(toRevoke.Value.Token, createEvent.DetailsJson ?? string.Empty);
 
         var revoked = await new RevokeOrgInviteHandler(_factory, _authorization, _auditWriter)
@@ -255,7 +255,7 @@ public sealed class AuditInstrumentationTests : IDisposable
             e => e.Action == "account.registered" && e.TargetId == orgRegistration.Value!.UserId.ToString(),
             TestContext.Current.CancellationToken);
         Assert.Equal(AuditActorKind.Human, orgAccepted.ActorKind);
-        Assert.Equal(orgRegistration.Value.UserId, orgAccepted.ActorUserId);
+        Assert.Equal(orgRegistration.Value!.UserId, orgAccepted.ActorUserId);
         Assert.Equal(_org.Id, orgAccepted.OrgId);
         Assert.Null(orgAccepted.ProjectId);
         Assert.Equal(_org.Id, orgAccount.OrgId);
@@ -286,7 +286,7 @@ public sealed class AuditInstrumentationTests : IDisposable
             e => e.Action == "account.registered" && e.TargetId == projectRegistration.Value!.UserId.ToString(),
             TestContext.Current.CancellationToken);
         Assert.Equal(AuditActorKind.Human, projectAccepted.ActorKind);
-        Assert.Equal(projectRegistration.Value.UserId, projectAccepted.ActorUserId);
+        Assert.Equal(projectRegistration.Value!.UserId, projectAccepted.ActorUserId);
         Assert.Equal(_org.Id, projectAccepted.OrgId);
         Assert.Equal(_project.Id, projectAccepted.ProjectId);
         Assert.Equal(_org.Id, projectAccount.OrgId);
@@ -313,7 +313,7 @@ public sealed class AuditInstrumentationTests : IDisposable
         var orgCreatedEvent = await _seedDb.AuditEvents.SingleAsync(
             e => e.Action == "org.created" && e.TargetId == createdOrg.Value!.Id.ToString(),
             TestContext.Current.CancellationToken);
-        Assert.Equal(createdOrg.Value.Id, orgCreatedEvent.OrgId);
+        Assert.Equal(createdOrg.Value!.Id, orgCreatedEvent.OrgId);
         Assert.Null(orgCreatedEvent.ProjectId);
 
         var renamedOrg = await new UpdateOrgHandler(_factory, _authorization, _auditWriter)
@@ -347,7 +347,7 @@ public sealed class AuditInstrumentationTests : IDisposable
             e => e.Action == "project.created" && e.TargetId == createdProject.Value!.Id.ToString(),
             TestContext.Current.CancellationToken);
         Assert.Equal(_org.Id, projectCreatedEvent.OrgId);
-        Assert.Equal(createdProject.Value.Id, projectCreatedEvent.ProjectId);
+        Assert.Equal(createdProject.Value!.Id, projectCreatedEvent.ProjectId);
 
         var scopedActor = new ActorContext(
             ActorType.Human, _admin.Id, true, null, null,
@@ -476,14 +476,14 @@ public sealed class AuditInstrumentationTests : IDisposable
 
         var updatedEvent = await _seedDb.AuditEvents.SingleAsync(
             item => item.Action == "project.runtime.updated"
-                && item.TargetId == attached.Value.Id.ToString(),
+                && item.TargetId == attached.Value!.Id.ToString(),
             TestContext.Current.CancellationToken);
         Assert.Equal("""{"reasonCode":"local-root-updated"}""", updatedEvent.DetailsJson);
         Assert.DoesNotContain("/another/private/root", updatedEvent.DetailsJson ?? string.Empty);
 
         var detach = new DetachRuntimeHandler(scopedFactory, _auditWriter);
         var detached = await detach.HandleAsync(
-            new DetachRuntimeCommand(new DetachRuntimeRequest(_project.Id, attached.Value.Id, _admin.Id, actor)),
+            new DetachRuntimeCommand(new DetachRuntimeRequest(_project.Id, attached.Value!.Id, _admin.Id, actor)),
             TestContext.Current.CancellationToken);
         Assert.True(detached.Success, detached.Error);
 
@@ -521,7 +521,7 @@ public sealed class AuditInstrumentationTests : IDisposable
             TestContext.Current.CancellationToken);
 
         Assert.Equal(AuditActorKind.Human, audit.ActorKind);
-        Assert.Equal(registered.Value.UserId, audit.ActorUserId);
+        Assert.Equal(registered.Value!.UserId, audit.ActorUserId);
         Assert.Null(audit.OrgId);
         Assert.Null(audit.ProjectId);
         Assert.Equal("""{"newState":"Active","source":"open-registration"}""", audit.DetailsJson);

@@ -916,11 +916,11 @@ public sealed partial class DeviceHandlerTests
         Assert.Contains("remote", unapproved.Value.McpServersWithheldSecrets!);
         var unapprovedServers = unapproved.Value.McpServers!.ToDictionary(server => server.Name);
         Assert.Equal(string.Empty, unapprovedServers["local"].Environment!["GITHUB_TOKEN"]);
-        Assert.Equal("readonly", unapprovedServers["local"].Environment["MODE"]);
+        Assert.Equal("readonly", unapprovedServers["local"].Environment!["MODE"]);
         Assert.Equal(new[] { "server.js", "--token", "<redacted>" }, unapprovedServers["local"].Arguments);
         Assert.Equal("https://mcp.example.test/mcp", unapprovedServers["remote"].Endpoint);
         Assert.Equal(string.Empty, unapprovedServers["remote"].Headers!["Authorization"]);
-        Assert.Equal("eu-west", unapprovedServers["remote"].Headers["X-Region"]);
+        Assert.Equal("eu-west", unapprovedServers["remote"].Headers!["X-Region"]);
         var unapprovedJson = JsonSerializer.Serialize(unapproved.Value);
         Assert.DoesNotContain("legacy-argv-secret", unapprovedJson);
         Assert.DoesNotContain("local-env-secret", unapprovedJson);

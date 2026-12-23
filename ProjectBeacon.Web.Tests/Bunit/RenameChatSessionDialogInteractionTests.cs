@@ -117,7 +117,7 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
             Assert.Equal("New title", DbContext.ChatSessions.AsNoTracking().Single(s => s.Id == sessionId).Title));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()));
         var dialogResult = await reference.Result;
-        Assert.False(dialogResult.Canceled);
+        Assert.False(dialogResult!.Canceled);
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()));
         var dialogResult = await reference.Result;
-        Assert.True(dialogResult.Canceled);
+        Assert.True(dialogResult!.Canceled);
         Assert.Equal("Old title", DbContext.ChatSessions.AsNoTracking().Single(s => s.Id == sessionId).Title);
     }
 
@@ -157,7 +157,7 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
         gate.Release();
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()));
         var dialogResult = await reference.Result;
-        Assert.False(dialogResult.Canceled);
+        Assert.False(dialogResult!.Canceled);
     }
 
     [Fact]
@@ -181,6 +181,6 @@ public sealed class RenameChatSessionDialogInteractionTests : BUnitRenderBase
         gate.Release();
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<RenameChatSessionDialog>()));
         var dialogResult = await reference.Result;
-        Assert.False(dialogResult.Canceled);
+        Assert.False(dialogResult!.Canceled);
     }
 }

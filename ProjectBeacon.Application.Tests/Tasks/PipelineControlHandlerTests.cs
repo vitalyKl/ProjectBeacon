@@ -756,7 +756,7 @@ public sealed partial class PipelineHandlerTests
             var command = WorkstationCommand.Create(
                 device.Id,
                 WorkstationCommandKind.RunPipelineSession,
-                JsonSerializer.Serialize(new { sessionId = planner.Value.Id }),
+                JsonSerializer.Serialize(new { sessionId = planner.Value!.Id }),
                 projectId,
                 device.UserId);
             command.Claim(TimeSpan.FromMinutes(5), "retry-pipeline-command-test");

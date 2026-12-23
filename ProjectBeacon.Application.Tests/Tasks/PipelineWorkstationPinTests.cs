@@ -590,7 +590,7 @@ public sealed partial class PipelineHandlerTests
 
             var report = await _db.TaskWorkspaceSections.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(section => section.TaskId == task.Id
-                    && section.AuthorSubtaskId == createdSubtask.Value.Id
+                    && section.AuthorSubtaskId == createdSubtask.Value!.Id
                     && section.Kind == "Report",
                     TestContext.Current.CancellationToken);
             Assert.Contains("different user", report.Content, StringComparison.OrdinalIgnoreCase);
