@@ -129,7 +129,7 @@ public sealed class CustomerAttentionWave1Tests : IDisposable
         }
 
         var pointers = await _db.CustomerAttentionItems
-            .Where(item => item.SourceId == created.Value.Id)
+            .Where(item => item.SourceId == created.Value!.Id)
             .ToListAsync(TestContext.Current.CancellationToken);
         Assert.Equal(3, pointers.Count);
     }

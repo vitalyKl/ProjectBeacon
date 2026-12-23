@@ -125,7 +125,7 @@ public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
         cut.WaitForAssertion(() => Assert.Equal(tasksBefore + 1, DbContext.Tasks.Count()));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<TaskDialog>()));
         var dialogResult = await reference.Result;
-        Assert.False(dialogResult.Canceled);
+        Assert.False(dialogResult!.Canceled);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
         cut.WaitForAssertion(() => Assert.Equal(subtasksBefore + 1, DbContext.Subtasks.Count()));
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<PipelineDialog>()));
         var dialogResult = await reference.Result;
-        Assert.False(dialogResult.Canceled);
+        Assert.False(dialogResult!.Canceled);
     }
 
     [Fact]
@@ -225,7 +225,7 @@ public sealed class DialogCancelDuringSaveTests : BUnitRenderBase
         cancel.Click();
         cut.WaitForAssertion(() => Assert.Empty(cut.FindComponents<BackendDialog>()));
         var dialogResult = await reference.Result;
-        Assert.True(dialogResult.Canceled);
+        Assert.True(dialogResult!.Canceled);
 
         // Give the cancelled poll loop a beat to observe the cancellation while the harness
         // (and the shared SQLite connection) is still alive before teardown disposes it.

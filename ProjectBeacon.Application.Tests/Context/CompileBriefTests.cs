@@ -874,7 +874,7 @@ public sealed class CompileBriefTests : IDisposable
                 TestContext.Current.CancellationToken);
         Assert.True(tokenList.Success, tokenList.Error);
         Assert.Single(tokenList.Value!);
-        Assert.Equal(reviewed.Id, tokenList.Value[0].Id);
+        Assert.Equal(reviewed.Id, tokenList.Value![0].Id);
 
         var tokenPendingGet = await new GetContextNodeHandler(HandlerSqlite.Factory(_connection))
             .HandleAsync(new GetContextNodeCommand(new GetContextNodeRequest(_projectId, pending.Id), tokenActor),

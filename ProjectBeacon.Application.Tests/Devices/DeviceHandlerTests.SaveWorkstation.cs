@@ -34,7 +34,7 @@ public sealed partial class DeviceHandlerTests
             new EnqueueCommandCommand(new EnqueueCommandRequest(
                 deviceId, user.Id, WorkstationCommandKind.SaveWorkstation, """{"theme":"dark","revision":1}""", null)), TestContext.Current.CancellationToken);
         Assert.True(saved.Success, saved.Error);
-        var payload = JsonNode.Parse(saved.Value!.PayloadJson!).AsObject();
+        var payload = JsonNode.Parse(saved.Value!.PayloadJson!)!.AsObject();
         Assert.Equal(2L, payload["revision"]!.GetValue<long>());
         Assert.Equal("dark", payload["theme"]!.GetValue<string>());
 
@@ -84,8 +84,8 @@ public sealed partial class DeviceHandlerTests
 
         var revisions = new[]
         {
-            JsonNode.Parse(first.Value!.PayloadJson!)["revision"]!.GetValue<long>(),
-            JsonNode.Parse(second.Value!.PayloadJson!)["revision"]!.GetValue<long>()
+            JsonNode.Parse(first.Value!.PayloadJson!)!["revision"]!.GetValue<long>(),
+            JsonNode.Parse(second.Value!.PayloadJson!)!["revision"]!.GetValue<long>()
         };
         Assert.Equal(2, revisions.Distinct().Count());
         Assert.Equal(2, revisions.Max());

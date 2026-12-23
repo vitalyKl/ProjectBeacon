@@ -169,7 +169,7 @@ public sealed class DataProtectionRingTests : IClassFixture<PostgresFixture>, IA
         await using var conn = new NpgsqlConnection(_appConn);
         await conn.OpenAsync();
 
-        Assert.Equal(0L, (long)(await ScalarAsync(conn, "SELECT count(*) FROM \"Projects\";")));
+        Assert.Equal(0L, (long)(await ScalarAsync(conn, "SELECT count(*) FROM \"Projects\";") ?? 0L));
 
         const string probeXml = "<probe/>";
         var keyId = Guid.NewGuid().ToString();
@@ -177,11 +177,11 @@ public sealed class DataProtectionRingTests : IClassFixture<PostgresFixture>, IA
             "INSERT INTO \"DataProtectionKeys\" (\"KeyId\", \"XmlData\") VALUES (@p1, @p2);", keyId, probeXml);
 
         Assert.Equal(probeXml, (string)(await ScalarAsync(conn,
-            "SELECT \"XmlData\" FROM \"DataProtectionKeys\" WHERE \"KeyId\" = @p1;", keyId)));
+            "SELECT \"XmlData\" FROM \"DataProtectionKeys\" WHERE \"KeyId\" = @p1;", keyId) ?? string.Empty));
 
         await ExecCommandAsync(conn, "DELETE FROM \"DataProtectionKeys\" WHERE \"KeyId\" = @p1;", keyId);
         Assert.Equal(0L, (long)(await ScalarAsync(conn,
-            "SELECT count(*) FROM \"DataProtectionKeys\" WHERE \"KeyId\" = @p1;", keyId)));
+            "SELECT count(*) FROM \"DataProtectionKeys\" WHERE \"KeyId\" = @p1;", keyId) ?? 0L));
     }
 
     // (g) Two parallel first starts on an empty ring must seed exactly one key row.
@@ -197,7 +197,7 @@ public sealed class DataProtectionRingTests : IClassFixture<PostgresFixture>, IA
 
         await using var conn = new NpgsqlConnection(_raceAdminConn);
         await conn.OpenAsync();
-        Assert.Equal(1L, (long)(await ScalarAsync(conn, "SELECT count(*) FROM \"DataProtectionKeys\";")));
+        Assert.Equal(1L, (long)(await ScalarAsync(conn, "SELECT count(*) FROM \"DataProtectionKeys\";") ?? 0L));
     }
 
     private static ServiceProvider BuildProvider(string appConn, string dataKey)

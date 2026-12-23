@@ -1762,7 +1762,7 @@ public sealed class ProposalHandlerTests : IDisposable
 
         var pagedIds = first.Value.Select(item => item.Id)
             .Concat(second.Value.Select(item => item.Id))
-            .Concat(third.Value.Select(item => item.Id))
+            .Concat(third.Value!.Select(item => item.Id))
             .ToList();
         Assert.Equal(101, pagedIds.Count);
         Assert.Equal(101, pagedIds.Distinct().Count());
@@ -1834,7 +1834,7 @@ public sealed class ProposalHandlerTests : IDisposable
 
         var cursorIds = first.Value.Select(item => item.Id)
             .Concat(second.Value.Select(item => item.Id))
-            .Concat(third.Value.Select(item => item.Id))
+            .Concat(third.Value!.Select(item => item.Id))
             .ToList();
         Assert.Equal(101, cursorIds.Count);
         Assert.Equal(101, cursorIds.Distinct().Count());

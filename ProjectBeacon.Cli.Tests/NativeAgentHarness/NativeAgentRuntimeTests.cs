@@ -2395,7 +2395,7 @@ public sealed class NativeAgentRuntimeTests
             }
 
             Assert.True(status?.Ended, status?.Error ?? "The lone-checkpoint turn did not finish before the timeout.");
-            Assert.Equal("stop", status.Finish);
+            Assert.Equal("stop", status!.Finish);
             Assert.Equal(0, provider.SummaryCalls);
             var request = Assert.Single(provider.Requests);
             Assert.Equal(1, request.OfType<JsonObject>().Count(message =>

@@ -876,7 +876,7 @@ public sealed class RunPipelineSessionDispatchTests
                         tool?["function"]?["name"]?.GetValue<string>(),
                         "beacon_execute_tool_batch",
                         StringComparison.Ordinal));
-                var names = batchSchema["function"]?["parameters"]?["properties"]?["calls"]?["items"]?["properties"]?["name"]?["enum"] as JsonArray;
+                var names = batchSchema!["function"]?["parameters"]?["properties"]?["calls"]?["items"]?["properties"]?["name"]?["enum"] as JsonArray;
                 if (names?.Any(name => string.Equals(name?.GetValue<string>(), "subtask_report_result", StringComparison.Ordinal)) != true)
                     throw new InvalidOperationException("MAF did not expose the scoped Actor result tool in its batch schema.");
 
